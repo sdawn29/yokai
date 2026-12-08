@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { receive, workbenchOrigin, workbenchUrl } from '../src/main/ipc';
+import { receive } from '../src/main/ipc';
+import { workbenchOrigin, workbenchUrl } from '../src/config/constants';
 import type { IpcHandlers } from '../src/main/ipc';
-import { YokaiError } from '../src/shared/errors';
+import { YokaiError } from '@yokai/workbench-contract';
 
 const validSender = { matchesWindow: true, isMainFrame: true, origin: workbenchOrigin, url: workbenchUrl };
 const tool = { id: 'example.hello.echo', requestId: randomUUID(), input: { text: 'hello' } };
@@ -26,6 +27,7 @@ test('IPC rejects other windows, subframes and disallowed origins or URLs', asyn
   for (const fields of [
     { matchesWindow: false }, { isMainFrame: false },
     { origin: 'https://example.com' }, { url: 'yokai://workbench/other.html' },
+    { url: workbenchUrl + '?unexpected=1#/tools' },
   ]) {
     const result = await receive(handlers, 'tool', { ...validSender, ...fields }, tool);
     assert.ok(!result.ok);
@@ -55,4 +57,11 @@ test('IPC dispatch preserves validated arguments and structured errors', async (
   assert.deepEqual(await receive(handlers, 'tool', validSender, tool), {
     ok: false, error: { code: 'INVALID_INPUT', message: 'Schema mismatch' },
   });
+});
+
+test('IPC accepts hash navigation within the trusted workbench document', async () => {
+  const result = await receive(handler(async () => null), 'snapshot', {
+    ...validSender, url: workbenchUrl + '#/views/example.hello.panel',
+  }, undefined);
+  assert.ok(result.ok);
 });

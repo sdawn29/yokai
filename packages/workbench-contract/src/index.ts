@@ -1,0 +1,96 @@
+import { z } from 'zod';
+
+export const extensionId = z.string().max(80).regex(/^[a-z0-9-]+\.[a-z0-9-]+$/);
+export const contributionId = z.string().max(120).regex(/^[a-z0-9-]+\.[a-z0-9-]+\.[a-z0-9-]+(?:\.[a-z0-9-]+)*$/);
+export const title = z.string().trim().min(1).max(120);
+export const message = z.string().max(4096);
+export const json = z.json();
+export type Json = z.infer<typeof json>;
+
+export const errorCodes = [
+  'INVALID_REQUEST', 'FORBIDDEN', 'INVALID_MANIFEST', 'DUPLICATE_ID', 'NOT_FOUND',
+  'BUSY', 'CANCELLED', 'TIMEOUT', 'HOST_EXITED', 'PROTOCOL', 'EXTENSION_FAILED',
+  'INVALID_INPUT', 'INVALID_OUTPUT', 'INTERNAL',
+] as const;
+export const problemSchema = z.strictObject({
+  code: z.enum(errorCodes),
+  message: z.string().max(1024),
+});
+export type Problem = z.infer<typeof problemSchema>;
+export type Result<T> = { ok: true; value: T } | { ok: false; error: Problem };
+
+/** Stable error codes for both desktop operations and browser fixtures. */
+export class YokaiError extends Error {
+  constructor(readonly code: Problem['code'], message: string) {
+    super(message);
+    this.name = 'YokaiError';
+  }
+}
+
+export function problem(error: unknown, fallback: Problem): Problem {
+  return error instanceof YokaiError
+    ? { code: error.code, message: error.message.slice(0, 1024) }
+    : fallback;
+}
+
+export const jsonSchema = z.union([z.boolean(), z.record(z.string(), json)]);
+export const commandContribution = z.strictObject({ id: contributionId, title });
+export const viewContribution = commandContribution.extend({ location: z.enum(['sidebar', 'main']) });
+export const toolSummary = commandContribution.extend({
+  description: message,
+  inputSchema: jsonSchema,
+  sideEffects: z.enum(['none', 'read', 'write']),
+});
+const extensionSummary = z.strictObject({
+  id: extensionId,
+  name: title,
+  version: z.string().max(80),
+  status: z.enum(['ready', 'activating', 'active', 'stopping', 'disabled', 'failed']),
+  logs: z.array(z.string().max(512)).max(12),
+  error: problemSchema.optional(),
+});
+
+export const workbenchSnapshotSchema = z.strictObject({
+  revision: z.number().int().nonnegative(),
+  extensions: z.array(extensionSummary).max(24),
+  commands: z.array(commandContribution).max(768),
+  views: z.array(viewContribution).max(768),
+  tools: z.array(toolSummary).max(768),
+});
+export type Workbench = z.infer<typeof workbenchSnapshotSchema>;
+export type ExtensionSummary = z.infer<typeof extensionSummary>;
+
+export const commandResult = z.strictObject({ message });
+export const viewContent = z.strictObject({
+  blocks: z.array(z.discriminatedUnion('type', [
+    z.strictObject({ type: z.literal('text'), text: message }),
+    z.strictObject({ type: z.literal('command'), commandId: contributionId, label: title }),
+  ])).max(24),
+});
+
+const operation = { id: contributionId, requestId: z.uuid() };
+const actions = {
+  snapshot: { args: z.undefined(), result: workbenchSnapshotSchema },
+  addFolder: { args: z.undefined(), result: z.null() },
+  addExample: { args: z.undefined(), result: z.null() },
+  setEnabled: { args: z.strictObject({ id: extensionId, enabled: z.boolean() }), result: z.null() },
+  command: { args: z.strictObject(operation), result: commandResult },
+  view: { args: z.strictObject(operation), result: viewContent },
+  tool: { args: z.strictObject({ ...operation, input: json }), result: json },
+  cancel: { args: z.strictObject({ requestId: z.uuid() }), result: z.null() },
+};
+
+export type Actions = {
+  [K in keyof typeof actions]: {
+    args: z.infer<(typeof actions)[K]['args']>;
+    result: z.infer<(typeof actions)[K]['result']>;
+  };
+};
+
+export const actionSchemas: {
+  [K in keyof Actions]: { args: z.ZodType<Actions[K]['args']>; result: z.ZodType<Actions[K]['result']> };
+} = actions;
+
+export type DesktopApi = {
+  [K in keyof Actions]: (args: Actions[K]['args']) => Promise<Result<Actions[K]['result']>>;
+} & { onChanged: (listener: (workbench: Workbench) => void) => () => void };

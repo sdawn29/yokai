@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { contributionId, json, manifestSchema, message } from './validation';
-import { problemSchema } from './errors';
+import { problemSchema } from '@yokai/workbench-contract';
 
 export const RPC_VERSION = 1;
 const rpc = { v: z.literal(RPC_VERSION), id: z.number().int().positive() };

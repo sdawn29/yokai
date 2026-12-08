@@ -1,0 +1,22 @@
+# Yokai web workbench
+
+Run `pnpm dev:web` from the workspace root for the Vite browser preview. It reads bundled fixtures through Axios and labels the running mode. Native extension management, command invocation and tool execution are available through the Electron build.
+
+## Feature structure
+
+`app/` owns route assembly, the query provider and the shared workbench frame. `features/` contains Sessions, Extensions, Tools, Extension Views, Command Palette and the shared Workbench snapshot. Each feature exposes its route-facing components and shared functions through `index.ts`. Feature-specific UI lives in `components/`. Query keys, query options and mutations live in `data/`. Pure feature logic goes in `model/` when needed. Add folders when there is code to put in them.
+
+`platform/` implements the typed client. React features use named client operations through query definitions or mutations. Desktop operations go through the sandboxed preload. The browser client uses a private Axios instance, decodes fixture responses with the workbench schemas, and forwards query abort signals. Electron requests that can run extension code translate aborts into request-ID cancellation.
+
+## Routes and state
+
+- `/` is Home. The typed `session` search parameter selects a sample thread. Home supplies the Browser and Files pane.
+- `/extensions` and `/extensions/$extensionId` show installed extensions and their details.
+- `/tools` and `/tools/$toolId` show registered tools and the selected runner.
+- `/views/$viewId` opens a declarative contribution.
+
+All routes share Electron's static entry document through hash history. Query-key factories own the shared snapshot and extension view keys. Router state owns current navigation. Zustand owns layout and sample state for the current launch, including the preferred sidebar widths. The pane layout clamps widths against the available viewport and the minimum workspace width without overwriting those preferences.
+
+## Configuration
+
+`src/config/constants.ts` defines route paths, shortcuts, workspace defaults and HTTP limits. `src/config/env.ts` validates Vite's public base URL and is the only feature-app entry point for build-time environment. The web app currently uses no custom environment variables. Shared IPC names and error codes live in `@yokai/workbench-contract`, and theme tokens live in `@yokai/ui`.

@@ -1,0 +1,77 @@
+@theme {
+  --color-canvas: #111111;
+  --color-sidebar: #161616;
+  --color-panel: #1b1b1b;
+  --color-raised: #222222;
+  --color-inset: #141414;
+  --color-line: #303030;
+  --color-edge: #414141;
+  --color-field-line: #666666;
+  --color-ink: #efefef;
+  --color-muted: #ababab;
+  --color-selected: #2c2c2c;
+  --color-action: #404040;
+  --color-action-hover: #505050;
+  --color-focus: #929292;
+  --color-thread: #4b4b4b;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Consolas, monospace;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-canvas text-ink font-sans antialiased;
+  }
+
+  :focus-visible {
+    outline: 1px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled) {
+    @apply cursor-pointer;
+  }
+}
+
+@layer components {
+  .ui-surface {
+    @apply rounded-xl border border-line bg-panel;
+  }
+
+  .ui-inset {
+    @apply rounded-lg border border-line bg-inset;
+  }
+
+  .ui-input {
+    @apply appearance-none rounded-lg border border-field-line bg-inset text-sm text-ink caret-ink placeholder:text-muted motion-safe:transition-colors;
+  }
+
+  .ui-input:focus, .ui-input-shell:has(.ui-input:focus) {
+    @apply border-focus;
+    outline: none;
+  }
+
+  .ui-input[aria-invalid="true"]:not(:focus) {
+    @apply border-focus;
+  }
+
+  .ui-input-embedded, .ui-input-embedded:focus {
+    @apply border-transparent bg-transparent;
+  }
+
+  .ui-input:disabled {
+    @apply cursor-not-allowed border-line bg-panel text-muted;
+  }
+
+  .ui-control {
+    @apply motion-safe:transition-colors;
+  }
+
+  .ui-keycap {
+    @apply inline-grid min-h-5 min-w-5 place-items-center rounded border border-edge bg-raised px-1 font-sans text-[11px] leading-none text-ink;
+  }
+}

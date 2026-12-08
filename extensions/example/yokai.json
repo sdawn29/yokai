@@ -16,6 +16,7 @@
         "type": "object",
         "properties": {"text": {"type": "string", "maxLength": 2000}},
         "required": ["text"],
+        "examples": [{"text": "Hello Yokai"}],
         "additionalProperties": false
       },
       "outputSchema": {

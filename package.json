@@ -6,12 +6,16 @@
     "node": ">=24.14.1"
   },
   "scripts": {
-    "build": "pnpm --filter @yokai/example build && pnpm --filter @yokai/desktop build",
+    "build": "pnpm --filter @yokai/web... --filter @yokai/example... --filter @yokai/desktop -r build",
     "start": "pnpm --filter @yokai/desktop start",
-    "typecheck": "pnpm --filter @yokai/sdk build && pnpm --filter @yokai/example typecheck && pnpm --filter @yokai/desktop typecheck",
+    "typecheck": "pnpm --filter @yokai/workbench-contract... -r build && pnpm -r typecheck",
     "lint": "eslint . --max-warnings 0",
     "test": "pnpm build && pnpm --filter @yokai/desktop test",
-    "test:desktop": "pnpm build && pnpm --filter @yokai/desktop test:desktop"
+    "test:desktop": "pnpm build && pnpm --filter @yokai/desktop test:desktop",
+    "dev:web": "pnpm --filter @yokai/workbench-contract... -r build && pnpm --filter @yokai/web dev",
+    "storybook": "pnpm --filter @yokai/ui storybook",
+    "build-storybook": "pnpm --filter @yokai/ui build-storybook",
+    "test:storybook": "pnpm build-storybook && pnpm --filter @yokai/ui test:storybook"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

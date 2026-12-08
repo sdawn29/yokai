@@ -1,0 +1,11 @@
+{
+  "revision": 0,
+  "extensions": [{"id":"example.hello","name":"Hello Yokai","version":"0.1.0","status":"ready","logs":[]}],
+  "commands": [{"id":"example.hello.greet","title":"Say hello"}],
+  "views": [{"id":"example.hello.panel","title":"Hello Yokai","location":"sidebar"}],
+  "tools": [{
+    "id":"example.hello.echo","title":"Echo","description":"Returns the supplied text unchanged.",
+    "inputSchema":{"type":"object","properties":{"text":{"type":"string","maxLength":2000}},"required":["text"],"examples":[{"text":"Hello Yokai"}],"additionalProperties":false},
+    "sideEffects":"none"
+  }]
+}

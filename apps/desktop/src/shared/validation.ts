@@ -2,13 +2,9 @@ import { z } from 'zod';
 import { SDK_VERSION } from '@yokai/sdk';
 import { valid } from 'semver';
 
-export const extensionId = z.string().max(80).regex(/^[a-z0-9-]+\.[a-z0-9-]+$/);
-export const contributionId = z.string().max(120).regex(/^[a-z0-9-]+\.[a-z0-9-]+\.[a-z0-9-]+(?:\.[a-z0-9-]+)*$/);
-export const title = z.string().trim().min(1).max(120);
-export const message = z.string().max(4096);
-export const json = z.json();
-const schema = z.union([z.boolean(), z.record(z.string(), json)]);
-const commandShape = { id: contributionId, title };
+import { commandContribution, extensionId, jsonSchema, title, toolSummary, viewContribution } from '@yokai/workbench-contract';
+
+export { commandResult, contributionId, json, message, viewContent } from '@yokai/workbench-contract';
 
 export const manifestSchema = z.strictObject({
   sdkVersion: z.literal(SDK_VERSION),
@@ -17,15 +13,9 @@ export const manifestSchema = z.strictObject({
   version: z.string().max(80).refine((value) => valid(value) === value, 'Expected a semantic version'),
   main: z.string().max(240).regex(/^(?:[\w-]+\/)*[\w.-]+\.(?:js|cjs|mjs)$/),
   contributes: z.strictObject({
-    commands: z.array(z.strictObject(commandShape)).max(32),
-    views: z.array(z.strictObject({ ...commandShape, location: z.enum(['sidebar', 'main']) })).max(32),
-    tools: z.array(z.strictObject({
-      ...commandShape,
-      description: message,
-      inputSchema: schema,
-      outputSchema: schema,
-      sideEffects: z.enum(['none', 'read', 'write']),
-    })).max(32),
+    commands: z.array(commandContribution).max(32),
+    views: z.array(viewContribution).max(32),
+    tools: z.array(toolSummary.extend({ outputSchema: jsonSchema })).max(32),
   }),
 }).superRefine((manifest, context) => {
   const seen = new Set<string>();
@@ -38,14 +28,6 @@ export const manifestSchema = z.strictObject({
       seen.add(id);
     }
   }
-});
-
-export const commandResult = z.strictObject({ message });
-export const viewContent = z.strictObject({
-  blocks: z.array(z.discriminatedUnion('type', [
-    z.strictObject({ type: z.literal('text'), text: message }),
-    z.strictObject({ type: z.literal('command'), commandId: contributionId, label: title }),
-  ])).max(24),
 });
 
 export function fitsJsonBudget(value: unknown, maxBytes = 65_536): boolean {

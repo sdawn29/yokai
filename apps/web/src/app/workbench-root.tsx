@@ -1,0 +1,21 @@
+import { Outlet } from '@tanstack/react-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { CommandPalette } from '../features/command-palette';
+import { viewKeys } from '../features/extension-views';
+import { workbenchOptions } from '../features/workbench';
+import { workbenchClient } from '../platform/client';
+
+export function WorkbenchRoot() {
+  const cache = useQueryClient();
+  useEffect(() => workbenchClient.workbench.subscribe((snapshot) => {
+    const key = workbenchOptions().queryKey;
+    const previous = cache.getQueryData(key);
+    if (previous && previous.revision >= snapshot.revision) return;
+    for (const view of previous?.views ?? []) {
+      if (!snapshot.views.some(({ id }) => id === view.id)) cache.removeQueries({ queryKey: viewKeys.detail(view.id) });
+    }
+    cache.setQueryData(key, snapshot);
+  }), [cache]);
+  return <><Outlet /><CommandPalette /></>;
+}

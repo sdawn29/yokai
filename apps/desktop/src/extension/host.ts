@@ -3,7 +3,7 @@ import { z } from 'zod';
 import Ajv from 'ajv';
 import type { ValidateFunction } from 'ajv';
 import type { ExtensionContext, ExtensionModule, Invocation, Json, ToolContribution } from '@yokai/sdk';
-import { YokaiError, problem } from '../shared/errors';
+import { YokaiError, problem } from '@yokai/workbench-contract';
 import { hostRequest, RPC_VERSION } from '../shared/rpc';
 import type { HostMessage, HostRequest } from '../shared/rpc';
 import { commandResult, fitsJsonBudget, json, viewContent } from '../shared/validation';

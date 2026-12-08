@@ -5,7 +5,7 @@
   "type": "commonjs",
   "main": "dist/compiled/src/main/index.js",
   "scripts": {
-    "build": "tsc && vite build",
+    "build": "tsc && vite build --config vite.preload.config.mts",
     "start": "electron .",
     "typecheck": "tsc --noEmit",
     "test": "node --test dist/compiled/test/core.test.js dist/compiled/test/ipc.test.js",
@@ -14,15 +14,12 @@
   "dependencies": {
     "@yokai/sdk": "workspace:*",
     "ajv": "^8.18.0",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0",
     "semver": "^7.7.0",
-    "zod": "^4.3.0"
+    "zod": "^4.3.0",
+    "@yokai/workbench-contract": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
-    "@types/react": "^19.2.0",
-    "@types/react-dom": "^19.2.0",
     "@types/semver": "^7.7.0",
     "electron": "45.6.1",
     "playwright-core": "^1.58.0",

@@ -1,0 +1,17 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { workbenchKeys } from '../../workbench';
+import { workbenchClient } from '../../../platform/client';
+
+export function useExtensionActions() {
+  const cache = useQueryClient();
+  return useMutation({
+    mutationFn: (action: { kind: 'add-folder' | 'add-example' } | { kind: 'enable'; id: string; enabled: boolean }) => {
+      switch (action.kind) {
+        case 'add-folder': return workbenchClient.extensions.addFolder();
+        case 'add-example': return workbenchClient.extensions.addExample();
+        case 'enable': return workbenchClient.extensions.setEnabled({ id: action.id, enabled: action.enabled });
+      }
+    },
+    onSuccess: () => cache.invalidateQueries({ queryKey: workbenchKeys.snapshot() }),
+  });
+}

@@ -1,7 +1,7 @@
 import { open, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { ExtensionManifest } from '@yokai/sdk';
-import { YokaiError } from '../shared/errors';
+import { YokaiError } from '@yokai/workbench-contract';
 import { fitsJsonBudget, manifestSchema } from '../shared/validation';
 
 export interface Candidate {

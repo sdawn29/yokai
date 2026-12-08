@@ -1,0 +1,22 @@
+{
+  "name": "@yokai/workbench-contract",
+  "private": true,
+  "version": "0.1.0",
+  "type": "commonjs",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./channels": {
+      "types": "./dist/channels.d.ts",
+      "default": "./dist/channels.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

@@ -1,0 +1,112 @@
+@import "tailwindcss";
+@import "@yokai/ui/theme.css";
+@source "../../../../packages/ui/src";
+
+@layer components {
+  .workspace-shell {
+    @apply grid min-h-dvh min-w-0 bg-canvas;
+  }
+
+  .sidebar-brand, .workspace-header {
+    @apply flex min-h-13 items-center justify-between gap-2 border-b border-line px-3;
+  }
+
+  .workspace-main { @apply flex min-w-0 flex-col; container-type: inline-size; }
+  .workspace-header { @apply shrink-0 px-4 md:px-5; }
+  .workspace-body { @apply flex min-w-0 flex-1 flex-col; }
+  .sidebar-header { @apply min-w-0; }
+  .section-nav { @apply flex gap-1 px-2.5 pt-2.5; }
+  .section-nav-link {
+    @apply grid size-8 shrink-0 place-items-center rounded-lg border border-transparent text-muted hover:bg-raised hover:text-ink
+      aria-[current=page]:border-edge aria-[current=page]:bg-selected aria-[current=page]:text-ink motion-safe:transition-colors;
+  }
+  .utility-pane { @apply relative min-w-0 border-t border-line bg-sidebar; grid-column: 1 / -1; }
+  .page-content { @apply mx-auto w-full max-w-3xl px-5 pt-8 pb-10 md:px-8; }
+  .section-heading { @apply mb-2 px-2 text-xs font-semibold tracking-wide text-muted; }
+  .section-link {
+    @apply flex min-h-8 min-w-0 items-center gap-2 rounded-lg border border-transparent px-2 py-1 text-sm text-muted
+      hover:bg-raised hover:text-ink aria-[current=page]:border-edge aria-[current=page]:bg-selected
+      aria-[current=page]:text-ink motion-safe:transition-colors;
+  }
+  .action-link { @apply inline-flex min-h-8 w-fit items-center gap-1.5 rounded-lg border border-edge bg-raised px-3 text-sm font-medium text-ink hover:bg-selected motion-safe:transition-colors; }
+  .empty-state { @apply mt-6 flex flex-col items-start gap-4 rounded-xl border border-line bg-panel p-6; }
+  .command-launcher-label { @apply hidden text-xs; }
+  .workspace-caption { @apply hidden rounded-md bg-sidebar px-2 py-1; }
+  .conversation-message { @apply max-w-[85%] self-end break-words rounded-2xl rounded-br-md border border-line bg-raised px-4 py-3 text-sm leading-relaxed; }
+
+  @container (min-width: 22rem) {
+    .workspace-caption { @apply inline; }
+  }
+
+  @container (min-width: 30rem) {
+    .command-launcher-label { @apply inline; }
+  }
+
+  .tool-console { @apply grid items-start gap-4; }
+  @container (min-width: 41rem) {
+    .tool-console { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  }
+
+  .session-thread {
+    --thread-start: 15px;
+    @apply relative min-w-0;
+  }
+
+  .session-thread > h3::after, .session-thread li::before, .session-thread li::after {
+    position: absolute;
+    left: var(--thread-start);
+    content: "";
+    pointer-events: none;
+  }
+
+  .session-thread > h3::after { @apply bottom-0 h-1.5 border-l border-thread; }
+  .session-thread li { @apply relative min-w-0 pl-7; }
+  .session-thread li::before { @apply inset-y-0 border-l border-thread; }
+  .session-thread li:last-child::before { bottom: 50%; }
+  .session-thread li::after { @apply top-1/2 w-2.5 border-t border-thread; }
+
+  .sidebar-resize {
+    @apply absolute inset-y-0 z-10 w-2.5 cursor-col-resize touch-none select-none;
+    /* The guide below indicates both drag and keyboard focus without outlining the hit area. */
+    outline: none;
+  }
+
+  .sidebar-resize[data-side="left"] { right: -5px; }
+  .sidebar-resize[data-side="right"] { left: -6px; }
+  .sidebar-resize::after {
+    @apply pointer-events-none absolute inset-y-0 left-1/2 w-px;
+  }
+  .sidebar-resize:hover::after { content: ""; background: var(--color-thread); }
+  .sidebar-resize:focus-visible::after, .sidebar-resize[data-dragging="true"]::after {
+    content: "";
+    background: var(--color-focus);
+  }
+  @media (forced-colors: active) {
+    .sidebar-resize:focus-visible::after, .sidebar-resize[data-dragging="true"]::after {
+      forced-color-adjust: none;
+      background: Highlight;
+    }
+  }
+
+  .workspace-shell[data-left-docked="true"] { grid-template-columns: var(--left-width) minmax(0, 1fr); }
+  .workspace-shell[data-left-docked="true"][data-left-open="false"] .sidebar-brand { @apply justify-center px-0; }
+  .workspace-shell[data-left-docked="true"][data-left-open="false"] .section-nav { @apply flex-col items-center px-0; }
+
+  .workspace-shell[data-right-docked="true"] {
+    @apply h-dvh min-h-0;
+    grid-template-columns: var(--left-width) minmax(0, 1fr) var(--right-width);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .workspace-shell[data-right-docked="true"] > :where(aside, main) { @apply min-h-0; }
+  .workspace-shell[data-right-docked="true"] #workbench-sidebar { @apply flex flex-col; }
+  .workspace-shell[data-right-docked="true"] .sidebar-header { @apply shrink-0; }
+  .workspace-shell[data-right-docked="true"] #section-sidebar,
+  .workspace-shell[data-right-docked="true"] .workspace-body,
+  .workspace-shell[data-right-docked="true"] .conversation-scroll { @apply min-h-0 overflow-y-auto overscroll-contain; }
+  .workspace-shell[data-right-docked="true"] .workspace-body[data-own-scroll="true"] { @apply overflow-hidden; }
+  .workspace-shell[data-right-docked="true"] .utility-pane { @apply border-t-0 border-l; grid-column: auto; }
+
+  .workspace-shell[data-left-docked="false"] .sidebar-header { @apply flex items-center justify-between gap-2 border-b border-line; }
+  .workspace-shell[data-left-docked="false"] .sidebar-brand { @apply border-0; }
+  .workspace-shell[data-left-docked="false"] .section-nav { @apply pt-0; }
+}

@@ -1,6 +1,6 @@
 import type { Json } from '@yokai/sdk';
-import type { ExtensionSummary, Workbench } from '../shared/desktop';
-import { problem, YokaiError } from '../shared/errors';
+import type { ExtensionSummary, Workbench } from '@yokai/workbench-contract';
+import { problem, YokaiError } from '@yokai/workbench-contract';
 import { commandResult, viewContent } from '../shared/validation';
 import { verifyEntry } from './discovery';
 import type { Candidate } from './discovery';

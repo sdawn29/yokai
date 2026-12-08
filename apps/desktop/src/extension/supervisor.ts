@@ -1,5 +1,6 @@
+import { desktopLimits } from '../config/constants';
 import type { Json } from '@yokai/sdk';
-import { YokaiError } from '../shared/errors';
+import { YokaiError } from '@yokai/workbench-contract';
 import { hostMessage, RPC_VERSION } from '../shared/rpc';
 import type { HostCall, HostRequest } from '../shared/rpc';
 import { fitsJsonBudget } from '../shared/validation';
@@ -46,7 +47,7 @@ export class Supervisor {
     });
   }
 
-  call(call: HostCall, signal?: AbortSignal, timeout = 5000): Promise<Json> {
+  call(call: HostCall, signal?: AbortSignal, timeout: number = desktopLimits.hostCallMs): Promise<Json> {
     if (this.closed || (this.closing && call.op !== 'deactivate')) {
       return Promise.reject(new YokaiError('HOST_EXITED', 'Extension host is unavailable'));
     }
@@ -87,7 +88,7 @@ export class Supervisor {
     if (this.stopping) return this.stopping;
     if (this.closed) return Promise.resolve();
     this.closing = true;
-    this.stopping = this.call({ op: 'deactivate' }, undefined, 750)
+    this.stopping = this.call({ op: 'deactivate' }, undefined, desktopLimits.hostDisposalMs)
       .then(() => undefined, () => undefined)
       .finally(() => this.close(new YokaiError('CANCELLED', 'Extension disabled')));
     return this.stopping;

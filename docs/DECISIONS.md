@@ -6,11 +6,13 @@ Yokai is a clean-slate, general-purpose desktop harness with a public extension 
 
 ## Milestone 1 decisions
 
-- Use three workspace packages: desktop, SDK and example. Core, host and protocol have concrete module boundaries in desktop. Separate packages can follow a second caller or distribution requirement.
+- Separate the independently built web workbench, desktop host, shared workbench contract and UI library. Keep the extension core and host within desktop, and the public SDK independent.
 - Use Electron utility processes and a small versioned request/response protocol over Electron's process channel. Extension authors depend on SDK v1. Its public version is independent of the private RPC version.
 - Use explicit trust for built local folders and in-memory installation state. The required SDK version is a manifest integer. Namespaced declarations also serve as activation triggers on first access, so separate activation-event strings and capability declarations are deferred.
 - Use declarative views with text and extension-owned command buttons. Manifest metadata describes views and tools. SDK registration attaches the implementation during activation. Both sidebar and main contributions open in workspace tabs.
 - Build the renderer with Vite and serve only built assets over Electron's custom scheme. This slice has a build-and-run development loop. Packaging and live reload remain open.
+
+- Treat the right sidebar as route-owned UI. Home supplies Browser and Files. Extensions, Tools and contributed views use the full remaining workspace. The browser and file previews use fixtures.
 
 ## Dependency API checks
 
@@ -20,6 +22,10 @@ Versions resolved in `pnpm-lock.yaml` are the reproducible baseline. Development
 - React and React DOM 19.3.1, Vite 8.4.1, and TypeScript 5.9.3. Verified React root mounting, Vite static builds and Node runtime requirements, and strict TypeScript compilation. [React](https://react.dev/reference/react-dom/client/createRoot) · [Vite](https://vite.dev/guide/) · [TSConfig](https://www.typescriptlang.org/tsconfig/) · [pnpm workspaces](https://pnpm.io/workspaces)
 - Zod 4.6.7, Ajv 8.20.0 and semver 7.8.6. Use strict data schemas and structured parsing errors, compile synchronous draft-07 tool schemas and validate manifest release versions. [Zod](https://zod.dev/api) · [Ajv](https://ajv.js.org/json-schema.html) · [node-semver](https://github.com/npm/node-semver)
 - Use ESLint 10.16.0 flat config with typescript-eslint 8.74.0, Node's built-in test runner and child-process APIs for core checks, and Playwright Core 1.65.2 for the Electron smoke test. [ESLint](https://eslint.org/docs/latest/use/configure/configuration-files) · [typescript-eslint](https://typescript-eslint.io/getting-started/) · [Node test runner](https://nodejs.org/api/test.html) · [Node child processes](https://nodejs.org/api/child_process.html) · [Playwright Electron](https://playwright.dev/docs/api/class-electron)
+- Use TanStack Router 1.171.0 with hash history, TanStack Query 5.108.4 for revisioned async data and Zustand 5.1.0 for layout state. Axios 1.22.0 reads static browser-preview fixtures. [Router](https://tanstack.com/router/latest/docs/guide/history-types) · [Query](https://tanstack.com/query/latest/docs/framework/react/guides/query-options) · [Zustand](https://zustand.docs.pmnd.rs/reference/apis/create) · [Axios](https://axios.rest/pages/advanced/create-an-instance)
+- Use UI SDK React and Core 0.1.0-beta.24 behind the UI package, Tailwind CSS 4.3.5 for shared grayscale styling, and Storybook 11.0.2 with its React and Vite framework. [UI SDK React](https://ui-sdk.dev/docs/react/installation) · [Tailwind Vite integration](https://tailwindcss.com/docs/installation/using-vite) · [Storybook React and Vite](https://storybook.js.org/docs/get-started/frameworks/react-vite)
+
+- Use the Hugeicons React renderer 1.1.10 and Core Free icons 4.4.0 for workbench glyphs. The UI package imports named glyphs and applies shared presentation defaults. [Hugeicons React setup](https://hugeicons.com/docs/integrations/react/quick-start)
 
 ## Open decisions
 

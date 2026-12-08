@@ -3,13 +3,14 @@ import { readdir, readFile } from 'node:fs/promises';
 import { app, BrowserWindow, dialog, ipcMain, protocol, session, utilityProcess } from 'electron';
 import { discover } from '../extension/discovery';
 import { ExtensionManager } from '../extension/manager';
-import { YokaiError } from '../shared/errors';
-import { receive, workbenchOrigin, workbenchUrl } from './ipc';
+import { YokaiError } from '@yokai/workbench-contract';
+import { receive } from './ipc';
+import { desktopLimits, isWorkbenchDocument, workbenchHost, workbenchOrigin, workbenchScheme, workbenchUrl } from '../config/constants';
+import { workbenchChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
 import type { IpcHandlers } from './ipc';
 
-const scheme = 'yokai';
 const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
-protocol.registerSchemesAsPrivileged([{ scheme, privileges: { standard: true, secure: true } }]);
+protocol.registerSchemesAsPrivileged([{ scheme: workbenchScheme, privileges: { standard: true, secure: true } }]);
 app.setName('Yokai');
 
 let window: BrowserWindow | undefined;
@@ -31,10 +32,10 @@ const manager = new ExtensionManager(
   () => {
     snapshotTimer ??= setTimeout(() => {
       snapshotTimer = undefined;
-      if (window && !window.isDestroyed() && window.webContents.getURL() === workbenchUrl) {
-        window.webContents.send('yokai:changed', manager.snapshot());
+      if (window && !window.isDestroyed() && isWorkbenchDocument(window.webContents.getURL())) {
+        window.webContents.send(workbenchChanged, manager.snapshot());
       }
-    }, 25);
+    }, desktopLimits.snapshotDelayMs);
   },
 );
 
@@ -70,7 +71,7 @@ async function addExtension(useExample: boolean) {
 
 async function run<T>(requestId: string, invoke: (signal: AbortSignal) => Promise<T>) {
   if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
-  if (operations.has(requestId) || operations.size >= 32) throw new YokaiError('BUSY', 'Operation limit reached');
+  if (operations.has(requestId) || operations.size >= desktopLimits.rendererOperations) throw new YokaiError('BUSY', 'Operation limit reached');
   const controller = new AbortController();
   operations.set(requestId, controller);
   try {
@@ -104,7 +105,7 @@ const handlers: IpcHandlers = {
 };
 
 async function loadWorkbenchAssets() {
-  const directory = path.resolve(__dirname, '../../../renderer');
+  const directory = path.resolve(app.getAppPath(), '../web/dist');
   const assets = await readdir(path.join(directory, 'assets'), { withFileTypes: true });
   const files = ['index.html', ...assets.filter((file) => file.isFile()).map((file) => `assets/${file.name}`)];
   const allowed = new Map<string, { body: Uint8Array<ArrayBuffer>; type: string }>();
@@ -113,9 +114,9 @@ async function loadWorkbenchAssets() {
     const type = mime[path.extname(file)];
     if (type) allowed.set('/' + file, { body: Uint8Array.from(await readFile(path.join(directory, file))), type });
   }));
-  protocol.handle(scheme, (request) => {
+  protocol.handle(workbenchScheme, (request) => {
     const url = new URL(request.url);
-    const asset = request.method === 'GET' && url.host === 'workbench' && !url.search && allowed.get(url.pathname);
+    const asset = request.method === 'GET' && url.host === workbenchHost && !url.search && allowed.get(url.pathname);
     if (!asset) return new Response(null, { status: 404 });
     return new Response(asset.body, {
       headers: { 'Content-Type': asset.type, 'Content-Security-Policy': csp, 'X-Content-Type-Options': 'nosniff' },
@@ -125,7 +126,7 @@ async function loadWorkbenchAssets() {
 
 async function createWindow() {
   const owner = new BrowserWindow({
-    width: 1180, height: 770, minWidth: 720, minHeight: 520, backgroundColor: '#141819',
+    width: 1180, height: 770, minWidth: 720, minHeight: 520, backgroundColor: '#101010',
     title: 'Yokai',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -158,7 +159,7 @@ void app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   for (const action of Object.keys(handlers) as (keyof IpcHandlers)[]) {
-    ipcMain.handle(`yokai:${action}`, (event, args: unknown) => {
+    ipcMain.handle(workbenchChannels[action], (event, args: unknown) => {
       const frame = event.senderFrame;
       return receive(handlers, action, {
         matchesWindow: window?.webContents === event.sender,
