@@ -1,15 +1,29 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import { _electron as electron } from 'playwright-core';
+import { cursorAcp } from '../src/config/constants';
 
-test('desktop workbench trusts the sample on consent and runs its command, view and tool', { timeout: 40_000 }, async (context) => {
-  const profile = await mkdtemp(path.join(tmpdir(), 'yokai-desktop-'));
+async function launchWorkbench(context: TestContext, useCursorFixture = false) {
+  const profile = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-desktop-')));
+  const workspace = path.join(profile, 'workspace');
+  const executable = path.join(profile, 'cursor-fixture.mjs');
+  if (useCursorFixture) {
+    await mkdir(workspace);
+    await copyFile(path.resolve('test/fixtures/cursor-acp.mjs'), executable);
+    await chmod(executable, 0o700);
+  }
   const application = await electron.launch({
     args: [`--user-data-dir=${profile}`, '.'],
     cwd: process.cwd(),
+    env: {
+      ...process.env,
+      PATH: [path.dirname(process.execPath), process.env.PATH].filter(Boolean).join(path.delimiter),
+      [cursorAcp.executableEnv]: executable,
+    },
     timeout: 15_000,
   }).catch(async (error: unknown) => {
     await rm(profile, { recursive: true, force: true });
@@ -21,6 +35,36 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   });
   const page = await application.firstWindow();
   page.setDefaultTimeout(5000);
+  return { application, page, workspace };
+}
+
+test('desktop connects a Cursor ACP thread through the native workspace picker and typed bridge', { timeout: 40_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, true);
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  await page.getByRole('button', { name: 'New Cursor session', exact: true }).click();
+  await page.getByRole('heading', { name: 'Cursor session 1', exact: true }).waitFor();
+  const message = page.getByRole('textbox', { name: 'Message' });
+  const send = page.getByRole('button', { name: 'Send message' });
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  await message.fill('approve');
+  await send.click();
+  await log.getByLabel('Operation details').filter({ hasText: 'sample.txt' }).waitFor();
+  await page.getByRole('button', { name: 'Allow once' }).click();
+  await log.getByText(/Cursor turn 1. Permission outcome: once/).waitFor();
+  await message.fill('stop');
+  await send.click();
+  await log.getByText('Cursor turn 2.', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Stop response' }).click();
+  await log.getByText('Response stopped.', { exact: true }).waitFor();
+  await message.fill('hello');
+  await send.click();
+  await log.getByText(/Cursor turn 3. Reply received/).waitFor();
+});
+
+test('desktop workbench trusts the sample on consent and runs its command, view and tool', { timeout: 40_000 }, async (context) => {
+  const { application, page } = await launchWorkbench(context);
   const rendererErrors: string[] = [];
   page.on('pageerror', (error) => rendererErrors.push(error.message));
   const nav = page.getByRole('navigation', { name: 'App sections' });
@@ -171,4 +215,82 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   await button('Jump to Browser and Files').click();
   assert.equal(await utility.getByRole('tab', { name: 'Files' }).evaluate((element) => element === document.activeElement), true);
   assert.deepEqual(rendererErrors, []);
+});
+
+test('Home streams mock agent turns, persists across navigation, and supports approval, stopping and recovery', { timeout: 40_000 }, async (context) => {
+  const { page } = await launchWorkbench(context);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const heading = (name: string) => page.getByRole('heading', { name, exact: true });
+  const message = page.getByRole('textbox', { name: 'Message' });
+  const scenario = page.getByRole('combobox', { name: 'Scenario' });
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  const complete = page.getByRole('status').filter({ hasText: 'Response complete.' });
+  const firstThread = page.getByRole('link', { name: 'Mock session 1' });
+  const secondThread = page.getByRole('link', { name: 'Mock session 2' });
+
+  async function send(text: string, mode: 'reply' | 'approval' | 'failure' = 'reply') {
+    await scenario.selectOption(mode);
+    await message.fill(text);
+    await button('Send message').click();
+    await button('Stop response').waitFor();
+  }
+
+  await button('New session').click();
+  await heading('Mock session 1').waitFor();
+  // Observe the DOM before sending so the test can distinguish streaming from a final-only render.
+  const streamed = page.evaluate(() => new Promise<boolean>((resolve) => {
+    const log = document.querySelector('[aria-label="Agent conversation"]');
+    if (!log) { resolve(false); return; }
+    const observer = new MutationObserver(() => {
+      const text = log.textContent ?? '';
+      if (text.includes('Mock agent received your prompt.')) {
+        observer.disconnect();
+        resolve(!text.includes('Mock response complete.'));
+      }
+    });
+    observer.observe(log, { subtree: true, childList: true, characterData: true });
+    setTimeout(() => { observer.disconnect(); resolve(false); }, 5000);
+  }));
+  await send('First prompt');
+  assert.equal(await streamed, true);
+  await complete.waitFor();
+  await log.getByText(/Prompt: First prompt/).waitFor();
+  await message.fill('Draft kept when switching');
+
+  await button('New session').click();
+  await heading('Mock session 2').waitFor();
+  assert.equal(await message.inputValue(), '');
+  await send('Request a check', 'approval');
+  await log.getByRole('heading', { name: 'Approval required' }).waitFor();
+
+  await firstThread.click();
+  assert.equal(await message.inputValue(), 'Draft kept when switching');
+  await log.getByText(/Prompt: First prompt/).waitFor();
+  await secondThread.click();
+  await button('Deny').click();
+  await log.getByText(/Approval denied. The simulated check was skipped/).waitFor();
+  await complete.waitFor();
+
+  await send('Allow a check', 'approval');
+  await button('Allow once').click();
+  await log.getByText(/Approval received/).waitFor();
+  await complete.waitFor();
+
+  await send('Stop a check', 'approval');
+  await button('Allow once').waitFor();
+  await button('Stop response').click();
+  await log.getByText('Response stopped.', { exact: true }).waitFor();
+  assert.equal(await button('Allow once').isVisible(), false);
+
+  await send('Fail a turn', 'failure');
+  await log.getByText(/The mock agent simulated a failure/).waitFor();
+  await send('Try again');
+  await log.getByText(/Prompt: Try again/).waitFor();
+  await complete.waitFor();
+  await page.reload();
+  await heading('Mock session 2').waitFor();
+  await log.getByText(/Prompt: Try again/).waitFor();
+  assert.deepEqual(errors, []);
 });

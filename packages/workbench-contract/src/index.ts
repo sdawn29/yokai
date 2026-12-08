@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import { agentActions } from './agents';
+import type { AgentSnapshot } from './agents';
+export { agentLimits, agentSessionId, agentSnapshotSchema, mockScenario } from './agents';
+export type { AgentProvider, AgentSession, AgentSnapshot, AgentTurn, MockScenario } from './agents';
 
 export const extensionId = z.string().max(80).regex(/^[a-z0-9-]+\.[a-z0-9-]+$/);
 export const contributionId = z.string().max(120).regex(/^[a-z0-9-]+\.[a-z0-9-]+\.[a-z0-9-]+(?:\.[a-z0-9-]+)*$/);
@@ -70,6 +74,7 @@ export const viewContent = z.strictObject({
 
 const operation = { id: contributionId, requestId: z.uuid() };
 const actions = {
+  ...agentActions,
   snapshot: { args: z.undefined(), result: workbenchSnapshotSchema },
   addFolder: { args: z.undefined(), result: z.null() },
   addExample: { args: z.undefined(), result: z.null() },
@@ -93,4 +98,7 @@ export const actionSchemas: {
 
 export type DesktopApi = {
   [K in keyof Actions]: (args: Actions[K]['args']) => Promise<Result<Actions[K]['result']>>;
-} & { onChanged: (listener: (workbench: Workbench) => void) => () => void };
+} & {
+  onChanged: (listener: (workbench: Workbench) => void) => () => void;
+  onAgentChanged: (listener: (snapshot: AgentSnapshot) => void) => () => void;
+};

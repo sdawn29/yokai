@@ -1,27 +1,58 @@
 import { useEffect, useRef } from 'react';
-import { Link } from '@tanstack/react-router';
-import { ArrowUpIcon, Button, CheckIcon, ChevronDownIcon, ChevronRightIcon, FolderIcon, PlusIcon, TerminalIcon, Textarea } from '@yokai/ui';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { Button, CheckIcon, ChevronDownIcon, ChevronRightIcon, FolderIcon, PlusIcon, TerminalIcon } from '@yokai/ui';
+import type { AgentProvider, AgentSession } from '@yokai/workbench-contract';
 import { useLayout } from '../../app/layout-state';
 import { WorkspaceFrame } from '../../app/workspace-frame';
 import { inputLimits, paths, sampleExtension, workspace } from '../../config/constants';
 import { useWorkbench } from '../workbench';
+import { workbenchClient } from '../../platform/client';
 import { ContributionNav } from '../extension-views';
+import { AgentConversation } from './components/agent-conversation';
+import { SessionComposer } from './components/session-composer';
+import { useCreateAgentSession } from './data/agent-mutations';
+import { useAgentSnapshot } from './data/agent-queries';
 import { HomeUtility } from './components/home-utility';
 import { useSessionPreview } from './preview-state';
-import { sampleSessions, sessionThreads } from './session-preview';
-import type { SampleSessionId } from './session-preview';
+import { sampleSessionSchema, sampleSessions, sessionThreads } from './session-preview';
+import type { HomeSessionId, SampleSessionId } from './session-preview';
 
-function SessionNavigation({ sessionId }: { sessionId: SampleSessionId }) {
+function SessionNavigation({ sessionId, sessions, cursorAvailable }: {
+  sessionId: HomeSessionId;
+  sessions: AgentSession[];
+  cursorAvailable: boolean;
+}) {
+  const navigate = useNavigate();
+  const create = useCreateAgentSession();
+  function start(provider: AgentProvider) {
+    create.mutate({ provider }, {
+      onSuccess: (id) => { if (id) void navigate({ to: paths.home, search: { session: id } }); },
+    });
+  }
   return <>
     <h2 className="section-heading">Sessions</h2>
-    <Link to={paths.home} search={{ session: 'new' }} aria-current={sessionId === 'new' ? 'page' : undefined} className="section-link">
-      <PlusIcon size={15} aria-hidden="true" />New session
-    </Link>
+    {workbenchClient.mode === 'desktop'
+      ? <>
+          <Button className="w-full justify-start" disabled={create.isPending}
+            onClick={() => start('mock')}><PlusIcon size={15} />New session</Button>
+          {cursorAvailable && <Button className="w-full justify-start" disabled={create.isPending}
+            onClick={() => start('cursor')}><PlusIcon size={15} />New Cursor session</Button>}
+        </>
+      : <Link to={paths.home} search={{ session: 'new' }} aria-current={sessionId === 'new' ? 'page' : undefined} className="section-link">
+          <PlusIcon size={15} />New session
+        </Link>}
+    {create.error && <p className="px-2 py-1 text-xs" role="alert">{create.error.message}</p>}
     <nav aria-label={workspace.name} className="session-thread mt-2">
       <h3 className="relative flex min-w-0 items-center gap-2 px-2 pt-1 pb-2 text-xs font-semibold text-muted">
         <FolderIcon size={15} className="shrink-0" aria-hidden="true" />{workspace.name}
       </h3>
       <ul role="list">
+        {sessions.map(({ id, title }) => <li key={id}>
+          <Link to={paths.home} search={{ session: id }} aria-current={id === sessionId ? 'page' : undefined}
+            title={title} className="section-link block text-xs">
+            <span className="line-clamp-2 break-words py-1">{title}</span>
+          </Link>
+        </li>)}
         {sessionThreads.map((id) => <li key={id}>
           <Link to={paths.home} search={{ session: id }} aria-current={id === sessionId ? 'page' : undefined}
             title={sampleSessions[id].title} className="section-link block text-xs">
@@ -82,25 +113,9 @@ function Conversation({ sessionId }: { sessionId: SampleSessionId }) {
         </p>)}
       </div>
     </div>
-    <div className="mx-auto w-full max-w-2xl shrink-0 px-5 pt-2 pb-5 md:px-8">
-      <section aria-label="Message composer" className="ui-surface ui-input-shell rounded-2xl border-edge p-2">
-        <Textarea surface="embedded" aria-label="Message" placeholder={sessionId === 'new' ? 'Describe a task…' : 'Send a follow-up…'}
-          rows={2} maxLength={inputLimits.sampleMessage} value={draft} onValueChange={(value) => write(sessionId, value)}
-          aria-describedby="sample-composer-note"
-          onKeyDown={(event) => {
-            if (!event.nativeEvent.isComposing && event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-              event.preventDefault();
-              submit();
-            }
-          }} className="max-h-32 min-h-12 px-2 [field-sizing:content]" />
-        <div className="flex items-center justify-between gap-2 px-1 pt-1">
-          <span id="sample-composer-note" className="text-xs text-muted">Messages stay in this preview.</span>
-          <Button aria-label="Send message" variant="primary" disabled={!canSend} onClick={submit} className="px-1">
-            <ArrowUpIcon size={16} aria-hidden="true" />
-          </Button>
-        </div>
-      </section>
-    </div>
+    <SessionComposer draft={draft} onDraft={(value) => write(sessionId, value)} onSend={submit}
+      limit={inputLimits.sampleMessage} placeholder={sessionId === 'new' ? 'Describe a task…' : 'Send a follow-up…'}
+      footer={<span className="text-xs text-muted">Messages stay in this preview.</span>} />
   </>;
 }
 
@@ -116,14 +131,21 @@ function SampleExtensionLink() {
       </Link>;
 }
 
-export function HomePage({ sessionId }: { sessionId: SampleSessionId }) {
+export function HomePage({ sessionId }: { sessionId: HomeSessionId }) {
+  const agents = useAgentSnapshot();
+  const parsedSample = sampleSessionSchema.safeParse(sessionId);
+  const sample = parsedSample.success ? parsedSample.data : undefined;
+  const agent = agents.data?.sessions.find(({ id }) => id === sessionId);
+  const title = sample ? sampleSessions[sample].title : agent?.title ?? 'Agent session';
   const sidebarOpen = useLayout((state) => state.homeRightOpen);
   const setSidebarOpen = useLayout((state) => state.setHomeRightOpen);
   const remember = useSessionPreview((state) => state.setLastSession);
   useEffect(() => remember(sessionId), [remember, sessionId]);
 
-  return <WorkspaceFrame section="Home" title={sampleSessions[sessionId].title} caption="Sample session"
-    sidebar={<SessionNavigation sessionId={sessionId} />}
+  const caption = sample ? 'Sample session' : agent?.provider === 'cursor' ? 'Cursor ACP' : 'Mock agent';
+  return <WorkspaceFrame section="Home" title={title} caption={caption}
+    sidebar={<SessionNavigation sessionId={sessionId} sessions={agents.data?.sessions ?? []}
+      cursorAvailable={agents.data?.cursorAvailable ?? false} />}
     rightPane={{
       open: sidebarOpen,
       onOpen: () => setSidebarOpen(true),
@@ -132,6 +154,11 @@ export function HomePage({ sessionId }: { sessionId: SampleSessionId }) {
         requestAnimationFrame(() => document.getElementById('home-utility-open')?.focus());
       }} />,
     }}>
-    <Conversation sessionId={sessionId} />
+    {sample ? <Conversation sessionId={sample} />
+      : agent ? <AgentConversation key={agent.id} session={agent} />
+      : <div className="page-content">
+          {agents.isPending ? <p role="status" className="text-sm text-muted">Loading session…</p>
+            : <p className="text-sm text-muted">{agents.error?.message ?? 'This session is unavailable. Open a session from the sidebar.'}</p>}
+        </div>}
   </WorkspaceFrame>;
 }

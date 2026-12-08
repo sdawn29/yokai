@@ -12,11 +12,12 @@
     "test:desktop": "node --test dist/compiled/test/desktop.test.js"
   },
   "dependencies": {
+    "@agentclientprotocol/sdk": "2.12.1",
     "@yokai/sdk": "workspace:*",
+    "@yokai/workbench-contract": "workspace:*",
     "ajv": "^8.18.0",
     "semver": "^7.7.0",
-    "zod": "^4.3.0",
-    "@yokai/workbench-contract": "workspace:*"
+    "zod": "^4.3.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

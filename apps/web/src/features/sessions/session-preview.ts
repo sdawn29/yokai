@@ -1,7 +1,10 @@
 import { z } from 'zod';
+import { agentSessionId } from '@yokai/workbench-contract';
 
 export const sampleSessionSchema = z.enum(['release', 'extensions', 'new']);
 export type SampleSessionId = z.infer<typeof sampleSessionSchema>;
+export const homeSessionSchema = z.union([sampleSessionSchema, agentSessionId]);
+export type HomeSessionId = z.infer<typeof homeSessionSchema>;
 
 export const sampleSessions = {
   release: {

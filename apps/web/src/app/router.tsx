@@ -3,8 +3,8 @@ import type { ReactElement } from 'react';
 import { paths } from '../config/constants';
 import { ExtensionViewPage } from '../features/extension-views';
 import { ExtensionsPage } from '../features/extensions';
-import { HomePage, sampleSessionSchema, useSessionPreview } from '../features/sessions';
-import type { SampleSessionId } from '../features/sessions';
+import { HomePage, homeSessionSchema, useSessionPreview } from '../features/sessions';
+import type { HomeSessionId } from '../features/sessions';
 import { ToolsPage } from '../features/tools';
 import { WorkbenchRoot } from './workbench-root';
 
@@ -18,8 +18,8 @@ const rootRoute = createRootRoute({
 
 const home = createRoute({
   getParentRoute: () => rootRoute, path: paths.home,
-  validateSearch: (search: Record<string, unknown>): { session?: SampleSessionId } => {
-    const session = sampleSessionSchema.safeParse(search.session);
+  validateSearch: (search: Record<string, unknown>): { session?: HomeSessionId } => {
+    const session = homeSessionSchema.safeParse(search.session);
     return session.success ? { session: session.data } : {};
   },
   component: function Home(): ReactElement {

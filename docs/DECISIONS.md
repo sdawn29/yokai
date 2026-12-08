@@ -27,6 +27,12 @@ Versions resolved in `pnpm-lock.yaml` are the reproducible baseline. Development
 
 - Use the Hugeicons React renderer 1.1.10 and Core Free icons 4.4.0 for workbench glyphs. The UI package imports named glyphs and applies shared presentation defaults. [Hugeicons React setup](https://hugeicons.com/docs/integrations/react/quick-start)
 
+## Milestone 2 mock session decision
+
+The first Milestone 2 slice uses a bounded in-memory session snapshot over the existing Electron IPC bridge. Stop and approval target a specific active turn. Approval applies only to the simulated action. The mock adapter uses abortable Node promise timers. [Electron IPC](https://www.electronjs.org/docs/latest/tutorial/ipc) · [Node promise timers](https://nodejs.org/api/timers.html#timers-promises-api)
+
+Cursor CLI is the first external provider. Use the official TypeScript SDK `@agentclientprotocol/sdk` 2.12.1 on its stable ACP v1 entry point. The adapter uses the SDK's validated stdio transport, negotiates the version before opening a session, accepts text chunks, and maps approvals to the original ACP option IDs. Cursor CLI `2026.10.01-e373342` verified the live handshake. [ACP TypeScript SDK](https://agentclientprotocol.github.io/typescript-sdk/) · [ACP Prompt Turn](https://agentclientprotocol.com/protocol/v1/prompt-turn) · [Cursor ACP command](https://forum.cursor.com/t/not-found-agent-acp/154508/2)
+
 ## Open decisions
 
 SQLite, ACP and MCP, OS-backed credentials, and later daemon extraction still need validation in their respective milestones. OS support beyond the tested macOS arm64 development setup, package distribution, SDK compatibility policy beyond v1, enforceable extension isolation and the connector authentication model remain open. Effect, a custom archive, a marketplace, a workflow DSL, Monaco and terminal integration are deferred.

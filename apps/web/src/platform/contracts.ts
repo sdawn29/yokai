@@ -1,4 +1,4 @@
-import type { Actions, Json, Workbench } from '@yokai/workbench-contract';
+import type { Actions, AgentSnapshot, Json, Workbench } from '@yokai/workbench-contract';
 
 export interface RequestOptions {
   signal?: AbortSignal;
@@ -7,6 +7,14 @@ export interface RequestOptions {
 /** Shared feature-facing operations. The transport is chosen at startup. */
 export interface WorkbenchClient {
   mode: 'desktop' | 'preview';
+  agents: {
+    getSnapshot(): Promise<AgentSnapshot>;
+    subscribe(listener: (snapshot: AgentSnapshot) => void): () => void;
+    create(args: Actions['createAgentSession']['args']): Promise<string | null>;
+    send(args: Actions['sendAgentPrompt']['args']): Promise<null>;
+    stop(args: Actions['stopAgentTurn']['args']): Promise<null>;
+    answer(args: Actions['answerAgentApproval']['args']): Promise<null>;
+  };
   workbench: {
     getSnapshot(options?: RequestOptions): Promise<Workbench>;
     subscribe(listener: (snapshot: Workbench) => void): () => void;

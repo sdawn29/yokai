@@ -11,6 +11,11 @@ const tool = { id: 'example.hello.echo', requestId: randomUUID(), input: { text:
 
 function handler(tool: IpcHandlers['tool']): IpcHandlers {
   return {
+    agentSnapshot: async () => ({ revision: 0, sessions: [], cursorAvailable: false }),
+    createAgentSession: async () => randomUUID(),
+    sendAgentPrompt: async () => null,
+    stopAgentTurn: async () => null,
+    answerAgentApproval: async () => null,
     snapshot: async () => ({ revision: 0, extensions: [], commands: [], views: [], tools: [] }),
     addFolder: async () => null,
     addExample: async () => null,
@@ -33,6 +38,25 @@ test('IPC rejects other windows, subframes and disallowed origins or URLs', asyn
     assert.ok(!result.ok);
     assert.equal(result.error.code, 'FORBIDDEN');
   }
+});
+
+test('agent IPC validates scenarios, prompt size and approval identity', async () => {
+  const handlers = handler(async () => null);
+  handlers.sendAgentPrompt = async () => assert.fail('Unexpected execution');
+  handlers.answerAgentApproval = async () => assert.fail('Unexpected execution');
+  const sessionId = randomUUID();
+  for (const args of [
+    { sessionId, prompt: 'hi', scenario: 'unknown' },
+    { sessionId, prompt: 'a'.repeat(501), scenario: 'reply' },
+    { sessionId, prompt: '   ', scenario: 'reply' },
+  ]) {
+    const reply = await receive(handlers, 'sendAgentPrompt', validSender, args);
+    assert.ok(!reply.ok);
+    assert.equal(reply.error.code, 'INVALID_REQUEST');
+  }
+  const reply = await receive(handlers, 'answerAgentApproval', validSender, { sessionId, approve: true });
+  assert.ok(!reply.ok);
+  assert.equal(reply.error.code, 'INVALID_REQUEST');
 });
 
 test('IPC rejects unexpected, invalid, deep and oversized payloads before dispatch', async () => {

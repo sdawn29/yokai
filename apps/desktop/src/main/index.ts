@@ -1,12 +1,15 @@
 import path from 'node:path';
 import { readdir, readFile } from 'node:fs/promises';
 import { app, BrowserWindow, dialog, ipcMain, protocol, session, utilityProcess } from 'electron';
+import { mockAgent } from '../agents/mock-adapter';
+import { AgentSessions } from '../agents/sessions';
+import { cursorAgent, findCursorAgent } from '../agents/cursor-adapter';
 import { discover } from '../extension/discovery';
 import { ExtensionManager } from '../extension/manager';
 import { YokaiError } from '@yokai/workbench-contract';
 import { receive } from './ipc';
 import { desktopLimits, isWorkbenchDocument, workbenchHost, workbenchOrigin, workbenchScheme, workbenchUrl } from '../config/constants';
-import { workbenchChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
+import { agentChanged, workbenchChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
 import type { IpcHandlers } from './ipc';
 
 const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
@@ -17,6 +20,11 @@ let window: BrowserWindow | undefined;
 let quitting = false;
 let snapshotTimer: ReturnType<typeof setTimeout> | undefined;
 const operations = new Map<string, AbortController>();
+const cursor = findCursorAgent();
+const agents = new AgentSessions(mockAgent, (snapshot) => {
+  const contents = window?.webContents;
+  if (contents && !contents.isDestroyed() && isWorkbenchDocument(contents.getURL())) contents.send(agentChanged, snapshot);
+}, cursor ? (workspace) => cursorAgent(cursor, workspace) : undefined);
 const manager = new ExtensionManager(
   ({ root, manifest }) => {
     const child = utilityProcess.fork(path.join(__dirname, '../extension/entry.js'), [], {
@@ -81,12 +89,41 @@ async function run<T>(requestId: string, invoke: (signal: AbortSignal) => Promis
   }
 }
 
-function cancelOperations() {
+async function cancelOperations() {
   for (const controller of operations.values()) controller.abort();
   operations.clear();
+  await agents.stopAll();
 }
 
 const handlers: IpcHandlers = {
+  agentSnapshot: async () => agents.snapshot(),
+  createAgentSession: async ({ provider }) => {
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    if (provider === 'mock') return agents.create();
+    if (!cursor || !window) throw new YokaiError('NOT_FOUND', 'Cursor CLI is unavailable.');
+    if (choosingFolder) throw new YokaiError('BUSY', 'A folder dialog is already open.');
+    const owner = window;
+    choosingFolder = true;
+    try {
+      const choice = await dialog.showOpenDialog(owner, {
+        title: 'Choose a workspace for Cursor',
+        buttonLabel: 'Open Cursor session',
+        properties: ['openDirectory'],
+      });
+      const workspace = choice.filePaths[0];
+      if (choice.canceled || !workspace || owner.isDestroyed() || quitting) return null;
+      return agents.create('cursor', workspace);
+    } finally {
+      choosingFolder = false;
+    }
+  },
+  sendAgentPrompt: async (args) => {
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    agents.send(args);
+    return null;
+  },
+  stopAgentTurn: async (args) => { agents.stop(args); return null; },
+  answerAgentApproval: async (args) => { agents.answer(args); return null; },
   snapshot: async () => manager.snapshot(),
   addFolder: () => addExtension(false),
   addExample: () => addExtension(true),
@@ -141,9 +178,9 @@ async function createWindow() {
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
   contents.on('will-frame-navigate', (event) => event.preventDefault());
   contents.on('will-attach-webview', (event) => event.preventDefault());
-  contents.on('render-process-gone', cancelOperations);
+  contents.on('render-process-gone', () => { void cancelOperations(); });
   owner.on('closed', () => {
-    cancelOperations();
+    void cancelOperations();
     window = undefined;
   });
   await owner.loadURL(workbenchUrl);
@@ -183,6 +220,5 @@ app.on('before-quit', (event) => {
   if (quitting) return;
   event.preventDefault();
   quitting = true;
-  cancelOperations();
-  void manager.shutdown().finally(() => app.quit());
+  void Promise.allSettled([cancelOperations(), manager.shutdown()]).then(() => app.quit());
 });

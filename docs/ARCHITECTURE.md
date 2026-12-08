@@ -24,7 +24,7 @@ The internal workbench contract owns the operation names and Zod schemas for req
 
 TanStack Router owns navigation and typed route parameters. Each section supplies its contextual left sidebar and the central page. Home supplies its own Browser and Files pane. Extensions, Tools and contributed views use the available main workspace. A future page can supply an optional utility pane through the same layout interface.
 
-TanStack Query owns async data and mutation state. Feature key factories define cache identity. Extensions, Tools, Views and Commands share a single workbench snapshot key. Snapshot revisions prevent stale fetches from overwriting newer pushed state. Successful commands invalidate extension view queries. Zustand holds sidebar visibility, selected utility content, open extension tabs, and the local sample session state. The router identifies the active sample session.
+TanStack Query owns async data and mutation state. Feature key factories define cache identity. Extensions, Tools, Views and Commands share a single workbench snapshot key. Agent sessions have a separate snapshot key. Snapshot revisions prevent stale fetches from overwriting newer pushed state. Successful commands invalidate extension view queries. Zustand holds sidebar visibility, selected utility content, open extension tabs, sample messages and composer drafts. The router identifies the active mock or sample session.
 
 `packages/ui` wraps UI SDK controls with the dark grayscale Tailwind theme and supplies Storybook examples. Features depend on the component library and a typed platform client. The renderer interprets declarative contribution data and never imports extension code.
 
@@ -34,6 +34,12 @@ The manager validates the manifest before asking for trust, exposes contribution
 
 The supervisor uses a five-second deadline for activation and operations. Cancellation rejects the caller and sends an abort signal to the worker. Disabling withdraws contributions immediately and allows up to 750 ms for cleanup before stopping the process. Worker exits, invalid messages and timeouts retire contributions and surface failures. Enabling a failed extension permits a new lazy activation.
 
+## Agent sessions
+
+Electron main owns a bounded in-memory session controller. The mock adapter streams deterministic text chunks and can pause for a simulated approval. The Cursor adapter lazily launches one installed CLI process per thread using the folder selected through Electron. It negotiates ACP v1 over bounded newline-delimited JSON-RPC, opens a session without client tools, and reuses its provider session ID until the connection ends. Stop sends the ACP cancel notification. If Cursor fails to acknowledge it within two seconds, Yokai closes the connection and terminates the process. App shutdown also closes agent processes.
+
+The controller assigns turn and approval IDs, cancels active work with an abort signal, and publishes revisioned snapshots through the existing validated Electron bridge. Navigation leaves the run active, and a renderer reload fetches the latest snapshot. Drafts live in the renderer and survive route changes. The rendered transcript shows text and approval requests. Plans, general tool activity, model selection, provider session resumption and disk persistence are outside this slice.
+
 ## Later milestones
 
-The Home session threads, Browser view and Files view are sample content. Real agent sessions begin in Milestone 2. Live browsing and file access require separately scoped capabilities. SQLite, credentials, MCP and native inference are later additions. A separate daemon remains an extraction option.
+Browser and Files display fixture content. Live browsing and file access require separately scoped capabilities. SQLite, credentials, MCP and native inference are later additions. A separate daemon remains an extraction option.

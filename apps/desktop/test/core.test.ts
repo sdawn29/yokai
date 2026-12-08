@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { fork } from 'node:child_process';
+import { fork, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import type { ChildProcess } from 'node:child_process';
 import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -7,13 +8,50 @@ import path from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
+import { randomUUID } from 'node:crypto';
 import type { ExtensionManifest } from '@yokai/sdk';
+import { agentSnapshotSchema } from '@yokai/workbench-contract';
+import { cursorThread } from '../src/agents/cursor-adapter';
+import { AgentSessions } from '../src/agents/sessions';
 import { discover } from '../src/extension/discovery';
 import { ExtensionManager } from '../src/extension/manager';
 import { Supervisor } from '../src/extension/supervisor';
 
 const sampleFolder = path.resolve('../../extensions/example');
 const IDs = { extension: 'example.hello', command: 'example.hello.greet', view: 'example.hello.panel', tool: 'example.hello.echo' };
+
+test('agent decisions bind to one turn, and stopping clears the pending approval', async (context) => {
+  const sessions = new AgentSessions(() => ({
+    async run(_, { requestApproval, emitText }) {
+      emitText(await requestApproval('Simulated check'));
+    },
+    close() {},
+  }), (snapshot) => { agentSnapshotSchema.parse(snapshot); });
+  context.after(() => sessions.stopAll());
+  const sessionId = sessions.create();
+  const prompt = { sessionId, prompt: 'Check the workspace', scenario: 'approval' } as const;
+  const latest = () => sessions.snapshot().sessions[0]?.turns.at(-1);
+
+  sessions.send(prompt);
+  const turn = latest();
+  assert.ok(turn?.approval);
+  const decision = { sessionId, turnId: turn.id, approvalId: turn.approval.id, approve: true };
+  assert.throws(() => sessions.send(prompt), { code: 'BUSY' });
+  assert.throws(() => sessions.answer({ ...decision, approvalId: randomUUID() }), { code: 'NOT_FOUND' });
+  sessions.answer(decision);
+  assert.throws(() => sessions.answer(decision), { code: 'NOT_FOUND' });
+  await waitFor(() => latest()?.status === 'completed');
+
+  sessions.send(prompt);
+  const next = latest();
+  assert.ok(next?.approval);
+  sessions.stop({ sessionId, turnId: turn.id });
+  assert.equal(latest()?.approval?.status, 'pending');
+  assert.throws(() => sessions.answer(decision), { code: 'NOT_FOUND' });
+  sessions.stop({ sessionId, turnId: next.id });
+  await waitFor(() => latest()?.status === 'stopped');
+  assert.equal(latest()?.approval?.status, 'cancelled');
+});
 
 function harness(context: TestContext) {
   const children: ChildProcess[] = [];
@@ -52,6 +90,78 @@ async function waitFor(predicate: () => boolean) {
   }
   assert.ok(predicate(), 'Expected condition to become true');
 }
+
+test('Cursor ACP negotiates, reuses the remote session, scopes approvals, cancels and handles disconnect', async (context) => {
+  const launches: Promise<unknown>[] = [];
+  const workspace = process.cwd();
+  const adapter = cursorThread(workspace, () => {
+    const child = spawn(process.execPath, [path.join(workspace, 'test/fixtures/cursor-acp.mjs')], {
+      cwd: workspace, stdio: ['pipe', 'pipe', 'ignore'],
+    });
+    launches.push(once(child, 'close'));
+    return child;
+  });
+  context.after(async () => {
+    adapter.close();
+    await Promise.all(launches);
+  });
+
+  let response = '';
+  let requestCount = 0;
+  const controller = new AbortController();
+  const run = (prompt: string, signal = new AbortController().signal, decision: 'approved' | 'denied' = 'approved') =>
+    adapter.run({ prompt, scenario: 'reply' }, {
+      signal,
+      emitText: (chunk) => { response += chunk; },
+      requestApproval: async (title, details) => {
+        requestCount++;
+        assert.equal(title, 'Preview the sample');
+        assert.match(details ?? '', /sample\.txt/);
+        return decision;
+      },
+    });
+
+  await run('hello');
+  assert.equal(response, 'Cursor turn 1. Reply received.');
+  await run('approve');
+  assert.match(response, /Cursor turn 2. Permission outcome: once/);
+  await run('approve', undefined, 'denied');
+  assert.match(response, /Cursor turn 3. Permission outcome: deny/);
+  await run('missing details');
+  assert.match(response, /Cursor turn 4. Permission outcome: deny/);
+  assert.equal(requestCount, 2);
+
+  const stopped = run('stop', controller.signal);
+  await waitFor(() => response.includes('Cursor turn 5.'));
+  controller.abort();
+  await assert.rejects(stopped, { code: 'CANCELLED' });
+  await run('hello');
+  assert.match(response, /Cursor turn 6. Reply received./);
+  await assert.rejects(run('disconnect'), { code: 'HOST_EXITED' });
+  await assert.rejects(run('try again'), { code: 'HOST_EXITED' });
+  assert.equal(launches.length, 1);
+});
+
+test('Cursor ACP retires a child that ignores cancellation', { timeout: 10_000 }, async (context) => {
+  const workspace = process.cwd();
+  const adapter = cursorThread(workspace, () => spawn(process.execPath, [path.join(workspace, 'test/fixtures/cursor-acp.mjs')], {
+    cwd: workspace, stdio: ['pipe', 'pipe', 'ignore'],
+  }));
+  context.after(() => adapter.close());
+  const controller = new AbortController();
+  const input = { prompt: 'ignore stop', scenario: 'reply' } as const;
+  const turn = adapter.run(input, {
+    signal: controller.signal,
+    emitText: () => controller.abort(),
+    requestApproval: async () => 'denied',
+  });
+  await assert.rejects(turn, { code: 'HOST_EXITED' });
+  await assert.rejects(adapter.run(input, {
+    signal: new AbortController().signal,
+    emitText: () => {},
+    requestApproval: async () => 'denied',
+  }), { code: 'HOST_EXITED' });
+});
 
 test('discovery rejects incompatible versions and non-namespaced or duplicate IDs', async (context) => {
   const old = await fixture(context);

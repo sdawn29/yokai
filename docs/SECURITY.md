@@ -19,3 +19,13 @@ Yokai uses an explicit native prompt before trusting a local folder. Discovery c
 Cancellation and deadlines bound workbench waits and individual worker lifecycles. Extension subprocesses, filesystem or network actions, and resource usage are outside the worker lifecycle guarantee. Output passed through SDK calls is treated as text or JSON, and recent SDK logs are bounded. Extension authors are responsible for keeping secrets out of those logs. The IPC budgets apply after transport deserialization. Stronger isolation, credential handling and resource controls are future work.
 
 The web workbench uses separate desktop and browser-preview clients. Electron assets come from the Vite build. Browser and Files on Home use local fixture content. Live browsing and filesystem access require new IPC capabilities and scope checks.
+
+## Mock agent sessions
+
+The mock adapter runs local timers and returns static text with the supplied prompt. Its approval covers only a simulated action. The controller binds a decision to the session, active turn and one-time approval ID. Pending requests expire after 60 seconds or clear when the turn stops. Session state is bounded and held in memory. The mock uses no provider credentials, files, commands, extension tools or network.
+
+## Cursor ACP
+
+Electron launches the selected CLI executable with a fixed argument array and the user-selected workspace as the working directory. It forwards a short environment allowlist and leaves sign-in to Cursor. The ACP client advertises no filesystem or terminal operations and sends an empty client MCP list. Cursor may still invoke its own tools or read its own configuration under the user's OS account. The selected folder sets the working directory and provides no OS isolation.
+
+Yokai offers approval when Cursor supplies concrete input or a diff, unique one-time option IDs and details within the display limit. It rejects unsupported, oversized and ambiguous requests and never selects an always-allow option. Decisions bind to the pending session and tool request. Cursor's own permission policy governs operations that run without an ACP request. On Stop, Yokai sends `session/cancel` and terminates the CLI process if it does not settle in time. Already-performed actions and child processes independently spawned by the CLI are outside that guarantee.

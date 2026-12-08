@@ -27,4 +27,4 @@ Skills, manual workflows, packaged extensions, dev tooling and documentation. La
 
 The Electron workbench, public SDK v1, local extension lifecycle and Hello Yokai are implemented. The sample runs through the same consent and SDK path as a third-party folder. Setup and verification commands are in the [README](../README.md).
 
-Next is Milestone 2. Start with the mock adapter and normalized session events, then validate ACP capability negotiation, streaming and cancellation for each supported locally installed agent.
+Home can run mock sessions and connect Cursor CLI through ACP v1. The local CLI handshake has been verified. Streaming, approval, cancellation and disconnect handling pass against a fake ACP process. Next, verify a signed-in Cursor turn in a disposable workspace, then add the next provider behind the same session interface.

@@ -2,6 +2,11 @@ import type { Actions } from './index';
 
 /** Wire names shared by Electron main and the sandboxed preload. */
 export const workbenchChannels = {
+  agentSnapshot: 'yokai:agentSnapshot',
+  createAgentSession: 'yokai:createAgentSession',
+  sendAgentPrompt: 'yokai:sendAgentPrompt',
+  stopAgentTurn: 'yokai:stopAgentTurn',
+  answerAgentApproval: 'yokai:answerAgentApproval',
   snapshot: 'yokai:snapshot',
   addFolder: 'yokai:addFolder',
   addExample: 'yokai:addExample',
@@ -13,4 +18,5 @@ export const workbenchChannels = {
 } as const satisfies Record<keyof Actions, string>;
 
 export const workbenchChanged = 'yokai:changed';
+export const agentChanged = 'yokai:agentChanged';
 export const workbenchBridge = 'yokai';
