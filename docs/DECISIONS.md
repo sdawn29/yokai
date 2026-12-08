@@ -1,7 +1,26 @@
 # Decision log
 
-Confirmed by user: name Yokai; clean-slate project; general-purpose harness; desktop primary; extensible third-party plugin platform; local installed Claude Code/Codex/Cursor integration; direct model support; Jira/GitHub/GitLab use cases.
+## Confirmed scope
 
-Proposed (validate before committing): Electron + React + TypeScript + Vite; pnpm; versioned RPC extension host; local-first; SQLite; ACP/MCP; OS credential storage; declarative views before arbitrary webviews; trusted plugins only initially; separate daemon later. These are not user-mandated technology choices. Effect.ts, custom archive format, marketplace, YAML workflow DSL, Monaco and terminal are deferred options.
+Yokai is a clean-slate, general-purpose desktop harness with a public extension platform. The same SDK must serve first-party and third-party extensions. Milestone 1 delivers Electron and React, typed and validated IPC, a supervised extension process, commands, views, tools, and a working sample. Local Claude Code, Codex CLI and Cursor agent integrations, direct model support, and Jira/GitHub/GitLab workflows remain product requirements for later milestones.
 
-Open questions: OS support matrix; exact model SDK; enforceable extension isolation across OSes; SDK compatibility policy; connector auth distribution; background execution model; license; package/domain availability. Do not block milestone 1 on these unless necessary; document reversible assumptions.
+## Milestone 1 decisions
+
+- Use three workspace packages: desktop, SDK and example. Core, host and protocol have concrete module boundaries in desktop. Separate packages can follow a second caller or distribution requirement.
+- Use Electron utility processes and a small versioned request/response protocol over Electron's process channel. Extension authors depend on SDK v1. Its public version is independent of the private RPC version.
+- Use explicit trust for built local folders and in-memory installation state. The required SDK version is a manifest integer. Namespaced declarations also serve as activation triggers on first access, so separate activation-event strings and capability declarations are deferred.
+- Use declarative views with text and extension-owned command buttons. Manifest metadata describes views and tools. SDK registration attaches the implementation during activation. Both sidebar and main contributions open in workspace tabs.
+- Build the renderer with Vite and serve only built assets over Electron's custom scheme. This slice has a build-and-run development loop. Packaging and live reload remain open.
+
+## Dependency API checks
+
+Versions resolved in `pnpm-lock.yaml` are the reproducible baseline. Development was verified with Node.js 24.14.1 and pnpm 12.9.1.
+
+- Electron 45.6.1. Verified the sandboxed preload, context bridge, invoke handlers, frame checks, utility process messaging and exit events, secure standard scheme protocol handling, and native dialogs. The Electron package downloads the matching binary on demand. [Security](https://www.electronjs.org/docs/latest/tutorial/security) · [Context bridge](https://www.electronjs.org/docs/latest/api/context-bridge) · [IPC](https://www.electronjs.org/docs/latest/api/ipc-main) · [Utility process](https://www.electronjs.org/docs/latest/api/utility-process) · [Protocol](https://www.electronjs.org/docs/latest/api/protocol) · [Dialogs](https://www.electronjs.org/docs/latest/api/dialog) · [Installation](https://www.electronjs.org/docs/latest/tutorial/installation)
+- React and React DOM 19.3.1, Vite 8.4.1, and TypeScript 5.9.3. Verified React root mounting, Vite static builds and Node runtime requirements, and strict TypeScript compilation. [React](https://react.dev/reference/react-dom/client/createRoot) · [Vite](https://vite.dev/guide/) · [TSConfig](https://www.typescriptlang.org/tsconfig/) · [pnpm workspaces](https://pnpm.io/workspaces)
+- Zod 4.6.7, Ajv 8.20.0 and semver 7.8.6. Use strict data schemas and structured parsing errors, compile synchronous draft-07 tool schemas and validate manifest release versions. [Zod](https://zod.dev/api) · [Ajv](https://ajv.js.org/json-schema.html) · [node-semver](https://github.com/npm/node-semver)
+- Use ESLint 10.16.0 flat config with typescript-eslint 8.74.0, Node's built-in test runner and child-process APIs for core checks, and Playwright Core 1.65.2 for the Electron smoke test. [ESLint](https://eslint.org/docs/latest/use/configure/configuration-files) · [typescript-eslint](https://typescript-eslint.io/getting-started/) · [Node test runner](https://nodejs.org/api/test.html) · [Node child processes](https://nodejs.org/api/child_process.html) · [Playwright Electron](https://playwright.dev/docs/api/class-electron)
+
+## Open decisions
+
+SQLite, ACP and MCP, OS-backed credentials, and later daemon extraction still need validation in their respective milestones. OS support beyond the tested macOS arm64 development setup, package distribution, SDK compatibility policy beyond v1, enforceable extension isolation and the connector authentication model remain open. Effect, a custom archive, a marketplace, a workflow DSL, Monaco and terminal integration are deferred.

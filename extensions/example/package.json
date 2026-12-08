@@ -1,0 +1,7 @@
+{
+  "name": "@yokai/example",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {"build": "pnpm --filter @yokai/sdk build && tsc", "typecheck": "tsc --noEmit"},
+  "devDependencies": {"@yokai/sdk": "workspace:*"}
+}

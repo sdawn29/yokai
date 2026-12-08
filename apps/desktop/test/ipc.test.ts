@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { receive, workbenchOrigin, workbenchUrl } from '../src/main/ipc';
+import type { IpcHandlers } from '../src/main/ipc';
+import { YokaiError } from '../src/shared/errors';
+
+const validSender = { matchesWindow: true, isMainFrame: true, origin: workbenchOrigin, url: workbenchUrl };
+const tool = { id: 'example.hello.echo', requestId: randomUUID(), input: { text: 'hello' } };
+
+function handler(tool: IpcHandlers['tool']): IpcHandlers {
+  return {
+    snapshot: async () => ({ revision: 0, extensions: [], commands: [], views: [], tools: [] }),
+    addFolder: async () => null,
+    addExample: async () => null,
+    setEnabled: async () => null,
+    command: async () => ({ message: 'ok' }),
+    view: async () => ({ blocks: [] }),
+    cancel: async () => null,
+    tool,
+  };
+}
+
+test('IPC rejects other windows, subframes and disallowed origins or URLs', async () => {
+  const handlers = handler(async () => assert.fail('Unexpected execution'));
+  for (const fields of [
+    { matchesWindow: false }, { isMainFrame: false },
+    { origin: 'https://example.com' }, { url: 'yokai://workbench/other.html' },
+  ]) {
+    const result = await receive(handlers, 'tool', { ...validSender, ...fields }, tool);
+    assert.ok(!result.ok);
+    assert.equal(result.error.code, 'FORBIDDEN');
+  }
+});
+
+test('IPC rejects unexpected, invalid, deep and oversized payloads before dispatch', async () => {
+  const handlers = handler(async () => assert.fail('Unexpected execution'));
+  let deep: unknown = '';
+  for (let index = 0; index < 40; index++) deep = [deep];
+  for (const args of [undefined, { ...tool, extra: true }, { ...tool, requestId: 'invalid' },
+    { ...tool, input: deep }, { ...tool, input: 'a'.repeat(65_537) }, { ...tool, input: new Date() }]) {
+    const result = await receive(handlers, 'tool', validSender, args);
+    assert.ok(!result.ok);
+    assert.equal(result.error.code, 'INVALID_REQUEST');
+  }
+});
+
+test('IPC dispatch preserves validated arguments and structured errors', async () => {
+  const handlers = handler(async (args) => {
+    assert.deepEqual(args, tool);
+    return args.input;
+  });
+  assert.deepEqual(await receive(handlers, 'tool', validSender, tool), { ok: true, value: tool.input });
+  handlers.tool = async () => { throw new YokaiError('INVALID_INPUT', 'Schema mismatch'); };
+  assert.deepEqual(await receive(handlers, 'tool', validSender, tool), {
+    ok: false, error: { code: 'INVALID_INPUT', message: 'Schema mismatch' },
+  });
+});

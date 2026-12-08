@@ -1,0 +1,187 @@
+import path from 'node:path';
+import { readdir, readFile } from 'node:fs/promises';
+import { app, BrowserWindow, dialog, ipcMain, protocol, session, utilityProcess } from 'electron';
+import { discover } from '../extension/discovery';
+import { ExtensionManager } from '../extension/manager';
+import { YokaiError } from '../shared/errors';
+import { receive, workbenchOrigin, workbenchUrl } from './ipc';
+import type { IpcHandlers } from './ipc';
+
+const scheme = 'yokai';
+const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
+protocol.registerSchemesAsPrivileged([{ scheme, privileges: { standard: true, secure: true } }]);
+app.setName('Yokai');
+
+let window: BrowserWindow | undefined;
+let quitting = false;
+let snapshotTimer: ReturnType<typeof setTimeout> | undefined;
+const operations = new Map<string, AbortController>();
+const manager = new ExtensionManager(
+  ({ root, manifest }) => {
+    const child = utilityProcess.fork(path.join(__dirname, '../extension/entry.js'), [], {
+      cwd: root, env: {}, stdio: 'ignore', serviceName: `Yokai Extension ${manifest.id}`,
+    });
+    return {
+      send: (message) => child.postMessage(message),
+      kill: () => { child.kill(); },
+      onMessage: (callback) => { child.on('message', callback); },
+      onExit: (callback) => { child.once('exit', callback); },
+    };
+  },
+  () => {
+    snapshotTimer ??= setTimeout(() => {
+      snapshotTimer = undefined;
+      if (window && !window.isDestroyed() && window.webContents.getURL() === workbenchUrl) {
+        window.webContents.send('yokai:changed', manager.snapshot());
+      }
+    }, 25);
+  },
+);
+
+let choosingFolder = false;
+async function addExtension(useExample: boolean) {
+  const owner = window;
+  if (!owner || quitting) throw new YokaiError('FORBIDDEN', 'Workbench is unavailable');
+  if (choosingFolder) throw new YokaiError('BUSY', 'An extension dialog is already open');
+  choosingFolder = true;
+  try {
+    const root = useExample
+      ? path.resolve(app.getAppPath(), '../../extensions/example')
+      : (await dialog.showOpenDialog(owner, { title: 'Select an extension folder', properties: ['openDirectory'] })).filePaths[0];
+    if (!root || owner.isDestroyed() || quitting) return null;
+    const candidate = await discover(root);
+    if (owner.isDestroyed() || quitting) return null;
+    const { response } = await dialog.showMessageBox(owner, {
+      type: 'warning',
+      title: 'Trust local extension?',
+      message: `Trust ${candidate.manifest.name}?`,
+      detail: `${candidate.manifest.id}  •  ${candidate.manifest.version}\n${candidate.root}\n\nAllow this folder to run code with your user account until Yokai exits. Only continue if you trust its contents.`,
+      buttons: ['Cancel', 'Trust for This Session'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    if (response === 1 && !owner.isDestroyed() && !quitting) manager.installTrusted(candidate);
+    return null;
+  } finally {
+    choosingFolder = false;
+  }
+}
+
+async function run<T>(requestId: string, invoke: (signal: AbortSignal) => Promise<T>) {
+  if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+  if (operations.has(requestId) || operations.size >= 32) throw new YokaiError('BUSY', 'Operation limit reached');
+  const controller = new AbortController();
+  operations.set(requestId, controller);
+  try {
+    return await invoke(controller.signal);
+  } finally {
+    if (operations.get(requestId) === controller) operations.delete(requestId);
+  }
+}
+
+function cancelOperations() {
+  for (const controller of operations.values()) controller.abort();
+  operations.clear();
+}
+
+const handlers: IpcHandlers = {
+  snapshot: async () => manager.snapshot(),
+  addFolder: () => addExtension(false),
+  addExample: () => addExtension(true),
+  setEnabled: async ({ id, enabled }) => {
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    await manager.setEnabled(id, enabled);
+    return null;
+  },
+  command: ({ id, requestId }) => run(requestId, (signal) => manager.command(id, signal)),
+  view: ({ id, requestId }) => run(requestId, (signal) => manager.view(id, signal)),
+  tool: ({ id, requestId, input }) => run(requestId, (signal) => manager.tool(id, input, signal)),
+  cancel: async ({ requestId }) => {
+    operations.get(requestId)?.abort();
+    return null;
+  },
+};
+
+async function loadWorkbenchAssets() {
+  const directory = path.resolve(__dirname, '../../../renderer');
+  const assets = await readdir(path.join(directory, 'assets'), { withFileTypes: true });
+  const files = ['index.html', ...assets.filter((file) => file.isFile()).map((file) => `assets/${file.name}`)];
+  const allowed = new Map<string, { body: Uint8Array<ArrayBuffer>; type: string }>();
+  const mime: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+  await Promise.all(files.map(async (file) => {
+    const type = mime[path.extname(file)];
+    if (type) allowed.set('/' + file, { body: Uint8Array.from(await readFile(path.join(directory, file))), type });
+  }));
+  protocol.handle(scheme, (request) => {
+    const url = new URL(request.url);
+    const asset = request.method === 'GET' && url.host === 'workbench' && !url.search && allowed.get(url.pathname);
+    if (!asset) return new Response(null, { status: 404 });
+    return new Response(asset.body, {
+      headers: { 'Content-Type': asset.type, 'Content-Security-Policy': csp, 'X-Content-Type-Options': 'nosniff' },
+    });
+  });
+}
+
+async function createWindow() {
+  const owner = new BrowserWindow({
+    width: 1180, height: 770, minWidth: 720, minHeight: 520, backgroundColor: '#141819',
+    title: 'Yokai',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webviewTag: false,
+    },
+  });
+  window = owner;
+  const contents = owner.webContents;
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  contents.on('will-frame-navigate', (event) => event.preventDefault());
+  contents.on('will-attach-webview', (event) => event.preventDefault());
+  contents.on('render-process-gone', cancelOperations);
+  owner.on('closed', () => {
+    cancelOperations();
+    window = undefined;
+  });
+  await owner.loadURL(workbenchUrl);
+}
+
+function startupFailure(error: unknown) {
+  console.error('Yokai could not start', error);
+  app.exit(1);
+}
+
+void app.whenReady().then(async () => {
+  await loadWorkbenchAssets();
+  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
+  for (const action of Object.keys(handlers) as (keyof IpcHandlers)[]) {
+    ipcMain.handle(`yokai:${action}`, (event, args: unknown) => {
+      const frame = event.senderFrame;
+      return receive(handlers, action, {
+        matchesWindow: window?.webContents === event.sender,
+        isMainFrame: frame !== null && frame === event.sender.mainFrame,
+        origin: frame?.origin,
+        url: frame?.url,
+      }, args);
+    });
+  }
+  session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
+    callback({ cancel: !details.url.startsWith(workbenchOrigin + '/') });
+  });
+  await createWindow();
+  app.on('activate', () => {
+    if (!window && !quitting) void createWindow().catch(startupFailure);
+  });
+}).catch(startupFailure);
+
+app.on('window-all-closed', () => app.quit());
+app.on('before-quit', (event) => {
+  if (quitting) return;
+  event.preventDefault();
+  quitting = true;
+  cancelOperations();
+  void manager.shutdown().finally(() => app.quit());
+});

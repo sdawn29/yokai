@@ -1,7 +1,37 @@
 # Yokai
 
-**Any agent. Any model. Any workflow.**
+A desktop-first, extension-first AI agent harness. Milestone 1 provides a desktop workbench and a local extension runtime. The included Hello Yokai extension adds a command, a view and an echo tool.
 
-A desktop-first, local-first, extension-first general-purpose AI agent harness. Yokai unifies native model execution, locally installed external agents, custom tools and connected services in an extensible workbench.
+## Run locally
 
-This repository contains a clean-slate design brief, not implemented software. The proposed stack and APIs are subject to validation. Start with `AGENTS.md` and `docs/ROADMAP.md`.
+Use Node.js 24.14.1 or newer and pnpm 12.9.1.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+pnpm start
+```
+
+Electron downloads its platform binary on first launch. You can fetch it ahead of time with `pnpm --filter @yokai/desktop exec install-electron`. The GUI needs a desktop session.
+
+1. Open **Extensions**, choose **Add Hello Yokai**, and select **Trust for This Session** in the native dialog. **Add folder** also accepts the built `extensions/example` directory or a local extension with a valid `yokai.json`.
+2. Open **Hello Yokai** under **Extension views**. Open the command palette with **Cmd+K** or **Ctrl+K** and run **Say hello**. The greeting count in the view updates.
+3. Open **Tools**, enter `{"text":"hello"}`, and run **Echo**. The result is `{"echo":"hello"}`. An input such as `{"text":1}` is rejected.
+4. Open **Extensions** and choose **Disable**. The command, view and tool disappear. **Enable** makes them available for a fresh activation.
+
+Only add folders you trust to run code as your user. Trust and enabled state last for the current app session. See [Extension development](docs/EXTENSIONS.md) and [Security](docs/SECURITY.md).
+
+## Checks
+
+```sh
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm test:desktop
+```
+
+`pnpm test` builds the application and runs the core and IPC suite using real Node child processes for the worker integration tests. `pnpm test:desktop` launches the built Electron app and uses a temporary profile. The test supplies deterministic responses to the native trust dialog and exercises the actual renderer, preload, main process and extension worker.
+
+On December 8, 2026, type checking and linting passed, all 14 core and IPC tests passed, and the Electron smoke test passed on macOS arm64. The GUI test required access to the host desktop outside the command sandbox. Electron renderer sandboxing stayed enabled.
+
+See the [architecture](docs/ARCHITECTURE.md), [decision log](docs/DECISIONS.md), and [roadmap](docs/ROADMAP.md) for the current implementation and Milestone 2 scope.

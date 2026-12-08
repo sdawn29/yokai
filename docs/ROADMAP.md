@@ -22,3 +22,9 @@ GitHub, Jira, GitLab as first-party extensions. Read-only retrieval first. Revie
 
 ## Milestone 5 — ecosystem
 Skills, manual workflows, packaged extensions, dev tooling and documentation. Later add daemon, scheduler, triggers, stronger isolation, registry and distribution. Design durable workflow runs and webhook security before enabling unattended actions.
+
+## Milestone 1 delivery
+
+The Electron workbench, public SDK v1, local extension lifecycle and Hello Yokai are implemented. The sample runs through the same consent and SDK path as a third-party folder. Setup and verification commands are in the [README](../README.md).
+
+Next is Milestone 2. Start with the mock adapter and normalized session events, then validate ACP capability negotiation, streaming and cancellation for each supported locally installed agent.

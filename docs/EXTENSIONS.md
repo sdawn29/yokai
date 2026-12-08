@@ -1,29 +1,25 @@
 # Extension platform
 
-The public SDK is a versioned contract, not access to internal core objects. First-party extensions must use the same contribution mechanisms as external developers. Extension ID is publisher.name; namespace contributions by extension ID.
+## Build a local extension
 
-Initial contributions: commands, sidebar/main views, tools. Later: agents, models, connectors, skills, workflows, triggers, settings, themes, context providers, editors, notifications and memory providers.
+Use the [Hello Yokai manifest](../extensions/example/yokai.json) and [implementation](../extensions/example/src/index.ts) as a starting point. An extension folder contains `yokai.json` and a compiled JavaScript entry. The SDK package is version `0.1.0` and supports contract version `1`. It is available from this repository. Run `pnpm --filter @yokai/sdk build` to build the declarations, then use a local dependency on `packages/sdk` or pack the built SDK for another project. No public package registry is configured.
 
-Example proposed manifest (validate with a schema):
-```json
-{
-  "id": "example.hello",
-  "version": "0.1.0",
-  "engines": { "yokai": "^0.1.0" },
-  "main": "dist/extension.js",
-  "activationEvents": ["onCommand:example.hello.greet"],
-  "permissions": [],
-  "contributes": {
-    "commands": [{"id":"example.hello.greet","title":"Hello Yokai"}],
-    "views": [{"id":"example.hello.panel","title":"Hello","location":"sidebar"}]
-  }
-}
-```
+The manifest must declare `sdkVersion: 1`, a semantic release `version`, a display `name`, a lowercase `publisher.name` ID, a relative `main` and a `contributes` object containing `commands`, `views` and `tools` arrays. Each contribution ID must be unique and start with the extension ID followed by a dot. `main` identifies a regular `.js`, `.cjs` or `.mjs` file inside the selected folder. Use standard Node module rules for CommonJS or ESM. Install any dependencies yourself before selecting the folder.
 
-Proposed SDK shape: activate(context), optional deactivate(), context.commands.register(id, handler), context.tools.register(definition, handler), context.window.registerView(definition), context.subscriptions for disposable resources. All privileged APIs are RPC-backed. Tool definition includes ID, description, JSON Schema, side-effect classification and required capabilities; validate arguments and results at host boundary.
+| Contribution | Manifest fields in addition to `id` and `title` | Register during activation |
+| --- | --- | --- |
+| Command | None | `context.commands.register(id, handler)` |
+| View | `location` of `sidebar` or `main` | `context.views.register(id, handler)` |
+| Tool | `description`, `sideEffects`, `inputSchema`, `outputSchema` | `context.tools.register(id, handler)` |
 
-Lifecycle: discover manifest without executing code; validate; check compatibility and permissions; activate lazily; register contributions; invoke; deactivate and dispose. Crash handling must remove stale registrations and leave core responsive. Prevent duplicate IDs and path traversal. Start with explicitly trusted local developer folders. Later add safe archive handling, packaged .ykx extensions, signatures, registry and updates.
+## Runtime contract
 
-Views: use host-rendered declarative components first; isolated sandboxed webviews with narrowly scoped message APIs later. Never import arbitrary extension React components into the privileged app bundle.
+Export `activate(context)` and optionally `deactivate()`. The first command, view, or tool invocation activates the extension. Register all declared IDs once in `activate`. Use `context.signal` for the extension lifetime, the handler's `signal` for cancellation of that invocation, `context.log(message)` for workbench logs and `context.subscriptions.push(disposable)` for asynchronous or synchronous cleanup. Shutdown calls `deactivate` and disposes subscriptions in reverse order within the host's cleanup deadline.
 
-Developer experience: sample extension, SDK typings, scaffold template, dev reload, logs, tool inspector and documentation. Marketplace is deferred.
+Commands return `{ message: string }`. Views return `{ blocks: [...] }` with `text` blocks or `command` blocks referring to commands declared by the same extension. Both view locations open as workbench tabs. The location controls grouping in the sidebar. The open view refreshes after a command completes.
+
+Tools receive JSON values and return JSON values. The worker compiles both schemas with strict Ajv using draft-07 before module activation and validates both invocation boundaries. Tool invocations from the workbench are limited to declarations with `sideEffects: "none"`. The `read` and `write` classifications are visible metadata. Trusted modules execute with the user's access regardless of that metadata. Tool visibility and policy for agent sessions are planned separately.
+
+Folder discovery reads only the manifest and checks the entry path. The folder is loaded after native trust confirmation and lazy activation. Trust covers mutable local code in the selected folder and its dependencies for the life of the application. Disabling removes contributions and enabling recreates state on the next invocation. A crash or timeout removes contributions and leaves an error in the Extensions page. See [Security](SECURITY.md) for the boundary.
+
+Packaged extensions, signatures, auto-updates, development reload and a marketplace remain future work.

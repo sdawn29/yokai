@@ -1,0 +1,25 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import type { Actions, DesktopApi, Workbench } from '../shared/desktop';
+import type { Result } from '../shared/errors';
+
+function call<K extends keyof Actions>(action: K, args: Actions[K]['args']): Promise<Result<Actions[K]['result']>> {
+  return ipcRenderer.invoke(`yokai:${action}`, args) as Promise<Result<Actions[K]['result']>>;
+}
+
+const api: DesktopApi = {
+  snapshot: () => call('snapshot', undefined),
+  addFolder: () => call('addFolder', undefined),
+  addExample: () => call('addExample', undefined),
+  setEnabled: (args) => call('setEnabled', args),
+  command: (args) => call('command', args),
+  view: (args) => call('view', args),
+  tool: (args) => call('tool', args),
+  cancel: (args) => call('cancel', args),
+  onChanged(listener) {
+    const receive = (_event: Electron.IpcRendererEvent, value: Workbench) => listener(value);
+    ipcRenderer.on('yokai:changed', receive);
+    return () => ipcRenderer.removeListener('yokai:changed', receive);
+  },
+};
+
+contextBridge.exposeInMainWorld('yokai', api);

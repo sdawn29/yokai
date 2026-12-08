@@ -1,0 +1,22 @@
+{
+  "name": "yokai",
+  "private": true,
+  "packageManager": "pnpm@12.9.1",
+  "engines": {
+    "node": ">=24.14.1"
+  },
+  "scripts": {
+    "build": "pnpm --filter @yokai/example build && pnpm --filter @yokai/desktop build",
+    "start": "pnpm --filter @yokai/desktop start",
+    "typecheck": "pnpm --filter @yokai/sdk build && pnpm --filter @yokai/example typecheck && pnpm --filter @yokai/desktop typecheck",
+    "lint": "eslint . --max-warnings 0",
+    "test": "pnpm build && pnpm --filter @yokai/desktop test",
+    "test:desktop": "pnpm build && pnpm --filter @yokai/desktop test:desktop"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "eslint": "^10.0.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.57.0"
+  }
+}
