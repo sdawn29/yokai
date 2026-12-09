@@ -119,11 +119,11 @@ export function ExtensionsPage({ extensionId }: { extensionId?: string }) {
         {Boolean(data?.extensions.length) && <ul role="list" className="mt-5 grid gap-2">
           {data?.extensions.map((item) => <li key={item.id}>
             <Link to={paths.extension} params={{ extensionId: item.id }}
-              className="ui-surface ui-control flex min-w-0 items-center gap-3 p-3 hover:border-edge hover:bg-raised">
-              <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-edge bg-selected"><BlocksIcon size={16} aria-hidden="true" /></span>
+              className="ui-surface ui-control flex min-w-0 items-center gap-3 p-3 hover:bg-raised">
+              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-selected"><BlocksIcon size={16} aria-hidden="true" /></span>
               <span className="min-w-0 flex-1 break-words"><strong className="block text-sm">{item.name}</strong>
                 <code className="block text-xs text-muted">{item.id} · {item.version}</code></span>
-              <span className="rounded-md border border-line bg-inset px-2 py-1 text-xs text-muted">{statusLabels[item.status]}</span>
+              <span className="rounded-md bg-inset px-2 py-1 text-xs text-muted">{statusLabels[item.status]}</span>
               <ChevronRightIcon size={14} className="shrink-0" aria-hidden="true" />
             </Link>
           </li>)}

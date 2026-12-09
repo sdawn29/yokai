@@ -12,6 +12,10 @@ const tool = { id: 'example.hello.echo', requestId: randomUUID(), input: { text:
 function handler(tool: IpcHandlers['tool']): IpcHandlers {
   return {
     agentSnapshot: async () => ({ revision: 0, sessions: [], cursorAvailable: false }),
+    listProjects: async () => [],
+    pickProjectFolders: async () => null,
+    addProject: async () => assert.fail('Unexpected project creation'),
+    removeProject: async () => null,
     createAgentSession: async () => randomUUID(),
     sendAgentPrompt: async () => null,
     stopAgentTurn: async () => null,
@@ -57,6 +61,27 @@ test('agent IPC validates scenarios, prompt size and approval identity', async (
   const reply = await receive(handlers, 'answerAgentApproval', validSender, { sessionId, approve: true });
   assert.ok(!reply.ok);
   assert.equal(reply.error.code, 'INVALID_REQUEST');
+});
+
+test('project and scoped session IPC accepts IDs rather than renderer-supplied folders', async () => {
+  const handlers = handler(async () => null);
+  handlers.pickProjectFolders = async () => assert.fail('Unexpected folder request');
+  handlers.createAgentSession = async () => assert.fail('Unexpected session creation');
+  const folderId = randomUUID();
+  for (const result of [
+    await receive(handlers, 'addProject', validSender, { path: '/unregistered' }),
+    await receive(handlers, 'addProject', validSender, { name: 'Project', folderIds: ['/unregistered'] }),
+    await receive(handlers, 'addProject', validSender, { name: '   ', folderIds: [folderId] }),
+    await receive(handlers, 'addProject', validSender, { name: 'Project', folderIds: [folderId, folderId] }),
+    await receive(handlers, 'addProject', validSender, { name: 'Project', folderIds: [] }),
+    await receive(handlers, 'pickProjectFolders', validSender, { retainedIds: ['/unregistered'] }),
+    await receive(handlers, 'createAgentSession', validSender, { provider: 'cursor', projectId: '/unregistered' }),
+    await receive(handlers, 'createAgentSession', validSender, { provider: 'cursor', cwd: '/unregistered' }),
+    await receive(handlers, 'createAgentSession', validSender, { provider: 'cursor', folderId }),
+  ]) {
+    assert.ok(!result.ok);
+    assert.equal(result.error.code, 'INVALID_REQUEST');
+  }
 });
 
 test('IPC rejects unexpected, invalid, deep and oversized payloads before dispatch', async () => {

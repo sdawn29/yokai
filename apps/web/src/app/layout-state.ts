@@ -12,6 +12,7 @@ interface LayoutState {
   setLeftOpen(open: boolean): void;
   setHomeRightOpen(open: boolean): void;
   setSidebarWidth(side: SidebarSide, width: number): void;
+  resetSidebarWidths(): void;
   setUtilityTab(tab: LayoutState['utilityTab']): void;
   setUtilityFile(file: LayoutState['utilityFile']): void;
   setCommandOpen(open: boolean): void;
@@ -31,6 +32,7 @@ export const useLayout = create<LayoutState>()((set) => ({
   setHomeRightOpen: (homeRightOpen) => set({ homeRightOpen }),
   setSidebarWidth: (side, width) => set(({ sidebarWidths }) =>
     sidebarWidths[side] === width ? {} : { sidebarWidths: { ...sidebarWidths, [side]: width } }),
+  resetSidebarWidths: () => set({ sidebarWidths: {} }),
   setUtilityTab: (utilityTab) => set({ utilityTab }),
   setUtilityFile: (utilityFile) => set({ utilityFile }),
   setCommandOpen: (commandOpen) => set({ commandOpen }),

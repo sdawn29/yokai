@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import process from 'node:process';
+import path from 'node:path';
 import { createInterface } from 'node:readline';
 
 // A fake Cursor process speaking ACP v1 over stdio. It has no model or workspace access.
@@ -57,7 +58,7 @@ lines.on('line', (line) => {
         } });
         break;
       }
-      update('Reply received.');
+      update(text === 'workspace' ? 'Workspace: ' + path.basename(process.cwd()) : 'Reply received.');
       reply(id, { stopReason: 'end_turn' });
       break;
     }

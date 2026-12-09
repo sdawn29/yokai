@@ -10,5 +10,6 @@ Yokai is a new, desktop-first, general-purpose AI agent harness. Do not assume a
 - Keep agent and model integrations behind adapters; negotiate capabilities rather than assume parity. Do not extract credentials from existing applications.
 - Use mocks for automated external-agent and connector tests. Never post reviews, mutate tickets, install agents or access real secrets in tests.
 - Verify dependency APIs against current official docs before using them; record versions and assumptions. Do not invent APIs.
+- Before using UI SDK, follow the `ui-sdk` skill if installed and read `node_modules/@ui-sdk/react/docs/llms.txt` from `packages/ui`. When building a new component, search `node_modules/@ui-sdk/react/docs/core.md` by heading and read `node_modules/@ui-sdk/react/docs/rendering.md`.
 - Run relevant lint, typecheck and tests; report actual results, unresolved risks and next steps. Update documentation when contracts change.
 - Initial scope is roadmap milestone 1 only unless explicitly requested otherwise. Prefer small working implementations over speculative abstractions.

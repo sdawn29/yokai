@@ -46,7 +46,7 @@ export function ToolRunner({ tool }: { tool: Workbench['tools'][number] }) {
         </div>
         {!desktop && <p className="text-sm text-muted">Open Yokai desktop to run tools.</p>}
         {tool.sideEffects !== 'none' && <p className="text-sm text-muted">This workbench runs tools declared side-effect-free.</p>}
-        <details className="group border-t border-line pt-3 text-sm">
+        <details className="rule-t group pt-3 text-sm">
           <summary className="ui-control flex cursor-pointer list-none items-center gap-2 rounded-md text-muted hover:text-ink">
             <ChevronDownIcon size={14} className="group-open:rotate-180" aria-hidden="true" />Input schema
           </summary>

@@ -36,7 +36,7 @@ export function CommandPalette() {
   return <>
     <CommandMenu open={open} onOpenChange={setOpen} items={workbenchClient.mode === 'desktop' ? data?.commands ?? [] : []} onSelect={run} />
     {(notice || command.isPending) && <div role={command.error ? 'alert' : 'status'}
-      className="ui-surface fixed right-5 bottom-5 z-30 flex max-w-[calc(100%-2.5rem)] items-center gap-3 border-edge px-3 py-2 text-sm shadow-lg">
+      className="ui-surface rule fixed right-5 bottom-5 z-30 flex max-w-[calc(100%-2.5rem)] items-center gap-3 px-3 py-2 text-sm shadow-lg">
       <span className="break-words">{command.isPending ? 'Running command…' : notice}</span>
       {command.isPending
         ? <Button onClick={() => operation.current?.abort()}>Cancel</Button>

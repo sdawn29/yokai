@@ -28,6 +28,7 @@ async function desktopOnly(): Promise<never> {
 
 export const browserClient: WorkbenchClient = {
   mode: 'preview',
+  projects: { list: async () => [], pickFolders: desktopOnly, add: desktopOnly, remove: desktopOnly },
   agents: {
     getSnapshot: async () => ({ revision: 0, sessions: [], cursorAvailable: false }),
     subscribe: () => () => {},

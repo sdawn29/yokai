@@ -84,7 +84,7 @@ export function AgentConversation({ session }: { session: AgentSession }) {
     </p>
     <SessionComposer draft={draft} onDraft={(value) => write(session.id, value)} onSend={send}
       limit={agentLimits.prompt} disabled={Boolean(active) || actions.isPending || full}
-      placeholder={full ? 'Start a new session to continue' : cursor ? 'Message Cursor…' : 'Message the mock agent…'}
+      placeholder={full ? 'Start a new thread to continue' : cursor ? 'Message Cursor…' : 'Message the mock agent…'}
       footer={cursor ? <span className="text-xs text-muted">Cursor ACP</span> : <label className="flex items-center gap-2 text-xs text-muted">
         Scenario
         <select className="ui-inset px-2 py-1.5 text-xs text-ink" value={scenario} disabled={Boolean(active) || actions.isPending || full}

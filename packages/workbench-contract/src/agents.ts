@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { projectFolderId, projectId } from './projects';
 
 export const agentLimits = { sessions: 12, turns: 24, prompt: 500, response: 8192, approvalDetails: 4096 } as const;
 export const agentSessionId = z.uuid();
@@ -26,6 +27,7 @@ const session = z.strictObject({
   id: agentSessionId,
   title: z.string().min(1).max(120),
   provider: agentProvider,
+  projectId: projectId.optional(),
   turns: z.array(turn).max(agentLimits.turns),
 });
 
@@ -41,7 +43,11 @@ export type AgentTurn = z.infer<typeof turn>;
 const turnTarget = { sessionId: agentSessionId, turnId: z.uuid() };
 export const agentActions = {
   agentSnapshot: { args: z.undefined(), result: agentSnapshotSchema },
-  createAgentSession: { args: z.strictObject({ provider: agentProvider }), result: agentSessionId.nullable() },
+  createAgentSession: {
+    args: z.strictObject({ provider: agentProvider, projectId: projectId.optional(), folderId: projectFolderId.optional() })
+      .refine(({ provider, projectId, folderId }) => !folderId || (provider === 'cursor' && Boolean(projectId))),
+    result: agentSessionId.nullable(),
+  },
   sendAgentPrompt: {
     args: z.strictObject({ sessionId: agentSessionId, prompt: z.string().trim().min(1).max(agentLimits.prompt), scenario: mockScenario }),
     result: z.null(),

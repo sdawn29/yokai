@@ -34,6 +34,12 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
 
   return {
     mode: 'desktop',
+    projects: {
+      list: () => call('listProjects', undefined),
+      pickFolders: (args) => call('pickProjectFolders', args),
+      add: (args) => call('addProject', args),
+      remove: (id) => call('removeProject', { id }),
+    },
     agents: {
       getSnapshot: () => call('agentSnapshot', undefined),
       subscribe: (listener) => api.onAgentChanged((value) => {

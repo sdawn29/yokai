@@ -10,9 +10,12 @@ Run `pnpm dev:web` from the workspace root for the Vite browser preview. It read
 
 ## Routes and state
 
-- `/` is Home. The typed `session` search parameter selects a mock or sample thread. Home supplies the Browser and Files pane.
+- `/` is Home. The typed `session` search parameter selects a thread, and `project` opens a registered local folder's overview. Home supplies the Browser and Files pane.
 - `/extensions` and `/extensions/$extensionId` show installed extensions and their details.
 - `/tools` and `/tools/$toolId` show registered tools and the selected runner.
+- `/settings` exposes workbench layout preferences for the current launch.
+
+The workbench frame owns the permanent activity rail. Each section supplies the contents of the collapsible sidebar beside it.
 - `/views/$viewId` opens a declarative contribution.
 
 All routes share Electron's static entry document through hash history. Query-key factories own the workbench snapshot, agent snapshot and extension view keys. The workbench root subscribes to validated agent updates so they remain current while users navigate. Router state owns current navigation. Zustand owns layout, drafts and sample messages. The pane layout clamps widths against the available viewport and the minimum workspace width without overwriting those preferences.

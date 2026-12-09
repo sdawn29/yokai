@@ -30,7 +30,7 @@ export class AgentSessions {
     return this.state;
   }
 
-  create(provider: AgentProvider = 'mock', workspace?: string) {
+  create(provider: AgentProvider = 'mock', workspace?: string, projectId?: string) {
     if (this.state.sessions.length >= agentLimits.sessions) throw new YokaiError('BUSY', 'Session limit reached for this launch.');
     let thread: AgentThread;
     if (provider === 'cursor') {
@@ -43,7 +43,7 @@ export class AgentSessions {
     this.threads.set(id, thread);
     const number = this.state.sessions.filter((session) => session.provider === provider).length + 1;
     const title = (provider === 'cursor' ? 'Cursor session ' : 'Mock session ') + number;
-    this.publish([...this.state.sessions, { id, title, provider, turns: [] }]);
+    this.publish([...this.state.sessions, { id, title, provider, projectId, turns: [] }]);
     return id;
   }
 

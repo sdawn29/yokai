@@ -5,6 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { _electron as electron } from 'playwright-core';
+import { macWindowChrome } from '@yokai/workbench-contract';
 import { cursorAcp } from '../src/config/constants';
 
 async function launchWorkbench(context: TestContext, useCursorFixture = false) {
@@ -43,7 +44,10 @@ test('desktop connects a Cursor ACP thread through the native workspace picker a
   await application.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
   }, workspace);
-  await page.getByRole('button', { name: 'New Cursor session', exact: true }).click();
+  const newThread = page.getByRole('button', { name: 'New thread', exact: true });
+  await newThread.and(page.locator(':enabled')).press('Enter');
+  const cursor = page.getByRole('button', { name: 'Cursor', exact: true });
+  await cursor.click();
   await page.getByRole('heading', { name: 'Cursor session 1', exact: true }).waitFor();
   const message = page.getByRole('textbox', { name: 'Message' });
   const send = page.getByRole('button', { name: 'Send message' });
@@ -61,6 +65,78 @@ test('desktop connects a Cursor ACP thread through the native workspace picker a
   await message.fill('hello');
   await send.click();
   await log.getByText(/Cursor turn 3. Reply received/).waitFor();
+});
+
+test('Home creates a named multi-folder project and runs Cursor in the chosen source folder', { timeout: 40_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, true);
+  const userData = await application.evaluate(({ app }) => app.getPath('userData'));
+  assert.equal(await realpath(userData), path.dirname(workspace));
+  const notes = path.join(userData, 'notes');
+  const scratch = path.join(userData, 'scratch');
+  await Promise.all([mkdir(notes), mkdir(scratch)]);
+  await application.evaluate(({ dialog }, folders) => {
+    let picks = 0;
+    dialog.showOpenDialog = async (_owner, options?: Electron.OpenDialogOptions) => {
+      if (options?.buttonLabel !== 'Add folders' || !options.properties?.includes('multiSelections')) {
+        throw new Error('Expected the multi-folder picker; Cursor should use its selected project folder.');
+      }
+      picks++;
+      return { canceled: false, filePaths: picks === 1 ? folders.slice(0, 2) : [folders[0]!, folders[2]!] };
+    };
+  }, [workspace, notes, scratch]);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const heading = (name: string) => page.getByRole('heading', { name, exact: true, level: 1 });
+  const projectName = 'Research workspace';
+  const project = page.getByRole('group', { name: projectName, exact: true });
+  const projectLink = project.getByRole('link', { name: projectName, exact: true });
+  await button('Add project').click();
+  const modal = page.getByRole('dialog', { name: 'New project' });
+  const name = modal.getByRole('textbox', { name: 'Project name' });
+  const create = modal.getByRole('button', { name: 'Create project' });
+  await modal.waitFor();
+  assert.equal(await create.isEnabled(), false);
+  await name.fill('Cancelled project');
+  await modal.getByRole('button', { name: 'Cancel' }).click();
+  await modal.waitFor({ state: 'hidden' });
+  await button('Add project').click();
+  await modal.waitFor();
+  assert.equal(await name.inputValue(), '');
+  await name.fill(projectName);
+  assert.equal(await create.isEnabled(), false);
+  const folders = modal.getByRole('list', { name: 'Selected source folders' });
+  const addFolders = modal.getByRole('button', { name: 'Add folders' });
+  await addFolders.click();
+  await folders.getByText(/^notes · /).waitFor();
+  await addFolders.click();
+  await folders.getByRole('button', { name: /^Remove scratch · / }).click();
+  assert.equal(await folders.getByRole('listitem').count(), 2);
+  await create.click();
+  await modal.waitFor({ state: 'hidden' });
+  await heading(projectName).waitFor();
+  await projectLink.waitFor();
+  assert.equal(await projectLink.count(), 1);
+
+  assert.equal(await button('New thread').count(), 1);
+  await button('New thread').click();
+  await page.getByRole('combobox', { name: 'Cursor working folder' }).selectOption({ index: 1 });
+  await button('Cursor').click();
+  await heading('Cursor session 1').waitFor();
+  await project.getByRole('link', { name: 'Cursor session 1' }).waitFor();
+  await page.getByRole('textbox', { name: 'Message' }).fill('workspace');
+  await button('Send message').click();
+  await page.getByRole('log', { name: 'Agent conversation' }).getByText(/Workspace: notes/).waitFor();
+  await button('New thread').click();
+  await button('Mock agent').click();
+  await heading('Mock session 1').waitFor();
+  await project.getByRole('link', { name: 'Mock session 1' }).waitFor();
+  await page.reload();
+  await project.getByRole('link', { name: 'Cursor session 1' }).waitFor();
+  await projectLink.click();
+  await page.getByRole('main').getByText(/^notes · /).waitFor();
+  await button('Remove project').click();
+  await heading('Draft release notes').waitFor();
+  assert.equal(await project.isVisible(), false);
+  await page.getByRole('navigation', { name: 'Other sessions' }).getByRole('link', { name: 'Cursor session 1' }).waitFor();
 });
 
 test('desktop workbench trusts the sample on consent and runs its command, view and tool', { timeout: 40_000 }, async (context) => {
@@ -237,7 +313,7 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
     await button('Stop response').waitFor();
   }
 
-  await button('New session').click();
+  await button('New thread').click();
   await heading('Mock session 1').waitFor();
   // Observe the DOM before sending so the test can distinguish streaming from a final-only render.
   const streamed = page.evaluate(() => new Promise<boolean>((resolve) => {
@@ -259,7 +335,7 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   await log.getByText(/Prompt: First prompt/).waitFor();
   await message.fill('Draft kept when switching');
 
-  await button('New session').click();
+  await button('New thread').click();
   await heading('Mock session 2').waitFor();
   assert.equal(await message.inputValue(), '');
   await send('Request a check', 'approval');
@@ -294,3 +370,136 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   await log.getByText(/Prompt: Try again/).waitFor();
   assert.deepEqual(errors, []);
 });
+
+test('sidebar footer and history controls remain usable when collapsed', { timeout: 30_000 }, async (context) => {
+  const { application, page } = await launchWorkbench(context);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const heading = (name: string) => page.getByRole('heading', { name, exact: true });
+  const sidebar = page.getByRole('complementary', { name: 'Workbench sidebar' });
+  const footer = sidebar.locator('footer');
+  const settings = footer.getByRole('link', { name: 'Settings' });
+
+  await heading('Draft release notes').waitFor();
+  if (process.platform === 'darwin') {
+    const chrome = await application.evaluate(({ BrowserWindow }) => {
+      const owner = BrowserWindow.getAllWindows()[0];
+      if (!owner) throw new Error('Workbench window unavailable');
+      return { lights: owner.getWindowButtonPosition(), offset: owner.getContentBounds().y - owner.getBounds().y };
+    });
+    assert.deepEqual(chrome.lights, macWindowChrome.trafficLightPosition);
+    assert.equal(chrome.offset, 0);
+    assert.equal(await page.locator('.workspace-header').evaluate((header) => header.getBoundingClientRect().top), 0);
+  }
+  assert.equal(await button('Back').isDisabled(), true);
+  assert.equal(await button('Forward').isDisabled(), true);
+  await footer.getByRole('img', { name: 'Yokai' }).waitFor();
+  assert.equal(await footer.evaluate((element) =>
+    element.getBoundingClientRect().bottom === element.parentElement?.getBoundingClientRect().bottom), true);
+
+  const separator = page.getByRole('separator', { name: 'Resize left sidebar' });
+  const appSections = sidebar.getByRole('navigation', { name: 'App sections' });
+  const homeIcon = appSections.getByRole('link', { name: 'Home', exact: true });
+  const expandedIcon = await homeIcon.boundingBox();
+  assert.ok(expandedIcon);
+  await separator.press('ArrowRight');
+  await sidebar.getByRole('link', { name: 'Plan extension settings' }).click();
+  await settings.click();
+  await heading('Settings').waitFor();
+  await button('Reset sidebar widths').click();
+  assert.equal(await button('Reset sidebar widths').isDisabled(), true);
+  await page.getByRole('checkbox', { name: 'Show Browser and Files on Home' }).uncheck();
+  await page.getByRole('checkbox', { name: 'Show left sidebar' }).uncheck();
+  assert.equal(await settings.isVisible(), true);
+  assert.equal(await button('Expand left sidebar').isVisible(), true);
+  const back = await button('Back').boundingBox();
+  const forward = await button('Forward').boundingBox();
+  const toggle = await button('Expand left sidebar').boundingBox();
+  const rail = await sidebar.boundingBox();
+  const section = await sidebar.getByRole('link', { name: 'Home', exact: true }).boundingBox();
+  const title = await heading('Settings').boundingBox();
+  const toolbar = await sidebar.locator('.sidebar-toolbar').boundingBox();
+  const header = await page.locator('.workspace-header').boundingBox();
+  assert.ok(back && forward && toggle && rail && section && title && toolbar && header);
+  assert.equal(back.y, forward.y);
+  assert.equal(toggle.y, back.y);
+  assert.ok(toggle.x < back.x && back.x < forward.x);
+  assert.ok(rail.width < 64 && section.y > forward.y + forward.height);
+  assert.equal(section.x, expandedIcon.x);
+  assert.equal(section.y, expandedIcon.y);
+  assert.ok(title.x >= forward.x + forward.width);
+  assert.ok(header.x >= toolbar.x + toolbar.width, 'Workspace drag area must not overlap sidebar controls');
+
+  await button('Expand left sidebar').click();
+  await separator.waitFor();
+  assert.equal(await page.getByRole('checkbox', { name: 'Show left sidebar' }).isChecked(), true);
+  await button('Collapse left sidebar').click();
+  assert.equal(await page.getByRole('checkbox', { name: 'Show left sidebar' }).isChecked(), false);
+
+  await button('Back').click();
+  await heading('Plan extension settings').waitFor();
+  assert.equal(await page.getByRole('complementary', { name: 'Additional windows' }).isVisible(), false);
+  await button('Back').click();
+  await heading('Draft release notes').waitFor();
+  assert.equal(await button('Back').isDisabled(), true);
+  await button('Forward').click();
+  await heading('Plan extension settings').waitFor();
+  await button('Forward').click();
+  await heading('Settings').waitFor();
+  assert.equal(await button('Forward').isDisabled(), true);
+  await sidebar.getByRole('link', { name: 'Tools', exact: true }).click();
+  await heading('Tools').waitFor();
+  assert.equal(await button('Expand left sidebar').isVisible(), true);
+  assert.equal(await page.getByRole('region', { name: 'Tools sidebar' }).isVisible(), false);
+  await button('Expand left sidebar').click();
+  await page.getByRole('region', { name: 'Tools sidebar' }).waitFor();
+  await appSections.getByRole('link', { name: 'Extensions', exact: true }).click();
+  await page.getByRole('region', { name: 'Extensions sidebar' }).waitFor();
+  assert.deepEqual(await homeIcon.boundingBox(), expandedIcon);
+});
+
+test('macOS fullscreen reclaims the traffic-light inset in both sidebar layouts',
+  { skip: process.platform !== 'darwin', timeout: 30_000 }, async (context) => {
+    const { application, page } = await launchWorkbench(context);
+    const toolbar = page.locator('.sidebar-toolbar');
+    const title = page.getByRole('heading', { name: 'Draft release notes', exact: true });
+    const button = (name: string) => toolbar.getByRole('button', { name, exact: true });
+    const left = async (name: string) => {
+      const box = await button(name).boundingBox();
+      assert.ok(box);
+      return box.x;
+    };
+    const fullscreen = async (enabled: boolean) => {
+      // Trigger Electron's window events without depending on a macOS Spaces animation in CI.
+      await application.evaluate(({ BrowserWindow }, value) => {
+        const owner = BrowserWindow.getAllWindows()[0];
+        if (!owner) throw new Error('Workbench window unavailable');
+        owner.emit(value ? 'enter-full-screen' : 'leave-full-screen');
+      }, enabled);
+      await page.locator(`.workspace-shell[data-fullscreen="${enabled}"]`).waitFor();
+    };
+
+    await title.waitFor();
+    const windowedToggle = await left('Collapse left sidebar');
+    const windowedBack = await left('Back');
+    const windowedForward = await left('Forward');
+    await fullscreen(true);
+    assert.ok(await left('Collapse left sidebar') < windowedToggle);
+    assert.equal(await left('Forward'), windowedForward);
+    assert.equal(await left('Back'), windowedBack);
+
+    await button('Collapse left sidebar').click();
+    const fullscreenTitle = await title.boundingBox();
+    assert.ok(fullscreenTitle);
+    assert.ok(await left('Expand left sidebar') < windowedToggle);
+    const compactBack = await button('Back').boundingBox();
+    const compactForward = await button('Forward').boundingBox();
+    assert.ok(compactBack && compactForward && compactBack.y === compactForward.y);
+    assert.ok(compactForward.x < windowedForward);
+
+    await fullscreen(false);
+    const windowedTitle = await title.boundingBox();
+    assert.ok(windowedTitle && windowedTitle.x > fullscreenTitle.x);
+    assert.equal(await left('Expand left sidebar'), windowedToggle);
+    await button('Expand left sidebar').click();
+    assert.equal(await left('Back'), windowedBack);
+  });

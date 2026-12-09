@@ -1,8 +1,17 @@
 import { z } from 'zod';
 import { agentActions } from './agents';
 import type { AgentSnapshot } from './agents';
+import { projectActions } from './projects';
+export { projectFolderId, projectFolderLimit, projectId, projectLimit, projectName, projectNameLimit } from './projects';
+export type { Project, ProjectFolder } from './projects';
 export { agentLimits, agentSessionId, agentSnapshotSchema, mockScenario } from './agents';
 export type { AgentProvider, AgentSession, AgentSnapshot, AgentTurn, MockScenario } from './agents';
+
+export const macWindowChrome = {
+  trafficLightPosition: { x: 12, y: 19 },
+  trafficLightInset: 76,
+  minimumSidebarWidth: 196,
+} as const;
 
 export const extensionId = z.string().max(80).regex(/^[a-z0-9-]+\.[a-z0-9-]+$/);
 export const contributionId = z.string().max(120).regex(/^[a-z0-9-]+\.[a-z0-9-]+\.[a-z0-9-]+(?:\.[a-z0-9-]+)*$/);
@@ -75,6 +84,7 @@ export const viewContent = z.strictObject({
 const operation = { id: contributionId, requestId: z.uuid() };
 const actions = {
   ...agentActions,
+  ...projectActions,
   snapshot: { args: z.undefined(), result: workbenchSnapshotSchema },
   addFolder: { args: z.undefined(), result: z.null() },
   addExample: { args: z.undefined(), result: z.null() },
@@ -99,6 +109,8 @@ export const actionSchemas: {
 export type DesktopApi = {
   [K in keyof Actions]: (args: Actions[K]['args']) => Promise<Result<Actions[K]['result']>>;
 } & {
+  readonly nativeTrafficLights: boolean;
+  onFullscreenChanged: (listener: (fullscreen: boolean) => void) => () => void;
   onChanged: (listener: (workbench: Workbench) => void) => () => void;
   onAgentChanged: (listener: (snapshot: AgentSnapshot) => void) => () => void;
 };

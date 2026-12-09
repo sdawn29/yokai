@@ -2,11 +2,13 @@ import { create } from 'zustand';
 import { workspace } from '../../config/constants';
 import type { HomeSessionId, SampleSessionId } from './session-preview';
 
+type HomeSelection = { session: HomeSessionId } | { project: string };
+
 interface SessionPreviewState {
-  lastSession: HomeSessionId;
+  lastHome: HomeSelection;
   drafts: Partial<Record<HomeSessionId, string>>;
   messages: Partial<Record<SampleSessionId, string[]>>;
-  setLastSession(id: HomeSessionId): void;
+  setLastHome(selection: HomeSelection): void;
   setDraft(id: HomeSessionId, draft: string): void;
   clearSentDraft(id: HomeSessionId, draft: string): void;
   addMessage(id: SampleSessionId, message: string): void;
@@ -14,10 +16,10 @@ interface SessionPreviewState {
 
 /** Renderer-owned drafts and sample messages survive route switches. */
 export const useSessionPreview = create<SessionPreviewState>()((set) => ({
-  lastSession: workspace.initialSession,
+  lastHome: { session: workspace.initialSession },
   drafts: {},
   messages: {},
-  setLastSession: (lastSession) => set({ lastSession }),
+  setLastHome: (lastHome) => set({ lastHome }),
   setDraft: (id, draft) => set(({ drafts }) => ({ drafts: { ...drafts, [id]: draft } })),
   clearSentDraft: (id, draft) => set((state) => state.drafts[id]?.trim() === draft
     ? { drafts: { ...state.drafts, [id]: '' } } : state),

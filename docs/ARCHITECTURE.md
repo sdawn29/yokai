@@ -40,6 +40,10 @@ Electron main owns a bounded in-memory session controller. The mock adapter stre
 
 The controller assigns turn and approval IDs, cancels active work with an abort signal, and publishes revisioned snapshots through the existing validated Electron bridge. Navigation leaves the run active, and a renderer reload fetches the latest snapshot. Drafts live in the renderer and survive route changes. The rendered transcript shows text and approval requests. Plans, general tool activity, model selection, provider session resumption and disk persistence are outside this slice.
 
+## Local projects
+
+Electron main owns the project registry. It resolves directories from the native picker and stages their opaque IDs for the New project form. Saving persists the entered name, stable IDs and canonical source paths in the app profile using atomic file replacement. Version 1 records load as single-folder projects with their existing IDs and are written in version 2 on the next change. The renderer groups sessions by project ID. For Cursor it can also submit the selected folder ID. Main checks that the folder belongs to the project and revalidates its path before passing it to Cursor. Each Cursor thread has one working directory. Agent session state remains in memory.
+
 ## Later milestones
 
 Browser and Files display fixture content. Live browsing and file access require separately scoped capabilities. SQLite, credentials, MCP and native inference are later additions. A separate daemon remains an extraction option.

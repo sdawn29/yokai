@@ -1,9 +1,9 @@
 import {
-  Add01Icon, ArrowDown01Icon, ArrowRight01Icon, ArrowUp02Icon, Cancel01Icon,
+  Add01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp02Icon, Cancel01Icon,
   FileCodeIcon as FileCode, FileTextIcon as FileText, Folder01Icon, GhostIcon as Ghost,
   GlobalIcon, Home01Icon, PanelLeftCloseIcon as PanelLeftClose,
   PanelLeftOpenIcon as PanelLeftOpen, PanelRightCloseIcon as PanelRightClose,
-  PanelRightOpenIcon as PanelRightOpen, PuzzleIcon, Search01Icon,
+  PanelRightOpenIcon as PanelRightOpen, PuzzleIcon, Search01Icon, Settings01Icon,
   TerminalIcon as Terminal, Tick02Icon, WrenchIcon as Wrench,
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -23,6 +23,7 @@ export const ArrowUpIcon = decorate(ArrowUp02Icon);
 export const BlocksIcon = decorate(PuzzleIcon);
 export const CheckIcon = decorate(Tick02Icon);
 export const ChevronDownIcon = decorate(ArrowDown01Icon);
+export const ChevronLeftIcon = decorate(ArrowLeft01Icon);
 export const ChevronRightIcon = decorate(ArrowRight01Icon);
 export const FileCodeIcon = decorate(FileCode);
 export const FileTextIcon = decorate(FileText);
@@ -36,6 +37,7 @@ export const PanelRightCloseIcon = decorate(PanelRightClose);
 export const PanelRightOpenIcon = decorate(PanelRightOpen);
 export const PlusIcon = decorate(Add01Icon);
 export const SearchIcon = decorate(Search01Icon);
+export const SettingsIcon = decorate(Settings01Icon);
 export const TerminalIcon = decorate(Terminal);
 export const WrenchIcon = decorate(Wrench);
 export const XIcon = decorate(Cancel01Icon);

@@ -13,7 +13,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
 }) {
   const canSend = !disabled && Boolean(draft.trim());
   return <div className="mx-auto w-full max-w-2xl shrink-0 px-5 pt-2 pb-5 md:px-8">
-    <section aria-label="Message composer" className="ui-surface ui-input-shell rounded-2xl border-edge p-2">
+    <section aria-label="Message composer" className="ui-surface ui-input-shell rounded-2xl p-2">
       <form onSubmit={(event) => { event.preventDefault(); if (canSend) onSend(); }}>
         <Textarea surface="embedded" aria-label="Message" placeholder={placeholder}
           rows={2} maxLength={limit} value={draft} onValueChange={onDraft}

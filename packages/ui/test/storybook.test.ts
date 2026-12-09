@@ -39,15 +39,15 @@ test('built stories support keyboard navigation and pass component accessibility
   async function open(id: string) {
     await page.goto(origin + '/iframe.html?id=' + id + '&viewMode=story');
   }
-  async function audit() {
+  async function audit(selector = '#storybook-root') {
     await page.addScriptTag({ content: axe.source });
-    const violations = await page.evaluate(async () => {
+    const violations = await page.evaluate(async (scope) => {
       const audit = Reflect.get(window, 'axe') as Pick<typeof axe, 'run'>;
-      const report = await audit.run('#storybook-root', {
+      const report = await audit.run(scope, {
         runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
       });
       return report.violations.map(({ id, description }) => ({ id, description }));
-    });
+    }, selector);
     assert.deepEqual(violations, []);
   }
 
@@ -76,4 +76,16 @@ test('built stories support keyboard navigation and pass component accessibility
   await page.keyboard.press('Escape');
   await search.waitFor({ state: 'hidden' });
   assert.equal(await trigger.evaluate((element) => element === document.activeElement), true);
+
+  await open('controls-modal--form');
+  const openModal = page.getByRole('button', { name: 'New project' });
+  await openModal.click();
+  const modal = page.getByRole('dialog', { name: 'New project' });
+  const name = modal.getByRole('textbox', { name: 'Project name' });
+  await name.waitFor();
+  assert.equal(await name.evaluate((element) => element === document.activeElement), true);
+  await audit('[role="dialog"]');
+  await page.keyboard.press('Escape');
+  await modal.waitFor({ state: 'hidden' });
+  assert.equal(await openModal.evaluate((element) => element === document.activeElement), true);
 });

@@ -8,4 +8,8 @@ declare global {
 }
 
 const bridge = window[workbenchBridge];
+export const nativeTrafficLights = bridge?.nativeTrafficLights === true;
+export function subscribeToFullscreen(listener: (value: boolean) => void) {
+  return bridge?.onFullscreenChanged(listener);
+}
 export const workbenchClient = bridge ? createDesktopClient(bridge) : browserClient;

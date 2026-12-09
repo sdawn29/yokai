@@ -4,8 +4,8 @@
   --color-panel: #1b1b1b;
   --color-raised: #222222;
   --color-inset: #141414;
-  --color-line: #303030;
-  --color-edge: #414141;
+  --color-line: #272727;
+  --color-edge: #343434;
   --color-field-line: #666666;
   --color-ink: #efefef;
   --color-muted: #ababab;
@@ -13,14 +13,24 @@
   --color-action: #404040;
   --color-action-hover: #505050;
   --color-focus: #929292;
-  --color-thread: #4b4b4b;
+  --color-thread: #3c3c3c;
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Consolas, monospace;
 }
 
+:root {
+  color-scheme: dark;
+}
+
 @layer base {
   :root {
-    color-scheme: dark;
+    --ui-rule-width: 1px;
+  }
+
+  @media (min-resolution: 2dppx) {
+    :root {
+      --ui-rule-width: 0.5px;
+    }
   }
 
   body {
@@ -37,17 +47,33 @@
   }
 }
 
+@utility rule {
+  border: var(--ui-rule-width) solid var(--color-line);
+}
+
+@utility rule-b {
+  border-bottom: var(--ui-rule-width) solid var(--color-line);
+}
+
+@utility rule-t {
+  border-top: var(--ui-rule-width) solid var(--color-line);
+}
+
 @layer components {
   .ui-surface {
-    @apply rounded-xl border border-line bg-panel;
+    @apply rounded-xl bg-panel;
   }
 
   .ui-inset {
-    @apply rounded-lg border border-line bg-inset;
+    @apply rounded-lg bg-inset;
   }
 
   .ui-input {
     @apply appearance-none rounded-lg border border-field-line bg-inset text-sm text-ink caret-ink placeholder:text-muted motion-safe:transition-colors;
+  }
+
+  .ui-input-shell {
+    border: var(--ui-rule-width) solid var(--color-edge);
   }
 
   .ui-input:focus, .ui-input-shell:has(.ui-input:focus) {
@@ -72,6 +98,6 @@
   }
 
   .ui-keycap {
-    @apply inline-grid min-h-5 min-w-5 place-items-center rounded border border-edge bg-raised px-1 font-sans text-[11px] leading-none text-ink;
+    @apply inline-grid min-h-5 min-w-5 place-items-center rounded bg-raised px-1 font-sans text-[11px] leading-none text-ink;
   }
 }

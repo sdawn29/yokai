@@ -19,7 +19,7 @@ export const sampleSessions = {
     heading: 'Extension settings',
     response: 'Show installed extensions and their status. Group the commands, views, and tools under the extension that provides them.',
   },
-  new: { title: 'New session', prompt: '', heading: 'New session', response: '' },
+  new: { title: 'New thread', prompt: '', heading: 'New thread', response: '' },
 } as const satisfies Record<SampleSessionId, {
   title: string;
   prompt: string;

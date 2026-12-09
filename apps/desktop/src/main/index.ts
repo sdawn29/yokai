@@ -6,15 +6,17 @@ import { AgentSessions } from '../agents/sessions';
 import { cursorAgent, findCursorAgent } from '../agents/cursor-adapter';
 import { discover } from '../extension/discovery';
 import { ExtensionManager } from '../extension/manager';
-import { YokaiError } from '@yokai/workbench-contract';
+import { ProjectStore } from '../projects/project-store';
+import { macWindowChrome, YokaiError } from '@yokai/workbench-contract';
 import { receive } from './ipc';
-import { desktopLimits, isWorkbenchDocument, workbenchHost, workbenchOrigin, workbenchScheme, workbenchUrl } from '../config/constants';
-import { agentChanged, workbenchChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
+import { desktopLimits, isWorkbenchDocument, projectStorage, workbenchHost, workbenchOrigin, workbenchScheme, workbenchUrl } from '../config/constants';
+import { agentChanged, fullscreenChanged, workbenchChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
 import type { IpcHandlers } from './ipc';
 
 const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 protocol.registerSchemesAsPrivileged([{ scheme: workbenchScheme, privileges: { standard: true, secure: true } }]);
 app.setName('Yokai');
+const projects = new ProjectStore(path.join(app.getPath('userData'), ...projectStorage.location));
 
 let window: BrowserWindow | undefined;
 let quitting = false;
@@ -77,6 +79,22 @@ async function addExtension(useExample: boolean) {
   }
 }
 
+async function selectFolders(title: string, buttonLabel: string, multiple = false) {
+  const owner = window;
+  if (!owner || quitting) throw new YokaiError('FORBIDDEN', 'Workbench is unavailable.');
+  if (choosingFolder) throw new YokaiError('BUSY', 'A folder dialog is already open.');
+  choosingFolder = true;
+  try {
+    const choice = await dialog.showOpenDialog(owner, {
+      title, buttonLabel, properties: multiple ? ['openDirectory', 'multiSelections'] : ['openDirectory'],
+    });
+    if (choice.canceled || owner.isDestroyed() || quitting || !choice.filePaths.length) return;
+    return choice.filePaths;
+  } finally {
+    choosingFolder = false;
+  }
+}
+
 async function run<T>(requestId: string, invoke: (signal: AbortSignal) => Promise<T>) {
   if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
   if (operations.has(requestId) || operations.size >= desktopLimits.rendererOperations) throw new YokaiError('BUSY', 'Operation limit reached');
@@ -97,25 +115,30 @@ async function cancelOperations() {
 
 const handlers: IpcHandlers = {
   agentSnapshot: async () => agents.snapshot(),
-  createAgentSession: async ({ provider }) => {
+  listProjects: () => projects.list(),
+  pickProjectFolders: async ({ retainedIds }) => {
+    const folders = await selectFolders('Select source folders', 'Add folders', true);
+    return folders ? projects.stage(folders, retainedIds) : null;
+  },
+  addProject: ({ name, folderIds }) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
-    if (provider === 'mock') return agents.create();
-    if (!cursor || !window) throw new YokaiError('NOT_FOUND', 'Cursor CLI is unavailable.');
-    if (choosingFolder) throw new YokaiError('BUSY', 'A folder dialog is already open.');
-    const owner = window;
-    choosingFolder = true;
-    try {
-      const choice = await dialog.showOpenDialog(owner, {
-        title: 'Choose a workspace for Cursor',
-        buttonLabel: 'Open Cursor session',
-        properties: ['openDirectory'],
-      });
-      const workspace = choice.filePaths[0];
-      if (choice.canceled || !workspace || owner.isDestroyed() || quitting) return null;
-      return agents.create('cursor', workspace);
-    } finally {
-      choosingFolder = false;
+    return projects.add(name, folderIds);
+  },
+  removeProject: async ({ id }) => {
+    await projects.remove(id);
+    return null;
+  },
+  createAgentSession: async ({ provider, projectId, folderId }) => {
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    if (provider === 'cursor' && !cursor) throw new YokaiError('NOT_FOUND', 'Cursor CLI is unavailable.');
+    if (projectId) {
+      const workspace = await projects.workspace(projectId, folderId);
+      if (quitting) return null;
+      return agents.create(provider, workspace, projectId);
     }
+    if (provider === 'mock') return agents.create();
+    const [workspace] = await selectFolders('Choose a workspace for Cursor', 'Open Cursor session') ?? [];
+    return workspace ? agents.create('cursor', workspace) : null;
   },
   sendAgentPrompt: async (args) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
@@ -165,6 +188,10 @@ async function createWindow() {
   const owner = new BrowserWindow({
     width: 1180, height: 770, minWidth: 720, minHeight: 520, backgroundColor: '#101010',
     title: 'Yokai',
+    ...(process.platform === 'darwin' && {
+      titleBarStyle: 'hidden',
+      trafficLightPosition: macWindowChrome.trafficLightPosition,
+    }),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       sandbox: true,
@@ -175,12 +202,21 @@ async function createWindow() {
   });
   window = owner;
   const contents = owner.webContents;
+  if (process.platform === 'darwin') {
+    const publishFullscreen = (fullscreen: boolean) => {
+      if (!contents.isDestroyed() && isWorkbenchDocument(contents.getURL())) contents.send(fullscreenChanged, fullscreen);
+    };
+    contents.on('did-finish-load', () => publishFullscreen(owner.isFullScreen()));
+    owner.on('enter-full-screen', () => publishFullscreen(true));
+    owner.on('leave-full-screen', () => publishFullscreen(false));
+  }
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
   contents.on('will-frame-navigate', (event) => event.preventDefault());
   contents.on('will-attach-webview', (event) => event.preventDefault());
   contents.on('render-process-gone', () => { void cancelOperations(); });
   owner.on('closed', () => {
     void cancelOperations();
+    void projects.clearDraft();
     window = undefined;
   });
   await owner.loadURL(workbenchUrl);

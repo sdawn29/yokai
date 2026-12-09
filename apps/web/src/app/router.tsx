@@ -1,10 +1,12 @@
 import { createHashHistory, createRootRoute, createRoute, createRouter, Link } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
-import { paths } from '../config/constants';
+import { projectId } from '@yokai/workbench-contract';
+import { paths, workspace } from '../config/constants';
 import { ExtensionViewPage } from '../features/extension-views';
 import { ExtensionsPage } from '../features/extensions';
-import { HomePage, homeSessionSchema, useSessionPreview } from '../features/sessions';
+import { HomePage, homeSessionSchema } from '../features/sessions';
 import type { HomeSessionId } from '../features/sessions';
+import { SettingsPage } from '../features/settings/settings-page';
 import { ToolsPage } from '../features/tools';
 import { WorkbenchRoot } from './workbench-root';
 
@@ -18,14 +20,15 @@ const rootRoute = createRootRoute({
 
 const home = createRoute({
   getParentRoute: () => rootRoute, path: paths.home,
-  validateSearch: (search: Record<string, unknown>): { session?: HomeSessionId } => {
+  validateSearch: (search: Record<string, unknown>): { session?: HomeSessionId; project?: string } => {
     const session = homeSessionSchema.safeParse(search.session);
-    return session.success ? { session: session.data } : {};
+    if (session.success) return { session: session.data };
+    const project = projectId.safeParse(search.project);
+    return project.success ? { project: project.data } : {};
   },
   component: function Home(): ReactElement {
-    const { session } = home.useSearch();
-    const last = useSessionPreview((state) => state.lastSession);
-    return <HomePage sessionId={session ?? last} />;
+    const { session, project } = home.useSearch();
+    return <HomePage sessionId={session ?? workspace.initialSession} projectId={project} />;
   },
 });
 
@@ -51,6 +54,10 @@ const tool = createRoute({
   },
 });
 
+const settings = createRoute({
+  getParentRoute: () => rootRoute, path: paths.settings, component: SettingsPage,
+});
+
 const view = createRoute({
   getParentRoute: () => rootRoute, path: paths.view,
   component: function View(): ReactElement {
@@ -60,7 +67,7 @@ const view = createRoute({
 });
 
 export const router = createRouter({
-  routeTree: rootRoute.addChildren([home, extensions, extension, tools, tool, view]),
+  routeTree: rootRoute.addChildren([home, extensions, extension, tools, tool, settings, view]),
   history: createHashHistory(),
 });
 

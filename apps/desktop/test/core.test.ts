@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { fork, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import type { ChildProcess } from 'node:child_process';
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout } from 'node:timers/promises';
@@ -16,9 +16,76 @@ import { AgentSessions } from '../src/agents/sessions';
 import { discover } from '../src/extension/discovery';
 import { ExtensionManager } from '../src/extension/manager';
 import { Supervisor } from '../src/extension/supervisor';
+import { ProjectStore } from '../src/projects/project-store';
 
 const sampleFolder = path.resolve('../../extensions/example');
 const IDs = { extension: 'example.hello', command: 'example.hello.greet', view: 'example.hello.panel', tool: 'example.hello.echo' };
+
+test('projects persist multiple folders, deduplicate aliases and remove only the registration', async (context) => {
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-projects-')));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const folder = path.join(root, 'work');
+  const second = path.join(root, 'notes');
+  const alias = path.join(root, 'alias');
+  const file = path.join(root, 'profile', 'projects.json');
+  const store = new ProjectStore(file);
+  await Promise.all([mkdir(folder), mkdir(second)]);
+  await symlink(folder, alias, 'dir');
+  const [firstFolder] = await store.stage([folder], []);
+  assert.ok(firstFolder);
+  const sources = await store.stage([alias, second], [firstFolder.id]);
+  assert.deepEqual(sources.map(({ name }) => name), ['work', 'notes']);
+  assert.equal(sources[0]?.id, firstFolder.id);
+  const ids = sources.map(({ id }) => id);
+  await assert.rejects(store.add('Invalid', [randomUUID()]), { code: 'NOT_FOUND' });
+  const project = await store.add('My project', ids);
+  await assert.rejects(store.add('Replay', ids), { code: 'NOT_FOUND' });
+  const reopened = new ProjectStore(file);
+  assert.deepEqual(await reopened.list(), [project]);
+  assert.equal(project.name, 'My project');
+  assert.equal(await reopened.workspace(project.id), folder);
+  assert.equal(await reopened.workspace(project.id, sources[1]?.id), second);
+  await assert.rejects(reopened.workspace(project.id, randomUUID()), { code: 'NOT_FOUND' });
+
+  const moved = path.join(root, 'moved');
+  await rename(folder, moved);
+  await symlink(moved, folder, 'dir');
+  await assert.rejects(reopened.workspace(project.id), { code: 'FORBIDDEN' });
+  await reopened.remove(project.id);
+  assert.deepEqual(await store.list(), []);
+  assert.equal(await realpath(folder), moved);
+  assert.equal(await realpath(second), second);
+});
+
+test('legacy projects keep their IDs and folders after a version 2 save', async (context) => {
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-projects-')));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const file = path.join(root, 'projects.json');
+  const id = randomUUID();
+  await writeFile(file, JSON.stringify({ version: 1, projects: [{ id, root }] }));
+  const store = new ProjectStore(file);
+  const [legacy] = await store.list();
+  assert.equal(legacy?.name, path.basename(root));
+  assert.equal(legacy?.folders[0]?.id, id);
+  assert.equal(await store.workspace(id), root);
+  const picked = await store.stage([root], []);
+  await store.add('Another project', picked.map((folder) => folder.id));
+  assert.deepEqual((await new ProjectStore(file).list())[0], legacy);
+  assert.match(await readFile(file, 'utf8'), /"version":2/);
+});
+
+test('malformed project metadata is preserved when reads and edits fail', async (context) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'yokai-projects-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const file = path.join(root, 'projects.json');
+  const invalid = '{"version":3,"projects":[]}';
+  await writeFile(file, invalid);
+  const store = new ProjectStore(file);
+  await assert.rejects(store.list(), { code: 'INVALID_OUTPUT' });
+  const picked = await store.stage([root], []);
+  await assert.rejects(store.add('Project', picked.map(({ id }) => id)), { code: 'INVALID_OUTPUT' });
+  assert.equal(await readFile(file, 'utf8'), invalid);
+});
 
 test('agent decisions bind to one turn, and stopping clears the pending approval', async (context) => {
   const sessions = new AgentSessions(() => ({

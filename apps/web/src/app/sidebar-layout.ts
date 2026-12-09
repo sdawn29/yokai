@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { macWindowChrome } from '@yokai/workbench-contract';
 import { sidebarLayout } from '../config/constants';
 
 export type SidebarSide = 'left' | 'right';
@@ -24,7 +25,7 @@ function preferredWidth(side: SidebarSide, available: number, requested: number 
 }
 
 /** Respect the center minimum while keeping the requested widths available for larger windows. */
-export function useSidebarLayout(leftOpen: boolean, rightOpen: boolean, widths: SidebarSizes) {
+export function useSidebarLayout(leftOpen: boolean, rightOpen: boolean, widths: SidebarSizes, nativeTrafficLights: boolean) {
   const shellRef = useRef<HTMLDivElement>(null);
   const [available, setAvailable] = useState(window.innerWidth);
 
@@ -37,14 +38,16 @@ export function useSidebarLayout(leftOpen: boolean, rightOpen: boolean, widths: 
     return () => observer.disconnect();
   }, []);
 
-  const leftDocked = available >= sidebarLayout.dockLeftAt;
+  const { activityRailWidth, left, right, workspaceMin } = sidebarLayout;
+  const minLeft = Math.max(left.min + activityRailWidth, nativeTrafficLights ? macWindowChrome.minimumSidebarWidth : 0);
+  const leftDocked = available >= minLeft + workspaceMin;
   const rightDocked = available >= sidebarLayout.dockRightAt;
   const showRightColumn = rightDocked && rightOpen;
-  const { left, right, workspaceMin } = sidebarLayout;
   const leftSpace = available - workspaceMin - (showRightColumn ? right.min : 0);
-  const leftWidth = leftOpen
-    ? clampWidth(preferredWidth('left', available, widths.left), left.min, Math.min(left.max, leftSpace))
-    : sidebarLayout.collapsedLeft;
+  const preferredLeft = widths.left ?? (preferredWidth('left', available, undefined) + activityRailWidth);
+  const leftWidth = leftOpen && leftDocked
+    ? clampWidth(preferredLeft, minLeft, Math.min(left.max, leftSpace))
+    : activityRailWidth;
   const rightMax = Math.min(right.max, available - workspaceMin - leftWidth);
   const rightWidth = showRightColumn
     ? clampWidth(preferredWidth('right', available, widths.right), right.min, rightMax)
@@ -52,7 +55,7 @@ export function useSidebarLayout(leftOpen: boolean, rightOpen: boolean, widths: 
 
   return {
     shellRef, leftDocked, rightDocked,
-    left: { width: leftWidth, min: left.min, max: Math.min(left.max, available - workspaceMin - rightWidth) },
+    left: { width: leftWidth, min: minLeft, max: Math.min(left.max, available - workspaceMin - rightWidth) },
     right: { width: rightWidth, min: right.min, max: rightMax },
   };
 }
