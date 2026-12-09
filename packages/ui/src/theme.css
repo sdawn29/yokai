@@ -4,22 +4,32 @@
   --color-panel: #1b1b1b;
   --color-raised: #222222;
   --color-inset: #141414;
-  --color-line: #272727;
-  --color-edge: #343434;
-  --color-field-line: #666666;
+  --color-line: #222222;
+  --color-edge: #2d2d2d;
+  --color-field-line: #626262;
   --color-ink: #efefef;
   --color-muted: #ababab;
+  --color-subtle: #949494;
   --color-selected: #2c2c2c;
   --color-action: #404040;
   --color-action-hover: #505050;
   --color-focus: #929292;
-  --color-thread: #3c3c3c;
+  --color-thread: #303030;
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Consolas, monospace;
+  --spacing-control: 1.75rem;
+  --spacing-toolbar: 2.75rem;
+  --radius-control: 0.5rem;
+  --radius-field: 0.75rem;
+  --radius-surface: 0.875rem;
+  --radius-overlay: 1.25rem;
 }
 
 :root {
   color-scheme: dark;
+  --ui-border: var(--color-line);
+  --ui-input: var(--color-field-line);
+  --ui-ring: var(--color-focus);
 }
 
 @layer base {
@@ -38,17 +48,13 @@
   }
 
   :focus-visible {
-    outline: 1px solid var(--color-focus);
+    outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }
 
   button:not(:disabled) {
     @apply cursor-pointer;
   }
-}
-
-@utility rule {
-  border: var(--ui-rule-width) solid var(--color-line);
 }
 
 @utility rule-b {
@@ -59,21 +65,86 @@
   border-top: var(--ui-rule-width) solid var(--color-line);
 }
 
+@utility ui-edge {
+  border: var(--ui-rule-width) solid var(--color-edge);
+}
+
+@utility ui-dividers {
+  & > :not(:last-child) {
+    border-block-end: var(--ui-rule-width) solid var(--color-line);
+  }
+}
+
+@utility ui-squircle {
+  corner-shape: squircle;
+}
+
+@utility ui-row {
+  @apply flex min-h-control min-w-0 items-center gap-2 px-3 py-1.5;
+}
+
+@utility ui-section-title {
+  @apply text-lg leading-6 font-semibold tracking-tight;
+}
+
+@utility ui-page-title {
+  @apply text-[22px] leading-7 font-semibold tracking-tight;
+}
+
+@utility ui-list {
+  @apply ui-dividers rounded-surface ui-squircle bg-panel;
+}
+
+@utility ui-list-link {
+  @apply ui-row rounded-control ui-squircle text-ink no-underline hover:bg-raised focus-visible:-outline-offset-2 motion-safe:transition-colors;
+  li:first-child > & { border-start-start-radius: var(--radius-surface); border-start-end-radius: var(--radius-surface); }
+  li:last-child > & { border-end-start-radius: var(--radius-surface); border-end-end-radius: var(--radius-surface); }
+}
+
 @layer components {
   .ui-surface {
-    @apply rounded-xl bg-panel;
+    @apply rounded-surface ui-squircle bg-panel;
   }
 
   .ui-inset {
-    @apply rounded-lg bg-inset;
+    @apply rounded-field bg-inset;
+  }
+
+  .ui-emblem {
+    @apply grid size-8 shrink-0 place-items-center rounded-control bg-selected text-ink;
+  }
+
+  .ui-status {
+    @apply inline-flex min-h-5 items-center gap-1.5 rounded-control bg-raised px-1.5 text-xs leading-5 text-muted;
+  }
+
+  .ui-status-dot {
+    @apply size-1.5 shrink-0 rounded-full border border-subtle;
+  }
+
+  .ui-status-dot[data-indicator="on"] { @apply border-ink bg-ink; }
+  .ui-status-dot[data-indicator="attention"] { @apply border-subtle bg-subtle; }
+
+  .ui-switch {
+    @apply relative m-0 inline-flex h-6 w-10 shrink-0 items-center rounded-full bg-inset p-0.5 data-checked:bg-action;
+    border: var(--ui-rule-width) solid var(--color-field-line);
+  }
+
+  .ui-switch-thumb {
+    @apply size-4 rounded-full bg-muted;
+  }
+
+  .ui-switch[data-checked] .ui-switch-thumb {
+    @apply ms-auto bg-ink;
   }
 
   .ui-input {
-    @apply appearance-none rounded-lg border border-field-line bg-inset text-sm text-ink caret-ink placeholder:text-muted motion-safe:transition-colors;
+    @apply appearance-none rounded-field ui-squircle bg-inset text-sm text-ink caret-ink placeholder:text-muted motion-safe:transition-colors;
+    border: var(--ui-rule-width) solid var(--color-field-line);
   }
 
   .ui-input-shell {
-    border: var(--ui-rule-width) solid var(--color-edge);
+    @apply ui-edge rounded-overlay ui-squircle;
   }
 
   .ui-input:focus, .ui-input-shell:has(.ui-input:focus) {
@@ -81,12 +152,16 @@
     outline: none;
   }
 
+  .ui-input-shell:has(.ui-input:focus), .ui-input:focus:not(.ui-input-embedded) {
+    box-shadow: inset 0 0 0 1px var(--color-focus);
+  }
+
   .ui-input[aria-invalid="true"]:not(:focus) {
     @apply border-focus;
   }
 
   .ui-input-embedded, .ui-input-embedded:focus {
-    @apply border-transparent bg-transparent;
+    @apply rounded-none border-0 bg-transparent;
   }
 
   .ui-input:disabled {
@@ -97,7 +172,11 @@
     @apply motion-safe:transition-colors;
   }
 
+  :is(.ui-control, .ui-switch):focus-visible {
+    outline: 2px solid var(--color-focus);
+  }
+
   .ui-keycap {
-    @apply inline-grid min-h-5 min-w-5 place-items-center rounded bg-raised px-1 font-sans text-[11px] leading-none text-ink;
+    @apply inline-grid min-h-4.5 min-w-4.5 place-items-center rounded-md border-0 bg-raised px-1 font-sans text-[11px] leading-none text-ink;
   }
 }

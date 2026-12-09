@@ -8,11 +8,18 @@ export const projectStorage = {
   pathLength: 4096,
   fileBytes: 1024 * 1024,
 } as const;
+export const agentHistoryStorage = {
+  location: ['workbench', 'threads.json'],
+  fileBytes: 32 * 1024 * 1024,
+  checkpointMs: 250,
+} as const;
 
 export const desktopLimits = {
   rendererOperations: 32,
   snapshotDelayMs: 25,
   hostCallMs: 5000,
+  credentialToolMs: 12_000,
+  credentialToolCalls: 3,
   hostDisposalMs: 750,
 } as const;
 
@@ -21,14 +28,71 @@ export function isWorkbenchDocument(url: string | undefined): boolean {
   return url?.split('#', 1)[0] === workbenchUrl;
 }
 
-export const cursorAcp = {
-  executableEnv: 'YOKAI_CURSOR_AGENT',
-  defaultExecutable: ['.local', 'bin', 'cursor-agent'],
+export const acpLimits = {
   environment: ['PATH', 'HOME', 'USERPROFILE', 'SystemRoot', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL'],
-  args: ['acp'],
   maxMessageBytes: 256 * 1024,
   setupMs: 15_000,
   promptMs: 180_000,
   cancelGraceMs: 2_000,
   killGraceMs: 1_000,
 } as const;
+
+export const cursorAcp = {
+  executableEnv: 'YOKAI_CURSOR_AGENT',
+  defaultExecutable: ['.local', 'bin', 'cursor-agent'],
+  args: ['acp'],
+  modelCatalogArgs: ['--list-models'],
+  modelFlag: '--model',
+  additionalRootFlag: '--add-dir',
+} as const;
+
+export const claudeAcp = {
+  executableEnv: 'YOKAI_CLAUDE_ACP',
+  defaultExecutable: ['.local', 'bin', 'claude-agent-acp'],
+} as const;
+
+export const codexAcp = {
+  executableEnv: 'YOKAI_CODEX_ACP',
+  defaultExecutable: ['.local', 'bin', 'codex-acp'],
+  initialMode: 'read-only',
+} as const;
+
+export const ollamaConfig = {
+  modelEnv: 'YOKAI_OLLAMA_MODEL',
+  portEnv: 'YOKAI_OLLAMA_PORT',
+  defaultPort: 11434,
+} as const;
+
+export const lmStudioConfig = {
+  modelEnv: 'YOKAI_LM_STUDIO_MODEL',
+  portEnv: 'YOKAI_LM_STUDIO_PORT',
+  defaultPort: 1234,
+} as const;
+
+export const agentToolLimits = {
+  toolCalls: 4,
+  tools: 16,
+  toolSchemaBytes: 4_096,
+  toolResultBytes: 4_096,
+} as const;
+
+export const nativeLimits = {
+  ...agentToolLimits,
+  host: '127.0.0.1',
+  capabilityTimeoutMs: 5_000,
+  responseBytes: 1_048_576,
+  outputTokens: 2_048,
+  turnTimeoutMs: 180_000,
+  rounds: 4,
+  historyTurns: 8,
+  historyChars: 16_384,
+  requestBytes: 131_072,
+} as const;
+
+export const settingsStorage = {
+  location: ['workbench', 'settings.json'],
+  fileBytes: 96 * 1024,
+} as const;
+
+export const externalProviderConfig = { cursor: cursorAcp, codex: codexAcp, claude: claudeAcp } as const;
+export const localProviderConfig = { ollama: ollamaConfig, lmstudio: lmStudioConfig } as const;

@@ -4,6 +4,7 @@ import {
   GlobalIcon, Home01Icon, PanelLeftCloseIcon as PanelLeftClose,
   PanelLeftOpenIcon as PanelLeftOpen, PanelRightCloseIcon as PanelRightClose,
   PanelRightOpenIcon as PanelRightOpen, PuzzleIcon, Search01Icon, Settings01Icon,
+  SlidersHorizontalIcon, StopIcon as Stop,
   TerminalIcon as Terminal, Tick02Icon, WrenchIcon as Wrench,
 } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
@@ -38,6 +39,8 @@ export const PanelRightOpenIcon = decorate(PanelRightOpen);
 export const PlusIcon = decorate(Add01Icon);
 export const SearchIcon = decorate(Search01Icon);
 export const SettingsIcon = decorate(Settings01Icon);
+export const SlidersIcon = decorate(SlidersHorizontalIcon);
+export const StopIcon = decorate(Stop);
 export const TerminalIcon = decorate(Terminal);
 export const WrenchIcon = decorate(Wrench);
 export const XIcon = decorate(Cancel01Icon);

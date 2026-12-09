@@ -1,0 +1,49 @@
+{
+  "sdkVersion": 1,
+  "id": "yokai.github",
+  "name": "GitHub",
+  "version": "0.1.0",
+  "main": "dist/index.js",
+  "credential": {
+    "tool": "yokai.github.pull-request",
+    "endpoint": "https://api.github.com/repos/{owner}/{repo}/pulls/{number}",
+    "accept": {
+      "json": "application/vnd.github+json",
+      "text": "application/vnd.github.v3.diff"
+    }
+  },
+  "contributes": {
+    "commands": [],
+    "views": [],
+    "tools": [{
+      "id": "yokai.github.pull-request",
+      "title": "Read GitHub pull request",
+      "description": "Read the title, head SHA, and diff for one GitHub pull request.",
+      "sideEffects": "read",
+      "resultText": { "field": "diff", "title": "Diff" },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": { "type": "string", "pattern": "^[A-Za-z0-9-]+$", "maxLength": 39 },
+          "repo": { "type": "string", "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9_.-]+$", "maxLength": 100 },
+          "number": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+        },
+        "required": ["owner", "repo", "number"],
+        "additionalProperties": false,
+        "examples": [{ "owner": "octocat", "repo": "Hello-World", "number": 1 }]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "repository": { "type": "string", "maxLength": 140 },
+          "number": { "type": "integer", "minimum": 1 },
+          "title": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "headSha": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+          "diff": { "type": "string", "maxLength": 61440 }
+        },
+        "required": ["repository", "number", "title", "headSha", "diff"],
+        "additionalProperties": false
+      }
+    }]
+  }
+}

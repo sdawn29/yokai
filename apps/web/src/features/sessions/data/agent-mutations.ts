@@ -4,7 +4,10 @@ import { workbenchClient } from '../../../platform/client';
 import { useSessionPreview } from '../preview-state';
 
 type AgentAction =
+  | { type: 'resume'; args: Actions['resumeAgentSession']['args'] }
   | { type: 'send'; args: Actions['sendAgentPrompt']['args'] }
+  | { type: 'model'; args: Actions['setAgentModel']['args'] }
+  | { type: 'switch'; args: Actions['switchAgent']['args'] }
   | { type: 'stop'; args: Actions['stopAgentTurn']['args'] }
   | { type: 'answer'; args: Actions['answerAgentApproval']['args'] };
 
@@ -16,7 +19,10 @@ export function useAgentAction() {
   return useMutation({
     mutationFn: (action: AgentAction) => {
       switch (action.type) {
+        case 'resume': return workbenchClient.agents.resume(action.args);
         case 'send': return workbenchClient.agents.send(action.args);
+        case 'model': return workbenchClient.agents.setModel(action.args);
+        case 'switch': return workbenchClient.agents.switchAgent(action.args);
         case 'stop': return workbenchClient.agents.stop(action.args);
         case 'answer': return workbenchClient.agents.answer(action.args);
       }

@@ -20,9 +20,9 @@ const projectFile = z.discriminatedUnion('version', [
   z.strictObject({ version: z.literal(2), projects: z.array(storedProject).max(projectLimit) }),
 ]);
 type StoredProject = z.infer<typeof storedProject>;
-type StoredFolder = z.infer<typeof storedFolder>;
+export type StoredFolder = z.infer<typeof storedFolder>;
 
-function describeFolder({ id, root }: StoredFolder): ProjectFolder {
+export function describeFolder({ id, root }: StoredFolder): ProjectFolder {
   return {
     id,
     name: (path.basename(root) || root).slice(0, projectNameLimit),
@@ -102,13 +102,16 @@ export class ProjectStore {
     });
   }
 
-  async workspace(id: string, folderId?: string) {
-    await this.pending;
-    const project = (await this.read()).find((item) => item.id === id);
-    if (!project) throw new YokaiError('NOT_FOUND', 'This project is unavailable.');
-    const folder = folderId ? project.folders.find((item) => item.id === folderId) : project.folders[0];
-    if (!folder) throw new YokaiError('NOT_FOUND', 'This source folder is unavailable in the project.');
-    return this.checkFolder(folder);
+  workspaces(id: string) {
+    return this.withSourceFolders(id, (folders) => Promise.all(folders.map((folder) => this.checkFolder(folder))));
+  }
+
+  withSourceFolders<T>(id: string, inspect: (folders: readonly StoredFolder[]) => Promise<T>) {
+    return this.write(async () => {
+      const project = (await this.read()).find((item) => item.id === id);
+      if (!project) throw new YokaiError('NOT_FOUND', 'This project is unavailable.');
+      return inspect(project.folders);
+    });
   }
 
   private selectedFolders(ids: string[]) {

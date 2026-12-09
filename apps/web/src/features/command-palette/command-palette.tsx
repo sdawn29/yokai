@@ -33,10 +33,14 @@ export function CommandPalette() {
   }
 
   const notice = command.error?.message ?? command.data?.message;
+  const items = workbenchClient.mode === 'desktop' ? data?.commands.map((item) => ({
+    ...item,
+    source: data.extensions.find(({ id }) => item.id.startsWith(id + '.'))?.name,
+  })) ?? [] : [];
   return <>
-    <CommandMenu open={open} onOpenChange={setOpen} items={workbenchClient.mode === 'desktop' ? data?.commands ?? [] : []} onSelect={run} />
+    <CommandMenu open={open} onOpenChange={setOpen} items={items} onSelect={run} />
     {(notice || command.isPending) && <div role={command.error ? 'alert' : 'status'}
-      className="ui-surface rule fixed right-5 bottom-5 z-30 flex max-w-[calc(100%-2.5rem)] items-center gap-3 px-3 py-2 text-sm shadow-lg">
+      className="ui-surface ui-edge fixed right-5 bottom-5 z-30 flex max-w-[calc(100%-2.5rem)] items-center gap-3 px-3 py-2 text-sm shadow-lg">
       <span className="break-words">{command.isPending ? 'Running command…' : notice}</span>
       {command.isPending
         ? <Button onClick={() => operation.current?.abort()}>Cancel</Button>

@@ -10,8 +10,8 @@ function MenuExample({ empty = false }: { empty?: boolean }) {
   return <>
     <Button onClick={() => setOpen(true)}>Open commands</Button>
     <CommandMenu open={open} onOpenChange={setOpen} items={empty ? [] : [
-      { id: 'example.hello.greet', title: 'Say hello' },
-      { id: 'example.other.about', title: 'About' },
+      { id: 'example.hello.greet', title: 'Say hello', source: 'Hello Yokai' },
+      { id: 'example.other.about', title: 'About', source: 'Workbench utilities' },
     ]} onSelect={setSelected} />
     {selected && <p role="status">Selected {selected}</p>}
   </>;
@@ -35,4 +35,5 @@ export const Keyboard: Story = {
   },
 };
 
+export const Ready: Story = {};
 export const Empty: Story = { args: { empty: true } };

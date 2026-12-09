@@ -10,26 +10,68 @@ Separate extension permissions, connector credential scopes and agent/run polici
 
 Treat tool results, PR diffs, issues and documents as untrusted data, not instructions. Avoid secrets in logs and model context. Respect user consent for sending private data to model providers. Scope MCP access per session; avoid unauthenticated network listeners. Use mock credentials and services for tests.
 
+Saved agent prompts and replies are readable text in the Electron profile. Yokai writes the history file with owner-only mode on systems that support it. Approval details, provider session identifiers and workspace paths are omitted. Restoring a transcript never sends a prompt or authorizes an operation. Previously pending approvals expire.
+
+Agent changes are allowed between turns. Main validates the model against the target provider's catalog and rechecks workspace access. A new provider session receives the next prompt and its authorized working directories. Past prompts, replies and approval decisions stay local unless the user includes their text in a new prompt.
+
 ## Milestone 1 implementation and limits
 
 The workbench uses Electron context isolation, a sandboxed renderer, disabled Node integration and disabled webviews. The preload exposes named workbench operations and strips the Electron event from snapshot notifications. IPC checks the owning window and main frame, exact workbench document URL and origin, allowing the navigation fragment, and validates payload shape and size before dispatch. A local protocol serves only built assets under a restrictive CSP. Unexpected navigation, windows, requests and browser permissions are denied.
 
 Yokai uses an explicit native prompt before trusting a local folder. Discovery checks real paths and rejects an entry or manifest outside the selected root. A per-extension utility process provides crash isolation and is launched with an empty environment. It can still access files, network and processes with the user's OS permissions. The trusted folder, its code and its imports can change during the session. Trust is in-memory and is requested again on the next launch.
 
-Cancellation and deadlines bound workbench waits and individual worker lifecycles. Extension subprocesses, filesystem or network actions, and resource usage are outside the worker lifecycle guarantee. Output passed through SDK calls is treated as text or JSON, and recent SDK logs are bounded. Extension authors are responsible for keeping secrets out of those logs. The IPC budgets apply after transport deserialization. Stronger isolation, credential handling and resource controls are future work.
+Cancellation and deadlines bound workbench waits and individual worker lifecycles. Extension subprocesses, filesystem or network actions, and resource usage are outside the worker lifecycle guarantee. Output passed through SDK calls is treated as text or JSON, and recent SDK logs are bounded. Extension authors are responsible for keeping secrets out of those logs. The IPC budgets apply after transport deserialization. Stronger isolation and resource controls remain future work.
 
 The web workbench uses separate desktop and browser-preview clients. Electron assets come from the Vite build. Browser and Files on Home use local fixture content. Live browsing and filesystem access require new IPC capabilities and scope checks.
 
 ## Mock agent sessions
 
-The mock adapter runs local timers and returns static text with the supplied prompt. Its approval covers only a simulated action. The controller binds a decision to the session, active turn and one-time approval ID. Pending requests expire after 60 seconds or clear when the turn stops. Session state is bounded and held in memory. The mock uses no provider credentials, files, commands, extension tools or network.
+The mock adapter runs local timers and returns static text with the supplied prompt. Its approval covers only a simulated action. The controller binds a decision to the session, active turn and one-time approval ID. Pending requests expire after 60 seconds or clear when the turn stops. Live operations are bounded in memory and transcript history is saved locally. The mock uses no provider credentials, commands, extension tools or network.
 
 ## Cursor ACP
 
-Electron launches the selected CLI executable with a fixed argument array and the user-selected workspace as the working directory. It forwards a short environment allowlist and leaves sign-in to Cursor. The ACP client advertises no filesystem or terminal operations and sends an empty client MCP list. Cursor may still invoke its own tools or read its own configuration under the user's OS account. The selected folder sets the working directory and provides no OS isolation.
+Electron launches the selected CLI executable with a structured argument array using the validated workspace paths and repeats `--add-dir` for additional project roots. It forwards a short environment allowlist and leaves sign-in to Cursor. The ACP client advertises no filesystem or terminal operations and applies the shared tool policy below. Cursor may still invoke its own tools or read its own configuration under the user's OS account. The registered roots configure Cursor's workspace and provide no OS isolation.
 
 Yokai offers approval when Cursor supplies concrete input or a diff, unique one-time option IDs and details within the display limit. It rejects unsupported, oversized and ambiguous requests and never selects an always-allow option. Decisions bind to the pending session and tool request. Cursor's own permission policy governs operations that run without an ACP request. On Stop, Yokai sends `session/cancel` and terminates the CLI process if it does not settle in time. Already-performed actions and child processes independently spawned by the CLI are outside that guarantee.
 
+## Codex ACP
+
+Codex ACP starts with `INITIAL_AGENT_MODE=read-only`. Yokai passes validated project roots after capability negotiation and applies the same one-time approval rules as Cursor. Codex and its bridge enforce their own permissions. The bridge receives a short environment allowlist and manages its own account. Yokai provides no API keys, client filesystem capabilities or terminal capabilities to the bridge. It applies the shared tool policy below.
+
+## Claude Code ACP
+
+Yokai pins the protocol to ACP v1 for this bridge. Claude Code receives registered workspace roots after capability negotiation and uses its own configured permissions. Yokai applies the same one-time approval rules as Cursor and supplies no API-key environment variables, client filesystem capabilities or terminal capabilities. It applies the shared tool policy below. The bridge and its tools run with the user's OS permissions. Its launch environment includes the OS account name so Claude Code can use its normal macOS Keychain lookup.
+
+## Provider session resumption
+
+The local history file can hold opaque provider session IDs and canonical workspace roots. The preload accepts only a Yokai thread ID for resumption. Main checks that the saved scope still matches the registered project or original standalone directory and checks again before enabling the composer. Removing a project invalidates its resume bindings. Yokai never restores an approval grant from history, and approvals during reconnect have no active turn to authorize them. The provider controls transcript retention, permissions, and any provider-managed background work.
+
+## Provider settings
+
+Only the trusted workbench can request a native executable chooser, and the request identifies the provider alone. Main validates the chosen file and saves its path for the next launch. The preload exposes no arbitrary path setter, credential fields or host overrides. Local model settings accept a model identifier and a valid loopback port. Provider authentication stays with the installed CLI or local service.
+
+## Native models
+
+The native adapter sends chat only to an explicitly configured IPv4 loopback port and does not follow HTTP redirects or use API keys. Ollama and LM Studio run independently of Yokai and control how they serve their configured models. Enable Ollama's local-only mode if prompts must stay on the machine. The model receives recent conversation text and schemas for enabled tools declared side-effect-free. Tool approval lists exact validated arguments and targets one invocation. The extension registry checks that the contribution is still available before dispatch. The extension host enforces its existing restrictions and input and output schemas. The model receives tool results only after approved execution. Project association grants no filesystem or terminal capabilities. [Ollama local-only mode](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)
+
+## Shared tools over ACP
+
+Each eligible ACP connection gets an ephemeral IPv4 loopback listener and a random bearer token sent in the ACP MCP configuration. The endpoint checks the token, expected Host and absence of an Origin header. Yokai keeps the token in memory. The bridge limits request size, catalog size, result size, and attempts per active turn. It permits only one call in flight per turn. A call requires input validation and one-time approval before the registry rechecks tool availability and the worker validates input and output. Requests during setup, reconnection or idle time cannot execute tools. Ending a turn or losing the request connection cancels pending approvals. Closing the ACP connection closes its listener.
+
+The bridge controls only calls into Yokai's registry. External agents manage their own tools and provider permissions. Extension side-effect declarations depend on the code the user trusted. Connected agents may include approved tool results in their provider context.
+
+## Extension credentials
+
+On macOS, Yokai keeps extension bearer tokens in Keychain. The workbench sends only an extension ID and a set or remove action. A native hidden-entry prompt displays the declared endpoint and sends the entered token to Electron main over a local process pipe. Yokai supplies neither the token nor a caller-controlled URL to the preload or extension process.
+
+The grant is bound to the profile, canonical extension root, manifest ID and the declared command or tool. Command grants bind an exact HTTPS URL and authorize one JSON GET. Manual read tool grants bind a fixed HTTPS origin, a path template, any literal query and declared media types. Electron main resolves the template from the original invocation input and permits up to three sequential GETs for that resource. Workers cannot supply a destination, alter the query or set headers. The broker declines authenticated requests from agent-invoked tools. It attaches the bearer header inside main, rejects redirects and bounds response size and duration. Results containing a directly reflected token are rejected. The response still comes from the approved remote service and should be treated as untrusted data. Removing or replacing a token cancels pending brokered work for its grant and invalidates any later reads in the same invocation. Cancelling the command, disabling the extension or losing its worker also cancels pending work. Requests already delivered to a service may have completed there.
+
+This grant controls access through the broker. Trusted extension code still runs with the user's OS access. Token scopes and expiry are enforced by the service that issued the token. Use a token restricted to read access on that service. On a subsequent launch, trust the same extension folder before using its saved grant.
+
 ## Local project folders
 
-Project registration accepts only directory selections made through the native picker. Main holds a bounded draft of canonical paths and gives the renderer opaque IDs and display labels. Saving resolves the IDs against the current draft and checks the paths again. The renderer requests Cursor sessions with a project and folder ID. Main validates membership and rechecks the canonical path before starting the session. Removing a project only updates the registry. Existing sessions retain their working directory for the current launch. Registering a project grants no new filesystem IPC capabilities.
+Project registration accepts only directory selections made through the native picker. Main holds a bounded draft of canonical paths and gives the renderer opaque IDs and display labels. Saving resolves the IDs against the current draft and checks the paths again. For a project thread, the renderer supplies only the project ID. Main resolves it and rechecks all canonical roots. Removing a project updates the registry and clears thread membership. Existing processes retain their original roots for the current launch. Registering a project enables the narrow project skill lookup below.
+
+## Project skills
+
+The workbench sends project and folder IDs plus a single skill directory name. Main looks only in registered source folders at `.agents/skills/<name>/SKILL.md`, rejects symlink paths, and bounds directory scanning and file size. It verifies the file identity and its resolved directory around the read. Companion files and scripts are outside this lookup. Yokai displays skill files as plain text and adds them to the editable draft only when requested. The usual Send action transfers the draft to the chosen agent and records it in local history. Treat the text in project skills as untrusted before deciding to send it.

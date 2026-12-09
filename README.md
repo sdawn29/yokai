@@ -1,6 +1,6 @@
 # Yokai
 
-A desktop-first, extension-first AI agent harness. Yokai includes a desktop workbench, a local extension runtime, mock sessions and Cursor CLI sessions over ACP. The Hello Yokai extension adds a command, a view and an echo tool.
+A desktop-first, extension-first AI agent harness. Yokai includes a desktop workbench, a local extension runtime, mock sessions, native chat through Ollama and LM Studio, and Cursor, Codex and Claude Code sessions over ACP. The Hello Yokai extension adds a command, a view and an echo tool.
 
 ## Run locally
 
@@ -16,25 +16,85 @@ Electron downloads its platform binary on first launch. You can fetch it ahead o
 
 The desktop shell serves the React and Vite bundle. Home is the session workspace with collapsible sidebars and fixture-based Browser and Files previews.
 
+### Configure Yokai in Settings
+
+- **Layout** changes sidebar visibility and resets divider widths. Layout changes apply immediately and survive restart.
+- **External agents** shows the executable paths for Cursor, Codex and Claude Code. Choose a trusted local executable or restore the default path. Install and sign in through each agent's CLI.
+- **Local models** sets the model identifier and loopback port for Ollama and LM Studio. Start the provider's local server separately. Clear a model identifier to disable that provider. The default Ollama port is 11434 and the default LM Studio port is 1234.
+
+Save provider changes and choose **Restart Yokai**. This keeps the current provider configuration in effect until restart. The launch environment variables below remain available for scripts and take precedence over saved values. Settings marks fields controlled by the environment.
+
 ### Use projects
 
-In **Home**, choose **Add project**, enter a project name and use **Add folders** to select one or more local source folders. You can use the picker again to add folders from different locations. Choose **Create project** to save it. Open the project from the sidebar and choose **New thread**. If you choose Cursor in a multi-folder project, you can select its working folder before starting the thread.
+In **Home**, choose **Add project**, enter a project name and use **Add folders** to select one or more local source folders. You can use the picker again to add folders from different locations. Choose **Create project** to save it. Open the project from the sidebar and choose **New thread**, or pick a project directly in the new thread composer. External agents use the first source folder as their working directory. Cursor receives the remaining folders as additional workspace roots. Codex and Claude Code require bridges that advertise additional directory support.
 
-Project names and source folders are remembered across launches. Sessions stay in memory for the current launch. **Remove project** forgets the registration and moves its current sessions to **Other sessions**. Project files stay on disk.
+Project names, source folders, and agent threads are remembered across launches. **Remove project** forgets the registration and moves its threads to **Standalone threads**. Project files stay on disk.
+
+Between turns, open **Model** in the conversation and choose a model from another available agent's tab. The transcript and draft stay in place. The new agent begins a fresh session when you send your next message.
+
+After restarting Yokai, reopen an external-agent thread and choose **Resume session** if available. The provider restores its original context, and the composer reopens when it is ready. Use **Start a new thread** for older transcripts or when the original workspace or provider session is unavailable.
+
+Local history currently holds up to 12 agent threads with 24 turns each. Prompts and replies are stored in `workbench/threads.json` under the Electron profile. Saved entries are retained when the limit is reached.
+
+### Use a project skill
+
+Place a `SKILL.md` file in `.agents/skills/<skill-name>/` inside a registered project source folder. In a new or existing project thread, open **Skills**, choose a skill, and review its text. **Insert into draft** adds the text to your message. Edit the draft before sending it to the selected agent.
+
+Yokai previews UTF-8 files up to 16 KiB. The whole draft can contain up to 8,192 characters. Any skill text you send becomes part of the saved conversation.
 
 ### Try a mock agent session
 
-In **Home**, choose **New thread**. If Cursor is available, choose **Mock agent**. Type a message and send it to stream a deterministic reply. **Stop response** cancels the active turn. Select **Request approval** in the **Scenario** menu and send another prompt to try **Allow once** or **Deny**. Select **Simulate failure** to test recovery, then switch back to **Reply** and send a new message. You can switch threads during a run.
+In **Home**, choose **New thread** and select **Mock agent** in the composer's **Model** menu. Type a message and send it to stream a deterministic reply. **Stop response** cancels the active turn. Select **Request approval** in the **Scenario** menu and send another prompt to try **Allow once** or **Deny**. Select **Simulate failure** to test recovery, then switch back to **Reply** and send a new message. You can switch threads during a run.
 
-Mock sessions stay in memory until Yokai exits. The agent uses local timers and simulated actions, with no credentials or provider setup.
+Reopen a saved mock thread from the sidebar to continue it. Yokai keeps partial replies from interrupted turns and expires pending approvals. The mock agent uses local timers and simulated actions, with no credentials or provider setup.
 
 ### Connect Cursor CLI
 
 1. Install Cursor CLI using Cursor's instructions and sign in with `cursor-agent login`. [Cursor CLI](https://cursor.com/cli)
-2. Run `pnpm build && pnpm start`. Yokai checks `~/.local/bin/cursor-agent` on launch. If your CLI lives elsewhere, give the app its absolute executable path, for example `YOKAI_CURSOR_AGENT=/path/to/cursor-agent pnpm start`.
-3. In **Home**, choose **New thread**, then **Cursor**. Select a workspace folder if you are outside a project, then send a text prompt. Use **Stop response** to cancel. When Cursor supplies a reviewable action and one-time approval options, Yokai shows the operation details with **Deny** and **Allow once**.
+2. Run `pnpm build && pnpm start`. Yokai checks `~/.local/bin/cursor-agent` on launch. If your CLI lives elsewhere, select it under **Settings → External agents** or use an absolute launch override, for example `YOKAI_CURSOR_AGENT=/path/to/cursor-agent pnpm start`.
+3. In **Home**, choose **New thread**, pick a model from the composer's **Model** menu and send a text prompt. If you selected **No project**, Yokai asks for a standalone working folder. Use **Stop response** to cancel. When Cursor supplies a reviewable action and one-time approval options, Yokai shows the operation details with **Deny** and **Allow once**.
 
-Cursor uses its own account, configured tools and permissions. Yokai keeps the transcript and ACP session reference in memory. Start a new Cursor session if its process disconnects. The browser preview uses sample sessions.
+Yokai loads the signed-in account's model catalog from Cursor CLI when the new thread composer opens. Choose a specific model or **Cursor default** before the first message. Use **Retry** if the catalog fails to load. Inside an existing Cursor thread, switching models is available when its ACP session advertises model options.
+
+Cursor uses its own account, configured tools and permissions. After restarting Yokai, reopen a saved Cursor thread to resume it when the CLI still has the original session. The browser preview uses sample sessions.
+
+### Connect Codex ACP
+
+1. Install the standalone ACP bridge with `npm install -g @agentclientprotocol/codex-acp@2.13.0`. Sign in with the Codex CLI using `codex login`. The bridge manages its authentication through Codex. [Codex ACP installation](https://github.com/agentclientprotocol/codex-acp/tree/v2.13.0#installation) · [Codex authentication](https://developers.openai.com/codex/auth)
+2. Build and launch Yokai with `pnpm build && pnpm start`. Yokai checks `~/.local/bin/codex-acp` on launch. Select another executable under **Settings → External agents** or launch with `YOKAI_CODEX_ACP="$(command -v codex-acp)" pnpm start`.
+3. In **Home**, open **New thread** and choose the **Codex** tab in the **Model** picker. Yokai loads the models the bridge reports for the selected project before you send a prompt. **Codex default** uses the provider's configured default. Codex starts in read-only mode. The bridge must advertise additional directory support for multi-folder projects.
+
+Yokai uses the installed bridge and does not forward API-key environment variables. After restart, reopen a saved Codex thread to resume it when the bridge still has the original session.
+
+For a standalone draft, Yokai previews the catalog in an empty temporary folder. The model is checked again in the chosen workspace when the session starts. If the preview fails, you can retry or use **Codex default**.
+
+### Connect Claude Code ACP
+
+1. Install the maintained bridge with `npm install -g @agentclientprotocol/claude-agent-acp@0.116.0`. Sign in with `claude auth login` using the Claude Code CLI. [Claude Code ACP](https://github.com/agentclientprotocol/claude-agent-acp/tree/v0.116.0) · [Claude CLI reference](https://code.claude.com/docs/en/cli-reference)
+2. Build and launch Yokai with `pnpm build && pnpm start`. Yokai checks `~/.local/bin/claude-agent-acp` on launch. Select another executable under **Settings → External agents** or launch with `YOKAI_CLAUDE_ACP="$(command -v claude-agent-acp)" pnpm start`.
+3. In **Home**, open **New thread** or wait for an open thread to finish its current turn. Open **Model** and choose the **Claude Code** tab. Select an advertised model or **Claude Code default** and send a message. Choose a standalone working folder when prompted, or use a project to supply all its source folders.
+
+Claude Code manages its account, configured tools and permissions. Yokai forwards no API-key environment variables. After restart, reopen a saved Claude Code thread to resume it when the bridge still has the original session.
+
+### Use Yokai tools with an external agent
+
+Trust and enable **Hello Yokai** before starting or resuming an external-agent thread. If the ACP agent advertises HTTP MCP support, Yokai supplies its eligible tool catalog for that session. Ask the agent to call **Echo** with specific text. When the agent requests the tool, review the exact arguments in the conversation and choose **Allow once** or **Deny**. Use **Stop response** to cancel a pending call. Start a new thread to include tools from extensions enabled after the original session connected.
+
+### Use a local Ollama model
+
+1. Install Ollama, start its local server and pull a model. For example, `ollama pull qwen3:4b` installs a model that supports tool calling. If you run the server yourself, `OLLAMA_NO_CLOUD=1 ollama serve` enables local-only operation. [Ollama quickstart](https://docs.ollama.com/quickstart) · [Local-only mode](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)
+2. In **Settings → Local models**, save `qwen3:4b` as the Ollama model and confirm the port, then restart Yokai. The default endpoint is `127.0.0.1:11434`. The launch overrides are `YOKAI_OLLAMA_MODEL` and `YOKAI_OLLAMA_PORT`.
+3. In **Home**, open **New thread**, choose the **Ollama** tab in the **Model** picker and send a message. You can also switch to Ollama between turns. Reopen a saved Ollama thread with the same configured model to continue from recent completed turns.
+
+To try tool calling, trust and enable **Hello Yokai**, then ask the model to use **Echo** with specific text. If the model advertises tool support and requests Echo, Yokai shows the tool and its exact arguments. Choose **Allow once** to run it or **Deny** to continue without it. Tools declared side-effect-free are eligible. Projects organize native threads without sharing folder paths or contents with the model.
+
+### Use a local LM Studio model
+
+1. Load an LLM in LM Studio. In **Developer**, start its local server and keep it bound to loopback. Yokai uses the server without an API token. [LM Studio server setup](https://lmstudio.ai/docs/developer/core/server)
+2. Read the loaded model identifier in **Developer**. Save it under **Settings → Local models** for LM Studio and confirm the port, then restart Yokai. The default endpoint is `127.0.0.1:1234`. The launch overrides are `YOKAI_LM_STUDIO_MODEL` and `YOKAI_LM_STUDIO_PORT`.
+3. In **Home**, open the **Model** picker and choose the configured model under **LM Studio**. You can configure one Ollama model and one LM Studio model in the same launch. To change providers in an open thread, finish or stop the current turn and choose the other provider in **Model**.
+
+LM Studio chat streams through its Chat Completions endpoint. Yokai checks the LM Studio model catalog before offering tools and enables them when the configured LLM reports that it is trained for tool use. With Hello Yokai enabled, ask the model to run **Echo** and approve the exact arguments in the conversation. Reopen a saved thread with the same provider and model to continue from recent completed turns. [LM Studio tool use](https://lmstudio.ai/docs/developer/openai-compat/tools)
 
 ### Try the example extension
 
@@ -44,6 +104,34 @@ Cursor uses its own account, configured tools and permissions. Yokai keeps the t
 4. Open **Extensions** and choose **Disable**. The command, view and tool disappear. **Enable** makes them available for a fresh activation.
 
 Only add folders you trust to run code as your user. Trust and enabled state last for the current app session. See [Extension development](docs/EXTENSIONS.md) and [Security](docs/SECURITY.md).
+
+### Use extension credentials on macOS
+
+For a trusted extension that declares an authenticated read, open its **Extensions** detail page and choose **Set token**. The native prompt shows the destination. Save a service-issued read-only token, then run the declared command from the command palette. Choose **Remove token** on the extension page to clear the Keychain entry. [Extension credential setup](docs/EXTENSIONS.md#authenticated-reads-on-macos)
+
+### Read a GitHub pull request on macOS
+
+1. Run `pnpm build` and start Yokai. In **Extensions**, use **Add folder** to trust the built `extensions/github` directory.
+2. Open **GitHub** in Extensions and choose **Set token**. Use a fine-grained GitHub token with **Pull requests: Read-only** for the repositories you want to inspect. [GitHub token permissions](https://docs.github.com/en/rest/pulls/pulls?apiVersion=2022-11-28#get-a-pull-request)
+3. Open **Read GitHub pull request** under **Contributions**. Enter the owner, repository name, and PR number in **JSON input**, then choose **Run tool**.
+
+```json
+{ "owner": "octocat", "repo": "Hello-World", "number": 1 }
+```
+
+The result shows the title and head SHA beside a scrollable unified diff. If GitHub reports that the head or base changed during the read, run the tool again. The diff limit is 60 KiB. Use **Remove token** on the GitHub extension page to clear the local credential.
+
+### Read a Jira Cloud issue on macOS
+
+1. Run `pnpm build` and start Yokai. In **Extensions**, use **Add folder** to trust the built `extensions/jira` directory.
+2. Open **Jira** in Extensions and choose **Set token**. Use a scoped Jira Cloud service-account token that supports bearer authentication, or a Jira OAuth access token with issue read access. The account must be able to browse the project and view the issue. [Service-account tokens](https://support.atlassian.com/user-management/docs/manage-api-tokens-for-service-accounts/) · [Get issue permissions](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-issueidorkey-get)
+3. Open **Read Jira issue** under **Contributions**. Replace the example with your site's Cloud ID and the issue key, then choose **Run tool**. Use the site Cloud ID from Atlassian administration. [Find your Cloud ID](https://support.atlassian.com/jira/kb/retrieve-my-atlassian-sites-cloud-id/)
+
+```json
+{ "cloudId": "12345678-1234-1234-1234-123456789abc", "issueKey": "PROJECT-42" }
+```
+
+The tool shows Jira’s returned issue key, summary, status, and description. Headings, lists, tables, and code remain readable as plain text. This slice reads requirements from the description field.
 
 ## Frontend development
 
@@ -67,8 +155,8 @@ pnpm test:storybook
 
 `pnpm test` builds the application and runs the core and IPC suite using real Node child processes for the worker integration tests. `pnpm test:desktop` launches the built Electron app and uses a temporary profile. The test supplies deterministic responses to the native trust dialog and exercises the actual renderer, preload, main process and extension worker.
 
-The Electron smoke tests require a desktop session. The Cursor integration test uses a local fake ACP process over stdio. The Storybook interaction and accessibility checks require Google Chrome.
+The Electron smoke tests require a desktop session. The Cursor, Codex and Claude Code integration tests use local fake ACP processes. The native model tests use fake Ollama and LM Studio endpoints and invoke the real Hello Yokai extension worker. The Storybook interaction and accessibility checks require Google Chrome.
 
-Verified on macOS arm64 with Node.js 24.14.1 and pnpm 12.9.1. Type checking and linting passed along with 23 core and IPC tests and six Electron smoke tests. The installed Cursor CLI negotiated ACP v1 and required sign-in at session creation in a credential-free environment. Streaming, approvals, cancellation and the project working directory were verified with the fake process.
+Verified on macOS arm64 with Node.js 24.14.1 and pnpm 12.9.1. Type checking and linting passed along with 30 core and IPC tests and 13 Electron tests. The Settings test verifies that the layout, an executable path chosen through the native dialog, and a local model configuration survive restart. On December 9, 2026, a signed-in smoke test with Cursor CLI `2026.10.01-e373342` loaded the model catalog, completed a plain-text ACP turn from a disposable project, and restored the transcript and project membership after restarting Yokai. The workspace remained empty. Automated tests use fake ACP processes for approval, cancellation, disconnect, model selection, and switching agents within a thread. A signed-in Codex ACP 2.13.0 smoke test on the same date loaded eight named models, streamed a reply and restored the project and transcript after restarting. Its disposable workspace stayed empty. Claude Code was verified with a local ACP fixture. A signed-in smoke test with Claude Code ACP 0.116.0 discovered 14 named models and streamed a reply. Claude Code, Codex and Cursor resumed after an Electron restart and recalled a token from the original conversation. Their disposable workspaces stayed empty. Ollama 0.33.3 with the installed `llama3:latest` model streamed a native reply in a disposable Electron profile. A fake tool-capable Ollama endpoint verified approval, denial, cancellation, and continuation with the real Echo extension. LM Studio 0.4.18+1 streamed a live native reply with the existing llama3 model. The fake LM Studio endpoint verified fragmented tool calls, matched tool results, provider switching, and continuation after restart.
 
 See the [architecture](docs/ARCHITECTURE.md), [decision log](docs/DECISIONS.md), and [roadmap](docs/ROADMAP.md) for the current implementation and Milestone 2 scope.

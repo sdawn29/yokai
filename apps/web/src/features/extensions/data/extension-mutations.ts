@@ -15,3 +15,7 @@ export function useExtensionActions() {
     onSuccess: () => cache.invalidateQueries({ queryKey: workbenchKeys.snapshot() }),
   });
 }
+
+export function useExtensionCredential() {
+  return useMutation({ mutationFn: workbenchClient.extensions.updateCredential });
+}

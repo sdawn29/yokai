@@ -34,20 +34,36 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
 
   return {
     mode: 'desktop',
+    settings: {
+      get: () => call('getSettings', undefined),
+      pickExecutable: (args) => call('pickAgentExecutable', args),
+      resetExecutable: (args) => call('resetAgentExecutable', args),
+      saveLocal: (args) => call('saveLocalProvider', args),
+      restart: () => call('restartToApplySettings', undefined),
+    },
     projects: {
       list: () => call('listProjects', undefined),
       pickFolders: (args) => call('pickProjectFolders', args),
       add: (args) => call('addProject', args),
       remove: (id) => call('removeProject', { id }),
+      listSkills: (projectId, options) => run((requestId) => call('listProjectSkills', { projectId, requestId }), options),
+      readSkill: (args, options) => run((requestId) => call('readProjectSkill', { ...args, requestId }), options),
     },
     agents: {
       getSnapshot: () => call('agentSnapshot', undefined),
+      listCursorModels: (options) => run((requestId) => call('listCursorModels', { requestId }), options),
+      listAcpModels: (provider, projectId, options) => run(
+        (requestId) => call('listAcpModels', { requestId, provider, ...(projectId ? { projectId } : {}) }), options,
+      ),
       subscribe: (listener) => api.onAgentChanged((value) => {
         const parsed = agentSnapshotSchema.safeParse(value);
         if (parsed.success) listener(parsed.data);
       }),
       create: (args) => call('createAgentSession', args),
+      resume: (args) => call('resumeAgentSession', args),
       send: (args) => call('sendAgentPrompt', args),
+      setModel: (args) => call('setAgentModel', args),
+      switchAgent: (args) => call('switchAgent', args),
       stop: (args) => call('stopAgentTurn', args),
       answer: (args) => call('answerAgentApproval', args),
     },
@@ -61,6 +77,7 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
     extensions: {
       addFolder: () => call('addFolder', undefined),
       addExample: () => call('addExample', undefined),
+      updateCredential: (args) => call('updateExtensionCredential', args),
       setEnabled: (args) => call('setEnabled', args),
     },
     views: { get: (id, options) => run((requestId) => call('view', { id, requestId }), options) },

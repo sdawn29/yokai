@@ -28,14 +28,17 @@ async function desktopOnly(): Promise<never> {
 
 export const browserClient: WorkbenchClient = {
   mode: 'preview',
-  projects: { list: async () => [], pickFolders: desktopOnly, add: desktopOnly, remove: desktopOnly },
+  settings: { get: desktopOnly, pickExecutable: desktopOnly, resetExecutable: desktopOnly, saveLocal: desktopOnly, restart: desktopOnly },
+  projects: { list: async () => [], pickFolders: desktopOnly, add: desktopOnly, remove: desktopOnly, listSkills: desktopOnly, readSkill: desktopOnly },
   agents: {
-    getSnapshot: async () => ({ revision: 0, sessions: [], cursorAvailable: false }),
+    getSnapshot: async () => ({ revision: 0, sessions: [], cursorAvailable: false, codexAvailable: false, claudeAvailable: false }),
+    listCursorModels: desktopOnly,
+    listAcpModels: desktopOnly,
     subscribe: () => () => {},
-    create: desktopOnly, send: desktopOnly, stop: desktopOnly, answer: desktopOnly,
+    create: desktopOnly, resume: desktopOnly, send: desktopOnly, setModel: desktopOnly, switchAgent: desktopOnly, stop: desktopOnly, answer: desktopOnly,
   },
   workbench: { getSnapshot, subscribe: () => () => {} },
-  extensions: { addFolder: desktopOnly, addExample: desktopOnly, setEnabled: desktopOnly },
+  extensions: { addFolder: desktopOnly, addExample: desktopOnly, updateCredential: desktopOnly, setEnabled: desktopOnly },
   views: { get: async (id, { signal } = {}) => {
     if (id !== sampleExtension.viewId) throw new YokaiError('NOT_FOUND', 'Preview view unavailable');
     const { data } = await http.get<unknown>(previewHttp.viewPath, { signal });

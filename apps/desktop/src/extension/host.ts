@@ -2,17 +2,30 @@ import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import Ajv from 'ajv';
 import type { ValidateFunction } from 'ajv';
+import { extensionErrorCodes } from '@yokai/sdk';
 import type { ExtensionContext, ExtensionModule, Invocation, Json, ToolContribution } from '@yokai/sdk';
 import { YokaiError, problem } from '@yokai/workbench-contract';
 import { hostRequest, RPC_VERSION } from '../shared/rpc';
-import type { HostMessage, HostRequest } from '../shared/rpc';
+import type { CredentialFormat, HostMessage, HostRequest } from '../shared/rpc';
 import { commandResult, fitsJsonBudget, json, viewContent } from '../shared/validation';
+
+type CredentialResult = Extract<HostRequest, { op: 'credential-result' }>['result'];
 
 type Tool = {
   description: ToolContribution;
   input: ValidateFunction;
   output: ValidateFunction;
 };
+
+const extensionErrorCode = z.enum(extensionErrorCodes);
+
+function invocationError(error: unknown) {
+  if (error instanceof Error && error.name === 'YokaiExtensionError' && 'code' in error) {
+    const code = extensionErrorCode.safeParse(error.code);
+    if (code.success) return { code: code.data, message: error.message.slice(0, 1024) };
+  }
+  return problem(error, { code: 'EXTENSION_FAILED', message: 'Extension code failed' });
+}
 
 function moduleExports(value: unknown): value is ExtensionModule {
   return typeof value === 'object' && value !== null &&
@@ -29,6 +42,7 @@ function parseOutput<T>(schema: z.ZodType<T>, value: unknown): T {
 export function startHost(send: (message: HostMessage) => void, listen: (receive: (value: unknown) => void) => void) {
   const lifetime = new AbortController();
   const pending = new Map<number, AbortController>();
+  const credentialReplies = new Map<number, (reply: CredentialResult) => void>();
   const commands = new Map<string, Parameters<ExtensionContext['commands']['register']>[1]>();
   const views = new Map<string, Parameters<ExtensionContext['views']['register']>[1]>();
   const tools = new Map<string, Parameters<ExtensionContext['tools']['register']>[1]>();
@@ -36,6 +50,7 @@ export function startHost(send: (message: HostMessage) => void, listen: (receive
   const subscriptions: ExtensionContext['subscriptions'] = [];
   let state: 'idle' | 'activating' | 'active' | 'stopping' = 'idle';
   let extension: ExtensionModule | undefined;
+  let credentialTool: string | undefined;
 
   function log(message: string) {
     if (typeof message !== 'string') throw new TypeError('Logs must be strings');
@@ -45,7 +60,8 @@ export function startHost(send: (message: HostMessage) => void, listen: (receive
   async function activate(request: Extract<HostRequest, { op: 'activate' }>) {
     if (state !== 'idle') throw new YokaiError('PROTOCOL', 'Unexpected activation request');
     state = 'activating';
-    const { contributes } = request.manifest;
+    const { contributes, credential } = request.manifest;
+    credentialTool = credential && 'tool' in credential ? credential.tool : undefined;
     const ajv = new Ajv({ strict: true, ownProperties: true, addUsedSchema: false });
     for (const description of contributes.tools) {
       try {
@@ -106,13 +122,38 @@ export function startHost(send: (message: HostMessage) => void, listen: (receive
     return null;
   }
 
-  async function invoke(request: Exclude<HostRequest, { op: 'cancel' }>, context: Invocation): Promise<Json> {
+  async function getAuthenticated(id: number, signal: AbortSignal, format: CredentialFormat): Promise<Json> {
+    signal.throwIfAborted();
+    if (credentialReplies.has(id)) throw new YokaiError('BUSY', 'Another authenticated GET is in progress.');
+    return new Promise((resolve, reject) => {
+      const cleanup = () => {
+        credentialReplies.delete(id);
+        signal.removeEventListener('abort', cancel);
+      };
+      const cancel = () => {
+        cleanup();
+        reject(new YokaiError('CANCELLED', 'Credential request cancelled.'));
+      };
+      credentialReplies.set(id, (reply) => {
+        cleanup();
+        if (reply.ok) resolve(reply.value);
+        else reject(new YokaiError(reply.error.code, reply.error.message));
+      });
+      signal.addEventListener('abort', cancel, { once: true });
+      send({ v: RPC_VERSION, kind: 'credential-get', id, format });
+    });
+  }
+
+  async function invoke(request: Exclude<HostRequest, { op: 'cancel' | 'credential-result' }>, context: Invocation): Promise<Json> {
     if (request.op === 'activate') return activate(request);
     if (request.op === 'deactivate') return deactivate();
     if (state !== 'active') throw new YokaiError('PROTOCOL', 'Extension is inactive');
     if (request.op === 'command') {
       const handler = commands.get(request.contribution);
-      if (handler) return parseOutput(commandResult, await handler(context));
+      if (handler) return parseOutput(commandResult, await handler({
+        ...context,
+        getAuthenticatedJson: () => getAuthenticated(request.id, context.signal, 'json'),
+      }));
     }
     if (request.op === 'view') {
       const handler = views.get(request.contribution);
@@ -128,11 +169,20 @@ export function startHost(send: (message: HostMessage) => void, listen: (receive
       const handler = tools.get(request.contribution);
       const validator = validators.get(request.contribution);
       if (handler && validator) {
-        if (validator.description.sideEffects !== 'none') {
-          throw new YokaiError('FORBIDDEN', 'Milestone 1 tool execution is limited to tools declared side-effect-free');
+        const { sideEffects } = validator.description;
+        if (sideEffects !== 'none' && (sideEffects !== 'read' || request.contribution !== credentialTool)) {
+          throw new YokaiError('FORBIDDEN', 'This tool is unavailable for execution.');
         }
         if (!validator.input(request.input)) throw new YokaiError('INVALID_INPUT', 'Tool input did not match its JSON Schema');
-        const result = parseOutput(json, await handler(request.input, context));
+        const result = parseOutput(json, await handler(request.input, {
+          ...context,
+          getAuthenticatedJson: () => getAuthenticated(request.id, context.signal, 'json'),
+          async getAuthenticatedText() {
+            const result = await getAuthenticated(request.id, context.signal, 'text');
+            if (typeof result !== 'string') throw new YokaiError('INVALID_OUTPUT', 'Expected a text response.');
+            return result;
+          },
+        }));
         if (!validator.output(result)) throw new YokaiError('INVALID_OUTPUT', 'Tool output did not match its JSON Schema');
         return result;
       }
@@ -147,6 +197,10 @@ export function startHost(send: (message: HostMessage) => void, listen: (receive
       process.exit(1);
     }
     const request = parsed.data;
+    if (request.op === 'credential-result') {
+      credentialReplies.get(request.id)?.(request.result);
+      return;
+    }
     if (request.op === 'cancel') {
       pending.get(request.id)?.abort();
       return;
@@ -166,8 +220,11 @@ export function startHost(send: (message: HostMessage) => void, listen: (receive
         v: RPC_VERSION, kind: 'error', id: request.id,
         error: controller.signal.aborted
           ? { code: 'CANCELLED', message: 'Operation cancelled' }
-          : problem(error, { code: 'EXTENSION_FAILED', message: 'Extension code failed' }),
+          : invocationError(error),
       }),
-    ).finally(() => pending.delete(request.id)).catch(() => process.exit(1));
+    ).finally(() => {
+      pending.delete(request.id);
+      if (credentialReplies.has(request.id)) controller.abort();
+    }).catch(() => process.exit(1));
   });
 }

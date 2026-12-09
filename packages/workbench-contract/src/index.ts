@@ -1,14 +1,15 @@
+import { settingsActions } from './settings';
 import { z } from 'zod';
 import { agentActions } from './agents';
 import type { AgentSnapshot } from './agents';
 import { projectActions } from './projects';
-export { projectFolderId, projectFolderLimit, projectId, projectLimit, projectName, projectNameLimit } from './projects';
-export type { Project, ProjectFolder } from './projects';
-export { agentLimits, agentSessionId, agentSnapshotSchema, mockScenario } from './agents';
-export type { AgentProvider, AgentSession, AgentSnapshot, AgentTurn, MockScenario } from './agents';
+export { projectFolderId, projectFolderLimit, projectId, projectLimit, projectName, projectNameLimit, projectSkillLimits, projectSkillName } from './projects';
+export type { Project, ProjectFolder, ProjectSkill } from './projects';
+export { agentLimits, agentModelCatalogSchema, agentModelsSchema, agentProvider, agentProviderNames, agentSessionId, agentSessionSchema, agentSnapshotSchema, externalAgentProvider, isExternalAgent, isNativeAgent, mockScenario, nativeAgentProvider } from './agents';
+export type { AgentModel, AgentModels, AgentProvider, AgentSession, AgentSnapshot, AgentTurn, ExternalAgentProvider, MockScenario, NativeAgentProvider, NativeModels } from './agents';
 
 export const macWindowChrome = {
-  trafficLightPosition: { x: 12, y: 19 },
+  trafficLightPosition: { x: 12, y: 15 },
   trafficLightInset: 76,
   minimumSidebarWidth: 196,
 } as const;
@@ -53,6 +54,7 @@ export const toolSummary = commandContribution.extend({
   description: message,
   inputSchema: jsonSchema,
   sideEffects: z.enum(['none', 'read', 'write']),
+  resultText: z.strictObject({ field: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,31}$/), title }).optional(),
 });
 const extensionSummary = z.strictObject({
   id: extensionId,
@@ -61,6 +63,7 @@ const extensionSummary = z.strictObject({
   status: z.enum(['ready', 'activating', 'active', 'stopping', 'disabled', 'failed']),
   logs: z.array(z.string().max(512)).max(12),
   error: problemSchema.optional(),
+  credentialEndpoint: z.string().max(1024).optional(),
 });
 
 export const workbenchSnapshotSchema = z.strictObject({
@@ -68,7 +71,7 @@ export const workbenchSnapshotSchema = z.strictObject({
   extensions: z.array(extensionSummary).max(24),
   commands: z.array(commandContribution).max(768),
   views: z.array(viewContribution).max(768),
-  tools: z.array(toolSummary).max(768),
+  tools: z.array(toolSummary.extend({ credentialRead: z.literal(true).optional() })).max(768),
 });
 export type Workbench = z.infer<typeof workbenchSnapshotSchema>;
 export type ExtensionSummary = z.infer<typeof extensionSummary>;
@@ -82,13 +85,21 @@ export const viewContent = z.strictObject({
 });
 
 const operation = { id: contributionId, requestId: z.uuid() };
+export { configuredModelName, executablePath, localModelPort, localProviderSettings, settingsLimits } from './settings';
+export type { SettingsSnapshot } from './settings';
+
 const actions = {
   ...agentActions,
   ...projectActions,
+  ...settingsActions,
   snapshot: { args: z.undefined(), result: workbenchSnapshotSchema },
   addFolder: { args: z.undefined(), result: z.null() },
   addExample: { args: z.undefined(), result: z.null() },
   setEnabled: { args: z.strictObject({ id: extensionId, enabled: z.boolean() }), result: z.null() },
+  updateExtensionCredential: {
+    args: z.strictObject({ id: extensionId, action: z.enum(['set', 'remove']) }),
+    result: z.enum(['saved', 'removed']).nullable(),
+  },
   command: { args: z.strictObject(operation), result: commandResult },
   view: { args: z.strictObject(operation), result: viewContent },
   tool: { args: z.strictObject({ ...operation, input: json }), result: json },

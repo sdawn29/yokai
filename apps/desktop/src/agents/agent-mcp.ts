@@ -1,0 +1,144 @@
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import type { NewSessionRequest } from '@agentclientprotocol/sdk' with { "resolution-mode": "import" };
+import { agentToolLimits } from '../config/constants';
+import { fitsJsonBudget } from '../shared/validation';
+import type { TurnContext } from './adapter';
+import { callAgentTool, toolOptions } from './agent-tools';
+import type { ToolRegistry } from './agent-tools';
+
+const host = '127.0.0.1';
+const path = '/mcp';
+const requestBytes = 16 * 1024;
+
+async function readBody(request: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request.iterator({ destroyOnReturn: false }) as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > requestBytes) return undefined;
+    chunks.push(chunk);
+  }
+  const body: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  return body && typeof body === 'object' && !Array.isArray(body) && fitsJsonBudget(body, requestBytes)
+    ? body : undefined;
+}
+
+interface ActiveTurn {
+  context: TurnContext;
+  controller: AbortController;
+  remaining: number;
+  busy: boolean;
+}
+
+function toolError(text: string): CallToolResult {
+  return { isError: true, content: [{ type: 'text', text }] };
+}
+
+export async function startAgentMcp(registry: ToolRegistry, lifetime: AbortSignal) {
+  // Keep a tool's name stable when a resumed session gets a different catalog.
+  const options = new Map(toolOptions(registry).map((option) => {
+    const hash = createHash('sha256').update(option.tool.id).digest('hex').slice(0, 32);
+    const name: string = `tool_${hash}`;
+    return [name, option] as const;
+  }));
+  if (!options.size) return undefined;
+  lifetime.throwIfAborted();
+  const authorization = 'Bearer ' + randomBytes(32).toString('hex');
+  const credential = Buffer.from(authorization);
+  let turn: ActiveTurn | undefined;
+  let authority = '';
+
+  async function handle(request: IncomingMessage, response: ServerResponse, receivedDuring: ActiveTurn | undefined) {
+    const supplied = Buffer.from(request.headers.authorization ?? '');
+    if (request.headers.host !== authority || request.headers.origin !== undefined || request.url !== path ||
+      supplied.length !== credential.length || !timingSafeEqual(credential, supplied)) {
+      response.writeHead(403, { Connection: 'close' }).end();
+      return;
+    }
+    if (request.method !== 'POST') {
+      response.writeHead(405, { Allow: 'POST', Connection: 'close' }).end();
+      return;
+    }
+    const body = await readBody(request);
+    if (!body) {
+      response.writeHead(400, { Connection: 'close' }).end();
+      return;
+    }
+    if (response.destroyed || lifetime.aborted) return;
+
+    const disconnected = new AbortController();
+    const mcp = new Server({ name: 'Yokai', version: '0.1.0' }, { capabilities: { tools: {} } });
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    response.once('close', () => {
+      disconnected.abort();
+      void mcp.close().catch(() => {});
+    });
+    mcp.setRequestHandler(ListToolsRequestSchema, () => {
+      const available = new Set(registry.list().filter(({ sideEffects }) => sideEffects === 'none').map(({ id }) => id));
+      const tools = [...options].filter(([, { tool }]) => available.has(tool.id)).map(([name, { definition, tool }]) => ({
+        name, title: tool.title, description: definition.description, inputSchema: definition.schema,
+      }));
+      return { tools };
+    });
+    mcp.setRequestHandler(CallToolRequestSchema, async ({ params }, { signal: requestSignal }) => {
+      const active = receivedDuring;
+      if (!active || active !== turn) return toolError('Yokai tools require an active response.');
+      const signal = AbortSignal.any([active.context.signal, active.controller.signal, requestSignal, disconnected.signal, lifetime]);
+      if (signal.aborted) return toolError('Tool call cancelled.');
+      if (active.busy) return toolError('Another tool call is in progress.');
+      if (active.remaining === 0) return toolError('The response reached its tool-call limit.');
+      active.remaining--;
+      active.busy = true;
+      try {
+        const target = options.get(params.name);
+        const result = await callAgentTool(target, params.arguments ?? {}, registry, active.context, signal);
+        return result.error ? toolError(result.error) : { content: [{ type: 'text', text: result.text }] };
+      } catch {
+        return toolError(signal.aborted ? 'Tool call cancelled.' : 'Tool call could not be approved.');
+      } finally {
+        active.busy = false;
+      }
+    });
+    await mcp.connect(transport);
+    await transport.handleRequest(request, response, body);
+  }
+
+  const server = createServer({ headersTimeout: 5_000, requestTimeout: 10_000, connectionsCheckingInterval: 1_000 },
+    (request, response) => {
+      void handle(request, response, turn).catch(() => {
+        if (!response.headersSent) response.writeHead(400, { Connection: 'close' }).end();
+        else response.destroy();
+      });
+    });
+  server.maxConnections = 8;
+  const listening = once(server, 'listening', { signal: lifetime });
+  server.listen({ host, port: 0, signal: lifetime });
+  lifetime.addEventListener('abort', () => server.closeAllConnections(), { once: true });
+  await listening;
+  lifetime.throwIfAborted();
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Could not open the Yokai MCP endpoint.');
+  authority = `${host}:${address.port}`;
+  const configuration: NewSessionRequest['mcpServers'][number] = {
+    type: 'http', name: 'yokai', url: `http://${authority}${path}`,
+    headers: [{ name: 'Authorization', value: authorization }],
+  };
+  return {
+    configuration,
+    beginTurn(context: TurnContext) {
+      const active = { context, controller: new AbortController(), remaining: agentToolLimits.toolCalls, busy: false };
+      turn = active;
+      return () => {
+        turn = undefined;
+        active.controller.abort();
+      };
+    },
+  };
+}

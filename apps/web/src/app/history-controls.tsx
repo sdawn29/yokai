@@ -35,9 +35,9 @@ export function HistoryControls() {
   const canGoForward = entry ? isWorkbenchEntry(entries[entry.index + 1]) : false;
 
   return <div className="sidebar-history" role="group" aria-label="Navigation history">
-    <Button className="size-8 shrink-0 px-0! text-muted" aria-label="Back" title="Back"
+    <Button className="size-control shrink-0 px-0! text-muted" aria-label="Back"
       disabled={!canGoBack} onClick={() => router.history.back()}><ChevronLeftIcon size={16} /></Button>
-    <Button className="size-8 shrink-0 px-0! text-muted" aria-label="Forward" title="Forward"
+    <Button className="size-control shrink-0 px-0! text-muted" aria-label="Forward"
       disabled={!canGoForward} onClick={() => router.history.forward()}><ChevronRightIcon size={16} /></Button>
   </div>;
 }

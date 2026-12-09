@@ -3,13 +3,19 @@ export type { ButtonProps } from './button/button';
 export { CommandMenu } from './command-menu/command-menu';
 export type { CommandMenuItem } from './command-menu/command-menu';
 export { Modal } from './modal/modal';
-export { Textarea, TextareaField } from './fields/fields';
+export { Select } from './select/select';
+export { Textarea, TextareaField, TextField } from './fields/fields';
 export { PanelTabs } from './tabs/tabs';
+export { Tooltip } from './tooltip/tooltip';
+export { TabbedPicker } from './tabbed-picker/tabbed-picker';
+export type { PickerGroup, PickerItem } from './tabbed-picker/tabbed-picker';
 export type { PanelTab } from './tabs/tabs';
+export { SwitchRow } from './switch/switch';
+export { EmptyState, PageHeading, StatusLabel } from './workbench/workbench';
 
 export {
   ArrowUpIcon, BlocksIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, FileCodeIcon,
   FileTextIcon, FolderIcon, GhostIcon, GlobeIcon, HouseIcon, PanelLeftCloseIcon,
   PanelLeftOpenIcon, PanelRightCloseIcon, PanelRightOpenIcon, PlusIcon, SearchIcon, TerminalIcon,
-  SettingsIcon, WrenchIcon, XIcon,
+  SettingsIcon, SlidersIcon, StopIcon, WrenchIcon, XIcon,
 } from './icons';

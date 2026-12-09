@@ -6,9 +6,9 @@
     "node": ">=24.14.1"
   },
   "scripts": {
-    "build": "pnpm --filter @yokai/web... --filter @yokai/example... --filter @yokai/desktop -r build",
+    "build": "pnpm --filter @yokai/web... --filter @yokai/example... --filter @yokai/github... --filter @yokai/jira... --filter @yokai/desktop -r build",
     "start": "pnpm --filter @yokai/desktop start",
-    "typecheck": "pnpm --filter @yokai/workbench-contract... -r build && pnpm -r typecheck",
+    "typecheck": "pnpm --filter @yokai/sdk --filter @yokai/workbench-contract... -r build && pnpm -r typecheck",
     "lint": "eslint . --max-warnings 0",
     "test": "pnpm build && pnpm --filter @yokai/desktop test",
     "test:desktop": "pnpm build && pnpm --filter @yokai/desktop test:desktop",

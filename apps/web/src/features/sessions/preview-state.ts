@@ -1,14 +1,12 @@
 import { create } from 'zustand';
 import { workspace } from '../../config/constants';
-import type { HomeSessionId, SampleSessionId } from './session-preview';
-
-type HomeSelection = { session: HomeSessionId } | { project: string };
+import type { HomeSearch, HomeSessionId, SampleSessionId } from './session-preview';
 
 interface SessionPreviewState {
-  lastHome: HomeSelection;
+  lastHome: HomeSearch;
   drafts: Partial<Record<HomeSessionId, string>>;
   messages: Partial<Record<SampleSessionId, string[]>>;
-  setLastHome(selection: HomeSelection): void;
+  setLastHome(selection: HomeSearch): void;
   setDraft(id: HomeSessionId, draft: string): void;
   clearSentDraft(id: HomeSessionId, draft: string): void;
   addMessage(id: SampleSessionId, message: string): void;

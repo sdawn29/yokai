@@ -1,8 +1,8 @@
 import { desktopLimits } from '../config/constants';
 import type { Json } from '@yokai/sdk';
-import { YokaiError } from '@yokai/workbench-contract';
+import { problem, YokaiError } from '@yokai/workbench-contract';
 import { hostMessage, RPC_VERSION } from '../shared/rpc';
-import type { HostCall, HostRequest } from '../shared/rpc';
+import type { CredentialFormat, HostCall, HostRequest } from '../shared/rpc';
 import { fitsJsonBudget } from '../shared/validation';
 
 export interface Transport {
@@ -12,7 +12,16 @@ export interface Transport {
   onExit(callback: () => void): void;
 }
 
+interface CredentialInvocation {
+  contribution: string;
+  input?: Json;
+  remaining: number;
+  busy: boolean;
+}
+
 interface Pending {
+  credential?: CredentialInvocation;
+  controller: AbortController;
   finish(error: YokaiError | null, value?: Json): void;
 }
 
@@ -27,6 +36,8 @@ export class Supervisor {
     private readonly transport: Transport,
     private readonly onFailure: (error: YokaiError) => void,
     log: (message: string) => void,
+    private readonly getCredential?: (contribution: string, input: Json | undefined,
+      format: CredentialFormat, signal: AbortSignal) => Promise<Json>,
   ) {
     transport.onExit(() => this.close(new YokaiError('HOST_EXITED', 'Extension host exited'), false));
     transport.onMessage((value) => {
@@ -39,6 +50,8 @@ export class Supervisor {
       const response = parsed.data;
       if (response.kind === 'log') {
         log(response.message);
+      } else if (response.kind === 'credential-get') {
+        void this.readCredential(response.id, response.format);
       } else if (response.kind === 'error') {
         this.pending.get(response.id)?.finish(new YokaiError(response.error.code, response.error.message));
       } else {
@@ -47,7 +60,29 @@ export class Supervisor {
     });
   }
 
-  call(call: HostCall, signal?: AbortSignal, timeout: number = desktopLimits.hostCallMs): Promise<Json> {
+  private async readCredential(id: number, format: CredentialFormat) {
+    const operation = this.pending.get(id);
+    if (!operation || operation.controller.signal.aborted || operation.credential?.busy) return;
+    const { credential, controller: { signal } } = operation;
+    let result: Extract<HostRequest, { op: 'credential-result' }>['result'];
+    try {
+      if (!credential || !this.getCredential || this.closing) {
+        throw new YokaiError('FORBIDDEN', 'This invocation has no credential grant.');
+      }
+      if (!credential.remaining) throw new YokaiError('FORBIDDEN', 'This invocation reached its authenticated GET limit.');
+      credential.remaining--;
+      credential.busy = true;
+      result = { ok: true, value: await this.getCredential(credential.contribution, credential.input, format, signal) };
+    } catch (error) {
+      result = { ok: false, error: problem(error, { code: 'INTERNAL', message: 'Credential request failed.' }) };
+    } finally {
+      if (credential) credential.busy = false;
+    }
+    if (!signal.aborted && !this.closed) this.send({ v: RPC_VERSION, id, op: 'credential-result', result });
+  }
+
+  call(call: HostCall, signal?: AbortSignal, timeout: number = desktopLimits.hostCallMs,
+    authenticatedTool = false): Promise<Json> {
     if (this.closed || (this.closing && call.op !== 'deactivate')) {
       return Promise.reject(new YokaiError('HOST_EXITED', 'Extension host is unavailable'));
     }
@@ -56,6 +91,11 @@ export class Supervisor {
       return Promise.reject(new YokaiError('BUSY', 'Extension host is busy'));
     }
     const id = ++this.sequence;
+    const controller = new AbortController();
+    const credential = call.op === 'command' ? { contribution: call.contribution, remaining: 1, busy: false }
+      : call.op === 'tool' && authenticatedTool
+        ? { contribution: call.contribution, input: call.input, remaining: desktopLimits.credentialToolCalls, busy: false }
+        : undefined;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         const error = new YokaiError('TIMEOUT', 'Extension host did not respond in time');
@@ -65,14 +105,18 @@ export class Supervisor {
         clearTimeout(timer);
         signal?.removeEventListener('abort', cancel);
         this.pending.delete(id);
+        controller.abort();
       };
       const cancel = () => {
+        controller.abort();
         reject(new YokaiError('CANCELLED', 'Operation cancelled'));
         signal?.removeEventListener('abort', cancel);
         // Retain the deadline and capacity slot until the worker acknowledges completion.
         this.send({ v: RPC_VERSION, id, op: 'cancel' });
       };
       this.pending.set(id, {
+        credential,
+        controller,
         finish(error, value = null) {
           cleanup();
           if (error) reject(error);
@@ -88,6 +132,7 @@ export class Supervisor {
     if (this.stopping) return this.stopping;
     if (this.closed) return Promise.resolve();
     this.closing = true;
+    for (const operation of this.pending.values()) operation.controller.abort();
     this.stopping = this.call({ op: 'deactivate' }, undefined, desktopLimits.hostDisposalMs)
       .then(() => undefined, () => undefined)
       .finally(() => this.close(new YokaiError('CANCELLED', 'Extension disabled')));

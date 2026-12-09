@@ -1,4 +1,7 @@
 import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import { z } from 'zod';
+import { layoutStorageKey, sidebarLayout } from '../config/constants';
 import type { SidebarSide } from './sidebar-layout';
 
 interface LayoutState {
@@ -20,7 +23,16 @@ interface LayoutState {
   closeView(id: string): void;
 }
 
-export const useLayout = create<LayoutState>()((set) => ({
+const savedLayout = z.object({
+  leftOpen: z.boolean(),
+  homeRightOpen: z.boolean(),
+  sidebarWidths: z.object({
+    left: z.number().min(sidebarLayout.left.min).max(sidebarLayout.left.max).optional(),
+    right: z.number().min(sidebarLayout.right.min).max(sidebarLayout.right.max).optional(),
+  }),
+});
+
+export const useLayout = create<LayoutState>()(persist((set) => ({
   leftOpen: true,
   homeRightOpen: true,
   sidebarWidths: {},
@@ -38,4 +50,11 @@ export const useLayout = create<LayoutState>()((set) => ({
   setCommandOpen: (commandOpen) => set({ commandOpen }),
   openView: (id) => set(({ openViews }) => openViews.includes(id) ? {} : { openViews: [...openViews, id] }),
   closeView: (id) => set(({ openViews }) => ({ openViews: openViews.filter((view) => view !== id) })),
+}), {
+  name: layoutStorageKey,
+  partialize: ({ leftOpen, homeRightOpen, sidebarWidths }) => ({ leftOpen, homeRightOpen, sidebarWidths }),
+  merge: (stored, current) => {
+    const parsed = savedLayout.safeParse(stored);
+    return parsed.success ? { ...current, ...parsed.data } : current;
+  },
 }));

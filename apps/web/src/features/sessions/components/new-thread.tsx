@@ -1,0 +1,82 @@
+import { useState } from 'react';
+import { useNavigate } from '@tanstack/react-router';
+import { FolderIcon, GhostIcon, Select } from '@yokai/ui';
+import { agentLimits } from '@yokai/workbench-contract';
+import type { AgentProvider, NativeModels, Project } from '@yokai/workbench-contract';
+import { paths } from '../../../config/constants';
+import { useCreateAgentSession } from '../data/agent-mutations';
+import { findModelChoice, useModelChoices } from '../data/model-choices';
+import { useSessionPreview } from '../preview-state';
+import { ModelPicker } from './model-picker';
+import { ModelCatalogFeedback } from './model-catalog-feedback';
+import { SessionComposer } from './session-composer';
+
+const noProject = 'standalone';
+
+export function NewThread({ projects, projectId, draftAgent, cursorAvailable, codexAvailable, claudeAvailable, nativeModels, loading }: {
+  projects: Project[];
+  projectId?: string;
+  draftAgent?: AgentProvider;
+  cursorAvailable: boolean;
+  codexAvailable: boolean;
+  claudeAvailable: boolean;
+  nativeModels?: NativeModels;
+  loading: boolean;
+}) {
+  const navigate = useNavigate();
+  const create = useCreateAgentSession();
+  const draft = useSessionPreview((state) => state.drafts.new ?? '');
+  const setDraft = useSessionPreview((state) => state.setDraft);
+  const clearDraft = useSessionPreview((state) => state.clearSentDraft);
+  const [selectedModel, setSelectedModel] = useState<string>();
+  const project = projects.find(({ id }) => id === projectId);
+  const { groups, catalogs } = useModelChoices({ cursorAvailable, codexAvailable, claudeAvailable, nativeModels, projectId, enabled: !projectId || Boolean(project) });
+  const defaultChoice = groups.find(({ provider }) => provider === draftAgent)?.provider ?? groups[0]?.provider ?? 'mock';
+  const choice = selectedModel ?? defaultChoice;
+  const selection = findModelChoice(groups, choice);
+  const disabled = loading || create.isPending || !selection || Boolean(projectId && !project);
+
+  function setProject(project?: string) {
+    void navigate({ to: paths.home, search: { session: 'new', project, agent: draftAgent }, replace: true });
+  }
+
+  function send() {
+    if (!selection) return;
+    const firstPrompt = draft.trim();
+    create.mutate({
+      ...selection, firstPrompt, ...(project ? { projectId: project.id } : {}),
+    }, {
+      onSuccess: (id) => {
+        if (!id) return;
+        clearDraft('new', firstPrompt);
+        void navigate({ to: paths.home, search: { session: id }, replace: true });
+      },
+    });
+  }
+
+  return <>
+    <div className="conversation-scroll flex min-h-28 flex-1 flex-col items-center justify-center gap-2.5 px-5 text-center">
+      <span className="ui-emblem" aria-hidden="true"><GhostIcon size={17} /></span>
+      <h2 className="ui-page-title">Start a conversation</h2>
+    </div>
+    <SessionComposer draft={draft} onDraft={(value) => setDraft('new', value)} onSend={send}
+      disabled={disabled} projectId={project?.id} limit={agentLimits.prompt} placeholder="Describe a task…" focusOnMount
+      feedback={<>
+        {create.error && <p role="alert" className="px-2 pb-1.5 text-xs">{create.error.message}</p>}
+        <ModelCatalogFeedback catalogs={catalogs} />
+        {!selection && <p role="status" className="px-2 pb-1.5 text-xs text-muted">Choose an available model for this project.</p>}
+        {!loading && projectId && !project &&
+          <p role="status" className="px-2 pb-1.5 text-xs text-muted">Choose an available project or No project.</p>}
+      </>}
+      context={<Select label="Project" value={projectId ?? noProject} disabled={loading || create.isPending}
+          icon={<FolderIcon size={14} />} side="top"
+          items={[
+            { value: noProject, label: 'No project' },
+            ...projects.map(({ id, name }) => ({ value: id, label: name })),
+            ...(projectId && !project ? [{ value: projectId, label: 'Unavailable project' }] : []),
+          ]}
+          onValueChange={(value) => setProject(value === noProject ? undefined : value)} />}
+      options={<ModelPicker disabled={loading || create.isPending || groups.length < 2}
+          value={choice} agents={groups} onValueChange={setSelectedModel} />} />
+  </>;
+}

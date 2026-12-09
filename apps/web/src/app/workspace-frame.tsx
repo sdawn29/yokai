@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { macWindowChrome } from '@yokai/workbench-contract';
 import {
   BlocksIcon, Button, GhostIcon, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon,
-  PanelRightOpenIcon, SearchIcon, SettingsIcon, WrenchIcon,
+  PanelRightOpenIcon, SearchIcon, SettingsIcon, Tooltip, WrenchIcon,
 } from '@yokai/ui';
 import { paths, shortcuts, sidebarLayout } from '../config/constants';
 import { useSessionPreview } from '../features/sessions/preview-state';
@@ -41,10 +41,11 @@ interface WorkspaceFrameProps {
   sidebar: ReactNode;
   children: ReactNode;
   rightPane?: RightPane;
+  ownScroll?: boolean;
 }
 
 /** Section routes own their sidebar and can supply an optional utility pane. */
-export function WorkspaceFrame({ section, title, caption, sidebar, rightPane, children }: WorkspaceFrameProps) {
+export function WorkspaceFrame({ section, title, caption, sidebar, rightPane, children, ownScroll = false }: WorkspaceFrameProps) {
   const leftOpen = useLayout((state) => state.leftOpen);
   const setLeftOpen = useLayout((state) => state.setLeftOpen);
   const setCommandOpen = useLayout((state) => state.setCommandOpen);
@@ -65,11 +66,12 @@ export function WorkspaceFrame({ section, title, caption, sidebar, rightPane, ch
 
   return <div className="workspace-shell" ref={resize.shellRef} style={style}
     data-native-traffic-lights={nativeTrafficLights} data-fullscreen={fullscreen} data-left-open={leftOpen}
+    data-has-utility={Boolean(rightPane?.open)}
     data-left-docked={resize.leftDocked} data-right-docked={resize.rightDocked}>
     <aside id="workbench-sidebar" aria-label="Workbench sidebar">
       <header className="sidebar-header">
         <div className="sidebar-toolbar">
-          <Button className="size-8 shrink-0 px-0! text-muted" aria-expanded={leftOpen} aria-controls="section-sidebar"
+          <Button className="size-control shrink-0 px-0! text-muted" aria-expanded={leftOpen} aria-controls="section-sidebar"
             aria-label={leftOpen ? 'Collapse left sidebar' : 'Expand left sidebar'} onClick={() => setLeftOpen(!leftOpen)}>
             {leftOpen ? <PanelLeftCloseIcon size={16} aria-hidden="true" /> : <PanelLeftOpenIcon size={16} aria-hidden="true" />}
           </Button>
@@ -79,21 +81,21 @@ export function WorkspaceFrame({ section, title, caption, sidebar, rightPane, ch
       <div className="sidebar-panes">
         <div className="activity-rail">
           <nav className="section-nav" aria-label="App sections">
-            {sections.map(({ name, to, icon: Icon }) => <Link key={name} to={to}
+            {sections.map(({ name, to, icon: Icon }) => <Tooltip key={name} text={name} side="right"><Link to={to}
               search={name === 'Home' ? lastHome : undefined}
-              aria-label={name} title={name} aria-current={name === section ? 'page' : undefined}
+              aria-label={name} aria-current={name === section ? 'page' : undefined}
               className="section-nav-link">
               <Icon size={16} />
-            </Link>)}
+            </Link></Tooltip>)}
           </nav>
           <footer className="activity-footer">
-            <span role="img" aria-label="Yokai" className="grid size-7 place-items-center rounded-lg bg-raised">
+            <span role="img" aria-label="Yokai" className="grid size-control place-items-center rounded-control bg-raised">
               <GhostIcon size={15} />
             </span>
-            <Link to={paths.settings} className="section-nav-link" aria-label="Settings" title="Settings"
+            <Tooltip text="Settings" side="right"><Link to={paths.settings} className="section-nav-link" aria-label="Settings"
               aria-current={section === 'Settings' ? 'page' : undefined}>
               <SettingsIcon size={16} />
-            </Link>
+            </Link></Tooltip>
           </footer>
         </div>
         <div id="section-sidebar" className="context-sidebar" hidden={!leftOpen} role="region" aria-label={section + ' sidebar'}>
@@ -107,19 +109,22 @@ export function WorkspaceFrame({ section, title, caption, sidebar, rightPane, ch
 
     <main className="workspace-main">
       <header className="workspace-header">
-        <h1 className="min-w-0 break-words text-sm font-semibold tracking-tight">{title}</h1>
+        <h1 className="min-w-0 truncate text-sm font-semibold tracking-tight">{title}</h1>
         <div className="flex shrink-0 items-center gap-1">
           {(caption || workbenchClient.mode === 'preview') && <span className="workspace-caption mr-1 text-xs text-muted">
             {workbenchClient.mode === 'preview' ? 'Web preview' : caption}
           </span>}
-          <Button variant="secondary" className="text-muted" aria-label="Command palette" aria-haspopup="dialog"
-            aria-keyshortcuts={'Meta+' + shortcuts.command.toUpperCase() + ' Control+' + shortcuts.command.toUpperCase()}
-            title="Command palette" onClick={() => setCommandOpen(true)}>
-            <SearchIcon size={16} aria-hidden="true" />
-            <span className="command-launcher-label">Command palette</span>
-          </Button>
+          <Tooltip text={nativeTrafficLights ? 'Command palette (⌘K)' : 'Command palette (Ctrl+K)'} side="bottom">
+            <Button variant="secondary" className="text-muted" aria-label="Command palette" aria-haspopup="dialog"
+              aria-keyshortcuts={'Meta+' + shortcuts.command.toUpperCase() + ' Control+' + shortcuts.command.toUpperCase()}
+              onClick={() => setCommandOpen(true)}>
+              <SearchIcon size={16} aria-hidden="true" />
+              <span className="command-launcher-label">Command palette</span>
+              <kbd className="ui-keycap command-launcher-shortcut" aria-hidden="true">{nativeTrafficLights ? '⌘ K' : 'Ctrl K'}</kbd>
+            </Button>
+          </Tooltip>
           {rightPane?.open && !resize.rightDocked && <Button className="text-muted"
-            aria-controls="home-utility" aria-label="Jump to Browser and Files" title="Jump to Browser and Files"
+            aria-controls="home-utility" aria-label="Jump to Browser and Files"
             onClick={() => document.getElementById('home-utility')?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()}>
             <PanelRightOpenIcon size={16} aria-hidden="true" />
           </Button>}
@@ -133,7 +138,7 @@ export function WorkspaceFrame({ section, title, caption, sidebar, rightPane, ch
           </Button>}
         </div>
       </header>
-      <div className="workspace-body" data-own-scroll={Boolean(rightPane)}>{children}</div>
+      <div className="workspace-body" data-own-scroll={ownScroll}>{children}</div>
     </main>
 
     {rightPane && <aside id="home-utility" className="utility-pane" hidden={!rightPane.open} aria-label="Additional windows">

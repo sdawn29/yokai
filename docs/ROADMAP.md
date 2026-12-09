@@ -27,4 +27,12 @@ Skills, manual workflows, packaged extensions, dev tooling and documentation. La
 
 The Electron workbench, public SDK v1, local extension lifecycle and Hello Yokai are implemented. The sample runs through the same consent and SDK path as a third-party folder. Setup and verification commands are in the [README](../README.md).
 
-Home can run mock sessions and connect Cursor CLI through ACP v1. The local CLI handshake has been verified. Streaming, approval, cancellation and disconnect handling pass against a fake ACP process. Next, verify a signed-in Cursor turn in a disposable workspace, then add the next provider behind the same session interface.
+Home runs mock sessions and connects Cursor CLI, Codex and Claude Code through ACP v1. Signed-in Cursor and Codex smoke tests verified model discovery, a plain-text turn from a disposable project, and transcript restoration after an Electron restart. Automated checks use fake ACP processes for all three providers. Yokai can resume completed external-agent sessions after a restart when the provider retains the session and the original workspace roots still match. Signed-in Claude Code, Codex and Cursor smoke tests verified recall from the original provider session. The first Milestone 3 slice adds an opt-in Ollama provider and a bounded native model loop. Hello Yokai Echo runs through the existing registry after explicit approval. LM Studio is the second provider under the same contract. The shared tool registry is available to external ACP agents that advertise HTTP MCP support through a per-session bridge. Calls use one-time approval and the same registry path as native calls. The first credential broker slice stores a token in macOS Keychain and supplies one scoped read-only HTTPS request to a declared extension command. Automated tests use an in-memory credential store and a simulated service.
+
+## Milestone 4 delivery
+
+The first GitHub extension reads one pull request’s title, head SHA and unified diff from the Tools page. It uses the scoped credential broker and rechecks the head and base SHAs after fetching the diff. The Jira Cloud extension reads an issue’s summary, status and description for requirements. GitLab retrieval and the cross-service review workflow remain later slices.
+
+## Milestone 5 delivery
+
+The first slice adds project-local skill discovery and explicit draft insertion in the desktop workbench. Manual workflows, packaged extensions and distribution remain separate slices.

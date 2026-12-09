@@ -11,7 +11,7 @@
   }
 
   .sidebar-toolbar, .workspace-header {
-    @apply rule-b flex min-h-13 items-center justify-between gap-2;
+    @apply rule-b flex min-h-toolbar items-center justify-between gap-1.5;
   }
 
   .workspace-shell[data-native-traffic-lights="true"] :is(.sidebar-toolbar, .workspace-header) {
@@ -31,49 +31,50 @@
     @apply sticky top-0 z-[5] bg-sidebar;
   }
   .workspace-main { @apply flex min-w-0 flex-col; container-type: inline-size; }
-  .workspace-header { @apply shrink-0 px-4 md:px-5; }
+  .workspace-header { @apply shrink-0 px-3 md:px-3.5; }
   .workspace-shell[data-native-traffic-lights="true"] .workspace-header {
     @apply sticky top-0 z-[5] bg-canvas;
   }
   .workspace-body { @apply flex min-w-0 flex-1 flex-col; }
   .sidebar-header { @apply min-w-0 shrink-0; }
-  .sidebar-toolbar { @apply px-2.5; }
-  .sidebar-history { @apply flex items-center gap-1; }
+  .sidebar-toolbar { @apply px-2; }
+  .sidebar-history { @apply flex items-center gap-0.5; }
   #workbench-sidebar {
     @apply relative flex min-w-0 flex-col bg-sidebar;
     border-inline-end: var(--ui-rule-width) solid var(--color-line);
   }
   .sidebar-panes { @apply relative flex min-h-0 flex-1; }
   .activity-rail {
-    @apply flex shrink-0 flex-col justify-between gap-4 bg-canvas;
+    @apply flex shrink-0 flex-col justify-between gap-2 bg-canvas;
     width: calc(var(--activity-rail-width) - var(--ui-rule-width));
   }
   .workspace-shell[data-left-open="true"] .activity-rail { @apply bg-sidebar; }
-  .section-nav { @apply flex flex-col items-center gap-1 py-2.5; }
-  .activity-footer { @apply rule-t flex shrink-0 flex-col items-center gap-1 py-2; }
+  .section-nav { @apply flex flex-col items-center gap-0.5 py-2; }
+  .activity-footer { @apply rule-t flex shrink-0 flex-col items-center gap-0.5 py-2; }
   .context-sidebar {
     @apply flex min-h-0 min-w-0 flex-1 flex-col bg-sidebar;
     border-inline-start: var(--ui-rule-width) solid var(--color-line);
   }
-  .context-sidebar-content { @apply min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 py-3; }
-  .context-sidebar-brand { @apply rule-t flex min-h-13 shrink-0 items-center px-4 text-sm font-semibold; }
+  .context-sidebar-content { @apply min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2.5; }
+  .context-sidebar-brand { @apply rule-t flex min-h-10 shrink-0 items-center px-2.5 text-xs font-semibold; }
   .section-nav-link {
-    @apply grid size-8 shrink-0 place-items-center rounded-lg text-muted no-underline hover:bg-raised hover:text-ink
+    @apply grid size-control shrink-0 place-items-center rounded-control border-0 bg-transparent p-0 text-muted no-underline hover:bg-raised hover:text-ink
       aria-[current=page]:bg-selected aria-[current=page]:text-ink motion-safe:transition-colors;
   }
+  .section-nav-link:focus-visible { outline: 2px solid var(--color-focus); }
   .utility-pane { @apply rule-t relative min-w-0 bg-sidebar; grid-column: 2; }
-  .page-content { @apply mx-auto w-full max-w-3xl px-5 pt-8 pb-10 md:px-8; }
-  .section-heading { @apply mb-2 px-2 text-xs font-semibold tracking-wide text-muted; }
+  .page-content { @apply mx-auto w-full max-w-4xl px-4 pt-5 pb-6 md:px-6; }
+  .section-heading { @apply mb-1 px-2.5 text-xs font-semibold text-subtle; }
   .section-link {
-    @apply flex min-h-8 min-w-0 items-center gap-2 rounded-lg px-2 py-1 text-sm text-muted no-underline
+    @apply flex min-h-control min-w-0 items-center gap-1.5 rounded-control px-2.5 py-1.5 text-[13px] text-muted no-underline
       hover:bg-raised hover:text-ink aria-[current=page]:bg-selected
       aria-[current=page]:text-ink motion-safe:transition-colors;
   }
-  .action-link { @apply inline-flex min-h-8 w-fit items-center gap-1.5 rounded-lg bg-raised px-3 text-sm font-medium text-ink no-underline hover:bg-selected motion-safe:transition-colors; }
-  .empty-state { @apply mt-6 flex flex-col items-start gap-4 rounded-xl bg-panel p-6; }
+  .action-link { @apply inline-flex min-h-control w-fit items-center gap-1.5 rounded-control bg-raised px-2.5 text-[13px] font-medium text-ink no-underline hover:bg-selected motion-safe:transition-colors; }
   .command-launcher-label { @apply hidden text-xs; }
-  .workspace-caption { @apply hidden rounded-md bg-sidebar px-2 py-1; }
-  .conversation-message { @apply max-w-[85%] self-end break-words rounded-2xl rounded-br-md bg-raised px-4 py-3 text-sm leading-relaxed; }
+  .command-launcher-shortcut { @apply hidden; }
+  .workspace-caption { @apply hidden max-w-40 truncate rounded-control bg-sidebar px-1.5 py-0.5; }
+  .conversation-message { @apply ui-squircle max-w-[85%] self-end whitespace-pre-wrap break-words rounded-surface rounded-ee-control bg-raised px-3 py-2 text-sm leading-5; }
 
   @container (min-width: 22rem) {
     .workspace-caption { @apply inline; }
@@ -83,10 +84,25 @@
     .command-launcher-label { @apply inline; }
   }
 
-  .tool-console { @apply grid items-start gap-4; }
+  @container (min-width: 38rem) {
+    .command-launcher-shortcut { @apply inline-grid; }
+  }
+
+  .tool-console { @apply grid; }
+  .tool-result { border-top: var(--ui-rule-width) solid var(--color-line); }
   @container (min-width: 41rem) {
     .tool-console { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .tool-result { border-top: 0; border-inline-start: var(--ui-rule-width) solid var(--color-line); }
   }
+
+  .workspace-shell[data-has-utility="false"] {
+    @apply h-dvh min-h-0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .workspace-shell[data-has-utility="false"] :is(.workspace-main, #workbench-sidebar) { @apply min-h-0; }
+  .workspace-shell[data-has-utility="false"] .workspace-body { @apply min-h-0 overflow-y-auto overscroll-contain; }
+  .workspace-shell[data-has-utility="false"] .workspace-body[data-own-scroll="true"] { @apply overflow-hidden; }
+  .workspace-shell[data-has-utility="false"] .conversation-scroll { @apply min-h-0 overflow-y-auto overscroll-contain; }
 
   .session-thread {
     --thread-start: 15px;
@@ -101,11 +117,11 @@
   }
 
   .session-thread:has(li) > h3::after { @apply bottom-0 h-1.5; }
-  .session-thread li { @apply relative min-w-0 pl-7; }
+  .session-thread li { @apply relative min-w-0 pl-6; }
   .session-thread li::before { @apply inset-y-0; }
   .session-thread > h3::after, .session-thread li::before { border-left: var(--ui-rule-width) solid var(--color-thread); }
   .session-thread li:last-child::before { bottom: 50%; }
-  .session-thread li::after { @apply top-1/2 w-2.5; border-top: var(--ui-rule-width) solid var(--color-thread); }
+  .session-thread li::after { @apply top-1/2 w-2; border-top: var(--ui-rule-width) solid var(--color-thread); }
 
   .sidebar-resize {
     @apply absolute inset-y-0 z-10 w-2.5 cursor-col-resize touch-none select-none;
@@ -142,7 +158,7 @@
     @apply sticky top-0 z-[5] bg-canvas;
     /* Keep the window drag region clear of the sidebar buttons. */
     margin-inline-start: calc(var(--collapsed-toolbar-width) - var(--left-width));
-    padding-inline-start: 1rem;
+    padding-inline-start: 0.75rem;
   }
   .workspace-shell[data-left-docked="false"] .context-sidebar {
     @apply absolute inset-y-0 z-[4] shadow-xl;

@@ -1,12 +1,13 @@
 import { createHashHistory, createRootRoute, createRoute, createRouter, Link } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
-import { projectId } from '@yokai/workbench-contract';
+import { agentProvider, projectId } from '@yokai/workbench-contract';
 import { paths, workspace } from '../config/constants';
 import { ExtensionViewPage } from '../features/extension-views';
 import { ExtensionsPage } from '../features/extensions';
 import { HomePage, homeSessionSchema } from '../features/sessions';
-import type { HomeSessionId } from '../features/sessions';
-import { SettingsPage } from '../features/settings/settings-page';
+import type { HomeSearch } from '../features/sessions';
+import { SettingsPage, settingsPanel } from '../features/settings/settings-page';
+import type { SettingsPanel } from '../features/settings/settings-page';
 import { ToolsPage } from '../features/tools';
 import { WorkbenchRoot } from './workbench-root';
 
@@ -20,15 +21,17 @@ const rootRoute = createRootRoute({
 
 const home = createRoute({
   getParentRoute: () => rootRoute, path: paths.home,
-  validateSearch: (search: Record<string, unknown>): { session?: HomeSessionId; project?: string } => {
+  validateSearch: (search: Record<string, unknown>): HomeSearch => {
     const session = homeSessionSchema.safeParse(search.session);
-    if (session.success) return { session: session.data };
     const project = projectId.safeParse(search.project);
+    const agent = agentProvider.safeParse(search.agent);
+    if (session.success) return session.data === 'new'
+      ? { session: 'new', project: project.data, agent: agent.data } : { session: session.data };
     return project.success ? { project: project.data } : {};
   },
   component: function Home(): ReactElement {
-    const { session, project } = home.useSearch();
-    return <HomePage sessionId={session ?? workspace.initialSession} projectId={project} />;
+    const { session, project, agent } = home.useSearch();
+    return <HomePage sessionId={session ?? workspace.initialSession} projectId={project} draftAgent={agent} />;
   },
 });
 
@@ -55,7 +58,15 @@ const tool = createRoute({
 });
 
 const settings = createRoute({
-  getParentRoute: () => rootRoute, path: paths.settings, component: SettingsPage,
+  getParentRoute: () => rootRoute,
+  path: paths.settings,
+  validateSearch: (search: Record<string, unknown>): { panel?: SettingsPanel } => {
+    const panel = settingsPanel.safeParse(search.panel);
+    return panel.success ? { panel: panel.data } : {};
+  },
+  component: function Settings(): ReactElement {
+    return <SettingsPage panel={settings.useSearch().panel ?? 'layout'} />;
+  },
 });
 
 const view = createRoute({

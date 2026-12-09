@@ -5,6 +5,7 @@ const variants = {
   ghost: 'bg-transparent text-ink enabled:hover:bg-selected enabled:active:bg-raised',
   secondary: 'bg-raised text-ink enabled:hover:bg-selected enabled:active:bg-panel',
   primary: 'bg-action text-ink enabled:hover:bg-action-hover enabled:active:bg-selected',
+  contrast: 'bg-ink text-canvas enabled:hover:bg-neutral-200 enabled:active:bg-neutral-300 disabled:bg-selected disabled:text-muted disabled:opacity-100',
 } as const;
 
 export type ButtonProps = ComponentProps<typeof SdkButton> & {
@@ -15,7 +16,8 @@ export type ButtonProps = ComponentProps<typeof SdkButton> & {
 /** Styled UI SDK button with native keyboard and disabled behavior. */
 export function Button({ className, variant = 'ghost', ...props }: ButtonProps) {
   return <SdkButton {...props} className={[
-    'ui-control inline-flex min-h-8 min-w-8 items-center justify-center gap-2 rounded-lg border-0 px-2.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60',
+    'ui-control inline-flex min-h-control min-w-control items-center justify-center gap-1.5 border-0 text-[13px] leading-4 font-medium disabled:cursor-not-allowed disabled:opacity-60',
+    variant === 'contrast' ? 'size-8 shrink-0 rounded-full p-0' : 'h-auto rounded-control px-2.5 py-1',
     variants[variant], className,
   ].filter(Boolean).join(' ')} />;
 }

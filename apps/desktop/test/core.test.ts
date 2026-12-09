@@ -9,17 +9,227 @@ import { setTimeout } from 'node:timers/promises';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { randomUUID } from 'node:crypto';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { startAgentMcp } from '../src/agents/agent-mcp';
 import type { ExtensionManifest } from '@yokai/sdk';
-import { agentSnapshotSchema } from '@yokai/workbench-contract';
-import { cursorThread } from '../src/agents/cursor-adapter';
+import { agentSnapshotSchema, projectSkillLimits } from '@yokai/workbench-contract';
+import { acpThread } from '../src/agents/acp-thread';
+import { AgentHistory } from '../src/agents/history';
 import { AgentSessions } from '../src/agents/sessions';
+import { ollamaConfig } from '../src/config/constants';
+import { SettingsStore } from '../src/config/settings-store';
+import { nativeThread } from '../src/agents/native-thread';
+import { CredentialBroker } from '../src/extension/credential-broker';
 import { discover } from '../src/extension/discovery';
 import { ExtensionManager } from '../src/extension/manager';
 import { Supervisor } from '../src/extension/supervisor';
+import { listProjectSkills, readProjectSkill } from '../src/projects/project-skills';
 import { ProjectStore } from '../src/projects/project-store';
 
 const sampleFolder = path.resolve('../../extensions/example');
 const IDs = { extension: 'example.hello', command: 'example.hello.greet', view: 'example.hello.panel', tool: 'example.hello.echo' };
+
+test('provider settings serialize writes, preserve saved values under overrides and keep corrupt files', async (context) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'yokai-provider-settings-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const filename = path.join(directory, 'settings.json');
+  const settings = new SettingsStore(filename, {});
+  await settings.load();
+  await Promise.all([
+    settings.setLocal({ provider: 'ollama', model: 'local-test' }),
+    settings.setLocal({ provider: 'ollama', port: 21434 }),
+  ]);
+  assert.equal(settings.snapshot().restartRequired, true);
+  const overridden = new SettingsStore(filename, { [ollamaConfig.modelEnv]: 'from-env' });
+  await overridden.load();
+  assert.equal(overridden.snapshot().local.ollama.model, 'from-env');
+  assert.equal(overridden.snapshot().local.ollama.port, 21434);
+  assert.equal(overridden.snapshot().restartRequired, false);
+  await assert.rejects(overridden.setLocal({ provider: 'ollama', model: '' }), /launch environment/);
+  await overridden.setLocal({ provider: 'ollama', port: 21435 });
+  const restored = new SettingsStore(filename, {});
+  await restored.load();
+  assert.equal(restored.snapshot().local.ollama.model, 'local-test');
+  assert.equal(restored.snapshot().local.ollama.port, 21435);
+  await writeFile(filename, 'corrupt settings');
+  const invalid = new SettingsStore(filename, {});
+  await invalid.load();
+  await assert.rejects(invalid.setLocal({ provider: 'lmstudio', model: 'local-test' }), /unavailable for editing/);
+  assert.equal(await readFile(filename, 'utf8'), 'corrupt settings');
+});
+
+test('the native loop excludes write tools, rejects invalid calls and bounds repeated requests', async () => {
+  const echo = {
+    id: 'sample.tools.echo', title: 'Echo', description: 'Echo input text.', sideEffects: 'none' as const,
+    inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false },
+  };
+  let rounds = 0;
+  const approvals: string[] = [];
+  const executions: string[] = [];
+  const thread = nativeThread({
+    supportsTools: async () => true,
+    async reply(messages, tools) {
+      rounds++;
+      if (rounds <= 2) assert.deepEqual(tools.map(({ name }) => name), ['yokai_tool_1']);
+      if (rounds === 2) {
+        assert.deepEqual(messages.slice(-3).map(({ text }) => text), ['Invalid tool arguments.', 'Tool unavailable.', '{"ok":true}']);
+      }
+      if (rounds === 3) assert.deepEqual(tools, []);
+      return {
+        role: 'assistant', text: '', calls: rounds === 1 ? [
+          { name: 'yokai_tool_1', args: { text: 3 } },
+          { name: 'sample.tools.write', args: { text: 'do not run' } },
+          { name: 'yokai_tool_1', args: { text: 'approve' } },
+        ] : [{ name: 'yokai_tool_1', args: { text: 'again' } }],
+      };
+    },
+  }, {
+    list: () => [echo, { ...echo, id: 'sample.tools.write', sideEffects: 'write' }],
+    async invoke(id) {
+      executions.push(id);
+      return { ok: true };
+    },
+  }, () => [], 'ollama');
+  await assert.rejects(thread.run({ prompt: 'Try the tool', scenario: 'reply' }, {
+    signal: new AbortController().signal,
+    emitText: () => {},
+    async requestApproval(_, details) {
+      approvals.push(details ?? '');
+      return 'approved';
+    },
+  }), /tool-call limit/);
+  assert.equal(executions.length, 2);
+  assert.ok(executions.every((id) => id === echo.id));
+  assert.match(approvals[0] ?? '', /"text": "approve"/);
+  assert.match(approvals[1] ?? '', /"text": "again"/);
+  assert.equal(rounds, 3);
+});
+
+test('ACP MCP scopes catalog and calls to the authenticated session and active turn', { timeout: 10_000 }, async (context) => {
+  const lifetime = new AbortController();
+  context.after(() => lifetime.abort());
+  const echo = {
+    id: IDs.tool, title: 'Echo', description: 'Echo input text.', sideEffects: 'none' as const,
+    inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false },
+  };
+  let enabled = true;
+  const calls: unknown[] = [];
+  const mcp = await startAgentMcp({
+    list: () => [...(enabled ? [echo] : []), { ...echo, id: 'sample.tools.write', sideEffects: 'write' }],
+    async invoke(id, input) {
+      assert.equal(id, echo.id);
+      calls.push(input);
+      return input;
+    },
+  }, lifetime.signal);
+  assert.ok(mcp && 'url' in mcp.configuration && mcp.configuration.type === 'http');
+  const { url, headers } = mcp.configuration;
+  const requestHeaders = Object.fromEntries(headers.map(({ name, value }) => [name, value]));
+  assert.equal((await fetch(url)).status, 403);
+  assert.equal((await fetch(url, { headers: { ...requestHeaders, Origin: 'https://example.test' } })).status, 403);
+  const client = new Client({ name: 'test-client', version: '1.0.0' });
+  context.after(() => client.close());
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: requestHeaders } }));
+  const { tools } = await client.listTools();
+  assert.deepEqual(tools.map(({ title }) => title), ['Echo']);
+  const call = (text: string | number) => client.callTool({ name: tools[0]!.name, arguments: { text } });
+  assert.equal((await call('idle')).isError, true);
+
+  const approvals: unknown[] = [];
+  const end = mcp.beginTurn({
+    signal: lifetime.signal,
+    emitText: () => {},
+    async requestApproval(_, details) {
+      approvals.push(JSON.parse(details ?? '{}'));
+      return 'approved';
+    },
+  });
+  assert.equal((await call(3)).isError, true);
+  assert.equal((await call('first')).isError, undefined);
+  assert.equal((await call('second')).isError, undefined);
+  enabled = false;
+  assert.deepEqual((await client.listTools()).tools, []);
+  assert.equal((await call('disabled')).isError, true);
+  enabled = true;
+  assert.equal((await call('over budget')).isError, true);
+  end();
+  assert.equal((await call('idle again')).isError, true);
+  assert.deepEqual(calls, [{ text: 'first' }, { text: 'second' }]);
+  assert.deepEqual(approvals, [
+    { tool: IDs.tool, input: { text: 'first' } },
+    { tool: IDs.tool, input: { text: 'second' } },
+  ]);
+  lifetime.abort();
+  await assert.rejects(fetch(url, { headers: requestHeaders }));
+});
+
+test('saved native threads can continue only with their original configured model', () => {
+  const model = { id: 'llama3', name: 'Llama 3' };
+  const sessions = new AgentSessions(() => assert.fail('Unexpected mock thread'), () => {}, {}, {
+    ollama: { model, create: () => assert.fail('Restore must not start the model') },
+  });
+  const saved = {
+    id: randomUUID(), title: 'Ollama session 1', provider: 'ollama' as const,
+    projectId: randomUUID(), turns: [],
+  };
+  sessions.restore([{ ...saved, model: { id: 'other', name: 'Other model' } }], new Set());
+  assert.equal(sessions.snapshot().sessions[0]?.projectId, undefined);
+  assert.equal(sessions.snapshot().sessions[0]?.historyOnly, true);
+  sessions.restore([{ ...saved, model }], new Set());
+  assert.equal(sessions.snapshot().sessions[0]?.historyOnly, undefined);
+});
+
+test('agent history keeps the latest checkpoint and recovers interrupted turns without approval details', async (context) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'yokai-agent-history-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const filename = path.join(directory, 'threads.json');
+  const history = new AgentHistory(filename, () => {});
+  assert.deepEqual(await history.load(), []);
+  const projectId = randomUUID();
+  const session = {
+    id: randomUUID(), title: 'Cursor session 1', provider: 'cursor' as const, projectId,
+    model: { id: 'fast', name: 'Fast' },
+    turns: [{ id: randomUUID(), prompt: 'Check the file', response: 'Partial reply', status: 'running' as const,
+      approval: { id: randomUUID(), description: 'Read the file', details: 'private operation details', status: 'pending' as const } }],
+  };
+  history.checkpoint([]);
+  const originalWrite = history.flush();
+  const resume = { sessionId: 'provider-context', roots: [directory] };
+  history.checkpoint([{ ...session, resume }]);
+  await Promise.all([originalWrite, history.flush(), history.flush()]);
+  const [saved] = await new AgentHistory(filename, () => {}).load();
+  assert.equal(saved?.projectId, projectId);
+  assert.equal(saved?.model?.id, 'fast');
+  assert.equal(saved?.historyOnly, true);
+  assert.deepEqual(saved?.resume, resume);
+  const restored = new AgentSessions(() => assert.fail('Restore must not start an agent'), () => {});
+  restored.restore(saved ? [saved] : []);
+  assert.equal(Object.hasOwn(restored.snapshot().sessions[0]!, 'resume'), false);
+  assert.doesNotMatch(await readFile(filename, 'utf8'), /private operation details|historyOnly/);
+  await writeFile(filename, JSON.stringify({ version: 1, sessions: [session] }));
+  const [legacy] = await new AgentHistory(filename, () => {}).load();
+  assert.equal(legacy?.id, session.id);
+  assert.equal(legacy?.resume, undefined);
+  assert.equal(saved?.turns[0]?.response, 'Partial reply');
+  assert.equal(saved?.turns[0]?.status, 'interrupted');
+  assert.equal(saved?.turns[0]?.approval?.status, 'expired');
+});
+
+test('unreadable agent history is preserved and a warning is reported', async (context) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'yokai-agent-history-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const filename = path.join(directory, 'threads.json');
+  const future = '{"version":42,"sessions":[]}';
+  await writeFile(filename, future);
+  let warning: string | undefined;
+  const history = new AgentHistory(filename, (message) => { warning = message; });
+  assert.deepEqual(await history.load(), []);
+  history.checkpoint([]);
+  await history.flush();
+  assert.match(warning ?? '', /existing file is preserved/);
+  assert.equal(await readFile(filename, 'utf8'), future);
+});
 
 test('projects persist multiple folders, deduplicate aliases and remove only the registration', async (context) => {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-projects-')));
@@ -43,14 +253,13 @@ test('projects persist multiple folders, deduplicate aliases and remove only the
   const reopened = new ProjectStore(file);
   assert.deepEqual(await reopened.list(), [project]);
   assert.equal(project.name, 'My project');
-  assert.equal(await reopened.workspace(project.id), folder);
-  assert.equal(await reopened.workspace(project.id, sources[1]?.id), second);
-  await assert.rejects(reopened.workspace(project.id, randomUUID()), { code: 'NOT_FOUND' });
+  assert.deepEqual(await reopened.workspaces(project.id), [folder, second]);
+  await assert.rejects(reopened.workspaces(randomUUID()), { code: 'NOT_FOUND' });
 
   const moved = path.join(root, 'moved');
   await rename(folder, moved);
   await symlink(moved, folder, 'dir');
-  await assert.rejects(reopened.workspace(project.id), { code: 'FORBIDDEN' });
+  await assert.rejects(reopened.workspaces(project.id), { code: 'FORBIDDEN' });
   await reopened.remove(project.id);
   assert.deepEqual(await store.list(), []);
   assert.equal(await realpath(folder), moved);
@@ -67,7 +276,7 @@ test('legacy projects keep their IDs and folders after a version 2 save', async 
   const [legacy] = await store.list();
   assert.equal(legacy?.name, path.basename(root));
   assert.equal(legacy?.folders[0]?.id, id);
-  assert.equal(await store.workspace(id), root);
+  assert.deepEqual(await store.workspaces(id), [root]);
   const picked = await store.stage([root], []);
   await store.add('Another project', picked.map((folder) => folder.id));
   assert.deepEqual((await new ProjectStore(file).list())[0], legacy);
@@ -87,6 +296,70 @@ test('malformed project metadata is preserved when reads and edits fail', async 
   assert.equal(await readFile(file, 'utf8'), invalid);
 });
 
+test('project skills read only bounded UTF-8 files from registered source folders', async (context) => {
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-skills-')));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const source = path.join(root, 'source');
+  const other = path.join(root, 'other');
+  const location = path.join(source, '.agents', 'skills');
+  const outside = path.join(other, '.agents', 'skills', 'unregistered');
+  const normal = path.join(location, 'release-notes');
+  const large = path.join(location, 'large');
+  const binary = path.join(location, 'binary');
+  const linkFile = path.join(location, 'link-file');
+  await Promise.all([normal, large, binary, outside, linkFile].map((folder) => mkdir(folder, { recursive: true })));
+  await writeFile(path.join(normal, 'SKILL.md'), '# Release notes\r\n\r\nSummarize the changes.\r\n');
+  await writeFile(path.join(large, 'SKILL.md'), 'x'.repeat(projectSkillLimits.fileBytes + 1));
+  await writeFile(path.join(binary, 'SKILL.md'), Buffer.from([0xc3, 0x28]));
+  await writeFile(path.join(outside, 'SKILL.md'), 'Do not return this outside scope.');
+  await symlink(path.join(outside, 'SKILL.md'), path.join(linkFile, 'SKILL.md'));
+  await symlink(outside, path.join(location, 'link-folder'), 'dir');
+
+  const store = new ProjectStore(path.join(root, 'profile', 'projects.json'));
+  const [sourceFolder] = await store.stage([source], []);
+  assert.ok(sourceFolder);
+  const project = await store.add('Release project', [sourceFolder.id]);
+  const [otherFolder] = await store.stage([other], []);
+  assert.ok(otherFolder);
+  await store.add('Other project', [otherFolder.id]);
+  const signal = new AbortController().signal;
+  const catalog = await store.withSourceFolders(project.id, (folders) => listProjectSkills(folders, signal));
+  assert.deepEqual(catalog, {
+    skills: ['binary', 'large', 'release-notes'].map((name) => ({ folder: sourceFolder, name })), limited: false,
+  });
+  const read = (name: string, folderId = sourceFolder.id, request = signal) =>
+    store.withSourceFolders(project.id, (folders) => readProjectSkill(folders, folderId, name, request));
+  assert.equal(await read('release-notes'), '# Release notes\n\nSummarize the changes.\n');
+  await assert.rejects(read('large'), { code: 'INVALID_INPUT' });
+  await assert.rejects(read('binary'), { code: 'INVALID_OUTPUT' });
+  for (const name of ['link-folder', 'link-file', '../outside']) await assert.rejects(read(name), { code: 'NOT_FOUND' });
+  await assert.rejects(read('unregistered', otherFolder.id), { code: 'NOT_FOUND' });
+  await assert.rejects(read('release-notes', sourceFolder.id, AbortSignal.abort()), { code: 'CANCELLED' });
+
+  await rename(location, location + '-old');
+  await symlink(path.dirname(outside), location, 'dir');
+  assert.deepEqual(await store.withSourceFolders(project.id, (folders) => listProjectSkills(folders, signal)), {
+    skills: [], limited: false,
+  });
+  await assert.rejects(read('unregistered'), { code: 'NOT_FOUND' });
+  await store.remove(project.id);
+  await assert.rejects(read('release-notes'), { code: 'NOT_FOUND' });
+});
+
+test('project skill discovery limits the catalog', async (context) => {
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-skill-catalog-')));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const directory = path.join(root, '.agents', 'skills');
+  await Promise.all(Array.from({ length: projectSkillLimits.entries + 1 }, async (_, index) => {
+    const folder = path.join(directory, 'skill-' + index);
+    await mkdir(folder, { recursive: true });
+    await writeFile(path.join(folder, 'SKILL.md'), 'Skill instruction.');
+  }));
+  const result = await listProjectSkills([{ id: randomUUID(), root }], new AbortController().signal);
+  assert.equal(result.skills.length, projectSkillLimits.entries);
+  assert.equal(result.limited, true);
+});
+
 test('agent decisions bind to one turn, and stopping clears the pending approval', async (context) => {
   const sessions = new AgentSessions(() => ({
     async run(_, { requestApproval, emitText }) {
@@ -104,6 +377,9 @@ test('agent decisions bind to one turn, and stopping clears the pending approval
   assert.ok(turn?.approval);
   const decision = { sessionId, turnId: turn.id, approvalId: turn.approval.id, approve: true };
   assert.throws(() => sessions.send(prompt), { code: 'BUSY' });
+  await assert.rejects(sessions.switchAgent({ sessionId, provider: 'mock' }, async () => {
+    assert.fail('Agent setup cannot start during a pending approval');
+  }), { code: 'BUSY' });
   assert.throws(() => sessions.answer({ ...decision, approvalId: randomUUID() }), { code: 'NOT_FOUND' });
   sessions.answer(decision);
   assert.throws(() => sessions.answer(decision), { code: 'NOT_FOUND' });
@@ -120,7 +396,7 @@ test('agent decisions bind to one turn, and stopping clears the pending approval
   assert.equal(latest()?.approval?.status, 'cancelled');
 });
 
-function harness(context: TestContext) {
+function harness(context: TestContext, credentials?: CredentialBroker) {
   const children: ChildProcess[] = [];
   const manager = new ExtensionManager(() => {
     const child = fork(path.join(__dirname, '../src/extension/entry.js'), [], { env: {}, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
@@ -131,7 +407,7 @@ function harness(context: TestContext) {
       onMessage: (callback) => { child.on('message', callback); },
       onExit: (callback) => { child.once('exit', callback); child.once('error', callback); },
     };
-  });
+  }, undefined, credentials);
   context.after(async () => {
     await manager.shutdown();
     for (const child of children) child.kill();
@@ -161,13 +437,13 @@ async function waitFor(predicate: () => boolean) {
 test('Cursor ACP negotiates, reuses the remote session, scopes approvals, cancels and handles disconnect', async (context) => {
   const launches: Promise<unknown>[] = [];
   const workspace = process.cwd();
-  const adapter = cursorThread(workspace, () => {
+  const adapter = acpThread({ provider: 'cursor', workspace, launch: () => {
     const child = spawn(process.execPath, [path.join(workspace, 'test/fixtures/cursor-acp.mjs')], {
       cwd: workspace, stdio: ['pipe', 'pipe', 'ignore'],
     });
     launches.push(once(child, 'close'));
     return child;
-  });
+  } });
   context.after(async () => {
     adapter.close();
     await Promise.all(launches);
@@ -211,9 +487,9 @@ test('Cursor ACP negotiates, reuses the remote session, scopes approvals, cancel
 
 test('Cursor ACP retires a child that ignores cancellation', { timeout: 10_000 }, async (context) => {
   const workspace = process.cwd();
-  const adapter = cursorThread(workspace, () => spawn(process.execPath, [path.join(workspace, 'test/fixtures/cursor-acp.mjs')], {
+  const adapter = acpThread({ provider: 'cursor', workspace, launch: () => spawn(process.execPath, [path.join(workspace, 'test/fixtures/cursor-acp.mjs')], {
     cwd: workspace, stdio: ['pipe', 'pipe', 'ignore'],
-  }));
+  }) });
   context.after(() => adapter.close());
   const controller = new AbortController();
   const input = { prompt: 'ignore stop', scenario: 'reply' } as const;
@@ -228,6 +504,295 @@ test('Cursor ACP retires a child that ignores cancellation', { timeout: 10_000 }
     emitText: () => {},
     requestApproval: async () => 'denied',
   }), { code: 'HOST_EXITED' });
+});
+
+test('ACP rejects multi-folder setup when the agent does not advertise support', async (context) => {
+  const workspace = process.cwd();
+  const adapter = acpThread({ provider: 'codex', workspace, additionalDirectories: [path.dirname(workspace)],
+    launch: () => spawn(process.execPath, [path.join(workspace, 'test/fixtures/cursor-acp.mjs')], {
+      cwd: workspace, stdio: ['pipe', 'pipe', 'ignore'],
+    }) });
+  context.after(() => adapter.close());
+  let streamed = false;
+  await assert.rejects(adapter.run({ prompt: 'workspace', scenario: 'reply' }, {
+    signal: new AbortController().signal,
+    emitText: () => { streamed = true; },
+    requestApproval: async () => 'denied',
+  }), { code: 'FORBIDDEN', message: /does not support every folder/ });
+  assert.equal(streamed, false);
+});
+
+test('a trusted command uses its own Keychain scope through the worker and broker', { timeout: 10_000 }, async (context) => {
+  const tokens = new Map<string, string>();
+  const endpoint = 'https://fixture.example.invalid/identity';
+  const token = 'fixture-test-token';
+  const other = 'example.hello.other';
+  let requests = 0;
+  let mode: 'normal' | 'reflect' | 'oversized' | 'wait' = 'normal';
+  let inFlight: AbortSignal | undefined;
+  const broker = new CredentialBroker({
+    async read(account) { return tokens.get(account) ?? null; },
+    async save(account, secret) { tokens.set(account, secret); },
+    async remove(account) { tokens.delete(account); },
+  }, async (url, init) => {
+    assert.equal(url, endpoint);
+    assert.equal(init?.method, 'GET');
+    assert.equal(init?.redirect, 'error');
+    assert.equal(init?.credentials, 'omit');
+    assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer ' + token);
+    requests++;
+    if (mode === 'wait') {
+      inFlight = init?.signal ?? undefined;
+      await setTimeout(5_000, undefined, { signal: inFlight });
+    }
+    if (mode === 'reflect') return Response.json({ leaked: token });
+    if (mode === 'oversized') return Response.json({ value: 'a'.repeat(17_000) });
+    return Response.json({ user: 'fixture-account' });
+  });
+  const { manager } = harness(context, broker);
+  const root = await fixture(context, `
+    exports.activate = ({ commands }) => {
+      commands.register('${IDs.command}', async ({ getAuthenticatedJson }) => {
+        const result = await getAuthenticatedJson();
+        try { await getAuthenticatedJson(); } catch (error) {
+          if (error.code !== 'FORBIDDEN') throw error;
+          return { message: result.user };
+        }
+        throw new Error('A second authenticated call must fail.');
+      });
+      commands.register('${other}', async ({ getAuthenticatedJson }) => {
+        await getAuthenticatedJson();
+        return { message: 'unexpected' };
+      });
+    };
+  `, (manifest) => {
+    manifest.credential = { endpoint, command: IDs.command };
+    manifest.contributes.commands.push({ id: other, title: 'Wrong command' });
+    manifest.contributes.views = [];
+    manifest.contributes.tools = [];
+  });
+
+  manager.installTrusted(await discover(root));
+  const scope = manager.credentialScope(IDs.extension);
+  assert.equal(manager.snapshot().extensions[0]?.credentialEndpoint, endpoint);
+  await assert.rejects(manager.command(IDs.command), { code: 'NOT_FOUND' });
+  await assert.rejects(broker.update(scope, token + '\n'), { code: 'INVALID_INPUT' });
+  await broker.update(scope, token);
+  await assert.rejects(manager.command(other), { code: 'FORBIDDEN' });
+  for (const change of [
+    { endpoint: endpoint + '/other' }, { root: scope.root + '-copy' },
+    { command: other }, { extensionId: 'different.extension' },
+  ]) await assert.rejects(broker.get({ ...scope, ...change }, new AbortController().signal), { code: 'NOT_FOUND' });
+  assert.equal(requests, 0);
+
+  assert.deepEqual(await manager.command(IDs.command), { message: 'fixture-account' });
+  assert.equal(requests, 1);
+  assert.ok(!JSON.stringify(manager.snapshot()).includes(token));
+  mode = 'reflect';
+  await assert.rejects(manager.command(IDs.command), { code: 'INVALID_OUTPUT' });
+  mode = 'oversized';
+  await assert.rejects(manager.command(IDs.command), { code: 'INVALID_OUTPUT' });
+
+  mode = 'wait';
+  const first = manager.command(IDs.command);
+  const cancelled = assert.rejects(first, { code: 'CANCELLED' });
+  await waitFor(() => Boolean(inFlight));
+  await broker.update(scope, null);
+  await cancelled;
+  assert.equal(inFlight?.aborted, true);
+  await assert.rejects(manager.command(IDs.command), { code: 'NOT_FOUND' });
+
+  await broker.update(scope, token);
+  inFlight = undefined;
+  const second = manager.command(IDs.command);
+  const disabled = assert.rejects(second, { code: 'CANCELLED' });
+  await waitFor(() => Boolean(inFlight));
+  await manager.setEnabled(IDs.extension, false);
+  await disabled;
+  await waitFor(() => Boolean(inFlight?.aborted));
+  await assert.rejects(manager.command(IDs.command), { code: 'NOT_FOUND' });
+});
+
+test('credential declarations require a fixed HTTPS endpoint and an owned command', async (context) => {
+  for (const endpoint of ['http://example.invalid', 'https://a:b@example.invalid/', 'https://example.invalid/?q=1',
+    'https://example.invalid/#fragment', 'https://example.invalid/a b']) {
+    const root = await fixture(context, '', (manifest) => {
+      manifest.credential = { command: IDs.command, endpoint };
+    });
+    await assert.rejects(discover(root), { code: 'INVALID_MANIFEST' });
+  }
+  const root = await fixture(context, '', (manifest) => {
+    manifest.credential = { command: 'foreign.extension.command', endpoint: 'https://example.invalid/' };
+  });
+  await assert.rejects(discover(root), { code: 'INVALID_MANIFEST' });
+});
+
+test('the GitHub extension reads one PR and verifies its refs with the scoped credential broker', async (context) => {
+  const tokens = new Map<string, string>();
+  const token = 'fixture-github-token';
+  const input = { owner: 'yokai', repo: 'fixture', number: 7 };
+  const id = 'yokai.github.pull-request';
+  const head = 'a'.repeat(40);
+  const base = 'b'.repeat(40);
+  const diff = 'diff --git a/sample.txt b/sample.txt\n--- a/sample.txt\n+++ b/sample.txt\n@@ -1 +1 @@\n-old\n+new\n';
+  const calls: string[] = [];
+  let behavior: 'normal' | 'changed' | 'missing' | 'oversized' = 'normal';
+  const broker = new CredentialBroker({
+    async read(account) { return tokens.get(account) ?? null; },
+    async save(account, value) { tokens.set(account, value); },
+    async remove(account) { tokens.delete(account); },
+  }, async (url, request) => {
+    assert.equal(url, 'https://api.github.com/repos/yokai/fixture/pulls/7');
+    assert.equal(request?.method, 'GET');
+    assert.equal(request?.redirect, 'error');
+    assert.equal(request?.credentials, 'omit');
+    const headers = new Headers(request?.headers);
+    assert.equal(headers.get('authorization'), 'Bearer ' + token);
+    assert.equal(headers.get('user-agent'), 'Yokai');
+    const accept = headers.get('accept') ?? '';
+    calls.push(accept);
+    if (behavior === 'missing') return new Response(null, { status: 404 });
+    if (accept === 'application/vnd.github.v3.diff') {
+      return new Response(behavior === 'oversized' ? diff.repeat(2000) : diff, {
+        headers: { 'Content-Type': 'application/vnd.github.v3.diff; charset=utf-8' },
+      });
+    }
+    assert.equal(accept, 'application/vnd.github+json');
+    return Response.json({
+      number: 7, title: 'Update sample', head: { sha: head },
+      base: { sha: behavior === 'changed' && calls.length === 3 ? 'c'.repeat(40) : base,
+        repo: { full_name: 'yokai/fixture' } },
+    });
+  });
+
+  const { manager } = harness(context, broker);
+  manager.installTrusted(await discover(path.resolve('../../extensions/github')));
+  const scope = manager.credentialScope('yokai.github');
+  const invoke = () => manager.tool(id, input, undefined, 'workbench');
+  await assert.rejects(invoke(), { code: 'NOT_FOUND', message: /Set a token/ });
+  await broker.update(scope, token);
+  assert.equal(manager.snapshot().tools[0]?.credentialRead, true);
+  await assert.rejects(manager.tool(id, input), { code: 'FORBIDDEN' });
+  await assert.rejects(manager.tool(id, { ...input, number: '7' }, undefined, 'workbench'), { code: 'INVALID_INPUT' });
+  for (const repo of ['..', 'other/repo', '%2f', 'repo?query=1', 'repo#part']) {
+    await assert.rejects(broker.get(scope, new AbortController().signal, 'json', { ...input, repo }), { code: 'INVALID_INPUT' });
+  }
+  assert.deepEqual(calls, []);
+
+  assert.deepEqual(await invoke(), { repository: 'yokai/fixture', number: 7, title: 'Update sample', headSha: head, diff });
+  assert.deepEqual(calls, ['application/vnd.github+json', 'application/vnd.github.v3.diff', 'application/vnd.github+json']);
+
+  calls.length = 0;
+  behavior = 'changed';
+  await assert.rejects(invoke(), { code: 'BUSY', message: /pull request changed/ });
+  assert.equal(calls.length, 3);
+  behavior = 'missing';
+  await assert.rejects(invoke(), { code: 'NOT_FOUND', message: /requested resource/ });
+  behavior = 'oversized';
+  await assert.rejects(invoke(), { code: 'INVALID_OUTPUT', message: /size limit/ });
+});
+
+test('the Jira extension reads one issue with a fixed field selection and formats its description', async (context) => {
+  const tokens = new Map<string, string>();
+  const token = 'fixture-jira-token';
+  const input = { cloudId: '12345678-1234-1234-1234-123456789abc', issueKey: 'old-42' };
+  const id = 'yokai.jira.issue';
+  const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+  const adf = {
+    type: 'doc', version: 1, content: [
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Acceptance criteria' }] },
+      { type: 'orderedList', attrs: { order: 2 }, content: [
+        { type: 'listItem', content: [paragraph('Keep the draft'), {
+          type: 'bulletList', content: [{ type: 'listItem', content: [paragraph('After reopening')] }],
+        }] },
+        { type: 'listItem', content: [{ type: 'paragraph', content: [
+          { type: 'text', text: 'Show status' }, { type: 'hardBreak' }, { type: 'text', text: 'Use exact wording' },
+        ] }] },
+      ] },
+      { type: 'table', content: [{ type: 'tableRow', content: [
+        { type: 'tableHeader', content: [paragraph('Area')] }, { type: 'tableCell', content: [paragraph('Draft')] },
+      ] }] },
+      { type: 'codeBlock', content: [{ type: 'text', text: '  example <literal>\n' }] },
+    ],
+  };
+  let mode: 'normal' | 'missing' | 'empty' | 'invalid' | 'slow' = 'normal';
+  let requests = 0;
+  let active: AbortSignal | null | undefined;
+  const broker = new CredentialBroker({
+    async read(account) { return tokens.get(account) ?? null; },
+    async save(account, value) { tokens.set(account, value); },
+    async remove(account) { tokens.delete(account); },
+  }, async (url, request) => {
+    assert.equal(url, `https://api.atlassian.com/ex/jira/${input.cloudId}/rest/api/3/issue/old-42?fields=summary,status,description&updateHistory=false`);
+    assert.equal(request?.method, 'GET');
+    assert.equal(request?.redirect, 'error');
+    const headers = new Headers(request?.headers);
+    assert.equal(headers.get('authorization'), 'Bearer ' + token);
+    assert.equal(headers.get('accept'), 'application/json');
+    requests++;
+    if (mode === 'missing') return new Response(null, { status: 404 });
+    if (mode === 'slow') {
+      active = request?.signal;
+      await setTimeout(9_000, undefined, { signal: active ?? undefined });
+    }
+    return Response.json({
+      key: 'NEW-42', fields: {
+        summary: 'Keep the draft on restart', status: { name: 'In Progress' },
+        description: mode === 'empty' ? null : mode === 'invalid' ? { ...adf, version: 2 } : adf,
+      },
+    });
+  });
+  const { manager } = harness(context, broker);
+  manager.installTrusted(await discover(path.resolve('../../extensions/jira')));
+  const scope = manager.credentialScope('yokai.jira');
+  await broker.update(scope, token);
+  const invoke = (signal?: AbortSignal) => manager.tool(id, input, signal, 'workbench');
+
+  await assert.rejects(manager.tool(id, input), { code: 'FORBIDDEN' });
+  await assert.rejects(manager.tool(id, { ...input, fields: 'assignee' }, undefined, 'workbench'), { code: 'INVALID_INPUT' });
+  await assert.rejects(broker.get(scope, new AbortController().signal, 'json', { ...input, issueKey: 'old-42?fields=*all' }),
+    { code: 'INVALID_INPUT' });
+  await assert.rejects(broker.get(scope, new AbortController().signal, 'text', input), { code: 'FORBIDDEN' });
+  await assert.rejects(broker.get({ ...scope, endpoint: scope.endpoint.replace('description', 'assignee') },
+    new AbortController().signal, 'json', input), { code: 'NOT_FOUND' });
+  assert.equal(requests, 0);
+
+  const issue = await invoke();
+  assert.deepEqual(issue, {
+    key: 'NEW-42', summary: 'Keep the draft on restart', status: 'In Progress',
+    description: 'Acceptance criteria\n\n2. Keep the draft\n   - After reopening\n3. Show status\n   Use exact wording\n\n' +
+      'Area | Draft\n\n  example <literal>\n',
+  });
+  assert.equal(requests, 1);
+  mode = 'empty';
+  assert.deepEqual(await invoke(), {
+    key: 'NEW-42', summary: 'Keep the draft on restart', status: 'In Progress', description: '',
+  });
+  mode = 'invalid';
+  await assert.rejects(invoke(), { code: 'INVALID_OUTPUT', message: /invalid issue description/ });
+  mode = 'missing';
+  await assert.rejects(invoke(), { code: 'NOT_FOUND' });
+
+  mode = 'slow';
+  const controller = new AbortController();
+  const cancelled = assert.rejects(invoke(controller.signal), { code: 'CANCELLED' });
+  await waitFor(() => Boolean(active));
+  controller.abort();
+  await cancelled;
+  await waitFor(() => Boolean(active?.aborted));
+});
+
+test('credential templates reject authority, partial-segment, and query placeholders', async (context) => {
+  for (const endpoint of ['https://{owner}.example.invalid/repos/{repo}',
+    'https://example.invalid/repos/item-{repo}', 'https://example.invalid/repos/{repo}?x={field}',
+    'https://example.invalid/repos/{repo}?x=a%26b', 'https://example.invalid/repos/{repo}?x=a?y=b',
+    'https://example.invalid/repos/../{repo}']) {
+    const root = await fixture(context, '', (manifest) => {
+      manifest.contributes.tools[0]!.sideEffects = 'read';
+      manifest.credential = { tool: IDs.tool, endpoint, accept: { json: 'application/json', text: 'text/plain' } };
+    });
+    await assert.rejects(discover(root), { code: 'INVALID_MANIFEST' });
+  }
 });
 
 test('discovery rejects incompatible versions and non-namespaced or duplicate IDs', async (context) => {

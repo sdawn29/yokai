@@ -1,4 +1,5 @@
 import type { Json } from '@yokai/sdk';
+import { desktopLimits } from '../config/constants';
 import type { ExtensionSummary, Workbench } from '@yokai/workbench-contract';
 import { problem, YokaiError } from '@yokai/workbench-contract';
 import { commandResult, viewContent } from '../shared/validation';
@@ -6,6 +7,7 @@ import { verifyEntry } from './discovery';
 import type { Candidate } from './discovery';
 import { Supervisor } from './supervisor';
 import type { Transport } from './supervisor';
+import type { CredentialBroker, CredentialScope } from './credential-broker';
 
 interface ExtensionRecord {
   candidate: Candidate;
@@ -21,6 +23,10 @@ function isAvailable(record: ExtensionRecord) {
   return record.status === 'ready' || record.status === 'activating' || record.status === 'active';
 }
 
+function ownerId(contribution: string) {
+  return contribution.split('.').slice(0, 2).join('.');
+}
+
 export class ExtensionManager {
   private readonly records = new Map<string, ExtensionRecord>();
   private revision = 0;
@@ -28,6 +34,7 @@ export class ExtensionManager {
   constructor(
     private readonly spawn: (candidate: Candidate) => Transport,
     private readonly changed: () => void = () => {},
+    private readonly credentials?: CredentialBroker,
   ) {}
 
   installTrusted(candidate: Candidate) {
@@ -40,18 +47,30 @@ export class ExtensionManager {
 
   snapshot(): Workbench {
     const installed = [...this.records.values()];
-    const available = installed.filter(isAvailable).map(({ candidate }) => candidate.manifest.contributes);
+    const available = installed.filter(isAvailable).map(({ candidate }) => candidate.manifest);
     return {
       revision: this.revision,
       extensions: installed.map(({ candidate: { manifest }, status, error, logs }) => ({
         id: manifest.id, name: manifest.name, version: manifest.version, status, error, logs: [...logs],
+        ...(manifest.credential && { credentialEndpoint: manifest.credential.endpoint }),
       })),
-      commands: available.flatMap((contributions) => contributions.commands),
-      views: available.flatMap((contributions) => contributions.views),
-      tools: available.flatMap((contributions) => contributions.tools.map(
-        ({ id, title, description, inputSchema, sideEffects }) => ({ id, title, description, inputSchema, sideEffects }),
+      commands: available.flatMap(({ contributes }) => contributes.commands),
+      views: available.flatMap(({ contributes }) => contributes.views),
+      tools: available.flatMap(({ contributes, credential }) => contributes.tools.map(
+        ({ id, title, description, inputSchema, sideEffects, resultText }) => ({
+          id, title, description, inputSchema, sideEffects,
+          ...(resultText && { resultText }),
+          ...(credential && 'tool' in credential && credential.tool === id && { credentialRead: true as const }),
+        }),
       )),
     };
+  }
+
+  credentialScope(id: string): CredentialScope {
+    const candidate = this.records.get(id)?.candidate;
+    const credential = candidate?.manifest.credential;
+    if (!candidate || !credential) throw new YokaiError('NOT_FOUND', 'This extension has no credential endpoint.');
+    return { extensionId: id, root: candidate.root, ...credential };
   }
 
   async setEnabled(id: string, enabled: boolean) {
@@ -101,15 +120,23 @@ export class ExtensionManager {
     return output.data;
   }
 
-  async tool(id: string, input: Json, signal?: AbortSignal) {
+  async tool(id: string, input: Json, signal?: AbortSignal, source: 'agent' | 'workbench' = 'agent') {
+    const manifest = this.records.get(ownerId(id))?.candidate.manifest;
+    const tool = manifest?.contributes.tools.find((item) => item.id === id);
+    const credential = manifest?.credential;
+    const authenticated = source === 'workbench' && tool?.sideEffects === 'read' &&
+      credential && 'tool' in credential && credential.tool === id;
+    if (tool?.sideEffects === 'read' && !authenticated) {
+      throw new YokaiError('FORBIDDEN', 'This read tool requires a workbench invocation and a credential grant.');
+    }
     const host = await this.findHost('tools', id, signal);
-    return host.call({ op: 'tool', contribution: id, input }, signal);
+    return host.call({ op: 'tool', contribution: id, input }, signal,
+      authenticated ? desktopLimits.credentialToolMs : undefined, Boolean(authenticated));
   }
 
   private async findHost(kind: 'commands' | 'views' | 'tools', id: string, signal?: AbortSignal) {
     if (signal?.aborted) throw new YokaiError('CANCELLED', 'Operation cancelled');
-    const owner = id.split('.').slice(0, 2).join('.');
-    const record = this.records.get(owner);
+    const record = this.records.get(ownerId(id));
     if (!record || !isAvailable(record) || !record.candidate.manifest.contributes[kind].some((item) => item.id === id)) {
       throw new YokaiError('NOT_FOUND', 'Contribution is unavailable');
     }
@@ -142,6 +169,13 @@ export class ExtensionManager {
         if (record.logs.length >= 12) record.logs.shift();
         record.logs.push(message.slice(0, 512));
         this.publish();
+      }, async (contribution, input, format, signal) => {
+        const scope = this.credentialScope(record.candidate.manifest.id);
+        const granted = 'command' in scope ? scope.command : scope.tool;
+        if (granted !== contribution || !this.credentials || record.status !== 'active') {
+          throw new YokaiError('FORBIDDEN', 'This contribution has no credential grant.');
+        }
+        return this.credentials.get(scope, signal, format, input);
       });
       record.host = host;
       const { entry, manifest } = record.candidate;
