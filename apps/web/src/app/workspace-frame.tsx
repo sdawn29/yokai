@@ -4,9 +4,9 @@ import { Link } from '@tanstack/react-router';
 import { macWindowChrome } from '@yokai/workbench-contract';
 import {
   BlocksIcon, Button, GhostIcon, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon,
-  PanelRightOpenIcon, SearchIcon, SettingsIcon, Tooltip, WrenchIcon,
+  PanelRightOpenIcon, SettingsIcon, Tooltip, WrenchIcon,
 } from '@yokai/ui';
-import { paths, shortcuts, sidebarLayout } from '../config/constants';
+import { paths, sidebarLayout } from '../config/constants';
 import { useSessionPreview } from '../features/sessions/preview-state';
 import { nativeTrafficLights, subscribeToFullscreen, workbenchClient } from '../platform/client';
 import { HistoryControls } from './history-controls';
@@ -48,7 +48,6 @@ interface WorkspaceFrameProps {
 export function WorkspaceFrame({ section, title, caption, sidebar, rightPane, children, ownScroll = false }: WorkspaceFrameProps) {
   const leftOpen = useLayout((state) => state.leftOpen);
   const setLeftOpen = useLayout((state) => state.setLeftOpen);
-  const setCommandOpen = useLayout((state) => state.setCommandOpen);
   const widths = useLayout((state) => state.sidebarWidths);
   const setWidth = useLayout((state) => state.setSidebarWidth);
   const [fullscreen, setFullscreen] = useState(false);
@@ -114,15 +113,6 @@ export function WorkspaceFrame({ section, title, caption, sidebar, rightPane, ch
           {(caption || workbenchClient.mode === 'preview') && <span className="workspace-caption mr-1 text-xs text-muted">
             {workbenchClient.mode === 'preview' ? 'Web preview' : caption}
           </span>}
-          <Tooltip text={nativeTrafficLights ? 'Command palette (⌘K)' : 'Command palette (Ctrl+K)'} side="bottom">
-            <Button variant="secondary" className="text-muted" aria-label="Command palette" aria-haspopup="dialog"
-              aria-keyshortcuts={'Meta+' + shortcuts.command.toUpperCase() + ' Control+' + shortcuts.command.toUpperCase()}
-              onClick={() => setCommandOpen(true)}>
-              <SearchIcon size={16} aria-hidden="true" />
-              <span className="command-launcher-label">Command palette</span>
-              <kbd className="ui-keycap command-launcher-shortcut" aria-hidden="true">{nativeTrafficLights ? '⌘ K' : 'Ctrl K'}</kbd>
-            </Button>
-          </Tooltip>
           {rightPane?.open && !resize.rightDocked && <Button className="text-muted"
             aria-controls="home-utility" aria-label="Jump to Browser and Files"
             onClick={() => document.getElementById('home-utility')?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()}>

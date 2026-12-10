@@ -6,7 +6,7 @@ import { useLayout } from '../../app/layout-state';
 import { WorkspaceFrame } from '../../app/workspace-frame';
 import { paths } from '../../config/constants';
 import { workbenchClient } from '../../platform/client';
-import { useRunCommand } from '../command-palette';
+import { SearchLauncher, useRunCommand } from '../command-palette';
 import { useSessionPreview } from '../sessions/preview-state';
 import { useWorkbench } from '../workbench';
 import { ContributionNav } from './contribution-nav';
@@ -37,7 +37,7 @@ export function ExtensionViewPage({ viewId }: { viewId: string }) {
     command.mutate({ id, signal: controller.signal }, { onSettled: () => { operation.current = undefined; } });
   }
 
-  return <WorkspaceFrame section="Home" title={owner?.title ?? 'Extension view'} sidebar={<ContributionNav />}>
+  return <WorkspaceFrame section="Home" title={owner?.title ?? 'Extension view'} sidebar={<><SearchLauncher /><ContributionNav /></>}>
     {open.length > 0 && <nav aria-label="Open extension views" className="rule-b flex flex-wrap gap-1 bg-sidebar px-2 py-1">
       {open.map(({ id, title }) => <div key={id}
         className="flex min-w-0 items-center rounded-control px-0.5 has-[[aria-current=page]]:bg-raised">

@@ -17,6 +17,7 @@ function handler(tool: IpcHandlers['tool']): IpcHandlers {
     saveLocalProvider: async () => assert.fail('Unexpected settings operation'),
     restartToApplySettings: async () => assert.fail('Unexpected settings operation'),
     agentSnapshot: async () => ({ revision: 0, sessions: [], cursorAvailable: false, codexAvailable: false, claudeAvailable: false }),
+    searchConversations: async () => assert.fail('Unexpected conversation search'),
     listCursorModels: async () => assert.fail('Unexpected model catalog request'),
     listAcpModels: async () => assert.fail('Unexpected model catalog request'),
     listProjects: async () => [],
@@ -55,6 +56,20 @@ test('IPC rejects other windows, subframes and disallowed origins or URLs', asyn
     assert.ok(!result.ok);
     assert.equal(result.error.code, 'FORBIDDEN');
   }
+});
+
+test('conversation search IPC accepts a bounded query with no additional fields', async () => {
+  const handlers = handler(async () => null);
+  for (const args of [{ query: ' ' }, { query: 'x'.repeat(161) }, { query: 'release', database: '/tmp/other' }]) {
+    const result = await receive(handlers, 'searchConversations', validSender, args);
+    assert.ok(!result.ok);
+    assert.equal(result.error.code, 'INVALID_REQUEST');
+  }
+  handlers.searchConversations = async ({ query }) => {
+    assert.equal(query, 'release');
+    return [];
+  };
+  assert.deepEqual(await receive(handlers, 'searchConversations', validSender, { query: ' release ' }), { ok: true, value: [] });
 });
 
 test('agent IPC validates scenarios, prompt size and approval identity', async () => {

@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
   Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger,
-  Button, ComposeIcon, FolderIcon, HoverCard, HoverCardContent, HoverCardTrigger,
+  ComposeIcon, FolderIcon, HoverCard, HoverCardContent, HoverCardTrigger,
 } from '@yokai/ui';
 import type { AgentSession, Project } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
 import { workbenchClient } from '../../../platform/client';
+import { SearchLauncher } from '../../command-palette';
 import { ContributionNav } from '../../extension-views';
 import { NewProjectDialog, projectFolderLabel } from '../../projects';
 import { useSessionPreview } from '../preview-state';
@@ -15,13 +16,13 @@ import type { HomeSessionId } from '../session-preview';
 
 type SessionLink = { id: HomeSessionId; title: string };
 
-function SessionLinks({ items, active }: { items: SessionLink[]; active?: HomeSessionId }) {
+function SessionLinks({ items, active, nested }: { items: SessionLink[]; active?: HomeSessionId; nested?: boolean }) {
   if (items.length === 0) return null;
-  return <ul role="list" className="thread-links">
+  return <ul role="list" className={nested ? 'thread-links' : undefined}>
     {items.map(({ id, title }) => <li key={id}>
       <Link to={paths.home} search={{ session: id }} activeOptions={{ exact: true }}
-        aria-current={id === active ? 'page' : undefined} className="section-link text-xs">
-        <span className="min-w-0 wrap-anywhere">{title}</span>
+        aria-current={id === active ? 'page' : undefined} className="section-link text-xs font-medium">
+        <span className="min-w-0 wrap-anywhere text-ink">{title}</span>
       </Link>
     </li>)}
   </ul>;
@@ -69,9 +70,9 @@ function ProjectThreadGroup({ project, title, threads, sessionId, active, overvi
         <AccordionHeader>
           <HoverCardTrigger render={
             <AccordionTrigger type="button" data-active-project={active}
-              className="section-link w-full text-left text-xs data-[active-project=true]:font-semibold data-[active-project=true]:text-ink">
+              className="section-link w-full text-left text-xs font-medium data-[active-project=true]:font-semibold data-[active-project=true]:text-ink">
               <FolderIcon size={15} className="shrink-0" />
-              <span className="min-w-0 flex-1 truncate">{title}</span>
+              <span className="min-w-0 flex-1 truncate text-ink">{title}</span>
             </AccordionTrigger>
           } />
         </AccordionHeader>
@@ -81,9 +82,9 @@ function ProjectThreadGroup({ project, title, threads, sessionId, active, overvi
         </HoverCardContent>
       </HoverCard>
     </div>
-    <AccordionPanel>
-      {threads.length ? <SessionLinks items={threads} active={sessionId} />
-        : <p className="py-1 ps-6 text-xs text-muted">No threads yet.</p>}
+    <AccordionPanel className="pb-0">
+      {threads.length ? <SessionLinks items={threads} active={sessionId} nested />
+        : <p className="py-1 ps-9.5 text-xs text-muted">No threads yet.</p>}
     </AccordionPanel>
   </AccordionItem>;
 }
@@ -107,19 +108,18 @@ export function SessionNavigation({ sessionId, sessions, projects, projectId, pr
   const openProjects = projects.filter(({ id }) => projectExpansion[id] ?? id === activeProjectId).map(({ id }) => id);
 
   return <>
-    <div className="mb-2">
-      <Button className="w-full justify-start text-left enabled:hover:bg-transparent! enabled:active:bg-transparent!"
-        onClick={() => { void navigate({
-          to: paths.home, search: (current) => current.session === 'new' ? current
-            : { session: 'new', project: activeProjectId, agent: selectedSession?.provider },
-        }); }}><ComposeIcon size={16} />New thread</Button>
-    </div>
-    {desktop && <section aria-label="Projects" className="mb-2">
-      <div className="flex items-center justify-between">
-        <h2 className="section-heading mb-0">Projects</h2>
+    <button type="button" className="section-link mb-1 w-full text-left text-xs font-medium text-ink"
+      onClick={() => { void navigate({
+        to: paths.home, search: (current) => current.session === 'new' ? current
+          : { session: 'new', project: activeProjectId, agent: selectedSession?.provider },
+      }); }}><ComposeIcon size={15} className="shrink-0" />New thread</button>
+    <SearchLauncher />
+    {desktop && <section aria-label="Projects" className="mb-3">
+      <div className="group/project-heading flex items-center justify-between">
+        <h2 className="section-heading mb-0 font-normal">Projects</h2>
         <NewProjectDialog onCreated={(project) => { void navigate({ to: paths.home, search: { project: project.id } }); }} />
       </div>
-      {projectsError && <p role="alert" className="px-2 py-1 text-xs">{projectsError.message}</p>}
+      {projectsError && <p role="alert" className="px-2.5 py-1 text-xs">{projectsError.message}</p>}
       <Accordion multiple value={openProjects} className="border-t-0" onValueChange={(next) => {
         setProjectExpansion(Object.fromEntries(projects.filter(({ id }) => next.includes(id) !== openProjects.includes(id))
           .map(({ id }) => [id, next.includes(id)])));
@@ -134,8 +134,8 @@ export function SessionNavigation({ sessionId, sessions, projects, projectId, pr
         })}
       </Accordion>
     </section>}
-    <nav aria-label="Standalone threads" className="session-thread mt-2">
-      <h2 className="section-heading">Standalone threads</h2>
+    <nav aria-label="Standalone threads">
+      <h2 className="section-heading font-normal">Standalone threads</h2>
       <SessionLinks active={sessionId} items={[
         ...standalone,
         ...sessionThreads.map((id) => ({ id, title: sampleSessions[id].title })),

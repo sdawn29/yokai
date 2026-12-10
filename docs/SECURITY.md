@@ -44,7 +44,7 @@ Yokai pins the protocol to ACP v1 for this bridge. Claude Code receives register
 
 ## Provider session resumption
 
-The local history file can hold opaque provider session IDs and canonical workspace roots. The preload accepts only a Yokai thread ID for resumption. Main checks that the saved scope still matches the registered project or original standalone directory and checks again before enabling the composer. Removing a project invalidates its resume bindings. Yokai never restores an approval grant from history, and approvals during reconnect have no active turn to authorize them. The provider controls transcript retention, permissions, and any provider-managed background work.
+The local workbench database can hold opaque provider session IDs and canonical workspace roots. Its full-text index contains thread titles, prompts, and response text. The preload accepts only a Yokai thread ID for resumption. Main checks that the saved scope still matches the registered project or original standalone directory and checks again before enabling the composer. Removing a project invalidates its resume bindings. Yokai never restores an approval grant from history, and approvals during reconnect have no active turn to authorize them. The provider controls transcript retention, permissions, and any provider-managed background work.
 
 When an agent generates a thread title, Yokai sends bounded excerpts of the first completed exchange in a separate request. Native models receive no tool definitions. External agents start in a temporary empty workspace with no additional roots or Yokai tools, and Yokai denies permission requests. The provider retains control of its own tools and permissions.
 

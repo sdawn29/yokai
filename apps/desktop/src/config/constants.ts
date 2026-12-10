@@ -4,12 +4,12 @@ export const workbenchOrigin = `${workbenchScheme}://${workbenchHost}`;
 export const workbenchUrl = `${workbenchOrigin}/index.html`;
 export const mockAgentConfig = { chunkDelayMs: 400, approvalTimeoutMs: 60_000 } as const;
 export const projectStorage = {
-  location: ['workbench', 'projects.json'],
+  legacyFilename: 'projects.json',
   pathLength: 4096,
   fileBytes: 1024 * 1024,
 } as const;
 export const agentHistoryStorage = {
-  location: ['workbench', 'threads.json'],
+  legacyFilename: 'threads.json',
   fileBytes: 32 * 1024 * 1024,
   checkpointMs: 250,
 } as const;

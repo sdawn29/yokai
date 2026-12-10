@@ -8,6 +8,7 @@ export const workbenchChannels = {
   saveLocalProvider: 'yokai:saveLocalProvider',
   restartToApplySettings: 'yokai:restartToApplySettings',
   agentSnapshot: 'yokai:agentSnapshot',
+  searchConversations: 'yokai:searchConversations',
   listCursorModels: 'yokai:listCursorModels',
   listAcpModels: 'yokai:listAcpModels',
   listProjects: 'yokai:listProjects',

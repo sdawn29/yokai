@@ -28,6 +28,7 @@ const api: DesktopApi = {
   saveLocalProvider: (args) => call('saveLocalProvider', args),
   restartToApplySettings: () => call('restartToApplySettings', undefined),
   agentSnapshot: () => call('agentSnapshot', undefined),
+  searchConversations: (args) => call('searchConversations', args),
   listCursorModels: (args) => call('listCursorModels', args),
   listAcpModels: (args) => call('listAcpModels', args),
   listProjects: () => call('listProjects', undefined),

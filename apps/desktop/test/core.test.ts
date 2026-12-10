@@ -15,7 +15,7 @@ import { startAgentMcp } from '../src/agents/agent-mcp';
 import type { ExtensionManifest } from '@yokai/sdk';
 import { agentSnapshotSchema, projectSkillLimits } from '@yokai/workbench-contract';
 import { acpThread } from '../src/agents/acp-thread';
-import { AgentHistory } from '../src/agents/history';
+import { AgentHistory, readLegacyThreads } from '../src/agents/history';
 import { AgentSessions } from '../src/agents/sessions';
 import { ollamaConfig } from '../src/config/constants';
 import { SettingsStore } from '../src/config/settings-store';
@@ -26,9 +26,17 @@ import { ExtensionManager } from '../src/extension/manager';
 import { Supervisor } from '../src/extension/supervisor';
 import { listProjectSkills, readProjectSkill } from '../src/projects/project-skills';
 import { ProjectStore } from '../src/projects/project-store';
+import { WorkbenchDatabase } from '../src/storage/workbench-database';
 
 const sampleFolder = path.resolve('../../extensions/example');
 const IDs = { extension: 'example.hello', command: 'example.hello.greet', view: 'example.hello.panel', tool: 'example.hello.echo' };
+
+async function openWorkbenchDatabase(context: TestContext, directory: string) {
+  const database = new WorkbenchDatabase(directory);
+  await database.initialize();
+  context.after(() => database.close());
+  return database;
+}
 
 test('provider settings serialize writes, preserve saved values under overrides and keep corrupt files', async (context) => {
   const directory = await mkdtemp(path.join(tmpdir(), 'yokai-provider-settings-'));
@@ -184,9 +192,11 @@ test('agent history keeps the latest checkpoint and recovers interrupted turns w
   const directory = await mkdtemp(path.join(tmpdir(), 'yokai-agent-history-'));
   context.after(() => rm(directory, { recursive: true, force: true }));
   const filename = path.join(directory, 'threads.json');
-  const history = new AgentHistory(filename, () => {});
-  assert.deepEqual(await history.load(), []);
+  const database = await openWorkbenchDatabase(context, directory);
+  const history = new AgentHistory(database, () => {});
+  assert.deepEqual(history.load(), []);
   const projectId = randomUUID();
+  database.addProject({ id: projectId, name: 'Workbench', folders: [{ id: randomUUID(), root: directory }] });
   const session = {
     id: randomUUID(), title: 'Cursor session 1', provider: 'cursor' as const, projectId,
     model: { id: 'fast', name: 'Fast' },
@@ -198,7 +208,8 @@ test('agent history keeps the latest checkpoint and recovers interrupted turns w
   const resume = { sessionId: 'provider-context', roots: [directory] };
   history.checkpoint([{ ...session, resume }]);
   await Promise.all([originalWrite, history.flush(), history.flush()]);
-  const [saved] = await new AgentHistory(filename, () => {}).load();
+  const reopened = await openWorkbenchDatabase(context, directory);
+  const [saved] = new AgentHistory(reopened, () => {}).load();
   assert.equal(saved?.projectId, projectId);
   assert.equal(saved?.model?.id, 'fast');
   assert.equal(saved?.historyOnly, true);
@@ -206,9 +217,17 @@ test('agent history keeps the latest checkpoint and recovers interrupted turns w
   const restored = new AgentSessions(() => assert.fail('Restore must not start an agent'), () => {});
   restored.restore(saved ? [saved] : []);
   assert.equal(Object.hasOwn(restored.snapshot().sessions[0]!, 'resume'), false);
-  assert.doesNotMatch(await readFile(filename, 'utf8'), /private operation details|historyOnly/);
+  assert.equal(reopened.loadThreads()[0]?.turns[0]?.approval?.details, undefined);
+  assert.equal(reopened.loadThreads()[0]?.historyOnly, undefined);
+  assert.equal(reopened.searchConversations('partial rep')[0]?.id, session.id);
+  assert.deepEqual(reopened.searchConversations('private operation details'), []);
+  assert.deepEqual(reopened.searchConversations('partial " OR * injection'), []);
+  reopened.removeProject(projectId);
+  assert.equal(reopened.loadThreads()[0]?.projectId, undefined);
+  assert.equal(reopened.loadThreads()[0]?.resume, undefined);
+  assert.equal(reopened.searchConversations('partial')[0]?.id, session.id);
   await writeFile(filename, JSON.stringify({ version: 1, sessions: [session] }));
-  const [legacy] = await new AgentHistory(filename, () => {}).load();
+  const [legacy] = await readLegacyThreads(filename);
   assert.equal(legacy?.id, session.id);
   assert.equal(legacy?.resume, undefined);
   assert.equal(saved?.turns[0]?.response, 'Partial reply');
@@ -223,11 +242,13 @@ test('unreadable agent history is preserved and a warning is reported', async (c
   const future = '{"version":42,"sessions":[]}';
   await writeFile(filename, future);
   let warning: string | undefined;
-  const history = new AgentHistory(filename, (message) => { warning = message; });
-  assert.deepEqual(await history.load(), []);
+  const database = new WorkbenchDatabase(directory);
+  await assert.rejects(database.initialize());
+  const history = new AgentHistory(database, (message) => { warning = message; });
+  assert.deepEqual(history.load(), []);
   history.checkpoint([]);
   await history.flush();
-  assert.match(warning ?? '', /existing file is preserved/);
+  assert.match(warning ?? '', /Existing files are preserved/);
   assert.equal(await readFile(filename, 'utf8'), future);
 });
 
@@ -237,8 +258,9 @@ test('projects persist multiple folders, deduplicate aliases and remove only the
   const folder = path.join(root, 'work');
   const second = path.join(root, 'notes');
   const alias = path.join(root, 'alias');
-  const file = path.join(root, 'profile', 'projects.json');
-  const store = new ProjectStore(file);
+  const profile = path.join(root, 'profile');
+  const database = await openWorkbenchDatabase(context, profile);
+  const store = new ProjectStore(database);
   await Promise.all([mkdir(folder), mkdir(second)]);
   await symlink(folder, alias, 'dir');
   const [firstFolder] = await store.stage([folder], []);
@@ -250,7 +272,7 @@ test('projects persist multiple folders, deduplicate aliases and remove only the
   await assert.rejects(store.add('Invalid', [randomUUID()]), { code: 'NOT_FOUND' });
   const project = await store.add('My project', ids);
   await assert.rejects(store.add('Replay', ids), { code: 'NOT_FOUND' });
-  const reopened = new ProjectStore(file);
+  const reopened = new ProjectStore(await openWorkbenchDatabase(context, profile));
   assert.deepEqual(await reopened.list(), [project]);
   assert.equal(project.name, 'My project');
   assert.deepEqual(await reopened.workspaces(project.id), [folder, second]);
@@ -266,21 +288,34 @@ test('projects persist multiple folders, deduplicate aliases and remove only the
   assert.equal(await realpath(second), second);
 });
 
-test('legacy projects keep their IDs and folders after a version 2 save', async (context) => {
+test('legacy projects and transcripts migrate once into a shared SQLite database', async (context) => {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-projects-')));
   context.after(() => rm(root, { recursive: true, force: true }));
   const file = path.join(root, 'projects.json');
   const id = randomUUID();
   await writeFile(file, JSON.stringify({ version: 1, projects: [{ id, root }] }));
-  const store = new ProjectStore(file);
+  const thread = {
+    id: randomUUID(), title: 'First Release', provider: 'cursor' as const, projectId: id,
+    turns: [{ id: randomUUID(), prompt: 'Check permissions', response: 'Credential rotation verified', status: 'completed' as const }],
+    resume: { sessionId: 'old-session', roots: [root] },
+  };
+  const threadsFile = path.join(root, 'threads.json');
+  await writeFile(threadsFile, JSON.stringify({ version: 2, sessions: [thread] }));
+  const database = await openWorkbenchDatabase(context, root);
+  const store = new ProjectStore(database);
   const [legacy] = await store.list();
   assert.equal(legacy?.name, path.basename(root));
   assert.equal(legacy?.folders[0]?.id, id);
   assert.deepEqual(await store.workspaces(id), [root]);
   const picked = await store.stage([root], []);
   await store.add('Another project', picked.map((folder) => folder.id));
-  assert.deepEqual((await new ProjectStore(file).list())[0], legacy);
-  assert.match(await readFile(file, 'utf8'), /"version":2/);
+  const reopened = await openWorkbenchDatabase(context, root);
+  assert.deepEqual((await new ProjectStore(reopened).list())[0], legacy);
+  assert.deepEqual(reopened.loadThreads()[0]?.resume, thread.resume);
+  assert.equal(reopened.searchConversations('rotation')[0]?.id, thread.id);
+  assert.equal(reopened.searchConversations('release')[0]?.id, thread.id);
+  assert.match(await readFile(file, 'utf8'), /"version":1/);
+  assert.deepEqual(JSON.parse(await readFile(threadsFile, 'utf8')).sessions, [thread]);
 });
 
 test('malformed project metadata is preserved when reads and edits fail', async (context) => {
@@ -289,10 +324,12 @@ test('malformed project metadata is preserved when reads and edits fail', async 
   const file = path.join(root, 'projects.json');
   const invalid = '{"version":3,"projects":[]}';
   await writeFile(file, invalid);
-  const store = new ProjectStore(file);
-  await assert.rejects(store.list(), { code: 'INVALID_OUTPUT' });
+  const database = new WorkbenchDatabase(root);
+  await assert.rejects(database.initialize(), { code: 'INVALID_OUTPUT' });
+  const store = new ProjectStore(database);
+  await assert.rejects(store.list(), { code: 'INTERNAL' });
   const picked = await store.stage([root], []);
-  await assert.rejects(store.add('Project', picked.map(({ id }) => id)), { code: 'INVALID_OUTPUT' });
+  await assert.rejects(store.add('Project', picked.map(({ id }) => id)), { code: 'INTERNAL' });
   assert.equal(await readFile(file, 'utf8'), invalid);
 });
 
@@ -315,7 +352,7 @@ test('project skills read only bounded UTF-8 files from registered source folder
   await symlink(path.join(outside, 'SKILL.md'), path.join(linkFile, 'SKILL.md'));
   await symlink(outside, path.join(location, 'link-folder'), 'dir');
 
-  const store = new ProjectStore(path.join(root, 'profile', 'projects.json'));
+  const store = new ProjectStore(await openWorkbenchDatabase(context, path.join(root, 'profile')));
   const [sourceFolder] = await store.stage([source], []);
   assert.ok(sourceFolder);
   const project = await store.add('Release project', [sourceFolder.id]);

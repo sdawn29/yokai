@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Button, FolderIcon, Modal, PlusIcon, TextField, Tooltip, XIcon } from '@yokai/ui';
+import { Button, FolderAddIcon, FolderIcon, Modal, PlusIcon, TextField, Tooltip, XIcon } from '@yokai/ui';
 import { projectFolderLimit, projectNameLimit } from '@yokai/workbench-contract';
 import type { Project, ProjectFolder } from '@yokai/workbench-contract';
 import { useAddProject, usePickProjectFolders } from '../data/project-queries';
@@ -26,10 +26,10 @@ export function NewProjectDialog({ onCreated }: { onCreated(project: Project): v
 
   return <>
     <Tooltip text="Add project" side="right">
-      <Button type="button" className="size-control shrink-0 px-0! text-muted"
+      <button type="button" className="grid size-6 shrink-0 place-items-center rounded-sm border-0 bg-transparent p-0 text-muted opacity-0 group-hover/project-heading:opacity-100 hover:text-ink focus-visible:text-ink focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus motion-safe:transition-colors"
         aria-label="Add project" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <PlusIcon size={15} aria-hidden="true" />
-      </Button>
+        <FolderAddIcon size={14} className="size-3.5" />
+      </button>
     </Tooltip>
     <Modal title="New project" open={open} initialFocus={'#' + inputId} dismissible={!pending}
       onOpenChange={(next) => { if (!next) close(); }}>

@@ -51,6 +51,7 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
     },
     agents: {
       getSnapshot: () => call('agentSnapshot', undefined),
+      searchConversations: (query) => call('searchConversations', { query }),
       listCursorModels: (options) => run((requestId) => call('listCursorModels', { requestId }), options),
       listAcpModels: (provider, projectId, options) => run(
         (requestId) => call('listAcpModels', { requestId, provider, ...(projectId ? { projectId } : {}) }), options,

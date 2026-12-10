@@ -32,6 +32,7 @@ export const browserClient: WorkbenchClient = {
   projects: { list: async () => [], pickFolders: desktopOnly, add: desktopOnly, remove: desktopOnly, listSkills: desktopOnly, readSkill: desktopOnly },
   agents: {
     getSnapshot: async () => ({ revision: 0, sessions: [], cursorAvailable: false, codexAvailable: false, claudeAvailable: false }),
+    searchConversations: desktopOnly,
     listCursorModels: desktopOnly,
     listAcpModels: desktopOnly,
     subscribe: () => () => {},

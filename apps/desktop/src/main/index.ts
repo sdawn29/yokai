@@ -25,8 +25,9 @@ import { ProjectStore } from '../projects/project-store';
 import { agentProviderNames, isExternalAgent, macWindowChrome, YokaiError } from '@yokai/workbench-contract';
 import type { Actions, AgentModel, AgentProvider, AgentSession, NativeAgentProvider, ExternalAgentProvider } from '@yokai/workbench-contract';
 import { SettingsStore } from '../config/settings-store';
+import { WorkbenchDatabase } from '../storage/workbench-database';
 import { receive } from './ipc';
-import { agentHistoryStorage, desktopLimits, isWorkbenchDocument, projectStorage, settingsStorage, workbenchHost, workbenchOrigin, workbenchScheme, workbenchUrl } from '../config/constants';
+import { desktopLimits, isWorkbenchDocument, settingsStorage, workbenchHost, workbenchOrigin, workbenchScheme, workbenchUrl } from '../config/constants';
 import { agentChanged, fullscreenChanged, workbenchChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
 import type { IpcHandlers } from './ipc';
 
@@ -35,7 +36,8 @@ protocol.registerSchemesAsPrivileged([{ scheme: workbenchScheme, privileges: { s
 app.setName('Yokai');
 const primary = app.requestSingleInstanceLock();
 if (!primary) app.exit(0);
-const projects = new ProjectStore(path.join(app.getPath('userData'), ...projectStorage.location));
+const storage = new WorkbenchDatabase(path.join(app.getPath('userData'), 'workbench'));
+const projects = new ProjectStore(storage);
 
 let window: BrowserWindow | undefined;
 let quitting = false;
@@ -66,7 +68,7 @@ const catalogs = {
 } satisfies Record<CatalogProvider, unknown>;
 let cursorModels: AgentModel[] = [];
 let savedHistoryError: string | undefined;
-const history = new AgentHistory(path.join(app.getPath('userData'), ...agentHistoryStorage.location), (message) => {
+const history = new AgentHistory(storage, (message) => {
   savedHistoryError = message;
   agents?.setHistoryError(message);
 });
@@ -299,6 +301,10 @@ const handlers: IpcHandlers = {
     return null;
   },
   agentSnapshot: async () => agents.snapshot(),
+  searchConversations: async ({ query }) => {
+    history.flush();
+    return storage.searchConversations(query);
+  },
   listCursorModels: ({ requestId }) => run(requestId, async (signal) => {
     if (!cursor) throw new YokaiError('NOT_FOUND', 'Cursor CLI is unavailable.');
     cursorModels = await listCursorModels(cursor, signal);
@@ -474,9 +480,11 @@ function startupFailure(error: unknown) {
 
 void app.whenReady().then(async () => {
   if (!primary) return;
-  const [savedThreads, savedProjects, providers] = await Promise.all([
-    history.load(), projects.list().catch(() => undefined), settings.load(),
+  const [, providers] = await Promise.all([
+    storage.initialize().catch(() => {}), settings.load(),
   ]);
+  const savedThreads = history.load();
+  const savedProjects = await projects.list().catch(() => undefined);
   agents = createAgents(providers);
   if (savedHistoryError) agents.setHistoryError(savedHistoryError);
   agents.restore(savedThreads, savedProjects && new Set(savedProjects.map(({ id }) => id)));
@@ -513,5 +521,6 @@ app.on('before-quit', (event) => {
   event.preventDefault();
   quitting = true;
   credentialPrompts.abort();
-  void Promise.allSettled([cancelOperations(true), manager.shutdown(), settings.flush(), credentialWrite]).then(() => history.flush()).finally(() => app.quit());
+  void Promise.allSettled([cancelOperations(true), manager.shutdown(), settings.flush(), credentialWrite])
+    .then(() => history.flush()).finally(() => { storage.close(); app.quit(); });
 });

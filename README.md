@@ -34,7 +34,7 @@ Between turns, open **Model** in the conversation and choose a model from anothe
 
 After restarting Yokai, open a saved external-agent thread to reconnect automatically when the provider supports it. The composer reopens when the original context is ready. If the connection fails, the transcript stays visible and you can choose **Retry connection**. Use **Start a new thread** for older transcripts or when the original workspace or provider session is unavailable.
 
-Local history currently holds up to 12 agent threads with 24 turns each. Prompts and replies are stored in `workbench/threads.json` under the Electron profile. Saved entries are retained when the limit is reached.
+Yokai stores projects and up to 12 agent threads with 24 turns each in `workbench/workbench.sqlite` under the Electron profile. Search matches saved titles, prompts, and replies. On first launch with SQLite, Yokai imports the existing `projects.json` and `threads.json` files and leaves them in place as backups. App settings stay in `workbench/settings.json`.
 
 ### Use a project skill
 
@@ -99,7 +99,7 @@ LM Studio chat streams through its Chat Completions endpoint. Yokai checks the L
 ### Try the example extension
 
 1. Open **Extensions**, choose **Add Hello Yokai**, and select **Trust for This Session** in the native dialog. **Add folder** also accepts the built `extensions/example` directory or a local extension with a valid `yokai.json`.
-2. Open the extension and select the **Hello Yokai** view under **Contributions**. Open the command palette with **Cmd+K** or **Ctrl+K** and run **Say hello**. The greeting count in the view updates.
+2. Open the extension and select the **Hello Yokai** view under **Contributions**. Open **Search** with **Cmd+K** or **Ctrl+K** and run **Say hello**. The greeting count in the view updates.
 3. Open **Tools**, enter `{"text":"hello"}`, and run **Echo**. The result is `{"echo":"hello"}`. An input such as `{"text":1}` is rejected.
 4. Open **Extensions** and choose **Disable**. The command, view and tool disappear. **Enable** makes them available for a fresh activation.
 
@@ -107,7 +107,7 @@ Only add folders you trust to run code as your user. Trust and enabled state las
 
 ### Use extension credentials on macOS
 
-For a trusted extension that declares an authenticated read, open its **Extensions** detail page and choose **Set token**. The native prompt shows the destination. Save a service-issued read-only token, then run the declared command from the command palette. Choose **Remove token** on the extension page to clear the Keychain entry. [Extension credential setup](docs/EXTENSIONS.md#authenticated-reads-on-macos)
+For a trusted extension that declares an authenticated read, open its **Extensions** detail page and choose **Set token**. The native prompt shows the destination. Save a service-issued read-only token, then run the declared command from **Search**. Choose **Remove token** on the extension page to clear the Keychain entry. [Extension credential setup](docs/EXTENSIONS.md#authenticated-reads-on-macos)
 
 ### Read a GitHub pull request on macOS
 

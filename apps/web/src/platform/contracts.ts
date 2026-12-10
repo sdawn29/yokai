@@ -24,6 +24,7 @@ export interface WorkbenchClient {
   };
   agents: {
     getSnapshot(): Promise<AgentSnapshot>;
+    searchConversations(query: string): Promise<Actions['searchConversations']['result']>;
     listCursorModels(options?: RequestOptions): Promise<Actions['listCursorModels']['result']>;
     listAcpModels(provider: Actions['listAcpModels']['args']['provider'], projectId?: string, options?: RequestOptions): Promise<Actions['listAcpModels']['result']>;
     subscribe(listener: (snapshot: AgentSnapshot) => void): () => void;

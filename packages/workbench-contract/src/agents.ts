@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { projectId } from './projects';
 
 export const agentLimits = { sessions: 12, turns: 24, prompt: 8192, response: 8192, approvalDetails: 4096 } as const;
+export const conversationSearchLimits = { query: 160, results: 12, snippet: 240 } as const;
 export const agentSessionId = z.uuid();
 export const nativeAgentProvider = z.enum(['ollama', 'lmstudio']);
 export const externalAgentProvider = z.enum(['cursor', 'codex', 'claude']);
@@ -78,6 +79,12 @@ const turnTarget = { sessionId: agentSessionId, turnId: z.uuid() };
 const prompt = z.string().trim().min(1).max(agentLimits.prompt);
 export const agentActions = {
   agentSnapshot: { args: z.undefined(), result: agentSnapshotSchema },
+  searchConversations: {
+    args: z.strictObject({ query: z.string().trim().min(1).max(conversationSearchLimits.query) }),
+    result: z.array(z.strictObject({
+      id: agentSessionId, title: z.string().min(1).max(120), snippet: z.string().max(conversationSearchLimits.snippet),
+    })).max(conversationSearchLimits.results),
+  },
   listCursorModels: { args: z.strictObject({ requestId: z.uuid() }), result: agentModelCatalogSchema },
   listAcpModels: { args: z.strictObject({ provider: z.enum(['codex', 'claude']), requestId: z.uuid(), projectId: projectId.optional() }), result: agentModelCatalogSchema },
   createAgentSession: {

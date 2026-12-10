@@ -5,7 +5,7 @@ import type { AgentSnapshot } from './agents';
 import { projectActions } from './projects';
 export { projectFolderId, projectFolderLimit, projectId, projectLimit, projectName, projectNameLimit, projectSkillLimits, projectSkillName } from './projects';
 export type { Project, ProjectFolder, ProjectSkill } from './projects';
-export { agentLimits, agentModelCatalogSchema, agentModelsSchema, agentProvider, agentProviderNames, agentSessionId, agentSessionSchema, agentSnapshotSchema, externalAgentProvider, isExternalAgent, isNativeAgent, mockScenario, nativeAgentProvider } from './agents';
+export { agentLimits, agentModelCatalogSchema, agentModelsSchema, agentProvider, agentProviderNames, agentSessionId, agentSessionSchema, agentSnapshotSchema, conversationSearchLimits, externalAgentProvider, isExternalAgent, isNativeAgent, mockScenario, nativeAgentProvider } from './agents';
 export type { AgentModel, AgentModels, AgentProvider, AgentSession, AgentSnapshot, AgentTurn, ExternalAgentProvider, MockScenario, NativeAgentProvider, NativeModels } from './agents';
 
 export const macWindowChrome = {

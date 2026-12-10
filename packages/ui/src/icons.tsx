@@ -1,6 +1,6 @@
 import {
   Add01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp02Icon, Cancel01Icon,
-  FileCodeIcon as FileCode, FileTextIcon as FileText, Folder01Icon, GhostIcon as Ghost,
+  FileCodeIcon as FileCode, FileTextIcon as FileText, Folder01Icon, FolderAddIcon as FolderAdd, GhostIcon as Ghost,
   GlobalIcon, Home01Icon, NoteEditIcon, PanelLeftCloseIcon as PanelLeftClose,
   PanelLeftOpenIcon as PanelLeftOpen, PanelRightCloseIcon as PanelRightClose,
   PanelRightOpenIcon as PanelRightOpen, PuzzleIcon, Search01Icon, Settings01Icon,
@@ -29,6 +29,7 @@ export const ChevronLeftIcon = decorate(ArrowLeft01Icon);
 export const ChevronRightIcon = decorate(ArrowRight01Icon);
 export const FileCodeIcon = decorate(FileCode);
 export const FileTextIcon = decorate(FileText);
+export const FolderAddIcon = decorate(FolderAdd);
 export const FolderIcon = decorate(Folder01Icon);
 export const GhostIcon = decorate(Ghost);
 export const GlobeIcon = decorate(GlobalIcon);

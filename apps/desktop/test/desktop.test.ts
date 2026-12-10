@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { chmod, copyFile, mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -10,9 +11,11 @@ import { _electron as electron } from 'playwright-core';
 import { macWindowChrome } from '@yokai/workbench-contract';
 import { claudeAcp, codexAcp, cursorAcp, lmStudioConfig, ollamaConfig } from '../src/config/constants';
 
-async function launchWorkbench(context: TestContext, useCursorFixture: boolean | 'mcp' = false, useCodexFixture = false, useClaudeFixture = false, localModels: { ollamaPort?: number; lmStudioPort?: number; settingsMode?: boolean } = {},
+async function launchWorkbench(context: TestContext, useCursorFixture: boolean | 'mcp' = false, useCodexFixture = false, useClaudeFixture = false, localModels: {
+  ollamaPort?: number; lmStudioPort?: number; settingsMode?: boolean; prepareProfile?: (profile: string) => Promise<void>;
+} = {},
 ) {
-  const { ollamaPort, lmStudioPort, settingsMode } = localModels;
+  const { ollamaPort, lmStudioPort, settingsMode, prepareProfile } = localModels;
   const profile = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-desktop-')));
   const workspace = path.join(profile, 'workspace');
   const fixtures = [
@@ -46,6 +49,7 @@ async function launchWorkbench(context: TestContext, useCursorFixture: boolean |
   if (settingsMode) {
     for (const key of [cursorAcp.executableEnv, ollamaConfig.modelEnv, ollamaConfig.portEnv]) delete launchEnv[key];
   }
+  await prepareProfile?.(profile);
   const launch = () => electron.launch({
     args: [`--user-data-dir=${profile}`, '.'],
     cwd: process.cwd(),
@@ -567,6 +571,46 @@ test('project skills are previewed and inserted into an editable draft before se
   await restored.getByRole('button', { name: 'Skills', exact: true }).waitFor();
 });
 
+test('Search opens migrated conversations and SQLite preserves project membership across restart', { timeout: 35_000 }, async (context) => {
+  const projectId = randomUUID();
+  const threadId = randomUUID();
+  const legacySettings = JSON.stringify({ version: 1, external: {}, local: {} });
+  let legacyThreads = '';
+  const { page, profile, relaunch } = await launchWorkbench(context, false, false, false, {
+    async prepareProfile(directory) {
+      const workbench = path.join(directory, 'workbench');
+      await mkdir(workbench);
+      const projects = [{ id: projectId, name: 'Imported project', folders: [{ id: randomUUID(), root: directory }] }];
+      legacyThreads = JSON.stringify({ version: 2, sessions: [{ id: threadId, projectId, title: 'Saved conversation', provider: 'mock', turns: [
+        { id: randomUUID(), prompt: 'Review release readiness', response: 'The marigold checklist passed.', status: 'completed' },
+      ] }] });
+      await Promise.all([
+        writeFile(path.join(workbench, 'projects.json'), JSON.stringify({ version: 2, projects })),
+        writeFile(path.join(workbench, 'threads.json'), legacyThreads),
+        writeFile(path.join(workbench, 'settings.json'), legacySettings),
+      ]);
+    },
+  });
+  await page.getByRole('button', { name: 'Imported project' }).waitFor();
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  const search = page.getByRole('dialog', { name: 'Search' });
+  await search.getByRole('combobox').fill('marigold');
+  const result = search.getByRole('option', { name: 'Saved conversation' });
+  await result.getByText(/marigold/).waitFor();
+  await page.keyboard.press('Enter');
+  await page.getByRole('log', { name: 'Agent conversation' }).getByText('The marigold checklist passed.').waitFor();
+  assert.ok(page.url().includes(threadId));
+  const restored = await relaunch();
+  await restored.getByRole('button', { name: 'Search', exact: true }).click();
+  await restored.getByRole('dialog', { name: 'Search' }).getByRole('combobox').fill('readiness');
+  await restored.getByRole('option', { name: 'Saved conversation' }).click();
+  await restored.getByRole('group', { name: 'Imported project' }).getByRole('link', { name: 'Saved conversation' }).waitFor();
+  const workbench = path.join(profile, 'workbench');
+  assert.ok((await stat(path.join(workbench, 'workbench.sqlite'))).size > 0);
+  assert.equal(await readFile(path.join(workbench, 'threads.json'), 'utf8'), legacyThreads);
+  assert.equal(await readFile(path.join(workbench, 'settings.json'), 'utf8'), legacySettings);
+});
+
 test('project threads and interrupted approvals survive a desktop restart', { timeout: 40_000 }, async (context) => {
   const { application, page, workspace, relaunch } = await launchWorkbench(context, true);
   await application.evaluate(({ dialog }, folder) => {
@@ -611,6 +655,11 @@ test('project threads and interrupted approvals survive a desktop restart', { ti
   await restored.getByRole('textbox', { name: 'Message' }).fill('Continue after restart');
   await restored.getByRole('button', { name: 'Send message' }).click();
   await log.getByText(/Prompt: Continue after restart/).waitFor();
+  await restored.getByRole('button', { name: 'Search', exact: true }).click();
+  const search = restored.getByRole('dialog', { name: 'Search', exact: true });
+  await search.getByRole('combobox').fill('continue after restart');
+  await search.getByRole('option', { name: 'Persist this reply', exact: true }).click();
+  await search.waitFor({ state: 'hidden' });
   await project.getByRole('link', { name: 'model', exact: true }).click();
   await log.getByText(/Model: fast/).waitFor();
   await restored.getByRole('textbox', { name: 'Message' }).fill('check resumed context');
@@ -891,7 +940,24 @@ test('Home scopes threads to a whole project and supports the unified model pick
     await projectLink.click();
     await details.waitFor({ state: 'hidden' });
   }
-  await button('Add project').click();
+  const addProject = button('Add project');
+  const addProjectOpacity = () => addProject.evaluate((element) => getComputedStyle(element).opacity);
+  assert.equal(await addProjectOpacity(), '0');
+  await page.getByRole('heading', { name: 'Projects', exact: true }).hover();
+  assert.equal(await addProjectOpacity(), '1');
+  await addProject.hover();
+  assert.equal(await addProjectOpacity(), '1');
+  const newThread = button('New thread');
+  await newThread.hover();
+  assert.equal(await addProjectOpacity(), '0');
+  await newThread.focus();
+  await page.keyboard.press('Tab');
+  const search = button('Search');
+  assert.equal(await search.evaluate((element) => element === document.activeElement), true);
+  await page.keyboard.press('Tab');
+  assert.equal(await addProject.evaluate((element) => element === document.activeElement), true);
+  assert.equal(await addProjectOpacity(), '1');
+  await page.keyboard.press('Enter');
   const modal = page.getByRole('dialog', { name: 'New project' });
   const name = modal.getByRole('textbox', { name: 'Project name' });
   const create = modal.getByRole('button', { name: 'Create project' });
@@ -931,11 +997,37 @@ test('Home scopes threads to a whole project and supports the unified model pick
   assert.equal(await projectLink.evaluate((element) => element === document.activeElement), true);
   await page.keyboard.press('Escape');
   await details.waitFor({ state: 'hidden' });
-  await button('New thread').hover();
-  assert.equal(await button('New thread').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgba(0, 0, 0, 0)');
+  const standalone = page.getByRole('navigation', { name: 'Standalone threads' });
+  assert.equal(await newThread.count(), 1);
+  const idleBackground = await newThread.evaluate((element) => getComputedStyle(element).backgroundColor);
+  assert.equal(idleBackground, 'rgba(0, 0, 0, 0)');
+  async function hoverBackground(row: typeof newThread) {
+    await row.hover();
+    return row.evaluate(async (element) => {
+      await Promise.all(element.getAnimations().map((animation) => animation.finished));
+      return getComputedStyle(element).backgroundColor;
+    });
+  }
+  const sampleThread = standalone.getByRole('link', { name: 'Draft release notes' });
+  const sidebarInk = await newThread.evaluate((element) => getComputedStyle(element).color);
+  assert.equal(await sampleThread.locator('span').evaluate((element) => getComputedStyle(element).color), sidebarInk);
+  async function fontWeight(row: typeof newThread) {
+    return row.evaluate((element) => Number(getComputedStyle(element).fontWeight));
+  }
+  assert.ok(await fontWeight(page.getByRole('heading', { name: 'Projects', exact: true })) < await fontWeight(projectToggle));
+  assert.ok(await fontWeight(standalone.getByRole('heading')) < await fontWeight(sampleThread));
+  const hoveredBackground = await hoverBackground(sampleThread);
+  assert.notEqual(hoveredBackground, idleBackground);
+  assert.equal(await hoverBackground(projectToggle), hoveredBackground);
+  assert.equal(await hoverBackground(addProject), idleBackground);
+  assert.deepEqual(await addProject.evaluate((element) => {
+    const { width, height } = element.getBoundingClientRect();
+    return { width, height, border: getComputedStyle(element).borderWidth };
+  }), { width: 24, height: 24, border: '0px' });
+  assert.equal(await hoverBackground(newThread), hoveredBackground);
+  assert.equal(await sampleThread.evaluate((element) => getComputedStyle(element.parentElement!, '::before').content), 'none');
 
-  assert.equal(await button('New thread').count(), 1);
-  await button('New thread').click();
+  await newThread.click();
   const composer = page.getByRole('region', { name: 'Message composer' });
   const select = (label: string) => composer.getByRole(label === 'Model' ? 'button' : 'combobox', { name: label, exact: true });
   async function choose(label: string, value: string) {
@@ -976,8 +1068,9 @@ test('Home scopes threads to a whole project and supports the unified model pick
   await select('Project').getByText('No project').waitFor();
   await message.fill('Standalone prompt');
   await button('Send message').click();
-  const standalone = page.getByRole('navigation', { name: 'Standalone threads' });
   await standalone.getByRole('link', { name: 'Standalone prompt' }).waitFor();
+  assert.equal(await projectToggle.getAttribute('data-active-project'), 'false');
+  assert.equal(await projectToggle.locator('span').evaluate((element) => getComputedStyle(element).color), sidebarInk);
 
   await button('New thread').click();
   await choose('Project', projectName);
@@ -1042,6 +1135,22 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await page.getByRole('heading', { name: 'Draft release notes', exact: true }).waitFor();
   assert.equal(await page.locator('.workspace-header').evaluate((element) => element.getBoundingClientRect().height), 44);
+  const searchButton = page.getByRole('region', { name: 'Home sidebar' }).getByRole('button', { name: 'Search', exact: true });
+  const searchDialog = page.getByRole('dialog', { name: 'Search', exact: true });
+  const searchInput = searchDialog.getByRole('combobox', { name: 'Search conversations and commands' });
+  assert.equal(await main.getByRole('button', { name: 'Search', exact: true }).count(), 0);
+  await searchButton.click();
+  await searchInput.and(page.locator(':focus')).waitFor();
+  const panelAlpha = await searchDialog.evaluate((element) => {
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = getComputedStyle(element).backgroundColor;
+    context.fillRect(0, 0, 1, 1);
+    return context.getImageData(0, 0, 1, 1).data[3]!;
+  });
+  assert.ok(panelAlpha > 0 && panelAlpha < 255);
+  await page.keyboard.press('Escape');
+  await searchButton.and(page.locator(':focus')).waitFor();
   const utilityBar = utility.getByRole('tablist').locator('..');
   assert.equal(await utilityBar.evaluate((element) => element.getBoundingClientRect().height), 44);
   assert.equal(await page.evaluate(() => typeof Reflect.get(window, 'require')), 'undefined');
@@ -1144,7 +1253,7 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   await page.getByText('Greetings sent: 0', { exact: true }).waitFor();
 
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
-  await page.getByRole('dialog', { name: 'Command palette' }).getByRole('combobox', { name: 'Search commands' }).fill('say hello');
+  await searchInput.fill('say hello');
   await page.keyboard.press('Enter');
   await page.getByText('Hello from Yokai! Greeting 1.', { exact: true }).waitFor();
   await page.getByText('Greetings sent: 1', { exact: true }).waitFor();
@@ -1180,8 +1289,9 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).click();
   await button('Disable').click();
   await button('Enable').waitFor();
-  await button('Command palette').click();
-  await page.getByText('Enable an extension to add commands.').waitFor();
+  assert.equal(await button('Search').count(), 0);
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+  await page.getByText('Find a past conversation by its title or messages.').waitFor();
   await page.keyboard.press('Escape');
   await nav.getByRole('link', { name: 'Tools' }).click();
   await page.getByText('No tools available.').waitFor();

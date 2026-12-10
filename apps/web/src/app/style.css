@@ -71,21 +71,11 @@
       aria-[current=page]:text-ink motion-safe:transition-colors;
   }
   .action-link { @apply inline-flex min-h-control w-fit items-center gap-1.5 rounded-control bg-raised px-2.5 text-[13px] font-medium text-ink no-underline hover:bg-selected motion-safe:transition-colors; }
-  .command-launcher-label { @apply hidden text-xs; }
-  .command-launcher-shortcut { @apply hidden; }
   .workspace-caption { @apply hidden max-w-40 truncate rounded-control bg-sidebar px-1.5 py-0.5; }
   .conversation-message { @apply ui-squircle max-w-[85%] self-end whitespace-pre-wrap break-words rounded-surface rounded-ee-control bg-raised px-3 py-2 text-sm leading-5; }
 
   @container (min-width: 22rem) {
     .workspace-caption { @apply inline; }
-  }
-
-  @container (min-width: 30rem) {
-    .command-launcher-label { @apply inline; }
-  }
-
-  @container (min-width: 38rem) {
-    .command-launcher-shortcut { @apply inline-grid; }
   }
 
   .tool-console { @apply grid; }
@@ -105,21 +95,21 @@
   .workspace-shell[data-has-utility="false"] .conversation-scroll { @apply min-h-0 overflow-y-auto overscroll-contain; }
 
   .session-thread {
-    --thread-start: 15px;
+    --thread-start: 17.5px;
     @apply relative min-w-0;
   }
 
   .session-thread > .project-thread-heading::after, .thread-links > li::before, .thread-links > li::after {
     position: absolute;
-    left: var(--thread-start);
+    inset-inline-start: var(--thread-start);
     content: "";
     pointer-events: none;
   }
 
   .session-thread:has(.thread-links) > .project-thread-heading::after { @apply bottom-0 h-1.5; }
-  .thread-links > li { @apply relative min-w-0 pl-6; }
+  .thread-links > li { @apply relative min-w-0 ps-7; }
   .thread-links > li::before { @apply inset-y-0; }
-  .session-thread > .project-thread-heading::after, .thread-links > li::before { border-left: var(--ui-rule-width) solid var(--color-thread); }
+  .session-thread > .project-thread-heading::after, .thread-links > li::before { border-inline-start: var(--ui-rule-width) solid var(--color-thread); }
   .thread-links > li:last-child::before { bottom: 50%; }
   .thread-links > li::after { @apply top-1/2 w-2; border-top: var(--ui-rule-width) solid var(--color-thread); }
 

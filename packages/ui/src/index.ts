@@ -17,7 +17,7 @@ export { EmptyState, PageHeading, StatusLabel } from './workbench/workbench';
 
 export {
   ArrowUpIcon, BlocksIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ComposeIcon, FileCodeIcon,
-  FileTextIcon, FolderIcon, GhostIcon, GlobeIcon, HouseIcon, PanelLeftCloseIcon,
+  FileTextIcon, FolderAddIcon, FolderIcon, GhostIcon, GlobeIcon, HouseIcon, PanelLeftCloseIcon,
   PanelLeftOpenIcon, PanelRightCloseIcon, PanelRightOpenIcon, PlusIcon, SearchIcon, TerminalIcon,
   SettingsIcon, SlidersIcon, StopIcon, WrenchIcon, XIcon,
 } from './icons';

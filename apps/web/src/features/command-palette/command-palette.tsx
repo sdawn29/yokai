@@ -1,15 +1,38 @@
-import { useEffect, useRef } from 'react';
-import { Button, CommandMenu, XIcon } from '@yokai/ui';
+import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
+import { conversationSearchLimits } from '@yokai/workbench-contract';
+import { Button, CommandMenu, SearchIcon, XIcon } from '@yokai/ui';
+import type { CommandMenuItem } from '@yokai/ui';
 import { useLayout } from '../../app/layout-state';
-import { shortcuts } from '../../config/constants';
-import { workbenchClient } from '../../platform/client';
+import { paths, shortcuts } from '../../config/constants';
+import { nativeTrafficLights, workbenchClient } from '../../platform/client';
 import { useWorkbench } from '../workbench';
 import { useRunCommand } from './data/command-mutations';
 
+export function SearchLauncher() {
+  const setOpen = useLayout((state) => state.setCommandOpen);
+  return <button type="button" className="section-link mb-2 w-full text-left text-xs font-medium text-ink"
+    aria-haspopup="dialog" aria-keyshortcuts={'Meta+' + shortcuts.command.toUpperCase() + ' Control+' + shortcuts.command.toUpperCase()}
+    onClick={() => setOpen(true)}>
+    <SearchIcon size={15} className="shrink-0" />
+    <span className="min-w-0 flex-1">Search</span>
+    <kbd className="ui-keycap shrink-0" aria-hidden="true">{nativeTrafficLights ? '⌘ K' : 'Ctrl K'}</kbd>
+  </button>;
+}
+
 export function CommandPalette() {
   const { data } = useWorkbench();
+  const navigate = useNavigate();
   const open = useLayout((state) => state.commandOpen);
   const setOpen = useLayout((state) => state.setCommandOpen);
+  const [query, setQuery] = useState('');
+  const needle = query.trim().slice(0, conversationSearchLimits.query);
+  const desktop = workbenchClient.mode === 'desktop';
+  const conversations = useQuery({
+    queryKey: ['conversation-search', needle], enabled: desktop && open && !!needle,
+    queryFn: () => workbenchClient.agents.searchConversations(needle),
+  });
   const command = useRunCommand();
   const operation = useRef<AbortController | undefined>(undefined);
 
@@ -33,12 +56,25 @@ export function CommandPalette() {
   }
 
   const notice = command.error?.message ?? command.data?.message;
-  const items = workbenchClient.mode === 'desktop' ? data?.commands.map((item) => ({
+  const items: CommandMenuItem[] = desktop ? data?.commands.map((item) => ({
     ...item,
     source: data.extensions.find(({ id }) => item.id.startsWith(id + '.'))?.name,
   })) ?? [] : [];
+  for (const result of conversations.data ?? []) {
+    items.push({ id: 'conversation:' + result.id, title: result.title, kind: 'conversation',
+      source: result.snippet ? 'Conversation · ' + result.snippet : 'Conversation', keywords: [needle] });
+  }
   return <>
-    <CommandMenu open={open} onOpenChange={setOpen} items={items} onSelect={run} />
+    <CommandMenu open={open} items={items} onOpenChange={(next) => {
+      setOpen(next);
+      if (!next) setQuery('');
+    }} onSelect={(id) => {
+      if (id.startsWith('conversation:')) void navigate({ to: paths.home, search: { session: id.slice('conversation:'.length) } });
+      else run(id);
+    }} conversationSearch={desktop ? {
+      onQueryChange: setQuery, pending: conversations.isFetching, error: conversations.isError, hasQuery: !!needle,
+      maxLength: conversationSearchLimits.query,
+    } : undefined} />
     {(notice || command.isPending) && <div role={command.error ? 'alert' : 'status'}
       className="ui-surface ui-edge fixed right-5 bottom-5 z-30 flex max-w-[calc(100%-2.5rem)] items-center gap-3 px-3 py-2 text-sm shadow-lg">
       <span className="break-words">{command.isPending ? 'Running command…' : notice}</span>
