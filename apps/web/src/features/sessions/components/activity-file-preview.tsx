@@ -1,0 +1,78 @@
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import type { Actions, WorkspaceScroll } from '@yokai/workbench-contract';
+import { FileTextIcon } from '@yokai/ui';
+import { fileSyntax } from './file-syntax';
+
+export type ActivityFileRequest = Omit<Actions['readActivityFile']['args'], 'requestId'>;
+type FilePreview = Actions['readWorkspaceFile']['result'] & { line?: number };
+
+export function ActivityFilePreview({ path, file, error, focusPreview, scroll, onScroll }: {
+  path: string;
+  file?: FilePreview;
+  error?: string;
+  focusPreview: boolean;
+  scroll?: WorkspaceScroll;
+  onScroll(element: HTMLPreElement): void;
+}) {
+  const preview = useRef<HTMLPreElement>(null);
+  const target = useRef<HTMLElement>(null);
+  const text = file?.text ?? '';
+  const filename = file?.path ?? path;
+  const tokens = useMemo(() => fileSyntax(filename, text), [filename, text]);
+  const lines = useMemo(() => text.split('\n'), [text]);
+  const numbers = useMemo(() => lines.map((_, index) => index + 1), [lines]);
+  const line = file?.line;
+  const selected = line && line <= lines.length ? line : undefined;
+  const start = selected && selected > 1 ? lines.slice(0, selected - 1).join('\n').length + 1 : 0;
+  const end = selected ? start + lines[selected - 1]!.length : 0;
+
+  useLayoutEffect(() => {
+    const element = preview.current;
+    if (!element || !file) return;
+    if (focusPreview) element.focus({ preventScroll: true });
+    element.scrollTop = scroll?.top ?? (target.current ? Math.max(0, target.current.offsetTop - element.clientHeight / 2) : 0);
+    element.scrollLeft = scroll?.left ?? 0;
+  }, [file, focusPreview, scroll]);
+
+  function source(from: number, to: number) {
+    return tokens.flatMap(({ start, end, className }) => {
+      const left = Math.max(from, start);
+      const right = Math.min(to, end);
+      return left < right ? [<span key={left} className={className}>{text.slice(left, right)}</span>] : [];
+    });
+  }
+
+  return <section aria-label="Activity file" className="ui-inset flex min-h-0 min-w-0 flex-col overflow-hidden">
+    <h2 className="ui-row shrink-0 items-start bg-panel text-xs font-semibold">
+      <FileTextIcon size={14} className="mt-0.5 shrink-0 text-muted" />
+      <span className="min-w-0 wrap-anywhere">{filename}</span>
+    </h2>
+    {selected && <p className="rule-b shrink-0 bg-raised px-2.5 py-1 text-xs font-medium text-muted">Line {selected}</p>}
+    {error ? <p role="alert" className="p-2.5 text-xs wrap-anywhere">{error}</p>
+      : file ? <pre ref={preview} aria-label="Selected file preview" tabIndex={0}
+        onScroll={(event) => onScroll(event.currentTarget)}
+        className="file-source relative min-h-0 flex-1 overflow-auto overscroll-contain [overflow-anchor:none]
+          font-mono text-xs leading-5 whitespace-pre">
+        <span className="grid w-max min-w-full grid-cols-[auto_1fr]">
+          <span aria-hidden="true" data-line-numbers
+            className="sticky start-0 z-10 min-w-9 border-e border-edge bg-panel px-2 py-2.5 text-end text-subtle tabular-nums select-none">
+            {selected ? <>
+              {selected > 1 && numbers.slice(0, selected - 1).join('\n') + '\n'}
+              <span className="inline-block w-full bg-selected font-semibold text-ink">{selected}</span>
+              {selected < numbers.length && '\n' + numbers.slice(selected).join('\n')}
+            </> : numbers.join('\n')}
+          </span>
+          <code className="hljs min-w-full py-2.5 ps-2.5 pe-3">
+            {selected ? <>
+              {source(0, start)}
+              <mark ref={target} className="inline-block min-w-full bg-selected text-ink">
+                {end > start ? source(start, end) : ' '}
+              </mark>
+              {source(end, text.length)}
+            </> : source(0, text.length)}
+          </code>
+        </span>
+      </pre>
+        : <p role="status" className="p-2.5 text-xs text-muted">Opening file…</p>}
+  </section>;
+}

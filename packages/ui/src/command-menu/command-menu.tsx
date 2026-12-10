@@ -28,20 +28,20 @@ export function CommandMenu({ open, onOpenChange, items, onSelect, conversationS
   }
 
   return <Dialog open={open} onOpenChange={changeOpen}>
-    <DialogBackdrop className="fixed inset-0 z-40 bg-black/40" />
+    <DialogBackdrop className="ui-dialog-backdrop" />
     <DialogContent initialFocus={'#' + inputId}
-      className="ui-edge ui-squircle fixed inset-auto top-[min(14dvh,7rem)] left-1/2 z-50 m-0 block w-[min(34rem,calc(100%-1.5rem))] -translate-x-1/2 overflow-hidden rounded-overlay bg-panel/75 p-0 text-ink shadow-[0_18px_56px_#000a] backdrop-blur-md">
+      className="ui-dialog-surface fixed inset-auto top-[min(14dvh,7rem)] left-1/2 z-50 m-0 block w-[min(34rem,calc(100%-1.5rem))] -translate-x-1/2 overflow-hidden p-0">
       <DialogTitle className="sr-only">Search</DialogTitle>
       <Command className="group/command w-full border-0 bg-transparent" data-modality={pointer ? 'pointer' : 'keyboard'}
         onQueryChange={conversationSearch?.onQueryChange}
         onKeyDownCapture={() => setPointer(false)}>
-        <div className="rule-b flex min-w-0 items-center gap-3 px-3.5">
+        <div className="rule-b ui-focus-proxy flex min-w-0 items-center gap-3 px-3.5">
           <SearchIcon size={17} className="shrink-0 text-muted" />
           <CommandInput id={inputId}
             aria-label={conversationSearch ? 'Search conversations and commands' : 'Search commands'}
             placeholder={conversationSearch ? 'Search conversations and commands…' : 'Search commands…'}
             maxLength={conversationSearch?.maxLength}
-            autoComplete="off" className="h-12 min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-ink placeholder:text-muted focus:outline-none" />
+            autoComplete="off" className="ui-focus-delegate h-12 min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-ink placeholder:text-muted" />
           <DialogClose aria-label="Close search"
             className="ui-control h-6 min-w-8 shrink-0 rounded-control border-0 bg-raised px-1.5 font-mono text-[11px] text-muted hover:bg-selected hover:text-ink">
             Esc
@@ -62,7 +62,7 @@ export function CommandMenu({ open, onOpenChange, items, onSelect, conversationS
           onPointerMove={() => setPointer(true)}>
           {items.map((item) => <CommandItem key={item.id} value={item.id} label={item.title}
             keywords={item.keywords ? [...item.keywords] : item.source ? [item.id, item.source] : [item.id]}
-            className="ui-control group flex min-h-11 min-w-0 cursor-pointer items-center gap-2.5 rounded-field px-2 py-1.5 text-ink outline-focus -outline-offset-1 hover:bg-raised data-highlighted:bg-selected group-data-[modality=keyboard]/command:data-highlighted:outline"
+            className="ui-control group flex min-h-11 min-w-0 cursor-pointer items-center gap-2.5 rounded-field px-2 py-1.5 text-ink hover:bg-raised data-highlighted:bg-selected group-data-[modality=keyboard]/command:data-highlighted:ui-focus-fill"
             onSelect={() => { changeOpen(false); onSelect(item.id); }}>
             <CommandItemIcon className="grid size-control shrink-0 place-items-center rounded-control bg-raised text-muted group-data-highlighted:bg-action group-data-highlighted:text-ink">
               {item.kind === 'conversation' ? <FileTextIcon size={14} /> : <TerminalIcon size={14} />}

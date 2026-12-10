@@ -10,16 +10,17 @@ export const localProviderSettings = z.strictObject({ model: configuredModelName
 const settingsSnapshot = z.strictObject({
   external: z.record(externalAgentProvider, z.strictObject({
     path: executablePath,
+    enabled: z.boolean(),
     available: z.boolean(),
     overridden: z.boolean(),
     custom: z.boolean(),
   })),
   local: z.record(nativeAgentProvider, localProviderSettings.extend({
+    enabled: z.boolean(),
     modelOverride: z.boolean(),
     portOverride: z.boolean(),
     configured: z.boolean(),
   })),
-  restartRequired: z.boolean(),
   loadError: z.string().optional(),
 });
 
@@ -28,10 +29,10 @@ export const settingsActions = {
   getSettings: { args: z.undefined(), result: settingsSnapshot },
   pickAgentExecutable: { args: z.strictObject({ provider: externalAgentProvider }), result: settingsSnapshot },
   resetAgentExecutable: { args: z.strictObject({ provider: externalAgentProvider }), result: settingsSnapshot },
+  setExternalProviderEnabled: { args: z.strictObject({ provider: externalAgentProvider, enabled: z.boolean() }), result: settingsSnapshot },
   saveLocalProvider: {
-    args: localProviderSettings.partial().extend({ provider: nativeAgentProvider })
-      .refine(({ model, port }) => model !== undefined || port !== undefined),
+    args: localProviderSettings.partial().extend({ provider: nativeAgentProvider, enabled: z.boolean().optional() })
+      .refine(({ model, port, enabled }) => model !== undefined || port !== undefined || enabled !== undefined),
     result: settingsSnapshot,
   },
-  restartToApplySettings: { args: z.undefined(), result: z.null() },
 };

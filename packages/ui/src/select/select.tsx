@@ -29,14 +29,14 @@ export function Select({ label, value, items, onValueChange, disabled, icon, sid
     </SelectTrigger>
     <SelectContent side={side} align={align} sideOffset={5} collisionPadding={12}
       className={[
-        'ui-edge ui-squircle group/select z-50 h-auto max-h-[min(21rem,var(--available-height,21rem))] w-max max-w-[min(24rem,var(--available-width,100vw))] overflow-auto overscroll-contain rounded-surface bg-panel p-1.5 text-ink shadow-[0_10px_28px_#0009]',
+        'ui-overlay-surface group/select z-50 h-auto max-h-[min(21rem,var(--available-height,21rem))] w-max max-w-[min(24rem,var(--available-width,100vw))] overflow-auto overscroll-contain rounded-surface p-1.5 shadow-overlay',
         variant === 'pill' ? 'min-w-[min(max(14rem,var(--anchor-width,0px)),var(--available-width,100vw))]'
           : 'min-w-[min(max(11rem,var(--anchor-width,0px)),var(--available-width,100vw))]',
       ].join(' ')}>
       <SelectGroup>
         <SelectGroupLabel className="block px-2.5 py-1 text-xs font-medium text-muted">{label}</SelectGroupLabel>
         {items.map((item) => <SelectItem value={item.value} label={item.label} key={item.value}
-          className="flex min-h-control items-center gap-2 rounded-control px-2.5 py-1.5 text-[13px] leading-4 outline-focus -outline-offset-1 data-highlighted:bg-selected data-selected:font-medium group-data-[modality=keyboard]/select:data-highlighted:outline">
+          className="flex min-h-control items-center gap-2 rounded-control px-2.5 py-1.5 text-[13px] leading-4 data-highlighted:bg-selected data-selected:font-medium group-data-[modality=keyboard]/select:data-highlighted:ui-focus-fill">
           <span className="min-w-0 flex-1 whitespace-normal wrap-break-word">{item.label}</span>
           {item.detail && <span className="min-w-0 max-w-28 wrap-anywhere font-mono text-[10px] leading-3 text-muted">{item.detail}</span>}
           <span className="grid size-3.5 shrink-0 place-items-center">

@@ -1,3 +1,5 @@
+import { workspacePaneWidth } from '@yokai/workbench-contract';
+
 export const paths = {
   home: '/',
   extensions: '/extensions',
@@ -21,8 +23,8 @@ export const sidebarLayout = {
   dockRightAt: 960,
   workspaceMin: 360,
   activityRailWidth: 44,
-  collapsedToolbarWidth: 112,
+  collapsedToolbarWidth: 176,
   keyboardStep: 16,
   left: { min: 170, max: 400, defaultShare: 0.18, defaultMax: 224 },
-  right: { min: 214, max: 480, defaultShare: 0.22, defaultMax: 288 },
+  right: { ...workspacePaneWidth, defaultShare: 0.22, defaultMax: 288 },
 } as const;

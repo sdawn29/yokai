@@ -2,28 +2,31 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readdir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { app, BrowserWindow, dialog, ipcMain, protocol, session, utilityProcess } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, protocol, session, shell, utilityProcess } from 'electron';
 import { nativeThread } from '../agents/native-thread';
 import type { ToolRegistry } from '../agents/agent-tools';
 import { lmStudio } from '../agents/lm-studio';
-import type { NativeModel } from '../agents/native-thread';
 import { ollama } from '../agents/ollama';
 import { mockAgent } from '../agents/mock-adapter';
 import { AgentSessions } from '../agents/sessions';
+import type { ExternalAgentFactory } from '../agents/adapter';
 import { AgentHistory } from '../agents/history';
-import { cursorAgent, listCursorModels } from '../agents/cursor-adapter';
+import { cursorAgent, launchCursor, listCursorModels } from '../agents/cursor-adapter';
 import { codexAgent, launchCodex } from '../agents/codex-adapter';
 import { claudeAgent, launchClaude } from '../agents/claude-adapter';
-import { listAcpModels } from '../agents/acp-models';
+import { modelSettingsFromCatalog, readAcpModelCatalog } from '../agents/acp-models';
 import { discover } from '../extension/discovery';
 import { CredentialBroker } from '../extension/credential-broker';
 import { macKeychain } from '../extension/keychain';
 import { promptForCredential } from './credential-prompt';
 import { ExtensionManager } from '../extension/manager';
 import { listProjectSkills, readProjectSkill } from '../projects/project-skills';
+import { readActivityFile, workspaceAncestors, workspacePath } from '../projects/activity-file';
+import { listWorkspaceDirectory } from '../projects/workspace-directory';
+import type { WorkspaceScope } from '@yokai/workbench-contract';
 import { ProjectStore } from '../projects/project-store';
-import { agentProviderNames, isExternalAgent, macWindowChrome, YokaiError } from '@yokai/workbench-contract';
-import type { Actions, AgentModel, AgentProvider, AgentSession, NativeAgentProvider, ExternalAgentProvider } from '@yokai/workbench-contract';
+import { actionSchemas, agentProviderNames, isExternalAgent, macWindowChrome, YokaiError } from '@yokai/workbench-contract';
+import type { Actions, AgentModel, AgentProvider, AgentSession, NativeAgentProvider, ExternalAgentProvider, SettingsSnapshot } from '@yokai/workbench-contract';
 import { SettingsStore } from '../config/settings-store';
 import { WorkbenchDatabase } from '../storage/workbench-database';
 import { receive } from './ipc';
@@ -31,7 +34,7 @@ import { desktopLimits, isWorkbenchDocument, settingsStorage, workbenchHost, wor
 import { agentChanged, fullscreenChanged, workbenchChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
 import type { IpcHandlers } from './ipc';
 
-const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
+const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 protocol.registerSchemesAsPrivileged([{ scheme: workbenchScheme, privileges: { standard: true, secure: true } }]);
 app.setName('Yokai');
 const primary = app.requestSingleInstanceLock();
@@ -41,7 +44,6 @@ const projects = new ProjectStore(storage);
 
 let window: BrowserWindow | undefined;
 let quitting = false;
-let restarting = false;
 let snapshotTimer: ReturnType<typeof setTimeout> | undefined;
 const operations = new Map<string, AbortController>();
 const settings = new SettingsStore(path.join(app.getPath('userData'), ...settingsStorage.location));
@@ -49,22 +51,29 @@ const agentTools: ToolRegistry = {
   list: () => manager.snapshot().tools,
   invoke: (id, input, signal) => manager.tool(id, input, signal),
 };
-function nativeProvider(provider: NativeAgentProvider, configured?: { model: AgentModel; adapter: NativeModel }) {
-  if (!configured) return undefined;
+const localAdapters = { ollama, lmstudio: lmStudio };
+function nativeProvider(provider: NativeAgentProvider, { enabled, configured, model, port }: SettingsSnapshot['local'][NativeAgentProvider]) {
+  if (!enabled || !configured) return undefined;
+  const adapter = localAdapters[provider](model, port);
   return {
-    model: configured.model,
-    create: (previousTurns: Parameters<typeof nativeThread>[2]) => nativeThread(configured.adapter, agentTools, previousTurns, provider),
+    model: { id: model, name: model },
+    create: (previousTurns: Parameters<typeof nativeThread>[2], summary: NonNullable<Parameters<typeof nativeThread>[4]>) =>
+      nativeThread(adapter, agentTools, previousTurns, provider, summary),
     async generateTitle(prompt: string, signal: AbortSignal) {
-      const result = await configured.adapter.reply([{ role: 'user', text: prompt }], [], { signal, emitText: () => {} });
+      const result = await adapter.reply([{ role: 'user', text: prompt }], [], { signal, emitText: () => {} });
       return result.calls?.length ? undefined : result.text;
     },
   };
 }
-let cursor: string | undefined;
+const externalAdapters = { cursor: cursorAgent, codex: codexAgent, claude: claudeAgent };
+const activeProviders: Partial<Record<ExternalAgentProvider, {
+  executable: string; controller: AbortController; factory: ExternalAgentFactory;
+}>> = {};
 type CatalogProvider = Actions['listAcpModels']['args']['provider'];
+type ModelPreview = Actions['listAcpModels']['result'];
 const catalogs = {
-  codex: { executable: undefined as string | undefined, launch: launchCodex, models: new Map<string | undefined, AgentModel[]>() },
-  claude: { executable: undefined as string | undefined, launch: launchClaude, models: new Map<string | undefined, AgentModel[]>() },
+  codex: { launch: launchCodex, models: new Map<string | undefined, ModelPreview>() },
+  claude: { launch: launchClaude, models: new Map<string | undefined, ModelPreview>() },
 } satisfies Record<CatalogProvider, unknown>;
 let cursorModels: AgentModel[] = [];
 let savedHistoryError: string | undefined;
@@ -74,14 +83,34 @@ const history = new AgentHistory(storage, (message) => {
 });
 let checkpointed: AgentSession[] | undefined;
 let agents: AgentSessions;
+function configureExternalProvider(provider: ExternalAgentProvider, { enabled, available, path }: SettingsSnapshot['external'][ExternalAgentProvider]) {
+  const executable = enabled && available ? path : undefined;
+  const previous = activeProviders[provider];
+  if (previous?.executable === executable) return previous?.factory;
+
+  previous?.controller.abort(new YokaiError('CANCELLED', `${agentProviderNames[provider]} settings changed.`));
+  if (provider === 'cursor') cursorModels = [];
+  else catalogs[provider].models.clear();
+
+  if (!executable) {
+    delete activeProviders[provider];
+    return undefined;
+  }
+  const factory: ExternalAgentFactory = (workspace, roots, modelsChanged, model, purpose, settings) => Object.assign(
+    externalAdapters[provider](executable, workspace, roots, modelsChanged, model, purpose ? undefined : agentTools, settings),
+    { executable },
+  );
+  activeProviders[provider] = { executable, controller: new AbortController(), factory };
+  return factory;
+}
+
+function requireExternalProvider(provider: ExternalAgentProvider) {
+  const active = activeProviders[provider];
+  if (!active) throw new YokaiError('NOT_FOUND', `${agentProviderNames[provider]} is unavailable.`);
+  return active;
+}
+
 function createAgents(config: Awaited<ReturnType<SettingsStore['load']>>) {
-  const codex = config.external.codex.available ? config.external.codex.path : undefined;
-  const claude = config.external.claude.available ? config.external.claude.path : undefined;
-  const { ollama: ollamaSettings, lmstudio: lmStudioSettings } = config.local;
-  cursor = config.external.cursor.available ? config.external.cursor.path : undefined;
-  const cursorExecutable = cursor;
-  catalogs.codex.executable = codex;
-  catalogs.claude.executable = claude;
   return new AgentSessions(mockAgent, (snapshot) => {
     if (checkpointed !== snapshot.sessions) {
       checkpointed = snapshot.sessions;
@@ -90,19 +119,12 @@ function createAgents(config: Awaited<ReturnType<SettingsStore['load']>>) {
     const contents = window?.webContents;
     if (contents && !contents.isDestroyed() && isWorkbenchDocument(contents.getURL())) contents.send(agentChanged, snapshot);
   }, {
-    cursor: cursorExecutable ? (workspace, roots, modelsChanged, model, purpose) =>
-      cursorAgent(cursorExecutable, workspace, roots, modelsChanged, model, purpose === 'title' ? undefined : agentTools) : undefined,
-    claude: claude ? (workspace, roots, modelsChanged, model, purpose) =>
-      claudeAgent(claude, workspace, roots, modelsChanged, model, purpose === 'title' ? undefined : agentTools) : undefined,
-    codex: codex ? (workspace, roots, modelsChanged, model, purpose) =>
-      codexAgent(codex, workspace, roots, modelsChanged, model, purpose === 'title' ? undefined : agentTools) : undefined,
+    cursor: configureExternalProvider('cursor', config.external.cursor),
+    claude: configureExternalProvider('claude', config.external.claude),
+    codex: configureExternalProvider('codex', config.external.codex),
   }, {
-    ollama: nativeProvider('ollama', ollamaSettings.configured ? {
-      model: { id: ollamaSettings.model, name: ollamaSettings.model }, adapter: ollama(ollamaSettings.model, ollamaSettings.port),
-    } : undefined),
-    lmstudio: nativeProvider('lmstudio', lmStudioSettings.configured ? {
-      model: { id: lmStudioSettings.model, name: lmStudioSettings.model }, adapter: lmStudio(lmStudioSettings.model, lmStudioSettings.port),
-    } : undefined),
+    ollama: nativeProvider('ollama', config.local.ollama),
+    lmstudio: nativeProvider('lmstudio', config.local.lmstudio),
   });
 }
 const profileKey = createHash('sha256').update(app.getPath('userData')).digest('hex');
@@ -180,10 +202,38 @@ async function selectFolders(title: string, buttonLabel: string, multiple = fals
 
 function requestedModel(provider: AgentProvider, modelId?: string, projectId?: string) {
   if (!modelId || !isExternalAgent(provider)) return;
-  const models = provider === 'cursor' ? cursorModels : catalogs[provider].models.get(projectId);
+  const catalog = provider === 'cursor' ? undefined : catalogs[provider].models.get(projectId);
+  const models = provider === 'cursor' ? (cursorModels.length ? cursorModels : cachedCursorModels())
+    : (catalog ?? cachedAcpModels(provider, projectId))?.options;
   const model = models?.find(({ id }) => id === modelId);
   if (!model) throw new YokaiError('INVALID_INPUT', `Choose a model from the current ${agentProviderNames[provider]} model list.`);
   return model;
+}
+
+function readCachedCatalog(provider: ExternalAgentProvider, projectId?: string) {
+  const executable = activeProviders[provider]?.executable;
+  if (!executable) return;
+  try {
+    return storage.readModelCatalog(provider, executable, projectId);
+  } catch {
+    return undefined;
+  }
+}
+
+function cachedCursorModels() {
+  return actionSchemas.listCursorModels.result.safeParse(readCachedCatalog('cursor')).data;
+}
+
+function cachedAcpModels(provider: CatalogProvider, projectId?: string) {
+  return actionSchemas.listAcpModels.result.safeParse(readCachedCatalog(provider, projectId)).data;
+}
+
+function saveCatalog(provider: ExternalAgentProvider, executable: string, catalog: AgentModel[] | ModelPreview, projectId?: string) {
+  try {
+    storage.saveModelCatalog(provider, executable, catalog, projectId);
+  } catch (error) {
+    console.warn('Could not cache the agent model list', error);
+  }
 }
 
 async function agentRoots(provider: AgentProvider, projectId?: string, standaloneRoot?: string) {
@@ -201,8 +251,19 @@ async function agentRoots(provider: AgentProvider, projectId?: string, standalon
   return [root];
 }
 
+async function validateAgentRoots(roots: readonly string[], projectId?: string) {
+  const current = projectId ? await projects.workspaces(projectId) : await Promise.all(roots.map(async (root) => {
+    if (!path.isAbsolute(root)) return undefined;
+    const canonical = await realpath(root).catch(() => undefined);
+    return canonical && (await stat(canonical).catch(() => undefined))?.isDirectory() ? canonical : undefined;
+  }));
+  if (current.length !== roots.length || roots.some((root, index) => root !== current[index])) {
+    throw new YokaiError('FORBIDDEN', 'The original workspace folders changed.');
+  }
+}
+
 async function run<T>(requestId: string, invoke: (signal: AbortSignal) => Promise<T>) {
-  if (quitting || restarting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+  if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
   if (operations.has(requestId) || operations.size >= desktopLimits.rendererOperations) throw new YokaiError('BUSY', 'Operation limit reached');
   const controller = new AbortController();
   operations.set(requestId, controller);
@@ -213,6 +274,17 @@ async function run<T>(requestId: string, invoke: (signal: AbortSignal) => Promis
   }
 }
 
+function runExternal<T>(requestId: string, provider: ExternalAgentProvider,
+  invoke: (executable: string, signal: AbortSignal) => Promise<T>) {
+  return run(requestId, async (requestSignal) => {
+    const { executable, controller } = requireExternalProvider(provider);
+    const signal = AbortSignal.any([requestSignal, controller.signal]);
+    const result = await invoke(executable, signal);
+    signal.throwIfAborted();
+    return result;
+  });
+}
+
 async function cancelOperations(onExit = false) {
   for (const controller of operations.values()) controller.abort();
   operations.clear();
@@ -221,7 +293,7 @@ async function cancelOperations(onExit = false) {
 
 async function pickAgentExecutable(provider: ExternalAgentProvider) {
   const owner = window;
-  if (!owner || quitting || restarting) throw new YokaiError('FORBIDDEN', 'Workbench is unavailable.');
+  if (!owner || quitting) throw new YokaiError('FORBIDDEN', 'Workbench is unavailable.');
   const current = settings.snapshot();
   if (current.loadError || current.external[provider].overridden) throw new YokaiError('FORBIDDEN', 'This executable cannot be changed here.');
   if (choosingPath) throw new YokaiError('BUSY', 'A file dialog is already open.');
@@ -233,15 +305,21 @@ async function pickAgentExecutable(provider: ExternalAgentProvider) {
       defaultPath: current.external[provider].path,
       properties: ['openFile'],
     });
-    if (choice.canceled || !choice.filePaths[0] || owner.isDestroyed() || quitting || restarting) return settings.snapshot();
-    return await settings.setExecutable(provider, choice.filePaths[0]);
+    if (choice.canceled || !choice.filePaths[0] || owner.isDestroyed() || quitting) return settings.snapshot();
+    return await applyExternalSettings(provider, settings.setExecutable(provider, choice.filePaths[0]));
   } finally {
     choosingPath = false;
   }
 }
 
 function ensureSettingsWritable() {
-  if (quitting || restarting) throw new YokaiError('CANCELLED', 'Workbench is closing.');
+  if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing.');
+}
+
+async function applyExternalSettings(provider: ExternalAgentProvider, write: Promise<SettingsSnapshot>) {
+  const snapshot = await write;
+  if (!quitting) agents.setExternalProvider(provider, configureExternalProvider(provider, snapshot.external[provider]));
+  return snapshot;
 }
 
 async function updateExtensionCredential({ id, action }: Actions['updateExtensionCredential']['args']) {
@@ -276,51 +354,139 @@ async function updateExtensionCredential({ id, action }: Actions['updateExtensio
   }
 }
 
+function withWorkspace<T>(scope: WorkspaceScope, inspect: (roots: string[]) => Promise<T>) {
+  const workspace = scope.kind === 'project' ? { projectId: scope.projectId, standaloneRoot: undefined } : agents.workspace(scope.sessionId);
+  return workspace.projectId
+    ? projects.withSourceFolders(workspace.projectId, (folders) => inspect(folders.map(({ root }) => root)))
+    : inspect(workspace.standaloneRoot ? [workspace.standaloneRoot] : []);
+}
+
 const handlers: IpcHandlers = {
   getSettings: async () => settings.snapshot(),
   pickAgentExecutable: ({ provider }) => pickAgentExecutable(provider),
   resetAgentExecutable: ({ provider }) => {
     ensureSettingsWritable();
-    return settings.setExecutable(provider);
+    return applyExternalSettings(provider, settings.setExecutable(provider));
   },
-  saveLocalProvider: (args) => {
+  setExternalProviderEnabled: (args) => {
     ensureSettingsWritable();
-    return settings.setLocal(args);
+    return applyExternalSettings(args.provider, settings.setExternalEnabled(args));
   },
-  restartToApplySettings: async () => {
+  saveLocalProvider: async (args) => {
     ensureSettingsWritable();
-    if (!settings.snapshot().restartRequired) return null;
-    if (choosingPath || agents.snapshot().sessions.some(({ turns }) => turns.at(-1)?.status === 'running')) {
-      throw new YokaiError('BUSY', 'Finish the current response or close the file dialog before restarting.');
-    }
-    restarting = true;
-    setImmediate(() => {
-      app.relaunch();
-      app.quit();
-    });
-    return null;
+    const { provider } = args;
+    const snapshot = await settings.setLocal(args);
+    if (!quitting) agents.setNativeProvider(provider, nativeProvider(provider, snapshot.local[provider]));
+    return snapshot;
   },
   agentSnapshot: async () => agents.snapshot(),
+  copyReplyCode: async ({ code }) => { await clipboard.writeText(code); return null; },
+  openReplyLink: async ({ url }) => { await shell.openExternal(new URL(url).href); return null; },
+  readActivityFile: (args) => run(args.requestId, async (signal) => {
+    const line = agents.activityFile(args);
+    return withWorkspace({ kind: 'thread', sessionId: args.sessionId }, async (roots) => {
+      const file = await readActivityFile(roots, args.path, signal);
+      return { ...file, line, ancestors: workspaceAncestors(roots, file.path) };
+    });
+  }),
+  setActivityDiffContext: async (args) => {
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    agents.setActivityDiffContext(args);
+    return null;
+  },
+  setActivityDiffPosition: async (args) => {
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    agents.setActivityDiffPosition(args);
+    return null;
+  },
+  setActivityDisclosure: async (args) => {
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    agents.setActivityDisclosure(args);
+    return null;
+  },
+  listWorkspaceDirectory: ({ scope, directory, include, requestId }) => run(requestId, (signal) =>
+    withWorkspace(scope, (roots) => listWorkspaceDirectory(roots, directory, include, signal))),
+  readWorkspaceFile: ({ scope, path, requestId }) => run(requestId, (signal) =>
+    withWorkspace(scope, async (roots) => {
+      const file = await readActivityFile(roots, path, signal);
+      return { ...file, ancestors: workspaceAncestors(roots, file.path) };
+    })),
+  setWorkspaceFilesState: async ({ sessionId, expanded, file, previewScroll, ...pane }) => {
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    return withWorkspace({ kind: 'thread', sessionId }, async (roots) => {
+      const folders = expanded?.map((path) => workspacePath(roots, path, true).filename);
+      const selection = file && { ...file, path: workspacePath(roots, file.path).filename };
+      const preview = previewScroll && { ...previewScroll, path: workspacePath(roots, previewScroll.path).filename };
+      agents.setWorkspaceFilesState({
+        sessionId, ...pane, expanded: folders && [...new Set(folders)], file: selection, previewScroll: preview,
+      });
+      return null;
+    });
+  },
   searchConversations: async ({ query }) => {
     history.flush();
     return storage.searchConversations(query);
   },
-  listCursorModels: ({ requestId }) => run(requestId, async (signal) => {
-    if (!cursor) throw new YokaiError('NOT_FOUND', 'Cursor CLI is unavailable.');
-    cursorModels = await listCursorModels(cursor, signal);
+  cachedAgentModels: async ({ projectId }) => ({
+    cursor: cursorModels.length ? cursorModels : cachedCursorModels(),
+    codex: catalogs.codex.models.get(projectId) ?? cachedAcpModels('codex', projectId),
+    claude: catalogs.claude.models.get(projectId) ?? cachedAcpModels('claude', projectId),
+  }),
+  listCursorModels: ({ requestId }) => runExternal(requestId, 'cursor', async (executable, signal) => {
+    const models = await listCursorModels(executable, signal);
+    signal.throwIfAborted();
+    cursorModels = models;
+    saveCatalog('cursor', executable, models);
     return cursorModels;
   }),
-  listAcpModels: ({ requestId, provider, projectId }) => run(requestId, async (signal) => {
-    const { executable, launch, models: cachedModels } = catalogs[provider];
+  listAcpModels: ({ requestId, provider, projectId }) => runExternal(requestId, provider, async (executable, signal) => {
+    const { launch, models: cachedModels } = catalogs[provider];
     const name = agentProviderNames[provider];
-    if (!executable) throw new YokaiError('NOT_FOUND', `${name} ACP is unavailable.`);
     const temporary = projectId ? undefined : await mkdtemp(path.join(tmpdir(), 'yokai-acp-models-'));
     try {
       const [workspace, ...additionalRoots] = projectId ? await projects.workspaces(projectId) : [await realpath(temporary!)];
       if (!workspace) throw new YokaiError('NOT_FOUND', 'This project is unavailable.');
-      const models = await listAcpModels(name, () => launch(executable, workspace), workspace, additionalRoots, signal);
-      cachedModels.set(projectId, models);
-      return models;
+      signal.throwIfAborted();
+      const models = await readAcpModelCatalog(provider, () => launch(executable, workspace), workspace, additionalRoots, signal);
+      signal.throwIfAborted();
+      if (!models) throw new YokaiError('FORBIDDEN', `This ${name} ACP version did not report a pre-session model list.`);
+      const catalog = actionSchemas.listAcpModels.result.parse(models);
+      cachedModels.set(projectId, catalog);
+      saveCatalog(provider, executable, catalog, projectId);
+      return catalog;
+    } finally {
+      if (temporary) await rm(temporary, { recursive: true, force: true }).catch(() => {});
+    }
+  }),
+  previewAgentModel: ({ requestId, provider, modelId, scope }) => runExternal(requestId, provider, async (executable, signal) => {
+    const thread = scope?.kind === 'thread' ? agents.snapshot().sessions.find(({ id }) => id === scope.sessionId) : undefined;
+    if (scope?.kind === 'thread' && !thread) throw new YokaiError('NOT_FOUND', 'This thread is unavailable.');
+    if (thread?.turns.at(-1)?.status === 'running') throw new YokaiError('BUSY', 'Finish or stop the current turn before choosing a model.');
+    const projectId = scope?.kind === 'project' ? scope.projectId : thread?.projectId;
+    if (!modelId || thread?.provider !== provider || !thread.models?.options.some(({ id }) => id === modelId)) {
+      requestedModel(provider, modelId, projectId);
+    }
+
+    const standaloneRoot = thread && !projectId ? agents.workspace(thread.id).standaloneRoot : undefined;
+    const temporary = projectId || standaloneRoot ? undefined : await mkdtemp(path.join(tmpdir(), 'yokai-model-settings-'));
+    try {
+      const roots = projectId ? await projects.workspaces(projectId) : [await realpath(standaloneRoot ?? temporary!)];
+      const [workspace, ...additionalRoots] = roots;
+      if (!workspace || standaloneRoot && workspace !== standaloneRoot) {
+        throw new YokaiError('NOT_FOUND', 'This workspace is unavailable.');
+      }
+      signal.throwIfAborted();
+      const threadExecutable = thread?.provider === provider ? agents.threadExecutable(thread.id) : undefined;
+      const previewExecutable = threadExecutable ?? executable;
+      const launch = {
+        cursor: () => launchCursor(previewExecutable, workspace, additionalRoots, modelId),
+        codex: () => launchCodex(previewExecutable, workspace, modelId),
+        claude: () => launchClaude(previewExecutable, workspace),
+      }[provider];
+      const catalog = await readAcpModelCatalog(provider, launch, workspace,
+        provider === 'cursor' ? [] : additionalRoots, signal);
+      signal.throwIfAborted();
+      return modelSettingsFromCatalog(catalog, modelId);
     } finally {
       if (temporary) await rm(temporary, { recursive: true, force: true }).catch(() => {});
     }
@@ -335,7 +501,7 @@ const handlers: IpcHandlers = {
     return folders ? projects.stage(folders, retainedIds) : null;
   },
   addProject: ({ name, folderIds }) => {
-    if (quitting || restarting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
     return projects.add(name, folderIds);
   },
   removeProject: async ({ id }) => {
@@ -344,16 +510,14 @@ const handlers: IpcHandlers = {
     agents.detachProject(id);
     return null;
   },
-  createAgentSession: async ({ provider, projectId, firstPrompt, modelId }) => {
-    if (quitting || restarting) throw new YokaiError('CANCELLED', 'Workbench is closing');
-    if (provider === 'cursor' && !cursor) throw new YokaiError('NOT_FOUND', 'Cursor CLI is unavailable.');
-    if (isExternalAgent(provider) && provider !== 'cursor' && !catalogs[provider].executable) {
-      throw new YokaiError('NOT_FOUND', `${agentProviderNames[provider]} ACP is unavailable.`);
-    }
+  createAgentSession: async ({ provider, projectId, firstPrompt, modelId, modelSettings }) => {
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    const external = isExternalAgent(provider) ? requireExternalProvider(provider) : undefined;
     const model = requestedModel(provider, modelId, projectId);
     const roots = await agentRoots(provider, projectId);
     if (!roots || quitting) return null;
-    const sessionId = agents.create(provider, roots, projectId, model);
+    external?.controller.signal.throwIfAborted();
+    const sessionId = agents.create(provider, roots, projectId, model, modelSettings);
     if (firstPrompt) agents.send({ sessionId, prompt: firstPrompt, scenario: 'reply' });
     return sessionId;
   },
@@ -363,33 +527,41 @@ const handlers: IpcHandlers = {
       if (quitting || !owner || window !== owner || owner.isDestroyed()) {
         throw new YokaiError('CANCELLED', 'Workbench is closing');
       }
-      const current = projectId ? await projects.workspaces(projectId) : await Promise.all(roots.map(async (root) => {
-        if (!path.isAbsolute(root)) return undefined;
-        const canonical = await realpath(root).catch(() => undefined);
-        return canonical && (await stat(canonical).catch(() => undefined))?.isDirectory() ? canonical : undefined;
-      }));
-      if (current.length !== roots.length || roots.some((root, index) => root !== current[index])) {
-        throw new YokaiError('FORBIDDEN', 'The original workspace folders changed. Start a new thread.');
-      }
+      await validateAgentRoots(roots, projectId);
     });
     return null;
   },
   sendAgentPrompt: async (args) => {
-    if (quitting || restarting) throw new YokaiError('CANCELLED', 'Workbench is closing');
-    agents.send(args);
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    if (args.fromTranscript || agents.snapshot().sessions.some(({ id, contextLimitReached }) => id === args.sessionId && contextLimitReached)) {
+      const owner = window;
+      await agents.continueFromTranscript(args, async (provider, projectId, standaloneRoot) => {
+        if (!owner || owner.isDestroyed()) throw new YokaiError('CANCELLED', 'Workbench is closing');
+        const external = requireExternalProvider(provider);
+        const roots = await agentRoots(provider, projectId, standaloneRoot);
+        external.controller.signal.throwIfAborted();
+        if (quitting || window !== owner || owner.isDestroyed()) throw new YokaiError('CANCELLED', 'Workbench is closing');
+        if (!roots) throw new YokaiError('CANCELLED', 'Workspace selection was cancelled.');
+        return roots;
+      }, async (roots, projectId) => {
+        if (quitting || !owner || window !== owner || owner.isDestroyed()) throw new YokaiError('CANCELLED', 'Workbench is closing');
+        await validateAgentRoots(roots, projectId);
+      });
+    } else agents.send(args);
     return null;
   },
   setAgentModel: async (args) => {
-    if (quitting || restarting) throw new YokaiError('CANCELLED', 'Workbench is closing');
-    await agents.setModel(args);
-    return null;
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    return agents.setModel(args);
   },
   switchAgent: async (args) => {
     const owner = window;
     if (quitting || !owner) throw new YokaiError('CANCELLED', 'Workbench is closing');
     await agents.switchAgent(args, async (projectId, standaloneRoot) => {
+      const external = isExternalAgent(args.provider) ? requireExternalProvider(args.provider) : undefined;
       const model = requestedModel(args.provider, args.modelId, projectId);
       const roots = args.provider === 'mock' ? [] : await agentRoots(args.provider, projectId, standaloneRoot);
+      external?.controller.signal.throwIfAborted();
       return roots && !quitting && window === owner && !owner.isDestroyed() ? { roots, model } : undefined;
     });
     return null;
@@ -400,7 +572,7 @@ const handlers: IpcHandlers = {
   addFolder: () => addExtension(false),
   addExample: () => addExtension(true),
   setEnabled: async ({ id, enabled }) => {
-    if (quitting || restarting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
     await manager.setEnabled(id, enabled);
     return null;
   },
@@ -421,6 +593,7 @@ async function loadWorkbenchAssets() {
   const allowed = new Map<string, { body: Uint8Array<ArrayBuffer>; type: string }>();
   const mime: Record<string, string> = {
     '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
+    '.png': 'image/png', '.woff2': 'font/woff2',
   };
   await Promise.all(files.map(async (file) => {
     const type = mime[path.extname(file)];
@@ -438,7 +611,7 @@ async function loadWorkbenchAssets() {
 
 async function createWindow() {
   const owner = new BrowserWindow({
-    width: 1180, height: 770, minWidth: 720, minHeight: 520, backgroundColor: '#101010',
+    width: 1180, height: 770, minWidth: 720, minHeight: 520, backgroundColor: '#151515',
     title: 'Yokai',
     ...(process.platform === 'darwin' && {
       titleBarStyle: 'hidden',

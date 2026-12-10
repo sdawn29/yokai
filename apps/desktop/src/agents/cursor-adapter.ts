@@ -2,26 +2,29 @@ import { execFile, spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { promisify, stripVTControlCharacters } from 'node:util';
 import { agentModelCatalogSchema, YokaiError } from '@yokai/workbench-contract';
-import type { AgentModels } from '@yokai/workbench-contract';
+import type { AgentModels, AgentModelSettings } from '@yokai/workbench-contract';
 import { acpLimits, cursorAcp } from '../config/constants';
-import type { AgentThread } from './adapter';
 import { agentEnvironment } from './executable';
 import { acpThread } from './acp-thread';
 import type { ToolRegistry } from './agent-tools';
 
 const executeFile = promisify(execFile);
 
-export function cursorAgent(executable: string, workspace: string, additionalRoots: string[],
-  modelsChanged: (models?: AgentModels) => void, initialModel?: string, tools?: ToolRegistry): AgentThread {
+export function launchCursor(executable: string, workspace: string, additionalRoots: string[], model?: string) {
   const args = additionalRoots.flatMap((root) => [cursorAcp.additionalRootFlag, root]);
-  if (initialModel) args.push(`${cursorAcp.modelFlag}=${initialModel}`);
+  if (model) args.push(`${cursorAcp.modelFlag}=${model}`);
+  return spawn(executable, [...args, ...cursorAcp.args], {
+    cwd: workspace,
+    env: agentEnvironment(),
+    stdio: ['pipe', 'pipe', 'ignore'],
+  });
+}
+
+export function cursorAgent(executable: string, workspace: string, additionalRoots: string[],
+  modelsChanged: (models?: AgentModels) => void, initialModel?: string, tools?: ToolRegistry, initialSettings?: AgentModelSettings) {
   return acpThread({
-    provider: 'cursor', workspace, initialModel, modelsChanged, tools,
-    launch: () => spawn(executable, [...args, ...cursorAcp.args], {
-      cwd: workspace,
-      env: agentEnvironment(),
-      stdio: ['pipe', 'pipe', 'ignore'],
-    }),
+    provider: 'cursor', workspace, initialModel, initialSettings, modelsChanged, tools,
+    launch: () => launchCursor(executable, workspace, additionalRoots, initialModel),
   });
 }
 

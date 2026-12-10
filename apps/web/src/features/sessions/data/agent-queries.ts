@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Actions } from '@yokai/workbench-contract';
+import type { QueryClient } from '@tanstack/react-query';
+import type { Actions, ExternalAgentProvider } from '@yokai/workbench-contract';
 import { agentModelCacheMs } from '../../../config/constants';
 import { workbenchClient } from '../../../platform/client';
 
@@ -9,9 +10,20 @@ type CatalogProvider = Actions['listAcpModels']['args']['provider'];
 const agentKeys = {
   all: () => ['agents'] as const,
   snapshot: () => [...agentKeys.all(), 'snapshot'] as const,
+  cachedCatalogs: () => [...agentKeys.all(), 'cached-models'] as const,
   cursorModels: () => [...agentKeys.all(), 'cursor-models'] as const,
-  acpModels: (provider: CatalogProvider, projectId?: string) => [...agentKeys.all(), 'acp-models', provider, projectId ?? null] as const,
+  settingsProvider: (provider?: ExternalAgentProvider) => [...agentKeys.all(), 'model-settings', provider ?? null] as const,
+  acpProvider: (provider: CatalogProvider) => [...agentKeys.all(), 'acp-models', provider] as const,
+  acpModels: (provider: CatalogProvider, projectId?: string) => [...agentKeys.acpProvider(provider), projectId ?? null] as const,
 };
+
+export function resetProviderModels(cache: QueryClient, provider: ExternalAgentProvider) {
+  return Promise.all([
+    cache.resetQueries({ queryKey: agentKeys.cachedCatalogs() }),
+    cache.resetQueries({ queryKey: provider === 'cursor' ? agentKeys.cursorModels() : agentKeys.acpProvider(provider) }),
+    cache.resetQueries({ queryKey: agentKeys.settingsProvider(provider) }),
+  ]);
+}
 
 function revision(value: unknown) {
   return value && typeof value === 'object' && 'revision' in value && typeof value.revision === 'number'
@@ -29,6 +41,15 @@ export function useAgentSnapshot() {
   return useQuery(agentOptions());
 }
 
+export function useCachedModelCatalogs(enabled: boolean, projectId?: string) {
+  return useQuery({
+    queryKey: [...agentKeys.cachedCatalogs(), projectId ?? null],
+    queryFn: () => workbenchClient.agents.cachedModels(projectId),
+    enabled,
+    staleTime: agentModelCacheMs,
+  });
+}
+
 export function useCursorModels(enabled: boolean) {
   return useQuery({
     queryKey: agentKeys.cursorModels(),
@@ -42,6 +63,18 @@ export function useAcpModels(provider: CatalogProvider, enabled: boolean, projec
   return useQuery({
     queryKey: agentKeys.acpModels(provider, projectId),
     queryFn: ({ signal }) => workbenchClient.agents.listAcpModels(provider, projectId, { signal }),
+    enabled,
+    staleTime: agentModelCacheMs,
+    retry: false,
+  });
+}
+
+type ModelSettingsRequest = Omit<Actions['previewAgentModel']['args'], 'requestId'>;
+
+export function useModelSettings(request?: ModelSettingsRequest, enabled = Boolean(request)) {
+  return useQuery({
+    queryKey: [...agentKeys.settingsProvider(request?.provider), request?.scope ?? null, request?.modelId ?? null],
+    queryFn: ({ signal }) => workbenchClient.agents.previewModel(request!, { signal }),
     enabled,
     staleTime: agentModelCacheMs,
     retry: false,

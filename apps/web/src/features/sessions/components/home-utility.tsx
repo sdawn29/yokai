@@ -2,6 +2,9 @@ import { Button, FileCodeIcon, FileTextIcon, FolderIcon, GhostIcon, GlobeIcon, P
 import { useLayout } from '../../../app/layout-state';
 import { workspace } from '../../../config/constants';
 import { sampleFiles, samplePreviewUrl } from '../session-preview';
+import type { WorkspaceFilesState, WorkspaceScope } from '@yokai/workbench-contract';
+import { WorkspaceFiles } from './workspace-files';
+import type { ActivitySelection } from './workspace-files';
 
 function BrowserPreview() {
   return <div className="ui-inset overflow-hidden">
@@ -37,17 +40,24 @@ function FilesPreview() {
     </ul>
     <div className="ui-inset mt-2 overflow-hidden">
       <p className="ui-row bg-panel text-xs font-semibold">{file.name}</p>
-      <pre aria-label="Selected file preview" tabIndex={0} className="whitespace-pre-wrap break-words p-2.5 text-xs leading-5 text-muted focus-visible:-outline-offset-2">{file.text}</pre>
+      <pre aria-label="Selected file preview" tabIndex={0} className="whitespace-pre-wrap break-words p-2.5 text-xs leading-5 text-muted">{file.text}</pre>
     </div>
   </section>;
 }
 
-export function HomeUtility({ onClose }: { onClose: () => void }) {
-  const tab = useLayout((state) => state.utilityTab);
-  const setTab = useLayout((state) => state.setUtilityTab);
-  return <PanelTabs label="Additional windows" value={tab} onChange={setTab} tabs={[
+export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, onActivityHandled, tab, onTabChange }: {
+  onClose(): void;
+  activityFile?: ActivitySelection;
+  scope?: WorkspaceScope;
+  savedFilesPane?: WorkspaceFilesState;
+  onActivityHandled(revision: number): void;
+  tab: 'browser' | 'files';
+  onTabChange(tab: 'browser' | 'files'): void;
+}) {
+  return <PanelTabs label="Additional windows" value={tab} onChange={onTabChange} tabs={[
     { value: 'browser', label: 'Browser', content: <BrowserPreview /> },
-    { value: 'files', label: 'Files', content: <FilesPreview /> },
+    { value: 'files', label: 'Files', content: scope
+      ? <WorkspaceFiles scope={scope} activity={activityFile} savedPane={savedFilesPane} onActivityHandled={onActivityHandled} /> : <FilesPreview /> },
   ]} headerAction={
     <Button id="home-utility-close" aria-label="Collapse right sidebar" aria-expanded="true"
       aria-controls="home-utility" className="shrink-0 px-1 text-muted" onClick={onClose}>

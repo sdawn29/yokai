@@ -2,7 +2,7 @@ import { mkdir, open } from 'node:fs/promises';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { conversationSearchLimits, YokaiError } from '@yokai/workbench-contract';
-import type { Actions } from '@yokai/workbench-contract';
+import type { Actions, ExternalAgentProvider } from '@yokai/workbench-contract';
 import { parseStoredThreads, readLegacyThreads, storedThread } from '../agents/history';
 import type { SavedAgentSession } from '../agents/history';
 import { agentHistoryStorage, projectStorage } from '../config/constants';
@@ -41,17 +41,25 @@ export class WorkbenchDatabase {
     this.database = database;
     try {
       const version = database.prepare('PRAGMA user_version').get()?.user_version;
-      if (version === 1) return;
-      if (version !== 0) throw new YokaiError('INVALID_OUTPUT', 'The workbench database version is unsupported.');
-      const [projects, threads] = await Promise.all([
+      if (version === 2) return;
+      if (version !== 0 && version !== 1) throw new YokaiError('INVALID_OUTPUT', 'The workbench database version is unsupported.');
+      const legacy = version === 0 ? await Promise.all([
         readLegacyProjects(path.join(this.directory, projectStorage.legacyFilename)),
         readLegacyThreads(path.join(this.directory, agentHistoryStorage.legacyFilename)),
-      ]);
+      ]) : undefined;
       this.transaction(() => {
-        database.exec(schema);
-        for (const project of projects) this.addProject(project);
-        this.writeThreads(threads);
-        database.exec('PRAGMA user_version = 1');
+        if (legacy) {
+          database.exec(schema);
+          for (const project of legacy[0]) this.addProject(project);
+          this.writeThreads(legacy[1]);
+        }
+        database.exec(`
+          CREATE TABLE agent_model_catalogs (
+            provider TEXT NOT NULL, scope TEXT NOT NULL, executable TEXT NOT NULL, data TEXT NOT NULL,
+            PRIMARY KEY (provider, scope)
+          ) STRICT;
+          PRAGMA user_version = 2;
+        `);
       });
     } catch (error) {
       this.close();
@@ -75,9 +83,32 @@ export class WorkbenchDatabase {
 
   removeProject(id: string) {
     this.transaction(() => {
-      this.db.prepare('UPDATE threads SET resume = NULL WHERE project_id = ?').run(id);
+      this.db.prepare(`
+        UPDATE threads SET resume = NULL, metadata = CASE
+          WHEN json_type(metadata, '$.filesPane.open') IS NOT NULL OR json_type(metadata, '$.filesPane.tab') IS NOT NULL
+            OR json_type(metadata, '$.filesPane.width') IS NOT NULL
+          THEN json_remove(json_set(metadata, '$.filesPane.expanded', json('[]')),
+            '$.filesPane.file', '$.filesPane.treeScroll', '$.filesPane.treeWidthPercent')
+          ELSE json_remove(metadata, '$.filesPane')
+        END WHERE project_id = ?
+      `).run(id);
+      this.db.prepare('DELETE FROM agent_model_catalogs WHERE scope = ?').run(id);
       this.db.prepare('DELETE FROM projects WHERE id = ?').run(id);
     });
+  }
+
+  readModelCatalog(provider: ExternalAgentProvider, executable: string, projectId?: string): unknown {
+    const row = this.database?.prepare('SELECT data FROM agent_model_catalogs WHERE provider = ? AND scope = ? AND executable = ?')
+      .get(provider, projectId ?? '', executable);
+    return typeof row?.data === 'string' ? JSON.parse(row.data) : undefined;
+  }
+
+  saveModelCatalog(provider: ExternalAgentProvider, executable: string, data: unknown, projectId?: string) {
+    this.database?.prepare(`
+      INSERT INTO agent_model_catalogs (provider, scope, executable, data)
+      SELECT ?, ?, ?, ? WHERE ? IS NULL OR EXISTS (SELECT 1 FROM projects WHERE id = ?)
+      ON CONFLICT(provider, scope) DO UPDATE SET executable = excluded.executable, data = excluded.data
+    `).run(provider, projectId ?? '', executable, JSON.stringify(data), projectId ?? null, projectId ?? null);
   }
 
   loadThreads(): SavedAgentSession[] {

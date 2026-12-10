@@ -29,6 +29,6 @@ export function PanelTabs<Value extends string>({ tabs, value, onChange, label, 
       {headerAction}
     </div>
     {tabs.map((tab) => <TabsPanel key={tab.value} value={tab.value}
-      className="min-h-0 min-w-0 overflow-y-auto overscroll-contain p-2.5 focus-visible:-outline-offset-2">{tab.content}</TabsPanel>)}
+      className="min-h-0 min-w-0 overflow-y-auto overscroll-contain p-2.5">{tab.content}</TabsPanel>)}
   </Tabs>;
 }

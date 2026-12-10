@@ -4,7 +4,7 @@ import { workbenchClient } from '../../../platform/client';
 import { useSessionPreview } from '../preview-state';
 
 type AgentAction =
-  | { type: 'resume'; args: Actions['resumeAgentSession']['args']; focusComposer?: true }
+  | { type: 'resume'; args: Actions['resumeAgentSession']['args'] }
   | { type: 'send'; args: Actions['sendAgentPrompt']['args'] }
   | { type: 'model'; args: Actions['setAgentModel']['args'] }
   | { type: 'switch'; args: Actions['switchAgent']['args'] }

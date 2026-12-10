@@ -9,5 +9,5 @@ const providerLogos = { cursor: cursorCube, codex: codexLogo, claude: claudeLogo
 
 export function AgentLogo({ provider }: { provider: keyof typeof providerLogos }) {
   return <img src={providerLogos[provider]} alt="" width={14} height={14}
-    className={provider === 'cursor' || provider === 'lmstudio' ? 'size-3.5 object-contain' : 'size-3.5 object-contain invert'} />;
+    className={provider === 'codex' || provider === 'ollama' ? 'size-3.5 object-contain invert' : 'size-3.5 object-contain'} />;
 }

@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
   Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger,
-  ComposeIcon, FolderIcon, HoverCard, HoverCardContent, HoverCardTrigger,
+  ComposeIcon, FolderIcon, HoverCard, HoverCardContent, HoverCardTrigger, Tooltip,
 } from '@yokai/ui';
 import type { AgentSession, Project } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
@@ -16,14 +16,33 @@ import type { HomeSessionId } from '../session-preview';
 
 type SessionLink = { id: HomeSessionId; title: string };
 
+function SessionThreadLink({ id, title, current }: SessionLink & { current: boolean }) {
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const [truncated, setTruncated] = useState(false);
+
+  useLayoutEffect(() => {
+    const label = labelRef.current;
+    if (!label) return;
+    const measure = () => setTruncated(label.scrollWidth > label.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(label);
+    return () => observer.disconnect();
+  }, [title]);
+
+  return <Tooltip text={title} side="right" disabled={!truncated} className="bg-panel text-left backdrop-filter-none">
+    <Link to={paths.home} search={{ session: id }} activeOptions={{ exact: true }}
+      aria-current={current ? 'page' : undefined} className="section-link text-xs font-medium">
+      <span ref={labelRef} className="min-w-0 flex-1 truncate text-left text-ink">{title}</span>
+    </Link>
+  </Tooltip>;
+}
+
 function SessionLinks({ items, active, nested }: { items: SessionLink[]; active?: HomeSessionId; nested?: boolean }) {
   if (items.length === 0) return null;
   return <ul role="list" className={nested ? 'thread-links' : undefined}>
     {items.map(({ id, title }) => <li key={id}>
-      <Link to={paths.home} search={{ session: id }} activeOptions={{ exact: true }}
-        aria-current={id === active ? 'page' : undefined} className="section-link text-xs font-medium">
-        <span className="min-w-0 wrap-anywhere text-ink">{title}</span>
-      </Link>
+      <SessionThreadLink id={id} title={title} current={id === active} />
     </li>)}
   </ul>;
 }

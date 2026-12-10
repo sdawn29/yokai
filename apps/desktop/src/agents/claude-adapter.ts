@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { userInfo } from 'node:os';
-import type { AgentModels } from '@yokai/workbench-contract';
+import type { AgentModels, AgentModelSettings } from '@yokai/workbench-contract';
 import { acpThread } from './acp-thread';
 import type { ToolRegistry } from './agent-tools';
 import { agentEnvironment } from './executable';
@@ -15,9 +15,9 @@ export function launchClaude(executable: string, workspace: string) {
 }
 
 export function claudeAgent(executable: string, workspace: string, additionalDirectories: string[],
-  modelsChanged: (models?: AgentModels) => void, initialModel?: string, tools?: ToolRegistry) {
+  modelsChanged: (models?: AgentModels) => void, initialModel?: string, tools?: ToolRegistry, initialSettings?: AgentModelSettings) {
   return acpThread({
-    provider: 'claude', workspace, additionalDirectories, modelsChanged, initialModel, tools,
+    provider: 'claude', workspace, additionalDirectories, modelsChanged, initialModel, initialSettings, tools,
     launch: () => launchClaude(executable, workspace),
   });
 }

@@ -1,20 +1,22 @@
 @theme {
-  --color-canvas: #111111;
-  --color-sidebar: #161616;
-  --color-panel: #1b1b1b;
-  --color-raised: #222222;
-  --color-inset: #141414;
-  --color-line: #222222;
-  --color-edge: #2d2d2d;
-  --color-field-line: #626262;
+  --color-canvas: #151515;
+  --color-sidebar: #191919;
+  --color-panel: #1e1e1e;
+  --color-raised: #262626;
+  --color-inset: #181818;
+  --color-line: #252525;
+  --color-edge: #2b2b2b;
   --color-ink: #efefef;
   --color-muted: #ababab;
   --color-subtle: #949494;
-  --color-selected: #2c2c2c;
-  --color-action: #404040;
-  --color-action-hover: #505050;
-  --color-focus: #929292;
-  --color-thread: #303030;
+  --color-selected: #2e2e2e;
+  --color-action: #353535;
+  --color-action-hover: #414141;
+  --color-thread: #333333;
+  --color-positive: #9abd9e;
+  --color-caution: #c9aa79;
+  --color-danger: #dca6a1;
+  --shadow-overlay: 0 8px 28px #0005;
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Consolas, monospace;
   --spacing-control: 1.75rem;
@@ -27,9 +29,79 @@
 
 :root {
   color-scheme: dark;
+  --ui-background: var(--color-panel);
+  --ui-foreground: var(--color-ink);
+  --ui-muted: var(--color-raised);
+  --ui-muted-foreground: var(--color-muted);
   --ui-border: var(--color-line);
-  --ui-input: var(--color-field-line);
-  --ui-ring: var(--color-focus);
+  --ui-input: var(--color-edge);
+  --ui-primary: var(--color-action);
+  --ui-primary-foreground: var(--color-ink);
+  --ui-ring: transparent;
+  --ui-ring-border: var(--color-edge);
+  --ui-shadow: var(--shadow-overlay);
+  --ui-focus-fill: #ffffff16;
+}
+
+@media (prefers-contrast: more) {
+  :root { --ui-focus-fill: #ffffff30; }
+}
+
+@layer utilities {
+  p[role="alert"] { color: var(--color-danger); }
+
+  :focus-visible:not(.ui-focus-delegate, .ui-input) {
+    @apply ui-focus-fill;
+  }
+
+  .ui-input:focus {
+    outline: none;
+  }
+
+  .ui-input:not(.ui-focus-delegate)[data-tab-focus]:focus,
+  .ui-focus-proxy:has(.ui-focus-delegate[data-tab-focus]:focus) {
+    --ui-input-focus-width: 1px;
+    --ui-input-focus-color: var(--color-subtle);
+    outline: var(--ui-input-focus-width) solid var(--ui-input-focus-color);
+    outline-offset: calc(-1 * var(--ui-input-focus-width));
+
+    @media (prefers-contrast: more) {
+      --ui-input-focus-width: 2px;
+      --ui-input-focus-color: var(--color-ink);
+    }
+
+    @media (forced-colors: active) {
+      --ui-input-focus-width: 2px;
+      --ui-input-focus-color: Highlight;
+    }
+  }
+
+  .ui-input:not(.ui-focus-delegate)[data-tab-focus="editing"]:focus,
+  .ui-focus-proxy:has(.ui-focus-delegate[data-tab-focus="editing"]:focus) {
+    outline-style: none;
+
+    @media (prefers-reduced-motion: no-preference) {
+      animation: ui-input-focus-fade 150ms ease-out;
+    }
+  }
+}
+
+@keyframes ui-input-focus-fade {
+  from { outline-style: solid; outline-color: var(--ui-input-focus-color); }
+  to { outline-style: solid; outline-color: transparent; }
+}
+
+@utility ui-focus-fill {
+  background-image: linear-gradient(var(--ui-focus-fill), var(--ui-focus-fill));
+  outline: none;
+  @media (forced-colors: active) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+@utility ui-focus-delegate {
+  outline: none;
 }
 
 @layer base {
@@ -45,11 +117,6 @@
 
   body {
     @apply bg-canvas text-ink font-sans antialiased;
-  }
-
-  :focus-visible {
-    outline: 2px solid var(--color-focus);
-    outline-offset: 2px;
   }
 
   button:not(:disabled) {
@@ -79,6 +146,22 @@
   corner-shape: squircle;
 }
 
+@utility ui-translucent-surface {
+  @apply bg-panel/75 text-ink backdrop-blur-md;
+}
+
+@utility ui-overlay-surface {
+  @apply ui-squircle ui-translucent-surface border-0;
+}
+
+@utility ui-dialog-surface {
+  @apply ui-overlay-surface rounded-overlay shadow-overlay;
+}
+
+@utility ui-dialog-backdrop {
+  @apply fixed inset-0 z-40 bg-black/40;
+}
+
 @utility ui-row {
   @apply flex min-h-control min-w-0 items-center gap-2 px-3 py-1.5;
 }
@@ -96,7 +179,7 @@
 }
 
 @utility ui-list-link {
-  @apply ui-row rounded-control ui-squircle text-ink no-underline hover:bg-raised focus-visible:-outline-offset-2 motion-safe:transition-colors;
+  @apply ui-row rounded-control ui-squircle text-ink no-underline hover:bg-raised motion-safe:transition-colors;
   li:first-child > & { border-start-start-radius: var(--radius-surface); border-start-end-radius: var(--radius-surface); }
   li:last-child > & { border-end-start-radius: var(--radius-surface); border-end-end-radius: var(--radius-surface); }
 }
@@ -119,15 +202,14 @@
   }
 
   .ui-status-dot {
-    @apply size-1.5 shrink-0 rounded-full border border-subtle;
+    @apply size-1.5 shrink-0 rounded-full bg-subtle;
   }
 
-  .ui-status-dot[data-indicator="on"] { @apply border-ink bg-ink; }
-  .ui-status-dot[data-indicator="attention"] { @apply border-subtle bg-subtle; }
+  .ui-status-dot[data-indicator="on"] { @apply bg-positive; }
+  .ui-status-dot[data-indicator="attention"] { @apply bg-caution; }
 
   .ui-switch {
-    @apply relative m-0 inline-flex h-6 w-10 shrink-0 items-center rounded-full bg-inset p-0.5 data-checked:bg-action;
-    border: var(--ui-rule-width) solid var(--color-field-line);
+    @apply ui-edge relative m-0 inline-flex h-6 w-10 shrink-0 items-center rounded-full bg-inset p-0.5 data-checked:bg-action;
   }
 
   .ui-switch-thumb {
@@ -139,25 +221,15 @@
   }
 
   .ui-input {
-    @apply appearance-none rounded-field ui-squircle bg-inset text-sm text-ink caret-ink placeholder:text-muted motion-safe:transition-colors;
-    border: var(--ui-rule-width) solid var(--color-field-line);
+    @apply ui-edge appearance-none rounded-field ui-squircle bg-inset text-sm text-ink caret-ink placeholder:text-muted motion-safe:transition-colors;
+  }
+
+  .ui-input[data-invalid]:focus-visible {
+    border-color: var(--color-edge);
   }
 
   .ui-input-shell {
-    @apply ui-edge rounded-overlay ui-squircle;
-  }
-
-  .ui-input:focus, .ui-input-shell:has(.ui-input:focus) {
-    @apply border-focus;
-    outline: none;
-  }
-
-  .ui-input-shell:has(.ui-input:focus), .ui-input:focus:not(.ui-input-embedded) {
-    box-shadow: inset 0 0 0 1px var(--color-focus);
-  }
-
-  .ui-input[aria-invalid="true"]:not(:focus) {
-    @apply border-focus;
+    @apply rounded-overlay ui-squircle;
   }
 
   .ui-input-embedded, .ui-input-embedded:focus {
@@ -170,10 +242,6 @@
 
   .ui-control {
     @apply motion-safe:transition-colors;
-  }
-
-  :is(.ui-control, .ui-switch):focus-visible {
-    outline: 2px solid var(--color-focus);
   }
 
   .ui-keycap {

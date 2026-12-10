@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Actions } from '@yokai/workbench-contract';
+import type { Actions, SettingsSnapshot } from '@yokai/workbench-contract';
 import { workbenchClient } from '../../../platform/client';
+import { resetProviderModels } from '../../sessions';
 
 export const settingsKeys = {
   all: () => ['settings'] as const,
@@ -10,6 +11,7 @@ export const settingsKeys = {
 export type SettingsChange =
   | { kind: 'choose'; args: Actions['pickAgentExecutable']['args'] }
   | { kind: 'reset'; args: Actions['resetAgentExecutable']['args'] }
+  | { kind: 'enable'; args: Actions['setExternalProviderEnabled']['args'] }
   | { kind: 'save'; args: Actions['saveLocalProvider']['args'] };
 
 export function useProviderSettings() {
@@ -28,13 +30,20 @@ export function useChangeProviderSettings() {
       switch (change.kind) {
         case 'choose': return workbenchClient.settings.pickExecutable(change.args);
         case 'reset': return workbenchClient.settings.resetExecutable(change.args);
+        case 'enable': return workbenchClient.settings.setExternalEnabled(change.args);
         case 'save': return workbenchClient.settings.saveLocal(change.args);
       }
     },
-    onSuccess: (snapshot) => queryClient.setQueryData(settingsKeys.providers(), snapshot),
+    onSuccess: async (snapshot, change) => {
+      const previous = queryClient.getQueryData<SettingsSnapshot>(settingsKeys.providers());
+      queryClient.setQueryData(settingsKeys.providers(), snapshot);
+      if (change.kind === 'save') return;
+      const { provider } = change.args;
+      const before = previous?.external[provider];
+      const after = snapshot.external[provider];
+      if (before?.path !== after.path || before.enabled !== after.enabled || before.available !== after.available) {
+        await resetProviderModels(queryClient, provider);
+      }
+    },
   });
-}
-
-export function useRestartForSettings() {
-  return useMutation({ mutationFn: workbenchClient.settings.restart });
 }

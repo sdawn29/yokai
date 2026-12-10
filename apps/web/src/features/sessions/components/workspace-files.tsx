@@ -1,0 +1,274 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { workspaceExpandedLimit, workspaceTreeWidth } from '@yokai/workbench-contract';
+import type { Actions, WorkspaceEntry, WorkspaceFilesState, WorkspaceScope, WorkspaceScroll } from '@yokai/workbench-contract';
+import { ChevronRightIcon, FileTextIcon, FolderIcon, Resizable, ResizableHandle, ResizablePanel,
+  Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel } from '@yokai/ui';
+import { workbenchClient } from '../../../platform/client';
+import { ActivityFilePreview } from './activity-file-preview';
+import type { ActivityFileRequest } from './activity-file-preview';
+
+export type ActivitySelection = { request: ActivityFileRequest; revision: number };
+type Directory = Actions['listWorkspaceDirectory']['result'];
+type Preview = { file?: Actions['readWorkspaceFile']['result'] & { line?: number }; error?: string };
+type PaneUpdate = Omit<Actions['setWorkspaceFilesState']['args'], 'sessionId'>;
+
+function scrollPosition(element: HTMLElement): WorkspaceScroll {
+  return { top: Math.max(0, Math.round(element.scrollTop)), left: Math.max(0, Math.round(element.scrollLeft)) };
+}
+
+function FileItems({ items, directories }: { items: WorkspaceEntry[]; directories: Record<string, Directory> }) {
+  return items.map((item) => {
+    const folder = item.kind === 'directory';
+    const children = directories[item.path];
+    return <TreeItem key={item.path} value={item.path} label={item.name} branch={folder}
+      className="ui-focus-delegate group/file rounded-control">
+      <TreeItemLabel className="flex min-h-control min-w-0 cursor-default items-center gap-1.5 rounded-control px-1.5 py-1
+        text-xs text-ink hover:bg-selected/65 data-selected:bg-selected group-focus-visible/file:ui-focus-fill">
+        {folder ? <>
+          <TreeItemIndicator className="shrink-0 text-muted transition-transform data-expanded:rotate-90 motion-reduce:transition-none">
+            <ChevronRightIcon size={12} />
+          </TreeItemIndicator>
+          <FolderIcon size={14} className="shrink-0 text-muted" />
+        </> : <FileTextIcon size={14} className="ms-3 shrink-0 text-muted" />}
+        <span className="min-w-0 truncate" title={item.name}>{item.name}</span>
+      </TreeItemLabel>
+      {children && <TreeGroup className="ps-3">
+        <FileItems items={children.entries} directories={directories} />
+      </TreeGroup>}
+    </TreeItem>;
+  });
+}
+
+type Selection = { kind: 'activity'; activity: ActivitySelection }
+  | { kind: 'workspace'; path: string; line?: number; scroll?: WorkspaceScroll; restored?: true };
+
+export function WorkspaceFiles({ scope, activity, savedPane, onActivityHandled }: {
+  scope: WorkspaceScope;
+  activity?: ActivitySelection;
+  savedPane?: WorkspaceFilesState;
+  onActivityHandled(revision: number): void;
+}) {
+  const initialFolders = useRef(savedPane?.expanded ?? []);
+  const initialTreeWidth = useRef(savedPane?.treeWidthPercent ?? workspaceTreeWidth.initial).current;
+  const [roots, setRoots] = useState<WorkspaceEntry[]>();
+  const [directories, setDirectories] = useState<Record<string, Directory>>({});
+  const [expanded, setExpanded] = useState(initialFolders.current);
+  const expandedRef = useRef(initialFolders.current);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [selection, setSelection] = useState<Selection | undefined>(() =>
+    activity ? { kind: 'activity', activity } : savedPane?.file ? { kind: 'workspace', ...savedPane.file, restored: true } : undefined);
+  const [preview, setPreview] = useState<Preview>();
+  const [treeError, setTreeError] = useState<string>();
+  const tree = useRef<HTMLDivElement>(null);
+  const initialTreeScroll = useRef(savedPane?.treeScroll);
+  const treeReady = useRef(false);
+  const lastTreeScroll = useRef(savedPane?.treeScroll);
+  const lastPreviewScroll = useRef(savedPane?.file);
+  const pendingScroll = useRef<PaneUpdate>(undefined);
+  const scrollTimer = useRef<number>(undefined);
+  const seenActivity = useRef(activity?.revision);
+  const request = selection?.kind === 'activity' ? selection.activity.request : undefined;
+  const previewPath = request?.path ?? (selection?.kind === 'workspace' ? selection.path : undefined);
+
+  const remember = useCallback(async (patch: PaneUpdate) => {
+    if (scope.kind !== 'thread') return;
+    try {
+      await workbenchClient.agents.setWorkspaceFilesState({ sessionId: scope.sessionId, ...patch });
+    } catch (error) {
+      setTreeError(error instanceof Error ? error.message : 'Could not save the Files pane.');
+    }
+  }, [scope]);
+
+  const flushScroll = useCallback(() => {
+    if (scrollTimer.current !== undefined) window.clearTimeout(scrollTimer.current);
+    scrollTimer.current = undefined;
+    const patch = pendingScroll.current;
+    pendingScroll.current = undefined;
+    if (patch) void remember(patch);
+  }, [remember]);
+
+  function queueScroll(patch: PaneUpdate) {
+    if (scope.kind !== 'thread') return;
+    pendingScroll.current = { ...pendingScroll.current, ...patch };
+    if (scrollTimer.current === undefined) {
+      flushScroll();
+      scrollTimer.current = window.setTimeout(flushScroll, 120);
+    }
+  }
+
+  useEffect(() => {
+    window.addEventListener('blur', flushScroll);
+    window.addEventListener('pagehide', flushScroll);
+    return () => {
+      window.removeEventListener('blur', flushScroll);
+      window.removeEventListener('pagehide', flushScroll);
+      flushScroll();
+    };
+  }, [flushScroll]);
+
+  useEffect(() => {
+    if (!activity || activity.revision === seenActivity.current) return;
+    seenActivity.current = activity.revision;
+    setSelection({ kind: 'activity', activity });
+  }, [activity]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    async function loadTree() {
+      const { entries } = await workbenchClient.agents.listWorkspaceDirectory({ scope }, { signal });
+      const listings: Record<string, Directory> = {};
+      for (const directory of initialFolders.current) {
+        signal.throwIfAborted();
+        try {
+          listings[directory] = await workbenchClient.agents.listWorkspaceDirectory({ scope, directory }, { signal });
+        } catch {
+          // A folder can be removed between launches. Restore the remaining branches.
+        }
+      }
+      if (signal.aborted) return;
+      setDirectories((previous) => ({ ...previous, ...listings }));
+      setRoots(entries);
+    }
+    void loadTree().catch((error: unknown) => {
+      if (!signal.aborted) setTreeError(error instanceof Error ? error.message : 'Could not load files.');
+    });
+    return () => controller.abort();
+  }, [scope]);
+
+  useEffect(() => {
+    if (!selection || !roots) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setPreview(undefined);
+
+    async function open() {
+      if (!selection) return;
+      const fromActivity = selection.kind === 'activity';
+      const file = fromActivity
+        ? await workbenchClient.agents.readActivityFile(selection.activity.request, { signal })
+        : { ...await workbenchClient.agents.readWorkspaceFile({ scope, path: selection.path }, { signal }), line: selection.line };
+      signal.throwIfAborted();
+      if (fromActivity || selection.restored) {
+        const listings: Record<string, Directory> = {};
+        for (const [index, directory] of file.ancestors.entries()) {
+          const include = file.ancestors[index + 1] ?? file.path;
+          listings[directory] = await workbenchClient.agents.listWorkspaceDirectory({ scope, directory, include }, { signal });
+        }
+        signal.throwIfAborted();
+        setDirectories((previous) => ({ ...previous, ...listings }));
+      }
+      const folders = fromActivity ? [...new Set([...expandedRef.current, ...file.ancestors])] : undefined;
+      if (folders) {
+        expandedRef.current = folders;
+        setExpanded(folders);
+      }
+      setSelected(file.path);
+      setPreview({ file });
+      if (fromActivity || !selection.restored) {
+        flushScroll();
+        lastPreviewScroll.current = { path: file.path };
+        await remember({
+          file: { path: file.path, ...(file.line === undefined ? {} : { line: file.line }) },
+          ...(folders ? { expanded: folders.slice(0, workspaceExpandedLimit) } : {}),
+        });
+      }
+    }
+
+    void open().catch((error: unknown) => {
+      if (!signal.aborted) setPreview({ error: error instanceof Error ? error.message : 'Could not open this file.' });
+    }).finally(() => {
+      if (!signal.aborted && selection.kind === 'activity') onActivityHandled(selection.activity.revision);
+    });
+    return () => controller.abort();
+  }, [scope, selection, roots, remember, onActivityHandled, flushScroll]);
+
+  useLayoutEffect(() => {
+    const viewport = tree.current;
+    if (!viewport) return;
+    if (!treeReady.current) {
+      treeReady.current = true;
+      if (initialTreeScroll.current) {
+        viewport.scrollTop = initialTreeScroll.current.top;
+        viewport.scrollLeft = initialTreeScroll.current.left;
+      }
+    }
+    if (selection?.kind === 'workspace' && selection.restored && initialTreeScroll.current) return;
+    const row = viewport?.querySelector<HTMLElement>('[data-slot="tree-label"][data-selected]');
+    if (!row) return;
+    const viewportBounds = viewport.getBoundingClientRect();
+    const rowBounds = row.getBoundingClientRect();
+    if (rowBounds.bottom > viewportBounds.bottom) viewport.scrollTop += rowBounds.bottom - viewportBounds.bottom;
+    else if (rowBounds.top < viewportBounds.top) viewport.scrollTop -= viewportBounds.top - rowBounds.top;
+  }, [selected, directories, roots, selection]);
+
+  const files = new Set(Object.values(directories).flatMap(({ entries }) =>
+    entries.filter(({ kind }) => kind === 'file').map(({ path }) => path)));
+  return <section aria-label="Workspace files" className="h-[min(68vh,36rem)] min-w-0">
+    <Resizable className="h-full min-w-0" onLayoutCommit={(layout) => {
+      const width = layout[1];
+      if (width === undefined) return;
+      const treeWidthPercent = Math.max(workspaceTreeWidth.min, Math.min(workspaceTreeWidth.max, Math.round(width * 100) / 100));
+      void remember({ treeWidthPercent });
+    }}>
+    <ResizablePanel defaultSize={100 - initialTreeWidth} minSize={100 - workspaceTreeWidth.max}
+      className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+      {previewPath ? <ActivityFilePreview path={previewPath} file={preview?.file} error={preview?.error} focusPreview={Boolean(request)}
+        scroll={selection?.kind === 'workspace' ? selection.scroll : undefined} onScroll={(element) => {
+          const path = preview?.file?.path;
+          if (!path) return;
+          const scroll = scrollPosition(element);
+          const previous = lastPreviewScroll.current;
+          if (previous?.path === path && previous.scroll?.top === scroll.top && previous.scroll.left === scroll.left) return;
+          lastPreviewScroll.current = { path, scroll };
+          queueScroll({ previewScroll: { path, scroll } });
+        }} /> : <p className="p-2 text-xs text-muted">Select a file to preview.</p>}
+    </ResizablePanel>
+    <ResizableHandle aria-label="Resize file preview and tree" className="relative w-2 shrink-0 cursor-col-resize
+      rounded-control bg-transparent hover:bg-selected data-dragging:bg-action
+      before:absolute before:inset-y-0 before:start-1/2 before:w-px before:bg-edge" />
+    <ResizablePanel defaultSize={initialTreeWidth} minSize={workspaceTreeWidth.min}
+      className="flex min-h-0 min-w-0 flex-col gap-1.5 overflow-hidden">
+    {treeError && <p role="alert" className="text-xs wrap-anywhere">{treeError}</p>}
+    {!roots ? !treeError && <p role="status" className="text-xs text-muted">Loading workspace…</p>
+        : !roots.length ? <p className="text-xs text-muted">This thread has no workspace folder.</p>
+          : <div ref={tree} className="min-h-0 flex-1 overflow-auto overscroll-contain [overflow-anchor:none]" onScroll={(event) => {
+            const scroll = scrollPosition(event.currentTarget);
+            const previous = lastTreeScroll.current;
+            if (previous?.top === scroll.top && previous.left === scroll.left) return;
+            lastTreeScroll.current = scroll;
+            queueScroll({ treeScroll: scroll });
+          }}>
+            <Tree aria-label="Workspace file tree" activation="manual" expandOnPress expanded={expanded}
+              value={selected} onExpandedChange={(folders) => {
+                expandedRef.current = folders;
+                setExpanded(folders);
+                void remember({ expanded: folders.slice(0, workspaceExpandedLimit) });
+              }} onValueChange={(value) => {
+                if (value && files.has(value)) {
+                  setSelected(value);
+                  if (selection?.kind === 'activity') onActivityHandled(selection.activity.revision);
+                  setSelection({ kind: 'workspace', path: value });
+                }
+              }} loadChildren={async (directory, { signal }) => {
+                try {
+                  const listing = await workbenchClient.agents.listWorkspaceDirectory({ scope, directory }, { signal });
+                  if (!signal.aborted) {
+                    setTreeError(undefined);
+                    setDirectories((previous) => ({ ...previous, [directory]: listing }));
+                  }
+                } catch (error) {
+                  if (!signal.aborted) setTreeError(error instanceof Error ? error.message : 'Could not load the folder.');
+                  throw error;
+                }
+              }}>
+              <FileItems items={roots} directories={directories} />
+            </Tree>
+          </div>}
+    {Object.values(directories).some(({ limited }) => limited) &&
+      <p className="text-xs text-muted">Some folders show a limited set of entries.</p>}
+    </ResizablePanel>
+    </Resizable>
+  </section>;
+}

@@ -124,16 +124,16 @@ export function ToolRunner({ tool }: { tool: Workbench['tools'][number] }) {
             {data !== undefined && <span className="text-xs text-subtle">JSON</span>}
           </div>
           <div className="ui-inset min-h-28">
-            {error && <p role="alert" className="wrap-break-word border-l border-focus p-2.5 text-sm leading-relaxed">{'code' in error ? String(error.code) + ' · ' : ''}{error.message}</p>}
+            {error && <p role="alert" className="wrap-break-word p-2.5 text-sm leading-relaxed">{'code' in error ? String(error.code) + ' · ' : ''}{error.message}</p>}
             <p role="status" className={data !== undefined || error ? 'sr-only' : 'p-2.5 text-[13px] text-muted'}>
               {isPending ? 'Running tool…' : data !== undefined ? 'Tool finished.' : error ? '' : 'Run the tool to see its output here.'}
             </p>
             {data !== undefined && <pre aria-label="Tool result" tabIndex={0}
-              className="max-h-96 overflow-auto whitespace-pre-wrap wrap-break-word p-2.5 text-xs leading-5 focus-visible:-outline-offset-2">{JSON.stringify(metadata, null, 2)}</pre>}
+              className="max-h-96 overflow-auto whitespace-pre-wrap wrap-break-word p-2.5 text-xs leading-5">{JSON.stringify(metadata, null, 2)}</pre>}
             {textField && hasText && <div className="rule-t p-2.5">
               <h4 className="mb-1.5 text-xs font-semibold">{textField.title}</h4>
               <pre aria-label={textField.title} tabIndex={0}
-                className="max-h-96 overflow-auto whitespace-pre text-xs leading-5 focus-visible:-outline-offset-2">{text || 'Empty result.'}</pre>
+                className="max-h-96 overflow-auto whitespace-pre text-xs leading-5">{text || 'Empty result.'}</pre>
             </div>}
           </div>
         </section>

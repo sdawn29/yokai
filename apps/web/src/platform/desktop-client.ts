@@ -38,8 +38,8 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       get: () => call('getSettings', undefined),
       pickExecutable: (args) => call('pickAgentExecutable', args),
       resetExecutable: (args) => call('resetAgentExecutable', args),
+      setExternalEnabled: (args) => call('setExternalProviderEnabled', args),
       saveLocal: (args) => call('saveLocalProvider', args),
-      restart: () => call('restartToApplySettings', undefined),
     },
     projects: {
       list: () => call('listProjects', undefined),
@@ -51,11 +51,22 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
     },
     agents: {
       getSnapshot: () => call('agentSnapshot', undefined),
+      copyReplyCode: (code) => call('copyReplyCode', { code }),
+      openReplyLink: (url) => call('openReplyLink', { url }),
+      readActivityFile: (args, options) => run((requestId) => call('readActivityFile', { ...args, requestId }), options),
+      setActivityDiffContext: (args) => call('setActivityDiffContext', args),
+      setActivityDiffPosition: (args) => call('setActivityDiffPosition', args),
+      setActivityDisclosure: (args) => call('setActivityDisclosure', args),
+      listWorkspaceDirectory: (args, options) => run((requestId) => call('listWorkspaceDirectory', { ...args, requestId }), options),
+      readWorkspaceFile: (args, options) => run((requestId) => call('readWorkspaceFile', { ...args, requestId }), options),
+      setWorkspaceFilesState: (args) => call('setWorkspaceFilesState', args),
       searchConversations: (query) => call('searchConversations', { query }),
       listCursorModels: (options) => run((requestId) => call('listCursorModels', { requestId }), options),
+      cachedModels: (projectId) => call('cachedAgentModels', projectId ? { projectId } : {}),
       listAcpModels: (provider, projectId, options) => run(
         (requestId) => call('listAcpModels', { requestId, provider, ...(projectId ? { projectId } : {}) }), options,
       ),
+      previewModel: (args, options) => run((requestId) => call('previewAgentModel', { ...args, requestId }), options),
       subscribe: (listener) => api.onAgentChanged((value) => {
         const parsed = agentSnapshotSchema.safeParse(value);
         if (parsed.success) listener(parsed.data);

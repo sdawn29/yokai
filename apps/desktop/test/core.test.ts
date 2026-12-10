@@ -14,17 +14,25 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { startAgentMcp } from '../src/agents/agent-mcp';
 import type { ExtensionManifest } from '@yokai/sdk';
 import { agentSnapshotSchema, projectSkillLimits } from '@yokai/workbench-contract';
+import { modelSettingsFromCatalog, readAcpModelCatalog } from '../src/agents/acp-models';
 import { acpThread } from '../src/agents/acp-thread';
 import { AgentHistory, readLegacyThreads } from '../src/agents/history';
 import { AgentSessions } from '../src/agents/sessions';
 import { ollamaConfig } from '../src/config/constants';
 import { SettingsStore } from '../src/config/settings-store';
 import { nativeThread } from '../src/agents/native-thread';
+import type { NativeContextSummary, NativeModel } from '../src/agents/native-thread';
+import type { ExternalAgentFactory } from '../src/agents/adapter';
+import { promptWithSummary } from '../src/agents/transcript-context';
+import type { ExternalContextSummary } from '../src/agents/transcript-context';
+import { ContextWindowError } from '../src/agents/context-window';
 import { CredentialBroker } from '../src/extension/credential-broker';
 import { discover } from '../src/extension/discovery';
 import { ExtensionManager } from '../src/extension/manager';
 import { Supervisor } from '../src/extension/supervisor';
 import { listProjectSkills, readProjectSkill } from '../src/projects/project-skills';
+import { readActivityFile } from '../src/projects/activity-file';
+import { listWorkspaceDirectory } from '../src/projects/workspace-directory';
 import { ProjectStore } from '../src/projects/project-store';
 import { WorkbenchDatabase } from '../src/storage/workbench-database';
 
@@ -44,27 +52,221 @@ test('provider settings serialize writes, preserve saved values under overrides 
   const filename = path.join(directory, 'settings.json');
   const settings = new SettingsStore(filename, {});
   await settings.load();
+  assert.equal(settings.snapshot().external.cursor.enabled, true);
+  assert.equal(settings.snapshot().local.ollama.enabled, true);
+  const disabled = await settings.setExternalEnabled({ provider: 'cursor', enabled: false });
+  assert.equal(disabled.external.cursor.enabled, false);
   await Promise.all([
     settings.setLocal({ provider: 'ollama', model: 'local-test' }),
     settings.setLocal({ provider: 'ollama', port: 21434 }),
+    settings.setLocal({ provider: 'ollama', enabled: false }),
   ]);
-  assert.equal(settings.snapshot().restartRequired, true);
+  assert.deepEqual([settings.snapshot().local.ollama.model, settings.snapshot().local.ollama.port], ['local-test', 21434]);
   const overridden = new SettingsStore(filename, { [ollamaConfig.modelEnv]: 'from-env' });
   await overridden.load();
   assert.equal(overridden.snapshot().local.ollama.model, 'from-env');
   assert.equal(overridden.snapshot().local.ollama.port, 21434);
-  assert.equal(overridden.snapshot().restartRequired, false);
   await assert.rejects(overridden.setLocal({ provider: 'ollama', model: '' }), /launch environment/);
   await overridden.setLocal({ provider: 'ollama', port: 21435 });
   const restored = new SettingsStore(filename, {});
   await restored.load();
+  assert.equal(restored.snapshot().external.cursor.enabled, false);
+  assert.equal(restored.snapshot().external.codex.enabled, true);
   assert.equal(restored.snapshot().local.ollama.model, 'local-test');
   assert.equal(restored.snapshot().local.ollama.port, 21435);
+  assert.equal(restored.snapshot().local.ollama.enabled, false);
+  const reenabled = await restored.setLocal({ provider: 'ollama', enabled: true });
+  assert.deepEqual(reenabled.local.ollama, {
+    model: 'local-test', port: 21435, enabled: true, modelOverride: false, portOverride: false, configured: true,
+  });
   await writeFile(filename, 'corrupt settings');
   const invalid = new SettingsStore(filename, {});
   await invalid.load();
   await assert.rejects(invalid.setLocal({ provider: 'lmstudio', model: 'local-test' }), /unavailable for editing/);
   assert.equal(await readFile(filename, 'utf8'), 'corrupt settings');
+});
+
+test('an external transcript without a resume record can seed a fresh session and retry a failed first turn', async (context) => {
+  const inputs: string[] = [];
+  let adapters = 0;
+  const sessions = new AgentSessions(() => assert.fail('Unexpected mock thread'), () => {}, {
+    cursor: () => {
+      const firstAttempt = ++adapters === 1;
+      return {
+        async run({ prompt }) {
+          inputs.push(prompt);
+          if (firstAttempt) throw new Error('Fixture cannot start');
+        },
+        close() {},
+      };
+    },
+  });
+  context.after(() => sessions.stopAll());
+  const id = randomUUID();
+  const savedTurn = { id: randomUUID(), prompt: 'Use the violet key', response: 'I will remember it.', status: 'completed' } as const;
+  sessions.restore([{ id, title: 'Original thread', provider: 'cursor', historyOnly: true, turns: [savedTurn] }]);
+  const input = { sessionId: id, prompt: 'Continue here', scenario: 'reply', fromTranscript: true } as const;
+  const prepare = async () => [tmpdir()];
+  assert.throws(() => sessions.send(input), /Start a new thread/);
+  await sessions.continueFromTranscript(input, prepare);
+  await waitFor(() => sessions.snapshot().sessions[0]?.turns[1]?.status === 'failed');
+  assert.equal(sessions.snapshot().sessions[0]?.historyOnly, true);
+  await sessions.continueFromTranscript(input, prepare);
+  await waitFor(() => sessions.snapshot().sessions[0]?.turns[2]?.status === 'completed');
+  sessions.send({ ...input, fromTranscript: undefined, prompt: 'Another message' });
+  await waitFor(() => sessions.snapshot().sessions[0]?.turns[3]?.status === 'completed');
+  const [thread] = sessions.snapshot().sessions;
+  assert.equal(thread?.id, id);
+  assert.equal(thread?.title, 'Original thread');
+  assert.deepEqual(thread?.turns.map(({ prompt }) => prompt), ['Use the violet key', 'Continue here', 'Continue here', 'Another message']);
+  for (const prompt of inputs.slice(0, 2)) {
+    assert.match(prompt, /"user":"Use the violet key","assistant":"I will remember it\."/);
+    assert.ok(prompt.endsWith('Current user message:\nContinue here'));
+  }
+  assert.equal(inputs[2], 'Another message');
+  assert.equal(adapters, 2);
+});
+
+test('disabling an external provider blocks new requests and lets the active turn finish', async (context) => {
+  let finish: () => void = () => {};
+  const pending = new Promise<void>((resolve) => { finish = resolve; });
+  let activeSignal: AbortSignal | undefined;
+  const factory = () => ({
+    executable: '/configured/cursor',
+    async run(_input: unknown, { signal }: { signal: AbortSignal }) {
+      activeSignal = signal;
+      await pending;
+    },
+    close() { finish(); },
+  });
+  const sessions = new AgentSessions(() => assert.fail('Unexpected mock thread'), () => {}, { cursor: factory });
+  context.after(() => sessions.stopAll());
+  const id = sessions.create('cursor', [tmpdir()]);
+  const input = { sessionId: id, prompt: 'Hello', scenario: 'reply' as const };
+  sessions.send(input);
+  sessions.setExternalProvider('cursor', undefined);
+  assert.equal(sessions.snapshot().cursorAvailable, false);
+  assert.equal(activeSignal?.aborted, false);
+  assert.throws(() => sessions.create('cursor', [tmpdir()]), /Cursor and a workspace are required/);
+  finish();
+  await waitFor(() => sessions.snapshot().sessions[0]?.turns[0]?.status === 'completed');
+  assert.throws(() => sessions.send(input), /Cursor is unavailable/);
+  sessions.setExternalProvider('cursor', factory);
+  assert.equal(sessions.snapshot().cursorAvailable, true);
+  sessions.send(input);
+  await waitFor(() => sessions.snapshot().sessions[0]?.turns[1]?.status === 'completed');
+  sessions.setExternalProvider('cursor', () => ({ ...factory(), executable: '/replacement/cursor' }));
+  const replacementId = sessions.create('cursor', [tmpdir()]);
+  assert.equal(sessions.threadExecutable(id), '/configured/cursor');
+  assert.equal(sessions.threadExecutable(replacementId), '/replacement/cursor');
+});
+
+test('external recovery summarizes every older message in batches and reuses a saved checkpoint', async (context) => {
+  const turns = Array.from({ length: 8 }, (_, index) => ({
+    id: randomUUID(), prompt: `Older message ${index} ` + 'x'.repeat(7300),
+    response: (index === 3 ? '\u0001' : 'y').repeat(7300) + ` end of reply ${index}`, status: 'completed',
+  } as const));
+  let saved: ExternalContextSummary | undefined;
+  let fail = true;
+  const requests: string[] = [];
+  const workspaces: string[] = [];
+  const create: ExternalAgentFactory = (workspace, roots, _onModels, model, purpose) => {
+    assert.deepEqual(roots, []);
+    assert.equal(model, 'selected-model');
+    assert.equal(purpose, 'summary');
+    assert.match(path.basename(workspace), /^yokai-acp-summary-/);
+    workspaces.push(workspace);
+    return {
+      async run({ prompt }, { emitText, requestApproval }) {
+        requests.push(prompt);
+        assert.equal(await requestApproval('Fixture approval'), 'denied');
+        if (fail && requests.length === 2) throw new Error('Fixture summary failed');
+        emitText('A synthesized summary');
+      },
+      close() {},
+    };
+  };
+  const prepare = (previous?: ExternalContextSummary) => promptWithSummary(turns, 'Continue here',
+    create, 'selected-model', previous, (value) => { saved = value; }, new AbortController().signal);
+  await assert.rejects(prepare(), /could not summarize/);
+  assert.equal(saved?.through, turns[0]?.id);
+  const directory = await mkdtemp(path.join(tmpdir(), 'yokai-external-summary-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const db = await openWorkbenchDatabase(context, directory);
+  db.saveThreads([{ id: randomUUID(), title: 'Original thread', provider: 'codex', turns, externalSummary: saved }]);
+  const loaded = db.loadThreads()[0];
+  assert.deepEqual(loaded?.turns, turns);
+  assert.deepEqual(loaded?.externalSummary, saved);
+
+  fail = false;
+  const recovery = await prepare(loaded?.externalSummary);
+  assert.ok(!requests.slice(2).some((prompt) => prompt.includes('Older message 0')));
+  assert.match(requests[2]!, /Previous summary: "A synthesized summary"/);
+  const summarized = requests.join('\n');
+  for (let index = 0; index < 5; index++) {
+    assert.ok(summarized.includes(`Older message ${index}`));
+    assert.ok(summarized.includes(`end of reply ${index}`));
+    assert.ok(!recovery.includes(`Older message ${index}`));
+  }
+  assert.ok(recovery.includes('Older message 7'));
+  assert.match(recovery, /Summary of older messages:\n"A synthesized summary"/);
+  assert.ok(recovery.endsWith('Current user message:\nContinue here'));
+  for (const workspace of workspaces) await assert.rejects(realpath(workspace), { code: 'ENOENT' });
+});
+
+test('native context compacts older turns, retries one input overflow and persists the summary separately', async (context) => {
+  const turns = Array.from({ length: 10 }, (_, index) => ({
+    id: randomUUID(), provider: 'ollama', status: 'completed', prompt: `Original prompt ${index}`, response: `Original reply ${index}`,
+  } as const));
+  const requests: string[][] = [];
+  const summaries: string[] = [];
+  let saved: NativeContextSummary | undefined;
+  const model: NativeModel = {
+    supportsTools: async () => false,
+    async reply(messages, tools, { emitText }) {
+      const [message] = messages;
+      if (message?.text.startsWith('Update the conversation summary')) {
+        assert.deepEqual(tools, []);
+        summaries.push(message.text);
+        emitText('Summary output is hidden');
+        return { role: 'assistant', text: 'Remember the original decision.' };
+      }
+      requests.push(messages.map(({ text }) => text));
+      if (requests.length === 1) throw new ContextWindowError();
+      emitText('User-facing answer');
+      return { role: 'assistant', text: 'User-facing answer' };
+    },
+  };
+  const registry = { list: () => [], invoke: async () => assert.fail('Unexpected tool call') };
+  const emitted: string[] = [];
+  const run = {
+    signal: new AbortController().signal, emitText: (text: string) => emitted.push(text),
+    requestApproval: async () => assert.fail('Unexpected approval'),
+  };
+  const thread = nativeThread(model, registry, () => turns, 'ollama', { read: () => saved, write: (summary) => { saved = summary; } });
+  await thread.run({ prompt: 'Continue', scenario: 'reply' }, run);
+  assert.match(summaries[0]!, /Original prompt 0/);
+  assert.ok(requests[0]?.includes('Original prompt 9'));
+  assert.match(requests[0]?.[0] ?? '', /Remember the original decision/);
+  assert.match(requests[1]?.[0] ?? '', /Remember the original decision/);
+  assert.deepEqual(requests[1]?.slice(2), ['Continue']);
+  assert.deepEqual(emitted, ['User-facing answer']);
+  assert.equal(saved?.through, turns.at(-1)?.id);
+
+  const directory = await mkdtemp(path.join(tmpdir(), 'yokai-summary-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const db = await openWorkbenchDatabase(context, directory);
+  db.saveThreads([{ id: randomUUID(), title: 'Original thread', provider: 'ollama', turns, nativeSummary: saved }]);
+  const loaded = db.loadThreads()[0];
+  assert.deepEqual(loaded?.turns, turns);
+  assert.deepEqual(loaded?.nativeSummary, saved);
+  const summaryCalls = summaries.length;
+  const restored = nativeThread(model, registry, () => loaded?.turns ?? [], 'ollama', {
+    read: () => loaded?.nativeSummary, write: () => assert.fail('Already summarized'),
+  });
+  await restored.run({ prompt: 'Still here', scenario: 'reply' }, run);
+  assert.equal(summaries.length, summaryCalls);
+  assert.equal(requests.at(-1)?.at(-1), 'Still here');
 });
 
 test('the native loop excludes write tools, rejects invalid calls and bounds repeated requests', async () => {
@@ -188,6 +390,38 @@ test('saved native threads can continue only with their original configured mode
   assert.equal(sessions.snapshot().sessions[0]?.historyOnly, undefined);
 });
 
+test('native provider changes apply between turns and preserve the original model context', async () => {
+  let finish: () => void = () => {};
+  const firstTurn = new Promise<void>((resolve) => { finish = resolve; });
+  const requests: string[] = [];
+  const original = {
+    model: { id: 'original', name: 'Original' },
+    create: () => ({ async run() { requests.push('old port'); await firstTurn; }, close() { finish(); } }),
+  };
+  const replacement = {
+    ...original,
+    create: () => ({ async run() { requests.push('new port'); }, close() {} }),
+  };
+  const sessions = new AgentSessions(() => assert.fail('Unexpected mock thread'), () => {}, {}, { ollama: original });
+  const id = sessions.create('ollama');
+  const input = { sessionId: id, prompt: 'Hello', scenario: 'reply' as const };
+  sessions.send(input);
+  sessions.setNativeProvider('ollama', replacement);
+  finish();
+  await waitFor(() => sessions.snapshot().sessions[0]?.turns[0]?.status === 'completed');
+  sessions.send(input);
+  await waitFor(() => sessions.snapshot().sessions[0]?.turns[1]?.status === 'completed');
+  assert.deepEqual(requests, ['old port', 'new port']);
+
+  const nextModel = { id: 'replacement', name: 'Replacement' };
+  sessions.setNativeProvider('ollama', { ...replacement, model: nextModel });
+  assert.deepEqual(sessions.snapshot().nativeModels?.ollama, nextModel);
+  assert.equal(sessions.snapshot().sessions[0]?.historyOnly, true);
+  assert.throws(() => sessions.send(input), /Start a new thread/);
+  sessions.setNativeProvider('ollama', replacement);
+  assert.equal(sessions.snapshot().sessions[0]?.historyOnly, undefined);
+});
+
 test('agent history keeps the latest checkpoint and recovers interrupted turns without approval details', async (context) => {
   const directory = await mkdtemp(path.join(tmpdir(), 'yokai-agent-history-'));
   context.after(() => rm(directory, { recursive: true, force: true }));
@@ -200,8 +434,19 @@ test('agent history keeps the latest checkpoint and recovers interrupted turns w
   const session = {
     id: randomUUID(), title: 'Cursor session 1', provider: 'cursor' as const, projectId,
     model: { id: 'fast', name: 'Fast' },
-    turns: [{ id: randomUUID(), prompt: 'Check the file', response: 'Partial reply', status: 'running' as const,
-      approval: { id: randomUUID(), description: 'Read the file', details: 'private operation details', status: 'pending' as const } }],
+    filesPane: { open: false, tab: 'files' as const, width: 340, expanded: [directory], file: { path: path.join(directory, 'note.txt'), line: 2 } },
+    turns: [{ id: randomUUID(), prompt: 'Check the file', response: 'Partial reply', status: 'running' as const, activityOpen: true as const,
+      approval: { id: randomUUID(), description: 'Read the file', details: 'private operation details', status: 'pending' as const },
+      earlierApprovals: [{ id: randomUUID(), description: 'Check the file', details: 'earlier arguments', status: 'denied' as const }],
+      toolCalls: [
+        { id: 'read', title: 'Read the file', status: 'completed' as const, output: 'temporary output' },
+        { id: 'edit-prep', title: 'Prepare edit', name: 'write', kind: 'edit' as const, status: 'completed' as const, groupOpen: true as const },
+        { id: 'edit', title: 'Edit note', name: 'write', kind: 'edit' as const, status: 'in_progress' as const, detailsOpen: true as const, input: 'temporary edit arguments',
+          paths: [{ path: 'note.txt', line: 2 }, { path: 'other.txt' }],
+          diffs: [{ path: 'note.txt', before: 'draft text', after: 'updated private note', expandedContext: ['context-before-3'],
+            position: { change: 0, unified: { top: 42, left: 11 }, split: { top: 23, left: 0 } } }] },
+      ],
+      plan: [{ content: 'Read the file', status: 'completed' as const }] }],
   };
   history.checkpoint([]);
   const originalWrite = history.flush();
@@ -213,18 +458,30 @@ test('agent history keeps the latest checkpoint and recovers interrupted turns w
   assert.equal(saved?.projectId, projectId);
   assert.equal(saved?.model?.id, 'fast');
   assert.equal(saved?.historyOnly, true);
+  assert.deepEqual(saved?.filesPane, session.filesPane);
   assert.deepEqual(saved?.resume, resume);
   const restored = new AgentSessions(() => assert.fail('Restore must not start an agent'), () => {});
   restored.restore(saved ? [saved] : []);
   assert.equal(Object.hasOwn(restored.snapshot().sessions[0]!, 'resume'), false);
-  assert.equal(reopened.loadThreads()[0]?.turns[0]?.approval?.details, undefined);
+  assert.equal(saved?.turns[0]?.approval?.details, undefined);
+  assert.equal(saved?.turns[0]?.earlierApprovals?.[0]?.details, undefined);
+  assert.equal(saved?.turns[0]?.earlierApprovals?.[0]?.status, 'denied');
+  assert.deepEqual(JSON.parse(JSON.stringify(saved?.turns[0]?.toolCalls)), [{
+    id: 'edit', title: 'Edit note', name: 'write', kind: 'edit', status: 'unconfirmed',
+    detailsOpen: true, startsGroup: true, groupOpen: true,
+    paths: [{ path: 'note.txt', line: 2 }], diffs: session.turns[0]!.toolCalls[2]!.diffs,
+  }]);
+  assert.equal(saved?.turns[0]?.activityOpen, true);
+  assert.equal(saved?.turns[0]?.plan, undefined);
   assert.equal(reopened.loadThreads()[0]?.historyOnly, undefined);
   assert.equal(reopened.searchConversations('partial rep')[0]?.id, session.id);
   assert.deepEqual(reopened.searchConversations('private operation details'), []);
+  assert.deepEqual(reopened.searchConversations('updated private note'), []);
   assert.deepEqual(reopened.searchConversations('partial " OR * injection'), []);
   reopened.removeProject(projectId);
   assert.equal(reopened.loadThreads()[0]?.projectId, undefined);
   assert.equal(reopened.loadThreads()[0]?.resume, undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(reopened.loadThreads()[0]?.filesPane)), { open: false, tab: 'files', width: 340, expanded: [] });
   assert.equal(reopened.searchConversations('partial')[0]?.id, session.id);
   await writeFile(filename, JSON.stringify({ version: 1, sessions: [session] }));
   const [legacy] = await readLegacyThreads(filename);
@@ -331,6 +588,34 @@ test('malformed project metadata is preserved when reads and edits fail', async 
   const picked = await store.stage([root], []);
   await assert.rejects(store.add('Project', picked.map(({ id }) => id)), { code: 'INTERNAL' });
   assert.equal(await readFile(file, 'utf8'), invalid);
+});
+
+test('Activity file previews resolve workspace paths and reject escapes and binary files', async (context) => {
+  const directory = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-activity-files-')));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const root = path.join(directory, 'root');
+  const shared = path.join(directory, 'shared');
+  await Promise.all([mkdir(root), mkdir(shared)]);
+  const relative = path.join(root, 'note.txt');
+  const additional = path.join(shared, 'note.txt');
+  const outside = path.join(directory, 'private.txt');
+  const alias = path.join(root, 'alias.txt');
+  await Promise.all([
+    writeFile(relative, 'first\r\nsecond'), writeFile(additional, 'another root'),
+    writeFile(outside, 'private'), symlink(outside, alias),
+    writeFile(path.join(root, 'binary'), Buffer.from([0, 0xff])),
+  ]);
+  const signal = new AbortController().signal;
+  assert.deepEqual(await readActivityFile([root, shared], 'note.txt', signal), { path: relative, text: 'first\nsecond' });
+  assert.equal((await readActivityFile([root, shared], additional, signal)).text, 'another root');
+  await assert.rejects(readActivityFile([root], '../private.txt', signal), { code: 'FORBIDDEN' });
+  await assert.rejects(readActivityFile([root], alias, signal), { code: 'FORBIDDEN' });
+  await assert.rejects(readActivityFile([root], 'binary', signal), { code: 'INVALID_OUTPUT' });
+  const roots = await listWorkspaceDirectory([root, shared], undefined, undefined, signal);
+  assert.deepEqual(roots.entries.map(({ name }) => name), ['root', 'shared']);
+  const children = await listWorkspaceDirectory([root, shared], root, alias, signal);
+  assert.deepEqual(children.entries.map(({ name }) => name), ['binary', 'note.txt']);
+  await assert.rejects(listWorkspaceDirectory([root], directory, undefined, signal), { code: 'FORBIDDEN' });
 });
 
 test('project skills read only bounded UTF-8 files from registered source folders', async (context) => {
@@ -456,7 +741,9 @@ test('the first completed reply requests one background title without adding a t
 test('agent decisions bind to one turn, and stopping clears the pending approval', async (context) => {
   const sessions = new AgentSessions(() => ({
     async run(_, { requestApproval, emitText }) {
-      emitText(await requestApproval('Simulated check'));
+      const decision = await requestApproval('Simulated check');
+      emitText(decision);
+      if (decision === 'approved') emitText(await requestApproval('Follow-up check'));
     },
     close() {},
   }), (snapshot) => { agentSnapshotSchema.parse(snapshot); });
@@ -476,7 +763,13 @@ test('agent decisions bind to one turn, and stopping clears the pending approval
   assert.throws(() => sessions.answer({ ...decision, approvalId: randomUUID() }), { code: 'NOT_FOUND' });
   sessions.answer(decision);
   assert.throws(() => sessions.answer(decision), { code: 'NOT_FOUND' });
+  await waitFor(() => latest()?.approval?.description === 'Follow-up check');
+  const followUp = latest()?.approval;
+  assert.ok(followUp);
+  assert.equal(latest()?.earlierApprovals?.[0]?.status, 'approved');
+  sessions.answer({ ...decision, approvalId: followUp.id, approve: false });
   await waitFor(() => latest()?.status === 'completed');
+  assert.equal(latest()?.approval?.status, 'denied');
 
   sessions.send(prompt);
   const next = latest();
@@ -526,6 +819,31 @@ async function waitFor(predicate: () => boolean) {
   }
   assert.ok(predicate(), 'Expected condition to become true');
 }
+
+test('Cursor reads model settings without a session and stops discovery on cancellation', async (context) => {
+  const workspace = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-model-settings-')));
+  context.after(() => rm(workspace, { recursive: true, force: true }));
+  const fixture = path.resolve('test/fixtures/cursor-acp.mjs');
+  const closed: Promise<unknown>[] = [];
+  const read = (model: string, signal: AbortSignal, cancel?: () => void) => readAcpModelCatalog('cursor', () => {
+    const child = spawn(process.execPath, [fixture, `--model=${model}`], { cwd: workspace, stdio: ['pipe', 'pipe', 'ignore'] });
+    closed.push(once(child, 'close'));
+    if (cancel) queueMicrotask(cancel);
+    return child;
+  }, workspace, [], signal);
+
+  const signal = new AbortController().signal;
+  const catalog = await read('configurable', signal);
+  const settings = modelSettingsFromCatalog(catalog, 'configurable');
+  assert.deepEqual(settings?.effort?.options.map(({ id }) => id), ['low', 'high']);
+  assert.deepEqual(settings?.contextLength?.options.map(({ id }) => id), ['200k', '1m']);
+  assert.equal(modelSettingsFromCatalog(catalog, 'fast'), null);
+  assert.equal(await read('standard', signal), null);
+
+  const controller = new AbortController();
+  await assert.rejects(read('configurable', controller.signal, () => controller.abort()), { code: 'CANCELLED' });
+  await Promise.all(closed);
+});
 
 test('Cursor ACP negotiates, reuses the remote session, scopes approvals, cancels and handles disconnect', async (context) => {
   const launches: Promise<unknown>[] = [];

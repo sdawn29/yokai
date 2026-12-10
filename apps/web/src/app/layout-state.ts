@@ -10,6 +10,7 @@ interface LayoutState {
   sidebarWidths: Partial<Record<SidebarSide, number>>;
   utilityTab: 'browser' | 'files';
   utilityFile: 'readme' | 'manifest';
+  diffView: 'unified' | 'split';
   commandOpen: boolean;
   openViews: string[];
   setLeftOpen(open: boolean): void;
@@ -18,6 +19,7 @@ interface LayoutState {
   resetSidebarWidths(): void;
   setUtilityTab(tab: LayoutState['utilityTab']): void;
   setUtilityFile(file: LayoutState['utilityFile']): void;
+  setDiffView(view: LayoutState['diffView']): void;
   setCommandOpen(open: boolean): void;
   openView(id: string): void;
   closeView(id: string): void;
@@ -26,10 +28,12 @@ interface LayoutState {
 const savedLayout = z.object({
   leftOpen: z.boolean(),
   homeRightOpen: z.boolean(),
+  utilityTab: z.enum(['browser', 'files']).optional(),
   sidebarWidths: z.object({
     left: z.number().min(sidebarLayout.left.min).max(sidebarLayout.left.max).optional(),
     right: z.number().min(sidebarLayout.right.min).max(sidebarLayout.right.max).optional(),
   }),
+  diffView: z.enum(['unified', 'split']).catch('unified').optional(),
 });
 
 export const useLayout = create<LayoutState>()(persist((set) => ({
@@ -38,6 +42,7 @@ export const useLayout = create<LayoutState>()(persist((set) => ({
   sidebarWidths: {},
   utilityTab: 'browser',
   utilityFile: 'readme',
+  diffView: 'unified',
   commandOpen: false,
   openViews: [],
   setLeftOpen: (leftOpen) => set({ leftOpen }),
@@ -47,12 +52,13 @@ export const useLayout = create<LayoutState>()(persist((set) => ({
   resetSidebarWidths: () => set({ sidebarWidths: {} }),
   setUtilityTab: (utilityTab) => set({ utilityTab }),
   setUtilityFile: (utilityFile) => set({ utilityFile }),
+  setDiffView: (diffView) => set({ diffView }),
   setCommandOpen: (commandOpen) => set({ commandOpen }),
   openView: (id) => set(({ openViews }) => openViews.includes(id) ? {} : { openViews: [...openViews, id] }),
   closeView: (id) => set(({ openViews }) => ({ openViews: openViews.filter((view) => view !== id) })),
 }), {
   name: layoutStorageKey,
-  partialize: ({ leftOpen, homeRightOpen, sidebarWidths }) => ({ leftOpen, homeRightOpen, sidebarWidths }),
+  partialize: ({ leftOpen, homeRightOpen, sidebarWidths, diffView, utilityTab }) => ({ leftOpen, homeRightOpen, sidebarWidths, diffView, utilityTab }),
   merge: (stored, current) => {
     const parsed = savedLayout.safeParse(stored);
     return parsed.success ? { ...current, ...parsed.data } : current;

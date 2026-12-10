@@ -1,9 +1,13 @@
 import { open } from 'node:fs/promises';
-import { agentLimits, agentSessionSchema, isExternalAgent, isNativeAgent, projectFolderLimit } from '@yokai/workbench-contract';
-import type { AgentSession, AgentTurn } from '@yokai/workbench-contract';
+import { agentLimits, agentSessionSchema, continuesToolGroup, isExternalAgent, isNativeAgent, projectFolderLimit } from '@yokai/workbench-contract';
+import type { AgentSession, AgentToolCall, AgentTurn } from '@yokai/workbench-contract';
 import { z } from 'zod';
 import { agentHistoryStorage } from '../config/constants';
 import type { WorkbenchDatabase } from '../storage/workbench-database';
+import { nativeSummaryChars } from './native-thread';
+import type { NativeContextSummary } from './native-thread';
+import { externalSummaryChars } from './transcript-context';
+import type { ExternalContextSummary } from './transcript-context';
 
 const storedSession = agentSessionSchema.omit({ models: true, newAgentSession: true, historyOnly: true, canResume: true });
 const resumeRecord = z.strictObject({
@@ -11,10 +15,19 @@ const resumeRecord = z.strictObject({
   roots: z.array(z.string().min(1).max(4096)).min(1).max(projectFolderLimit),
 });
 export type AgentResumeRecord = z.infer<typeof resumeRecord>;
-export type SavedAgentSession = AgentSession & { resume?: AgentResumeRecord };
+export type SavedAgentSession = AgentSession & {
+  resume?: AgentResumeRecord;
+  standaloneRoot?: string;
+  nativeSummary?: NativeContextSummary;
+  externalSummary?: ExternalContextSummary;
+};
 const historyFile = z.discriminatedUnion('version', [
   z.strictObject({ version: z.literal(1), sessions: z.array(storedSession).max(agentLimits.sessions) }),
-  z.strictObject({ version: z.literal(2), sessions: z.array(storedSession.extend({ resume: resumeRecord.optional(), newAgentSession: z.literal(true).optional() })).max(agentLimits.sessions) }),
+  z.strictObject({ version: z.literal(2), sessions: z.array(storedSession.extend({
+    resume: resumeRecord.optional(), newAgentSession: z.literal(true).optional(), standaloneRoot: z.string().min(1).max(4096).optional(),
+    nativeSummary: z.strictObject({ through: z.uuid(), text: z.string().min(1).max(nativeSummaryChars) }).optional(),
+    externalSummary: z.strictObject({ through: z.uuid(), text: z.string().min(1).max(externalSummaryChars) }).optional(),
+  })).max(agentLimits.sessions) }),
 ]).refine(({ sessions }) => new Set(sessions.map(({ id }) => id)).size === sessions.length &&
   sessions.every(({ turns }) => new Set(turns.map(({ id }) => id)).size === turns.length));
 
@@ -76,11 +89,44 @@ export class AgentHistory {
   }
 }
 
-export function storedThread({ id, title, provider, projectId, model, turns, resume, newAgentSession }: SavedAgentSession): SavedAgentSession {
+function storedEditCalls(calls: AgentToolCall[] = []) {
+  const saved: AgentToolCall[] = [];
+  let anchor: AgentToolCall | undefined;
+  let startPending = false;
+  for (const call of calls) {
+    if (!continuesToolGroup(anchor, call)) {
+      anchor = call;
+      startPending = true;
+    }
+    const { id, title, name, kind, status, paths, diffs, detailsOpen } = call;
+    if (!diffs?.length) continue;
+    saved.push({
+      id, title, name, kind, diffs, detailsOpen,
+      startsGroup: startPending ? true : undefined,
+      groupOpen: startPending ? anchor?.groupOpen : undefined,
+      status: status === 'pending' || status === 'in_progress' ? 'unconfirmed' : status,
+      paths: paths?.filter(({ path }) => diffs.some((diff) => diff.path === path)),
+    });
+    startPending = false;
+  }
+  return saved.length ? saved : undefined;
+}
+
+export function storedThread({ id, title, provider, projectId, model, turns, resume, newAgentSession, standaloneRoot, filesPane,
+  nativeSummary, externalSummary, contextLimitReached }: SavedAgentSession): SavedAgentSession {
+  const savedTurns = turns.map((turn) => ({
+    ...turn, plan: undefined, toolCalls: storedEditCalls(turn.toolCalls),
+    approval: turn.approval && { ...turn.approval, details: undefined },
+    earlierApprovals: turn.earlierApprovals?.map((approval) => ({ ...approval, details: undefined })),
+  }));
   return {
-    id, title, provider, projectId, model, resume,
+    id, title, provider, projectId, model, resume, filesPane,
+    contextLimitReached,
+    nativeSummary: isNativeAgent(provider) ? nativeSummary : undefined,
+    externalSummary: isExternalAgent(provider) ? externalSummary : undefined,
+    standaloneRoot: !projectId && (isExternalAgent(provider) || filesPane || savedTurns.some(({ toolCalls }) => toolCalls?.length)) ? standaloneRoot : undefined,
     newAgentSession: isNativeAgent(provider) ? newAgentSession : undefined,
-    turns: turns.map((turn) => turn.approval ? { ...turn, approval: { ...turn.approval, details: undefined } } : turn),
+    turns: savedTurns,
   };
 }
 

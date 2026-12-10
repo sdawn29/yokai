@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { FolderIcon, GhostIcon, Select } from '@yokai/ui';
 import { agentLimits } from '@yokai/workbench-contract';
-import type { AgentProvider, NativeModels, Project } from '@yokai/workbench-contract';
+import type { AgentModelSettings, AgentProvider, NativeModels, Project } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
 import { useCreateAgentSession } from '../data/agent-mutations';
 import { findModelChoice, useModelChoices } from '../data/model-choices';
@@ -28,23 +28,25 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
   const draft = useSessionPreview((state) => state.drafts.new ?? '');
   const setDraft = useSessionPreview((state) => state.setDraft);
   const clearDraft = useSessionPreview((state) => state.clearSentDraft);
-  const [selectedModel, setSelectedModel] = useState<string>();
+  const [selectedModel, setSelectedModel] = useState<{ value: string; settings?: AgentModelSettings }>();
+  const [configuringModel, setConfiguringModel] = useState(false);
   const project = projects.find(({ id }) => id === projectId);
   const { groups, catalogs } = useModelChoices({ cursorAvailable, codexAvailable, claudeAvailable, nativeModels, projectId, enabled: !projectId || Boolean(project) });
   const defaultChoice = groups.find(({ provider }) => provider === draftAgent)?.provider ?? groups[0]?.provider ?? 'mock';
-  const choice = selectedModel ?? defaultChoice;
+  const choice = selectedModel?.value ?? defaultChoice;
   const selection = findModelChoice(groups, choice);
   const disabled = loading || create.isPending || !selection || Boolean(projectId && !project);
 
   function setProject(project?: string) {
+    if (selectedModel?.settings) setSelectedModel({ value: selectedModel.value });
     void navigate({ to: paths.home, search: { session: 'new', project, agent: draftAgent }, replace: true });
   }
 
   function send() {
-    if (!selection) return;
+    if (!selection || configuringModel) return;
     const firstPrompt = draft.trim();
     create.mutate({
-      ...selection, firstPrompt, ...(project ? { projectId: project.id } : {}),
+      ...selection, firstPrompt, ...(selectedModel?.settings && { modelSettings: selectedModel.settings }), ...(project ? { projectId: project.id } : {}),
     }, {
       onSuccess: (id) => {
         if (!id) return;
@@ -60,7 +62,7 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
       <h2 className="ui-page-title">Start a conversation</h2>
     </div>
     <SessionComposer draft={draft} onDraft={(value) => setDraft('new', value)} onSend={send}
-      disabled={disabled} projectId={project?.id} limit={agentLimits.prompt} placeholder="Describe a task…" focusOnMount
+      disabled={disabled || configuringModel} projectId={project?.id} limit={agentLimits.prompt} placeholder="Describe a task…" focusOnMount
       feedback={<>
         {create.error && <p role="alert" className="px-2 pb-1.5 text-xs">{create.error.message}</p>}
         <ModelCatalogFeedback catalogs={catalogs} />
@@ -76,7 +78,8 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
             ...(projectId && !project ? [{ value: projectId, label: 'Unavailable project' }] : []),
           ]}
           onValueChange={(value) => setProject(value === noProject ? undefined : value)} />}
-      options={<ModelPicker disabled={loading || create.isPending || groups.length < 2}
-          value={choice} agents={groups} onValueChange={setSelectedModel} />} />
+      options={<ModelPicker key={projectId ?? noProject} scope={projectId ? { kind: 'project', projectId } : undefined} disabled={loading || create.isPending || groups.length < 2}
+          value={choice} agents={groups} settings={selectedModel?.settings} onConfigureChange={setConfiguringModel}
+          onValueChange={(value, settings) => setSelectedModel({ value, settings })} />} />
   </>;
 }

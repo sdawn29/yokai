@@ -1,6 +1,7 @@
 import { createHashHistory, createRootRoute, createRoute, createRouter, Link } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
-import { agentProvider, projectId } from '@yokai/workbench-contract';
+import { agentProvider, externalAgentProvider, projectId } from '@yokai/workbench-contract';
+import type { ExternalAgentProvider } from '@yokai/workbench-contract';
 import { paths, workspace } from '../config/constants';
 import { ExtensionViewPage } from '../features/extension-views';
 import { ExtensionsPage } from '../features/extensions';
@@ -60,12 +61,15 @@ const tool = createRoute({
 const settings = createRoute({
   getParentRoute: () => rootRoute,
   path: paths.settings,
-  validateSearch: (search: Record<string, unknown>): { panel?: SettingsPanel } => {
+  validateSearch: (search: Record<string, unknown>): { panel?: SettingsPanel; provider?: ExternalAgentProvider } => {
     const panel = settingsPanel.safeParse(search.panel);
+    const provider = externalAgentProvider.safeParse(search.provider);
+    if (panel.data === 'external' && provider.success) return { panel: panel.data, provider: provider.data };
     return panel.success ? { panel: panel.data } : {};
   },
   component: function Settings(): ReactElement {
-    return <SettingsPage panel={settings.useSearch().panel ?? 'layout'} />;
+    const { panel = 'layout', provider } = settings.useSearch();
+    return <SettingsPage panel={panel} provider={provider} />;
   },
 });
 

@@ -1,11 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, problem, YokaiError } from '@yokai/workbench-contract';
-import type { Actions, AgentModel, AgentProvider, AgentSession, AgentSnapshot, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels } from '@yokai/workbench-contract';
+import { agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, problem, YokaiError } from '@yokai/workbench-contract';
+import type { Actions, AgentModel, AgentModelSettings, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels } from '@yokai/workbench-contract';
 import { mockAgentConfig } from '../config/constants';
 import type { AgentThread, ExternalAgentFactory } from './adapter';
 import { interruptTurn } from './history';
 import type { AgentResumeRecord, SavedAgentSession } from './history';
 import { externalThreadTitle, readThreadTitle, shortThreadTitle, threadTitlePrompt } from './thread-title';
+import { promptWithSummary, promptWithTranscript } from './transcript-context';
+import type { ExternalContextSummary } from './transcript-context';
+import { ContextWindowError } from './context-window';
+import type { nativeThread, NativeContextSummary } from './native-thread';
 
 type ApprovalDecision = 'approved' | 'denied' | 'expired' | 'cancelled';
 
@@ -14,7 +18,25 @@ const threadTitleTimeoutMs = 20_000;
 interface Run {
   id: string;
   controller: AbortController;
+  startedTime: number;
+  preparing?: Promise<string>;
   approval?: { id: string; finish(decision: ApprovalDecision): void };
+}
+
+interface NativeProvider {
+  model: AgentModel;
+  create(previousTurns: () => readonly AgentTurn[], summary: NonNullable<Parameters<typeof nativeThread>[4]>): AgentThread;
+  generateTitle?(prompt: string, signal: AbortSignal): Promise<string | undefined>;
+}
+
+function settleTools(calls: AgentToolCall[] | undefined): AgentToolCall[] | undefined {
+  return calls?.map((call) => call.status === 'pending' || call.status === 'in_progress'
+    ? { ...call, status: 'unconfirmed' } : call);
+}
+
+function clearWorkspacePaths(pane: AgentSession['filesPane']): AgentSession['filesPane'] {
+  return pane && (pane.open !== undefined || pane.tab !== undefined || pane.width !== undefined)
+    ? { open: pane.open, tab: pane.tab, width: pane.width, expanded: [] } : undefined;
 }
 
 /** Owns in-memory sessions and binds controls to the particular active turn and approval. */
@@ -24,6 +46,8 @@ export class AgentSessions {
   private readonly threads = new Map<string, AgentThread>();
   private readonly standaloneRoots = new Map<string, string>();
   private readonly resumable = new Map<string, AgentResumeRecord>();
+  private readonly nativeSummaries = new Map<string, NativeContextSummary>();
+  private readonly externalSummaries = new Map<string, ExternalContextSummary>();
   private readonly bindings = new WeakMap<AgentThread, { roots: string[]; projectId?: string }>();
   private readonly configuring = new Set<string>();
   private readonly titleRequests = new Map<AbortController, Promise<void>>();
@@ -32,11 +56,7 @@ export class AgentSessions {
     private readonly mock: () => AgentThread,
     private readonly changed: (snapshot: AgentSnapshot) => void,
     private readonly external: Partial<Record<ExternalAgentProvider, ExternalAgentFactory>> = {},
-    private readonly native: Partial<Record<NativeAgentProvider, {
-      model: AgentModel;
-      create: (previousTurns: () => readonly AgentTurn[]) => AgentThread;
-      generateTitle?: (prompt: string, signal: AbortSignal) => Promise<string | undefined>;
-    }>> = {},
+    private readonly native: Partial<Record<NativeAgentProvider, NativeProvider>> = {},
   ) {
     const nativeModels: NativeModels = {};
     for (const provider of nativeAgentProvider.options) {
@@ -51,15 +71,154 @@ export class AgentSessions {
     return this.state;
   }
 
+  setExternalProvider(provider: ExternalAgentProvider, factory: ExternalAgentFactory | undefined) {
+    const available = Boolean(factory);
+    const wasAvailable = Boolean(this.external[provider]);
+    this.external[provider] = factory;
+    if (wasAvailable === available) return;
+    const availability = `${provider}Available` as const;
+    this.state = { ...this.state, [availability]: available };
+    const canResume = available ? true : undefined;
+    const sessions = this.state.sessions;
+    const affected = (session: AgentSession) => session.provider === provider && session.historyOnly &&
+      this.resumable.has(session.id) && session.canResume !== canResume;
+    this.publish(sessions.some(affected) ? sessions.map((session) => affected(session) ? { ...session, canResume } : session) : sessions);
+  }
+
+  threadExecutable(sessionId: string) {
+    return this.threads.get(sessionId)?.executable;
+  }
+
+  setNativeProvider(provider: NativeAgentProvider, configured: NativeProvider | undefined) {
+    const previousModel = this.native[provider]?.model.id;
+    this.native[provider] = configured;
+    if (previousModel === configured?.model.id) return;
+
+    const nativeModels = { ...this.state.nativeModels };
+    if (configured) nativeModels[provider] = configured.model;
+    else delete nativeModels[provider];
+    this.state = { ...this.state, nativeModels };
+    const hasChanged = (session: AgentSession) => session.provider === provider &&
+      Boolean(session.historyOnly) !== (!configured || session.model?.id !== configured.model.id);
+    const { sessions } = this.state;
+    this.publish(sessions.some(hasChanged) ? sessions.map((session) => hasChanged(session)
+      ? { ...session, historyOnly: configured && session.model?.id === configured.model.id ? undefined : true }
+      : session) : sessions);
+  }
+
+  activityFile({ sessionId, turnId, toolCallId, path, diffLine }: Actions['readActivityFile']['args']) {
+    const session = this.state.sessions.find(({ id }) => id === sessionId);
+    const call = session?.turns.find(({ id }) => id === turnId)?.toolCalls?.find(({ id }) => id === toolCallId);
+    const location = call?.paths?.find((entry) => entry.path === path);
+    const diff = call?.diffs?.find((entry) => entry.path === path);
+    if (!session || (!location && !diff)) {
+      throw new YokaiError('NOT_FOUND', 'This file is no longer listed in Activity.');
+    }
+    if (diffLine !== undefined && (!diff || diffLine > Math.max(1, diff.after.match(/[^\n]*\n|[^\n]+$/g)?.length ?? 0))) {
+      throw new YokaiError('INVALID_INPUT', 'This line is outside the Activity diff preview.');
+    }
+    return diffLine ?? location?.line;
+  }
+
+  private updateActivityDiff({ sessionId, turnId, toolCallId, path }: Omit<Actions['setActivityDiffContext']['args'], 'change'>,
+    update: (diff: NonNullable<AgentToolCall['diffs']>[number]) => NonNullable<AgentToolCall['diffs']>[number]) {
+    const session = this.state.sessions.find(({ id }) => id === sessionId);
+    const turn = session?.turns.find(({ id }) => id === turnId);
+    const call = turn?.toolCalls?.find(({ id }) => id === toolCallId);
+    const diff = call?.diffs?.find((entry) => entry.path === path);
+    if (!turn || !call || !diff) throw new YokaiError('NOT_FOUND', 'This Activity diff is unavailable.');
+    const updated = update(diff);
+    if (updated === diff) return;
+    this.update(sessionId, (current) => ({
+      ...current,
+      turns: current.turns.map((entry) => entry === turn ? {
+        ...entry,
+        toolCalls: entry.toolCalls?.map((tool) => tool === call ? {
+          ...tool, diffs: tool.diffs?.map((item) => item === diff ? updated : item),
+        } : tool),
+      } : entry),
+    }));
+  }
+
+  setActivityDiffContext({ change, ...target }: Actions['setActivityDiffContext']['args']) {
+    this.updateActivityDiff(target, (diff) => {
+      const expanded = new Set(change.type === 'all' ? change.expanded : diff.expandedContext);
+      if (change.type === 'section') {
+        if (change.expanded) expanded.add(change.key);
+        else expanded.delete(change.key);
+      }
+      const next = [...expanded].slice(-activityDiffLineLimit);
+      return { ...diff, expandedContext: next.length ? next : undefined };
+    });
+  }
+
+  setActivityDiffPosition({ view, scroll, change, ...target }: Actions['setActivityDiffPosition']['args']) {
+    this.updateActivityDiff(target, (diff) => {
+      const current = diff.position;
+      const saved = current?.[view];
+      const selected = change ?? current?.change;
+      if (saved?.top === scroll.top && saved.left === scroll.left && current?.change === selected) return diff;
+      return { ...diff, position: { ...current, [view]: scroll, change: selected } };
+    });
+  }
+
+  setActivityDisclosure({ sessionId, turnId, target, open }: Actions['setActivityDisclosure']['args']) {
+    const session = this.state.sessions.find(({ id }) => id === sessionId);
+    const turn = session?.turns.find(({ id }) => id === turnId);
+    if (!turn) throw new YokaiError('NOT_FOUND', 'This Activity panel is unavailable.');
+    const flag = open ? true as const : undefined;
+    let updated: AgentTurn;
+    if (target.kind === 'activity') {
+      updated = { ...turn, activityOpen: flag };
+    } else {
+      const call = turn.toolCalls?.find(({ id }) => id === target.toolCallId);
+      if (!call) throw new YokaiError('NOT_FOUND', 'This Activity tool is unavailable.');
+      const disclosure = target.kind === 'group' ? { groupOpen: flag } : { detailsOpen: flag };
+      updated = { ...turn, toolCalls: turn.toolCalls?.map((item) => item === call ? { ...item, ...disclosure } : item) };
+    }
+    this.update(sessionId, (current) => ({ ...current, turns: current.turns.map((item) => item === turn ? updated : item) }));
+  }
+
+  workspace(sessionId: string) {
+    const session = this.state.sessions.find(({ id }) => id === sessionId);
+    if (!session) throw new YokaiError('NOT_FOUND', 'This thread is unavailable.');
+    return { projectId: session.projectId, standaloneRoot: this.standaloneRoots.get(sessionId) ?? this.resumable.get(sessionId)?.roots[0] };
+  }
+
+  setWorkspaceFilesState({ sessionId, open, tab, width, expanded, file, treeScroll, previewScroll, treeWidthPercent }: Actions['setWorkspaceFilesState']['args']) {
+    this.update(sessionId, (session) => {
+      const selectedFile = file ?? session.filesPane?.file;
+      return {
+        ...session, filesPane: {
+          open: open ?? session.filesPane?.open,
+          tab: tab ?? session.filesPane?.tab,
+          width: width ?? session.filesPane?.width,
+          expanded: expanded ?? session.filesPane?.expanded ?? [],
+          file: selectedFile && previewScroll?.path === selectedFile.path
+            ? { ...selectedFile, scroll: previewScroll.scroll } : selectedFile,
+          treeScroll: treeScroll ?? session.filesPane?.treeScroll,
+          treeWidthPercent: treeWidthPercent ?? session.filesPane?.treeWidthPercent,
+        },
+      };
+    });
+  }
+
   restore(sessions: SavedAgentSession[], projectIds?: ReadonlySet<string>) {
-    this.publish(sessions.map(({ resume, ...session }) => {
+    this.standaloneRoots.clear();
+    this.nativeSummaries.clear();
+    this.externalSummaries.clear();
+    this.publish(sessions.map(({ resume, standaloneRoot, nativeSummary, externalSummary, ...session }) => {
       const projectMissing = Boolean(session.projectId && projectIds && !projectIds.has(session.projectId));
-      const restored = projectMissing ? { ...session, projectId: undefined } : session;
+      const restored = projectMissing ? { ...session, projectId: undefined, filesPane: clearWorkspacePaths(session.filesPane) } : session;
+      if (!session.projectId && standaloneRoot) this.standaloneRoots.set(session.id, standaloneRoot);
       if (isNativeAgent(restored.provider)) {
+        if (nativeSummary) this.nativeSummaries.set(restored.id, nativeSummary);
         const configured = this.native[restored.provider];
         const modelAvailable = configured && configured.model.id === restored.model?.id;
         return { ...restored, historyOnly: modelAvailable ? undefined : true as const };
       }
+      if (isExternalAgent(restored.provider) && externalSummary) this.externalSummaries.set(restored.id, externalSummary);
+      if (isExternalAgent(restored.provider) && restored.contextLimitReached) return { ...restored, historyOnly: undefined };
       if (projectMissing || !resume || !isExternalAgent(restored.provider)) return restored;
       this.resumable.set(restored.id, resume);
       return { ...restored, canResume: this.external[restored.provider] ? true : undefined };
@@ -67,14 +226,17 @@ export class AgentSessions {
   }
 
   savedSessions(): SavedAgentSession[] {
-    return this.state.sessions.map((session) => ({ ...session, resume: this.resumable.get(session.id) }));
+    return this.state.sessions.map((session) => ({
+      ...session, resume: this.resumable.get(session.id), standaloneRoot: this.standaloneRoots.get(session.id),
+      nativeSummary: this.nativeSummaries.get(session.id),
+      externalSummary: this.externalSummaries.get(session.id),
+    }));
   }
 
   async resume(sessionId: string, validate: (roots: readonly string[], projectId?: string) => Promise<void>) {
     const session = this.state.sessions.find(({ id }) => id === sessionId);
     const record = this.resumable.get(sessionId);
     if (!session?.historyOnly || !session.canResume || !record) throw new YokaiError('FORBIDDEN', 'This saved session cannot be resumed.');
-    if (session.turns.length >= agentLimits.turns) throw new YokaiError('BUSY', 'This thread is full. Start a new thread.');
     if (this.configuring.has(sessionId)) throw new YokaiError('BUSY', 'This thread is already reconnecting.');
     this.configuring.add(sessionId);
     let thread: AgentThread | undefined;
@@ -104,27 +266,27 @@ export class AgentSessions {
     this.changed(this.state);
   }
 
-  create(provider: AgentProvider = 'mock', roots: string[] = [], projectId?: string, model?: AgentModel) {
+  create(provider: AgentProvider = 'mock', roots: string[] = [], projectId?: string, model?: AgentModel, modelSettings?: AgentModelSettings) {
     if (this.state.sessions.length >= agentLimits.sessions) throw new YokaiError('BUSY', 'Thread history has reached its current limit.');
     const id = randomUUID();
-    this.threads.set(id, this.makeThread(id, provider, roots, projectId, model));
+    if (isNativeAgent(provider)) model = this.requireNativeProvider(provider).model;
+    else this.threads.set(id, this.makeThread(id, provider, roots, projectId, model, modelSettings));
     if (!projectId && roots[0]) this.standaloneRoots.set(id, roots[0]);
     const titles = new Set(this.state.sessions.map((session) => session.title));
     const prefix = `${agentProviderNames[provider]} session `;
     let number = 1;
     while (titles.has(prefix + number)) number++;
     const title = prefix + number;
-    this.publish([...this.state.sessions, { id, title, provider, projectId, model: isNativeAgent(provider) ? this.native[provider]?.model : model, turns: [] }]);
+    this.publish([...this.state.sessions, { id, title, provider, projectId, model, turns: [] }]);
     return id;
   }
 
-  async switchAgent({ sessionId, provider }: Actions['switchAgent']['args'], prepare: (
+  async switchAgent({ sessionId, provider, modelSettings }: Actions['switchAgent']['args'], prepare: (
     projectId?: string, standaloneRoot?: string,
   ) => Promise<{ roots: string[]; model?: AgentModel } | undefined>) {
     const session = this.state.sessions.find(({ id }) => id === sessionId);
     if (!session || session.historyOnly) throw new YokaiError('NOT_FOUND', 'This thread cannot switch agents.');
     if (this.running.has(sessionId) || this.configuring.has(sessionId)) throw new YokaiError('BUSY', 'Stop or finish the current turn before switching agents.');
-    if (session.turns.length >= agentLimits.turns) throw new YokaiError('BUSY', 'This thread is full. Start a new thread.');
     if ((isExternalAgent(provider) && !this.external[provider]) || (isNativeAgent(provider) && !this.native[provider])) throw new YokaiError('NOT_FOUND', `${agentProviderNames[provider]} is unavailable.`);
     this.configuring.add(sessionId);
     try {
@@ -134,12 +296,15 @@ export class AgentSessions {
         throw new YokaiError('CANCELLED', 'The thread project changed. Choose the agent again.');
       }
       const previous = this.threads.get(sessionId);
-      const next = this.makeThread(sessionId, provider, setup.roots, session.projectId, setup.model);
-      this.threads.set(sessionId, next);
+      const model = isNativeAgent(provider) ? this.requireNativeProvider(provider).model : setup.model;
+      if (isNativeAgent(provider)) this.threads.delete(sessionId);
+      else this.threads.set(sessionId, this.makeThread(sessionId, provider, setup.roots, session.projectId, model, modelSettings));
       this.resumable.delete(sessionId);
+      this.nativeSummaries.delete(sessionId);
+      this.externalSummaries.delete(sessionId);
       if (!session.projectId && setup.roots[0]) this.standaloneRoots.set(sessionId, setup.roots[0]);
       this.update(sessionId, (current) => ({
-        ...current, provider, model: isNativeAgent(provider) ? this.native[provider]?.model : setup.model, models: undefined, newAgentSession: true,
+        ...current, provider, model, models: undefined, modelSettings, newAgentSession: true, contextLimitReached: undefined,
         turns: current.turns.map((turn) => turn.provider ? turn : { ...turn, provider: current.provider }),
       }));
       await previous?.close();
@@ -152,34 +317,87 @@ export class AgentSessions {
     const session = this.state.sessions.find(({ id }) => id === sessionId);
     if (!session) throw new YokaiError('NOT_FOUND', 'Session is unavailable.');
     if (session.historyOnly) throw new YokaiError('FORBIDDEN', 'Start a new thread to send a message.');
+    this.requireExternalProvider(session.provider);
     if (this.running.has(sessionId) || this.configuring.has(sessionId)) throw new YokaiError('BUSY', 'The thread is busy.');
-    if (session.turns.length >= agentLimits.turns) throw new YokaiError('BUSY', 'This session is full. Start a new session.');
+    const native = isNativeAgent(session.provider) ? this.requireNativeProvider(session.provider) : undefined;
     let thread = this.threads.get(sessionId);
     if (!thread && !isExternalAgent(session.provider)) {
       thread = this.makeThread(sessionId, session.provider, []);
       this.threads.set(sessionId, thread);
     }
     if (!thread) throw new YokaiError('NOT_FOUND', 'Session is unavailable.');
-    const run: Run = { id: randomUUID(), controller: new AbortController() };
+    this.startTurn(session, thread, prompt, scenario, native);
+  }
+
+  async continueFromTranscript({ sessionId, prompt }: Actions['sendAgentPrompt']['args'], prepare: (
+    provider: ExternalAgentProvider, projectId?: string, standaloneRoot?: string,
+  ) => Promise<string[]>, validate?: (roots: string[], projectId?: string) => Promise<void>) {
+    const session = this.state.sessions.find(({ id }) => id === sessionId);
+    if (!session || (!session.historyOnly && !session.contextLimitReached) || !isExternalAgent(session.provider) || !session.turns.length) {
+      throw new YokaiError('FORBIDDEN', 'This thread cannot continue from a saved transcript.');
+    }
+    if (this.configuring.has(sessionId) || this.running.has(sessionId)) throw new YokaiError('BUSY', 'The thread is busy.');
+    this.configuring.add(sessionId);
+    try {
+      const { provider, projectId } = session;
+      const roots = await prepare(provider, projectId, this.workspace(sessionId).standaloneRoot);
+      const current = this.state.sessions.find(({ id }) => id === sessionId);
+      if (!current || (!current.historyOnly && !current.contextLimitReached) || current.projectId !== projectId || current.provider !== provider) {
+        throw new YokaiError('CANCELLED', 'The thread workspace or provider changed. Try again.');
+      }
+      const create = this.external[provider];
+      if (!create) throw new YokaiError('NOT_FOUND', `${agentProviderNames[provider]} is unavailable.`);
+      const thread = this.makeThread(sessionId, provider, roots, projectId, current.contextLimitReached ? current.model : undefined);
+      this.threads.set(sessionId, thread);
+      this.resumable.delete(sessionId);
+      if (!projectId && roots[0]) this.standaloneRoots.set(sessionId, roots[0]);
+      this.startTurn(current, thread, prompt, 'reply', undefined, async (signal) => {
+        if (!current.contextLimitReached) return promptWithTranscript(current.turns, prompt);
+        const nextPrompt = await promptWithSummary(current.turns, prompt, create, current.model?.id,
+          this.externalSummaries.get(sessionId), (summary) => {
+            this.externalSummaries.set(sessionId, summary);
+            this.update(sessionId, (session) => session);
+          }, signal);
+        await validate?.(roots, projectId);
+        if (this.external[provider] !== create || this.state.sessions.find(({ id }) => id === sessionId)?.projectId !== projectId) {
+          throw new YokaiError('CANCELLED', 'The thread workspace or provider changed. Try again.');
+        }
+        return nextPrompt;
+      });
+    } finally {
+      this.configuring.delete(sessionId);
+    }
+  }
+
+  private startTurn(session: AgentSession, thread: AgentThread, prompt: string, scenario: Actions['sendAgentPrompt']['args']['scenario'],
+    native?: NativeProvider, transcriptPrompt?: (signal: AbortSignal) => Promise<string>) {
+    const sessionId = session.id;
+    const startedAt = Date.now();
+    const run: Run = { id: randomUUID(), controller: new AbortController(), startedTime: performance.now() };
     this.running.set(sessionId, run);
     this.update(sessionId, (current) => ({
-      ...current, newAgentSession: undefined,
+      ...current, newAgentSession: undefined, modelSettings: undefined,
+      ...(transcriptPrompt && { historyOnly: undefined, canResume: undefined, model: current.contextLimitReached ? current.model : undefined, models: undefined }),
       title: current.turns.length === 0 ? shortThreadTitle(prompt) || current.title : current.title,
       turns: [...current.turns, {
-        id: run.id, provider: current.provider, prompt, response: '', status: 'running',
+        id: run.id, provider: current.provider, model: transcriptPrompt && !current.contextLimitReached ? undefined : current.model,
+        prompt, response: '', status: 'running', startedAt,
         ...(isNativeAgent(current.provider) && current.newAgentSession ? { startsContext: true } : {}),
       }],
     }));
-    void this.execute(sessionId, thread, run, { prompt, scenario });
+    void this.execute(sessionId, thread, run, { prompt, scenario }, native, transcriptPrompt);
   }
 
-  async setModel({ sessionId, modelId }: Actions['setAgentModel']['args']) {
+  async setModel({ sessionId, modelId, modelSettings }: Actions['setAgentModel']['args']) {
+    const session = this.state.sessions.find(({ id }) => id === sessionId);
+    if (session) this.requireExternalProvider(session.provider);
     const thread = this.threads.get(sessionId);
     if (!thread?.setModel) throw new YokaiError('NOT_FOUND', 'This thread does not support model selection.');
     if (this.running.has(sessionId) || this.configuring.has(sessionId)) throw new YokaiError('BUSY', 'The thread is busy.');
     this.configuring.add(sessionId);
     try {
-      await thread.setModel(modelId);
+      await thread.setModel(modelId, modelSettings);
+      return this.state.sessions.find(({ id }) => id === sessionId)?.models ?? null;
     } finally {
       this.configuring.delete(sessionId);
     }
@@ -190,7 +408,7 @@ export class AgentSessions {
     this.publish(this.state.sessions.map((session) => {
       if (session.projectId !== projectId) return session;
       this.resumable.delete(session.id);
-      return { ...session, projectId: undefined, canResume: undefined };
+      return { ...session, projectId: undefined, canResume: undefined, filesPane: clearWorkspacePaths(session.filesPane) };
     }));
   }
 
@@ -217,6 +435,7 @@ export class AgentSessions {
     for (const run of runs) run.controller.abort();
     for (const controller of this.titleRequests.keys()) controller.abort();
     await Promise.allSettled([
+      ...runs.flatMap(({ preparing }) => preparing ? [preparing] : []),
       ...this.titleRequests.values(),
       ...[...this.threads.values()].map(async (thread) => thread.close()),
     ]);
@@ -227,14 +446,28 @@ export class AgentSessions {
     this.changed(this.state);
   }
 
-  private makeThread(id: string, provider: AgentProvider, roots: string[], projectId?: string, model?: AgentModel) {
+  private requireExternalProvider(provider: AgentProvider) {
+    if (isExternalAgent(provider) && !this.external[provider]) {
+      throw new YokaiError('NOT_FOUND', `${agentProviderNames[provider]} is unavailable.`);
+    }
+  }
+
+  private requireNativeProvider(provider: NativeAgentProvider) {
+    const configured = this.native[provider];
+    if (!configured) throw new YokaiError('NOT_FOUND', `No ${agentProviderNames[provider]} model is configured.`);
+    return configured;
+  }
+
+  private makeThread(id: string, provider: AgentProvider, roots: string[], projectId?: string, model?: AgentModel, modelSettings?: AgentModelSettings) {
     if (provider === 'mock') return this.mock();
     if (isNativeAgent(provider)) {
-      const configured = this.native[provider];
-      if (!configured) throw new YokaiError('NOT_FOUND', `No ${agentProviderNames[provider]} model is configured.`);
+      const configured = this.requireNativeProvider(provider);
       return configured.create(() => {
         const turns = this.state.sessions.find((session) => session.id === id)?.turns ?? [];
         return turns.at(-1)?.startsContext ? [] : turns.slice(0, -1);
+      }, {
+        read: () => this.nativeSummaries.get(id),
+        write: (summary) => this.nativeSummaries.set(id, summary),
       });
     }
     const [workspace, ...additionalRoots] = roots;
@@ -242,10 +475,14 @@ export class AgentSessions {
     if (!create || !workspace) throw new YokaiError('NOT_FOUND', `${agentProviderNames[provider]} and a workspace are required.`);
     const thread = create(workspace, additionalRoots, (models) => {
       if (this.threads.get(id) !== thread) return;
+      const reportedModel = models?.options.find((option) => option.id === models.current);
+      const run = this.running.get(id);
       this.update(id, (session) => ({
-        ...session, models, model: models?.options.find((option) => option.id === models.current) ?? session.model,
+        ...session, models, model: reportedModel ?? session.model,
+        turns: run && reportedModel ? session.turns.map((turn) =>
+          turn.id === run.id && !turn.response ? { ...turn, model: reportedModel } : turn) : session.turns,
       }));
-    }, model?.id);
+    }, model?.id, undefined, modelSettings);
     this.bindings.set(thread, { roots, projectId });
     return thread;
   }
@@ -261,14 +498,45 @@ export class AgentSessions {
     }));
   }
 
-  private async execute(sessionId: string, thread: AgentThread, run: Run, input: Parameters<AgentThread['run']>[0]) {
+  private async execute(sessionId: string, thread: AgentThread, run: Run, input: Parameters<AgentThread['run']>[0],
+    native?: NativeProvider, transcriptPrompt?: (signal: AbortSignal) => Promise<string>) {
     const { signal } = run.controller;
     let remaining: number = agentLimits.response;
     let truncated = false;
     try {
+      if (transcriptPrompt) {
+        run.preparing = transcriptPrompt(signal);
+        input = { ...input, prompt: await run.preparing };
+        delete run.preparing;
+        signal.throwIfAborted();
+      }
       await thread.run(input, {
         signal,
         requestApproval: (description, details, approvalSignal) => this.requestApproval(sessionId, run, description, details, approvalSignal),
+        emitPlan: (plan) => {
+          if (!signal.aborted) this.updateTurn(sessionId, run, (turn) => ({ ...turn, plan }));
+        },
+        emitTool: (update) => {
+          if (signal.aborted) return;
+          this.updateTurn(sessionId, run, (turn) => {
+            const calls = turn.toolCalls ?? [];
+            const existing = calls.find(({ id }) => id === update.id);
+            if (existing) {
+              const { title = existing.title, name = existing.name, kind = existing.kind,
+                status = existing.status, input = existing.input, output = existing.output,
+                paths = existing.paths, command = existing.command, terminalOutput = existing.terminalOutput } = update;
+              const diffs = update.diffs?.map((diff) => {
+                const previous = existing.diffs?.find(({ path }) => path === diff.path);
+                return { ...diff, expandedContext: previous?.expandedContext, position: previous?.position };
+              }) ?? existing.diffs;
+              const updated = { ...existing, title, name, kind, status, input, output, paths, diffs, command, terminalOutput };
+              return { ...turn, toolCalls: calls.map((call) => call === existing ? updated : call) };
+            }
+            if (!update.title || !update.status) return turn;
+            const call = { ...update, title: update.title, status: update.status };
+            return { ...turn, toolCalls: [...calls, call].slice(-agentActivityLimits.tools) };
+          });
+        },
         emitText: (chunk) => {
           if (signal.aborted || truncated || !chunk) return;
           truncated = chunk.length > remaining;
@@ -286,17 +554,37 @@ export class AgentSessions {
       if (remoteId && binding && current && binding.projectId === current.projectId) {
         this.resumable.set(sessionId, { sessionId: remoteId, roots: binding.roots });
       }
+      if (current?.contextLimitReached) this.update(sessionId, (session) => ({ ...session, contextLimitReached: undefined }));
       run.approval?.finish('cancelled');
-      this.updateTurn(sessionId, run, (turn) => ({ ...turn, status: 'completed' }));
+      this.updateTurn(sessionId, run, (turn) => ({
+        ...turn, status: 'completed', elapsedMs: Math.round(performance.now() - run.startedTime), toolCalls: settleTools(turn.toolCalls),
+      }));
       const firstReply = current?.turns.find((turn) => turn.response.trim() && (turn.status === 'completed' || turn.id === run.id));
-      if (current && firstReply?.id === run.id) this.generateTitle(current, firstReply);
+      if (!transcriptPrompt && current && firstReply?.id === run.id && (!isNativeAgent(current.provider) || this.native[current.provider] === native)) {
+        this.generateTitle(current, firstReply);
+      }
     } catch (error) {
       run.approval?.finish('cancelled');
-      this.updateTurn(sessionId, run, (turn) => signal.aborted || (error instanceof YokaiError && error.code === 'CANCELLED')
-        ? { ...turn, status: 'stopped' }
-        : { ...turn, status: 'failed', error: problem(error, { code: 'INTERNAL', message: 'Agent response failed.' }).message.slice(0, 256) });
+      const contextOverflow = !native && !signal.aborted && error instanceof ContextWindowError;
+      if ((transcriptPrompt || contextOverflow) && this.running.get(sessionId) === run && this.threads.get(sessionId) === thread) {
+        if (contextOverflow) this.resumable.delete(sessionId);
+        this.threads.delete(sessionId);
+        void Promise.resolve().then(() => thread.close()).catch(() => {});
+        this.update(sessionId, (current) => {
+          const contextLimitReached = contextOverflow ? true as const : current.contextLimitReached;
+          return { ...current, contextLimitReached, historyOnly: contextLimitReached ? undefined : true,
+            canResume: undefined, models: undefined };
+        });
+      }
+      this.updateTurn(sessionId, run, (turn) => {
+        const settled = { ...turn, toolCalls: settleTools(turn.toolCalls), elapsedMs: Math.round(performance.now() - run.startedTime) };
+        return signal.aborted || (error instanceof YokaiError && error.code === 'CANCELLED')
+          ? { ...settled, status: 'stopped' }
+          : { ...settled, status: 'failed', error: problem(error, { code: 'INTERNAL', message: 'Agent response failed.' }).message.slice(0, 256) };
+      });
     } finally {
       this.running.delete(sessionId);
+      if (native && this.threads.get(sessionId) === thread) this.threads.delete(sessionId);
     }
   }
 
@@ -332,15 +620,20 @@ export class AgentSessions {
         clearTimeout(timeout);
         signal.removeEventListener('abort', cancel);
         delete run.approval;
+        this.updateTurn(sessionId, run, (turn) => ({ ...turn, approval: { id, description, details, status: outcome } }));
         resolve(outcome);
       };
       const cancel = () => finish('cancelled');
       const timeout = setTimeout(() => finish('expired'), mockAgentConfig.approvalTimeoutMs);
       signal.addEventListener('abort', cancel, { once: true });
       run.approval = { id, finish };
-      this.updateTurn(sessionId, run, (turn) => ({ ...turn, approval: { id, description, details, status: 'pending' } }));
+      this.updateTurn(sessionId, run, (turn) => ({
+        ...turn,
+        earlierApprovals: turn.approval
+          ? [...(turn.earlierApprovals ?? []), turn.approval].slice(-(agentActivityLimits.approvals - 1)) : undefined,
+        approval: { id, description, details, status: 'pending' },
+      }));
     });
-    this.updateTurn(sessionId, run, (turn) => ({ ...turn, approval: { id, description, details, status: decision } }));
     if (decision === 'cancelled') throw new YokaiError('CANCELLED', 'Approval was cancelled.');
     return decision;
   }

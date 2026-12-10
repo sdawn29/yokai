@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import Ajv from 'ajv';
 import { agentLimits, json } from '@yokai/workbench-contract';
 import type { Workbench } from '@yokai/workbench-contract';
 import type { Json } from '@yokai/sdk';
 import { agentToolLimits } from '../config/constants';
 import { fitsJsonBudget } from '../shared/validation';
+import { toolPreview } from './adapter';
 import type { TurnContext } from './adapter';
 
 export type ToolDefinition = { name: string; description: string; schema: Workbench['tools'][number]['inputSchema'] };
@@ -47,14 +49,23 @@ export async function callAgentTool(target: ToolOption | undefined, args: unknow
   const decision = await context.requestApproval(`Run ${target.tool.title}`.slice(0, 256), details, signal);
   signal.throwIfAborted();
   if (decision !== 'approved') return { error: decision === 'expired' ? 'Tool approval expired.' : 'Tool call denied.' };
+  const id = randomUUID();
+  context.emitTool?.({ id, name: target.tool.id, title: target.tool.title, status: 'in_progress' });
   try {
     const result = await registry.invoke(target.tool.id, input.data, signal);
     signal.throwIfAborted();
-    return fitsJsonBudget(result, agentToolLimits.toolResultBytes)
-      ? { text: JSON.stringify(result) }
-      : { error: 'Tool result exceeded its size limit.' };
+    if (!fitsJsonBudget(result, agentToolLimits.toolResultBytes)) {
+      const error = 'Tool result exceeded its size limit.';
+      context.emitTool?.({ id, status: 'failed', output: error });
+      return { error };
+    }
+    const text = JSON.stringify(result);
+    context.emitTool?.({ id, status: 'completed', output: toolPreview(text) });
+    return { text };
   } catch {
     signal.throwIfAborted();
-    return { error: 'Tool execution failed or the tool is no longer available.' };
+    const error = 'Tool execution failed or the tool is no longer available.';
+    context.emitTool?.({ id, status: 'failed', output: error });
+    return { error };
   }
 }

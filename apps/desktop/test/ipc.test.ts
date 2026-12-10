@@ -14,12 +14,23 @@ function handler(tool: IpcHandlers['tool']): IpcHandlers {
     getSettings: async () => assert.fail('Unexpected settings operation'),
     pickAgentExecutable: async () => assert.fail('Unexpected settings operation'),
     resetAgentExecutable: async () => assert.fail('Unexpected settings operation'),
+    setExternalProviderEnabled: async () => assert.fail('Unexpected settings operation'),
     saveLocalProvider: async () => assert.fail('Unexpected settings operation'),
-    restartToApplySettings: async () => assert.fail('Unexpected settings operation'),
     agentSnapshot: async () => ({ revision: 0, sessions: [], cursorAvailable: false, codexAvailable: false, claudeAvailable: false }),
     searchConversations: async () => assert.fail('Unexpected conversation search'),
+    copyReplyCode: async () => assert.fail('Unexpected clipboard write'),
+    openReplyLink: async () => assert.fail('Unexpected external link'),
+    readActivityFile: async () => assert.fail('Unexpected activity file read'),
+    setActivityDiffContext: async () => assert.fail('Unexpected diff context update'),
+    setActivityDiffPosition: async () => assert.fail('Unexpected diff position update'),
+    setActivityDisclosure: async () => assert.fail('Unexpected activity disclosure update'),
+    listWorkspaceDirectory: async () => assert.fail('Unexpected workspace directory read'),
+    readWorkspaceFile: async () => assert.fail('Unexpected workspace file read'),
+    setWorkspaceFilesState: async () => assert.fail('Unexpected Files pane update'),
     listCursorModels: async () => assert.fail('Unexpected model catalog request'),
+    cachedAgentModels: async () => assert.fail('Unexpected cached model catalog request'),
     listAcpModels: async () => assert.fail('Unexpected model catalog request'),
+    previewAgentModel: async () => assert.fail('Unexpected model settings preview'),
     listProjects: async () => [],
     listProjectSkills: async () => ({ skills: [], limited: false }),
     readProjectSkill: async () => 'Skill instructions',
@@ -45,6 +56,16 @@ function handler(tool: IpcHandlers['tool']): IpcHandlers {
   };
 }
 
+test('Activity file IPC rejects supplied roots, line overrides, and malformed paths', async () => {
+  const handlers = handler(async () => assert.fail('Unexpected execution'));
+  const request = { sessionId: randomUUID(), turnId: randomUUID(), toolCallId: 'read-1', path: 'sample.txt', requestId: randomUUID() };
+  for (const override of [{ roots: ['/'] }, { line: 2 }, { diffLine: 0 }, { diffLine: 121 }, { path: 'file\0.txt' }]) {
+    const result = await receive(handlers, 'readActivityFile', validSender, { ...request, ...override });
+    assert.ok(!result.ok);
+    assert.equal(result.error.code, 'INVALID_REQUEST');
+  }
+});
+
 test('IPC rejects other windows, subframes and disallowed origins or URLs', async () => {
   const handlers = handler(async () => assert.fail('Unexpected execution'));
   for (const fields of [
@@ -56,6 +77,24 @@ test('IPC rejects other windows, subframes and disallowed origins or URLs', asyn
     assert.ok(!result.ok);
     assert.equal(result.error.code, 'FORBIDDEN');
   }
+});
+
+test('reply actions accept only bounded plain text and HTTP or HTTPS links', async () => {
+  const handlers = handler(async () => null);
+  for (const url of ['file:///tmp/example', 'javascript:alert(1)', 'https://user:pass@example.com/']) {
+    const result = await receive(handlers, 'openReplyLink', validSender, { url });
+    assert.ok(!result.ok);
+    assert.equal(result.error.code, 'INVALID_REQUEST');
+  }
+  for (const args of [{ code: 1 }, { code: 'x'.repeat(agentLimits.response + 2) }, { code: 'test', html: '<b>test</b>' }]) {
+    const result = await receive(handlers, 'copyReplyCode', validSender, args);
+    assert.ok(!result.ok);
+    assert.equal(result.error.code, 'INVALID_REQUEST');
+  }
+  handlers.openReplyLink = async () => null;
+  handlers.copyReplyCode = async () => null;
+  assert.deepEqual(await receive(handlers, 'openReplyLink', validSender, { url: 'https://example.com/' }), { ok: true, value: null });
+  assert.deepEqual(await receive(handlers, 'copyReplyCode', validSender, { code: 'const x = 1;\n' }), { ok: true, value: null });
 });
 
 test('conversation search IPC accepts a bounded query with no additional fields', async () => {
@@ -107,12 +146,23 @@ test('project and scoped session IPC accepts IDs rather than renderer-supplied f
     await receive(handlers, 'createAgentSession', validSender, { provider: 'cursor', cwd: '/unregistered' }),
     await receive(handlers, 'createAgentSession', validSender, { provider: 'cursor', folderId }),
     await receive(handlers, 'createAgentSession', validSender, { provider: 'mock', firstPrompt: 'hello', modelId: 'fast' }),
+    await receive(handlers, 'createAgentSession', validSender, { provider: 'mock', firstPrompt: 'hello', modelSettings: { effort: 'high' } }),
+    await receive(handlers, 'setAgentModel', validSender, { sessionId: randomUUID(), modelId: 'fast', modelSettings: { configId: 'mode', effort: 'high' } }),
+    await receive(handlers, 'setAgentModel', validSender, { sessionId: randomUUID(), modelId: 'fast', modelSettings: { contextLength: 200_000 } }),
+    await receive(handlers, 'previewAgentModel', validSender, { provider: 'mock', requestId: randomUUID() }),
+    await receive(handlers, 'previewAgentModel', validSender, { provider: 'cursor', requestId: randomUUID(), scope: { kind: 'project', projectId: '/unregistered' } }),
+    await receive(handlers, 'previewAgentModel', validSender, { provider: 'cursor', requestId: randomUUID(), executable: '/override' }),
     await receive(handlers, 'listCursorModels', validSender, { requestId: randomUUID(), executable: '/override' }),
+    await receive(handlers, 'cachedAgentModels', validSender, { projectId: '/unregistered' }),
+    await receive(handlers, 'cachedAgentModels', validSender, { executable: '/override' }),
     await receive(handlers, 'listAcpModels', validSender, { provider: 'claude', requestId: randomUUID(), cwd: '/unregistered' }),
     await receive(handlers, 'listAcpModels', validSender, { provider: 'mock', requestId: randomUUID() }),
     await receive(handlers, 'listAcpModels', validSender, { provider: 'claude', requestId: randomUUID(), projectId: '/unregistered' }),
     await receive(handlers, 'switchAgent', validSender, { sessionId: randomUUID(), provider: 'codex', cwd: '/unregistered' }),
     await receive(handlers, 'resumeAgentSession', validSender, { sessionId: randomUUID(), providerSessionId: 'external-session' }),
+    await receive(handlers, 'sendAgentPrompt', validSender, {
+      sessionId: randomUUID(), prompt: 'Continue', scenario: 'reply', fromTranscript: true, transcript: ['renderer-supplied history'],
+    }),
     await receive(handlers, 'switchAgent', validSender, { sessionId: randomUUID(), provider: 'mock', modelId: 'fast' }),
   ]) {
     assert.ok(!result.ok);
@@ -173,11 +223,14 @@ test('settings IPC rejects renderer-supplied executable paths and invalid local 
   for (const reply of [
     await receive(handlers, 'pickAgentExecutable', validSender, { provider: 'cursor', path: '/tmp/executable' }),
     await receive(handlers, 'resetAgentExecutable', validSender, { provider: 'ollama' }),
+    await receive(handlers, 'setExternalProviderEnabled', validSender, { provider: 'ollama', enabled: false }),
+    await receive(handlers, 'setExternalProviderEnabled', validSender, { provider: 'cursor', enabled: 'false' }),
+    await receive(handlers, 'setExternalProviderEnabled', validSender, { provider: 'cursor', enabled: false, path: '/tmp/executable' }),
     await receive(handlers, 'saveLocalProvider', validSender, { provider: 'ollama', host: 'example.com', port: 9867 }),
     await receive(handlers, 'saveLocalProvider', validSender, { provider: 'lmstudio', port: 65536 }),
+    await receive(handlers, 'saveLocalProvider', validSender, { provider: 'lmstudio', enabled: 'false' }),
     await receive(handlers, 'saveLocalProvider', validSender, { provider: 'ollama', model: 'invalid model' }),
     await receive(handlers, 'saveLocalProvider', validSender, { provider: 'ollama' }),
-    await receive(handlers, 'restartToApplySettings', validSender, { args: [] }),
   ]) {
     assert.ok(!reply.ok);
     assert.equal(reply.error.code, 'INVALID_REQUEST');

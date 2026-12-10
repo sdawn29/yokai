@@ -11,9 +11,9 @@ export function Modal({ open, onOpenChange, title, initialFocus, dismissible = t
   children: ReactNode;
 }) {
   return <Dialog open={open} onOpenChange={onOpenChange} dismissible={dismissible} closeOnOutsidePress={false}>
-    <DialogBackdrop className="fixed inset-0 z-40 bg-black/65 backdrop-blur-[2px]" />
+    <DialogBackdrop className="ui-dialog-backdrop" />
     <DialogContent initialFocus={initialFocus}
-      className="ui-edge ui-squircle fixed inset-0 z-50 m-auto block h-fit max-h-[calc(100%-2rem)] w-[min(29rem,calc(100%-2rem))] overflow-auto rounded-overlay bg-panel p-4.5 text-ink shadow-2xl">
+      className="ui-dialog-surface fixed inset-0 z-50 m-auto block h-fit max-h-[calc(100%-2rem)] w-[min(29rem,calc(100%-2rem))] overflow-auto p-4.5">
       <DialogTitle className="ui-section-title">{title}</DialogTitle>
       {children}
     </DialogContent>

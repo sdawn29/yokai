@@ -11,8 +11,8 @@ export interface WorkbenchClient {
     get(): Promise<Actions['getSettings']['result']>;
     pickExecutable(args: Actions['pickAgentExecutable']['args']): Promise<Actions['pickAgentExecutable']['result']>;
     resetExecutable(args: Actions['resetAgentExecutable']['args']): Promise<Actions['resetAgentExecutable']['result']>;
+    setExternalEnabled(args: Actions['setExternalProviderEnabled']['args']): Promise<Actions['setExternalProviderEnabled']['result']>;
     saveLocal(args: Actions['saveLocalProvider']['args']): Promise<Actions['saveLocalProvider']['result']>;
-    restart(): Promise<null>;
   };
   projects: {
     list(): Promise<Project[]>;
@@ -24,14 +24,25 @@ export interface WorkbenchClient {
   };
   agents: {
     getSnapshot(): Promise<AgentSnapshot>;
+    copyReplyCode(code: string): Promise<void | null>;
+    openReplyLink(url: string): Promise<void | null>;
+    readActivityFile(args: Omit<Actions['readActivityFile']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readActivityFile']['result']>;
+    setActivityDiffContext(args: Actions['setActivityDiffContext']['args']): Promise<null>;
+    setActivityDiffPosition(args: Actions['setActivityDiffPosition']['args']): Promise<null>;
+    setActivityDisclosure(args: Actions['setActivityDisclosure']['args']): Promise<null>;
+    listWorkspaceDirectory(args: Omit<Actions['listWorkspaceDirectory']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['listWorkspaceDirectory']['result']>;
+    readWorkspaceFile(args: Omit<Actions['readWorkspaceFile']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readWorkspaceFile']['result']>;
+    setWorkspaceFilesState(args: Actions['setWorkspaceFilesState']['args']): Promise<null>;
     searchConversations(query: string): Promise<Actions['searchConversations']['result']>;
     listCursorModels(options?: RequestOptions): Promise<Actions['listCursorModels']['result']>;
+    cachedModels(projectId?: string): Promise<Actions['cachedAgentModels']['result']>;
     listAcpModels(provider: Actions['listAcpModels']['args']['provider'], projectId?: string, options?: RequestOptions): Promise<Actions['listAcpModels']['result']>;
+    previewModel(args: Omit<Actions['previewAgentModel']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['previewAgentModel']['result']>;
     subscribe(listener: (snapshot: AgentSnapshot) => void): () => void;
     create(args: Actions['createAgentSession']['args']): Promise<string | null>;
     resume(args: Actions['resumeAgentSession']['args']): Promise<null>;
     send(args: Actions['sendAgentPrompt']['args']): Promise<null>;
-    setModel(args: Actions['setAgentModel']['args']): Promise<null>;
+    setModel(args: Actions['setAgentModel']['args']): Promise<Actions['setAgentModel']['result']>;
     switchAgent(args: Actions['switchAgent']['args']): Promise<null>;
     stop(args: Actions['stopAgentTurn']['args']): Promise<null>;
     answer(args: Actions['answerAgentApproval']['args']): Promise<null>;

@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import type { AgentProvider } from '@yokai/workbench-contract';
+import type { AgentProvider, WorkspaceFilesState, WorkspaceScope } from '@yokai/workbench-contract';
 import { CheckIcon, ChevronDownIcon, ChevronRightIcon, EmptyState, TerminalIcon } from '@yokai/ui';
 import { useLayout } from '../../app/layout-state';
 import { WorkspaceFrame } from '../../app/workspace-frame';
@@ -9,12 +9,15 @@ import { workbenchClient } from '../../platform/client';
 import { useWorkbench } from '../workbench';
 import { useProjects } from '../projects';
 import { AgentConversation } from './components/agent-conversation';
+import { AgentReply, UserMessage } from './components/conversation-bubbles';
+import { MarkdownReply } from './components/markdown-reply';
 import { NewThread } from './components/new-thread';
 import { SessionComposer } from './components/session-composer';
 import { SessionNavigation } from './components/session-navigation';
 import { ProjectOverview } from './components/project-overview';
 import { useAgentSnapshot } from './data/agent-queries';
 import { HomeUtility } from './components/home-utility';
+import type { ActivityFileRequest } from './components/activity-file-preview';
 import { useSessionPreview } from './preview-state';
 import { sampleSessionSchema, sampleSessions } from './session-preview';
 import type { HomeSessionId, SampleSessionId } from './session-preview';
@@ -39,32 +42,32 @@ function Conversation({ sessionId }: { sessionId: SampleSessionId }) {
   }
 
   return <>
-    <div ref={log} className="conversation-scroll flex flex-1 flex-col focus-visible:-outline-offset-2" role="log" aria-label="Sample conversation" tabIndex={0}>
-      <div className="mx-auto flex min-h-40 w-full max-w-2xl flex-1 flex-col gap-3 px-4 py-3 sm:px-5 md:px-8">
+    <div ref={log} className="conversation-scroll flex flex-1 flex-col" role="log" aria-label="Sample conversation" tabIndex={0}>
+      <div className="mx-auto flex min-h-40 w-full max-w-2xl shrink-0 grow flex-col gap-3 px-4 pt-3 pb-6 sm:px-5 md:px-8">
         {session.prompt && <>
-          <p className="conversation-message">{session.prompt}</p>
-          <article className="text-sm leading-relaxed">
-            <h2 className="ui-section-title mb-1">{session.heading}</h2>
-            <p>{session.response}</p>
-            {sessionId === 'release' && <details className="ui-surface group mt-2 overflow-hidden">
-              <summary className="ui-row ui-control cursor-pointer list-none hover:bg-raised focus-visible:-outline-offset-2">
-                <span className="grid size-control shrink-0 place-items-center rounded-control bg-inset"><TerminalIcon size={14} aria-hidden="true" /></span>
-                <span className="min-w-0"><strong className="block font-medium">Echo</strong><small className="block text-xs text-muted">Hello Yokai</small></span>
-                <span className="ml-auto flex items-center gap-1.5 text-xs text-muted"><CheckIcon size={13} aria-hidden="true" />Completed</span>
-                <ChevronDownIcon className="shrink-0 text-muted group-open:rotate-180" size={14} aria-hidden="true" />
-              </summary>
-              <pre className="bg-inset p-2 text-xs whitespace-pre-wrap">{JSON.stringify({ echo: session.heading })}</pre>
-            </details>}
-            {sessionId === 'release' && <SampleExtensionLink />}
-          </article>
+          <UserMessage>{session.prompt}</UserMessage>
+          <AgentReply>
+            <article>
+              <h2 className="ui-section-title mb-1">{session.heading}</h2>
+              <MarkdownReply text={session.response} />
+              {sessionId === 'release' && <details className="ui-surface group mt-2 overflow-hidden bg-inset/45">
+                <summary className="ui-row ui-control cursor-pointer list-none hover:bg-raised">
+                  <span className="grid size-control shrink-0 place-items-center rounded-control bg-inset/45"><TerminalIcon size={14} aria-hidden="true" /></span>
+                  <span className="min-w-0"><strong className="block font-medium">Echo</strong><small className="block text-xs text-muted">Hello Yokai</small></span>
+                  <span className="ml-auto flex items-center gap-1.5 text-xs text-muted"><CheckIcon size={13} aria-hidden="true" />Completed</span>
+                  <ChevronDownIcon className="shrink-0 text-muted group-open:rotate-180" size={14} aria-hidden="true" />
+                </summary>
+                <pre className="bg-inset/45 p-2 text-xs whitespace-pre-wrap wrap-anywhere">{JSON.stringify({ echo: session.heading })}</pre>
+              </details>}
+              {sessionId === 'release' && <SampleExtensionLink />}
+            </article>
+          </AgentReply>
         </>}
         {sessionId === 'new' && !messages?.length && <div className="m-auto text-center">
           <h2 className="text-xl font-semibold">New thread</h2>
           <p className="mt-1 text-sm text-muted">Try the sample composer.</p>
         </div>}
-        {messages?.map((message, index) => <p className="conversation-message" key={index}>
-          {message}
-        </p>)}
+        {messages?.map((message, index) => <UserMessage key={index}>{message}</UserMessage>)}
       </div>
     </div>
     <SessionComposer draft={draft} onDraft={(value) => write(sessionId, value)} onSend={submit}
@@ -99,11 +102,42 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   const cursorAvailable = agents.data?.cursorAvailable ?? false;
   const codexAvailable = agents.data?.codexAvailable ?? false;
   const claudeAvailable = agents.data?.claudeAvailable ?? false;
-  const sidebarOpen = useLayout((state) => state.homeRightOpen);
-  const setSidebarOpen = useLayout((state) => state.setHomeRightOpen);
+  const defaultSidebarOpen = useLayout((state) => state.homeRightOpen);
+  const defaultUtilityTab = useLayout((state) => state.utilityTab);
+  const setDefaultSidebarOpen = useLayout((state) => state.setHomeRightOpen);
+  const setDefaultUtilityTab = useLayout((state) => state.setUtilityTab);
+  const [paneError, setPaneError] = useState<{ sessionId: string; message: string }>();
+  const [activityFile, setActivityFile] = useState<{ request: ActivityFileRequest; revision: number }>();
+  const activityRevision = useRef(0);
+  const onActivityHandled = useCallback((revision: number) => {
+    setActivityFile((current) => current?.revision === revision ? undefined : current);
+  }, []);
+  const workspaceProjectId = overview || draft ? projectId : undefined;
+  const workspaceSessionId = !overview && !draft ? agent?.id : undefined;
+  const savedPane = workspaceSessionId ? agent?.filesPane : undefined;
+  const sidebarOpen = savedPane?.open ?? defaultSidebarOpen;
+  const utilityTab = savedPane?.tab ?? defaultUtilityTab;
+  const scope = useMemo<WorkspaceScope | undefined>(() => {
+    if (workspaceProjectId) return { kind: 'project', projectId: workspaceProjectId };
+    return workspaceSessionId ? { kind: 'thread', sessionId: workspaceSessionId } : undefined;
+  }, [workspaceProjectId, workspaceSessionId]);
   const remember = useSessionPreview((state) => state.setLastHome);
   useEffect(() => remember(overview ? { project: projectId }
     : { session: sessionId, ...(draft ? { project: projectId, agent: draftAgent } : {}) }), [remember, overview, draft, projectId, sessionId, draftAgent]);
+
+  async function updateUtility(patch: Pick<WorkspaceFilesState, 'open' | 'tab' | 'width'>) {
+    if (!workspaceSessionId) {
+      if (patch.open !== undefined) setDefaultSidebarOpen(patch.open);
+      if (patch.tab !== undefined) setDefaultUtilityTab(patch.tab);
+      return;
+    }
+    setPaneError(undefined);
+    try {
+      await workbenchClient.agents.setWorkspaceFilesState({ sessionId: workspaceSessionId, ...patch });
+    } catch (error) {
+      setPaneError({ sessionId: workspaceSessionId, message: error instanceof Error ? error.message : 'Could not save the Files pane.' });
+    }
+  }
 
   const caption = overview || draft ? undefined : sessionProject?.name ?? (sample ? 'Sample session' : 'Standalone thread');
   return <WorkspaceFrame section="Home" title={title} caption={caption}
@@ -112,12 +146,18 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       projects={projects.data ?? []} projectId={projectId} projectsError={projects.error} />}
     rightPane={{
       open: sidebarOpen,
-      onOpen: () => setSidebarOpen(true),
-      content: <HomeUtility onClose={() => {
-        setSidebarOpen(false);
-        requestAnimationFrame(() => document.getElementById('home-utility-open')?.focus());
-      }} />,
+      onOpen: () => updateUtility({ open: true }),
+      size: workspaceSessionId ? { sessionId: workspaceSessionId, width: savedPane?.width, onCommit: (width) => updateUtility({ width }) } : undefined,
+      content: sidebarOpen && <HomeUtility key={workspaceProjectId ?? (workspaceSessionId && `${workspaceSessionId}:${agent?.projectId ?? agent?.provider}`)}
+        scope={scope} savedFilesPane={savedPane} tab={utilityTab} onTabChange={(tab) => void updateUtility({ tab })}
+        onActivityHandled={onActivityHandled} activityFile={agent && activityFile?.request.sessionId === agent.id ? activityFile : undefined}
+        onClose={async () => {
+          await updateUtility({ open: false });
+          requestAnimationFrame(() => document.getElementById('home-utility-open')?.focus());
+        }} />,
     }}>
+    {paneError && paneError.sessionId === workspaceSessionId &&
+      <p role="alert" className="rule-b shrink-0 px-4 py-2 text-sm">{paneError.message}</p>}
     {agents.data?.historyError && <p role="alert" className="rule-b shrink-0 px-4 py-2 text-sm">{agents.data.historyError}</p>}
     {draft && workbenchClient.mode === 'desktop' ? <NewThread projects={projects.data ?? []} projectId={projectId}
       draftAgent={draftAgent} cursorAvailable={cursorAvailable} codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}
@@ -129,7 +169,15 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
             : <EmptyState title="Project unavailable" description={projects.error?.message} />}
         </div>
       : sample ? <Conversation sessionId={sample} />
-      : agent ? <AgentConversation key={agent.id} session={agent} cursorAvailable={cursorAvailable} codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels} />
+      : agent ? <AgentConversation key={agent.id} session={agent} cursorAvailable={cursorAvailable}
+        codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}
+        openFile={(turnId, toolCallId, path, diffLine) => {
+          setActivityFile({
+            request: { sessionId: agent.id, turnId, toolCallId, path, ...(diffLine === undefined ? {} : { diffLine }) },
+            revision: ++activityRevision.current,
+          });
+          void updateUtility({ open: true, tab: 'files' });
+        }} />
       : <div className="page-content">
           {agents.isPending ? <p role="status" className="text-sm text-muted">Loading session…</p>
             : <EmptyState title="Thread unavailable" description={agents.error?.message ?? 'Open a thread from the sidebar.'} />}

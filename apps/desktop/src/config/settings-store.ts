@@ -14,9 +14,11 @@ import { externalProviderConfig, localProviderConfig, settingsStorage } from './
 const storedSettings = z.strictObject({
   version: z.literal(1),
   external: z.partialRecord(externalAgentProvider, executablePath.refine(path.isAbsolute)),
+  externalEnabled: z.partialRecord(externalAgentProvider, z.boolean()).optional(),
   local: z.partialRecord(nativeAgentProvider, z.strictObject({
     model: configuredModelName.optional(),
     port: localModelPort.optional(),
+    enabled: z.boolean().optional(),
   })),
 });
 type StoredSettings = z.infer<typeof storedSettings>;
@@ -32,7 +34,8 @@ function resolveSettings(saved: StoredSettings, env: NodeJS.ProcessEnv): Provide
     const parsed = executablePath.safeParse(input);
     const effective = parsed.success ? parsed.data : defaultPath;
     return [provider, {
-      path: effective, available: parsed.success && Boolean(findAgentExecutable(effective)),
+      path: effective, enabled: saved.externalEnabled?.[provider] ?? true,
+      available: parsed.success && Boolean(findAgentExecutable(effective)),
       overridden: override !== undefined, custom: selected !== undefined,
     }];
   })) as SettingsSnapshot['external'];
@@ -46,6 +49,7 @@ function resolveSettings(saved: StoredSettings, env: NodeJS.ProcessEnv): Provide
     const model = parsedModel.success ? parsedModel.data : '';
     return [provider, {
       model, port: parsedPort.success ? parsedPort.data : config.defaultPort,
+      enabled: saved.local[provider]?.enabled ?? true,
       modelOverride: modelOverride !== undefined, portOverride: portOverride !== undefined,
       configured: Boolean(model) && parsedPort.success,
     }];
@@ -53,16 +57,9 @@ function resolveSettings(saved: StoredSettings, env: NodeJS.ProcessEnv): Provide
   return { external, local };
 }
 
-function runtimeKey({ external, local }: ProviderSettings) {
-  return JSON.stringify([
-    ...externalAgentProvider.options.map((provider) => [external[provider].path, external[provider].available]),
-    ...nativeAgentProvider.options.map((provider) => [local[provider].model, local[provider].port, local[provider].configured]),
-  ]);
-}
-
 export class SettingsStore {
   private saved: StoredSettings = { version: 1, external: {}, local: {} };
-  private initial?: ProviderSettings;
+  private loaded = false;
   private loadError?: string;
   private pending = Promise.resolve();
 
@@ -94,15 +91,14 @@ export class SettingsStore {
     } catch {
       this.loadError = 'Saved provider settings could not be read. Yokai preserved the settings file.';
     }
-    this.initial = resolveSettings(this.saved, this.env);
-    return this.initial;
+    this.loaded = true;
+    return resolveSettings(this.saved, this.env);
   }
 
   snapshot(): SettingsSnapshot {
     const resolved = resolveSettings(this.saved, this.env);
     return {
       ...resolved,
-      restartRequired: this.initial !== undefined && runtimeKey(this.initial) !== runtimeKey(resolved),
       loadError: this.loadError,
     };
   }
@@ -120,7 +116,13 @@ export class SettingsStore {
     });
   }
 
-  setLocal({ provider, model, port }: Actions['saveLocalProvider']['args']) {
+  setExternalEnabled({ provider, enabled }: Actions['setExternalProviderEnabled']['args']) {
+    return this.update((saved) => ({
+      ...saved, externalEnabled: { ...saved.externalEnabled, [provider]: enabled },
+    }));
+  }
+
+  setLocal({ provider, model, port, enabled }: Actions['saveLocalProvider']['args']) {
     return this.update((saved) => {
       const config = localProviderConfig[provider];
       if ((model !== undefined && this.env[config.modelEnv] !== undefined) ||
@@ -129,7 +131,10 @@ export class SettingsStore {
       }
       return {
         ...saved, local: { ...saved.local, [provider]: {
-          ...saved.local[provider], ...(model === undefined ? {} : { model }), ...(port === undefined ? {} : { port }),
+          ...saved.local[provider],
+          ...(model === undefined ? {} : { model }),
+          ...(port === undefined ? {} : { port }),
+          ...(enabled === undefined ? {} : { enabled }),
         } },
       };
     });
@@ -141,7 +146,7 @@ export class SettingsStore {
 
   private update(change: (saved: StoredSettings) => StoredSettings) {
     const write = this.pending.then(async () => {
-      if (!this.initial || this.loadError) throw new YokaiError('FORBIDDEN', 'Provider settings are unavailable for editing.');
+      if (!this.loaded || this.loadError) throw new YokaiError('FORBIDDEN', 'Provider settings are unavailable for editing.');
       const updated = storedSettings.parse(change(this.saved));
       const temporary = this.filename + '.' + randomUUID() + '.tmp';
       try {

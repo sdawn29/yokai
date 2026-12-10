@@ -4,7 +4,20 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 import { test } from 'node:test';
 import { chromium } from 'playwright-core';
+import type { Locator } from 'playwright-core';
 import axe from 'axe-core';
+
+async function assertTranslucent(surface: Locator, maxAlpha = 254) {
+  const { alpha, blur } = await surface.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const context = document.createElement('canvas').getContext('2d')!;
+    context.fillStyle = style.backgroundColor;
+    context.fillRect(0, 0, 1, 1);
+    return { alpha: context.getImageData(0, 0, 1, 1).data[3]!, blur: style.backdropFilter };
+  });
+  assert.ok(alpha > 0 && alpha <= maxAlpha);
+  assert.match(blur, /blur\(/);
+}
 
 const mime: Record<string, string> = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
@@ -36,9 +49,9 @@ test('built stories support keyboard navigation and pass component accessibility
   const page = await browser.newPage();
   page.setDefaultTimeout(7000);
 
-  async function open(id: string) {
+  async function open(id: string, target = page) {
     // Run axe explicitly after each interaction so Storybook cannot start a competing audit.
-    await page.goto(origin + '/iframe.html?id=' + id + '&viewMode=story&globals=a11y.manual:!true');
+    await target.goto(origin + '/iframe.html?id=' + id + '&viewMode=story&globals=a11y.manual:!true');
   }
   async function audit(selector = '#storybook-root') {
     await page.addScriptTag({ content: axe.source });
@@ -52,10 +65,43 @@ test('built stories support keyboard navigation and pass component accessibility
     assert.deepEqual(violations, []);
   }
 
+  async function assertFocusFill(control: ReturnType<typeof page.locator>, filled: boolean) {
+    assert.deepEqual(await control.evaluate((element) => {
+      const { backgroundImage, outlineStyle } = getComputedStyle(element);
+      return { filled: backgroundImage.startsWith('linear-gradient('), outlineStyle };
+    }), { filled, outlineStyle: 'none' });
+  }
+
+  function inputSurface(control: Locator) {
+    return control.evaluate((element) => {
+      const { backgroundColor, backgroundImage, outlineStyle, outlineWidth } = getComputedStyle(element);
+      return { backgroundColor, backgroundImage, outlineStyle, outlineWidth: outlineStyle === 'none' ? '0px' : outlineWidth };
+    });
+  }
+
+  async function waitForInputOutlineFade(control: Locator) {
+    await control.evaluate(async (element) => {
+      const fades = element.getAnimations().filter((animation) =>
+        animation instanceof CSSAnimation && animation.animationName === 'ui-input-focus-fade');
+      await Promise.all(fades.map((fade) => fade.finished));
+    });
+  }
+
   await open('controls-textarea-field--invalid');
   const field = page.getByRole('textbox', { name: 'JSON input' });
   await field.waitFor();
   assert.ok(await field.getAttribute('aria-describedby'));
+  await field.press('Tab');
+  const unfocusedField = await inputSurface(field);
+  await page.keyboard.press('Shift+Tab');
+  await field.and(page.locator(':focus-visible')).waitFor();
+  assert.equal(unfocusedField.outlineStyle, 'none');
+  assert.deepEqual(await inputSurface(field), { ...unfocusedField, outlineStyle: 'solid', outlineWidth: '1px' });
+  await field.press('x');
+  await field.and(page.locator(':focus')).waitFor();
+  assert.equal(await field.evaluate((element) => getComputedStyle(element).animationDuration), '0.15s');
+  await waitForInputOutlineFade(field);
+  assert.deepEqual(await inputSurface(field), unfocusedField);
   await audit();
 
   await open('layout-panel-tabs--utility-tabs');
@@ -74,6 +120,7 @@ test('built stories support keyboard navigation and pass component accessibility
   await trigger.click();
   const search = page.getByRole('combobox', { name: 'Search commands' });
   await search.waitFor();
+  await assertTranslucent(page.getByRole('dialog', { name: 'Search' }));
   await audit('[role="dialog"]');
   await page.keyboard.press('Escape');
   await search.waitFor({ state: 'hidden' });
@@ -92,9 +139,9 @@ test('built stories support keyboard navigation and pass component accessibility
   await command.getByText('Hello Yokai', { exact: true }).waitFor();
   await command.hover();
   assert.equal(await command.getAttribute('title'), null);
-  assert.equal(await command.evaluate((element) => getComputedStyle(element).outlineStyle), 'none');
+  await assertFocusFill(command, false);
   await search.press('ArrowDown');
-  assert.equal(await command.evaluate((element) => getComputedStyle(element).outlineStyle), 'solid');
+  await assertFocusFill(command, true);
   await audit('[role="dialog"]');
   await search.press('Enter');
   await page.getByRole('status').getByText('Selected example.hello.greet').waitFor();
@@ -107,6 +154,7 @@ test('built stories support keyboard navigation and pass component accessibility
   const name = modal.getByRole('textbox', { name: 'Project name' });
   await name.waitFor();
   assert.equal(await name.evaluate((element) => element === document.activeElement), true);
+  await assertTranslucent(modal);
   await audit('[role="dialog"]');
   await page.keyboard.press('Escape');
   await modal.waitFor({ state: 'hidden' });
@@ -120,13 +168,14 @@ test('built stories support keyboard navigation and pass component accessibility
   const research = page.getByRole('option', { name: 'Research workspace' });
   await research.hover();
   await research.and(page.locator('[data-highlighted]')).waitFor();
-  assert.equal(await research.evaluate((element) => getComputedStyle(element).outlineStyle), 'none');
+  await assertFocusFill(research, false);
+  await assertTranslucent(page.getByRole('listbox'));
   await audit('[role="listbox"]');
   await page.keyboard.press('Escape');
   await scope.press('Enter');
   await page.keyboard.press('ArrowDown');
   await research.and(page.locator('[data-highlighted]')).waitFor();
-  assert.equal(await research.evaluate((element) => getComputedStyle(element).outlineStyle), 'solid');
+  await assertFocusFill(research, true);
   await page.keyboard.press('Enter');
   await scope.getByText('Research workspace').waitFor();
 
@@ -137,8 +186,29 @@ test('built stories support keyboard navigation and pass component accessibility
   await picker.press('Enter');
   await pickerSearch.waitFor();
   assert.equal(await pickerSearch.evaluate((element) => element === document.activeElement), true);
+  await assertTranslucent(pickerDialog);
   const cursorTab = pickerDialog.getByRole('tab', { name: 'Cursor', exact: true });
   const codexTab = pickerDialog.getByRole('tab', { name: 'Codex', exact: true });
+  const searchSurface = pickerSearch.locator('..');
+  const defaultSearch = await inputSurface(searchSurface);
+  assert.equal(defaultSearch.outlineStyle, 'none');
+  await pickerSearch.click();
+  assert.deepEqual(await inputSurface(searchSurface), defaultSearch);
+  await cursorTab.press('Shift+Tab');
+  await pickerSearch.and(page.locator(':focus')).waitFor();
+  const focusedSearch = await inputSurface(searchSurface);
+  assert.deepEqual(focusedSearch, { ...defaultSearch, outlineStyle: 'solid', outlineWidth: '1px' });
+  await pickerSearch.press('z');
+  await pickerSearch.and(page.locator(':focus')).waitFor();
+  await waitForInputOutlineFade(searchSurface);
+  assert.deepEqual(await inputSurface(searchSurface), defaultSearch);
+  await cursorTab.press('Shift+Tab');
+  await pickerSearch.and(page.locator(':focus')).waitFor();
+  assert.deepEqual(await inputSurface(searchSurface), focusedSearch);
+  await pickerSearch.click();
+  assert.deepEqual(await inputSurface(searchSurface), defaultSearch);
+  await cursorTab.focus();
+  assert.deepEqual(await inputSurface(searchSurface), { ...focusedSearch, outlineStyle: 'none', outlineWidth: '0px' });
   assert.equal(await cursorTab.getAttribute('aria-selected'), 'true');
   assert.equal(await cursorTab.locator('svg').count(), 1);
   await cursorTab.press('ArrowRight');
@@ -161,14 +231,95 @@ test('built stories support keyboard navigation and pass component accessibility
   assert.equal(await picker.evaluate((element) => element === document.activeElement), true);
 
   await open('controls-tabbed-picker--agent-interaction');
-  await page.getByRole('tab', { name: 'Codex', exact: true }).and(page.locator('[aria-selected="true"]')).waitFor();
+  await page.getByRole('button', { name: 'Model', exact: true }).getByText('Codex default', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Model', exact: true }).and(page.locator(':focus')).waitFor();
+
+  await open('controls-tabbed-picker--quick-settings-agent');
+  await pickerDialog.getByRole('radio', { name: '1M', checked: true }).waitFor();
+
+  await open('controls-tabbed-picker--quick-settings');
+  const browse = pickerDialog.getByRole('button', { name: 'Browse models' });
+  const slider = pickerDialog.getByRole('slider', { name: 'Effort' });
+  await picker.press('Enter');
+  await browse.and(page.locator(':focus')).waitFor();
+  await page.keyboard.press('Tab');
+  await slider.and(page.locator(':focus')).waitFor();
+  await page.keyboard.press('ArrowRight');
+  await slider.and(page.locator('[aria-valuetext="High"]:focus')).waitFor();
+  await page.keyboard.press('ArrowLeft');
+  await slider.and(page.locator('[aria-valuetext="Medium"]:focus')).waitFor();
+  await picker.getByText('Medium', { exact: true }).waitFor();
+  const contextLength = pickerDialog.getByRole('radiogroup', { name: 'Context length' });
+  const selectedContext = contextLength.getByRole('radio', { name: '200K', checked: true });
+  await selectedContext.waitFor();
+  await page.keyboard.press('Tab');
+  await selectedContext.and(page.locator(':focus')).waitFor();
+  await page.keyboard.press('ArrowRight');
+  await contextLength.getByRole('radio', { name: '1M', checked: true }).and(page.locator(':focus')).waitFor();
+  const effortTrack = await pickerDialog.locator('[data-slot="slider-track"]').boundingBox();
+  assert.ok(effortTrack);
+  const trackCenterY = effortTrack.y + effortTrack.height / 2;
+  await page.mouse.move(effortTrack.x + effortTrack.width / 2, trackCenterY);
+  await page.mouse.down();
+  await page.mouse.move(effortTrack.x + effortTrack.width, trackCenterY, { steps: 5 });
+  await slider.and(page.locator('[aria-valuetext="High"]')).waitFor();
+  await picker.getByText('Medium', { exact: true }).waitFor();
+  await page.mouse.up();
+  await picker.getByText('High', { exact: true }).waitFor();
+  await audit('[role="dialog"]');
+  const smallContext = await contextLength.getByRole('radio', { name: '200K' }).boundingBox();
+  const largeContext = await contextLength.getByRole('radio', { name: '1M' }).boundingBox();
+  assert.ok(smallContext && largeContext && smallContext.y === largeContext.y && smallContext.x < largeContext.x);
+  assert.ok(Math.abs(smallContext.width - largeContext.width) < 1);
+  const contextLabelFits = await contextLength.getByRole('radio', { name: '200K' }).evaluate((option) => {
+    const label = option.querySelector('span')!;
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    const text = range.getBoundingClientRect();
+    const chip = option.getBoundingClientRect();
+    return text.left >= chip.left && text.right <= chip.right && text.top >= chip.top && text.bottom <= chip.bottom;
+  });
+  assert.ok(contextLabelFits);
+  await slider.press('Escape');
+  await picker.and(page.locator(':focus')).waitFor();
+
+  const contextShortcut = page.getByRole('button', { name: 'Context length', exact: true });
+  const selectedLength = contextLength.getByRole('radio', { name: '1M', checked: true });
+  await contextShortcut.press('Enter');
+  await selectedLength.and(page.locator(':focus')).waitFor();
+  await assertTranslucent(pickerDialog, 180);
+  assert.equal(await pickerDialog.evaluate((panel) => getComputedStyle(panel).borderTopWidth), '1px');
+  assert.ok(await pickerDialog.evaluate((panel) => parseFloat(getComputedStyle(panel).borderTopLeftRadius) >= 12));
+  assert.equal(await contextShortcut.getAttribute('aria-expanded'), 'true');
+  assert.equal(await picker.getAttribute('aria-expanded'), 'false');
+  await selectedLength.press('Escape');
+  await contextShortcut.and(page.locator(':focus')).waitFor();
+  await picker.click();
+  await browse.and(page.locator(':focus')).waitFor();
+  await contextShortcut.click();
+  await selectedLength.and(page.locator(':focus')).waitFor();
+  await selectedLength.press('Escape');
+  await contextShortcut.and(page.locator(':focus')).waitFor();
+
+  const viewport = page.viewportSize();
+  assert.ok(viewport);
+  await page.setViewportSize({ width: 320, height: 420 });
+  await picker.press('Enter');
+  await browse.waitFor();
+  const panelBounds = await pickerDialog.boundingBox();
+  assert.ok(panelBounds && panelBounds.x >= 0 && panelBounds.x + panelBounds.width <= 320);
+  await browse.press('Enter');
+  await pickerSearch.and(page.locator(':focus')).waitFor();
+  assert.equal(await pickerDialog.evaluate((element) => element.scrollWidth <= element.clientWidth), true);
+  await pickerSearch.press('Escape');
+  await page.setViewportSize(viewport);
 
   await open('controls-tooltip--rail-link');
   const railLink = page.getByRole('link', { name: 'Settings', exact: true });
   const hint = page.getByRole('tooltip', { name: 'Open layout settings' });
   await railLink.hover();
   await hint.waitFor();
-  assert.equal(await hint.evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(27, 27, 27)');
+  await assertTranslucent(hint);
   await page.mouse.move(400, 200);
   await hint.waitFor({ state: 'hidden' });
   await page.keyboard.press('Tab');
@@ -182,6 +333,7 @@ test('built stories support keyboard navigation and pass component accessibility
   await project.hover();
   const details = page.getByRole('region', { name: 'Documentation details' });
   await details.getByText('guides', { exact: true }).waitFor();
+  await assertTranslucent(details.locator('..'));
   await project.focus();
   await page.keyboard.press('Tab');
   const overview = details.getByRole('link', { name: 'Open project overview' });
@@ -203,8 +355,11 @@ test('built stories support keyboard navigation and pass component accessibility
   assert.ok(label.x + label.width < track.x && label.y < track.y + track.height);
   await setting.press('Space');
   assert.equal(await setting.getAttribute('aria-checked'), 'false');
-  assert.equal(await setting.evaluate((element) => getComputedStyle(element).outlineWidth), '2px');
+  await assertFocusFill(setting, true);
   await audit();
+  await page.emulateMedia({ forcedColors: 'active' });
+  assert.equal(await setting.evaluate((element) => getComputedStyle(element).outlineWidth), '2px');
+  await page.emulateMedia({ forcedColors: 'none' });
 
   await open('controls-switch-row--agent-interaction');
   await page.locator('[role="switch"][aria-checked="false"]').waitFor();
@@ -212,4 +367,20 @@ test('built stories support keyboard navigation and pass component accessibility
   await open('layout-workbench--empty');
   await page.getByRole('heading', { name: 'No tools available' }).waitFor();
   await audit();
+
+  const highDensity = await browser.newPage({ deviceScaleFactor: 2 });
+  highDensity.setDefaultTimeout(7000);
+  await open('controls-textarea-field--invalid', highDensity);
+  const highDensityField = highDensity.getByRole('textbox', { name: 'JSON input' });
+  await highDensityField.press('Tab');
+  await highDensity.keyboard.press('Shift+Tab');
+  await highDensityField.and(highDensity.locator(':focus')).waitFor();
+  assert.equal((await inputSurface(highDensityField)).outlineWidth, '1px');
+  await highDensity.emulateMedia({ forcedColors: 'active' });
+  assert.equal((await inputSurface(highDensityField)).outlineWidth, '2px');
+  await highDensity.emulateMedia({ reducedMotion: 'reduce' });
+  await highDensityField.press('x');
+  assert.equal(await highDensityField.evaluate((element) => getComputedStyle(element).animationName), 'none');
+  assert.equal((await inputSurface(highDensityField)).outlineStyle, 'none');
+  await highDensity.close();
 });

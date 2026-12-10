@@ -10,7 +10,7 @@ Separate extension permissions, connector credential scopes and agent/run polici
 
 Treat tool results, PR diffs, issues and documents as untrusted data, not instructions. Avoid secrets in logs and model context. Respect user consent for sending private data to model providers. Scope MCP access per session; avoid unauthenticated network listeners. Use mock credentials and services for tests.
 
-Saved agent prompts and replies are readable text in the Electron profile. Yokai writes the history file with owner-only mode on systems that support it. Approval details, provider session identifiers and workspace paths are omitted. Restoring a transcript never sends a prompt or authorizes an operation. Previously pending approvals expire.
+Saved agent prompts, replies, and bounded edit diffs are readable text in the Electron profile. Yokai creates the local workbench database with owner-only permissions on systems that support them. Approval arguments stay in memory. Restoring a transcript never sends a prompt or authorizes an operation. Previously pending approvals expire.
 
 Agent changes are allowed between turns. Main validates the model against the target provider's catalog and rechecks workspace access. A new provider session receives the next prompt and its authorized working directories. Past prompts, replies and approval decisions stay local unless the user includes their text in a new prompt.
 
@@ -42,15 +42,25 @@ Codex ACP starts with `INITIAL_AGENT_MODE=read-only`. Yokai passes validated pro
 
 Yokai pins the protocol to ACP v1 for this bridge. Claude Code receives registered workspace roots after capability negotiation and uses its own configured permissions. Yokai applies the same one-time approval rules as Cursor and supplies no API-key environment variables, client filesystem capabilities or terminal capabilities. It applies the shared tool policy below. The bridge and its tools run with the user's OS permissions. Its launch environment includes the OS account name so Claude Code can use its normal macOS Keychain lookup.
 
+## Model settings lookup
+
+The model picker can launch a short-lived ACP process to query the read-only `session/options` method. Main resolves the registered project or thread workspace, or uses a temporary directory for a standalone draft. The lookup creates no agent session and submits no prompt or Yokai tool definitions. The agent process runs with its normal OS access.
+
 ## Provider session resumption
 
-The local workbench database can hold opaque provider session IDs and canonical workspace roots. Its full-text index contains thread titles, prompts, and response text. The preload accepts only a Yokai thread ID for resumption. Main checks that the saved scope still matches the registered project or original standalone directory and checks again before enabling the composer. Removing a project invalidates its resume bindings. Yokai never restores an approval grant from history, and approvals during reconnect have no active turn to authorize them. The provider controls transcript retention, permissions, and any provider-managed background work.
+The local workbench database can hold opaque provider session IDs and canonical workspace roots. Its full-text index contains thread titles, prompts, and response text. The preload accepts only a Yokai thread ID for resumption. Main checks that the saved scope still matches the registered project or original standalone directory and checks again before enabling Send. Removing a project invalidates its resume bindings. Yokai never restores an approval grant from history, and approvals during reconnect have no active turn to authorize them. The provider controls transcript retention, permissions, and any provider-managed background work.
 
 When an agent generates a thread title, Yokai sends bounded excerpts of the first completed exchange in a separate request. Native models receive no tool definitions. External agents start in a temporary empty workspace with no additional roots or Yokai tools, and Yokai denies permission requests. The provider retains control of its own tools and permissions.
 
+Saved edit diffs include bounded before-and-after text and file paths in the local workbench database. Activity file previews resolve a recorded path against the thread’s registered project folders or selected standalone workspace. The renderer supplies the thread, turn, tool call and recorded path. Files tree requests use the registered project or thread ID and list one directory at a time. The host checks workspace containment and canonical paths, skips symbolic links, and returns bounded directory entries and read-only UTF-8 previews through IPC.
+
+Transcript continuation requires an explicit send. Main builds the context from local saved prompt and reply text and resolves workspace roots through the normal project or standalone folder checks. The renderer supplies the thread ID and new message. Saved approval grants, tool records, and provider session IDs stay out of the context. The agent handles the included transcript text under its usual provider policies.
+
+Context summaries are derived from prompt and reply text. Native summarization uses the configured model without tool definitions. External recovery sends older prompt and reply text to the same provider in a separate temporary workspace without Yokai tools or restored approvals. Yokai supplies the generated summary as historical context for the next user message. The provider process runs with its usual operating-system permissions. An external turn that ended at the context limit requires a new user message before recovery starts. Past tool approvals remain bound to their original turns.
+
 ## Provider settings
 
-Only the trusted workbench can request a native executable chooser, and the request identifies the provider alone. Main validates the chosen file and saves its path for the next launch. The preload exposes no arbitrary path setter, credential fields or host overrides. Local model settings accept a model identifier and a valid loopback port. Provider authentication stays with the installed CLI or local service.
+Only the trusted workbench can request a native executable chooser, and the request identifies the provider alone. Main validates the chosen file, saves its path, and uses it for new provider connections. The preload exposes no arbitrary path setter, credential fields or host overrides. Local model settings accept a model identifier and a valid loopback port. Provider authentication stays with the installed CLI or local service.
 
 ## Native models
 

@@ -54,7 +54,7 @@ function SkillPreview({ projectId, draft, limit, disabled, onDraft, onClose }: P
     {skill && preview.isPending && <p role="status" className="text-xs text-muted">Loading skill text…</p>}
     {preview.error && <p role="alert" className="text-sm">{preview.error.message}</p>}
     {preview.data !== undefined && <pre aria-label="Skill text" tabIndex={0}
-      className="ui-inset max-h-64 overflow-auto whitespace-pre-wrap wrap-anywhere p-2.5 text-xs leading-5">{preview.data}</pre>}
+      className="ui-inset max-h-64 overflow-auto bg-inset/45 whitespace-pre-wrap wrap-anywhere p-2.5 text-xs leading-5">{preview.data}</pre>}
     {combined !== undefined && !fits && <p role="status" className="text-xs text-muted">
       The skill and draft exceed the {limit.toLocaleString()} character limit.
     </p>}

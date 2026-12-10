@@ -5,7 +5,7 @@ const variants = {
   ghost: 'bg-transparent text-ink enabled:hover:bg-selected enabled:active:bg-raised',
   secondary: 'bg-raised text-ink enabled:hover:bg-selected enabled:active:bg-panel',
   primary: 'bg-action text-ink enabled:hover:bg-action-hover enabled:active:bg-selected',
-  contrast: 'bg-ink text-canvas enabled:hover:bg-neutral-200 enabled:active:bg-neutral-300 disabled:bg-selected disabled:text-muted disabled:opacity-100',
+  contrast: 'bg-action text-ink enabled:hover:bg-action-hover enabled:active:bg-selected disabled:bg-raised/65 disabled:text-subtle disabled:opacity-100',
 } as const;
 
 export type ButtonProps = ComponentProps<typeof SdkButton> & {

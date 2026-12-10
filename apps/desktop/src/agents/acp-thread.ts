@@ -1,26 +1,47 @@
 import type { ChildProcessByStdio } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
-import { agentLimits, agentModelsSchema, agentProviderNames, YokaiError } from '@yokai/workbench-contract';
-import type { AgentModels, ExternalAgentProvider } from '@yokai/workbench-contract';
-import type { ClientConnection, NewSessionRequest, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption } from '@agentclientprotocol/sdk' with { "resolution-mode": "import" };
+import { agentActivityLimits, agentLimits, agentModelsSchema, agentProviderNames, YokaiError } from '@yokai/workbench-contract';
+import type { AgentModels, AgentModelSettings, ExternalAgentProvider } from '@yokai/workbench-contract';
+import type { ClientConnection, NewSessionRequest, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, ToolCallUpdate } from '@agentclientprotocol/sdk' with { "resolution-mode": "import" };
 import { acpLimits } from '../config/constants';
+import { toolPreview } from './adapter';
 import type { AgentThread, TurnContext } from './adapter';
+import { ContextWindowError, reportsContextOverflow } from './context-window';
 import { startAgentMcp } from './agent-mcp';
 import type { ToolRegistry } from './agent-tools';
 
 type Acp = typeof import('@agentclientprotocol/sdk', { with: { "resolution-mode": "import" } });
 type AgentProcess = ChildProcessByStdio<Writable, Readable, null>;
 
-export function modelConfiguration(configOptions: readonly SessionConfigOption[] = []) {
-  const config = configOptions.find((item) => item.category === 'model' && item.type === 'select');
-  const options = config?.type === 'select' ? config.options.flatMap((item) => 'options' in item ? item.options : [item]) : [];
-  const models = agentModelsSchema.safeParse({
-    current: config?.type === 'select' ? config.currentValue : undefined,
+const selectChoices = agentModelsSchema.pick({ current: true, options: true });
+
+function readSelect(config: SessionConfigOption | undefined) {
+  if (config?.type !== 'select' || typeof config.id !== 'string' || !config.id.trim() || config.id.length > 256) return;
+  const options = config.options.flatMap((item) => 'options' in item ? item.options : [item]);
+  const choices = selectChoices.safeParse({
+    current: config.currentValue,
     options: options.map(({ value, name }) => ({ id: value, name })),
   });
   const ids = new Set(options.map(({ value }) => value));
-  return config && models.success && ids.size === options.length && ids.has(models.data.current)
-    ? { id: config.id, models: models.data } : undefined;
+  if (choices.success && ids.size === options.length && ids.has(choices.data.current)) {
+    return { id: config.id, choices: choices.data, entries: options };
+  }
+  return undefined;
+}
+
+export function modelConfiguration(configOptions: readonly SessionConfigOption[] = []) {
+  const model = readSelect(configOptions.find((option) => option.type === 'select' && option.category === 'model'));
+  if (!model) return;
+  const effort = readSelect(configOptions.find((option) => option.type === 'select' &&
+    (option.category === 'thought_level' || ['effort', 'reasoning', 'reasoning_effort', 'thinking_effort'].includes(option.id))));
+  const contextLength = readSelect(configOptions.find((option) => option.type === 'select' &&
+    (option.category == null || option.category === 'model_config') &&
+    (/^(?:model[-_])?context(?:[-_](?:size|length|window(?:[-_](?:size|length))?))?$/.test(option.id) ||
+      /^context (?:size|length|window(?: size| length)?)$/i.test(option.name.trim()))));
+  return {
+    model, effort, contextLength,
+    models: { ...model.choices, effort: effort?.choices, contextLength: contextLength?.choices },
+  };
 }
 
 export function terminateAcpProcess(process: AgentProcess) {
@@ -65,14 +86,54 @@ async function permission(
   }
 }
 
+function activityToolDetails({ rawInput, rawOutput, kind, locations, content }: ToolCallUpdate) {
+  const input = rawInput && typeof rawInput === 'object' ? rawInput as Record<string, unknown> : {};
+  const output = rawOutput && typeof rawOutput === 'object' ? rawOutput as Record<string, unknown> : {};
+  const { files, toolDetails } = agentActivityLimits;
+  const validPath = (path: unknown): path is string =>
+    typeof path === 'string' && Boolean(path.trim()) && path.length <= toolDetails && !path.includes('\0');
+  const fileChanges = content?.filter((item) => item.type === 'diff').filter(({ path }) => validPath(path)).slice(0, files)
+    .map(({ path, oldText, newText }) => ({
+      path,
+      before: oldText?.slice(0, toolDetails) ?? null,
+      after: newText.slice(0, toolDetails),
+      truncated: Math.max(oldText?.length ?? 0, newText.length) > toolDetails ? true as const : undefined,
+    }));
+  const diffs = fileChanges && [...new Map(fileChanges.map((change) => [change.path, change])).values()];
+  const reportedPaths = new Map<string, number | undefined>();
+  for (const { path, line } of locations ?? []) {
+    if (!validPath(path)) continue;
+    const validLine = typeof line === 'number' && Number.isInteger(line) && line > 0 && line <= 0xffffffff;
+    reportedPaths.set(path, reportedPaths.get(path) ?? (validLine ? line : undefined));
+  }
+  for (const path of [input.path, input.filePath, input.file_path]) {
+    if (validPath(path) && !reportedPaths.has(path)) reportedPaths.set(path, undefined);
+  }
+  const paths = [...reportedPaths].slice(0, files).map(([path, line]) => ({ path, line }));
+  const rawCommand = input.command ?? input.cmd ?? (kind === 'execute' ? rawInput : undefined);
+  const command = typeof rawCommand === 'string' ? rawCommand
+    : Array.isArray(rawCommand) && rawCommand.every((part) => typeof part === 'string')
+      ? rawCommand.map((part: string) => JSON.stringify(part)).join(' ') : undefined;
+  const streams = [output.stdout ?? output.output, output.stderr]
+    .filter((stream): stream is string => typeof stream === 'string' && stream.length > 0);
+  const terminalOutput = typeof rawOutput === 'string' ? rawOutput : streams.join('\n');
+  return {
+    paths: paths.length ? paths : undefined,
+    diffs: diffs?.length ? diffs : undefined,
+    command: command ? toolPreview(command) : undefined,
+    terminalOutput: terminalOutput ? toolPreview(terminalOutput) : undefined,
+  };
+}
+
 /** One child and one remote session per Yokai thread. Context is lost if the child exits. */
-export function acpThread({ provider, workspace, additionalDirectories = [], launch, modelsChanged = () => {}, initialModel, tools }: {
+export function acpThread({ provider, workspace, additionalDirectories = [], launch, modelsChanged = () => {}, initialModel, initialSettings, tools }: {
   provider: ExternalAgentProvider;
   workspace: string;
   additionalDirectories?: string[];
   launch: () => AgentProcess;
   modelsChanged?: (models?: AgentModels) => void;
   initialModel?: string;
+  initialSettings?: AgentModelSettings;
   tools?: ToolRegistry;
 }): AgentThread {
   const name = agentProviderNames[provider];
@@ -84,34 +145,54 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
   let sessionId: string | undefined;
   let supportsResume = false;
   let active: TurnContext | undefined;
+  let contextOverflow = false;
   let closed = false;
   let shutdown: Promise<void> | undefined;
-  let modelConfig: { id: string; models: AgentModels } | undefined;
+  let modelConfig: ReturnType<typeof modelConfiguration>;
 
   function publishModels(configOptions: SessionConfigOption[] = []) {
     modelConfig = modelConfiguration(configOptions);
     modelsChanged(modelConfig?.models);
   }
 
-  async function setModel(modelId: string) {
-    if (closed || !connection || !acp || !sessionId || !modelConfig?.models.options.some(({ id }) => id === modelId)) {
-      throw new YokaiError('INVALID_INPUT', 'This model is unavailable for the thread.');
+  async function setOption(kind: 'model' | keyof AgentModelSettings, value: string, label: string) {
+    const config = modelConfig?.[kind];
+    if (closed || !connection || !acp || !sessionId || !config?.choices.options.some(({ id }) => id === value)) {
+      throw new YokaiError('INVALID_INPUT', `This ${label} is unavailable for the thread.`);
     }
-    if (modelId === modelConfig.models.current) return;
-    const timeout = new YokaiError('TIMEOUT', `${name} did not respond to the model change.`);
+    if (value === config.choices.current) return;
+    const timeout = new YokaiError('TIMEOUT', `${name} did not respond to the ${label} change.`);
     const timer = setTimeout(() => { void close(timeout); }, acpLimits.setupMs);
     try {
       const result = await connection.agent.request(acp.methods.agent.session.setConfigOption, {
-        sessionId, configId: modelConfig.id, value: modelId,
+        sessionId, configId: config.id, value,
       });
       publishModels(result.configOptions);
-      if (modelConfig?.models.current !== modelId) throw new YokaiError('INVALID_OUTPUT', `${name} did not confirm the selected model.`);
+      if (modelConfig?.[kind]?.choices.current !== value) {
+        throw new YokaiError('INVALID_OUTPUT', `${name} did not confirm the selected ${label}.`);
+      }
     } catch (error) {
       if (error instanceof YokaiError) throw error;
-      throw new YokaiError('INTERNAL', `${name} could not change the model.`);
+      throw new YokaiError('INTERNAL', `${name} could not change the ${label}.`);
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  async function configureSettings(settings?: AgentModelSettings) {
+    if (settings?.contextLength && !modelConfig?.contextLength?.choices.options.some(({ id }) => id === settings.contextLength)) {
+      throw new YokaiError('INVALID_INPUT', 'This context length is unavailable for the thread.');
+    }
+    if (settings?.effort) await setOption('effort', settings.effort, 'effort');
+    if (settings?.contextLength) await setOption('contextLength', settings.contextLength, 'context length');
+    if (settings?.effort && modelConfig?.effort?.choices.current !== settings.effort) {
+      throw new YokaiError('INVALID_OUTPUT', `${name} did not keep the selected effort after changing the context length.`);
+    }
+  }
+
+  async function setModel(modelId: string, settings?: AgentModelSettings) {
+    await setOption('model', modelId, 'model');
+    await configureSettings(settings);
   }
 
   function close(reason = new YokaiError('HOST_EXITED', `${name} disconnected. Start a new thread.`)) {
@@ -136,9 +217,43 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
       .onNotification(sdk.methods.client.session.update, ({ params }) => {
         const { update } = params;
         if (params.sessionId !== sessionId) return;
+        if (active && provider === 'codex' && update.sessionUpdate === 'session_info_update') {
+          const codex = update._meta?.codex;
+          if (codex && typeof codex === 'object' && 'error' in codex) {
+            const error = codex.error;
+            if (reportsContextOverflow(error) || (error && typeof error === 'object' && 'message' in error &&
+                (!('willRetry' in error) || error.willRetry !== true) && reportsContextOverflow(error.message))) contextOverflow = true;
+          }
+        }
         if (update.sessionUpdate === 'config_option_update') publishModels(update.configOptions);
         if (update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text') {
           active?.emitText(update.content.text);
+        }
+        if (update.sessionUpdate === 'plan') {
+          active?.emitPlan?.(update.entries.slice(0, agentActivityLimits.planSteps).flatMap(({ content, status }) => {
+            const label = content.trim().slice(0, agentActivityLimits.label);
+            return label ? [{ content: label, status }] : [];
+          }));
+        }
+        if (active?.emitTool && (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') &&
+          update.kind !== 'think' && update.toolCallId.length && update.toolCallId.length <= agentActivityLimits.label) {
+          const contentText = update.content?.flatMap((item) =>
+            item.type === 'content' && item.content.type === 'text' ? [item.content.text] : []).join('\n');
+          const output = update.rawOutput == null ? contentText : JSON.stringify(update.rawOutput, null, 2);
+          const details = activityToolDetails(update);
+          active.emitTool({
+            id: update.toolCallId,
+            title: update.title?.trim().slice(0, agentActivityLimits.label) ||
+              (update.sessionUpdate === 'tool_call' ? 'Tool call' : undefined),
+            name: update.name?.trim().slice(0, agentActivityLimits.label) || undefined,
+            kind: update.kind === 'read' || update.kind === 'edit' || update.kind === 'execute'
+              ? update.kind : details.diffs ? 'edit' : undefined,
+            status: update.status ?? (update.sessionUpdate === 'tool_call' ? 'pending' : undefined),
+            input: update.rawInput == null ? undefined : toolPreview(JSON.stringify(update.rawInput, null, 2)),
+            output: output === undefined ? undefined : toolPreview(output),
+            ...details,
+            terminalOutput: details.terminalOutput ?? (contentText ? toolPreview(contentText) : undefined),
+          });
         }
       })
       .onRequest(sdk.methods.client.session.requestPermission, ({ params }) => permission(params, active, sessionId, name))
@@ -150,7 +265,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     const { agent } = connection;
     const initialized = await agent.request(sdk.methods.agent.initialize, {
       protocolVersion: sdk.PROTOCOL_VERSION,
-      clientCapabilities: {},
+      clientCapabilities: provider === 'cursor' ? { _meta: { parameterizedModelPicker: true } } : {},
       clientInfo: { name: 'yokai', title: 'Yokai', version: '0.1.0' },
     });
     if (initialized.protocolVersion !== sdk.PROTOCOL_VERSION) {
@@ -192,13 +307,14 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     }
     sessionId = created.sessionId;
     publishModels(created.configOptions ?? []);
-    if (initialModel && (provider !== 'cursor' || modelConfig?.models.options.some(({ id }) => id === initialModel))) {
-      try {
-        await setModel(initialModel);
-      } catch (error) {
-        void close();
-        throw error;
+    try {
+      if (initialModel && (provider !== 'cursor' || modelConfig?.models.options.some(({ id }) => id === initialModel))) {
+        await setOption('model', initialModel, 'model');
       }
+      await configureSettings(initialSettings);
+    } catch (error) {
+      void close();
+      throw error;
     }
   }
 
@@ -221,7 +337,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         if (acp && error instanceof acp.RequestError && error.code === acp.RequestError.authRequired().code) {
           throw new YokaiError('FORBIDDEN', `Sign in with the ${name} CLI before resuming.`);
         }
-        throw new YokaiError('NOT_FOUND', `${name} could not resume this session. Check its setup or start a new thread.`);
+        throw new YokaiError('NOT_FOUND', `${name} could not resume this session. Check its setup and try again.`);
       } finally {
         clearTimeout(timer);
       }
@@ -230,6 +346,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
       if (closed) throw new YokaiError('HOST_EXITED', `${name} disconnected. Start a new thread.`);
       const { signal } = context;
       active = context;
+      contextOverflow = false;
       let cancelTimer: ReturnType<typeof setTimeout> | undefined;
       let deadline: ReturnType<typeof setTimeout> | undefined;
       let timeoutError: YokaiError | undefined;
@@ -263,6 +380,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
           prompt: [{ type: 'text', text: prompt }],
         });
         if (result.stopReason === 'cancelled') throw new YokaiError('CANCELLED', `${name} cancelled the response.`);
+        if (contextOverflow) throw new ContextWindowError();
         if (result.stopReason !== 'end_turn') throw new YokaiError('INTERNAL', `${name} ended the response: ` + result.stopReason + '.');
       } catch (error) {
         if (timeoutError) throw timeoutError;
@@ -270,6 +388,10 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         if (acp && error instanceof acp.RequestError && error.code === acp.RequestError.authRequired().code) {
           throw new YokaiError('FORBIDDEN', `Sign in with the ${name} CLI before starting a new thread.`);
         }
+        if (acp && error instanceof acp.RequestError && (reportsContextOverflow(error.message) ||
+          reportsContextOverflow(error.data) || (error.data && typeof error.data === 'object' &&
+            (('code' in error.data && reportsContextOverflow(error.data.code)) ||
+              ('message' in error.data && reportsContextOverflow(error.data.message)))))) throw new ContextWindowError();
         if (error instanceof YokaiError) throw error;
         if (closed) throw new YokaiError('HOST_EXITED', `${name} disconnected. Start a new thread.`);
         throw new YokaiError('INTERNAL', `${name} could not finish the request. Check its setup and try again.`);

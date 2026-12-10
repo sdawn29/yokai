@@ -1,7 +1,14 @@
 import { z } from 'zod';
 import { projectId } from './projects';
 
-export const agentLimits = { sessions: 12, turns: 24, prompt: 8192, response: 8192, approvalDetails: 4096 } as const;
+export const agentLimits = { sessions: 12, prompt: 8192, response: 8192, approvalDetails: 4096 } as const;
+export const agentActivityLimits = { tools: 12, approvals: 8, planSteps: 12, label: 256, toolDetails: 1024, files: 4 } as const;
+export const activityFileBytes = 256 * 1024;
+export const activityDiffLineLimit = 120;
+export const workspaceDirectoryLimit = 512;
+export const workspaceExpandedLimit = 128;
+export const workspaceTreeWidth = { min: 30, max: 60, initial: 35 } as const;
+export const workspacePaneWidth = { min: 214, max: 480 } as const;
 export const conversationSearchLimits = { query: 160, results: 12, snippet: 240 } as const;
 export const agentSessionId = z.uuid();
 export const nativeAgentProvider = z.enum(['ollama', 'lmstudio']);
@@ -19,6 +26,8 @@ export function isExternalAgent(provider: AgentProvider): provider is ExternalAg
 export const agentProviderNames = { mock: 'Mock', cursor: 'Cursor', codex: 'Codex', claude: 'Claude Code', ollama: 'Ollama', lmstudio: 'LM Studio' } satisfies Record<AgentProvider, string>;
 export const mockScenario = z.enum(['reply', 'approval', 'failure']);
 export type MockScenario = z.infer<typeof mockScenario>;
+const modelId = z.string().min(1).max(256);
+const agentModel = z.strictObject({ id: modelId, name: z.string().trim().min(1).max(120) });
 
 const approval = z.strictObject({
   id: z.uuid(),
@@ -26,28 +35,104 @@ const approval = z.strictObject({
   details: z.string().max(agentLimits.approvalDetails).optional(),
   status: z.enum(['pending', 'approved', 'denied', 'expired', 'cancelled']),
 });
+const toolPath = z.string().min(1).max(agentActivityLimits.toolDetails).refine((path) => !path.includes('\0'));
+const diffContextKey = z.string().regex(/^context-before-\d{1,3}$/);
+const expandedDiffContext = z.array(diffContextKey).max(activityDiffLineLimit);
+const diffScroll = z.strictObject({ top: z.int().min(0).max(100_000), left: z.int().min(0).max(100_000) });
+const selectedDiffChange = z.int().min(0).max(activityDiffLineLimit * 2 - 1);
+const fileLine = z.int().positive().max(0xffffffff);
+const toolCall = z.strictObject({
+  id: z.string().min(1).max(agentActivityLimits.label),
+  title: z.string().min(1).max(agentActivityLimits.label),
+  name: z.string().min(1).max(agentActivityLimits.label).optional(),
+  kind: z.enum(['read', 'edit', 'execute']).optional(),
+  detailsOpen: z.literal(true).optional(),
+  groupOpen: z.literal(true).optional(),
+  startsGroup: z.literal(true).optional(),
+  status: z.enum(['pending', 'in_progress', 'completed', 'failed', 'unconfirmed']),
+  input: z.string().max(agentActivityLimits.toolDetails).optional(),
+  output: z.string().max(agentActivityLimits.toolDetails).optional(),
+  paths: z.array(z.strictObject({ path: toolPath, line: fileLine.optional() })).max(agentActivityLimits.files).optional(),
+  diffs: z.array(z.strictObject({
+    path: toolPath,
+    before: z.string().max(agentActivityLimits.toolDetails).nullable(),
+    after: z.string().max(agentActivityLimits.toolDetails),
+    truncated: z.literal(true).optional(),
+    expandedContext: expandedDiffContext.optional(),
+    position: z.strictObject({
+      change: selectedDiffChange.optional(),
+      unified: diffScroll.optional(),
+      split: diffScroll.optional(),
+    }).optional(),
+  })).max(agentActivityLimits.files).optional(),
+  command: z.string().max(agentActivityLimits.toolDetails).optional(),
+  terminalOutput: z.string().max(agentActivityLimits.toolDetails).optional(),
+});
+const planStep = z.strictObject({
+  content: z.string().min(1).max(agentActivityLimits.label),
+  status: z.enum(['pending', 'in_progress', 'completed']),
+});
 const turn = z.strictObject({
   id: z.uuid(),
   provider: agentProvider.optional(),
+  model: agentModel.optional(),
   prompt: z.string().min(1).max(agentLimits.prompt),
   response: z.string().max(agentLimits.response),
   startsContext: z.literal(true).optional(),
   responseTruncated: z.boolean().optional(),
+  startedAt: z.int().nonnegative().optional(),
+  elapsedMs: z.int().nonnegative().optional(),
+  activityOpen: z.literal(true).optional(),
   status: z.enum(['running', 'completed', 'stopped', 'failed', 'interrupted']),
   approval: approval.optional(),
+  earlierApprovals: z.array(approval).max(agentActivityLimits.approvals - 1).optional(),
+  toolCalls: z.array(toolCall).max(agentActivityLimits.tools).optional(),
+  plan: z.array(planStep).max(agentActivityLimits.planSteps).optional(),
   error: z.string().max(256).optional(),
 });
-const modelId = z.string().min(1).max(256);
-const agentModel = z.strictObject({ id: modelId, name: z.string().trim().min(1).max(120) });
 export const agentModelCatalogSchema = z.array(agentModel).min(1).max(1024);
 export type AgentModel = z.infer<typeof agentModel>;
 const nativeModels = z.partialRecord(nativeAgentProvider, agentModel);
 export type NativeModels = z.infer<typeof nativeModels>;
-export const agentModelsSchema = z.strictObject({
+const modelChoices = {
   current: modelId,
   options: agentModelCatalogSchema,
+};
+const agentModelSettings = z.strictObject({ effort: modelId.optional(), contextLength: modelId.optional() });
+export type AgentModelSettings = z.infer<typeof agentModelSettings>;
+export const agentModelsSchema = z.strictObject({
+  ...modelChoices,
+  effort: z.strictObject(modelChoices).optional(),
+  contextLength: z.strictObject(modelChoices).optional(),
 });
 export type AgentModels = z.infer<typeof agentModelsSchema>;
+const previewChoices = z.strictObject({ ...modelChoices, current: modelId.optional() });
+const agentModelConfigurationSchema = z.strictObject({
+  effort: previewChoices.optional(),
+  contextLength: previewChoices.optional(),
+});
+export type AgentModelConfiguration = z.infer<typeof agentModelConfigurationSchema>;
+const agentModelPreviewSchema = agentModelsSchema.extend({
+  modelEfforts: z.array(z.strictObject({
+    modelId, options: z.array(agentModel).min(1).max(32), recommended: modelId.optional(),
+  })).max(1024),
+});
+
+const workspacePath = z.string().min(1).max(4096).refine((path) => !path.includes('\0'));
+const workspaceAncestors = z.array(workspacePath).max(512);
+const workspaceScroll = z.strictObject({ top: z.int().min(0).max(10_000_000), left: z.int().min(0).max(10_000_000) });
+export type WorkspaceScroll = z.infer<typeof workspaceScroll>;
+const workspaceSelection = z.strictObject({ path: workspacePath, line: fileLine.optional(), scroll: workspaceScroll.optional() });
+const workspaceFilesState = z.strictObject({
+  open: z.boolean().optional(),
+  tab: z.enum(['browser', 'files']).optional(),
+  width: z.int().min(workspacePaneWidth.min).max(workspacePaneWidth.max).optional(),
+  expanded: z.array(workspacePath).max(workspaceExpandedLimit),
+  file: workspaceSelection.optional(),
+  treeScroll: workspaceScroll.optional(),
+  treeWidthPercent: z.number().min(workspaceTreeWidth.min).max(workspaceTreeWidth.max).optional(),
+});
+export type WorkspaceFilesState = z.infer<typeof workspaceFilesState>;
 
 export const agentSessionSchema = z.strictObject({
   id: agentSessionId,
@@ -56,10 +141,13 @@ export const agentSessionSchema = z.strictObject({
   projectId: projectId.optional(),
   model: agentModel.optional(),
   models: agentModelsSchema.optional(),
+  modelSettings: agentModelSettings.optional(),
   newAgentSession: z.literal(true).optional(),
   historyOnly: z.literal(true).optional(),
   canResume: z.literal(true).optional(),
-  turns: z.array(turn).max(agentLimits.turns),
+  contextLimitReached: z.literal(true).optional(),
+  filesPane: workspaceFilesState.optional(),
+  turns: z.array(turn),
 });
 
 export const agentSnapshotSchema = z.strictObject({
@@ -74,11 +162,93 @@ export const agentSnapshotSchema = z.strictObject({
 export type AgentSnapshot = z.infer<typeof agentSnapshotSchema>;
 export type AgentSession = z.infer<typeof agentSessionSchema>;
 export type AgentTurn = z.infer<typeof turn>;
+export type AgentToolCall = z.infer<typeof toolCall>;
+export function continuesToolGroup(previous: AgentToolCall | undefined, call: AgentToolCall) {
+  return Boolean(previous && !call.startsGroup && previous.kind === call.kind &&
+    (previous.name ?? previous.title) === (call.name ?? call.title));
+}
+export type AgentPlanStep = z.infer<typeof planStep>;
 
 const turnTarget = { sessionId: agentSessionId, turnId: z.uuid() };
+const toolCallId = z.string().min(1).max(agentActivityLimits.label);
+const activityFileTarget = { ...turnTarget, toolCallId, path: toolPath };
+const workspaceScope = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('project'), projectId }),
+  z.strictObject({ kind: z.literal('thread'), sessionId: agentSessionId }),
+]);
+export type WorkspaceScope = z.infer<typeof workspaceScope>;
+const workspaceEntry = z.strictObject({ path: workspacePath, name: z.string().min(1).max(4096), kind: z.enum(['directory', 'file']) });
+export type WorkspaceEntry = z.infer<typeof workspaceEntry>;
+const workspaceFile = { path: workspacePath, text: z.string().max(activityFileBytes) };
 const prompt = z.string().trim().min(1).max(agentLimits.prompt);
 export const agentActions = {
   agentSnapshot: { args: z.undefined(), result: agentSnapshotSchema },
+  copyReplyCode: { args: z.strictObject({ code: z.string().max(agentLimits.response + 1) }), result: z.null() },
+  openReplyLink: {
+    args: z.strictObject({ url: z.string().max(2048).refine((value) => {
+      const url = URL.parse(value);
+      return !!url && (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password;
+    }) }), result: z.null(),
+  },
+  readActivityFile: {
+    args: z.strictObject({
+      ...activityFileTarget, requestId: z.uuid(),
+      diffLine: fileLine.max(activityDiffLineLimit).optional(),
+    }),
+    result: z.strictObject({ ...workspaceFile, line: fileLine.optional(), ancestors: workspaceAncestors }),
+  },
+  setActivityDiffContext: {
+    args: z.strictObject({
+      ...activityFileTarget,
+      change: z.discriminatedUnion('type', [
+        z.strictObject({ type: z.literal('section'), key: diffContextKey, expanded: z.boolean() }),
+        z.strictObject({ type: z.literal('all'), expanded: expandedDiffContext }),
+      ]),
+    }),
+    result: z.null(),
+  },
+  setActivityDiffPosition: {
+    args: z.strictObject({
+      ...activityFileTarget, view: z.enum(['unified', 'split']), scroll: diffScroll, change: selectedDiffChange.optional(),
+    }),
+    result: z.null(),
+  },
+  setActivityDisclosure: {
+    args: z.strictObject({
+      ...turnTarget,
+      target: z.discriminatedUnion('kind', [
+        z.strictObject({ kind: z.literal('activity') }),
+        z.strictObject({ kind: z.literal('details'), toolCallId }),
+        z.strictObject({ kind: z.literal('group'), toolCallId }),
+      ]),
+      open: z.boolean(),
+    }),
+    result: z.null(),
+  },
+  listWorkspaceDirectory: {
+    args: z.strictObject({ scope: workspaceScope, directory: workspacePath.optional(), include: workspacePath.optional(), requestId: z.uuid() }),
+    result: z.strictObject({ entries: z.array(workspaceEntry).max(workspaceDirectoryLimit + 1), limited: z.boolean() }),
+  },
+  readWorkspaceFile: {
+    args: z.strictObject({ scope: workspaceScope, path: workspacePath, requestId: z.uuid() }),
+    result: z.strictObject({ ...workspaceFile, ancestors: workspaceAncestors }),
+  },
+  setWorkspaceFilesState: {
+    args: z.strictObject({
+      sessionId: agentSessionId,
+      open: workspaceFilesState.shape.open,
+      tab: workspaceFilesState.shape.tab,
+      width: workspaceFilesState.shape.width,
+      expanded: workspaceFilesState.shape.expanded.optional(),
+      file: workspaceSelection.optional(),
+      treeScroll: workspaceScroll.optional(),
+      treeWidthPercent: workspaceFilesState.shape.treeWidthPercent,
+      previewScroll: z.strictObject({ path: workspacePath, scroll: workspaceScroll }).optional(),
+    }).refine(({ open, tab, width, expanded, file, treeScroll, previewScroll, treeWidthPercent }) =>
+      open !== undefined || tab !== undefined || width !== undefined || expanded !== undefined || file !== undefined ||
+      treeScroll !== undefined || previewScroll !== undefined || treeWidthPercent !== undefined),
+    result: z.null(),
+  },
   searchConversations: {
     args: z.strictObject({ query: z.string().trim().min(1).max(conversationSearchLimits.query) }),
     result: z.array(z.strictObject({
@@ -86,23 +256,35 @@ export const agentActions = {
     })).max(conversationSearchLimits.results),
   },
   listCursorModels: { args: z.strictObject({ requestId: z.uuid() }), result: agentModelCatalogSchema },
-  listAcpModels: { args: z.strictObject({ provider: z.enum(['codex', 'claude']), requestId: z.uuid(), projectId: projectId.optional() }), result: agentModelCatalogSchema },
+  cachedAgentModels: {
+    args: z.strictObject({ projectId: projectId.optional() }),
+    result: z.strictObject({
+      cursor: agentModelCatalogSchema.optional(),
+      codex: agentModelPreviewSchema.optional(),
+      claude: agentModelPreviewSchema.optional(),
+    }),
+  },
+  listAcpModels: { args: z.strictObject({ provider: z.enum(['codex', 'claude']), requestId: z.uuid(), projectId: projectId.optional() }), result: agentModelPreviewSchema },
+  previewAgentModel: {
+    args: z.strictObject({ provider: externalAgentProvider, modelId: modelId.optional(), scope: workspaceScope.optional(), requestId: z.uuid() }),
+    result: agentModelConfigurationSchema.nullable(),
+  },
   createAgentSession: {
     args: z.strictObject({
       provider: agentProvider, projectId: projectId.optional(),
-      firstPrompt: prompt.optional(), modelId: modelId.optional(),
-    }).refine((args) => !args.modelId || (isExternalAgent(args.provider) && Boolean(args.firstPrompt))),
+      firstPrompt: prompt.optional(), modelId: modelId.optional(), modelSettings: agentModelSettings.optional(),
+    }).refine((args) => !(args.modelId || args.modelSettings) || (isExternalAgent(args.provider) && Boolean(args.firstPrompt))),
     result: agentSessionId.nullable(),
   },
   resumeAgentSession: { args: z.strictObject({ sessionId: agentSessionId }), result: z.null() },
   sendAgentPrompt: {
-    args: z.strictObject({ sessionId: agentSessionId, prompt, scenario: mockScenario }),
+    args: z.strictObject({ sessionId: agentSessionId, prompt, scenario: mockScenario, fromTranscript: z.literal(true).optional() }),
     result: z.null(),
   },
-  setAgentModel: { args: z.strictObject({ sessionId: agentSessionId, modelId }), result: z.null() },
+  setAgentModel: { args: z.strictObject({ sessionId: agentSessionId, modelId, modelSettings: agentModelSettings.optional() }), result: agentModelsSchema.nullable() },
   switchAgent: {
-    args: z.strictObject({ sessionId: agentSessionId, provider: agentProvider, modelId: modelId.optional() })
-      .refine((args) => !args.modelId || isExternalAgent(args.provider)),
+    args: z.strictObject({ sessionId: agentSessionId, provider: agentProvider, modelId: modelId.optional(), modelSettings: agentModelSettings.optional() })
+      .refine((args) => !(args.modelId || args.modelSettings) || isExternalAgent(args.provider)),
     result: z.null(),
   },
   stopAgentTurn: { args: z.strictObject(turnTarget), result: z.null() },

@@ -19,10 +19,10 @@ The desktop shell serves the React and Vite bundle. Home is the session workspac
 ### Configure Yokai in Settings
 
 - **Layout** changes sidebar visibility and resets divider widths. Layout changes apply immediately and survive restart.
-- **External agents** shows the executable paths for Cursor, Codex and Claude Code. Choose a trusted local executable or restore the default path. Install and sign in through each agent's CLI.
-- **Local models** sets the model identifier and loopback port for Ollama and LM Studio. Start the provider's local server separately. Clear a model identifier to disable that provider. The default Ollama port is 11434 and the default LM Studio port is 1234.
+- **Providers** lists Cursor, Codex and Claude Code with their executable status. Turn each agent on or off from the list. The switch takes effect immediately and stays saved across restarts. Responses already in progress can finish. Select a provider to see its path and setup controls. Choose a trusted local executable or restore the default path. Changes apply immediately to new connections. Install and sign in through each agent's CLI.
+- **Local models** sets the model identifier and loopback port for Ollama and LM Studio. Start the provider's local server separately. Use the switch on each card to enable or disable the provider immediately while keeping its saved model and port. The default Ollama port is 11434 and the default LM Studio port is 1234.
 
-Save provider changes and choose **Restart Yokai**. This keeps the current provider configuration in effect until restart. The launch environment variables below remain available for scripts and take precedence over saved values. Settings marks fields controlled by the environment.
+Local model and port changes apply when saved and persist across launches. Launch environment variables take precedence over saved values. Settings marks fields controlled by the environment.
 
 ### Use projects
 
@@ -32,9 +32,11 @@ Project names, source folders, and agent threads are remembered across launches.
 
 Between turns, open **Model** in the conversation and choose a model from another available agent's tab. The transcript and draft stay in place. The new agent begins a fresh session when you send your next message.
 
-After restarting Yokai, open a saved external-agent thread to reconnect automatically when the provider supports it. The composer reopens when the original context is ready. If the connection fails, the transcript stays visible and you can choose **Retry connection**. Use **Start a new thread** for older transcripts or when the original workspace or provider session is unavailable.
+After restarting Yokai, open a saved external-agent thread and start drafting while the provider reconnects. Send becomes available when the connection is ready. If the original session is unavailable, choose **Continue from transcript** to keep using the same thread. Your next message includes recent saved prompts and replies as context for a fresh session with the same provider. You can also choose **Retry connection** if Yokai tried to reconnect.
 
-Yokai stores projects and up to 12 agent threads with 24 turns each in `workbench/workbench.sqlite` under the Electron profile. Search matches saved titles, prompts, and replies. On first launch with SQLite, Yokai imports the existing `projects.json` and `threads.json` files and leaves them in place as backups. App settings stay in `workbench/settings.json`.
+Yokai summarizes older Ollama and LM Studio messages as their context grows. When an external agent reports a context-window error that Yokai recognizes, your next message asks that provider to summarize older messages, then starts a fresh provider session with the summary and recent turns. The full saved transcript stays in the thread.
+
+Yokai stores projects and up to 12 agent threads in `workbench/workbench.sqlite` under the Electron profile. Threads have no fixed turn limit. Search matches saved titles, prompts, and replies. On first launch with SQLite, Yokai imports the existing `projects.json` and `threads.json` files and leaves them in place as backups. App settings stay in `workbench/settings.json`.
 
 ### Use a project skill
 
@@ -51,17 +53,17 @@ Reopen a saved mock thread from the sidebar to continue it. Yokai keeps partial 
 ### Connect Cursor CLI
 
 1. Install Cursor CLI using Cursor's instructions and sign in with `cursor-agent login`. [Cursor CLI](https://cursor.com/cli)
-2. Run `pnpm build && pnpm start`. Yokai checks `~/.local/bin/cursor-agent` on launch. If your CLI lives elsewhere, select it under **Settings → External agents** or use an absolute launch override, for example `YOKAI_CURSOR_AGENT=/path/to/cursor-agent pnpm start`.
+2. Run `pnpm build && pnpm start`. Yokai checks `~/.local/bin/cursor-agent` on launch. If your CLI lives elsewhere, select it under **Settings → Providers** or use an absolute launch override, for example `YOKAI_CURSOR_AGENT=/path/to/cursor-agent pnpm start`.
 3. In **Home**, choose **New thread**, pick a model from the composer's **Model** menu and send a text prompt. If you selected **No project**, Yokai asks for a standalone working folder. Use **Stop response** to cancel. When Cursor supplies a reviewable action and one-time approval options, Yokai shows the operation details with **Deny** and **Allow once**.
 
-Yokai loads the signed-in account's model catalog from Cursor CLI when the new thread composer opens. Choose a specific model or **Cursor default** before the first message. Use **Retry** if the catalog fails to load. Inside an existing Cursor thread, switching models is available when its ACP session advertises model options.
+Yokai shows the last successful Cursor model catalog from the local cache and refreshes it in the background. Choose a specific model or **Cursor default** before the first message. On the first lookup, **Cursor default** is available while discovery runs. Inside an existing Cursor thread, switching models is available when its ACP session advertises model options.
 
 Cursor uses its own account, configured tools and permissions. After restarting Yokai, reopen a saved Cursor thread to resume it when the CLI still has the original session. The browser preview uses sample sessions.
 
 ### Connect Codex ACP
 
 1. Install the standalone ACP bridge with `npm install -g @agentclientprotocol/codex-acp@2.13.0`. Sign in with the Codex CLI using `codex login`. The bridge manages its authentication through Codex. [Codex ACP installation](https://github.com/agentclientprotocol/codex-acp/tree/v2.13.0#installation) · [Codex authentication](https://developers.openai.com/codex/auth)
-2. Build and launch Yokai with `pnpm build && pnpm start`. Yokai checks `~/.local/bin/codex-acp` on launch. Select another executable under **Settings → External agents** or launch with `YOKAI_CODEX_ACP="$(command -v codex-acp)" pnpm start`.
+2. Build and launch Yokai with `pnpm build && pnpm start`. Yokai checks `~/.local/bin/codex-acp` on launch. Select another executable under **Settings → Providers** or launch with `YOKAI_CODEX_ACP="$(command -v codex-acp)" pnpm start`.
 3. In **Home**, open **New thread** and choose the **Codex** tab in the **Model** picker. Yokai loads the models the bridge reports for the selected project before you send a prompt. **Codex default** uses the provider's configured default. Codex starts in read-only mode. The bridge must advertise additional directory support for multi-folder projects.
 
 Yokai uses the installed bridge and does not forward API-key environment variables. After restart, reopen a saved Codex thread to resume it when the bridge still has the original session.
@@ -71,7 +73,7 @@ For a standalone draft, Yokai previews the catalog in an empty temporary folder.
 ### Connect Claude Code ACP
 
 1. Install the maintained bridge with `npm install -g @agentclientprotocol/claude-agent-acp@0.116.0`. Sign in with `claude auth login` using the Claude Code CLI. [Claude Code ACP](https://github.com/agentclientprotocol/claude-agent-acp/tree/v0.116.0) · [Claude CLI reference](https://code.claude.com/docs/en/cli-reference)
-2. Build and launch Yokai with `pnpm build && pnpm start`. Yokai checks `~/.local/bin/claude-agent-acp` on launch. Select another executable under **Settings → External agents** or launch with `YOKAI_CLAUDE_ACP="$(command -v claude-agent-acp)" pnpm start`.
+2. Build and launch Yokai with `pnpm build && pnpm start`. Yokai checks `~/.local/bin/claude-agent-acp` on launch. Select another executable under **Settings → Providers** or launch with `YOKAI_CLAUDE_ACP="$(command -v claude-agent-acp)" pnpm start`.
 3. In **Home**, open **New thread** or wait for an open thread to finish its current turn. Open **Model** and choose the **Claude Code** tab. Select an advertised model or **Claude Code default** and send a message. Choose a standalone working folder when prompted, or use a project to supply all its source folders.
 
 Claude Code manages its account, configured tools and permissions. Yokai forwards no API-key environment variables. After restart, reopen a saved Claude Code thread to resume it when the bridge still has the original session.
@@ -83,7 +85,7 @@ Trust and enable **Hello Yokai** before starting or resuming an external-agent t
 ### Use a local Ollama model
 
 1. Install Ollama, start its local server and pull a model. For example, `ollama pull qwen3:4b` installs a model that supports tool calling. If you run the server yourself, `OLLAMA_NO_CLOUD=1 ollama serve` enables local-only operation. [Ollama quickstart](https://docs.ollama.com/quickstart) · [Local-only mode](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)
-2. In **Settings → Local models**, save `qwen3:4b` as the Ollama model and confirm the port, then restart Yokai. The default endpoint is `127.0.0.1:11434`. The launch overrides are `YOKAI_OLLAMA_MODEL` and `YOKAI_OLLAMA_PORT`.
+2. In **Settings → Local models**, save `qwen3:4b` as the Ollama model and confirm the port. The default endpoint is `127.0.0.1:11434`. The launch overrides are `YOKAI_OLLAMA_MODEL` and `YOKAI_OLLAMA_PORT`.
 3. In **Home**, open **New thread**, choose the **Ollama** tab in the **Model** picker and send a message. You can also switch to Ollama between turns. Reopen a saved Ollama thread with the same configured model to continue from recent completed turns.
 
 To try tool calling, trust and enable **Hello Yokai**, then ask the model to use **Echo** with specific text. If the model advertises tool support and requests Echo, Yokai shows the tool and its exact arguments. Choose **Allow once** to run it or **Deny** to continue without it. Tools declared side-effect-free are eligible. Projects organize native threads without sharing folder paths or contents with the model.
@@ -91,7 +93,7 @@ To try tool calling, trust and enable **Hello Yokai**, then ask the model to use
 ### Use a local LM Studio model
 
 1. Load an LLM in LM Studio. In **Developer**, start its local server and keep it bound to loopback. Yokai uses the server without an API token. [LM Studio server setup](https://lmstudio.ai/docs/developer/core/server)
-2. Read the loaded model identifier in **Developer**. Save it under **Settings → Local models** for LM Studio and confirm the port, then restart Yokai. The default endpoint is `127.0.0.1:1234`. The launch overrides are `YOKAI_LM_STUDIO_MODEL` and `YOKAI_LM_STUDIO_PORT`.
+2. Read the loaded model identifier in **Developer**. Save it under **Settings → Local models** for LM Studio and confirm the port. The default endpoint is `127.0.0.1:1234`. The launch overrides are `YOKAI_LM_STUDIO_MODEL` and `YOKAI_LM_STUDIO_PORT`.
 3. In **Home**, open the **Model** picker and choose the configured model under **LM Studio**. You can configure one Ollama model and one LM Studio model in the same launch. To change providers in an open thread, finish or stop the current turn and choose the other provider in **Model**.
 
 LM Studio chat streams through its Chat Completions endpoint. Yokai checks the LM Studio model catalog before offering tools and enables them when the configured LLM reports that it is trained for tool use. With Hello Yokai enabled, ask the model to run **Echo** and approve the exact arguments in the conversation. Reopen a saved thread with the same provider and model to continue from recent completed turns. [LM Studio tool use](https://lmstudio.ai/docs/developer/openai-compat/tools)

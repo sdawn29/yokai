@@ -76,7 +76,7 @@ export function CommandPalette() {
       maxLength: conversationSearchLimits.query,
     } : undefined} />
     {(notice || command.isPending) && <div role={command.error ? 'alert' : 'status'}
-      className="ui-surface ui-edge fixed right-5 bottom-5 z-30 flex max-w-[calc(100%-2.5rem)] items-center gap-3 px-3 py-2 text-sm shadow-lg">
+      className="ui-overlay-surface fixed right-5 bottom-5 z-30 flex max-w-[calc(100%-2.5rem)] items-center gap-3 rounded-surface px-3 py-2 text-sm shadow-overlay">
       <span className="break-words">{command.isPending ? 'Running command…' : notice}</span>
       {command.isPending
         ? <Button onClick={() => operation.current?.abort()}>Cancel</Button>

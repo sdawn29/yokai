@@ -5,13 +5,13 @@ import type { AgentSnapshot } from './agents';
 import { projectActions } from './projects';
 export { projectFolderId, projectFolderLimit, projectId, projectLimit, projectName, projectNameLimit, projectSkillLimits, projectSkillName } from './projects';
 export type { Project, ProjectFolder, ProjectSkill } from './projects';
-export { agentLimits, agentModelCatalogSchema, agentModelsSchema, agentProvider, agentProviderNames, agentSessionId, agentSessionSchema, agentSnapshotSchema, conversationSearchLimits, externalAgentProvider, isExternalAgent, isNativeAgent, mockScenario, nativeAgentProvider } from './agents';
-export type { AgentModel, AgentModels, AgentProvider, AgentSession, AgentSnapshot, AgentTurn, ExternalAgentProvider, MockScenario, NativeAgentProvider, NativeModels } from './agents';
+export { activityDiffLineLimit, activityFileBytes, agentActivityLimits, agentLimits, agentModelCatalogSchema, agentModelsSchema, agentProvider, agentProviderNames, agentSessionId, agentSessionSchema, agentSnapshotSchema, continuesToolGroup, conversationSearchLimits, externalAgentProvider, isExternalAgent, isNativeAgent, mockScenario, nativeAgentProvider, workspaceDirectoryLimit, workspaceExpandedLimit, workspacePaneWidth, workspaceTreeWidth } from './agents';
+export type { AgentModel, AgentModelConfiguration, AgentModelSettings, AgentModels, AgentPlanStep, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, MockScenario, NativeAgentProvider, NativeModels, WorkspaceEntry, WorkspaceFilesState, WorkspaceScope, WorkspaceScroll } from './agents';
 
 export const macWindowChrome = {
   trafficLightPosition: { x: 12, y: 15 },
   trafficLightInset: 76,
-  minimumSidebarWidth: 196,
+  minimumSidebarWidth: 252,
 } as const;
 
 export const extensionId = z.string().max(80).regex(/^[a-z0-9-]+\.[a-z0-9-]+$/);

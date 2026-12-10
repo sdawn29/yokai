@@ -2,10 +2,28 @@
 import process from 'node:process';
 import path from 'node:path';
 import { userInfo } from 'node:os';
+import { existsSync } from 'node:fs';
+import { setTimeout } from 'node:timers';
 import { createInterface } from 'node:readline';
 
+const solVariants = [
+  { value: 'gpt-5.6-sol-low', name: 'GPT-5.6 Sol 272K Low' },
+  { value: 'gpt-5.6-sol-high-272k', name: 'GPT-5.6 Sol High (272K Context)' },
+  { value: 'gpt-5.6-sol-high', name: 'GPT-5.6 Sol 1M High' },
+  { value: 'gpt-5.6-sol-high-fast', name: 'GPT-5.6 Sol 1M High Fast' },
+];
+const fixtureDirectory = path.dirname(process.argv[1]);
+function afterFixtureGate(name, action) {
+  if (existsSync(path.join(fixtureDirectory, name))) setTimeout(() => afterFixtureGate(name, action), 20);
+  else action();
+}
+
+const standardName = () => existsSync(path.join(fixtureDirectory, '.updated-catalogs')) ? 'Updated Standard' : 'Standard';
 if (process.argv.includes('--list-models')) {
-  process.stdout.write('Available models\nstandard - Standard\nfast - Fast\ncatalog-only - Catalog only\n', () => process.exit(0));
+  const lines = solVariants.map(({ value, name }) => value + ' - ' + name).join('\n');
+  afterFixtureGate('.defer-catalogs', () => process.stdout.write(
+    `Available models\nstandard - ${standardName()}\nfast - Fast\ncatalog-only - Catalog only\nconfigurable - Configurable\n${lines}\n`, () => process.exit(0),
+  ));
 }
 
 // A fake ACP v1 process. The executable name selects a provider's launch contract.
@@ -14,25 +32,45 @@ const claude = path.basename(process.argv[1]) === 'claude-fixture.mjs';
 const acpCatalog = codex || claude;
 const supportsMcp = path.basename(process.argv[1]) === 'cursor-mcp-fixture.mjs';
 const titleWorkspace = path.basename(process.cwd()).startsWith('yokai-acp-title-');
+const summaryWorkspace = path.basename(process.cwd()).startsWith('yokai-acp-summary-');
+const settingsWorkspace = path.basename(process.cwd()).startsWith('yokai-model-settings-');
 let mcp;
 const provider = claude ? 'Claude Code' : codex ? 'Codex' : 'Cursor';
 const lines = createInterface({ input: process.stdin });
-const remote = 'server-thread';
+const remote = existsSync(path.join(process.cwd(), '.forget-session')) ? 'replacement-thread' : 'server-thread';
 const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
 const reply = (id, result) => send({ id, result });
-const update = (text, sessionId = remote) => send({
-  method: 'session/update',
-  params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } },
-});
+const notify = (update, sessionId = remote) => send({ method: 'session/update', params: { sessionId, update } });
+const update = (text, sessionId = remote) =>
+  notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }, sessionId);
 let prompt;
 let count = 0;
 let resumed = false;
-let model = process.argv.find((argument) => argument.startsWith('--model='))?.slice('--model='.length) ?? 'standard';
+const previewModel = codex && process.env.CODEX_CONFIG ? JSON.parse(process.env.CODEX_CONFIG).model : undefined;
+let model = previewModel ?? process.argv.find((argument) => argument.startsWith('--model='))?.slice('--model='.length) ?? 'standard';
 let roots = process.argv.flatMap((arg, index) => arg === '--add-dir' ? [process.argv[index + 1]] : []);
+let previewEfforts = false;
+let cursorParameters = false;
+let effort = 'low';
+let contextLength = '200k';
+const effortOptions = () => model === 'fast' ? [{ value: 'low', name: 'Low' }, { value: 'medium', name: 'Medium' }]
+  : [{ value: 'low', name: 'Low' }, { value: 'high', name: model === 'configurable' ? 'Extended' : 'High' }];
 const models = () => model === 'catalog-only' ? [] : [{
   id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: model,
-  options: [{ value: 'standard', name: claude ? 'Sonnet' : 'Standard' }, { value: 'fast', name: claude ? 'Haiku' : 'Fast' }],
-}];
+  options: [
+    { value: 'standard', name: claude ? 'Sonnet' : standardName() },
+    ...(!acpCatalog && cursorParameters ? [{ value: 'configurable', name: 'Configurable' }, ...solVariants] : []),
+    { value: 'fast', name: claude ? 'Haiku' : 'Fast', ...(acpCatalog && previewEfforts && {
+      _meta: { jetbrains: { air: { version: 1, reasoningEfforts: { values: ['low', 'medium'], recommended: 'medium' } } } },
+    }) },
+  ],
+}, ...(codex || claude && model === 'fast' || cursorParameters && model === 'configurable' ? [{
+  id: 'reasoning_effort', name: 'Reasoning effort', category: 'thought_level', type: 'select',
+  currentValue: effort, options: effortOptions(),
+}, ...(model === 'standard' || model === 'configurable' ? [{
+  id: cursorParameters ? 'context' : 'context_size', name: 'Context size', category: 'model_config', type: 'select', currentValue: contextLength,
+  options: [{ value: '200k', name: '200K' }, { value: '1m', name: '1M' }],
+}] : [])] : [])];
 
 async function callMcp(method, params) {
   const response = await globalThis.fetch(mcp.url, {
@@ -54,7 +92,10 @@ lines.on('line', (line) => {
   const { id, method, params, result } = JSON.parse(line);
   switch (method) {
     case 'initialize':
-      if (params.protocolVersion !== 1 || Object.keys(params.clientCapabilities).length) {
+      previewEfforts = params.clientCapabilities._meta?.jetbrains?.air?.version === 1 &&
+        params.clientCapabilities._meta.jetbrains.air.capabilities?.length === 0;
+      cursorParameters = !acpCatalog && params.clientCapabilities._meta?.parameterizedModelPicker === true;
+      if (params.protocolVersion !== 1 || (Object.keys(params.clientCapabilities).length && !previewEfforts && !cursorParameters)) {
         send({ id, error: { code: -32602, message: 'Unexpected capabilities' } });
         break;
       }
@@ -72,19 +113,29 @@ lines.on('line', (line) => {
       reply(id, { protocolVersion: 1, agentCapabilities: {
         loadSession: true, ...(supportsMcp && { mcpCapabilities: { http: true } }),
         ...(acpCatalog && { sessionCapabilities: { additionalDirectories: {}, options: {}, resume: {} } }),
+        ...(!acpCatalog && cursorParameters && model === 'configurable' && { sessionCapabilities: { options: {} } }),
       }, authMethods: [] });
       break;
     case 'session/options':
-      if (!acpCatalog || params.cwd !== process.cwd() || 'mcpServers' in params ||
+      if (!previewEfforts || (!acpCatalog && !cursorParameters) || params.cwd !== process.cwd() || 'mcpServers' in params ||
         params.additionalDirectories?.some((root) => !path.isAbsolute(root))) {
         send({ id, error: { code: -32602, message: 'Unexpected preview arguments' } });
         break;
       }
-      reply(id, { configOptions: models() });
+      {
+        const replyWithOptions = () => {
+          if (previewModel && existsSync(path.join(process.cwd(), '.defer-model-settings'))) {
+            setTimeout(replyWithOptions, 20);
+          } else {
+            afterFixtureGate('.defer-catalogs', () => reply(id, { configOptions: models() }));
+          }
+        };
+        replyWithOptions();
+      }
       break;
     case 'session/new':
-      if (params.cwd !== process.cwd() || params.mcpServers.length !== Number(supportsMcp && !titleWorkspace) ||
-        (titleWorkspace && (params.additionalDirectories?.length || roots.length))) {
+      if (previewEfforts || settingsWorkspace || params.cwd !== process.cwd() || params.mcpServers.length > Number(supportsMcp && !titleWorkspace) ||
+        ((titleWorkspace || summaryWorkspace) && (params.mcpServers.length || params.additionalDirectories?.length || roots.length))) {
         send({ id, error: { code: -32602, message: 'Unexpected workspace' } });
         break;
       }
@@ -103,17 +154,27 @@ lines.on('line', (line) => {
       [mcp] = params.mcpServers;
       resumed = true;
       if (method === 'session/load') update('Provider replay must stay out of the saved transcript.');
-      reply(id, { configOptions: models() });
+      afterFixtureGate('.defer-resume', () => reply(id, { configOptions: models() }));
       break;
-    case 'session/set_config_option':
-      if (params.sessionId !== remote || params.configId !== 'model' || !['standard', 'fast'].includes(params.value)) {
-        send({ id, error: { code: -32602, message: 'Unexpected model' } });
+    case 'session/set_config_option': {
+      const { configId, value } = params;
+      const config = models().find(({ id }) => id === configId);
+      if (params.sessionId !== remote || !config?.options.some((option) => option.value === value)) {
+        send({ id, error: { code: -32602, message: 'Unexpected config option' } });
         break;
       }
-      model = params.value;
+      if (configId === 'model') {
+        model = value;
+        effort = 'low';
+        contextLength = '200k';
+      }
+      if (configId === 'reasoning_effort') effort = value;
+      if (configId === 'context_size' || configId === 'context') contextLength = value;
       reply(id, { configOptions: models() });
       break;
+    }
     case 'session/prompt': {
+      if (settingsWorkspace) process.exit(4);
       const text = params.prompt[0].text;
       if (params.sessionId !== remote) {
         send({ id, error: { code: -32602, message: 'Unexpected session' } });
@@ -129,7 +190,21 @@ lines.on('line', (line) => {
         reply(id, { stopReason: 'end_turn' });
         break;
       }
+      if (summaryWorkspace) {
+        if (!text.startsWith('Summarize the older conversation messages.') || !text.includes('Remember the violet key') ||
+          text.includes('Continue with a shorter context') || count || mcp) {
+          send({ id, error: { code: -32602, message: 'Unexpected summary request' } });
+          break;
+        }
+        update('The user asked the agent to remember a violet key.');
+        reply(id, { stopReason: 'end_turn' });
+        break;
+      }
       if (text === 'disconnect') process.exit(3);
+      if (text === 'fill context window') {
+        send({ id, error: { code: -32603, message: 'The context window was exceeded' } });
+        break;
+      }
       prompt = { id };
       update('Foreign content', 'another-session');
       update(provider + ' turn ' + ++count + '. ');
@@ -152,6 +227,13 @@ lines.on('line', (line) => {
         break;
       }
       if (text === 'approve' || text === 'missing details') {
+        if (text === 'approve') {
+          prompt.toolCallId = 'read-' + count;
+          notify({ sessionUpdate: 'plan', entries: [{ content: 'Inspect the sample', priority: 'high', status: 'in_progress' }] });
+          notify({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Fixture private reasoning' } });
+          notify({ sessionUpdate: 'tool_call', toolCallId: prompt.toolCallId, title: 'Read sample', name: 'read_file', kind: 'read',
+            status: 'pending', rawInput: { path: 'sample.txt' } });
+        }
         send({ method: 'session/request_permission', id: 500 + count, params: {
           sessionId: remote,
           toolCall: { toolCallId: 'tool-' + count, title: 'Preview the sample', ...(text === 'approve' && { rawInput: { path: 'sample.txt' } }) },
@@ -163,8 +245,16 @@ lines.on('line', (line) => {
         } });
         break;
       }
-      update(text === 'workspace' ? 'Workspace: ' + [process.cwd(), ...roots].map((item) => path.basename(item)).join(', ') + (acpCatalog ? '. Model: ' + model : '')
-        : text === 'model' ? 'Model: ' + model
+      update(text.includes('Summary of older messages:\n"The user asked the agent to remember a violet key."') &&
+        !text.includes('Remember the violet key') &&
+        text.endsWith('Current user message:\nContinue with a shorter context') && !resumed
+        ? 'Recovered the violet key from the shorter context.'
+        : text.startsWith('This is a fresh agent session continuing a saved conversation.') &&
+        text.includes('"user":"Remember the violet key"') && text.includes('"assistant":"Cursor turn 1. Reply received."') &&
+        text.endsWith('Current user message:\nWhat should you remember?') && !resumed
+        ? 'I remember the violet key from the transcript.'
+        : text === 'workspace' ? 'Workspace: ' + [process.cwd(), ...roots].map((item) => path.basename(item)).join(', ') + (acpCatalog ? '. Model: ' + model : '') + (codex || model === 'configurable' ? '. Effort: ' + effort + '. Context: ' + contextLength : claude && effort !== 'low' ? '. Effort: ' + effort : '')
+        : text === 'model' ? 'Model: ' + model + (codex || model === 'configurable' ? '. Effort: ' + effort + '. Context: ' + contextLength : claude && effort !== 'low' ? '. Effort: ' + effort : '')
           : text === 'check resumed context' ? 'Resumed: ' + resumed + '. Roots: ' + roots.map((item) => path.basename(item)).join(', ')
             : 'Reply received.');
       reply(id, { stopReason: 'end_turn' });
@@ -178,6 +268,35 @@ lines.on('line', (line) => {
       break;
     default:
       if (prompt && result?.outcome) {
+        if (prompt.toolCallId && result.outcome.optionId === 'once') {
+          notify({ sessionUpdate: 'tool_call_update', toolCallId: prompt.toolCallId, status: 'completed',
+            content: [{ type: 'content', content: { type: 'text', text: 'Contents read' } }] });
+          notify({ sessionUpdate: 'tool_call', toolCallId: 'read-extra-' + count, title: 'Read notes', name: 'read_file',
+            kind: 'read', status: 'failed', rawInput: { path: 'notes.txt' }, rawOutput: 'Not found' });
+          const editId = 'edit-' + count;
+          const prefix = Array.from({ length: 8 }, (_, index) => `prefix ${index + 1}\n`).join('');
+          const contextLines = Array.from({ length: 16 }, (_, index) => `context ${index + 1}\n`).join('');
+          const sampleDiff = { type: 'diff', path: path.join(process.cwd(), 'sample.txt'),
+            oldText: `${prefix}old\nshared\nold tail\n${contextLines}keep\nremove final\n`,
+            newText: `${prefix}new\nshared\nnew tail\n${contextLines}keep\n` };
+          notify({ sessionUpdate: 'tool_call', toolCallId: editId, title: 'Edit sample', kind: 'edit' });
+          notify({ sessionUpdate: 'tool_call_update', toolCallId: editId, status: 'completed',
+            locations: [{ path: path.join(process.cwd(), 'sample.txt'), line: 10 }],
+            content: [sampleDiff] });
+          notify({ sessionUpdate: 'tool_call', toolCallId: 'edit-again-' + count, title: 'Edit sample again',
+            kind: 'edit', status: 'completed', content: [sampleDiff] });
+          const commandId = 'command-' + count;
+          notify({ sessionUpdate: 'tool_call', toolCallId: commandId, title: 'Run check',
+            kind: 'execute', rawInput: { command: 'echo Check complete' } });
+          notify({ sessionUpdate: 'tool_call_update', toolCallId: commandId, status: 'completed',
+            rawOutput: { stdout: 'Check complete\n', exitCode: 0 } });
+          notify({ sessionUpdate: 'tool_call', toolCallId: 'read-final-' + count, title: 'Read result', name: 'read_file',
+            kind: 'read', status: 'completed', locations: [
+              { path: path.join(process.cwd(), 'src', 'nested', 'result.ts'), line: 60 },
+              { path: path.join(process.cwd(), '..', 'outside.txt') },
+            ] });
+          notify({ sessionUpdate: 'plan', entries: [{ content: 'Inspect the sample', priority: 'high', status: 'completed' }] });
+        }
         update('Permission outcome: ' + (result.outcome.optionId ?? result.outcome.outcome));
         reply(prompt.id, { stopReason: 'end_turn' });
       }

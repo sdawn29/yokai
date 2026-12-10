@@ -7,27 +7,27 @@ interface Drag {
   pointerId: number;
   startX: number;
   startWidth: number;
+  width?: number;
 }
 
 /** A focusable divider that moves horizontally and reports the sidebar width in pixels. */
-export function SidebarResizeHandle({ side, paneId, range, onResize }: {
+export function SidebarResizeHandle({ side, paneId, range, onResize, onResizeCommit }: {
   side: SidebarSide;
   paneId: string;
   range: SidebarRange;
   onResize: (width: number) => void;
+  onResizeCommit?: (width: number) => void;
 }) {
   const drag = useRef<Drag | undefined>(undefined);
   const [dragging, setDragging] = useState(false);
   const direction = side === 'left' ? 1 : -1;
 
-  function resize(value: number) {
-    onResize(clampWidth(value, range.min, range.max));
-  }
-
   function finish(pointerId: number) {
-    if (drag.current?.pointerId !== pointerId) return;
+    const completed = drag.current;
+    if (completed?.pointerId !== pointerId) return;
     drag.current = undefined;
     setDragging(false);
+    if (completed.width !== undefined) onResizeCommit?.(completed.width);
   }
 
   return <div className="sidebar-resize" data-side={side} data-dragging={dragging}
@@ -45,7 +45,10 @@ export function SidebarResizeHandle({ side, paneId, range, onResize }: {
     onPointerMove={(event) => {
       const start = drag.current;
       if (start?.pointerId !== event.pointerId) return;
-      resize(start.startWidth + direction * (event.clientX - start.startX));
+      const width = clampWidth(start.startWidth + direction * (event.clientX - start.startX), range.min, range.max);
+      if (width === (start.width ?? start.startWidth)) return;
+      start.width = width;
+      onResize(width);
     }}
     onPointerUp={(event) => finish(event.pointerId)}
     onPointerCancel={(event) => finish(event.pointerId)}
@@ -60,6 +63,9 @@ export function SidebarResizeHandle({ side, paneId, range, onResize }: {
         default: return;
       }
       event.preventDefault();
-      resize(width);
+      width = clampWidth(width, range.min, range.max);
+      if (width === range.width) return;
+      onResize(width);
+      onResizeCommit?.(width);
     }} />;
 }

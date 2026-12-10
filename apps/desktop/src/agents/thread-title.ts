@@ -1,8 +1,6 @@
-import { mkdtemp, realpath, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import type { AgentTurn } from '@yokai/workbench-contract';
 import type { ExternalAgentFactory } from './adapter';
+import { externalText } from './external-text';
 
 const titleLimit = 48;
 const outputLimit = 256;
@@ -37,25 +35,6 @@ export function readThreadTitle(output: string | undefined) {
   return shortThreadTitle(text.replace(/^["“`]|["”`]$/gu, ''));
 }
 
-export async function externalThreadTitle(create: ExternalAgentFactory, modelId: string | undefined, prompt: string, signal: AbortSignal) {
-  signal.throwIfAborted();
-  const workspace = await mkdtemp(path.join(tmpdir(), 'yokai-acp-title-'));
-  try {
-    const cwd = await realpath(workspace);
-    signal.throwIfAborted();
-    const thread = create(cwd, [], () => {}, modelId, 'title');
-    let output = '';
-    try {
-      await thread.run({ prompt, scenario: 'reply' }, {
-        signal,
-        emitText: (chunk) => { output += chunk.slice(0, outputLimit + 1 - output.length); },
-        requestApproval: async () => 'denied',
-      });
-      return output;
-    } finally {
-      await thread.close();
-    }
-  } finally {
-    await rm(workspace, { recursive: true, force: true });
-  }
+export function externalThreadTitle(create: ExternalAgentFactory, modelId: string | undefined, prompt: string, signal: AbortSignal) {
+  return externalText(create, modelId, 'title', prompt, outputLimit, signal);
 }

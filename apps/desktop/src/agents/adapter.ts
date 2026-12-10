@@ -1,19 +1,30 @@
-import type { AgentModels, MockScenario } from '@yokai/workbench-contract';
+import { agentActivityLimits } from '@yokai/workbench-contract';
+import type { AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, MockScenario } from '@yokai/workbench-contract';
+
+export type ExternalTextTask = 'title' | 'summary';
 
 export type ExternalAgentFactory = (workspace: string, additionalRoots: string[],
-  modelsChanged: (models?: AgentModels) => void, initialModel?: string, purpose?: 'title') => AgentThread;
+  modelsChanged: (models?: AgentModels) => void, initialModel?: string, purpose?: ExternalTextTask, initialSettings?: AgentModelSettings) => AgentThread;
 
 export type ApprovalOutcome = 'approved' | 'denied' | 'expired';
 export interface TurnContext {
   signal: AbortSignal;
   emitText(chunk: string): void;
+  emitPlan?(steps: AgentPlanStep[]): void;
+  emitTool?(update: Pick<AgentToolCall, 'id'> & Partial<AgentToolCall>): void;
   requestApproval(description: string, details?: string, signal?: AbortSignal): Promise<ApprovalOutcome>;
 }
 
 export interface AgentThread {
+  executable?: string;
   resume?(sessionId: string): Promise<void>;
   resumableSession?(): string | undefined;
   run(input: { prompt: string; scenario: MockScenario }, context: TurnContext): Promise<void>;
-  setModel?(modelId: string): Promise<void>;
+  setModel?(modelId: string, settings?: AgentModelSettings): Promise<void>;
   close(): void | Promise<void>;
+}
+
+export function toolPreview(text: string) {
+  const limit = agentActivityLimits.toolDetails;
+  return text.length > limit ? `${text.slice(0, limit - 2)}\n…` : text;
 }

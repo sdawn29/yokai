@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { agentLimits, agentProviderNames, isNativeAgent, mockScenario } from '@yokai/workbench-contract';
-import type { AgentSession, MockScenario, NativeModels } from '@yokai/workbench-contract';
+import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario } from '@yokai/workbench-contract';
+import type { AgentModelSettings, AgentSession, MockScenario, NativeModels } from '@yokai/workbench-contract';
 import { Button, GhostIcon, Select, SlidersIcon, StopIcon } from '@yokai/ui';
 import { paths } from '../../../config/constants';
 import { useAgentAction } from '../data/agent-mutations';
@@ -10,13 +10,9 @@ import { useSessionPreview } from '../preview-state';
 import { ModelPicker } from './model-picker';
 import { ModelCatalogFeedback } from './model-catalog-feedback';
 import { SessionComposer } from './session-composer';
-
-const approvalLabels = {
-  approved: 'Allowed',
-  denied: 'Denied',
-  expired: 'Expired',
-  cancelled: 'Cancelled',
-};
+import { AgentReply, UserMessage } from './conversation-bubbles';
+import { MarkdownReply } from './markdown-reply';
+import { PendingApproval, TurnActivity } from './turn-activity';
 
 const scenarios = [
   { value: 'reply', label: 'Reply' },
@@ -24,36 +20,43 @@ const scenarios = [
   { value: 'failure', label: 'Simulate failure' },
 ];
 
-export function AgentConversation({ session, cursorAvailable, codexAvailable, claudeAvailable, nativeModels }: {
+export function AgentConversation({ session, cursorAvailable, codexAvailable, claudeAvailable, nativeModels, openFile }: {
   session: AgentSession;
   cursorAvailable: boolean;
   codexAvailable: boolean;
   claudeAvailable: boolean;
   nativeModels?: NativeModels;
+  openFile(turnId: string, toolCallId: string, path: string, diffLine?: number): void;
 }) {
   const draft = useSessionPreview((state) => state.drafts[session.id] ?? '');
   const write = useSessionPreview((state) => state.setDraft);
+  const [configuringModel, setConfiguringModel] = useState(false);
+  const [connectionView, setConnectionView] = useState<'options' | 'transcript' | 'returning'>('options');
   const [scenario, setScenario] = useState<MockScenario>('reply');
   const actions = useAgentAction();
   const { isIdle, mutate } = actions;
   const log = useRef<HTMLDivElement>(null);
+  const composerInput = useRef<HTMLTextAreaElement>(null);
   const following = useRef(true);
   const latest = session.turns.at(-1);
   const active = latest?.status === 'running' ? latest : undefined;
-  const full = session.turns.length >= agentLimits.turns;
-  const canReconnect = Boolean(session.historyOnly && session.canResume && !full);
+  const canReconnect = Boolean(session.historyOnly && session.canResume);
   const connectionError = actions.variables?.type === 'resume' ? actions.error : null;
   const isMock = session.provider === 'mock';
   const providerName = agentProviderNames[session.provider];
+  const available = { cursor: cursorAvailable, codex: codexAvailable, claude: claudeAvailable };
+  const providerUnavailable = isExternalAgent(session.provider) && !available[session.provider];
+  const canUseTranscript = session.historyOnly && isExternalAgent(session.provider) && session.turns.length > 0;
+  const usingTranscript = Boolean(canUseTranscript && connectionView === 'transcript');
+  const showConnectionOptions = session.historyOnly && !usingTranscript &&
+    (providerUnavailable || (!actions.isPending && (!canReconnect || connectionError)));
   const busy = Boolean(active) || actions.isPending;
   const { groups, catalogs } = useModelChoices({ cursorAvailable, codexAvailable, claudeAvailable, nativeModels, projectId: session.projectId,
-    enabled: !session.historyOnly && !full, session });
+    enabled: !session.historyOnly, session });
   const modelValue = modelChoiceValue(session.provider, isNativeAgent(session.provider) ? undefined : session.models?.current ?? session.model?.id);
-  const mixedAgents = session.turns.some((turn) => turn.provider && turn.provider !== session.provider);
-
   useEffect(() => {
-    if (canReconnect && isIdle) mutate({ type: 'resume', args: { sessionId: session.id } });
-  }, [canReconnect, isIdle, mutate, session.id]);
+    if (canReconnect && !providerUnavailable && isIdle) mutate({ type: 'resume', args: { sessionId: session.id } });
+  }, [canReconnect, providerUnavailable, isIdle, mutate, session.id]);
 
   useLayoutEffect(() => {
     const element = log.current;
@@ -61,61 +64,65 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
   }, [session.turns, actions.error]);
 
   function send() {
+    if (configuringModel) return;
     following.current = true;
-    actions.mutate({ type: 'send', args: { sessionId: session.id, prompt: draft.trim(), scenario } });
+    actions.mutate({ type: 'send', args: {
+      sessionId: session.id, prompt: draft.trim(), scenario, ...(usingTranscript && { fromTranscript: true }),
+    } });
   }
 
-  function chooseModel(value: string) {
-    if (value === modelValue) return;
+  function liveModelId(value: string) {
     const selection = findModelChoice(groups, value);
-    if (!selection) return;
-    const { provider, modelId } = selection;
-    if (provider === session.provider && modelId && session.models?.options.some(({ id }) => id === modelId)) {
-      actions.mutate({ type: 'model', args: { sessionId: session.id, modelId } });
+    if (selection?.provider === session.provider && selection.modelId &&
+      session.models?.options.some(({ id }) => id === selection.modelId)) return selection.modelId;
+    return undefined;
+  }
+
+  function chooseModel(value: string, modelSettings?: AgentModelSettings) {
+    if (value === modelValue && !modelSettings && !session.modelSettings) return;
+    const modelId = liveModelId(value);
+    if (modelId) {
+      actions.mutate({ type: 'model', args: { sessionId: session.id, modelId, ...(modelSettings && { modelSettings }) } });
     } else {
-      actions.mutate({ type: 'switch', args: { sessionId: session.id, ...selection } });
+      const selection = findModelChoice(groups, value);
+      if (selection) actions.mutate({
+        type: 'switch', args: { sessionId: session.id, ...selection, ...(modelSettings && { modelSettings }) },
+      });
     }
   }
 
   return <>
-    <div ref={log} className="conversation-scroll flex flex-1 flex-col focus-visible:-outline-offset-2"
+    <div ref={log} className="conversation-scroll flex flex-1 flex-col"
       role="log" aria-label="Agent conversation" aria-live="off" tabIndex={0}
       onScroll={({ currentTarget: element }) => {
         following.current = element.scrollHeight - element.clientHeight - element.scrollTop < 64;
       }}>
-      <div className="mx-auto flex min-h-40 w-full max-w-2xl flex-1 flex-col gap-3 px-4 py-3 sm:px-5 md:px-8">
+      <div className="mx-auto flex min-h-40 w-full max-w-2xl shrink-0 grow flex-col gap-5 px-4 pt-3 pb-6 sm:px-5 md:px-8">
         {session.turns.length === 0 && <div className="m-auto max-w-sm text-center">
           <span className="ui-inset mx-auto mb-2 grid size-8 place-items-center text-muted"><GhostIcon size={17} /></span>
           <h2 className="ui-section-title">{!isMock ? `Start a ${providerName} conversation` : 'Try the mock agent'}</h2>
-          <p className="mt-2 text-sm leading-relaxed text-muted">{external
+          <p className="mt-2 text-sm leading-relaxed text-muted">{!isMock
             ? isNativeAgent(session.provider) ? `Yokai sends prompts to your configured ${providerName} model.` : `${providerName} handles prompts using its CLI account and permissions.`
             : 'Send a message to test streaming. Use the Scenario menu to try an approval or a failure.'}</p>
         </div>}
         {session.turns.map((turn) => {
           const approval = turn.approval;
-          return <article key={turn.id} className="flex min-w-0 flex-col gap-2" aria-label="Conversation turn">
-            <p className="conversation-message">{turn.prompt}</p>
-            {mixedAgents && <p className="text-xs font-medium text-muted">{agentProviderNames[turn.provider ?? session.provider]}</p>}
-            {turn.response && <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{turn.response}</p>}
-            {turn.responseTruncated && <p className="text-xs text-muted">The response exceeded the transcript display limit.</p>}
-            {approval?.status === 'pending' && <section aria-label="Approval required" className="ui-surface grid gap-1.5 p-3">
-              <h3 className="text-sm font-semibold">Approval required</h3>
-              <p className="text-sm text-muted">{approval.description}</p>
-              {approval.details && <pre tabIndex={0} aria-label="Operation details"
-                className="ui-inset max-h-48 overflow-auto whitespace-pre-wrap break-words p-3 text-xs">{approval.details}</pre>}
-              <div className="mt-1 flex gap-2">
-                <Button variant="secondary" disabled={actions.isPending} onClick={() => actions.mutate({
-                  type: 'answer', args: { sessionId: session.id, turnId: turn.id, approvalId: approval.id, approve: false },
-                })}>Deny</Button>
-                <Button variant="primary" disabled={actions.isPending} onClick={() => actions.mutate({
-                  type: 'answer', args: { sessionId: session.id, turnId: turn.id, approvalId: approval.id, approve: true },
-                })}>Allow once</Button>
-              </div>
-            </section>}
-            {approval && approval.status !== 'pending' && <p className="text-xs text-muted">Approval · {approvalLabels[approval.status]}</p>}
-            {turn.status === 'stopped' && <p className="text-xs text-muted">Response stopped.</p>}
-            {turn.status === 'interrupted' && <p className="text-xs text-muted">Response interrupted when Yokai closed.</p>}
-            {turn.error && <p className="border-l border-focus pl-3 text-sm">{turn.error}</p>}
+          const hasReply = Boolean(turn.response || turn.responseTruncated || approval || turn.plan?.length || turn.toolCalls?.length || turn.error
+            || turn.startedAt !== undefined || turn.elapsedMs !== undefined || turn.status === 'stopped' || turn.status === 'interrupted');
+          return <article key={turn.id} className="flex min-w-0 flex-col gap-3" aria-label="Conversation turn">
+            <UserMessage>{turn.prompt}</UserMessage>
+            {hasReply && <AgentReply provider={turn.provider ?? session.provider} model={turn.model?.name}>
+              <TurnActivity sessionId={session.id} turn={turn} openFile={(toolCallId, path, diffLine) => openFile(turn.id, toolCallId, path, diffLine)} />
+              {turn.response && <MarkdownReply text={turn.response} />}
+              {turn.responseTruncated && <p className="text-xs text-muted">The response exceeded the transcript display limit.</p>}
+              {approval?.status === 'pending' && <PendingApproval key={approval.id} approval={approval} disabled={actions.isPending}
+                onAnswer={(approve) => actions.mutate({
+                  type: 'answer', args: { sessionId: session.id, turnId: turn.id, approvalId: approval.id, approve },
+                })} />}
+              {turn.status === 'stopped' && <p className="text-xs text-muted">Response stopped.</p>}
+              {turn.status === 'interrupted' && <p className="text-xs text-muted">Response interrupted when Yokai closed.</p>}
+              {turn.error && <p className="text-sm wrap-anywhere text-danger">{turn.error}</p>}
+            </AgentReply>}
           </article>;
         })}
         {actions.error && !connectionError && <p role="alert" className="text-sm">{actions.error.message}</p>}
@@ -126,41 +133,63 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
         : latest?.status === 'completed' ? 'Response complete.'
         : latest?.status === 'stopped' ? 'Response stopped.' : latest?.error}
     </p>
-    {session.historyOnly ? <div className="rule-t mx-auto flex w-full max-w-2xl shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5 md:px-8">
+    {showConnectionOptions && <div className="rule-t mx-auto flex w-full max-w-2xl shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5 md:px-8">
       <div className="min-w-0 text-xs text-muted">
-        <p>Saved {providerName} transcript</p>
-        {session.model && <p className="mt-0.5 wrap-anywhere">Last model · {session.model.name}</p>}
-        {connectionError ? <p role="alert" className="mt-1 wrap-anywhere">Couldn’t reconnect. {connectionError.message}</p>
-          : canReconnect && <p role="status" className="mt-1">Connecting to {providerName}…</p>}
+        {isNativeAgent(session.provider) && <p>To continue, enable this thread’s provider and configure its model in Settings → Local models.</p>}
+        {providerUnavailable && <p>{providerName} is unavailable. Check Settings → Providers.</p>}
+        {connectionError && !providerUnavailable && <p role="alert" className="wrap-anywhere">Couldn’t reconnect. {connectionError.message}</p>}
       </div>
-      {canReconnect && connectionError && <Button variant="secondary"
-        onClick={() => mutate({ type: 'resume', args: { sessionId: session.id }, focusComposer: true })}>
-        Retry connection
-      </Button>}
-      <Link to={paths.home} search={{ session: 'new', project: session.projectId, agent: session.provider }} className="action-link">Start a new thread</Link>
-    </div> : <SessionComposer draft={draft} onDraft={(value) => write(session.id, value)} onSend={send}
-      limit={agentLimits.prompt} projectId={session.projectId} disabled={busy || full}
-      focusOnMount={actions.variables?.type === 'resume' && actions.variables.focusComposer}
-      placeholder={full ? 'Start a new thread to continue' : !isMock ? `Message ${providerName}…` : 'Message the mock agent…'}
+      <div className="flex flex-wrap items-center gap-2">
+        {canReconnect && connectionError && !providerUnavailable && <Button variant="secondary"
+          onClick={() => {
+            composerInput.current?.focus();
+            mutate({ type: 'resume', args: { sessionId: session.id } });
+          }}>
+          Retry connection
+        </Button>}
+        {canUseTranscript && !providerUnavailable && (!canReconnect || connectionError) && <Button variant="primary"
+          autoFocus={connectionView === 'returning'}
+          onClick={() => {
+            setConnectionView('transcript');
+            composerInput.current?.focus();
+          }}>
+          Continue from transcript
+        </Button>}
+        <Link to={paths.home} search={{ session: 'new', project: session.projectId, agent: session.provider }} className="action-link">Start a new thread</Link>
+      </div>
+    </div>}
+    <SessionComposer draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput}
+      limit={agentLimits.prompt} projectId={session.projectId} disabled={busy || providerUnavailable || Boolean(session.historyOnly && !usingTranscript)}
+      placeholder={!isMock ? `Message ${providerName}…` : 'Message the mock agent…'}
       feedback={<>
         <ModelCatalogFeedback catalogs={catalogs} />
+        {session.contextLimitReached && !active && <p role="status" className="px-2 pb-1.5 text-xs text-muted">
+          Your next message will start a fresh {providerName} session with a shorter version of the saved context.
+        </p>}
+        {usingTranscript && <div className="flex flex-wrap items-center justify-between gap-1 px-2 pb-1.5 text-xs text-muted">
+          <p>Your next message will send recent saved prompts and replies to a fresh {providerName} session.</p>
+          <Button variant="ghost" disabled={busy} onClick={() => setConnectionView('returning')}>Connection options</Button>
+        </div>}
+        {providerUnavailable && !showConnectionOptions && <p role="status" className="px-2 pb-1.5 text-xs text-muted">
+          {providerName} is unavailable. Choose another model or check Settings → Providers.
+        </p>}
         {session.newAgentSession && <p role="status" className="px-2 pb-1.5 text-xs text-muted">
           {providerName} will answer the next message in a fresh agent session. Include any earlier context it needs.
         </p>}
       </>}
-      context={isMock && <Select label="Scenario" value={scenario} items={scenarios} disabled={busy || full}
+      context={isMock && <Select label="Scenario" value={scenario} items={scenarios} disabled={busy}
         icon={<SlidersIcon size={14} />} side="top" onValueChange={(value) => setScenario(mockScenario.parse(value))} />}
-      options={!isMock || groups.length > 1 ? <ModelPicker value={modelValue} disabled={busy || full}
-        agents={groups} onValueChange={chooseModel} /> : undefined}
+      options={!usingTranscript && (!isMock || groups.length > 1) ? <ModelPicker value={modelValue} disabled={busy || session.historyOnly}
+        agents={groups} settings={session.modelSettings} scope={{ kind: 'thread', sessionId: session.id }}
+        onConfigureChange={setConfiguringModel} onValueChange={chooseModel} /> : undefined}
       activeControl={active && <>
         <span aria-hidden="true" className="hidden text-xs whitespace-nowrap text-muted @sm:inline">
           {active.approval?.status === 'pending' ? 'Awaiting approval' : 'Responding'}
         </span>
         <Button type="button" variant="contrast" disabled={actions.isPending} aria-label="Stop response"
-          className="focus-visible:-outline-offset-2"
           onClick={() => actions.mutate({ type: 'stop', args: { sessionId: session.id, turnId: active.id } })}>
           <StopIcon size={15} />
         </Button>
-      </>} />}
+      </>} />
   </>;
 }

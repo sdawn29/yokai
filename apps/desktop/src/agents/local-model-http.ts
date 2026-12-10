@@ -2,12 +2,34 @@ import { request } from 'node:http';
 import type { IncomingMessage } from 'node:http';
 import { YokaiError } from '@yokai/workbench-contract';
 import { nativeLimits } from '../config/constants';
+import { ContextWindowError, reportsContextOverflow } from './context-window';
+
+async function contextRejected(response: IncomingMessage) {
+  let body = '';
+  try {
+    response.setEncoding('utf8');
+    for await (const chunk of response as AsyncIterable<string>) {
+      body += chunk;
+      if (body.length > 16_384) return false;
+    }
+    const value: unknown = JSON.parse(body);
+    if (!value || typeof value !== 'object' || !('error' in value)) return false;
+    const error = value.error;
+    if (typeof error === 'string') return reportsContextOverflow(error);
+    return Boolean(error && typeof error === 'object' &&
+      (('code' in error && reportsContextOverflow(error.code)) || ('message' in error && reportsContextOverflow(error.message))));
+  } catch {
+    return false;
+  } finally {
+    response.destroy();
+  }
+}
 
 export function localModelHttp(name: string, port: number) {
   function send(path: string, signal: AbortSignal, input?: object) {
     const body = input && JSON.stringify(input);
     if (body !== undefined && Buffer.byteLength(body) > nativeLimits.requestBytes) {
-      throw new YokaiError('INVALID_INPUT', 'Model context exceeded its size limit.');
+      throw new ContextWindowError();
     }
     return new Promise<IncomingMessage>((resolve, reject) => {
       const call = request({
@@ -16,6 +38,11 @@ export function localModelHttp(name: string, port: number) {
       }, (response) => {
         if (response.statusCode === 200) {
           resolve(response);
+          return;
+        }
+        if (response.statusCode === 400 || response.statusCode === 413 || response.statusCode === 422) {
+          void contextRejected(response).then((overflow) => reject(overflow ? new ContextWindowError() :
+            new YokaiError('INTERNAL', `${name} rejected the request. Check the local server and model configuration.`)));
           return;
         }
         response.destroy();
