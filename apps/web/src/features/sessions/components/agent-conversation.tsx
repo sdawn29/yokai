@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { agentLimits, agentProviderNames, isNativeAgent, mockScenario } from '@yokai/workbench-contract';
 import type { AgentSession, MockScenario, NativeModels } from '@yokai/workbench-contract';
@@ -35,11 +35,14 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
   const write = useSessionPreview((state) => state.setDraft);
   const [scenario, setScenario] = useState<MockScenario>('reply');
   const actions = useAgentAction();
+  const { isIdle, mutate } = actions;
   const log = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const latest = session.turns.at(-1);
   const active = latest?.status === 'running' ? latest : undefined;
   const full = session.turns.length >= agentLimits.turns;
+  const canReconnect = Boolean(session.historyOnly && session.canResume && !full);
+  const connectionError = actions.variables?.type === 'resume' ? actions.error : null;
   const isMock = session.provider === 'mock';
   const providerName = agentProviderNames[session.provider];
   const busy = Boolean(active) || actions.isPending;
@@ -47,6 +50,10 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
     enabled: !session.historyOnly && !full, session });
   const modelValue = modelChoiceValue(session.provider, isNativeAgent(session.provider) ? undefined : session.models?.current ?? session.model?.id);
   const mixedAgents = session.turns.some((turn) => turn.provider && turn.provider !== session.provider);
+
+  useEffect(() => {
+    if (canReconnect && isIdle) mutate({ type: 'resume', args: { sessionId: session.id } });
+  }, [canReconnect, isIdle, mutate, session.id]);
 
   useLayoutEffect(() => {
     const element = log.current;
@@ -111,7 +118,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
             {turn.error && <p className="border-l border-focus pl-3 text-sm">{turn.error}</p>}
           </article>;
         })}
-        {actions.error && <p role="alert" className="text-sm">{actions.error.message}</p>}
+        {actions.error && !connectionError && <p role="alert" className="text-sm">{actions.error.message}</p>}
       </div>
     </div>
     <p role="status" className="sr-only">
@@ -123,14 +130,17 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
       <div className="min-w-0 text-xs text-muted">
         <p>Saved {providerName} transcript</p>
         {session.model && <p className="mt-0.5 wrap-anywhere">Last model · {session.model.name}</p>}
+        {connectionError ? <p role="alert" className="mt-1 wrap-anywhere">Couldn’t reconnect. {connectionError.message}</p>
+          : canReconnect && <p role="status" className="mt-1">Connecting to {providerName}…</p>}
       </div>
-      {session.canResume && !full && <Button variant="secondary" disabled={actions.isPending}
-        onClick={() => actions.mutate({ type: 'resume', args: { sessionId: session.id } })}>
-        {actions.isPending ? 'Resuming…' : 'Resume session'}
+      {canReconnect && connectionError && <Button variant="secondary"
+        onClick={() => mutate({ type: 'resume', args: { sessionId: session.id }, focusComposer: true })}>
+        Retry connection
       </Button>}
       <Link to={paths.home} search={{ session: 'new', project: session.projectId, agent: session.provider }} className="action-link">Start a new thread</Link>
     </div> : <SessionComposer draft={draft} onDraft={(value) => write(session.id, value)} onSend={send}
-      limit={agentLimits.prompt} projectId={session.projectId} disabled={busy || full} focusOnMount={actions.variables?.type === 'resume'}
+      limit={agentLimits.prompt} projectId={session.projectId} disabled={busy || full}
+      focusOnMount={actions.variables?.type === 'resume' && actions.variables.focusComposer}
       placeholder={full ? 'Start a new thread to continue' : !isMock ? `Message ${providerName}…` : 'Message the mock agent…'}
       feedback={<>
         <ModelCatalogFeedback catalogs={catalogs} />

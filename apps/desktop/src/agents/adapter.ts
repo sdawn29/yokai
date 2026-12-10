@@ -1,7 +1,7 @@
 import type { AgentModels, MockScenario } from '@yokai/workbench-contract';
 
 export type ExternalAgentFactory = (workspace: string, additionalRoots: string[],
-  modelsChanged: (models?: AgentModels) => void, initialModel?: string) => AgentThread;
+  modelsChanged: (models?: AgentModels) => void, initialModel?: string, purpose?: 'title') => AgentThread;
 
 export type ApprovalOutcome = 'approved' | 'denied' | 'expired';
 export interface TurnContext {

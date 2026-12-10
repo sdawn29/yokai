@@ -360,6 +360,62 @@ test('project skill discovery limits the catalog', async (context) => {
   assert.equal(result.limited, true);
 });
 
+test('new threads keep a short title from their first prompt', async (context) => {
+  const sessions = new AgentSessions(() => ({ async run() {}, close() {} }), (snapshot) => {
+    agentSnapshotSchema.parse(snapshot);
+  });
+  context.after(() => sessions.stopAll());
+
+  const samples = [
+    ['  Check\t the workspace\r\nInclude build details.', 'Check the workspace'],
+    ['Review the onboarding checklist and update the project links', 'Review the onboarding checklist and update the…'],
+    ['👩🏽‍💻'.repeat(10), '👩🏽‍💻'.repeat(6) + '…'],
+  ] as const;
+  for (const [prompt, title] of samples) {
+    const sessionId = sessions.create();
+    const current = () => sessions.snapshot().sessions.find(({ id }) => id === sessionId);
+    sessions.send({ sessionId, prompt, scenario: 'reply' });
+    assert.equal(current()?.title, title);
+    assert.equal(current()?.turns[0]?.prompt, prompt);
+    await waitFor(() => current()?.turns[0]?.status === 'completed');
+    sessions.send({ sessionId, prompt: 'A follow-up', scenario: 'reply' });
+    assert.equal(current()?.title, title);
+    await waitFor(() => current()?.turns[1]?.status === 'completed');
+  }
+});
+
+test('the first completed reply requests one background title without adding a turn', async (context) => {
+  let resolveTitle: (title: string) => void = () => {};
+  const result = new Promise<string>((resolve) => { resolveTitle = resolve; });
+  const titlePrompts: string[] = [];
+  const model = { id: 'test-model', name: 'Test model' };
+  const sessions = new AgentSessions(() => assert.fail('Unexpected mock thread'), () => {}, {}, {
+    ollama: {
+      model,
+      create: () => ({ async run(_, { emitText }) { emitText('Start by checking the release checklist.'); }, close() {} }),
+      async generateTitle(prompt) {
+        titlePrompts.push(prompt);
+        return result;
+      },
+    },
+  });
+  context.after(async () => { resolveTitle(''); await sessions.stopAll(); });
+  const sessionId = sessions.create('ollama');
+  const current = () => sessions.snapshot().sessions[0];
+  sessions.send({ sessionId, prompt: 'What should I do first?', scenario: 'reply' });
+  assert.equal(current()?.title, 'What should I do first?');
+  assert.equal(titlePrompts.length, 0);
+  await waitFor(() => titlePrompts.length === 1);
+  assert.match(titlePrompts[0] ?? '', /"firstMessage":"What should I do first\?","firstReply":"Start by checking the release checklist\."/);
+  assert.equal(current()?.turns[0]?.status, 'completed');
+  sessions.send({ sessionId, prompt: 'What comes next?', scenario: 'reply' });
+  await waitFor(() => current()?.turns[1]?.status === 'completed');
+  resolveTitle('“Release Checklist Review”');
+  await waitFor(() => current()?.title === 'Release Checklist Review');
+  assert.equal(titlePrompts.length, 1);
+  assert.equal(current()?.turns.length, 2);
+});
+
 test('agent decisions bind to one turn, and stopping clears the pending approval', async (context) => {
   const sessions = new AgentSessions(() => ({
     async run(_, { requestApproval, emitText }) {

@@ -13,6 +13,7 @@ const codex = path.basename(process.argv[1]) === 'codex-fixture.mjs';
 const claude = path.basename(process.argv[1]) === 'claude-fixture.mjs';
 const acpCatalog = codex || claude;
 const supportsMcp = path.basename(process.argv[1]) === 'cursor-mcp-fixture.mjs';
+const titleWorkspace = path.basename(process.cwd()).startsWith('yokai-acp-title-');
 let mcp;
 const provider = claude ? 'Claude Code' : codex ? 'Codex' : 'Cursor';
 const lines = createInterface({ input: process.stdin });
@@ -82,7 +83,8 @@ lines.on('line', (line) => {
       reply(id, { configOptions: models() });
       break;
     case 'session/new':
-      if (params.cwd !== process.cwd() || params.mcpServers.length !== Number(supportsMcp)) {
+      if (params.cwd !== process.cwd() || params.mcpServers.length !== Number(supportsMcp && !titleWorkspace) ||
+        (titleWorkspace && (params.additionalDirectories?.length || roots.length))) {
         send({ id, error: { code: -32602, message: 'Unexpected workspace' } });
         break;
       }
@@ -115,6 +117,16 @@ lines.on('line', (line) => {
       const text = params.prompt[0].text;
       if (params.sessionId !== remote) {
         send({ id, error: { code: -32602, message: 'Unexpected session' } });
+        break;
+      }
+      if (titleWorkspace) {
+        if (!text.startsWith('Generate a short thread title') || count || mcp) {
+          send({ id, error: { code: -32602, message: 'Unexpected title request' } });
+          break;
+        }
+        if (claude && model === 'fast' && text.includes('"firstMessage":"workspace"') &&
+          text.includes('Workspace: workspace, shared')) update('Multi-folder Workspace Setup');
+        reply(id, { stopReason: 'end_turn' });
         break;
       }
       if (text === 'disconnect') process.exit(3);

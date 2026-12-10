@@ -5,8 +5,11 @@ import { mockAgentConfig } from '../config/constants';
 import type { AgentThread, ExternalAgentFactory } from './adapter';
 import { interruptTurn } from './history';
 import type { AgentResumeRecord, SavedAgentSession } from './history';
+import { externalThreadTitle, readThreadTitle, shortThreadTitle, threadTitlePrompt } from './thread-title';
 
 type ApprovalDecision = 'approved' | 'denied' | 'expired' | 'cancelled';
+
+const threadTitleTimeoutMs = 20_000;
 
 interface Run {
   id: string;
@@ -23,6 +26,7 @@ export class AgentSessions {
   private readonly resumable = new Map<string, AgentResumeRecord>();
   private readonly bindings = new WeakMap<AgentThread, { roots: string[]; projectId?: string }>();
   private readonly configuring = new Set<string>();
+  private readonly titleRequests = new Map<AbortController, Promise<void>>();
 
   constructor(
     private readonly mock: () => AgentThread,
@@ -31,6 +35,7 @@ export class AgentSessions {
     private readonly native: Partial<Record<NativeAgentProvider, {
       model: AgentModel;
       create: (previousTurns: () => readonly AgentTurn[]) => AgentThread;
+      generateTitle?: (prompt: string, signal: AbortSignal) => Promise<string | undefined>;
     }>> = {},
   ) {
     const nativeModels: NativeModels = {};
@@ -159,6 +164,7 @@ export class AgentSessions {
     this.running.set(sessionId, run);
     this.update(sessionId, (current) => ({
       ...current, newAgentSession: undefined,
+      title: current.turns.length === 0 ? shortThreadTitle(prompt) || current.title : current.title,
       turns: [...current.turns, {
         id: run.id, provider: current.provider, prompt, response: '', status: 'running',
         ...(isNativeAgent(current.provider) && current.newAgentSession ? { startsContext: true } : {}),
@@ -209,7 +215,11 @@ export class AgentSessions {
       this.publish(this.state.sessions.map((session) => ({ ...session, turns: session.turns.map(interruptTurn) })));
     }
     for (const run of runs) run.controller.abort();
-    await Promise.allSettled([...this.threads.values()].map(async (thread) => thread.close()));
+    for (const controller of this.titleRequests.keys()) controller.abort();
+    await Promise.allSettled([
+      ...this.titleRequests.values(),
+      ...[...this.threads.values()].map(async (thread) => thread.close()),
+    ]);
   }
 
   private publish(sessions: AgentSession[]) {
@@ -278,6 +288,8 @@ export class AgentSessions {
       }
       run.approval?.finish('cancelled');
       this.updateTurn(sessionId, run, (turn) => ({ ...turn, status: 'completed' }));
+      const firstReply = current?.turns.find((turn) => turn.response.trim() && (turn.status === 'completed' || turn.id === run.id));
+      if (current && firstReply?.id === run.id) this.generateTitle(current, firstReply);
     } catch (error) {
       run.approval?.finish('cancelled');
       this.updateTurn(sessionId, run, (turn) => signal.aborted || (error instanceof YokaiError && error.code === 'CANCELLED')
@@ -286,6 +298,28 @@ export class AgentSessions {
     } finally {
       this.running.delete(sessionId);
     }
+  }
+
+  private generateTitle(session: AgentSession, turn: AgentTurn) {
+    const provider = session.provider;
+    const model = session.models?.current ?? session.model?.id;
+    const external = isExternalAgent(provider) ? this.external[provider] : undefined;
+    const native = isNativeAgent(provider) ? this.native[provider]?.generateTitle : undefined;
+    if (!external && !native) return;
+
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(threadTitleTimeoutMs)]);
+    const prompt = threadTitlePrompt(turn);
+    const request = (async () => {
+      try {
+        const output = external ? await externalThreadTitle(external, model, prompt, signal) : await native?.(prompt, signal);
+        const title = readThreadTitle(output);
+        if (!signal.aborted && title) this.update(session.id, (current) => ({ ...current, title }));
+      } catch {
+        // The prompt excerpt remains usable when a provider cannot generate a title.
+      }
+    })().finally(() => this.titleRequests.delete(controller));
+    this.titleRequests.set(controller, request);
   }
 
   private async requestApproval(sessionId: string, run: Run, description: string, details?: string, approvalSignal?: AbortSignal) {

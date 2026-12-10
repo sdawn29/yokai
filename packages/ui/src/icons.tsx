@@ -1,7 +1,7 @@
 import {
   Add01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ArrowUp02Icon, Cancel01Icon,
   FileCodeIcon as FileCode, FileTextIcon as FileText, Folder01Icon, GhostIcon as Ghost,
-  GlobalIcon, Home01Icon, PanelLeftCloseIcon as PanelLeftClose,
+  GlobalIcon, Home01Icon, NoteEditIcon, PanelLeftCloseIcon as PanelLeftClose,
   PanelLeftOpenIcon as PanelLeftOpen, PanelRightCloseIcon as PanelRightClose,
   PanelRightOpenIcon as PanelRightOpen, PuzzleIcon, Search01Icon, Settings01Icon,
   SlidersHorizontalIcon, StopIcon as Stop,
@@ -20,6 +20,7 @@ function decorate(icon: IconSvgElement) {
   };
 }
 
+export const ComposeIcon = decorate(NoteEditIcon);
 export const ArrowUpIcon = decorate(ArrowUp02Icon);
 export const BlocksIcon = decorate(PuzzleIcon);
 export const CheckIcon = decorate(Tick02Icon);

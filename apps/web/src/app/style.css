@@ -109,19 +109,19 @@
     @apply relative min-w-0;
   }
 
-  .session-thread > h3::after, .session-thread li::before, .session-thread li::after {
+  .session-thread > .project-thread-heading::after, .thread-links > li::before, .thread-links > li::after {
     position: absolute;
     left: var(--thread-start);
     content: "";
     pointer-events: none;
   }
 
-  .session-thread:has(li) > h3::after { @apply bottom-0 h-1.5; }
-  .session-thread li { @apply relative min-w-0 pl-6; }
-  .session-thread li::before { @apply inset-y-0; }
-  .session-thread > h3::after, .session-thread li::before { border-left: var(--ui-rule-width) solid var(--color-thread); }
-  .session-thread li:last-child::before { bottom: 50%; }
-  .session-thread li::after { @apply top-1/2 w-2; border-top: var(--ui-rule-width) solid var(--color-thread); }
+  .session-thread:has(.thread-links) > .project-thread-heading::after { @apply bottom-0 h-1.5; }
+  .thread-links > li { @apply relative min-w-0 pl-6; }
+  .thread-links > li::before { @apply inset-y-0; }
+  .session-thread > .project-thread-heading::after, .thread-links > li::before { border-left: var(--ui-rule-width) solid var(--color-thread); }
+  .thread-links > li:last-child::before { bottom: 50%; }
+  .thread-links > li::after { @apply top-1/2 w-2; border-top: var(--ui-rule-width) solid var(--color-thread); }
 
   .sidebar-resize {
     @apply absolute inset-y-0 z-10 w-2.5 cursor-col-resize touch-none select-none;

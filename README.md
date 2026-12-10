@@ -32,7 +32,7 @@ Project names, source folders, and agent threads are remembered across launches.
 
 Between turns, open **Model** in the conversation and choose a model from another available agent's tab. The transcript and draft stay in place. The new agent begins a fresh session when you send your next message.
 
-After restarting Yokai, reopen an external-agent thread and choose **Resume session** if available. The provider restores its original context, and the composer reopens when it is ready. Use **Start a new thread** for older transcripts or when the original workspace or provider session is unavailable.
+After restarting Yokai, open a saved external-agent thread to reconnect automatically when the provider supports it. The composer reopens when the original context is ready. If the connection fails, the transcript stays visible and you can choose **Retry connection**. Use **Start a new thread** for older transcripts or when the original workspace or provider session is unavailable.
 
 Local history currently holds up to 12 agent threads with 24 turns each. Prompts and replies are stored in `workbench/threads.json` under the Electron profile. Saved entries are retained when the limit is reached.
 
@@ -113,7 +113,7 @@ For a trusted extension that declares an authenticated read, open its **Extensio
 
 1. Run `pnpm build` and start Yokai. In **Extensions**, use **Add folder** to trust the built `extensions/github` directory.
 2. Open **GitHub** in Extensions and choose **Set token**. Use a fine-grained GitHub token with **Pull requests: Read-only** for the repositories you want to inspect. [GitHub token permissions](https://docs.github.com/en/rest/pulls/pulls?apiVersion=2022-11-28#get-a-pull-request)
-3. Open **Read GitHub pull request** under **Contributions**. Enter the owner, repository name, and PR number in **JSON input**, then choose **Run tool**.
+3. Open **Read GitHub pull request** under **Contributions**. Fill in **Owner**, **Repository**, and **Pull request number**, then choose **Run tool**.
 
 ```json
 { "owner": "octocat", "repo": "Hello-World", "number": 1 }
@@ -125,7 +125,7 @@ The result shows the title and head SHA beside a scrollable unified diff. If Git
 
 1. Run `pnpm build` and start Yokai. In **Extensions**, use **Add folder** to trust the built `extensions/jira` directory.
 2. Open **Jira** in Extensions and choose **Set token**. Use a scoped Jira Cloud service-account token that supports bearer authentication, or a Jira OAuth access token with issue read access. The account must be able to browse the project and view the issue. [Service-account tokens](https://support.atlassian.com/user-management/docs/manage-api-tokens-for-service-accounts/) · [Get issue permissions](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-issueidorkey-get)
-3. Open **Read Jira issue** under **Contributions**. Replace the example with your site's Cloud ID and the issue key, then choose **Run tool**. Use the site Cloud ID from Atlassian administration. [Find your Cloud ID](https://support.atlassian.com/jira/kb/retrieve-my-atlassian-sites-cloud-id/)
+3. Open **Read Jira issue** under **Contributions**. Fill in **Cloud ID** and **Issue key**, then choose **Run tool**. Use the site Cloud ID from Atlassian administration. [Find your Cloud ID](https://support.atlassian.com/jira/kb/retrieve-my-atlassian-sites-cloud-id/)
 
 ```json
 { "cloudId": "12345678-1234-1234-1234-123456789abc", "issueKey": "PROJECT-42" }

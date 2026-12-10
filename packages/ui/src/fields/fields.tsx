@@ -3,10 +3,11 @@ import { Input as SdkInput } from '@ui-sdk/react/input';
 import { Textarea as SdkTextarea } from '@ui-sdk/react/textarea';
 import type { ComponentProps } from 'react';
 
-export function TextField({ label, className, ...props }: ComponentProps<typeof SdkInput> & { label: string }) {
-  return <Field className="grid min-w-0 gap-1.5">
+export function TextField({ label, error, className, ...props }: ComponentProps<typeof SdkInput> & { label: string; error?: string }) {
+  return <Field invalid={Boolean(error)} className="grid min-w-0 gap-1.5">
     <FieldLabel className="text-xs font-semibold">{label}</FieldLabel>
     <SdkInput {...props} className={['ui-input min-h-8 w-full px-2.5 py-1.5', className].filter(Boolean).join(' ')} />
+    {error && <FieldError role="alert" className="border-l border-focus pl-2.5 text-xs leading-relaxed">{error}</FieldError>}
   </Field>;
 }
 

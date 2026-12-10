@@ -208,8 +208,30 @@ test('the GitHub read tool displays PR metadata and literal diff text', {
   await page.getByRole('button', { name: 'Add folder' }).click();
   await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'GitHub' }).click();
   await page.getByRole('link', { name: /Read GitHub pull request/ }).click();
-  await page.getByRole('textbox', { name: 'JSON input' }).fill('{"owner":"example","repo":"fixture","number":3}');
-  await page.getByRole('button', { name: 'Run tool' }).press('Enter');
+  const owner = page.getByRole('textbox', { name: 'Owner', exact: true });
+  const repository = page.getByRole('textbox', { name: 'Repository', exact: true });
+  const number = page.getByRole('textbox', { name: 'Pull request number', exact: true });
+  const run = page.getByRole('button', { name: 'Run tool' });
+  await owner.fill('example');
+  await repository.fill('fixture');
+  await number.fill('3.5');
+  await run.press('Enter');
+  await page.getByText('Enter a whole number.', { exact: true }).waitFor();
+  assert.equal(await number.evaluate((element) => element === document.activeElement), true);
+  await number.fill('3');
+  await page.getByRole('button', { name: 'Edit JSON' }).press('Enter');
+  const editor = page.getByRole('textbox', { name: 'JSON input' });
+  const valid = await editor.inputValue();
+  assert.deepEqual(JSON.parse(valid), { owner: 'example', repo: 'fixture', number: 3 });
+  const extra = '{"owner":"example","repo":"fixture","number":3,"extra":true}';
+  await editor.fill(extra);
+  await page.getByRole('button', { name: 'Use fields' }).press('Enter');
+  await page.getByText('This JSON includes input that cannot be shown as fields.', { exact: true }).waitFor();
+  assert.equal(await editor.inputValue(), extra);
+  await editor.fill(valid);
+  await page.getByRole('button', { name: 'Use fields' }).press('Enter');
+  assert.equal(await number.inputValue(), '3');
+  await run.press('Enter');
   const metadata = page.getByLabel('Tool result', { exact: true });
   await metadata.filter({ hasText: /Fixture pull request/ }).waitFor();
   assert.match(await metadata.textContent() ?? '', new RegExp(sha));
@@ -245,7 +267,8 @@ test('the Jira read tool displays issue details and description as text', {
   await page.getByRole('button', { name: 'Add folder' }).click();
   await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Jira', exact: true }).click();
   await page.getByRole('link', { name: /Read Jira issue/ }).click();
-  await page.getByRole('textbox', { name: 'JSON input' }).fill(JSON.stringify(input));
+  await page.getByRole('textbox', { name: 'Cloud ID', exact: true }).fill(input.cloudId);
+  await page.getByRole('textbox', { name: 'Issue key', exact: true }).fill(input.issueKey);
   await page.getByRole('button', { name: 'Run tool' }).press('Enter');
   const metadata = page.getByLabel('Tool result', { exact: true });
   await metadata.filter({ hasText: /Preserve draft/ }).waitFor();
@@ -272,12 +295,19 @@ test('native Ollama thread approves Echo, respects denial, and cancels streaming
         tools: { function: { name: string } }[];
       };
       assert.equal(chat.model, 'fixture-model');
-      calls.push(chat.messages);
       res.setHeader('Content-Type', 'application/x-ndjson');
       const line = (content: string, done: boolean, toolCalls?: unknown[]) => JSON.stringify({
         message: { role: 'assistant', content, tool_calls: toolCalls }, done, ...(done ? { done_reason: 'stop' } : {}),
       }) + '\n';
       const last = chat.messages.at(-1);
+      if (typeof last?.content === 'string' && last.content.startsWith('Generate a short thread title')) {
+        assert.equal(chat.messages.length, 1);
+        assert.deepEqual(chat.tools, []);
+        assert.match(last.content, /Echo was approved/);
+        res.end(line('Echo Tool Approval', true));
+        return;
+      }
+      calls.push(chat.messages);
       if (last?.role === 'tool') {
         res.end(line(last.content === '{"echo":"integration"}' ? 'Echo was approved.' : 'Echo was denied.', true));
         return;
@@ -332,6 +362,7 @@ test('native Ollama thread approves Echo, respects denial, and cancels streaming
   assert.equal(calls.length, 1);
   await log.getByRole('button', { name: 'Allow once' }).click();
   await log.getByText('Echo was approved.', { exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Echo Tool Approval', exact: true }).waitFor();
   assert.equal(calls[1]?.at(-1)?.content, '{"echo":"integration"}');
 
   await send('Try Echo again');
@@ -349,7 +380,7 @@ test('native Ollama thread approves Echo, respects denial, and cancels streaming
   assert.equal(streamingClosed, true);
 
   const restored = await relaunch();
-  await restored.getByRole('link', { name: 'Ollama session 1', exact: true }).click();
+  await restored.getByRole('link', { name: 'Echo Tool Approval', exact: true }).click();
   await restored.getByRole('textbox', { name: 'Message' }).fill('test saved context');
   await restored.getByRole('button', { name: 'Send message', exact: true }).click();
   await restored.getByRole('log', { name: 'Agent conversation' }).getByText('Previous answer restored.', { exact: true }).waitFor();
@@ -375,6 +406,13 @@ test('LM Studio switches from Ollama and returns approved tools to their streame
       const body: Buffer[] = [];
       for await (const part of req) body.push(part as Buffer);
       const chat = JSON.parse(Buffer.concat(body).toString()) as (typeof requests)[number];
+      const last = chat.messages.at(-1);
+      if (req.url === '/api/chat' && typeof last?.content === 'string' && last.content.startsWith('Generate a short thread title')) {
+        assert.equal(chat.model, 'fixture-model');
+        assert.deepEqual(chat.tools, []);
+        res.end(JSON.stringify({ message: { role: 'assistant', content: '' }, done: true, done_reason: 'stop' }) + '\n');
+        return;
+      }
       requests.push(chat);
       if (req.url === '/api/chat') {
         assert.equal(chat.model, 'fixture-model');
@@ -389,7 +427,6 @@ test('LM Studio switches from Ollama and returns approved tools to their streame
       const frame = (delta: object, finish: string | null = null) =>
         'data: ' + JSON.stringify({ choices: [{ index: 0, delta, finish_reason: finish }] }) + '\r\n\r\n';
       const finish = 'data: [DONE]\r\n\r\n';
-      const last = chat.messages.at(-1);
       if (last?.content === 'Check native history') {
         assert.deepEqual(chat.messages.map(({ content }) => content),
           ['Use the Echo tool', 'LM Studio received Echo.', 'Check native history']);
@@ -456,7 +493,7 @@ test('LM Studio switches from Ollama and returns approved tools to their streame
   await log.getByText('Ollama first reply.', { exact: true }).waitFor();
 
   const restored = await relaunch();
-  await restored.getByRole('link', { name: 'Ollama session 1', exact: true }).click();
+  await restored.getByRole('link', { name: 'First Ollama prompt', exact: true }).click();
   await restored.getByRole('log', { name: 'Agent conversation' }).getByText('LM Studio received Echo.', { exact: true }).waitFor();
   await restored.getByRole('textbox', { name: 'Message' }).waitFor();
   await restored.getByRole('button', { name: 'Model', exact: true }).getByText('fixture-lm-studio', { exact: true }).waitFor();
@@ -524,7 +561,8 @@ test('project skills are previewed and inserted into an editable draft before se
     'Mock agent received your prompt. Prompt: ' + edited + '\n\nMock response complete.');
 
   const restored = await relaunch();
-  await restored.getByRole('link', { name: 'Mock session 1', exact: true }).click();
+  await restored.getByRole('button', { name: 'Release project', exact: true }).click();
+  await restored.getByRole('link', { name: 'Summarize the first release.', exact: true }).click();
   assert.equal(await restored.getByRole('log', { name: 'Agent conversation' }).locator('.conversation-message').textContent(), edited);
   await restored.getByRole('button', { name: 'Skills', exact: true }).waitFor();
 });
@@ -563,8 +601,9 @@ test('project threads and interrupted approvals survive a desktop restart', { ti
 
   const restored = await relaunch();
   const project = restored.getByRole('group', { name: 'Durable workspace', exact: true });
+  await project.getByRole('button', { name: 'Durable workspace', exact: true }).click();
   const log = restored.getByRole('log', { name: 'Agent conversation' });
-  await project.getByRole('link', { name: 'Mock session 1', exact: true }).click();
+  await project.getByRole('link', { name: 'Persist this reply', exact: true }).click();
   await log.getByText(/Prompt: Persist this reply/).waitFor();
   await log.getByText('Approval · Expired', { exact: true }).waitFor();
   await log.getByText('Response interrupted when Yokai closed.', { exact: true }).waitFor();
@@ -572,11 +611,8 @@ test('project threads and interrupted approvals survive a desktop restart', { ti
   await restored.getByRole('textbox', { name: 'Message' }).fill('Continue after restart');
   await restored.getByRole('button', { name: 'Send message' }).click();
   await log.getByText(/Prompt: Continue after restart/).waitFor();
-  await project.getByRole('link', { name: 'Cursor session 1', exact: true }).click();
+  await project.getByRole('link', { name: 'model', exact: true }).click();
   await log.getByText(/Model: fast/).waitFor();
-  await restored.getByText('Last model · Fast', { exact: true }).waitFor();
-  assert.equal(await restored.getByRole('textbox', { name: 'Message' }).count(), 0);
-  await restored.getByRole('button', { name: 'Resume session', exact: true }).click();
   await restored.getByRole('textbox', { name: 'Message' }).fill('check resumed context');
   await restored.getByRole('button', { name: 'Send message', exact: true }).click();
   await log.getByText(/Resumed: true/).waitFor();
@@ -630,18 +666,16 @@ test('Codex resumes a multi-folder project after restart and supports turn contr
   await log.getByText('Response stopped.', { exact: true }).waitFor();
 
   const restored = await relaunch();
-  await restored.getByRole('group', { name: 'Codex workspace' }).getByRole('link', { name: 'Codex session 1' }).click();
-  await restored.getByText('Saved Codex transcript', { exact: true }).waitFor();
-  await restored.getByText('Last model · Standard', { exact: true }).waitFor();
-  const resume = restored.getByRole('button', { name: 'Resume session', exact: true });
-  await resume.waitFor();
   const moved = shared + '-moved';
   await rename(shared, moved);
-  await resume.click();
-  await restored.getByRole('alert').filter({ hasText: /folder/i }).waitFor();
+  await restored.getByRole('button', { name: 'Codex workspace', exact: true }).click();
+  await restored.getByRole('group', { name: 'Codex workspace' }).getByRole('link', { name: 'workspace' }).click();
+  await restored.getByText('Saved Codex transcript', { exact: true }).waitFor();
+  await restored.getByText('Last model · Standard', { exact: true }).waitFor();
+  await restored.getByRole('alert').filter({ hasText: /Couldn’t reconnect.*folder/i }).waitFor();
   assert.equal(await restored.getByRole('textbox', { name: 'Message' }).count(), 0);
   await rename(moved, shared);
-  await resume.press('Enter');
+  await restored.getByRole('button', { name: 'Retry connection', exact: true }).press('Enter');
   const message = restored.getByRole('textbox', { name: 'Message' });
   await message.and(restored.locator(':focus')).waitFor();
   await message.fill('check resumed context');
@@ -682,13 +716,13 @@ test('Claude Code advertises its models, receives every project root and preserv
   await button('Send message').click();
   await log.getByText('Claude Code turn 1. Workspace: workspace, shared. Model: fast', { exact: true }).waitFor();
   await page.getByText('Response complete.', { exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Multi-folder Workspace Setup', exact: true }).waitFor();
+  assert.equal(await log.getByRole('article').count(), 1);
 
   const restored = await relaunch();
+  await restored.getByRole('button', { name: 'Claude workspace', exact: true }).click();
   await restored.getByRole('group', { name: 'Claude workspace' })
-    .getByRole('link', { name: 'Claude Code session 1', exact: true }).click();
-  await restored.getByText('Saved Claude Code transcript', { exact: true }).waitFor();
-  await restored.getByText('Last model · Haiku', { exact: true }).waitFor();
-  await restored.getByRole('button', { name: 'Resume session', exact: true }).click();
+    .getByRole('link', { name: 'Multi-folder Workspace Setup', exact: true }).click();
   const message = restored.getByRole('textbox', { name: 'Message' });
   await message.fill('check resumed context');
   await restored.getByRole('button', { name: 'Send message', exact: true }).click();
@@ -754,7 +788,7 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
   const log = page.getByRole('log', { name: 'Agent conversation' });
   await message.fill('approve');
   await send.click();
-  await page.getByRole('heading', { name: 'Cursor session 1', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'approve', exact: true }).waitFor();
   await model.getByText('Catalog only').waitFor();
   await logo.evaluate((image: HTMLImageElement) => image.decode());
   await log.getByLabel('Operation details').filter({ hasText: 'sample.txt' }).waitFor();
@@ -824,7 +858,7 @@ test('an idle thread switches agents and keeps its workspace, transcript, and tu
   await log.getByText('Claude Code turn 1. Workspace: workspace. Model: fast', { exact: true }).waitFor();
   await log.getByText(/Prompt: Keep this reply/).waitFor();
   assert.equal(page.url(), threadUrl);
-  assert.equal(await page.getByRole('heading', { name: 'Mock session 1', exact: true }).count(), 1);
+  assert.equal(await page.getByRole('heading', { name: 'Keep this reply', exact: true }).count(), 1);
   assert.equal(await log.getByRole('article').count(), 5);
 });
 
@@ -849,7 +883,14 @@ test('Home scopes threads to a whole project and supports the unified model pick
   const heading = (name: string) => page.getByRole('heading', { name, exact: true, level: 1 });
   const projectName = 'Research workspace';
   const project = page.getByRole('group', { name: projectName, exact: true });
-  const projectLink = project.getByRole('link', { name: projectName, exact: true });
+  const projectToggle = project.getByRole('button', { name: projectName, exact: true });
+  const details = page.getByRole('region', { name: `${projectName} details`, exact: true });
+  const projectLink = details.getByRole('link', { name: `Open ${projectName} overview`, exact: true });
+  async function openProjectOverview() {
+    await projectToggle.hover();
+    await projectLink.click();
+    await details.waitFor({ state: 'hidden' });
+  }
   await button('Add project').click();
   const modal = page.getByRole('dialog', { name: 'New project' });
   const name = modal.getByRole('textbox', { name: 'Project name' });
@@ -874,8 +915,24 @@ test('Home scopes threads to a whole project and supports the unified model pick
   await create.click();
   await modal.waitFor({ state: 'hidden' });
   await heading(projectName).waitFor();
-  await projectLink.waitFor();
-  assert.equal(await projectLink.count(), 1);
+  assert.equal(await projectToggle.locator('svg').count(), 1);
+  assert.equal(await project.evaluate((element) => getComputedStyle(element.parentElement!).borderTopWidth), '0px');
+  assert.equal(await project.evaluate((element) => getComputedStyle(element).borderBottomWidth), '0px');
+  assert.equal(await projectLink.count(), 0);
+  assert.equal(await projectToggle.getAttribute('aria-expanded'), 'true');
+  await projectToggle.hover();
+  await details.getByRole('heading', { name: projectName, exact: true }).waitFor();
+  assert.equal(await details.evaluate((element) => getComputedStyle(element.parentElement!).padding), '0px');
+  await details.getByText('0 threads', { exact: true }).waitFor();
+  await details.getByRole('heading', { name: 'Source folders · 2', exact: true }).waitFor();
+  assert.match(await details.getByRole('list').textContent() ?? '', /notes · /);
+  await projectToggle.focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await projectLink.evaluate((element) => element === document.activeElement), true);
+  await page.keyboard.press('Escape');
+  await details.waitFor({ state: 'hidden' });
+  await button('New thread').hover();
+  assert.equal(await button('New thread').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgba(0, 0, 0, 0)');
 
   assert.equal(await button('New thread').count(), 1);
   await button('New thread').click();
@@ -920,7 +977,7 @@ test('Home scopes threads to a whole project and supports the unified model pick
   await message.fill('Standalone prompt');
   await button('Send message').click();
   const standalone = page.getByRole('navigation', { name: 'Standalone threads' });
-  await standalone.getByRole('link', { name: 'Mock session 1' }).waitFor();
+  await standalone.getByRole('link', { name: 'Standalone prompt' }).waitFor();
 
   await button('New thread').click();
   await choose('Project', projectName);
@@ -932,8 +989,16 @@ test('Home scopes threads to a whole project and supports the unified model pick
   assert.ok(projectControl.x < modelControl.x && modelControl.x + modelControl.width <= sendControl.x);
   await message.fill('workspace');
   await button('Send message').click();
-  await heading('Cursor session 1').waitFor();
-  await project.getByRole('link', { name: 'Cursor session 1' }).waitFor();
+  await heading('workspace').waitFor();
+  const sidebarThread = project.getByRole('link', { name: 'workspace', exact: true });
+  await sidebarThread.waitFor();
+  await projectToggle.press('Enter');
+  assert.equal(await projectToggle.getAttribute('aria-expanded'), 'false');
+  await sidebarThread.waitFor({ state: 'hidden' });
+  await heading('workspace').waitFor();
+  await projectToggle.click();
+  assert.equal(await projectToggle.getAttribute('aria-expanded'), 'true');
+  await sidebarThread.waitFor();
   const log = page.getByRole('log', { name: 'Agent conversation' });
   await log.getByText(/Workspace: workspace, notes/).waitFor();
   await choose('Model', 'Fast');
@@ -946,7 +1011,7 @@ test('Home scopes threads to a whole project and supports the unified model pick
   await choose('Model', 'Fast');
   await message.fill('model');
   await button('Send message').click();
-  await heading('Cursor session 2').waitFor();
+  await heading('model').waitFor();
   await log.getByText(/Model: fast/).waitFor();
   await button('New thread').click();
   await choose('Model', 'Mock agent');
@@ -954,17 +1019,17 @@ test('Home scopes threads to a whole project and supports the unified model pick
   await select('Model').getByText('Mock agent').waitFor();
 
   await page.reload();
-  await project.getByRole('link', { name: 'Cursor session 1' }).waitFor();
-  await projectLink.click();
+  await project.getByRole('link', { name: 'workspace' }).waitFor();
+  await openProjectOverview();
   await page.getByRole('main').getByText(/^notes · /).waitFor();
   const projectThreads = page.getByRole('region', { name: 'Project threads' });
-  await projectThreads.getByRole('link', { name: 'Cursor session 1', exact: true }).click();
-  await heading('Cursor session 1').waitFor();
-  await projectLink.click();
+  await projectThreads.getByRole('link', { name: 'workspace', exact: true }).click();
+  await heading('workspace').waitFor();
+  await openProjectOverview();
   await button('Remove project').click();
   await heading('Draft release notes').waitFor();
   assert.equal(await project.isVisible(), false);
-  await standalone.getByRole('link', { name: 'Cursor session 1' }).waitFor();
+  await standalone.getByRole('link', { name: 'workspace' }).waitFor();
 });
 
 test('desktop workbench trusts the sample on consent and runs its command, view and tool', { timeout: 40_000 }, async (context) => {
@@ -1087,6 +1152,8 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
 
   await nav.getByRole('link', { name: 'Tools' }).click();
   assert.equal(await utility.isVisible(), false);
+  await button('Edit JSON').click();
+  await button('Use example').click();
   const editor = page.getByRole('textbox', { name: 'JSON input' });
   const result = page.getByRole('region', { name: 'Result' });
   assert.ok((await result.boundingBox())!.x > (await editor.boundingBox())!.x);
@@ -1145,8 +1212,8 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   const scenario = page.getByRole('combobox', { name: 'Scenario' });
   const log = page.getByRole('log', { name: 'Agent conversation' });
   const complete = page.getByRole('status').filter({ hasText: 'Response complete.' });
-  const firstThread = page.getByRole('link', { name: 'Mock session 1' });
-  const secondThread = page.getByRole('link', { name: 'Mock session 2' });
+  const firstThread = page.getByRole('link', { name: 'First prompt' });
+  const secondThread = page.getByRole('link', { name: 'Second thread' });
 
   async function send(text: string, mode: 'reply' | 'approval' | 'failure' = 'reply') {
     const label = { reply: 'Reply', approval: 'Request approval', failure: 'Simulate failure' }[mode];
@@ -1172,7 +1239,7 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   }));
   await message.fill('First prompt');
   await button('Send message').click();
-  await heading('Mock session 1').waitFor();
+  await heading('First prompt').waitFor();
   assert.equal(await streamed, true);
   await complete.waitFor();
   await log.getByText(/Prompt: First prompt/).waitFor();
@@ -1182,7 +1249,7 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   assert.equal(await message.inputValue(), '');
   await message.fill('Second thread');
   await button('Send message').click();
-  await heading('Mock session 2').waitFor();
+  await heading('Second thread').waitFor();
   await complete.waitFor();
   await send('Request a check', 'approval');
   await log.getByRole('heading', { name: 'Approval required' }).waitFor();
@@ -1212,7 +1279,7 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   await log.getByText(/Prompt: Try again/).waitFor();
   await complete.waitFor();
   await page.reload();
-  await heading('Mock session 2').waitFor();
+  await heading('Second thread').waitFor();
   await log.getByText(/Prompt: Try again/).waitFor();
   assert.deepEqual(errors, []);
 });

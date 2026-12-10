@@ -52,6 +52,10 @@ function nativeProvider(provider: NativeAgentProvider, configured?: { model: Age
   return {
     model: configured.model,
     create: (previousTurns: Parameters<typeof nativeThread>[2]) => nativeThread(configured.adapter, agentTools, previousTurns, provider),
+    async generateTitle(prompt: string, signal: AbortSignal) {
+      const result = await configured.adapter.reply([{ role: 'user', text: prompt }], [], { signal, emitText: () => {} });
+      return result.calls?.length ? undefined : result.text;
+    },
   };
 }
 let cursor: string | undefined;
@@ -84,9 +88,12 @@ function createAgents(config: Awaited<ReturnType<SettingsStore['load']>>) {
     const contents = window?.webContents;
     if (contents && !contents.isDestroyed() && isWorkbenchDocument(contents.getURL())) contents.send(agentChanged, snapshot);
   }, {
-    cursor: cursorExecutable ? (workspace, roots, modelsChanged, initialModel) => cursorAgent(cursorExecutable, workspace, roots, modelsChanged, initialModel, agentTools) : undefined,
-    claude: claude ? (workspace, roots, modelsChanged, model) => claudeAgent(claude, workspace, roots, modelsChanged, model, agentTools) : undefined,
-    codex: codex ? (workspace, roots, modelsChanged, model) => codexAgent(codex, workspace, roots, modelsChanged, model, agentTools) : undefined,
+    cursor: cursorExecutable ? (workspace, roots, modelsChanged, model, purpose) =>
+      cursorAgent(cursorExecutable, workspace, roots, modelsChanged, model, purpose === 'title' ? undefined : agentTools) : undefined,
+    claude: claude ? (workspace, roots, modelsChanged, model, purpose) =>
+      claudeAgent(claude, workspace, roots, modelsChanged, model, purpose === 'title' ? undefined : agentTools) : undefined,
+    codex: codex ? (workspace, roots, modelsChanged, model, purpose) =>
+      codexAgent(codex, workspace, roots, modelsChanged, model, purpose === 'title' ? undefined : agentTools) : undefined,
   }, {
     ollama: nativeProvider('ollama', ollamaSettings.configured ? {
       model: { id: ollamaSettings.model, name: ollamaSettings.model }, adapter: ollama(ollamaSettings.model, ollamaSettings.port),

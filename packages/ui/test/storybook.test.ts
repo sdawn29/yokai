@@ -177,6 +177,19 @@ test('built stories support keyboard navigation and pass component accessibility
   await hint.waitFor({ state: 'hidden' });
   assert.equal(await railLink.evaluate((element) => element === document.activeElement), true);
 
+  await open('controls-hover-card--project-details');
+  const project = page.getByRole('button', { name: 'Documentation', exact: true });
+  await project.hover();
+  const details = page.getByRole('region', { name: 'Documentation details' });
+  await details.getByText('guides', { exact: true }).waitFor();
+  await project.focus();
+  await page.keyboard.press('Tab');
+  const overview = details.getByRole('link', { name: 'Open project overview' });
+  assert.equal(await overview.evaluate((element) => element === document.activeElement), true);
+  await audit();
+  await page.keyboard.press('Escape');
+  await details.waitFor({ state: 'hidden' });
+
   await open('controls-switch-row--preferences');
   const setting = page.getByRole('switch', { name: 'Show left sidebar' });
   await setting.waitFor();

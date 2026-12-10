@@ -4,7 +4,7 @@ import { workbenchClient } from '../../../platform/client';
 import { useSessionPreview } from '../preview-state';
 
 type AgentAction =
-  | { type: 'resume'; args: Actions['resumeAgentSession']['args'] }
+  | { type: 'resume'; args: Actions['resumeAgentSession']['args']; focusComposer?: true }
   | { type: 'send'; args: Actions['sendAgentPrompt']['args'] }
   | { type: 'model'; args: Actions['setAgentModel']['args'] }
   | { type: 'switch'; args: Actions['switchAgent']['args'] }
@@ -15,11 +15,21 @@ export function useCreateAgentSession() {
   return useMutation({ mutationFn: workbenchClient.agents.create });
 }
 
+const reconnecting = new Map<string, Promise<null>>();
+
+function resumeAgentSession(args: Actions['resumeAgentSession']['args']) {
+  const pending = reconnecting.get(args.sessionId);
+  if (pending) return pending;
+  const request = workbenchClient.agents.resume(args).finally(() => reconnecting.delete(args.sessionId));
+  reconnecting.set(args.sessionId, request);
+  return request;
+}
+
 export function useAgentAction() {
   return useMutation({
     mutationFn: (action: AgentAction) => {
       switch (action.type) {
-        case 'resume': return workbenchClient.agents.resume(action.args);
+        case 'resume': return resumeAgentSession(action.args);
         case 'send': return workbenchClient.agents.send(action.args);
         case 'model': return workbenchClient.agents.setModel(action.args);
         case 'switch': return workbenchClient.agents.switchAgent(action.args);
