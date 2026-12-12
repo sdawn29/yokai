@@ -14,8 +14,8 @@ export function Select({ label, value, items, onValueChange, disabled, icon, sid
   icon?: ReactNode;
   side?: 'top' | 'bottom';
   align?: 'start' | 'end';
-  /** quiet: text only; pill: a selected fill; outline: the composer's outlined pill. */
-  variant?: 'quiet' | 'pill' | 'outline';
+  /** quiet: text only; filled: a selected fill; outline: the composer's outlined chip. */
+  variant?: 'quiet' | 'filled' | 'outline';
 }) {
   return <SdkSelect items={items} value={value} disabled={disabled}
     onValueChange={(next) => { if (typeof next === 'string') onValueChange(next); }}>
@@ -23,8 +23,8 @@ export function Select({ label, value, items, onValueChange, disabled, icon, sid
     <SelectTrigger
       className={[
         'ui-press min-w-0 max-w-48 justify-start font-medium after:content-none enabled:hover:bg-raised enabled:hover:text-ink data-open:bg-selected data-open:text-ink disabled:opacity-60',
-        variant === 'outline' ? 'ui-pill'
-          : 'inline-flex h-control items-center gap-1.5 rounded-control border-0 px-2.5 text-xs ' + (variant === 'pill' ? 'bg-selected text-ink' : 'bg-transparent text-muted'),
+        variant === 'outline' ? 'ui-chip'
+          : 'inline-flex h-control items-center gap-1.5 rounded-control border-0 px-2.5 text-xs ' + (variant === 'filled' ? 'bg-selected text-ink' : 'bg-transparent text-muted'),
       ].join(' ')}>
       {icon && <span className="grid shrink-0 place-items-center text-muted" aria-hidden="true">{icon}</span>}
       <SelectValue className="min-w-0 truncate" />
@@ -32,7 +32,7 @@ export function Select({ label, value, items, onValueChange, disabled, icon, sid
     <SelectContent side={side} align={align} sideOffset={5} collisionPadding={12}
       className={[
         'ui-overlay-surface ui-popup-motion ui-edge group/select z-50 h-auto max-h-[min(21rem,var(--available-height,21rem))] w-max max-w-[min(24rem,var(--available-width,100vw))] overflow-auto overscroll-contain rounded-surface p-1.5 shadow-overlay',
-        variant === 'pill' ? 'min-w-[min(max(14rem,var(--anchor-width,0px)),var(--available-width,100vw))]'
+        variant === 'filled' ? 'min-w-[min(max(14rem,var(--anchor-width,0px)),var(--available-width,100vw))]'
           : 'min-w-[min(max(11rem,var(--anchor-width,0px)),var(--available-width,100vw))]',
       ].join(' ')}>
       <SelectGroup>

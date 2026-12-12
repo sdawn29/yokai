@@ -6,7 +6,7 @@ import { BlocksIcon, Button, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, P
 import { paths, sidebarLayout } from '../config/constants';
 import { useSessionPreview } from '../features/sessions/preview-state';
 import { nativeTrafficLights, subscribeToFullscreen, workbenchClient } from '../platform/client';
-import yokaiMascot from './assets/yokai-mascot.png?no-inline';
+import { YokaiMark } from './yokai-mark';
 import { HistoryControls } from './history-controls';
 import { useLayout } from './layout-state';
 import { useSidebarLayout } from './sidebar-layout';
@@ -95,7 +95,7 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
               {leftOpen ? <PanelLeftCloseIcon size={16} aria-hidden="true" /> : <PanelLeftOpenIcon size={16} aria-hidden="true" />}
             </Button>
             <span role="img" aria-label="Yokai" className="sidebar-brand">
-              <img src={yokaiMascot} alt="" width={16} height={24} className="h-6 w-4 object-contain invert" />
+              <YokaiMark />
               yokai
             </span>
           </div>

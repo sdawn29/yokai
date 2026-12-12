@@ -85,6 +85,23 @@ export class AgentSessions {
     this.publish(sessions.some(affected) ? sessions.map((session) => affected(session) ? { ...session, canResume } : session) : sessions);
   }
 
+  /** Asks an agent for its commands without creating a thread. */
+  async discoverCommands(provider: ExternalAgentProvider, roots: string[], signal: AbortSignal) {
+    const [workspace, ...additionalRoots] = roots;
+    const create = this.external[provider];
+    if (!create || !workspace) throw new YokaiError('NOT_FOUND', `${agentProviderNames[provider]} and a workspace are required.`);
+    const thread = create(workspace, additionalRoots, () => {});
+    const cancel = () => { void thread.close(); };
+    signal.addEventListener('abort', cancel, { once: true });
+    try {
+      signal.throwIfAborted();
+      return await thread.discoverCommands?.() ?? [];
+    } finally {
+      signal.removeEventListener('abort', cancel);
+      await thread.close();
+    }
+  }
+
   threadExecutable(sessionId: string) {
     return this.threads.get(sessionId)?.executable;
   }
@@ -142,11 +159,9 @@ export class AgentSessions {
 
   setActivityDiffContext({ change, ...target }: Actions['setActivityDiffContext']['args']) {
     this.updateActivityDiff(target, (diff) => {
-      const expanded = new Set(change.type === 'all' ? change.expanded : diff.expandedContext);
-      if (change.type === 'section') {
-        if (change.expanded) expanded.add(change.key);
-        else expanded.delete(change.key);
-      }
+      const expanded = new Set(diff.expandedContext);
+      if (change.expanded) expanded.add(change.key);
+      else expanded.delete(change.key);
       const next = [...expanded].slice(-activityDiffLineLimit);
       return { ...diff, expandedContext: next.length ? next : undefined };
     });
@@ -246,6 +261,7 @@ export class AgentSessions {
       thread = this.makeThread(sessionId, session.provider, record.roots, session.projectId);
       if (!thread.resume) throw new YokaiError('FORBIDDEN', 'This provider does not support resumption.');
       this.threads.set(sessionId, thread);
+      this.watchCommands(sessionId, thread);
       await thread.resume(record.sessionId);
       await validate(record.roots, session.projectId);
       if (this.resumable.get(sessionId) !== record) throw new YokaiError('CANCELLED', 'The thread workspace changed.');
@@ -278,6 +294,7 @@ export class AgentSessions {
     while (titles.has(prefix + number)) number++;
     const title = prefix + number;
     this.publish([...this.state.sessions, { id, title, provider, projectId, model, turns: [] }]);
+    this.watchCommands(id, this.threads.get(id));
     return id;
   }
 
@@ -306,9 +323,10 @@ export class AgentSessions {
       this.externalSummaries.delete(sessionId);
       if (!session.projectId && setup.roots[0]) this.standaloneRoots.set(sessionId, setup.roots[0]);
       this.update(sessionId, (current) => ({
-        ...current, provider, model, models: undefined, modelSettings, newAgentSession: true, contextLimitReached: undefined,
+        ...current, provider, model, models: undefined, commands: undefined, modelSettings, newAgentSession: true, contextLimitReached: undefined,
         turns: current.turns.map((turn) => turn.provider ? turn : { ...turn, provider: current.provider }),
       }));
+      this.watchCommands(sessionId, this.threads.get(sessionId));
       await previous?.close();
     } finally {
       this.configuring.delete(sessionId);
@@ -508,6 +526,13 @@ export class AgentSessions {
     return thread;
   }
 
+  private watchCommands(sessionId: string, thread?: AgentThread) {
+    thread?.watchCommands?.((commands) => {
+      if (this.threads.get(sessionId) !== thread) return;
+      this.update(sessionId, (session) => ({ ...session, commands }));
+    });
+  }
+
   private update(sessionId: string, change: (session: AgentSession) => AgentSession) {
     this.publish(this.state.sessions.map((session) => session.id === sessionId ? change(session) : session));
   }
@@ -608,7 +633,7 @@ export class AgentSessions {
         this.update(sessionId, (current) => {
           const contextLimitReached = contextOverflow ? true as const : current.contextLimitReached;
           return { ...current, contextLimitReached, historyOnly: contextLimitReached ? undefined : true,
-            canResume: undefined, models: undefined };
+            canResume: undefined, models: undefined, commands: undefined };
         });
       }
       this.updateTurn(sessionId, run, (turn) => {

@@ -3,6 +3,8 @@ import { projectId } from './projects';
 
 export const agentLimits = { sessions: 12, prompt: 8192, response: 8192, approvalDetails: 4096 } as const;
 export const agentActivityLimits = { tools: 12, approvals: 8, planSteps: 12, label: 256, toolDetails: 1024, files: 4, thoughts: 12, thought: 2048 } as const;
+/** Slash commands an agent offers. A name is typed as one word after `/`. */
+export const agentCommandLimits = { commands: 512, name: 128, description: 256 } as const;
 export const activityFileBytes = 256 * 1024;
 export const activityDiffLineLimit = 120;
 export const workspaceDirectoryLimit = 512;
@@ -140,6 +142,13 @@ const workspaceFilesState = z.strictObject({
 });
 export type WorkspaceFilesState = z.infer<typeof workspaceFilesState>;
 
+const agentCommand = z.strictObject({
+  name: z.string().max(agentCommandLimits.name).regex(/^[^\s/]+$/),
+  description: z.string().max(agentCommandLimits.description),
+});
+export type AgentCommand = z.infer<typeof agentCommand>;
+export const agentCommandSchema = agentCommand;
+
 export const agentSessionSchema = z.strictObject({
   id: agentSessionId,
   title: z.string().min(1).max(120),
@@ -147,6 +156,7 @@ export const agentSessionSchema = z.strictObject({
   projectId: projectId.optional(),
   model: agentModel.optional(),
   models: agentModelsSchema.optional(),
+  commands: z.array(agentCommand).max(agentCommandLimits.commands).optional(),
   modelSettings: agentModelSettings.optional(),
   newAgentSession: z.literal(true).optional(),
   historyOnly: z.literal(true).optional(),
@@ -207,10 +217,7 @@ export const agentActions = {
   setActivityDiffContext: {
     args: z.strictObject({
       ...activityFileTarget,
-      change: z.discriminatedUnion('type', [
-        z.strictObject({ type: z.literal('section'), key: diffContextKey, expanded: z.boolean() }),
-        z.strictObject({ type: z.literal('all'), expanded: expandedDiffContext }),
-      ]),
+      change: z.strictObject({ type: z.literal('section'), key: diffContextKey, expanded: z.boolean() }),
     }),
     result: z.null(),
   },
@@ -270,6 +277,10 @@ export const agentActions = {
       codex: agentModelPreviewSchema.optional(),
       claude: agentModelPreviewSchema.optional(),
     }),
+  },
+  listAgentCommands: {
+    args: z.strictObject({ provider: externalAgentProvider, requestId: z.uuid(), projectId: projectId.optional() }),
+    result: z.array(agentCommand).max(agentCommandLimits.commands),
   },
   listAcpModels: { args: z.strictObject({ provider: z.enum(['codex', 'claude']), requestId: z.uuid(), projectId: projectId.optional() }), result: agentModelPreviewSchema },
   previewAgentModel: {

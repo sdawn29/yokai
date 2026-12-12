@@ -26,6 +26,7 @@ export const workbenchChannels = {
   searchConversations: 'yokai:searchConversations',
   listCursorModels: 'yokai:listCursorModels',
   cachedAgentModels: 'yokai:cachedAgentModels',
+  listAgentCommands: 'yokai:listAgentCommands',
   listAcpModels: 'yokai:listAcpModels',
   previewAgentModel: 'yokai:previewAgentModel',
   listProjects: 'yokai:listProjects',

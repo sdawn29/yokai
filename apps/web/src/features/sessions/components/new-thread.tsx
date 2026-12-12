@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { FolderIcon, GhostIcon, Select } from '@yokai/ui';
+import { FolderIcon, Select } from '@yokai/ui';
 import { agentLimits } from '@yokai/workbench-contract';
 import type { AgentModelSettings, AgentProvider, NativeModels, Project } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
+import { YokaiMark } from '../../../app/yokai-mark';
 import { useCreateAgentSession } from '../data/agent-mutations';
 import { findModelChoice, useModelChoices } from '../data/model-choices';
 import { useSessionPreview } from '../preview-state';
@@ -58,11 +59,13 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
 
   return <>
     <div className="conversation-scroll flex min-h-28 flex-1 flex-col items-center justify-center gap-2.5 px-5 text-center">
-      <span className="ui-emblem" aria-hidden="true"><GhostIcon size={17} /></span>
+      <YokaiMark size={40} />
       <h2 className="ui-page-title">Start a conversation</h2>
     </div>
-    <SessionComposer draft={draft} onDraft={(value) => setDraft('new', value)} onSend={send}
-      disabled={disabled || configuringModel} projectId={project?.id} limit={agentLimits.prompt} placeholder="Describe a task…" focusOnMount
+    <SessionComposer slash={{ projectId: project?.id, agent: disabled ? undefined : selection?.provider, canChooseProject: !loading && !create.isPending,
+        canChooseModel: !loading && !create.isPending && groups.length > 1 }}
+      draft={draft} onDraft={(value) => setDraft('new', value)} onSend={send}
+      disabled={disabled || configuringModel} limit={agentLimits.prompt} placeholder="Describe a task…" focusOnMount
       feedback={<>
         {create.error && <p role="alert" className="px-2 pb-1.5 text-xs">{create.error.message}</p>}
         <ModelCatalogFeedback catalogs={catalogs} />

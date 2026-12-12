@@ -7,7 +7,7 @@ import cursorCube from '../assets/cursor-cube.svg?no-inline';
 
 const providerLogos = { cursor: cursorCube, codex: codexLogo, claude: claudeLogo, ollama: ollamaLogo, lmstudio: lmStudioLogo } satisfies Record<ExternalAgentProvider | NativeAgentProvider, string>;
 
-export function AgentLogo({ provider }: { provider: keyof typeof providerLogos }) {
-  return <img src={providerLogos[provider]} alt="" width={14} height={14}
-    className={provider === 'codex' || provider === 'ollama' ? 'size-3.5 object-contain invert' : 'size-3.5 object-contain'} />;
+export function AgentLogo({ provider, size = 14 }: { provider: keyof typeof providerLogos; size?: number }) {
+  return <img src={providerLogos[provider]} alt="" width={size} height={size} style={{ width: size, height: size }}
+    className={provider === 'codex' || provider === 'ollama' ? 'object-contain invert' : 'object-contain'} />;
 }

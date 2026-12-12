@@ -136,7 +136,7 @@ Use these from `@yokai/ui`. Each wraps a UI SDK primitive; follow the `ui-sdk` s
 - `SegmentedControl` (and `PickerChoices` in the model picker) chooses between two to four options: an `inset` track with the selected segment in `selected` and semibold.
 - `PickerSlider` chooses along an ordered scale, such as effort.
 - `Switch` and `SwitchRow` change settings that apply at once.
-- `Select` and `ActionMenu` open floating lists; their triggers use a label or pill with no chevron.
+- `Select` and `ActionMenu` open floating lists; their triggers use a label or chip with no chevron.
 
 ### Status label
 
@@ -171,7 +171,12 @@ An inline notice is a soft-tinted block with 14 px radius: a tone shape, a semib
 
 ### Activity and tool calls
 
-A turn's activity collapses to one summary row, such as *Worked for 48s · read 6 files, edited 2, ran 3 commands*, with an overall status at the end. Each call is a 30 px row: icon, action (**Read**, **Edit**, **Run**), the file or command in monospace, line counts for edits (+ in positive, − in danger), a bare status and a chevron. An open row uses the `panel` fill; its details sit beneath it without an extra border.
+A turn's activity collapses to one summary row, such as *Worked for 48s · read 6 files, edited 2, ran 3 commands*. It shows a status only when calls failed, ended unconfirmed or are still running. Each call is a 30 px row: kind icon, action (**Read**, **Edit**, **Run**), the file or command in monospace, line counts for edits (+ in positive, − in danger), a bare status and a chevron. A call that completed shows no status; screen readers still hear **Completed**. A failed call also turns its icon to danger. An open row uses the `panel` fill; its details sit beneath it, indented under the row's text. There is no timeline line or dot.
+
+Details are flat `inset` blocks with a 14 px radius, never an overlay surface:
+
+- **Diff:** a header with the file name, its folder, the change count, previous and next, and **Unified / Split**. Unified has one line-number column with the + or − beside the number; added and removed lines take a light positive or danger tint, and the code stays in ink. Unchanged runs collapse to a **⋯ unchanged lines** row. There are no visible column headings.
+- **Command:** the command after `$` with **Copy** at its end, then its output below a hairline. The row, not the block, carries the outcome.
 
 ## Surfaces
 
@@ -185,8 +190,8 @@ A turn's activity collapses to one summary row, such as *Worked for 48s · read 
 ### Composer
 
 - The box holds only the message field and the 32 px **Send** button, at the end of its last line. It uses the `sidebar` fill, a `line` hairline and an 18 px radius, and grows with its text to a height limit.
-- Under the box sits one row of pills, 24 px tall with a 12 px radius, a `line` hairline and no fill change. The **project** pill sits at the leading end. The **model** pill sits at the trailing end, under Send, and shows the agent's mark, the model and the effort in brighter text. A short send hint (⌘ ↵) sits just before the model pill.
-- The model pill opens the model picker described in [WORKBENCH.md](WORKBENCH.md).
+- Under the box sits one row of chips, 24 px tall with a 10 px squircle radius, a `line` hairline and no fill change. The **project** chip sits at the leading end. The **model** chip sits at the trailing end, under Send, and shows the agent's mark, the model and the effort in brighter text. A short send hint (⌘ ↵) sits just before the model chip.
+- The model chip opens the model picker described in [WORKBENCH.md](WORKBENCH.md).
 
 ### Files
 
@@ -205,7 +210,7 @@ The sidebar groups tools by their extension. The runner page has the title, a me
 - The sidebar holds only **Layout** and **Providers**.
 - **Layout** is a group of `SwitchRow`s and a reset action.
 - **Providers** is one combined list of every agent and local model: provider tile, name, a description that names its kind (*Agent · Codex ACP bridge*, *Local model · llama3.2 on 127.0.0.1:11434*), status, its switch and a chevron. A filter field and an **All / Agents / Local models** segmented choice sit above it, **Check again** in the page actions, and a caution notice points to any provider with setup left.
-- A **provider page** opens from that list with **All providers** above the title and **Settings / Providers / Codex** in the breadcrumb. It shows the provider tile and title, a status label, its switch, then **Setup** as numbered steps (each with a status, its command in an `inset` block with **Copy**, and **Install** or **Guide** where they apply) and then its executable or connection.
+- A **provider page** opens from that list with **All providers** above the title and **Settings / Providers / Codex** in the breadcrumb. Its header holds the provider tile, title and status, with the switch at the end of the row. **Setup** follows as one numbered checklist that counts the steps done; only the next step is open, holding its description, its command in an `inset` block with a copy icon button, and **Install** or **Guide** where they apply. A done step shows a green check. An agent then has **Details** rows for its executable and how it runs; a local model has its connection form.
 
 ### Search
 
@@ -231,7 +236,7 @@ The audit's nine changes are all in the code as of December 2026:
 5. **Flatness.** `.ui-surface` is a fill with no border and `ui-list` is a hairline group with no fill. The approval card is a caution notice, and preview headers use a hairline instead of a second fill.
 6. **Spacing.** Pages use a 32 px inset (16 px when narrow), 24 px from the header and 760 px of content; the tool runner allows 960 px.
 7. **Settings.** The sidebar holds Layout and Providers; Providers is the combined list with a kind filter, and provider pages open from it under **Settings / Providers**.
-8. **Composer.** The box holds the message and Send; project, Skills and model are pills (`ui-pill`) beneath it.
+8. **Composer.** The box holds the message and Send; project and model are chips (`ui-chip`) beneath it. `/` opens the command list (`SlashMenu`) across the box.
 9. **Empty and preview states.** `EmptyState` is flat at the page inset with an icon tile; preview-only commands say why they are unavailable.
 
 Thread rows in the Home sidebar show their latest turn's status after the name: **Running**, **Needs you** while an approval is pending, or **Failed**. Nothing shows once a turn completes or stops. Screen readers hear it as the link's description.
@@ -239,3 +244,8 @@ Thread rows in the Home sidebar show their latest turn's status after the name: 
 ## Verification
 
 Check every change in Storybook (`pnpm test:storybook`) and in the Electron workbench (`pnpm test:desktop`), and run `pnpm lint`, `pnpm typecheck` and `pnpm test`. Compare against the reviewed mocks at 1440 × 900 and at a narrow width.
+
+
+## Corners
+
+Every rounded corner is a squircle (`corner-shape: squircle`, applied to all elements in the shared theme). Do not use pill shapes: switch tracks use the 6 px `rounded-md`, and dots, progress bars and slider marks use 4 px `rounded-sm`.

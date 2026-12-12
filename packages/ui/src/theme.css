@@ -59,12 +59,13 @@
   --ui-shadow: var(--shadow-overlay);
   --ui-focus-width: 2px;
   --ui-radius: var(--radius-control);
-  /* The glyphs web.css masks onto parts that hold no icon, redrawn with Lucide's paths. */
-  --ui-icon-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --ui-icon-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
-  --ui-icon-minus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E");
-  --ui-icon-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M5 12h14M12 5v14'/%3E%3C/svg%3E");
-  --ui-icon-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E");
+  /* The glyphs web.css masks onto parts that hold no icon, redrawn with Phosphor's bold paths.
+     Same-origin files: the renderer's `img-src 'self'` policy blocks data: URLs. */
+  --ui-icon-chevron: url("./glyphs/chevron.svg?no-inline");
+  --ui-icon-check: url("./glyphs/check.svg?no-inline");
+  --ui-icon-minus: url("./glyphs/minus.svg?no-inline");
+  --ui-icon-plus: url("./glyphs/plus.svg?no-inline");
+  --ui-icon-x: url("./glyphs/x.svg?no-inline");
 }
 
 @media (prefers-contrast: more) {
@@ -196,6 +197,11 @@
   }
 }
 
+/* Every rounded corner is a squircle, never a pill. corner-shape only affects elements that have a border-radius. */
+@layer base {
+  *, ::before, ::after { corner-shape: squircle; }
+}
+
 @utility ui-squircle {
   corner-shape: squircle;
 }
@@ -221,8 +227,8 @@
 }
 
 /* A compact control under the composer, such as the project or model choice. */
-@utility ui-pill {
-  @apply inline-flex h-6 min-w-0 items-center gap-1.5 rounded-full border border-solid border-line bg-transparent px-2.5 text-xs text-muted;
+@utility ui-chip {
+  @apply inline-flex h-6 min-w-0 items-center gap-1.5 rounded-control border border-solid border-line bg-transparent px-2.5 text-xs text-muted;
 }
 
 @utility ui-section-title {
@@ -277,11 +283,11 @@
   .ui-status[data-tint][data-indicator="running"] { @apply bg-info-soft; }
 
   .ui-switch {
-    @apply relative m-0 inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-solid border-[#6a6a6a] bg-transparent p-px data-checked:border-primary data-checked:bg-primary;
+    @apply relative m-0 inline-flex h-5 w-9 shrink-0 items-center rounded-md border border-solid border-[#6a6a6a] bg-transparent p-px data-checked:border-primary data-checked:bg-primary;
   }
 
   .ui-switch-thumb {
-    @apply size-3.5 rounded-full bg-subtle motion-safe:transition-[margin,background-color] motion-safe:duration-120;
+    @apply size-3.5 rounded-sm bg-subtle motion-safe:transition-[margin,background-color] motion-safe:duration-120;
   }
 
   .ui-switch[data-checked] .ui-switch-thumb {
@@ -315,4 +321,11 @@
   .ui-keycap {
     @apply inline-grid min-h-4.5 min-w-4.5 place-items-center rounded-control border-0 bg-raised px-1 font-sans text-caption leading-none text-ink;
   }
+}
+
+/* The slash menu spans its composer and scrolls inside the space above it. */
+.ui-slash-menu {
+  width: var(--anchor-width);
+  max-height: min(20rem, var(--available-height));
+  overflow-y: auto;
 }

@@ -142,6 +142,15 @@ lines.on('line', (line) => {
       if (acpCatalog) roots = params.additionalDirectories ?? [];
       [mcp] = params.mcpServers;
       reply(id, { sessionId: remote, configOptions: models() });
+      notify({ sessionUpdate: 'available_commands_update', availableCommands: [
+        { name: 'compact', description: 'Summarize older messages' },
+        { name: 'two words', description: 'Cannot be typed as a command' },
+        ...(existsSync(path.join(process.cwd(), '.many-commands')) ? [
+          { name: '/review', description: 'Sent with its slash' },
+          { name: 'plugin:' + 'long-skill-name-'.repeat(6), description: 'A plugin skill' },
+          ...Array.from({ length: 200 }, (_, index) => ({ name: 'skill-' + index, description: 'A skill' })),
+        ] : []),
+      ] }, remote);
       break;
     case 'session/load':
     case 'session/resume':

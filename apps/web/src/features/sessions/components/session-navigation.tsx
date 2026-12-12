@@ -20,7 +20,7 @@ import type { ThreadStatus } from '../thread-status';
 
 type SessionLink = { id: HomeSessionId; title: string; status?: ThreadStatus };
 
-function SessionThreadLink({ id, title, status, current }: SessionLink & { current: boolean }) {
+function SessionThreadLink({ id, title, status, current, nested }: SessionLink & { current: boolean; nested: boolean }) {
   const labelRef = useRef<HTMLSpanElement>(null);
   const [truncated, setTruncated] = useState(false);
 
@@ -36,7 +36,7 @@ function SessionThreadLink({ id, title, status, current }: SessionLink & { curre
 
   return <Tooltip text={title} side="right" disabled={!truncated} className="bg-panel text-left backdrop-filter-none">
     <Link to={paths.home} search={{ session: id }} activeOptions={{ exact: true }}
-      aria-current={current ? 'page' : undefined} aria-description={status?.label} className="section-link section-item ps-8.5">
+      aria-current={current ? 'page' : undefined} aria-description={status?.label} className={`section-link section-item${nested ? ' ps-8.5' : ''}`}>
       <span ref={labelRef} className="min-w-0 flex-1 truncate text-left">{title}</span>
       {status && <span aria-hidden="true" className="shrink-0"><StatusLabel indicator={status.indicator}>{status.label}</StatusLabel></span>}
     </Link>
@@ -45,11 +45,12 @@ function SessionThreadLink({ id, title, status, current }: SessionLink & { curre
 
 const threadLink = (session: AgentSession): SessionLink => ({ id: session.id, title: session.title, status: threadStatus(session) });
 
-function SessionLinks({ items, active }: { items: SessionLink[]; active?: HomeSessionId }) {
+/** Threads under a project sit indented beneath it; standalone threads align with their heading. */
+function SessionLinks({ items, active, nested = false }: { items: SessionLink[]; active?: HomeSessionId; nested?: boolean }) {
   if (items.length === 0) return null;
   return <ul role="list" className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
     {items.map(({ id, title, status }) => <li key={id}>
-      <SessionThreadLink id={id} title={title} status={status} current={id === active} />
+      <SessionThreadLink id={id} title={title} status={status} current={id === active} nested={nested} />
     </li>)}
   </ul>;
 }
@@ -109,7 +110,7 @@ function ProjectThreadGroup({ project, title, threads, sessionId, active, overvi
       </HoverCard>
     </div>
     <AccordionPanel className="pb-0">
-      {threads.length ? <SessionLinks items={threads.map(threadLink)} active={sessionId} />
+      {threads.length ? <SessionLinks items={threads.map(threadLink)} active={sessionId} nested />
         : <p className="py-1 ps-8.5 text-xs text-subtle">No threads yet.</p>}
     </AccordionPanel>
   </AccordionItem>;

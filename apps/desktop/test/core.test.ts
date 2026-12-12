@@ -451,6 +451,7 @@ test('agent history keeps the latest checkpoint and recovers interrupted turns w
           diffs: [{ path: 'note.txt', before: 'draft text', after: 'updated private note', expandedContext: ['context-before-3'],
             position: { change: 0, unified: { top: 42, left: 11 }, split: { top: 23, left: 0 } } }] },
       ],
+      thoughts: [{ text: 'Check the file first.' }, { text: 'Now edit it.', after: 'read' }],
       plan: [{ content: 'Read the file', status: 'completed' as const }] }],
   };
   history.checkpoint([]);
@@ -471,13 +472,17 @@ test('agent history keeps the latest checkpoint and recovers interrupted turns w
   assert.equal(saved?.turns[0]?.approval?.details, undefined);
   assert.equal(saved?.turns[0]?.earlierApprovals?.[0]?.details, undefined);
   assert.equal(saved?.turns[0]?.earlierApprovals?.[0]?.status, 'denied');
-  assert.deepEqual(JSON.parse(JSON.stringify(saved?.turns[0]?.toolCalls)), [{
-    id: 'edit', title: 'Edit note', name: 'write', kind: 'edit', status: 'unconfirmed',
-    detailsOpen: true, startsGroup: true, groupOpen: true,
-    paths: [{ path: 'note.txt', line: 2 }], diffs: session.turns[0]!.toolCalls[2]!.diffs,
-  }]);
+  // The chain survives a restart; raw tool input and output do not.
+  assert.deepEqual(JSON.parse(JSON.stringify(saved?.turns[0]?.toolCalls)), [
+    { id: 'read', title: 'Read the file', status: 'completed' },
+    { id: 'edit-prep', title: 'Prepare edit', name: 'write', kind: 'edit', status: 'completed', groupOpen: true },
+    { id: 'edit', title: 'Edit note', name: 'write', kind: 'edit', status: 'unconfirmed', detailsOpen: true,
+      paths: [{ path: 'note.txt', line: 2 }, { path: 'other.txt' }], diffs: session.turns[0]!.toolCalls[2]!.diffs },
+  ]);
   assert.equal(saved?.turns[0]?.activityOpen, true);
-  assert.equal(saved?.turns[0]?.plan, undefined);
+  assert.deepEqual(saved?.turns[0]?.plan, session.turns[0]!.plan);
+  assert.deepEqual(saved?.turns[0]?.thoughts, session.turns[0]!.thoughts);
+  assert.equal(JSON.stringify(saved).includes('temporary'), false);
   assert.equal(reopened.loadThreads()[0]?.historyOnly, undefined);
   assert.equal(reopened.searchConversations('partial rep')[0]?.id, session.id);
   assert.deepEqual(reopened.searchConversations('private operation details'), []);
@@ -743,6 +748,16 @@ test('the first completed reply requests one background title without adding a t
   assert.equal(current()?.turns.length, 2);
 });
 
+test('a thread lists the commands its agent offers without saving them', async (context) => {
+  const sessions = new AgentSessions(mockAgent, (snapshot) => { agentSnapshotSchema.parse(snapshot); });
+  context.after(() => sessions.stopAll());
+  const sessionId = sessions.create();
+  assert.deepEqual(sessions.snapshot().sessions[0]?.commands, [{ name: 'summarize', description: 'Summarize this thread' }]);
+  const [saved] = sessions.savedSessions();
+  assert.equal(saved?.id, sessionId);
+  assert.equal('commands' in storedThread(saved!), false);
+});
+
 test('agent decisions bind to one turn, and stopping clears the pending approval', async (context) => {
   const sessions = new AgentSessions(() => ({
     async run(_, { requestApproval, emitText }) {
@@ -850,6 +865,20 @@ test('Cursor reads model settings without a session and stops discovery on cance
   await Promise.all(closed);
 });
 
+test('an agent lists every command it offers before any prompt', async (context) => {
+  const workspace = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-commands-')));
+  context.after(() => rm(workspace, { recursive: true, force: true }));
+  await writeFile(path.join(workspace, '.many-commands'), '');
+  const fixture = path.resolve('test/fixtures/cursor-acp.mjs');
+  const adapter = acpThread({ provider: 'cursor', workspace,
+    launch: () => spawn(process.execPath, [fixture], { cwd: workspace, stdio: ['pipe', 'pipe', 'ignore'] }) });
+  context.after(() => adapter.close());
+
+  const names = (await adapter.discoverCommands!()).map(({ name }) => name);
+  assert.equal(names.length, 203);
+  assert.deepEqual(names.slice(0, 3), ['compact', 'review', 'plugin:' + 'long-skill-name-'.repeat(6)]);
+});
+
 test('Cursor ACP negotiates, reuses the remote session, scopes approvals, cancels and handles disconnect', async (context) => {
   const launches: Promise<unknown>[] = [];
   const workspace = process.cwd();
@@ -865,6 +894,8 @@ test('Cursor ACP negotiates, reuses the remote session, scopes approvals, cancel
     await Promise.all(launches);
   });
 
+  let commands: unknown;
+  adapter.watchCommands?.((next) => { commands = next; });
   let response = '';
   let thought = '';
   let requestCount = 0;
@@ -884,6 +915,7 @@ test('Cursor ACP negotiates, reuses the remote session, scopes approvals, cancel
 
   await run('hello');
   assert.equal(response, 'Cursor turn 1. Reply received.');
+  assert.deepEqual(commands, [{ name: 'compact', description: 'Summarize older messages' }]);
   await run('approve');
   assert.match(response, /Cursor turn 2. Permission outcome: once/);
   assert.equal(thought, 'Fixture private reasoning');
@@ -1463,7 +1495,7 @@ test('deleting a thread while it reconnects closes the agent and leaves it delet
   assert.deepEqual(agents.snapshot().sessions, []);
 });
 
-test('reasoning is kept in order between tool calls, bounded, and left out of saved history', async (context) => {
+test('reasoning is kept in order between tool calls, bounded, and kept in saved history', async (context) => {
   const sessions = new AgentSessions(() => ({
     async run(_, { emitThought, emitTool }) {
       emitThought?.('Look at ');
@@ -1489,7 +1521,7 @@ test('reasoning is kept in order between tool calls, bounded, and left out of sa
   // Reasoning between two calls keeps them from folding into one group.
   assert.equal(sessions.snapshot().sessions[0]!.turns[0]!.toolCalls![1]!.startsGroup, true);
   assert.equal(thoughts[2]?.text.length, agentActivityLimits.thought);
-  assert.equal(storedThread(sessions.savedSessions()[0]!).turns[0]?.thoughts, undefined);
+  assert.equal(storedThread(sessions.savedSessions()[0]!).turns[0]?.thoughts?.length, 3);
 });
 
 test('local model adapters report reasoning apart from the answer', async (context) => {

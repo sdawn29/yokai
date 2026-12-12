@@ -58,14 +58,15 @@ export function PickerSlider({ label, value, items, onValueChange, disabled }: {
       format={(position) => [items[position]?.label, items[position]?.detail].filter(Boolean).join(', ')}
       onValueChange={(next) => { const item = items[Number(next)]; if (item) onValueChange(item.value); }}
       className="m-0 min-w-32 max-w-75 flex-1 basis-48">
+      {/* The fill's radius is the track's less its 2px padding, so their corners stay concentric. */}
       <SliderControl className="flex h-control w-full cursor-pointer touch-none items-center rounded-control bg-canvas p-0.5 has-focus-visible:ui-focus-ring data-disabled:cursor-default">
         <SliderTrack className="relative m-0 h-full w-full rounded-none border-0 bg-transparent">
-          <span aria-hidden="true" className="absolute inset-y-0 start-0 rounded-sm bg-edge" style={{ width: `calc(1.25rem + ${stop(index)})` }} />
+          <span aria-hidden="true" className="absolute inset-y-0 start-0 rounded-[calc(var(--radius-control)-0.125rem)] bg-edge" style={{ width: `calc(1.25rem + ${stop(index)})` }} />
           {items.map((item, position) => position !== index && <span key={item.value} aria-hidden="true"
-            className="absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-subtle"
+            className="absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-sm bg-subtle"
             style={{ left: `calc(0.625rem + ${stop(position)})` }} />)}
-          <SliderThumb aria-label={label} className="m-0 grid h-full w-5 place-items-center border-0 bg-transparent p-0 shadow-none">
-            <span aria-hidden="true" className="h-4 w-1 rounded-full bg-ink" />
+          <SliderThumb aria-label={label} className="m-0 grid h-full w-5 place-items-center rounded-sm border-0 bg-transparent p-0 shadow-none">
+            <span aria-hidden="true" className="h-4 w-1 rounded-sm bg-ink" />
           </SliderThumb>
         </SliderTrack>
       </SliderControl>
@@ -133,7 +134,7 @@ export function TabbedPicker({ label, groupLabel, searchLabel, groups, value, on
     <PopoverTrigger type="button" aria-label={label}
       // The highlight ring is for keyboard use, so it follows how the picker was opened.
       onPointerDown={() => setPointer(true)} onKeyDown={() => setPointer(false)} aria-description={description} disabled={disabled || !activeGroup}
-      className="ui-press ui-pill max-w-full text-ink enabled:hover:bg-raised data-open:bg-selected disabled:opacity-60">
+      className="ui-press ui-chip max-w-full text-ink enabled:hover:bg-raised data-open:bg-selected disabled:opacity-60">
       {selectedGroup?.icon && <span aria-hidden="true" className="grid shrink-0 place-items-center text-muted">{selectedGroup.icon}</span>}
       {selectedGroup && <span aria-hidden="true" className="hidden shrink-0 whitespace-nowrap @lg:inline">{selectedGroup.label} <span className="text-subtle">·</span></span>}
       <span className="min-w-0 truncate">{selected?.label ?? label}</span>
@@ -167,7 +168,7 @@ export function TabbedPicker({ label, groupLabel, searchLabel, groups, value, on
                 <span aria-hidden="true" className={`grid size-4 place-items-center ${group.items.length ? '' : 'opacity-45'}`}>
                   {group.icon ?? <span className="text-xs font-semibold">{group.label.slice(0, 1)}</span>}
                 </span>
-                {group === selectedGroup && <span aria-hidden="true" className="absolute end-1 top-1 size-1.25 rounded-full bg-muted" />}
+                {group === selectedGroup && <span aria-hidden="true" data-current-agent="" className="absolute end-1 top-1 size-1.25 rounded-sm bg-muted" />}
               </TabsTab>
             </Tooltip>)}
           </TabsList>

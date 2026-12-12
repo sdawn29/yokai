@@ -2,18 +2,15 @@ import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useR
 import type { ReactNode } from 'react';
 import type { Actions, AgentToolCall } from '@yokai/workbench-contract';
 import { activityDiffLineLimit } from '@yokai/workbench-contract';
-import { Button, ChevronDownIcon, SegmentedControl, SegmentedControlItem } from '@yokai/ui';
+import { ArrowDownIcon, ArrowUpIcon, Button, FileCodeIcon, SegmentedControl, SegmentedControlItem } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import { workbenchClient } from '../../../platform/client';
 
 type FileDiff = NonNullable<AgentToolCall['diffs']>[number];
 type OpenDiffLine = (diffLine: number, change?: number) => void;
 
-const lineStyle = {
-  ' ': '',
-  '-': 'bg-danger/7 text-danger',
-  '+': 'bg-positive/7 text-positive',
-};
+const lineStyle = { ' ': '', '-': 'bg-danger/10', '+': 'bg-positive/10' };
+const signStyle = { ' ': 'text-subtle', '-': 'text-danger', '+': 'text-positive' };
 
 type DiffLine = {
   sign: keyof typeof lineStyle;
@@ -135,11 +132,12 @@ function DiffBody({ sections, expanded, toggle, columns, renderRows }: DiffConte
     return <Fragment key={key}>
       <tbody>
         <tr>
-          <td colSpan={columns} className="rule-b border-t border-line bg-panel/60 p-0">
+          <td colSpan={columns} className="p-0">
             <Button aria-expanded={open} aria-controls={groupId} onClick={() => toggle(key)}
-              className="group w-full justify-start px-2 font-sans text-xs! text-muted">
-              <ChevronDownIcon size={13} className="shrink-0 group-aria-expanded:rotate-180" />
-              {open ? 'Hide' : 'Show'} {lines.length} unchanged lines
+              className="min-h-6! w-full justify-start gap-3 rounded-none px-3 py-0 font-sans text-caption!
+                text-subtle hover:bg-raised hover:text-ink">
+              <span aria-hidden="true">⋯</span>
+              <span>{open ? 'Hide' : <span className="sr-only">Show</span>} {lines.length} unchanged lines</span>
             </Button>
           </td>
         </tr>
@@ -149,44 +147,46 @@ function DiffBody({ sections, expanded, toggle, columns, renderRows }: DiffConte
   });
 }
 
+function LineNumber({ line, value }: { line?: DiffLine; value?: number }) {
+  return <td className={`ps-2 pe-1 text-end align-top whitespace-nowrap tabular-nums select-none
+    ${line ? `${lineStyle[line.sign]} ${signStyle[line.sign]}` : 'bg-ink/3'}`}>
+    {value}{line && line.sign !== ' ' && <span className="ms-1.5 inline-block w-2 text-start">{line.sign === '-' ? '−' : '+'}</span>}
+    {line?.sign === ' ' && <span aria-hidden="true" className="ms-1.5 inline-block w-2" />}
+  </td>;
+}
+
 function LineContent({ line, onOpen }: { line: DiffLine; onOpen: OpenDiffLine }) {
-  const { sign, text, old, target } = line;
-  const content = `${sign} ${text.replace(/\r?\n$/, '')}`;
-  if (target === undefined) return <code className="block px-2">{content}</code>;
-  return <Button className="min-h-0! w-full justify-start rounded-none px-2 py-0.5 text-start font-mono
-    text-xs! leading-5! font-normal text-inherit! hover:bg-white/8!"
+  const { text, sign, old, target } = line;
+  const content = text.replace(/\r?\n$/, '') || ' ';
+  if (target === undefined) return <code className="block bg-transparent px-2 py-0">{content}</code>;
+  return <Button className="min-h-0! w-full justify-start rounded-none px-2 py-0! text-start font-mono
+    text-xs! leading-5! font-normal text-inherit! h-auto! whitespace-[inherit]! hover:bg-white/8!"
     onClick={() => onOpen(target, line.change)}>
     <span className="sr-only">{sign === '-' ? `Open line ${target} for removed line ${old}:` : `Open added line ${target}:`}</span>
-    <code className="min-w-0">{content}</code>
+    <code className="min-w-0 bg-transparent p-0">{content}</code>
   </Button>;
 }
 
-const numberCell = 'border-e border-edge px-2 align-top text-end text-muted tabular-nums';
-const heading = 'rule-b px-2 py-1 font-medium';
-const currentChangeStyle = 'data-current-change:[&>td]:bg-raised/60';
+const currentChangeStyle = 'data-current-change:[&>td]:bg-raised';
 
 function SplitDiff({ activeChange, onOpen, ...context }: DiffContext & {
   activeChange: number; onOpen: OpenDiffLine;
 }) {
-  return <table className="w-full min-w-[28rem] table-fixed border-collapse font-mono text-xs leading-5">
-    <colgroup><col className="w-10" /><col /><col className="w-10" /><col /></colgroup>
-    <thead className="sticky top-0 z-10 bg-panel text-muted">
-      <tr>
-        <th scope="col" className={`${heading} text-end`}>Old</th>
-        <th scope="col" className={`${heading} text-start`}>Before</th>
-        <th scope="col" className={`${heading} border-s border-edge text-end`}>New</th>
-        <th scope="col" className={`${heading} text-start`}>After</th>
-      </tr>
+  const cell = 'p-0 align-top whitespace-pre-wrap wrap-anywhere';
+  return <table className="w-full min-w-[28rem] table-fixed border-collapse font-mono text-xs leading-5 text-ink">
+    <colgroup><col className="w-12" /><col /><col className="w-12" /><col /></colgroup>
+    <thead className="sr-only">
+      <tr><th scope="col">Old</th><th scope="col">Before</th><th scope="col">New</th><th scope="col">After</th></tr>
     </thead>
     <DiffBody {...context} columns={4} renderRows={(lines) =>
       splitRows(lines).map(({ key, before, after }) => <tr key={key} className={currentChangeStyle}
         data-current-change={(before?.change ?? after?.change) === activeChange ? '' : undefined}>
-        <td className={`${numberCell} ${before ? lineStyle[before.sign] : 'bg-inset/30'}`}>{before?.old}</td>
-        <td className={`p-0 align-top whitespace-pre-wrap wrap-anywhere ${before ? lineStyle[before.sign] : 'bg-inset/30'}`}>
+        <LineNumber line={before} value={before?.old} />
+        <td className={`${cell} ${before ? lineStyle[before.sign] : 'bg-ink/3'}`}>
           {before && <LineContent line={before} onOpen={onOpen} />}
         </td>
-        <td className={`${numberCell} border-s ${after ? lineStyle[after.sign] : 'bg-inset/30'}`}>{after?.next}</td>
-        <td className={`p-0 align-top whitespace-pre-wrap wrap-anywhere ${after ? lineStyle[after.sign] : 'bg-inset/30'}`}>
+        <LineNumber line={after} value={after?.next} />
+        <td className={`${cell} ${after ? lineStyle[after.sign] : 'bg-ink/3'}`}>
           {after && <LineContent line={after} onOpen={onOpen} />}
         </td>
       </tr>)} />
@@ -219,9 +219,6 @@ export function ToolDiff({ scope, path, before, after, truncated, expandedContex
     };
   }, [before, after]);
   const sections = useMemo(() => contextSections(rows, changeCount > 0), [rows, changeCount]);
-  const foldKeys = sections.filter(({ fold }) => fold).map(({ key }) => key);
-  const canExpandAll = foldKeys.some((key) => !expanded.has(key));
-  const canCollapseAll = foldKeys.some((key) => expanded.has(key));
   const activeChange = Math.min(change, changeCount - 1);
   const hasPrevious = activeChange > 0;
   const hasNext = activeChange < changeCount - 1;
@@ -253,7 +250,8 @@ export function ToolDiff({ scope, path, before, after, truncated, expandedContex
     const previous = savedPosition.current?.[view];
     if (previous?.top === scroll.top && previous.left === scroll.left && savedPosition.current?.change === selected) return;
     savedPosition.current = { ...savedPosition.current, [view]: scroll, change: selected };
-    pendingPosition.current = { ...scope, path, view, scroll, change: selected };
+    // IPC validation refuses undefined values, so leave the change out until one is selected.
+    pendingPosition.current = { ...scope, path, view, scroll, ...(selected !== undefined && { change: selected }) };
     if (immediate) flushPosition();
     else if (saveTimer.current === undefined) {
       flushPosition();
@@ -301,66 +299,59 @@ export function ToolDiff({ scope, path, before, after, truncated, expandedContex
     if (previous) recordPosition(element, true);
   }, [activeChange, rows, view]);
 
-  return <div className="ui-overlay-surface min-w-0 overflow-hidden rounded-field">
-    <div className="rule-b flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-0.5 bg-white/4 px-1 py-0.5">
-      <Button className="max-w-full text-start font-mono underline decoration-ink/35 underline-offset-2" onClick={() => onOpen()}>
-        <span className="min-w-0 wrap-anywhere">{path}{line ? `:${line}` : ''}</span>
+  const nameStart = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1;
+  const reported = `${path}${line ? `:${line}` : ''}`;
+  return <div className="min-w-0 overflow-hidden rounded-field bg-inset">
+    <div className="rule-b flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 px-2 py-1 text-xs">
+      <FileCodeIcon size={14} className="shrink-0 text-subtle" />
+      <Button aria-label={reported} title={reported} onClick={() => onOpen()}
+        className="min-w-0 px-0 text-start font-mono text-xs! text-ink hover:underline">
+        <span className="min-w-0 wrap-anywhere">{path.slice(nameStart)}{line ? `:${line}` : ''}</span>
       </Button>
+      <span aria-hidden="true" className="min-w-0 flex-1 truncate text-subtle">{path.slice(0, Math.max(0, nameStart - 1))}</span>
       {changeCount > 0 && <div className="ms-auto flex shrink-0 items-center gap-0.5" role="group" aria-label="Change navigation">
-        <span role="status" className="px-1 text-xs text-muted tabular-nums">
+        <span role="status" className="px-1 text-caption text-subtle tabular-nums">
           {activeChange < 0 ? `${changeCount} ${changeCount === 1 ? 'change' : 'changes'}` : `Change ${activeChange + 1} of ${changeCount}`}
         </span>
         <Button aria-label="Previous change" title="Previous change" aria-disabled={!hasPrevious}
-          className="px-1 text-muted aria-disabled:opacity-40"
+          className="size-6 min-h-6! justify-center rounded-md p-0 text-muted hover:bg-raised aria-disabled:opacity-40"
           onClick={() => { if (hasPrevious) setChange(activeChange - 1); }}>
-          <ChevronDownIcon size={14} className="rotate-180" />
+          <ArrowUpIcon size={13} />
         </Button>
         <Button aria-label="Next change" title="Next change" aria-disabled={!hasNext}
-          className="px-1 text-muted aria-disabled:opacity-40"
+          className="size-6 min-h-6! justify-center rounded-md p-0 text-muted hover:bg-raised aria-disabled:opacity-40"
           onClick={() => { if (hasNext) setChange(activeChange + 1); }}>
-          <ChevronDownIcon size={14} />
+          <ArrowDownIcon size={13} />
         </Button>
-      </div>}
-      {foldKeys.length > 0 && <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label="Unchanged lines">
-        <Button aria-disabled={!canExpandAll} className="px-2 text-xs! text-muted aria-disabled:opacity-40"
-          onClick={() => { if (canExpandAll) void updateContext({ type: 'all', expanded: foldKeys }); }}>Expand All</Button>
-        <Button aria-disabled={!canCollapseAll} className="px-2 text-xs! text-muted aria-disabled:opacity-40"
-          onClick={() => { if (canCollapseAll) void updateContext({ type: 'all', expanded: [] }); }}>Collapse All</Button>
       </div>}
       {rows.length > 0 && <SegmentedControl aria-label="Diff view" value={view}
         onValueChange={(value) => { if (value === 'unified' || value === 'split') setView(value); }}
-        className="ui-inset inline-flex shrink-0 gap-0.5 p-0.5">
-        <SegmentedControlItem value="unified" className="ui-control min-h-control rounded-control px-2 text-xs
-          text-muted hover:text-ink aria-checked:bg-selected aria-checked:text-ink">Unified</SegmentedControlItem>
-        <SegmentedControlItem value="split" className="ui-control min-h-control rounded-control px-2 text-xs
-          text-muted hover:text-ink aria-checked:bg-selected aria-checked:text-ink">Split</SegmentedControlItem>
+        className="inline-flex shrink-0 gap-0.5">
+        {(['unified', 'split'] as const).map((value) => <SegmentedControlItem key={value} value={value}
+          className="ui-control h-6 min-h-6 rounded-md px-2 text-caption text-subtle capitalize hover:text-ink
+            aria-checked:bg-selected aria-checked:text-ink">{value === 'unified' ? 'Unified' : 'Split'}</SegmentedControlItem>)}
       </SegmentedControl>}
     </div>
-    {contextError && <p role="alert" className="rule-b px-2 py-1 text-muted">{contextError}</p>}
+    {contextError && <p role="alert" className="rule-b px-3 py-1 text-muted">{contextError}</p>}
     {rows.length > 0 && <div ref={viewport} role="region" tabIndex={0} aria-label={`Changes to ${path}`}
       onScroll={(event) => recordPosition(event.currentTarget)}
-      className="max-h-52 overflow-auto overscroll-x-contain [overflow-anchor:none]">
+      className="max-h-52 overflow-auto overscroll-x-contain py-1 [overflow-anchor:none]">
       {view === 'split' ? <SplitDiff sections={sections} expanded={expanded} toggle={toggle} activeChange={activeChange} onOpen={openLine} />
-        : <table className="w-max min-w-full border-collapse font-mono text-xs leading-5 whitespace-pre">
-        <thead className="sticky top-0 z-10 bg-panel text-muted">
-          <tr>
-            <th scope="col" className="rule-b px-2 py-1 text-end font-medium">Old</th>
-            <th scope="col" className="rule-b px-2 py-1 text-end font-medium">New</th>
-            <th scope="col" className="rule-b w-full px-2 py-1 text-start font-medium">Change</th>
-          </tr>
+        : <table className="w-max min-w-full border-collapse font-mono text-xs leading-5 whitespace-pre text-ink">
+        <thead className="sr-only">
+          <tr><th scope="col">Line</th><th scope="col">Change</th></tr>
         </thead>
-        <DiffBody sections={sections} expanded={expanded} toggle={toggle} columns={3} renderRows={(lines) =>
+        <DiffBody sections={sections} expanded={expanded} toggle={toggle} columns={2} renderRows={(lines) =>
           lines.map((row) => <tr key={row.key} className={`${lineStyle[row.sign]} ${currentChangeStyle}`}
               data-current-change={row.change === activeChange ? '' : undefined}>
-              <td className={numberCell}>{row.old}</td>
-              <td className={numberCell}>{row.next}</td>
-              <td className="p-0">
+              <LineNumber line={row} value={row.next ?? row.old} />
+              <td className="w-full p-0">
                 <LineContent line={row} onOpen={openLine} />
               </td>
             </tr>)} />
       </table>}
     </div>}
     {(truncated || limited) &&
-      <p className="rule-t px-2.5 py-1 text-muted">Diff preview truncated.</p>}
+      <p className="rule-t px-3 py-1 text-muted">Diff preview truncated.</p>}
   </div>;
 }

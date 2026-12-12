@@ -5,7 +5,7 @@ import type { ExternalAgentProvider, NativeAgentProvider } from '@yokai/workbenc
 import { paths, workspace } from '../config/constants';
 import { ExtensionViewPage } from '../features/extension-views';
 import { ExtensionsPage } from '../features/extensions';
-import { HomePage, homeSessionSchema } from '../features/sessions';
+import { HomePage, homeSessionSchema, useLastThread } from '../features/sessions';
 import type { HomeSearch } from '../features/sessions';
 import { SettingsPage, settingsPanel } from '../features/settings/settings-page';
 import type { SettingsPanel } from '../features/settings/settings-page';
@@ -33,7 +33,8 @@ const home = createRoute({
   },
   component: function Home(): ReactElement {
     const { session, project, agent } = home.useSearch();
-    const initial = workbenchClient.mode === 'desktop' && !project ? 'new' : workspace.initialSession;
+    const reopened = useLastThread();
+    const initial = workbenchClient.mode === 'desktop' && !project ? reopened ?? 'new' : workspace.initialSession;
     return <HomePage sessionId={session ?? initial} projectId={project} draftAgent={agent} />;
   },
 });

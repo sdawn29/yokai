@@ -46,6 +46,7 @@ const api: DesktopApi = {
   searchConversations: (args) => call('searchConversations', args),
   listCursorModels: (args) => call('listCursorModels', args),
   cachedAgentModels: (args) => call('cachedAgentModels', args),
+  listAgentCommands: (args) => call('listAgentCommands', args),
   listAcpModels: (args) => call('listAcpModels', args),
   previewAgentModel: (args) => call('previewAgentModel', args),
   listProjects: () => call('listProjects', undefined),

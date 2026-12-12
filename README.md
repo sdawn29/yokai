@@ -33,7 +33,7 @@ Project names, source folders, and agent threads are remembered across launches.
 
 Between turns, open **Model** in the conversation and choose a model from another available agent's tab. The transcript and draft stay in place. The new agent begins a fresh session when you send your next message.
 
-After restarting Yokai, open a saved external-agent thread and start drafting while the provider reconnects. Send becomes available when the connection is ready. If the original session is unavailable, choose **Continue from transcript** to keep using the same thread. Your next message includes recent saved prompts and replies as context for a fresh session with the same provider. You can also choose **Retry connection** if Yokai tried to reconnect.
+Yokai reopens the thread you had open last. When that or another saved external-agent thread opens, you can start drafting while the provider reconnects. Send becomes available when the connection is ready. If the original session is unavailable, choose **Continue from transcript** to keep using the same thread. Your next message includes recent saved prompts and replies as context for a fresh session with the same provider. You can also choose **Retry connection** if Yokai tried to reconnect.
 
 Yokai summarizes older Ollama and LM Studio messages as their context grows. When an external agent reports a context-window error that Yokai recognizes, your next message asks that provider to summarize older messages, then starts a fresh provider session with the summary and recent turns. The full saved transcript stays in the thread.
 
@@ -41,11 +41,14 @@ To delete a thread, open it, choose **Delete thread** from the **•••** men
 
 Yokai stores projects and up to 12 agent threads in `workbench/workbench.sqlite` under the Electron profile. Threads have no fixed turn limit. Search matches saved titles, prompts, and replies. On first launch with SQLite, Yokai imports the existing `projects.json` and `threads.json` files and leaves them in place as backups. App settings stay in `workbench/settings.json`.
 
-### Use a project skill
+### Use slash commands
 
-Place a `SKILL.md` file in `.agents/skills/<skill-name>/` inside a registered project source folder. In a new or existing project thread, open **Skills**, choose a skill, and review its text. **Insert into draft** adds the text to your message. Edit the draft before sending it to the selected agent.
+Type `/` at the start of a message to list commands, keep typing to narrow them and press **Enter** to choose. **Escape** closes the list.
 
-Yokai previews UTF-8 files up to 16 KiB. The whole draft can contain up to 8,192 characters. Any skill text you send becomes part of the saved conversation.
+- **Skills** are `SKILL.md` files in `.agents/skills/<skill-name>/` inside a project source folder. Choosing one puts its text in your message so you can edit it before sending. Yokai reads UTF-8 files up to 16 KiB, and the whole message can hold 8,192 characters.
+- **Agent commands** are the ones your agent offers. They follow the selected agent, including before a thread starts, when the first `/` can take a few seconds while the agent starts. They are sent to the agent as your message.
+- **Thread** commands start a thread, open the model or project picker, or delete the thread.
+- **Extensions** commands come from enabled extensions and run at once.
 
 ### Try a mock agent session
 

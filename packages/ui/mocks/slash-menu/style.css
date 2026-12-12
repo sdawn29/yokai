@@ -1,0 +1,15 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+@import "../../src/theme.css";
+@source "../../src";
+@source ".";
+
+/* The library's popup sizes to its content; these mocks size it per design. */
+.slash-popup { max-height: min(20rem, var(--available-height)); overflow-y: auto; }
+.slash-wide { width: var(--anchor-width); }
+.slash-narrow { width: 17rem; }
+.slash-split { width: var(--anchor-width); height: 18rem; }
+.slash-split .slash-list { width: 45%; }
+.slash-split .slash-preview { display: none; }
+.slash-split [data-highlighted] .slash-preview { display: flex; }

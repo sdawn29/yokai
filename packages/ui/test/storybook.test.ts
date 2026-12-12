@@ -227,7 +227,7 @@ test('built stories support keyboard navigation and pass component accessibility
   assert.equal(await cursorTab.getAttribute('aria-selected'), 'true');
   // The agent's logo, the current-agent dot and its name on hover.
   assert.equal(await cursorTab.locator('svg').count(), 1);
-  assert.equal(await cursorTab.locator('span.rounded-full').count(), 1);
+  assert.equal(await cursorTab.locator('span[data-current-agent]').count(), 1);
   await cursorTab.hover();
   await page.getByRole('tooltip', { name: 'Cursor' }).waitFor();
   const switchNotice = pickerDialog.getByText('Switching agent starts a fresh session.');

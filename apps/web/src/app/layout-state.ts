@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { z } from 'zod';
+import { agentSessionId } from '@yokai/workbench-contract';
 import { layoutStorageKey, sidebarLayout } from '../config/constants';
 import type { SidebarSide } from './sidebar-layout';
 
@@ -13,6 +14,9 @@ interface LayoutState {
   diffView: 'unified' | 'split';
   commandOpen: boolean;
   openViews: string[];
+  /** The thread open most recently, reopened on the next launch. */
+  lastThread?: string;
+  setLastThread(id: string): void;
   setLeftOpen(open: boolean): void;
   setHomeRightOpen(open: boolean): void;
   setSidebarWidth(side: SidebarSide, width: number): void;
@@ -34,6 +38,7 @@ const savedLayout = z.object({
     right: z.number().min(sidebarLayout.right.min).max(sidebarLayout.right.max).optional(),
   }),
   diffView: z.enum(['unified', 'split']).catch('unified').optional(),
+  lastThread: agentSessionId.optional().catch(undefined),
 });
 
 export const useLayout = create<LayoutState>()(persist((set) => ({
@@ -45,6 +50,7 @@ export const useLayout = create<LayoutState>()(persist((set) => ({
   diffView: 'unified',
   commandOpen: false,
   openViews: [],
+  setLastThread: (lastThread) => set({ lastThread }),
   setLeftOpen: (leftOpen) => set({ leftOpen }),
   setHomeRightOpen: (homeRightOpen) => set({ homeRightOpen }),
   setSidebarWidth: (side, width) => set(({ sidebarWidths }) =>
@@ -58,7 +64,7 @@ export const useLayout = create<LayoutState>()(persist((set) => ({
   closeView: (id) => set(({ openViews }) => ({ openViews: openViews.filter((view) => view !== id) })),
 }), {
   name: layoutStorageKey,
-  partialize: ({ leftOpen, homeRightOpen, sidebarWidths, diffView, utilityTab }) => ({ leftOpen, homeRightOpen, sidebarWidths, diffView, utilityTab }),
+  partialize: ({ leftOpen, homeRightOpen, sidebarWidths, diffView, utilityTab, lastThread }) => ({ leftOpen, homeRightOpen, sidebarWidths, diffView, utilityTab, lastThread }),
   merge: (stored, current) => {
     const parsed = savedLayout.safeParse(stored);
     return parsed.success ? { ...current, ...parsed.data } : current;

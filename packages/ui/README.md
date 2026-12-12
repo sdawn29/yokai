@@ -1,6 +1,6 @@
 # Yokai UI
 
-This workspace package provides styled UI SDK controls, Lucide icons and the grayscale theme shared by the workbench and Storybook. Feature components live in the web app. UI SDK and Lucide imports are kept inside this package. Add new glyphs through the named exports in `src/icons.tsx` so icons inherit the grayscale theme and icon-only buttons retain accessible labels.
+This workspace package provides styled UI SDK controls, Phosphor icons and the grayscale theme shared by the workbench and Storybook. Feature components live in the web app. UI SDK and Lucide imports are kept inside this package. Add new glyphs through the named exports in `src/icons.tsx` so icons inherit the grayscale theme and icon-only buttons retain accessible labels. The CSS masks UI SDK draws on parts without an icon come from `src/glyphs/`; keep them as same-origin files, because the desktop renderer's `img-src 'self'` policy blocks `data:` images.
 
 | Component | Usage |
 | --- | --- |
@@ -13,7 +13,7 @@ This workspace package provides styled UI SDK controls, Lucide icons and the gra
 | `CommandMenu` | Pass open state, command IDs and titles, and a selection callback. Escape dismisses the dialog and restores focus. |
 | `ActionMenu` | A short list of actions behind an icon button. Give the button a `label`. Items can be disabled, carry a `detail` and be marked `danger`. |
 | `Modal` | Supply an open state and title. Set `initialFocus` to focus a form field on open, `finalFocus` to choose where focus returns, and use `dismissible` to keep the modal open during a pending action. |
-| `Select` | Provide an accessible label, a controlled value and labeled items. Set `side="top"` near the bottom of the window. Use `variant="pill"` for a prominent control with a wider menu, `variant="outline"` for a pill under the composer, and `align="end"` to align its trailing edge. |
+| `Select` | Provide an accessible label, a controlled value and labeled items. Set `side="top"` near the bottom of the window. Use `variant="filled"` for a prominent control with a wider menu, `variant="outline"` for a chip under the composer, and `align="end"` to align its trailing edge. |
 | `TabbedPicker` | Supply named groups with optional icons, a controlled value, and unique option values. A rail of icon tabs, named on hover, browses one group, search spans all groups and hides the rail, and the popup keeps one size. Searchable keywords can contain identifiers that users may know. `emptyGroup` renders a group with no items, `groupChangeNotice` warns while browsing away from the current group, and `settings` shows a value's options under the list before it applies. `PickerChoices` is the segmented control used there. `PickerSlider` takes the same props for two or more ordered items, lowest first. |
 | `Tooltip` | Wrap a focusable control when a short hover hint helps. It uses the workbench palette and opens on keyboard focus. Give the control an accessible name and use this component for visible hover hints. |
 | `SwitchRow` | Use for an immediately applied setting with a stable label and an optional description. |
@@ -28,7 +28,7 @@ Compact grayscale is the default. Use `min-h-control` for 28 px controls, `min-h
 
 The theme uses separate colors for pane backgrounds, inset fields, raised actions and selection. Keyboard focus is a 2 px ring; use `ui-focus-ring` to draw it inside a row. Use `ui-surface` for a content panel, `ui-list` for grouped rows, and `ui-inset` for recessed content. Separate regions with their fills first. Use `rule-b`, `rule-t` or `ui-dividers` when regions need a seam and `ui-edge` for floating panels. These strokes use a half CSS pixel on high-density displays and one CSS pixel elsewhere. Keep the field boundary and focus treatment visible on interactive controls.
 
-Use the `control`, `field`, `surface` and `overlay` radius tokens to match the component's scale. `ui-squircle` softens larger corners in supporting browsers and falls back to the specified radius elsewhere. Use fully rounded shapes for status dots and switches.
+Use the `control`, `field`, `surface` and `overlay` radius tokens to match the component's scale. Every rounded corner is a squircle, drawn with `corner-shape: squircle` on all elements, and the radius tokens set its size. Do not use fully rounded pill shapes: switches, status dots, progress bars and slider thumbs take `rounded-md` or `rounded-sm`.
 
 ```sh
 pnpm storybook

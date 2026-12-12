@@ -127,6 +127,10 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   useEffect(() => remember(overview ? { project: projectId }
     : { session: sessionId, ...(draft ? { project: projectId, agent: draftAgent } : {}) }), [remember, overview, draft, projectId, sessionId, draftAgent]);
 
+  const setLastThread = useLayout((state) => state.setLastThread);
+  const openThread = overview ? undefined : agent?.id;
+  useEffect(() => { if (openThread) setLastThread(openThread); }, [openThread, setLastThread]);
+
   async function updateUtility(patch: Pick<WorkspaceFilesState, 'open' | 'tab' | 'width'>) {
     if (!workspaceSessionId) {
       if (patch.open !== undefined) setDefaultSidebarOpen(patch.open);

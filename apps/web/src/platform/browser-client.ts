@@ -46,6 +46,7 @@ export const browserClient: WorkbenchClient = {
     setWorkspaceFilesState: desktopOnly,
     listCursorModels: desktopOnly,
     cachedModels: desktopOnly,
+    listCommands: desktopOnly,
     listAcpModels: desktopOnly,
     previewModel: desktopOnly,
     subscribe: () => () => {},

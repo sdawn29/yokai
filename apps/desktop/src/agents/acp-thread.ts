@@ -1,8 +1,8 @@
 import type { ChildProcessByStdio } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
-import { agentActivityLimits, agentLimits, agentModelsSchema, agentProviderNames, YokaiError } from '@yokai/workbench-contract';
-import type { AgentModels, AgentModelSettings, ExternalAgentProvider } from '@yokai/workbench-contract';
-import type { ClientConnection, NewSessionRequest, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, ToolCallUpdate } from '@agentclientprotocol/sdk' with { "resolution-mode": "import" };
+import { agentActivityLimits, agentCommandLimits, agentCommandSchema, agentLimits, agentModelsSchema, agentProviderNames, YokaiError } from '@yokai/workbench-contract';
+import type { AgentCommand, AgentModels, AgentModelSettings, ExternalAgentProvider } from '@yokai/workbench-contract';
+import type { AvailableCommand, ClientConnection, NewSessionRequest, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, ToolCallUpdate } from '@agentclientprotocol/sdk' with { "resolution-mode": "import" };
 import { acpLimits } from '../config/constants';
 import { toolPreview } from './adapter';
 import type { AgentThread, TurnContext } from './adapter';
@@ -42,6 +42,18 @@ export function modelConfiguration(configOptions: readonly SessionConfigOption[]
     model, effort, contextLength,
     models: { ...model.choices, effort: effort?.choices, contextLength: contextLength?.choices },
   };
+}
+
+/** Agents describe commands freely, so anything that cannot be typed or shown is dropped. */
+function agentCommands(available: readonly AvailableCommand[]) {
+  const commands = new Map<string, AgentCommand>();
+  for (const { name, description } of available) {
+    // Some agents include the slash; the composer adds its own.
+    const command = agentCommandSchema.safeParse({ name: name.replace(/^\/+/, ''), description: description.trim().slice(0, agentCommandLimits.description) });
+    if (command.success) commands.set(command.data.name, command.data);
+    if (commands.size === agentCommandLimits.commands) break;
+  }
+  return [...commands.values()];
 }
 
 export function terminateAcpProcess(process: AgentProcess) {
@@ -149,6 +161,16 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
   let closed = false;
   let shutdown: Promise<void> | undefined;
   let modelConfig: ReturnType<typeof modelConfiguration>;
+  // A new session can advertise commands before its ID has been handed back, so keep them by session.
+  let commandsChanged: ((commands: AgentCommand[]) => void) | undefined;
+  let advertised: { sessionId: string; commands: AgentCommand[] } | undefined;
+
+  let commandsArrived: (() => void) | undefined;
+
+  function publishCommands() {
+    if (advertised && advertised.sessionId === sessionId) commandsArrived?.();
+    if (advertised && advertised.sessionId === sessionId) commandsChanged?.(advertised.commands);
+  }
 
   function publishModels(configOptions: SessionConfigOption[] = []) {
     modelConfig = modelConfiguration(configOptions);
@@ -216,6 +238,10 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     connection = sdk.client({ name: 'yokai' })
       .onNotification(sdk.methods.client.session.update, ({ params }) => {
         const { update } = params;
+        if (update.sessionUpdate === 'available_commands_update') {
+          advertised = { sessionId: params.sessionId, commands: agentCommands(update.availableCommands) };
+          publishCommands();
+        }
         if (params.sessionId !== sessionId) return;
         if (active && provider === 'codex' && update.sessionUpdate === 'session_info_update') {
           const codex = update._meta?.codex;
@@ -302,6 +328,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
       // Keep provider replay separate from the durable Yokai transcript.
       sessionId = resumeId;
       publishModels(resumed.configOptions ?? []);
+      publishCommands();
       return;
     }
     const created = await agent.request(sdk.methods.agent.session.new, scope);
@@ -310,6 +337,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     }
     sessionId = created.sessionId;
     publishModels(created.configOptions ?? []);
+    publishCommands();
     try {
       if (initialModel && (provider !== 'cursor' || modelConfig?.models.options.some(({ id }) => id === initialModel))) {
         await setOption('model', initialModel, 'model');
@@ -323,7 +351,36 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
 
   return {
     setModel,
+    watchCommands(listener) {
+      commandsChanged = listener;
+      publishCommands();
+    },
     resumableSession: () => supportsResume ? sessionId : undefined,
+    /** Opens a session only to hear which commands the agent offers. The caller closes the thread. */
+    async discoverCommands() {
+      const deadline = setTimeout(() => { void close(new YokaiError('TIMEOUT', `${name} did not list its commands in time.`)); }, acpLimits.setupMs);
+      try {
+        await connect();
+      } catch (error) {
+        if (error instanceof YokaiError) throw error;
+        if (acp && error instanceof acp.RequestError && error.code === acp.RequestError.authRequired().code) {
+          throw new YokaiError('FORBIDDEN', `Sign in with the ${name} CLI to load its commands.`);
+        }
+        throw new YokaiError('INTERNAL', `Could not load ${name} commands. Check the CLI sign-in and retry.`);
+      } finally {
+        clearTimeout(deadline);
+      }
+      // An agent may send the list just after the session opens, or have no commands at all.
+      if (advertised?.sessionId !== sessionId) {
+        await new Promise<void>((resolve) => {
+          const done = () => { clearTimeout(timer); lifetime.signal.removeEventListener('abort', done); resolve(); };
+          const timer = setTimeout(done, acpLimits.commandsMs);
+          lifetime.signal.addEventListener('abort', done, { once: true });
+          commandsArrived = done;
+        });
+      }
+      return advertised && advertised.sessionId === sessionId ? advertised.commands : [];
+    },
     async resume(id) {
       const timeout = new YokaiError('TIMEOUT', `${name} did not resume the session in time.`);
       let expired = false;

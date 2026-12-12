@@ -145,7 +145,13 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   await main.getByRole('heading', { name: 'Codex', exact: true }).waitFor();
   assert.equal(await nav.getByRole('link', { name: 'Providers' }).getAttribute('aria-current'), 'true');
   await main.getByRole('link', { name: 'All providers' }).waitFor();
-  const executable = main.getByRole('region', { name: 'Executable' });
+  const executable = main.getByRole('region', { name: 'Details' });
+  // The switch sits beside the name, so no card of its own repeats it.
+  const [titleBox, switchBox] = await Promise.all([
+    main.getByRole('heading', { name: 'Codex', exact: true }).boundingBox(),
+    main.getByRole('switch', { name: 'Enable Codex' }).boundingBox(),
+  ]);
+  assert.ok(Math.abs(titleBox!.y - switchBox!.y) < 30);
   assert.equal(await executable.getByRole('button', { name: 'Choose Codex executable' }).isDisabled(), true);
   await executable.getByText('Set by the launch environment.').waitFor();
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(760, 560));
@@ -382,7 +388,16 @@ fs.chmodSync(path.join(bin, 'codex-acp'), 0o755);
   await main.getByRole('region', { name: 'All providers' }).getByRole('link', { name: 'Codex', exact: true }).click();
   const setup = main.getByRole('region', { name: 'Setup' });
   const install = setup.getByRole('button', { name: 'Install Codex ACP bridge' });
-  await setup.getByRole('button', { name: 'Copy Sign in command' }).click();
+  // Only the step to do next is open.
+  const bridge = setup.getByRole('button', { name: /Codex ACP bridge$/ }).first();
+  const signIn = setup.getByRole('button', { name: /Sign in$/ }).first();
+  assert.equal(await bridge.getAttribute('aria-expanded'), 'true');
+  assert.equal(await signIn.getAttribute('aria-expanded'), 'false');
+  await signIn.press('Enter');
+  const copy = setup.getByRole('button', { name: 'Copy Sign in command' });
+  assert.equal((await copy.textContent())?.trim(), '');
+  await copy.click();
+  await setup.getByRole('status').filter({ hasText: 'Copied' }).waitFor({ state: 'attached' });
   await setup.getByRole('button', { name: 'Open Codex ACP bridge guide' }).click();
   await install.click();
   await page.waitForTimeout(300);
@@ -815,18 +830,30 @@ test('LM Studio switches from Ollama and returns approved tools to their streame
   await restored.getByRole('log', { name: 'Agent conversation' }).getByText('LM Studio context restored.', { exact: true }).waitFor();
 });
 
-test('project skills are previewed and inserted into an editable draft before sending', { timeout: 35_000 }, async (context) => {
-  const { application, page, workspace, relaunch } = await launchWorkbench(context);
-  const location = path.join(workspace, '.agents', 'skills');
-  const release = path.join(location, 'release-notes');
-  const oversized = path.join(location, 'long-note');
-  const text = '# Release notes\n\n' + 'Check each item before writing. '.repeat(20) + '\n\nEnd with the release date.';
+test('the slash menu offers the selected agent’s commands before a thread starts', async (context) => {
+  const { page } = await launchWorkbench(context, true, true);
+  const message = page.getByRole('textbox', { name: 'Message' });
+  const menu = page.locator('[data-slot="trigger-menu-content"][data-open]');
+  await message.fill('/comp');
+  await menu.getByRole('option', { name: /compact.*Summarize older messages/ }).click();
+  assert.equal(await message.inputValue(), '/compact ');
+});
+
+test('the slash menu inserts skills and agent commands and runs app and extension commands', { timeout: 45_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context);
+  const release = path.join(workspace, '.agents', 'skills', 'release-notes');
+  const oversized = path.join(workspace, '.agents', 'skills', 'long-note');
+  const text = '# Release notes\n\nCheck each item before writing.';
   await Promise.all([release, oversized].map((folder) => mkdir(folder, { recursive: true })));
   await writeFile(path.join(release, 'SKILL.md'), text);
-  await writeFile(path.join(oversized, 'SKILL.md'), 'x'.repeat(8200));
+  await writeFile(path.join(oversized, 'SKILL.md'), 'x'.repeat(8300));
   await application.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
   }, workspace);
+  await page.getByRole('link', { name: 'Extensions', exact: true }).click();
+  await page.getByRole('button', { name: 'Add Hello Yokai' }).click();
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
 
   await page.getByRole('button', { name: 'Add project', exact: true }).click();
   const project = page.getByRole('dialog', { name: 'New project' });
@@ -837,48 +864,53 @@ test('project skills are previewed and inserted into an editable draft before se
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
 
   const message = page.getByRole('textbox', { name: 'Message' });
-  await message.fill('Summarize the first release.');
-  const trigger = page.getByRole('button', { name: 'Skills', exact: true });
-  await trigger.press('Enter');
-  const picker = page.getByRole('dialog', { name: 'Project skills' });
-  const select = picker.getByRole('combobox', { name: 'Skill', exact: true });
-  async function choose(name: string) {
-    await select.press('Enter');
-    await page.getByRole('option', { name: new RegExp(name) }).click();
+  const menu = page.locator('[data-slot="trigger-menu-content"][data-open]');
+  async function choose(typed: string, name: string) {
+    await message.fill('');
+    await message.pressSequentially(typed);
+    await menu.getByRole('option', { name: new RegExp('^/' + name) }).click();
   }
-  await choose('long-note');
-  await picker.getByText(/exceed the .* character limit/).waitFor();
-  assert.equal(await picker.getByRole('button', { name: 'Insert into draft' }).isEnabled(), false);
+
+  await message.pressSequentially('/');
+  await menu.getByRole('option', { name: /^\/release-notes/ }).waitFor();
+  assert.equal(await menu.getByRole('option', { name: /^\/delete/ }).count(), 0);
+  await message.press('Escape');
+  await menu.waitFor({ state: 'hidden' });
+
+  await message.fill('');
+  await message.pressSequentially('/rel');
+  await menu.getByRole('option', { name: /^\/release-notes/ }).waitFor();
+  await message.press('Enter');
+  await page.waitForFunction((expected) => document.querySelector('textarea')?.value === expected, text);
+
+  await choose('/long', 'long-note');
+  await page.getByText(/exceed the .* character limit/).waitFor();
+  assert.equal(await message.inputValue(), '');
+
+  await choose('/say', 'say-hello');
+  await page.getByText(/Hello/).first().waitFor();
+  assert.equal(await message.inputValue(), '');
+
+  await choose('/project', 'project');
+  await page.getByRole('option', { name: 'No project', exact: true }).waitFor();
   await page.keyboard.press('Escape');
-  await picker.waitFor({ state: 'hidden' });
-  assert.equal(await trigger.evaluate((element) => element === document.activeElement), true);
-  assert.equal(await message.inputValue(), 'Summarize the first release.');
 
-  await trigger.press('Enter');
-  await choose('release-notes');
-  assert.equal(await picker.getByLabel('Skill text', { exact: true }).textContent(), text);
-  assert.equal(await message.inputValue(), 'Summarize the first release.');
-  await picker.getByRole('button', { name: 'Insert into draft' }).press('Enter');
-  await picker.waitFor({ state: 'hidden' });
-  const expected = 'Summarize the first release.\n\n' + text;
-  assert.equal(await message.inputValue(), expected);
-  assert.equal(await page.getByRole('log', { name: 'Agent conversation' }).count(), 0);
-
-  const edited = expected + '\n\nAlso mention contributors.';
-  await message.fill(edited);
+  await message.fill('Start the thread.');
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
   const log = page.getByRole('log', { name: 'Agent conversation' });
   await log.getByText(/Mock response complete/).waitFor();
-  assert.equal(await log.locator('.conversation-message').textContent(), edited);
-  await log.getByText('Mock agent received your prompt. Prompt: Summarize the first release.', { exact: true }).waitFor();
-  await log.getByRole('heading', { name: 'Release notes', exact: true }).waitFor();
-  await log.getByText('Also mention contributors.', { exact: true }).waitFor();
 
-  const restored = await relaunch();
-  await restored.getByRole('button', { name: 'Release project', exact: true }).click();
-  await restored.getByRole('link', { name: 'Summarize the first release.', exact: true }).click();
-  assert.equal(await restored.getByRole('log', { name: 'Agent conversation' }).locator('.conversation-message').textContent(), edited);
-  await restored.getByRole('button', { name: 'Skills', exact: true }).waitFor();
+  await choose('/summ', 'summarize');
+  assert.equal(await message.inputValue(), '/summarize ');
+
+  await choose('/delete', 'delete');
+  const confirm = page.getByRole('dialog', { name: 'Delete thread?' });
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await confirm.waitFor({ state: 'hidden' });
+  assert.equal(await message.inputValue(), '');
+
+  await choose('/new', 'new');
+  await page.getByRole('heading', { name: 'Start a conversation' }).waitFor();
 });
 
 test('Search opens migrated conversations and SQLite preserves project membership across restart', { timeout: 35_000 }, async (context) => {
@@ -947,6 +979,25 @@ test('Search opens migrated conversations and SQLite preserves project membershi
   assert.equal(await readFile(path.join(workbench, 'settings.json'), 'utf8'), legacySettings);
 });
 
+test('Yokai reopens the thread that was last open', { timeout: 45_000 }, async (context) => {
+  const { page, relaunch } = await launchWorkbench(context);
+  const threads = (target: typeof page) => target.getByRole('navigation', { name: 'Standalone threads' }).getByRole('link');
+  for (const prompt of ['First thread', 'Second thread']) {
+    await page.getByRole('button', { name: 'New thread', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Message' }).fill(prompt);
+    await page.getByRole('button', { name: 'Send message' }).click();
+    await page.getByRole('log', { name: 'Agent conversation' }).getByText(/Mock response complete/).waitFor();
+  }
+  await threads(page).filter({ hasText: 'First thread' }).click();
+  // Looking around elsewhere keeps the thread that was open.
+  await page.getByRole('button', { name: 'New thread', exact: true }).click();
+  await page.getByRole('heading', { name: 'Start a conversation' }).waitFor();
+
+  const restored = await relaunch();
+  await restored.getByRole('log', { name: 'Agent conversation' }).getByText(/Prompt: First thread/).waitFor();
+  assert.equal(await threads(restored).filter({ hasText: 'First thread' }).getAttribute('aria-current'), 'page');
+});
+
 test('project threads and interrupted approvals survive a desktop restart', { timeout: 40_000 }, async (context) => {
   const { application, page, workspace, relaunch } = await launchWorkbench(context, true);
   await application.evaluate(({ dialog }, folder) => {
@@ -983,7 +1034,6 @@ test('project threads and interrupted approvals survive a desktop restart', { ti
 
   const restored = await relaunch();
   const project = restored.getByRole('group', { name: 'Durable workspace', exact: true });
-  await project.getByRole('button', { name: 'Durable workspace', exact: true }).click();
   const log = restored.getByRole('log', { name: 'Agent conversation' });
   await project.getByRole('link', { name: 'Persist this reply', exact: true }).click();
   await log.getByText(/Prompt: Persist this reply/).waitFor();
@@ -1195,11 +1245,10 @@ test('Codex resumes a multi-folder project after restart and supports turn contr
   await button('Stop response').click();
   await log.getByText('Response stopped.', { exact: true }).waitFor();
 
-  const restored = await relaunch();
+  // The thread reopens and reconnects at launch, so the folder is gone before then.
   const moved = shared + '-moved';
   await rename(shared, moved);
-  await restored.getByRole('button', { name: 'Codex workspace', exact: true }).click();
-  await restored.getByRole('group', { name: 'Codex workspace' }).getByRole('link', { name: 'workspace' }).click();
+  const restored = await relaunch();
   await restored.getByRole('alert').filter({ hasText: /Couldn’t reconnect.*folder/i }).waitFor();
   const message = restored.getByRole('textbox', { name: 'Message' });
   await message.fill('check resumed context');
@@ -1347,7 +1396,6 @@ test('Claude Code advertises its models, receives every project root and preserv
   assert.equal(await log.getByRole('article').count(), 1);
 
   const restored = await relaunch();
-  await restored.getByRole('button', { name: 'Claude workspace', exact: true }).click();
   await restored.getByRole('group', { name: 'Claude workspace' })
     .getByRole('link', { name: 'Multi-folder Workspace Setup', exact: true }).click();
   const message = restored.getByRole('textbox', { name: 'Message' });
@@ -1634,34 +1682,30 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
   await edit.press('Enter');
   const diff = tools.getByLabel(`Changes to ${samplePath}`, { exact: true });
   await diff.waitFor();
-  assert.deepEqual(await diff.getByRole('columnheader').allTextContents(), ['Old', 'New', 'Change']);
+  assert.deepEqual(await diff.getByRole('columnheader').allTextContents(), ['Line', 'Change']);
   const showContext = diff.getByRole('button', { name: 'Show 11 unchanged lines', exact: true });
   const hideContext = diff.getByRole('button', { name: 'Hide 11 unchanged lines', exact: true });
   const showPrefix = diff.getByRole('button', { name: 'Show 5 unchanged lines', exact: true });
   const hidePrefix = diff.getByRole('button', { name: 'Hide 5 unchanged lines', exact: true });
-  const contextControls = tools.getByRole('group', { name: 'Unchanged lines', exact: true });
-  const expandAll = contextControls.getByRole('button', { name: 'Expand All', exact: true });
-  const collapseAll = contextControls.getByRole('button', { name: 'Collapse All', exact: true });
   await showContext.waitFor();
   assert.equal(await showContext.getAttribute('aria-expanded'), 'false');
-  assert.equal(await collapseAll.isDisabled(), true);
+  assert.equal(await tools.getByRole('button', { name: /^(Expand|Collapse) All$/ }).count(), 0);
   assert.equal(await diff.getByText('context 6', { exact: true }).count(), 0);
   await diff.getByText('context 3', { exact: true }).waitFor();
   await diff.getByText('context 15', { exact: true }).waitFor();
   await showContext.press('Enter');
   assert.equal(await hideContext.getAttribute('aria-expanded'), 'true');
   await showPrefix.waitFor();
-  await expandAll.click();
+  await showPrefix.click();
   await hidePrefix.waitFor();
-  assert.equal(await expandAll.isDisabled(), true);
   const diffRows = diff.locator('tbody tr:not(:has(td[colspan]))');
   assert.deepEqual(await diffRows.evaluateAll((rows) =>
     rows.map((row) => Array.from(row.children, (cell) => (cell.querySelector('code') ?? cell).textContent?.trim()))), [
-    ...Array.from({ length: 8 }, (_, index) => [String(index + 1), String(index + 1), `prefix ${index + 1}`]),
-    ['9', '', '- old'], ['', '9', '+ new'], ['10', '10', 'shared'],
-    ['11', '', '- old tail'], ['', '11', '+ new tail'],
-    ...Array.from({ length: 16 }, (_, index) => [String(index + 12), String(index + 12), `context ${index + 1}`]),
-    ['28', '28', 'keep'], ['29', '', '- remove final'],
+    ...Array.from({ length: 8 }, (_, index) => [String(index + 1), `prefix ${index + 1}`]),
+    ['9−', 'old'], ['9+', 'new'], ['10', 'shared'],
+    ['11−', 'old tail'], ['11+', 'new tail'],
+    ...Array.from({ length: 16 }, (_, index) => [String(index + 12), `context ${index + 1}`]),
+    ['28', 'keep'], ['29−', 'remove final'],
   ]);
   const navigation = tools.getByRole('group', { name: 'Change navigation' });
   const previousChange = navigation.getByRole('button', { name: 'Previous change' });
@@ -1698,10 +1742,10 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
   assert.deepEqual(await diffRows.evaluateAll((rows) =>
     rows.map((row) => Array.from(row.children, (cell) => (cell.querySelector('code') ?? cell).textContent?.trim()))), [
     ...Array.from({ length: 8 }, (_, index) => [String(index + 1), `prefix ${index + 1}`, String(index + 1), `prefix ${index + 1}`]),
-    ['9', '- old', '9', '+ new'], ['10', 'shared', '10', 'shared'],
-    ['11', '- old tail', '11', '+ new tail'],
+    ['9−', 'old', '9+', 'new'], ['10', 'shared', '10', 'shared'],
+    ['11−', 'old tail', '11+', 'new tail'],
     ...Array.from({ length: 16 }, (_, index) => [String(index + 12), `context ${index + 1}`, String(index + 12), `context ${index + 1}`]),
-    ['28', 'keep', '28', 'keep'], ['29', '- remove final', '', ''],
+    ['28', 'keep', '28', 'keep'], ['29−', 'remove final', '', ''],
   ]);
   assert.equal(await navigation.getByRole('status').textContent(), 'Change 3 of 3');
   assert.ok(await diff.evaluate((element) => element.scrollTop > 0));
@@ -1712,9 +1756,8 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
   await hideContext.press('Space');
   await showContext.waitFor();
   await hidePrefix.waitFor();
-  await collapseAll.press('Enter');
+  await hidePrefix.press('Enter');
   await showPrefix.waitFor();
-  assert.equal(await collapseAll.isDisabled(), true);
   assert.equal(await diff.getByText('context 6', { exact: true }).count(), 0);
   assert.equal(await navigation.getByRole('status').textContent(), 'Change 2 of 3');
   await diff.getByRole('button', { name: /^Open added line 9:/ }).click();
@@ -1724,7 +1767,7 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
   await pane.getByText('Line 28', { exact: true }).waitFor();
   assert.equal(await preview.locator('mark').textContent(), 'keep');
   await unified.click();
-  assert.deepEqual(await diff.getByRole('columnheader').allTextContents(), ['Old', 'New', 'Change']);
+  assert.deepEqual(await diff.getByRole('columnheader').allTextContents(), ['Line', 'Change']);
   await showContext.waitFor();
   await showPrefix.waitFor();
   await showPrefix.press('Enter');
@@ -1751,7 +1794,9 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
   await command.press('Enter');
   assert.equal(await tools.getByLabel('Command', { exact: true }).textContent(), '$ echo Check complete');
   assert.equal((await tools.getByLabel('Command output', { exact: true }).textContent())?.trim(), 'Check complete');
-  await tools.getByRole('region', { name: 'Shell details' }).getByText('Success', { exact: true }).waitFor();
+  assert.equal(await tools.getByRole('region', { name: 'Shell details' }).getByText('Success').count(), 0);
+  // A call that simply worked shows no status; screen readers still hear it in the row's name.
+  assert.equal(await command.locator('.ui-status').count(), 0);
   const copyOutput = tools.getByRole('button', { name: 'Copy command output' });
   await copyOutput.click();
   await copyOutput.getByText('Copied', { exact: true }).waitFor();
@@ -1804,7 +1849,10 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
   const savedPreview = restored.getByRole('region', { name: 'Files', exact: true });
   await savedPreview.getByText('Line 11', { exact: true }).waitFor();
   assert.equal(await savedPreview.locator('mark').textContent(), 'new tail');
-  assert.equal(await savedTools.getByText('Run check').count(), 0);
+  // The chain is restored, but command output is not.
+  const savedCommand = savedTools.getByRole('button', { name: /^Run check.*echo Check complete/ });
+  await savedCommand.press('Enter');
+  assert.equal(await restoredLog.getByLabel('Command output').count(), 0);
 });
 
 test('an idle thread switches agents and keeps its workspace, transcript, and turn ownership', { timeout: 45_000 }, async (context) => {
@@ -1982,7 +2030,7 @@ test('Home scopes threads to a whole project and supports the unified model pick
 
   await newThread.click();
   const composer = page.getByRole('region', { name: 'Message composer' });
-  // The visible box holds the message and Send; the pills sit under it inside the same region.
+  // The visible box holds the message and Send; the chips sit under it inside the same region.
   const composerBox = composer.locator('form');
   const select = (label: string) => composer.getByRole(label === 'Model' ? 'button' : 'combobox', { name: label, exact: true });
   async function choose(label: string, value: string) {
@@ -2085,7 +2133,7 @@ test('Home scopes threads to a whole project and supports the unified model pick
   const modelControl = await select('Model').boundingBox();
   const sendControl = await button('Send message').boundingBox();
   assert.ok(projectControl && modelControl && sendControl);
-  // Project and model sit as pills under the box: project at the start, model at the end under Send.
+  // Project and model sit as chips under the box: project at the start, model at the end under Send.
   assert.ok(projectControl.x < modelControl.x);
   assert.ok(projectControl.y >= sendControl.y + sendControl.height && modelControl.y >= sendControl.y + sendControl.height);
   assert.ok(Math.abs(modelControl.x + modelControl.width - (sendControl.x + sendControl.width)) <= 12);
@@ -2359,7 +2407,9 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   await main.getByRole('link', { name: 'Hello Yokai View' }).click();
   await page.getByText('Greetings sent: 0', { exact: true }).waitFor();
   await nav.getByRole('link', { name: 'Home' }).click();
-  // Home returns to the thread, which left its Files pane open.
+  // After the reload, Home returns to the thread that was open, with its Files pane as it was left.
+  await log.waitFor();
+  await button('Expand right sidebar').click();
   await utility.getByRole('heading', { name: 'Files', exact: true }).waitFor();
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(800, 600));
   await button('Jump to Files').click();
@@ -2477,7 +2527,7 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   assert.deepEqual(errors, []);
 });
 
-test('Yokai mascot and Outfit wordmark stay beside the sidebar toggle', { timeout: 30_000 }, async (context) => {
+test('Yokai mark and Outfit wordmark stay beside the sidebar toggle', { timeout: 30_000 }, async (context) => {
   const { page } = await launchWorkbench(context);
   const toolbar = page.locator('.sidebar-toolbar');
   const brand = toolbar.getByRole('img', { name: 'Yokai' });
@@ -2487,10 +2537,11 @@ test('Yokai mascot and Outfit wordmark stay beside the sidebar toggle', { timeou
 
   await brand.waitFor();
   assert.equal((await brand.textContent())?.trim(), 'yokai');
-  assert.ok(await brand.locator('img').evaluate(async (mascot: HTMLImageElement) => {
-    await mascot.decode();
-    return mascot.naturalWidth > 0;
-  }));
+  // The mark is drawn in the text color, so it needs no second asset for another theme.
+  assert.deepEqual(await brand.locator('svg').evaluate((mark) => {
+    const { width, height } = mark.getBoundingClientRect();
+    return { width, height, fill: getComputedStyle(mark).fill === getComputedStyle(mark.parentElement!).color };
+  }), { width: 20, height: 20, fill: true });
   assert.equal(await brand.evaluate(async (wordmark) => {
     const { fontFamily, fontWeight, fontSize } = getComputedStyle(wordmark);
     const faces = await document.fonts.load(`${fontWeight} ${fontSize} ${fontFamily}`, 'yokai');
@@ -2743,8 +2794,47 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   await timeline.getByRole('button', { name: /^Edit sample test.*Completed$/ }).press('Enter');
   await timeline.getByRole('button', { name: /^Run tests.*Completed$/ }).press('Enter');
   await timeline.getByLabel('Shell details').waitFor();
+  assert.equal(await timeline.locator('.ui-status').count(), 0);
+  // Rows end at their chevron and diff lines are one text line tall.
+  const editRow = timeline.getByRole('button', { name: /^Edit sample test/ });
+  assert.ok(await editRow.evaluate((row) => row.getBoundingClientRect().right - row.lastElementChild!.getBoundingClientRect().right) < 12);
+  assert.ok((await timeline.locator('[aria-label^="Changes to"] tbody tr').first().boundingBox())!.height <= 22);
+  // Saving a position before any change is selected is accepted.
+  await timeline.getByRole('radio', { name: 'Split', exact: true }).click();
+  await delay(300);
+  assert.equal(await timeline.getByRole('alert').count(), 0);
+  // Split lines wrap inside their columns.
+  assert.ok(await timeline.locator('[aria-label^="Changes to"]').first().evaluate((element) => element.scrollWidth <= element.clientWidth));
+  await timeline.getByRole('radio', { name: 'Unified', exact: true }).click();
+  assert.equal(await activity.getByText('All succeeded').count(), 0);
   const column = (await log.boundingBox())!;
   const right = column.x + column.width;
   for (const box of await timeline.locator('.activity-step, .activity-step *').evaluateAll((nodes) =>
     nodes.map((node) => node.getBoundingClientRect().right))) assert.ok(box <= right + 1, 'timeline stays inside the conversation column');
+});
+
+test('control icon masks load under the content security policy', { timeout: 30_000 }, async (context) => {
+  const { page } = await launchWorkbench(context);
+  const blocked: string[] = [];
+  page.on('console', (message) => { if (message.text().includes('img-src')) blocked.push(message.text().slice(0, 100)); });
+  // A thread's scenario select asks for the chevron mask even though the trigger hides it.
+  await page.getByRole('button', { name: 'New thread', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Message' }).fill('Icons');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Scenario' }).click();
+  await page.getByRole('option', { name: 'Reply', exact: true }).waitFor();
+
+  // Most masks have no control on screen, so load each one the way a stylesheet would.
+  const unloaded = await page.evaluate(async () => {
+    const failed: string[] = [];
+    for (const name of ['chevron', 'check', 'minus', 'plus', 'x']) {
+      const value = getComputedStyle(document.documentElement).getPropertyValue('--ui-icon-' + name);
+      const image = new Image();
+      image.src = /url\(\s*(["']?)(.*?)\1\s*\)/s.exec(value)?.[2] ?? '';
+      await image.decode().catch(() => failed.push(name));
+    }
+    return failed;
+  });
+  assert.deepEqual(unloaded, []);
+  assert.deepEqual(blocked, []);
 });

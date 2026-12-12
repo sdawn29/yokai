@@ -48,7 +48,7 @@
   .sidebar-header { @apply min-w-0 shrink-0; }
   .sidebar-toolbar { @apply px-2; }
   .sidebar-brand {
-    @apply inline-flex items-center gap-1 text-base leading-none font-bold whitespace-nowrap;
+    @apply inline-flex items-center gap-1.5 text-base leading-none font-bold whitespace-nowrap;
     font-family: Outfit, var(--font-sans);
   }
   .sidebar-history { @apply flex items-center gap-0.5; }
@@ -84,21 +84,6 @@
   .section-item { @apply text-muted hover:text-ink aria-[current=page]:text-ink aria-[current=true]:text-ink; }
   .action-link { @apply ui-edge inline-flex min-h-control w-fit items-center gap-1.5 rounded-control bg-raised px-3 text-ui font-medium text-ink no-underline hover:bg-selected motion-safe:transition-colors; }
   .workspace-caption { @apply hidden max-w-40 truncate rounded-control bg-sidebar px-1.5 py-0.5; }
-  .activity-step { @apply relative min-w-0 ps-5; }
-  .activity-step::before {
-    content: '';
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: 0.4375rem;
-    width: var(--ui-rule-width);
-    background: var(--color-edge);
-  }
-  .activity-step:first-child::before { top: 0.875rem; }
-  .activity-step:last-child::before { bottom: calc(100% - 0.875rem); }
-  .activity-dot { @apply absolute top-[0.6875rem] size-[0.4375rem] rounded-full; inset-inline-start: 0.25rem; }
-  @media (forced-colors: active) {
-    .activity-dot { outline: 1px solid CanvasText; }
-  }
   .activity-shimmer { color: var(--color-ink); }
   @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
     .activity-shimmer {

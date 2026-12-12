@@ -39,6 +39,7 @@ async function mockActivity({ signal, emitThought, emitPlan, emitTool, emitText,
 /** Predictable streaming with simulated approval and failure paths. */
 export function mockAgent(): AgentThread {
   return {
+    watchCommands: (listener) => listener([{ name: 'summarize', description: 'Summarize this thread' }]),
     async run({ prompt, scenario }, context) {
       const { signal, requestApproval, emitText } = context;
       if (scenario === 'activity') return mockActivity(context);

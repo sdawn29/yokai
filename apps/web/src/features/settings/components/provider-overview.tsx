@@ -47,7 +47,7 @@ export function ProviderOverview({ settings, setup, busy, onChange }: {
   return <>
     <PageHeading title="Providers" id="settings-panel" description={`Agents and local models that can answer in a thread. ${ready} of ${providers.length} set up on this computer.`} />
     {setup && recommended.length > 0 && <PageGroup label="Recommended" id="recommended-setup">
-      <SetupList settings={settings} setup={setup} steps={recommended} compact />
+      <SetupList settings={settings} setup={setup} steps={recommended} />
     </PageGroup>}
     <PageGroup label="All providers" id="all-providers" action={<SegmentedControl aria-label="Show" value={kind}
       onValueChange={(next) => { if (next === 'all' || next === 'agents' || next === 'local') setKind(next); }}

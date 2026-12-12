@@ -1,5 +1,5 @@
 import { agentActivityLimits } from '@yokai/workbench-contract';
-import type { AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, MockScenario } from '@yokai/workbench-contract';
+import type { AgentCommand, AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, MockScenario } from '@yokai/workbench-contract';
 
 export type ExternalTextTask = 'title' | 'summary';
 
@@ -18,6 +18,9 @@ export interface TurnContext {
 
 export interface AgentThread {
   executable?: string;
+  /** Reports the slash commands the agent offers, now and whenever they change. */
+  watchCommands?(listener: (commands: AgentCommand[]) => void): void;
+  discoverCommands?(): Promise<AgentCommand[]>;
   resume?(sessionId: string): Promise<void>;
   resumableSession?(): string | undefined;
   run(input: { prompt: string; scenario: MockScenario }, context: TurnContext): Promise<void>;

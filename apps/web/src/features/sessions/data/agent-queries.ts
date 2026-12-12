@@ -13,6 +13,7 @@ const agentKeys = {
   cachedCatalogs: () => [...agentKeys.all(), 'cached-models'] as const,
   cursorModels: () => [...agentKeys.all(), 'cursor-models'] as const,
   settingsProvider: (provider?: ExternalAgentProvider) => [...agentKeys.all(), 'model-settings', provider ?? null] as const,
+  commandsProvider: (provider: ExternalAgentProvider) => [...agentKeys.all(), 'commands', provider] as const,
   acpProvider: (provider: CatalogProvider) => [...agentKeys.all(), 'acp-models', provider] as const,
   acpModels: (provider: CatalogProvider, projectId?: string) => [...agentKeys.acpProvider(provider), projectId ?? null] as const,
 };
@@ -22,6 +23,7 @@ export function resetProviderModels(cache: QueryClient, provider: ExternalAgentP
     cache.resetQueries({ queryKey: agentKeys.cachedCatalogs() }),
     cache.resetQueries({ queryKey: provider === 'cursor' ? agentKeys.cursorModels() : agentKeys.acpProvider(provider) }),
     cache.resetQueries({ queryKey: agentKeys.settingsProvider(provider) }),
+    cache.resetQueries({ queryKey: agentKeys.commandsProvider(provider) }),
   ]);
 }
 
@@ -64,6 +66,17 @@ export function useAcpModels(provider: CatalogProvider, enabled: boolean, projec
     queryKey: agentKeys.acpModels(provider, projectId),
     queryFn: ({ signal }) => workbenchClient.agents.listAcpModels(provider, projectId, { signal }),
     enabled,
+    staleTime: agentModelCacheMs,
+    retry: false,
+  });
+}
+
+/** What an agent offers before a thread of its own has said. */
+export function useAgentCommands(provider: ExternalAgentProvider | undefined, projectId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: [...agentKeys.commandsProvider(provider ?? 'cursor'), projectId ?? null],
+    queryFn: ({ signal }) => workbenchClient.agents.listCommands({ provider: provider!, ...(projectId ? { projectId } : {}) }, { signal }),
+    enabled: enabled && Boolean(provider),
     staleTime: agentModelCacheMs,
     retry: false,
   });

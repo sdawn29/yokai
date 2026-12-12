@@ -5,8 +5,8 @@ import type { AgentSnapshot } from './agents';
 import { projectActions } from './projects';
 export { projectFolderId, projectFolderLimit, projectId, projectLimit, projectName, projectNameLimit, projectSkillLimits, projectSkillName } from './projects';
 export type { Project, ProjectFolder, ProjectSkill } from './projects';
-export { activityDiffLineLimit, activityFileBytes, agentActivityLimits, agentLimits, agentModelCatalogSchema, agentModelsSchema, agentProvider, agentProviderNames, agentSessionId, agentSessionSchema, agentSnapshotSchema, continuesToolGroup, conversationSearchLimits, externalAgentProvider, isExternalAgent, isNativeAgent, mockScenario, nativeAgentProvider, workspaceDirectoryLimit, workspaceExpandedLimit, workspacePaneWidth, workspaceTreeWidth } from './agents';
-export type { AgentModel, AgentModelConfiguration, AgentModelSettings, AgentModels, AgentPlanStep, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, MockScenario, NativeAgentProvider, NativeModels, WorkspaceEntry, WorkspaceFilesState, WorkspaceScope, WorkspaceScroll } from './agents';
+export { activityDiffLineLimit, activityFileBytes, agentActivityLimits, agentCommandLimits, agentCommandSchema, agentLimits, agentModelCatalogSchema, agentModelsSchema, agentProvider, agentProviderNames, agentSessionId, agentSessionSchema, agentSnapshotSchema, continuesToolGroup, conversationSearchLimits, externalAgentProvider, isExternalAgent, isNativeAgent, mockScenario, nativeAgentProvider, workspaceDirectoryLimit, workspaceExpandedLimit, workspacePaneWidth, workspaceTreeWidth } from './agents';
+export type { AgentCommand, AgentModel, AgentModelConfiguration, AgentModelSettings, AgentModels, AgentPlanStep, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, MockScenario, NativeAgentProvider, NativeModels, WorkspaceEntry, WorkspaceFilesState, WorkspaceScope, WorkspaceScroll } from './agents';
 
 export const macWindowChrome = {
   trafficLightPosition: { x: 12, y: 15 },

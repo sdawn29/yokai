@@ -2,8 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario } from '@yokai/workbench-contract';
 import type { AgentModelSettings, AgentSession, MockScenario, NativeModels } from '@yokai/workbench-contract';
-import { Button, GhostIcon, Select, SlidersIcon, StopIcon } from '@yokai/ui';
+import { Button, Select, SlidersIcon, StopIcon } from '@yokai/ui';
 import { paths } from '../../../config/constants';
+import { YokaiMark } from '../../../app/yokai-mark';
 import { useAgentAction } from '../data/agent-mutations';
 import { findModelChoice, modelChoiceValue, useModelChoices } from '../data/model-choices';
 import { useSessionPreview } from '../preview-state';
@@ -100,7 +101,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
       }}>
       <div className="mx-auto flex min-h-40 w-full max-w-2xl shrink-0 grow flex-col gap-5 px-4 pt-3 pb-6 sm:px-5 md:px-8">
         {session.turns.length === 0 && <div className="m-auto max-w-sm text-center">
-          <span className="ui-emblem mx-auto mb-2 text-muted"><GhostIcon size={17} /></span>
+          <span className="mb-2 flex justify-center"><YokaiMark size={40} /></span>
           <h2 className="ui-section-title">{!isMock ? `Start a ${providerName} conversation` : 'Try the mock agent'}</h2>
           <p className="mt-2 text-ui leading-relaxed text-muted">{!isMock
             ? isNativeAgent(session.provider) ? `Yokai sends prompts to your configured ${providerName} model.` : `${providerName} handles prompts using its CLI account and permissions.`
@@ -160,8 +161,13 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
         <Link to={paths.home} search={{ session: 'new', project: session.projectId, agent: session.provider }} className="action-link">Start a new thread</Link>
       </div>
     </div>}
-    <SessionComposer draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput}
-      limit={agentLimits.prompt} projectId={session.projectId} disabled={busy || providerUnavailable || Boolean(session.historyOnly && !usingTranscript)}
+    <SessionComposer slash={{
+        projectId: session.projectId, agent: providerUnavailable ? undefined : session.provider, agentCommands: session.commands,
+        deletableSessionId: active ? undefined : session.id,
+        canChooseModel: !busy && !session.historyOnly && (!isMock || groups.length > 1),
+      }}
+      draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput}
+      limit={agentLimits.prompt} disabled={busy || providerUnavailable || Boolean(session.historyOnly && !usingTranscript)}
       placeholder={active?.approval?.status === 'pending' ? 'Waiting for your approval above…'
         : !isMock ? `Message ${providerName}…` : 'Message the mock agent…'}
       feedback={<>

@@ -4,16 +4,21 @@ import { ActionMenu, Button, Modal, EllipsisIcon } from '@yokai/ui';
 import type { AgentSession } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
 import { useDeleteAgentSession } from '../data/agent-mutations';
+import { useSessionPreview } from '../preview-state';
 
 export function ThreadActions({ session }: { session: AgentSession }) {
   const navigate = useNavigate();
   const remove = useDeleteAgentSession();
-  const [open, setOpen] = useState(false);
+  const [menuOpen, setOpen] = useState(false);
+  const requested = useSessionPreview((state) => state.deleteRequest === session.id);
+  const setDeleteRequest = useSessionPreview((state) => state.setDeleteRequest);
+  const open = menuOpen || requested;
   const running = session.turns.at(-1)?.status === 'running';
   const cancelId = 'delete-thread-cancel';
 
   function close() {
     setOpen(false);
+    setDeleteRequest(undefined);
     remove.reset();
   }
 

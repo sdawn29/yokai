@@ -11,7 +11,7 @@ export function ProjectOverview({ project, threads }: { project: Project; thread
   async function forgetProject() {
     try {
       await remove.mutateAsync(project.id);
-      await navigate({ to: paths.home, search: {}, replace: true });
+      await navigate({ to: paths.home, search: { session: 'new' }, replace: true });
     } catch {
       // The mutation renders the error beside the project controls.
     }

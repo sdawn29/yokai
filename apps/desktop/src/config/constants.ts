@@ -32,6 +32,8 @@ export const acpLimits = {
   environment: ['PATH', 'HOME', 'USERPROFILE', 'SystemRoot', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL'],
   maxMessageBytes: 256 * 1024,
   setupMs: 15_000,
+  /** How long a new session has to say which commands it offers. */
+  commandsMs: 5_000,
   promptMs: 180_000,
   cancelGraceMs: 2_000,
   killGraceMs: 1_000,

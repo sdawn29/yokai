@@ -523,6 +523,16 @@ const handlers: IpcHandlers = {
     saveCatalog('cursor', executable, models);
     return cursorModels;
   }),
+  listAgentCommands: ({ requestId, provider, projectId }) => runExternal(requestId, provider, async (_executable, signal) => {
+    const temporary = projectId ? undefined : await mkdtemp(path.join(tmpdir(), 'yokai-agent-commands-'));
+    try {
+      const roots = projectId ? await projects.workspaces(projectId) : [await realpath(temporary!)];
+      signal.throwIfAborted();
+      return await agents.discoverCommands(provider, roots, signal);
+    } finally {
+      if (temporary) await rm(temporary, { recursive: true, force: true }).catch(() => {});
+    }
+  }),
   listAcpModels: ({ requestId, provider, projectId }) => runExternal(requestId, provider, async (executable, signal) => {
     const { launch, models: cachedModels } = catalogs[provider];
     const name = agentProviderNames[provider];

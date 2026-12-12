@@ -6,6 +6,9 @@ interface SessionPreviewState {
   drafts: Partial<Record<HomeSessionId, string>>;
   messages: Partial<Record<SampleSessionId, string[]>>;
   projectExpansion: Partial<Record<string, boolean>>;
+  /** The thread whose deletion was asked for outside its header menu. */
+  deleteRequest?: string;
+  setDeleteRequest(id?: string): void;
   setLastHome(selection: HomeSearch): void;
   setDraft(id: HomeSessionId, draft: string): void;
   clearSentDraft(id: HomeSessionId, draft: string): void;
@@ -19,6 +22,7 @@ export const useSessionPreview = create<SessionPreviewState>()((set) => ({
   drafts: {},
   messages: {},
   projectExpansion: {},
+  setDeleteRequest: (deleteRequest) => set({ deleteRequest }),
   setProjectExpansion: (changes) => set(({ projectExpansion }) => ({ projectExpansion: { ...projectExpansion, ...changes } })),
   setLastHome: (lastHome) => set({ lastHome }),
   setDraft: (id, draft) => set(({ drafts }) => ({ drafts: { ...drafts, [id]: draft } })),

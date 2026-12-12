@@ -1,5 +1,5 @@
 import { open } from 'node:fs/promises';
-import { agentLimits, agentSessionSchema, continuesToolGroup, isExternalAgent, isNativeAgent, projectFolderLimit, YokaiError } from '@yokai/workbench-contract';
+import { agentLimits, agentSessionSchema, isExternalAgent, isNativeAgent, projectFolderLimit, YokaiError } from '@yokai/workbench-contract';
 import type { AgentSession, AgentToolCall, AgentTurn } from '@yokai/workbench-contract';
 import { z } from 'zod';
 import { agentHistoryStorage } from '../config/constants';
@@ -9,7 +9,7 @@ import type { NativeContextSummary } from './native-thread';
 import { externalSummaryChars } from './transcript-context';
 import type { ExternalContextSummary } from './transcript-context';
 
-const storedSession = agentSessionSchema.omit({ models: true, newAgentSession: true, historyOnly: true, canResume: true });
+const storedSession = agentSessionSchema.omit({ models: true, commands: true, newAgentSession: true, historyOnly: true, canResume: true });
 const resumeRecord = z.strictObject({
   sessionId: z.string().min(1).max(256),
   roots: z.array(z.string().min(1).max(4096)).min(1).max(projectFolderLimit),
@@ -99,33 +99,21 @@ export class AgentHistory {
   }
 }
 
-function storedEditCalls(calls: AgentToolCall[] = []) {
-  const saved: AgentToolCall[] = [];
-  let anchor: AgentToolCall | undefined;
-  let startPending = false;
-  for (const call of calls) {
-    if (!continuesToolGroup(anchor, call)) {
-      anchor = call;
-      startPending = true;
-    }
-    const { id, title, name, kind, status, paths, diffs, detailsOpen } = call;
-    if (!diffs?.length) continue;
-    saved.push({
-      id, title, name, kind, diffs, detailsOpen,
-      startsGroup: startPending ? true : undefined,
-      groupOpen: startPending ? anchor?.groupOpen : undefined,
-      status: status === 'pending' || status === 'in_progress' ? 'unconfirmed' : status,
-      paths: paths?.filter(({ path }) => diffs.some((diff) => diff.path === path)),
-    });
-    startPending = false;
-  }
-  return saved.length ? saved : undefined;
+/** Keeps the shape of the chain: which tools ran, on what, and how they ended. Raw input and output stay in memory. */
+function storedCalls(calls?: AgentToolCall[]) {
+  return calls?.length ? calls.map((call): AgentToolCall => {
+    const saved = { ...call, status: call.status === 'pending' || call.status === 'in_progress' ? 'unconfirmed' as const : call.status };
+    delete saved.input;
+    delete saved.output;
+    delete saved.terminalOutput;
+    return saved;
+  }) : undefined;
 }
 
 export function storedThread({ id, title, provider, projectId, model, turns, resume, newAgentSession, standaloneRoot, filesPane,
   nativeSummary, externalSummary, contextLimitReached }: SavedAgentSession): SavedAgentSession {
   const savedTurns = turns.map((turn) => ({
-    ...turn, plan: undefined, thoughts: undefined, toolCalls: storedEditCalls(turn.toolCalls),
+    ...turn, toolCalls: storedCalls(turn.toolCalls),
     approval: turn.approval && { ...turn.approval, details: undefined },
     earlierApprovals: turn.earlierApprovals?.map((approval) => ({ ...approval, details: undefined })),
   }));

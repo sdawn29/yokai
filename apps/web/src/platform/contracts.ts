@@ -41,6 +41,7 @@ export interface WorkbenchClient {
     searchConversations(query: string): Promise<Actions['searchConversations']['result']>;
     listCursorModels(options?: RequestOptions): Promise<Actions['listCursorModels']['result']>;
     cachedModels(projectId?: string): Promise<Actions['cachedAgentModels']['result']>;
+    listCommands(args: Omit<Actions['listAgentCommands']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['listAgentCommands']['result']>;
     listAcpModels(provider: Actions['listAcpModels']['args']['provider'], projectId?: string, options?: RequestOptions): Promise<Actions['listAcpModels']['result']>;
     previewModel(args: Omit<Actions['previewAgentModel']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['previewAgentModel']['result']>;
     subscribe(listener: (snapshot: AgentSnapshot) => void): () => void;
