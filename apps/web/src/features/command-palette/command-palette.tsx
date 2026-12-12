@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { conversationSearchLimits } from '@yokai/workbench-contract';
-import { Button, CommandMenu, SearchIcon, XIcon } from '@yokai/ui';
+import { Button, CommandMenu, SearchIcon, XIcon, CommandIcon } from '@yokai/ui';
 import type { CommandMenuItem } from '@yokai/ui';
 import { useLayout } from '../../app/layout-state';
+import { SidebarAction } from '../../app/sidebar';
 import { paths, shortcuts } from '../../config/constants';
 import { nativeTrafficLights, workbenchClient } from '../../platform/client';
 import { useWorkbench } from '../workbench';
@@ -12,13 +13,15 @@ import { useRunCommand } from './data/command-mutations';
 
 export function SearchLauncher() {
   const setOpen = useLayout((state) => state.setCommandOpen);
-  return <button type="button" className="section-link mb-2 w-full text-left text-xs font-medium text-ink"
-    aria-haspopup="dialog" aria-keyshortcuts={'Meta+' + shortcuts.command.toUpperCase() + ' Control+' + shortcuts.command.toUpperCase()}
+  return <SidebarAction icon={<SearchIcon size={16} />}
+    aria-haspopup="dialog" aria-label="Search" aria-keyshortcuts={'Meta+' + shortcuts.command.toUpperCase() + ' Control+' + shortcuts.command.toUpperCase()}
     onClick={() => setOpen(true)}>
-    <SearchIcon size={15} className="shrink-0" />
-    <span className="min-w-0 flex-1">Search</span>
-    <kbd className="ui-keycap shrink-0" aria-hidden="true">{nativeTrafficLights ? '⌘ K' : 'Ctrl K'}</kbd>
-  </button>;
+    <span className="flex items-center justify-between gap-2">Search
+      <kbd className="inline-flex items-center gap-0.5 font-sans text-caption text-subtle" aria-hidden="true">
+        {nativeTrafficLights ? <CommandIcon size={11} /> : 'Ctrl '}K
+      </kbd>
+    </span>
+  </SidebarAction>;
 }
 
 export function CommandPalette() {
@@ -76,7 +79,7 @@ export function CommandPalette() {
       maxLength: conversationSearchLimits.query,
     } : undefined} />
     {(notice || command.isPending) && <div role={command.error ? 'alert' : 'status'}
-      className="ui-overlay-surface fixed right-5 bottom-5 z-30 flex max-w-[calc(100%-2.5rem)] items-center gap-3 rounded-surface px-3 py-2 text-sm shadow-overlay">
+      className="ui-overlay-surface fixed right-5 bottom-5 z-30 flex max-w-[calc(100%-2.5rem)] items-center gap-3 rounded-surface px-3 py-2 text-ui shadow-overlay">
       <span className="break-words">{command.isPending ? 'Running command…' : notice}</span>
       {command.isPending
         ? <Button onClick={() => operation.current?.abort()}>Cancel</Button>

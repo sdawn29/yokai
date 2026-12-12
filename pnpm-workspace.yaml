@@ -4,3 +4,5 @@ packages:
   - extensions/*
 allowBuilds:
   esbuild@0.28.2: true
+minimumReleaseAgeExclude:
+  - lucide-react@1.90.0

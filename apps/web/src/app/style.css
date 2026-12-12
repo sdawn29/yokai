@@ -14,8 +14,9 @@
 
 @layer components {
   .workspace-shell {
-    @apply grid min-h-dvh min-w-0 bg-canvas;
+    @apply relative grid h-dvh min-h-0 min-w-0 bg-canvas;
     grid-template-columns: var(--left-width) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
   }
 
   .sidebar-toolbar, .workspace-header {
@@ -39,7 +40,7 @@
     @apply sticky top-0 z-[5] bg-sidebar;
   }
   .workspace-main { @apply flex min-w-0 flex-col; container-type: inline-size; }
-  .workspace-header { @apply shrink-0 px-3 md:px-3.5; }
+  .workspace-header { @apply shrink-0 px-3 md:px-4; }
   .workspace-shell[data-native-traffic-lights="true"] .workspace-header {
     @apply sticky top-0 z-[5] bg-canvas;
   }
@@ -61,41 +62,66 @@
     width: calc(var(--activity-rail-width) - var(--ui-rule-width));
   }
   .workspace-shell[data-left-open="true"] .activity-rail { @apply bg-sidebar; }
-  .section-nav { @apply flex flex-col items-center gap-2 py-2; }
-  .activity-footer { @apply rule-t flex shrink-0 flex-col items-center gap-2 py-2; }
+  .section-nav { @apply flex flex-col items-center gap-1.5 py-2; }
+  .activity-footer { @apply rule-t flex shrink-0 flex-col items-center gap-1.5 py-2; }
   .context-sidebar {
     @apply flex min-h-0 min-w-0 flex-1 flex-col bg-sidebar;
     border-inline-start: var(--ui-rule-width) solid var(--color-line);
   }
-  .context-sidebar-content { @apply min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2.5; }
+  .context-sidebar-content { @apply min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-3; }
   .section-nav-link {
-    @apply grid size-control shrink-0 place-items-center rounded-control border-0 bg-transparent p-0 text-muted no-underline hover:bg-raised hover:text-ink
+    @apply grid size-main shrink-0 place-items-center rounded-control border-0 bg-transparent p-0 text-muted no-underline hover:bg-raised hover:text-ink
       aria-[current=page]:bg-selected aria-[current=page]:text-ink motion-safe:transition-colors;
   }
   .utility-pane { @apply rule-t relative min-w-0 bg-sidebar; grid-column: 2; }
-  .page-content { @apply mx-auto w-full max-w-4xl px-4 pt-5 pb-6 md:px-6; }
-  .section-heading { @apply mb-1 px-2.5 text-xs font-semibold text-subtle; }
+  /* 32 px page inset (16 px when narrow), 24 px between sections, 760 px of readable content. */
+  .page-content { @apply mx-auto flex w-full max-w-[51.5rem] flex-col gap-6 px-4 py-6 md:px-8; }
+  .section-heading { @apply flex min-h-6 items-center justify-between gap-1 px-2 pt-3 pb-0.5; }
   .section-link {
-    @apply flex min-h-control min-w-0 items-center gap-1.5 rounded-control border-0 bg-transparent px-2.5 py-1.5 text-[13px] text-muted no-underline
-      hover:bg-raised hover:text-ink aria-[current=page]:bg-selected
-      aria-[current=page]:text-ink motion-safe:transition-colors;
+    @apply ui-focus-inside flex min-h-[1.875rem] min-w-0 items-center gap-2.5 rounded-control border-0 bg-transparent px-2 py-1 text-ui text-ink no-underline
+      hover:bg-raised aria-[current=page]:bg-selected aria-[current=true]:bg-selected motion-safe:transition-colors;
   }
-  .action-link { @apply inline-flex min-h-control w-fit items-center gap-1.5 rounded-control bg-raised px-2.5 text-[13px] font-medium text-ink no-underline hover:bg-selected motion-safe:transition-colors; }
+  .section-item { @apply text-muted hover:text-ink aria-[current=page]:text-ink aria-[current=true]:text-ink; }
+  .action-link { @apply ui-edge inline-flex min-h-control w-fit items-center gap-1.5 rounded-control bg-raised px-3 text-ui font-medium text-ink no-underline hover:bg-selected motion-safe:transition-colors; }
   .workspace-caption { @apply hidden max-w-40 truncate rounded-control bg-sidebar px-1.5 py-0.5; }
+  .activity-step { @apply relative min-w-0 ps-5; }
+  .activity-step::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0.4375rem;
+    width: var(--ui-rule-width);
+    background: var(--color-edge);
+  }
+  .activity-step:first-child::before { top: 0.875rem; }
+  .activity-step:last-child::before { bottom: calc(100% - 0.875rem); }
+  .activity-dot { @apply absolute top-[0.6875rem] size-[0.4375rem] rounded-full; inset-inline-start: 0.25rem; }
+  @media (forced-colors: active) {
+    .activity-dot { outline: 1px solid CanvasText; }
+  }
+  .activity-shimmer { color: var(--color-ink); }
+  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+    .activity-shimmer {
+      background: linear-gradient(90deg, var(--color-subtle) 35%, var(--color-ink) 50%, var(--color-subtle) 65%) 0 0 / 250% 100%;
+      background-clip: text;
+      color: transparent;
+      animation: activity-shimmer 1.8s linear infinite;
+    }
+  }
   .conversation-message {
-    @apply ui-squircle min-w-0 max-w-full rounded-surface rounded-ee-control bg-raised/80 px-3 py-2 text-sm leading-5 whitespace-pre-wrap wrap-anywhere;
+    @apply ui-squircle min-w-0 max-w-full rounded-overlay bg-raised px-3.5 py-2 text-ui leading-6 whitespace-pre-wrap wrap-anywhere;
   }
 
   .markdown-reply > * + * { @apply mt-3; }
   .markdown-reply p { @apply whitespace-pre-wrap; }
-  .markdown-reply :is(h1, h2) { @apply text-base font-semibold; }
+  .markdown-reply :is(h1, h2) { @apply text-sm font-semibold; }
   .markdown-reply :is(h3, h4, h5, h6) { @apply text-sm font-semibold; }
   .markdown-reply ul { @apply list-disc ps-5; }
   .markdown-reply ol { @apply list-decimal ps-5; }
   .markdown-reply li + li { @apply mt-1; }
   .markdown-reply blockquote { @apply border-s-2 border-edge ps-3 text-muted; }
   .markdown-reply a { @apply underline decoration-muted underline-offset-2 hover:decoration-ink; }
-  .markdown-reply :not(pre) > code { @apply rounded bg-raised px-1 py-0.5 font-mono text-[0.9em]; }
+  .markdown-reply :not(pre) > code { @apply rounded-control bg-raised px-1 py-0.5 font-mono text-[0.9em]; }
   .markdown-reply pre > code {
     @apply rounded-none bg-transparent p-0;
     font-size: inherit;
@@ -122,45 +148,32 @@
     .tool-result { border-top: 0; border-inline-start: var(--ui-rule-width) solid var(--color-line); }
   }
 
-  .workspace-shell[data-has-utility="false"] {
-    @apply h-dvh min-h-0;
-    grid-template-rows: minmax(0, 1fr);
+  .workspace-shell :is(.workspace-main, #workbench-sidebar, .utility-pane) { @apply min-h-0; }
+  .workspace-body, .conversation-scroll { @apply relative min-h-0 overflow-y-auto overscroll-contain; }
+  .workspace-body[data-own-scroll="true"] { @apply overflow-hidden; }
+  .workspace-shell[data-has-utility="true"][data-right-docked="false"] {
+    grid-template-rows: minmax(0, 1fr) clamp(10rem, 40dvh, 20rem);
   }
-  .workspace-shell[data-has-utility="false"] :is(.workspace-main, #workbench-sidebar) { @apply min-h-0; }
-  .workspace-shell[data-has-utility="false"] .workspace-body { @apply min-h-0 overflow-y-auto overscroll-contain; }
-  .workspace-shell[data-has-utility="false"] .workspace-body[data-own-scroll="true"] { @apply overflow-hidden; }
-  .workspace-shell[data-has-utility="false"] .conversation-scroll { @apply min-h-0 overflow-y-auto overscroll-contain; }
+  .workspace-shell[data-right-docked="false"] .utility-pane { @apply overflow-y-auto overscroll-contain; }
 
-  .session-thread {
-    --thread-start: 17.5px;
-    @apply relative min-w-0;
+  /* The splitters cover the grid; only their handles take the pointer. */
+  .sidebar-splitter[data-slot="resizable"] {
+    @apply pointer-events-none absolute inset-0 min-h-0 rounded-none border-0;
   }
-
-  .session-thread > .project-thread-heading::after, .thread-links > li::before, .thread-links > li::after {
-    position: absolute;
-    inset-inline-start: var(--thread-start);
-    content: "";
-    pointer-events: none;
+  .sidebar-splitter > [data-slot="resizable-panel"] { @apply p-0; }
+  /* Ten pixels to grab, with equal negative margins so it takes no room between the panels. */
+  .sidebar-splitter > .sidebar-resize[data-slot="resizable-handle"] {
+    @apply pointer-events-auto relative z-10 w-2.5 cursor-col-resize bg-transparent shadow-none;
+    margin-inline: -5px;
   }
-
-  .session-thread:has(.thread-links) > .project-thread-heading::after { @apply bottom-0 h-1.5; }
-  .thread-links > li { @apply relative min-w-0 ps-7; }
-  .thread-links > li::before { @apply inset-y-0; }
-  .session-thread > .project-thread-heading::after, .thread-links > li::before { border-inline-start: var(--ui-rule-width) solid var(--color-thread); }
-  .thread-links > li:last-child::before { bottom: 50%; }
-  .thread-links > li::after { @apply top-1/2 w-2; border-top: var(--ui-rule-width) solid var(--color-thread); }
-
-  .sidebar-resize {
-    @apply absolute inset-y-0 z-10 w-2.5 cursor-col-resize touch-none select-none;
-  }
-
-  .sidebar-resize[data-side="left"] { right: -5px; }
-  .sidebar-resize[data-side="right"] { left: calc(-5px - var(--ui-rule-width)); }
-  .sidebar-resize::after {
+  .sidebar-resize[data-slot="resizable-handle"]::before { content: none; }
+  .sidebar-resize[data-slot="resizable-handle"]::after {
     @apply pointer-events-none absolute inset-y-0 left-1/2 w-px;
   }
-  .sidebar-resize:hover::after { content: ""; background: var(--color-thread); }
-  .sidebar-resize[data-dragging="true"] { @apply bg-action-hover/45; }
+  .sidebar-resize[data-slot="resizable-handle"]:is([data-hovering], [data-dragging])::after { content: ""; background: var(--color-thread); }
+  .sidebar-splitter > .sidebar-resize[data-slot="resizable-handle"][data-dragging] { @apply bg-edge/60; }
+  /* Pull the shared focus outline in to the middle, so it reads as one guide. */
+  .sidebar-resize[data-slot="resizable-handle"]:focus-visible { outline-width: 1px !important; outline-offset: -5px !important; }
 
   .workspace-shell:is([data-left-docked="false"], [data-left-open="false"]) .sidebar-header {
     @apply sticky top-0 z-[6];
@@ -186,18 +199,17 @@
   }
 
   .workspace-shell[data-right-docked="true"] {
-    @apply h-dvh min-h-0;
     grid-template-columns: var(--left-width) minmax(0, 1fr) var(--right-width);
-    grid-template-rows: minmax(0, 1fr);
   }
-  .workspace-shell[data-right-docked="true"] > :where(aside, main) { @apply min-h-0; }
-  .workspace-shell[data-right-docked="true"] .workspace-body,
-  .workspace-shell[data-right-docked="true"] .conversation-scroll { @apply min-h-0 overflow-y-auto overscroll-contain; }
-  .workspace-shell[data-right-docked="true"] .workspace-body[data-own-scroll="true"] { @apply overflow-hidden; }
   .workspace-shell[data-right-docked="true"] .utility-pane {
     border-top: 0;
     border-left: var(--ui-rule-width) solid var(--color-line);
     grid-column: auto;
   }
 
+}
+
+@keyframes activity-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -50% 0; }
 }

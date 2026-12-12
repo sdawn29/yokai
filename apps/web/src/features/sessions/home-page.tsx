@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import type { AgentProvider, WorkspaceFilesState, WorkspaceScope } from '@yokai/workbench-contract';
-import { CheckIcon, ChevronDownIcon, ChevronRightIcon, EmptyState, TerminalIcon } from '@yokai/ui';
+import { CheckIcon, ChevronRightIcon, EmptyState, TerminalIcon, Disclosure } from '@yokai/ui';
 import { useLayout } from '../../app/layout-state';
 import { WorkspaceFrame } from '../../app/workspace-frame';
 import { inputLimits, paths, sampleExtension } from '../../config/constants';
@@ -9,6 +9,7 @@ import { workbenchClient } from '../../platform/client';
 import { useWorkbench } from '../workbench';
 import { useProjects } from '../projects';
 import { AgentConversation } from './components/agent-conversation';
+import { ThreadActions } from './components/thread-actions';
 import { AgentReply, UserMessage } from './components/conversation-bubbles';
 import { MarkdownReply } from './components/markdown-reply';
 import { NewThread } from './components/new-thread';
@@ -50,22 +51,21 @@ function Conversation({ sessionId }: { sessionId: SampleSessionId }) {
             <article>
               <h2 className="ui-section-title mb-1">{session.heading}</h2>
               <MarkdownReply text={session.response} />
-              {sessionId === 'release' && <details className="ui-surface group mt-2 overflow-hidden bg-inset/45">
-                <summary className="ui-row ui-control cursor-pointer list-none hover:bg-raised">
-                  <span className="grid size-control shrink-0 place-items-center rounded-control bg-inset/45"><TerminalIcon size={14} aria-hidden="true" /></span>
+              {sessionId === 'release' && <Disclosure className="ui-surface mt-2 overflow-hidden bg-inset/45" triggerClassName="px-3 py-1.5"
+                summary={<>
+                  <span className="grid size-control shrink-0 place-items-center rounded-control bg-inset/45"><TerminalIcon size={14} /></span>
                   <span className="min-w-0"><strong className="block font-medium">Echo</strong><small className="block text-xs text-muted">Hello Yokai</small></span>
-                  <span className="ml-auto flex items-center gap-1.5 text-xs text-muted"><CheckIcon size={13} aria-hidden="true" />Completed</span>
-                  <ChevronDownIcon className="shrink-0 text-muted group-open:rotate-180" size={14} aria-hidden="true" />
-                </summary>
+                  <span className="ml-auto flex items-center gap-1.5 text-xs text-muted"><CheckIcon size={13} />Completed</span>
+                </>}>
                 <pre className="bg-inset/45 p-2 text-xs whitespace-pre-wrap wrap-anywhere">{JSON.stringify({ echo: session.heading })}</pre>
-              </details>}
+              </Disclosure>}
               {sessionId === 'release' && <SampleExtensionLink />}
             </article>
           </AgentReply>
         </>}
         {sessionId === 'new' && !messages?.length && <div className="m-auto text-center">
-          <h2 className="text-xl font-semibold">New thread</h2>
-          <p className="mt-1 text-sm text-muted">Try the sample composer.</p>
+          <h2 className="ui-page-title">New thread</h2>
+          <p className="mt-1 text-ui text-muted">Try the sample composer.</p>
         </div>}
         {messages?.map((message, index) => <UserMessage key={index}>{message}</UserMessage>)}
       </div>
@@ -92,13 +92,15 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   const agents = useAgentSnapshot();
   const projects = useProjects();
   const project = projects.data?.find(({ id }) => id === projectId);
+  const desktop = workbenchClient.mode === 'desktop';
   const parsedSample = sampleSessionSchema.safeParse(sessionId);
   const draft = sessionId === 'new';
   const overview = Boolean(projectId) && !draft;
-  const sample = !overview && parsedSample.success ? parsedSample.data : undefined;
+  const sample = !desktop && !overview && parsedSample.success ? parsedSample.data : undefined;
   const agent = agents.data?.sessions.find(({ id }) => id === sessionId);
   const sessionProject = projects.data?.find(({ id }) => id === agent?.projectId);
-  const title = overview ? project?.name ?? 'Project' : sample ? sampleSessions[sample].title : agent?.title ?? 'Agent session';
+  const title = overview ? project?.name ?? 'Project' : draft ? 'New thread'
+    : sample ? sampleSessions[sample].title : agent?.title ?? 'Agent session';
   const cursorAvailable = agents.data?.cursorAvailable ?? false;
   const codexAvailable = agents.data?.codexAvailable ?? false;
   const claudeAvailable = agents.data?.claudeAvailable ?? false;
@@ -139,8 +141,10 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     }
   }
 
-  const caption = overview || draft ? undefined : sessionProject?.name ?? (sample ? 'Sample session' : 'Standalone thread');
-  return <WorkspaceFrame section="Home" title={title} caption={caption}
+  const parent = overview ? project && 'Projects' : draft ? project?.name
+    : sessionProject?.name ?? (sample ? 'Sample session' : undefined);
+  return <WorkspaceFrame section="Home" title={title} parent={parent} heading={!(overview && project)}
+    actions={workspaceSessionId && agent && <ThreadActions key={agent.id} session={agent} />}
     ownScroll={!overview && Boolean(draft || sample || agent)}
     sidebar={<SessionNavigation sessionId={overview ? undefined : sessionId} sessions={agents.data?.sessions ?? []}
       projects={projects.data ?? []} projectId={projectId} projectsError={projects.error} />}
@@ -157,15 +161,15 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
         }} />,
     }}>
     {paneError && paneError.sessionId === workspaceSessionId &&
-      <p role="alert" className="rule-b shrink-0 px-4 py-2 text-sm">{paneError.message}</p>}
-    {agents.data?.historyError && <p role="alert" className="rule-b shrink-0 px-4 py-2 text-sm">{agents.data.historyError}</p>}
-    {draft && workbenchClient.mode === 'desktop' ? <NewThread projects={projects.data ?? []} projectId={projectId}
+      <p role="alert" className="rule-b shrink-0 px-4 py-2 text-ui">{paneError.message}</p>}
+    {agents.data?.historyError && <p role="alert" className="rule-b shrink-0 px-4 py-2 text-ui">{agents.data.historyError}</p>}
+    {draft && desktop ? <NewThread projects={projects.data ?? []} projectId={projectId}
       draftAgent={draftAgent} cursorAvailable={cursorAvailable} codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}
       loading={agents.isPending || projects.isPending} />
       : overview ? project
       ? <ProjectOverview key={project.id} project={project} threads={agents.data?.sessions.filter((session) => session.projectId === project.id) ?? []} />
       : <div className="page-content">
-          {projects.isPending ? <p role="status" className="text-sm text-muted">Loading project…</p>
+          {projects.isPending ? <p role="status" className="text-ui text-muted">Loading project…</p>
             : <EmptyState title="Project unavailable" description={projects.error?.message} />}
         </div>
       : sample ? <Conversation sessionId={sample} />
@@ -179,7 +183,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
           void updateUtility({ open: true, tab: 'files' });
         }} />
       : <div className="page-content">
-          {agents.isPending ? <p role="status" className="text-sm text-muted">Loading session…</p>
+          {agents.isPending ? <p role="status" className="text-ui text-muted">Loading session…</p>
             : <EmptyState title="Thread unavailable" description={agents.error?.message ?? 'Open a thread from the sidebar.'} />}
         </div>}
   </WorkspaceFrame>;

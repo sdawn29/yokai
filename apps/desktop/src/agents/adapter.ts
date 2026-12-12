@@ -10,6 +10,7 @@ export type ApprovalOutcome = 'approved' | 'denied' | 'expired';
 export interface TurnContext {
   signal: AbortSignal;
   emitText(chunk: string): void;
+  emitThought?(chunk: string): void;
   emitPlan?(steps: AgentPlanStep[]): void;
   emitTool?(update: Pick<AgentToolCall, 'id'> & Partial<AgentToolCall>): void;
   requestApproval(description: string, details?: string, signal?: AbortSignal): Promise<ApprovalOutcome>;

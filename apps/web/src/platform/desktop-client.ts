@@ -40,6 +40,11 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       resetExecutable: (args) => call('resetAgentExecutable', args),
       setExternalEnabled: (args) => call('setExternalProviderEnabled', args),
       saveLocal: (args) => call('saveLocalProvider', args),
+      getSetup: () => call('getSetup', undefined),
+      installSetupStep: (args) => call('installSetupStep', args),
+      cancelSetupInstall: () => call('cancelSetupInstall', undefined),
+      copySetupCommand: (args) => call('copySetupCommand', args),
+      openSetupGuide: (args) => call('openSetupGuide', args),
     },
     projects: {
       list: () => call('listProjects', undefined),
@@ -78,6 +83,7 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       switchAgent: (args) => call('switchAgent', args),
       stop: (args) => call('stopAgentTurn', args),
       answer: (args) => call('answerAgentApproval', args),
+      delete: (args) => call('deleteAgentSession', args),
     },
     workbench: {
       getSnapshot: () => call('snapshot', undefined),

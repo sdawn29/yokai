@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yokai activity redesign mocks</title>
+<style>
+/* Tokens copied from packages/ui/src/theme.css */
+:root {
+  color-scheme: dark;
+  --canvas:#141414; --panel:#202020; --raised:#2a2a2a; --inset:#171717; --selected:#333;
+  --line:#2e2e2e; --edge:#3d3d3d; --ink:#f2f2f2; --muted:#b4b4b4; --subtle:#949494;
+  --positive:#9abd9e; --caution:#c9aa79; --caution-edge:#6b5a38; --danger:#e8938c;
+  --mono:ui-monospace,'SF Mono',Consolas,monospace; --ease:cubic-bezier(.23,1,.32,1);
+}
+* { box-sizing:border-box; margin:0; }
+body { background:var(--canvas); color:var(--ink); font:0.8125rem/1.125rem -apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+button { font:inherit; color:inherit; cursor:pointer; }
+:focus-visible { outline:2px solid var(--ink); outline-offset:-2px; }
+code, pre { font-family:var(--mono); font-size:.75rem; }
+
+header { position:sticky; top:0; z-index:2; display:flex; flex-wrap:wrap; gap:.5rem 1rem; padding:.625rem 1rem; background:var(--canvas); border-bottom:1px solid var(--line); align-items:center; }
+.seg { display:inline-flex; gap:2px; padding:2px; background:var(--inset); border-radius:.875rem; }
+.seg button { min-height:1.75rem; padding:0 .625rem; border:0; background:none; border-radius:.625rem; color:var(--muted); font-size:.75rem; }
+.seg button[aria-pressed="true"] { background:var(--selected); color:var(--ink); }
+.note { width:100%; color:var(--muted); font-size:.75rem; }
+
+.stage { container-type:inline-size; margin:0 auto; max-width:60rem; padding:1.25rem 1rem 4rem; }
+.stage.narrow { max-width:24rem; }
+.split { display:grid; gap:1rem; justify-content:center; grid-template-columns:minmax(0,42rem); }
+.split.with-panel { grid-template-columns:minmax(0,1fr) minmax(0,22rem); }
+@container (max-width:44rem) { .split.with-panel { grid-template-columns:minmax(0,1fr); } }
+
+.turn { display:flex; flex-direction:column; gap:.75rem; min-width:0; }
+.user { align-self:flex-end; max-width:80%; background:var(--raised); border-radius:1.125rem; padding:.5rem .875rem; font-size:.875rem; line-height:1.5rem; }
+.author { color:var(--subtle); font-size:.75rem; } .author b { color:var(--ink); }
+.reply { font-size:.875rem; line-height:1.5rem; }
+.reply code { background:var(--raised); padding:0 .25rem; border-radius:.25rem; }
+
+/* shared pieces */
+details > summary { list-style:none; cursor:pointer; } details > summary::-webkit-details-marker { display:none; }
+.row { display:flex; align-items:center; gap:.5rem; min-height:1.75rem; padding:.25rem .5rem; border-radius:.625rem; min-width:0; font-size:.75rem; color:var(--muted); }
+summary.row:hover { background:#ffffff0a; color:var(--ink); }
+.verb { color:var(--ink); flex:none; }
+.target { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--mono); }
+.meta { margin-inline-start:auto; flex:none; color:var(--subtle); font-variant-numeric:tabular-nums; }
+.chev { flex:none; width:.75rem; color:var(--subtle); transition:rotate 160ms var(--ease); }
+details[open] > summary .chev { rotate:90deg; }
+.add { color:var(--positive); } .del { color:var(--danger); } .warn { color:var(--caution); }
+.thought { color:var(--muted); font-size:.8125rem; line-height:1.25rem; padding:.25rem .5rem; }
+.out { background:var(--inset); border-radius:.875rem; padding:.5rem .75rem; margin:.25rem 0 .375rem; overflow:auto; max-height:12rem; white-space:pre; color:var(--muted); }
+.out span { display:inline; }
+.out .add { background:#9abd9e14; display:block; } .out .del { background:#e8938c14; display:block; }
+
+.shimmer { background:linear-gradient(90deg,var(--subtle) 35%,var(--ink) 50%,var(--subtle) 65%) 0 0/250% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; animation:shim 1.8s linear infinite; }
+@keyframes shim { from { background-position:100% 0 } to { background-position:-50% 0 } }
+.dot { width:.4375rem; height:.4375rem; border-radius:50%; background:var(--edge); flex:none; }
+.dot.done { background:var(--subtle); } .dot.running { background:var(--ink); animation:pulse 1.2s ease-in-out infinite; }
+.dot.waiting { background:var(--caution); } .dot.failed { background:var(--danger); }
+@keyframes pulse { 50% { opacity:.3 } }
+@media (prefers-reduced-motion:reduce) { *, *::before { animation:none !important; transition:none !important; } .shimmer { color:var(--ink); background:none; } }
+
+.approval { border:1px solid var(--caution-edge); background:var(--panel); border-radius:1.125rem; padding:.75rem; display:grid; gap:.5rem; }
+.approval .actions { display:flex; justify-content:flex-end; gap:.5rem; flex-wrap:wrap; }
+.btn { min-height:1.75rem; padding:0 .75rem; border-radius:.625rem; border:1px solid var(--edge); background:none; font-size:.75rem; }
+.btn.primary { background:#ececec; border-color:#ececec; color:var(--canvas); font-weight:600; }
+
+/* A: Timeline */
+.a-head { border-radius:.625rem; margin-inline-start:-.5rem; }
+.a-list { list-style:none; padding:0; }
+.a-list li { position:relative; padding-inline-start:1.25rem; min-width:0; }
+.a-list li::before { content:""; position:absolute; inset-block:0; left:.4375rem; width:1px; background:var(--line); }
+.a-list li:first-child::before { top:.875rem; } .a-list li:last-child::before { bottom:calc(100% - .875rem); }
+.a-list li > .dot { position:absolute; left:.25rem; top:.6875rem; box-shadow:0 0 0 3px var(--canvas); }
+.a-list .out { margin-inline-start:.5rem; }
+
+/* B: Chapters */
+.b-card { border:1px solid var(--line); background:var(--panel); border-radius:1.125rem; overflow:hidden; }
+.b-card > summary { padding:.5rem .75rem; border-radius:0; }
+.progress { display:flex; gap:2px; padding:0 .75rem .5rem; } .progress i { flex:1; height:2px; background:var(--edge); border-radius:2px; }
+.progress i.done { background:var(--muted); } .progress i.running { background:var(--ink); animation:pulse 1.2s infinite; } .progress i.failed { background:var(--danger); } .progress i.waiting { background:var(--caution); }
+.chapter { border-top:1px solid var(--line); padding:.25rem .25rem; }
+.chapter > summary .title { color:var(--ink); font-size:.8125rem; font-weight:600; min-width:0; }
+.chapter .body { padding:0 .25rem .25rem 1.5rem; }
+
+/* C: Live line + inspector */
+.c-line { display:flex; align-items:center; gap:.625rem; width:100%; text-align:start; border:0; background:none; padding:.25rem 0; color:var(--muted); font-size:.8125rem; min-width:0; }
+.c-line:hover { color:var(--ink); }
+.c-line .label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ticks { display:flex; gap:3px; flex:none; } .ticks i { width:3px; height:.75rem; border-radius:2px; background:var(--edge); }
+.ticks i.done { background:var(--subtle); } .ticks i.running { background:var(--ink); animation:pulse 1.2s infinite; } .ticks i.failed { background:var(--danger); } .ticks i.waiting { background:var(--caution); }
+.panel { border:1px solid var(--line); background:var(--panel); border-radius:1.125rem; padding:.375rem; align-self:start; min-width:0; }
+.panel h2 { display:flex; justify-content:space-between; padding:.25rem .5rem .5rem; font-size:.75rem; color:var(--subtle); text-transform:uppercase; letter-spacing:.04em; }
+.panel h2 button { border:0; background:none; color:var(--muted); text-transform:none; letter-spacing:0; }
+.chips { display:flex; flex-wrap:wrap; gap:.375rem; }
+.chip { border:1px solid var(--line); border-radius:.625rem; padding:.125rem .5rem; font-size:.75rem; color:var(--muted); font-family:var(--mono); }
+</style>
+</head>
+<body>
+<header>
+  <div class="seg" role="group" aria-label="Direction" data-key="dir">
+    <button data-v="a">A · Timeline</button><button data-v="b">B · Chapters</button><button data-v="c">C · Live line</button>
+  </div>
+  <div class="seg" role="group" aria-label="State" data-key="state">
+    <button data-v="working">Working</button><button data-v="approval">Approval</button><button data-v="failed">Failed</button><button data-v="done">Done</button>
+  </div>
+  <div class="seg" role="group" aria-label="Reasoning" data-key="think">
+    <button data-v="on">Agent sends reasoning</button><button data-v="off">No reasoning</button>
+  </div>
+  <div class="seg" role="group" aria-label="Width" data-key="width">
+    <button data-v="wide">Wide</button><button data-v="narrow">Narrow</button>
+  </div>
+  <button class="btn" id="play">▶ Replay a run</button>
+  <p class="note" id="note"></p>
+</header>
+<main class="stage" id="stage"></main>
+
+<script>
+const diff = `<span class="del">- const path = join(tmpdir(), 'yokai.db');</span><span class="add">+ const dir = await mkdtemp(join(tmpdir(), 'yokai-'));</span><span class="add">+ const path = join(dir, 'yokai.db');</span>  const database = openDatabase(path);`;
+const passLog = `✓ restores saved threads (41ms)
+✓ keeps activity after restart (38ms)
+
+Tests  64 passed (64)`;
+const failLog = `✗ keeps activity after restart
+  AssertionError: expected 2 sessions, got 3
+    at test/core.test.ts:212:5
+
+Tests  1 failed | 63 passed (64)`;
+
+const chapters = [
+  { title:'Find why the test is flaky', steps:[
+    { think:'It only fails on a second run, so something must be surviving between tests.', secs:4 },
+    { verb:'Searched', target:'"yokai.db"', meta:'3 matches', detail:'apps/desktop/test/core.test.ts:198\napps/desktop/test/core.test.ts:231\napps/desktop/src/config/constants.ts:12' },
+    { verb:'Read', target:'test/core.test.ts', meta:'lines 190–240' },
+    { verb:'Read', target:'src/storage/workbench-database.ts', meta:'142 lines' },
+  ]},
+  { title:'Isolate the test database', steps:[
+    { think:'Both tests open the same file. Giving each one its own temporary directory removes the shared state without touching product code.', secs:6 },
+    { verb:'Edited', target:'test/core.test.ts', meta:'<span class="add">+2</span> <span class="del">−1</span>', html:diff, open:true },
+  ]},
+  { title:'Check the fix', steps:[
+    { verb:'Ran', target:'pnpm --filter desktop test', run:true },
+  ]},
+];
+const all = chapters.flatMap(c => c.steps);
+const runStep = all.at(-1);
+
+const replies = {
+  done:'Fixed. The two tests shared one database file, so the second saw the first one’s session. Each now gets its own temporary directory, and all <code>64</code> tests pass.',
+  failed:'The isolation change is in, but one test still counts an extra session. I think the app’s default path is also read at import time; I have not verified that yet.',
+};
+replies.denied = 'I made the isolation change but did not run the tests, so the fix is unverified.';
+const notes = {
+  a:'A — Everything in the order it happened, on one rail. Best for following along; takes the most height. Finished turns fold to one line.',
+  b:'B — Steps grouped under what the agent was trying to do, with a progress bar. Best for scanning long runs; needs the agent to report a plan or intent.',
+  c:'C — The thread shows one live line; the full trace opens beside it. Quietest chat; details are a click away.',
+};
+
+const view = { dir:'a', state:'working', think:'on', width:'wide' };
+let upto = all.length, panelOpen = true, folded = null, timer;
+
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const chev = '<span class="chev" aria-hidden="true">›</span>';
+
+function statusOf(step) {
+  const i = all.indexOf(step);
+  if (i > upto) return 'queued';
+  if (i < upto) return step.run && view.state==='failed' ? 'failed' : 'done';
+  return view.state==='approval' ? 'waiting' : view.state==='failed' ? 'failed' : view.state==='denied' ? 'denied' : view.state==='done' ? 'done' : 'running';
+}
+const visible = steps => steps.filter(s => statusOf(s)!=='queued' && (view.think==='on' || !s.think));
+const settled = () => ['done','failed','denied'].includes(view.state);
+const current = () => all[Math.min(upto, all.length-1)];
+
+function stepHTML(s, st = statusOf(s)) {
+  if (s.think) return st==='running'
+    ? `<p class="thought"><span class="shimmer">${s.think}</span></p>`
+    : `<p class="thought">${s.think}</p>`;
+  let verb = s.verb, meta = s.meta || '', body = s.html || (s.detail && esc(s.detail)), open = s.open;
+  if (s.run) {
+    verb = { running:'Running', waiting:'Wants to run', failed:'Failed', denied:'Denied', done:'Ran' }[st];
+    meta = { running:'12s', waiting:'<span class="warn">needs approval</span>', failed:'<span class="del">exit 1 · 18s</span>', denied:'not run', done:'64 passed · 18s' }[st];
+    body = { running:'✓ restores saved threads (41ms)\n… 22 of 64', failed:failLog, done:passLog }[st];
+    open = st==='running' || st==='failed';
+  }
+  const label = st==='running' ? `<span class="verb shimmer">${verb}</span>` : `<span class="verb">${verb}</span>`;
+  const head = `${label}<span class="target">${s.target}</span><span class="meta">${meta}</span>`;
+  return body
+    ? `<details ${open?'open':''}><summary class="row">${head}${chev}</summary><pre class="out" tabindex="0">${body}</pre></details>`
+    : `<div class="row">${head}<span class="chev"></span></div>`;
+}
+
+function headline() {
+  const tools = all.filter(s => !s.think && statusOf(s)!=='queued').length;
+  if (view.state==='approval') return `<span class="warn">Waiting for you</span>`;
+  if (view.state==='failed') return `<span class="del">1 step failed</span> · worked for 48s`;
+  if (view.state==='denied') return `Stopped at a denied command · worked for 30s`;
+  if (view.state==='done') return `Worked for 48s · ${tools} actions · 1 file changed`;
+  const s = current();
+  const text = s.think ? 'Thinking' : s.run ? 'Running tests' : `${s.verb==='Edited'?'Editing':s.verb==='Read'?'Reading':'Searching'} ${s.target}`;
+  return `<span class="shimmer">${text}</span>`;
+}
+
+const isOpen = () => folded === null ? view.state!=='done' : !folded;
+
+function dirA() {
+  return `<details class="act" ${isOpen()?'open':''}><summary class="row a-head">${headline()}${chev}</summary>
+    <ol class="a-list">${visible(all).map(s =>
+      `<li><span class="dot ${s.think && statusOf(s)==='done' ? '' : statusOf(s)}"></span>${stepHTML(s)}</li>`).join('')}</ol></details>`;
+}
+
+function chapterStatus(c) {
+  const st = c.steps.map(statusOf);
+  return ['failed','waiting','running'].find(k => st.includes(k)) || (st.includes('queued') ? (st.every(x=>x==='queued')?'queued':'running') : 'done');
+}
+
+function dirB() {
+  return `<details class="act b-card" ${isOpen()?'open':''}><summary class="row">${headline()}<span class="meta">${chapters.filter(c=>chapterStatus(c)==='done').length}/3</span>${chev}</summary>
+    <div class="progress" aria-hidden="true">${chapters.map(c=>`<i class="${chapterStatus(c)}"></i>`).join('')}</div>
+    ${chapters.map(c => { const st = chapterStatus(c); if (st==='queued') return `<div class="chapter"><div class="row"><span class="dot"></span><span>${c.title}</span></div></div>`;
+      const n = c.steps.filter(s=>!s.think).length;
+      return `<details class="chapter" ${st!=='done'?'open':''}><summary class="row"><span class="dot ${st}"></span><span class="title">${c.title}</span><span class="meta">${n} action${n>1?'s':''}</span>${chev}</summary>
+        <div class="body">${visible(c.steps).map(s=>stepHTML(s)).join('')}</div></details>`; }).join('')}
+  </details>`;
+}
+
+function dirC() {
+  const tools = all.filter(s=>!s.think);
+  return `<button class="c-line" id="toggle" aria-expanded="${panelOpen}">
+      <span class="ticks" aria-hidden="true">${tools.map(s=>`<i class="${statusOf(s)}"></i>`).join('')}</span>
+      <span class="label">${headline()}</span><span aria-hidden="true">›</span></button>
+    ${view.state==='done' ? '<div class="chips"><span class="chip">test/core.test.ts <span class="add">+2</span> <span class="del">−1</span></span><span class="chip">64 tests passed</span></div>' : ''}
+    ${view.think==='on' && !settled() ? `<p class="thought" style="padding-inline:0">${all.filter(s=>s.think && statusOf(s)!=='queued').at(-1)?.think || ''}</p>` : ''}`;
+}
+
+function approval() {
+  if (view.state!=='approval') return '';
+  return `<section class="approval" aria-label="Approval required">
+    <strong>Run this command?</strong><pre class="out" style="margin:0">pnpm --filter desktop test</pre>
+    <div class="actions"><button class="btn" data-answer="denied">Deny</button><button class="btn primary" data-answer="working">Allow once</button></div></section>`;
+}
+
+function render() {
+  const activity = { a:dirA, b:dirB, c:dirC }[view.dir]();
+  const reply = settled() ? `<p class="reply">${replies[view.state]}</p>` : '';
+  const side = view.dir==='c' && panelOpen;
+  const stage = document.getElementById('stage');
+  stage.className = 'stage' + (view.width==='narrow' ? ' narrow' : '');
+  stage.innerHTML = `<div class="split ${side?'with-panel':''}">
+    <article class="turn"><p class="user">The history test fails every other run. Can you fix it?</p>
+      <p class="author"><b>Claude Code</b> · sample model</p>${activity}${approval()}${reply}</article>
+    ${side ? `<aside class="panel" aria-label="Activity trace"><h2>Trace <button id="close">Close</button></h2>${visible(all).map(s=>stepHTML(s)).join('')}</aside>` : ''}
+  </div>`;
+  document.getElementById('note').textContent = notes[view.dir];
+  document.querySelectorAll('.seg').forEach(g => g.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', view[g.dataset.key]===b.dataset.v)));
+  const act = stage.querySelector('.act > summary');
+  if (act) act.addEventListener('click', () => { folded = act.parentElement.open; });
+  stage.querySelector('#toggle')?.addEventListener('click', () => { panelOpen = !panelOpen; render(); document.getElementById('toggle').focus(); });
+  stage.querySelector('#close')?.addEventListener('click', () => { panelOpen = false; render(); document.getElementById('toggle').focus(); });
+  stage.querySelectorAll('[data-answer]').forEach(b => b.addEventListener('click', () => set('state', b.dataset.answer)));
+}
+
+function set(key, value) {
+  clearInterval(timer);
+  view[key] = value;
+  if (key==='state') { upto = all.length-1; folded = null; }
+  render();
+}
+
+document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => set(b.parentElement.dataset.key, b.dataset.v)));
+document.getElementById('play').addEventListener('click', () => {
+  clearInterval(timer);
+  view.state = 'working'; upto = 0; folded = null; render();
+  timer = setInterval(() => {
+    if (upto < all.length-1) { upto++; if (view.think==='off' && all[upto].think) upto++; }
+    else { view.state = 'done'; clearInterval(timer); }
+    render();
+  }, 1600);
+});
+
+// Deep link for review, e.g. #b-failed
+const [d, s] = location.hash.slice(1).split('-');
+if (notes[d]) view.dir = d;
+if (['working','approval','failed','done'].includes(s)) view.state = s;
+upto = all.length-1;
+render();
+</script>
+</body>
+</html>

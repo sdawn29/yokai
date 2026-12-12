@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { workspace } from '../../config/constants';
 import type { HomeSearch, HomeSessionId, SampleSessionId } from './session-preview';
 
 interface SessionPreviewState {
@@ -16,7 +15,7 @@ interface SessionPreviewState {
 
 /** Renderer-owned drafts and sample messages survive route switches. */
 export const useSessionPreview = create<SessionPreviewState>()((set) => ({
-  lastHome: { session: workspace.initialSession },
+  lastHome: {},
   drafts: {},
   messages: {},
   projectExpansion: {},

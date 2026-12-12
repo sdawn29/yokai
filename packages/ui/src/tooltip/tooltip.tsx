@@ -11,7 +11,7 @@ export function Tooltip({ text, side = 'top', disabled = false, className = '', 
   return <SdkTooltip disabled={disabled}>
     <TooltipTrigger render={children} />
     {!disabled && <TooltipContent side={side} sideOffset={6}
-      className={`ui-overlay-surface z-[60] max-w-64 wrap-anywhere rounded-control px-2 py-1 text-xs leading-4 shadow-overlay ${className}`}>
+      className={`ui-overlay-surface ui-popup-motion z-[60] max-w-64 wrap-anywhere rounded-control px-2 py-1 text-xs leading-4 shadow-overlay ${className}`}>
       {text}
     </TooltipContent>}
   </SdkTooltip>;

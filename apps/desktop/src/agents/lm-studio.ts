@@ -22,7 +22,7 @@ const toolDelta = z.object({
 const completionDelta = z.object({
   choices: z.array(z.object({
     index: z.literal(0),
-    delta: z.object({ content: z.string().nullish(), tool_calls: z.array(toolDelta).max(nativeLimits.toolCalls).nullish() }),
+    delta: z.object({ content: z.string().nullish(), reasoning: z.string().nullish(), reasoning_content: z.string().nullish(), tool_calls: z.array(toolDelta).max(nativeLimits.toolCalls).nullish() }),
     finish_reason: z.string().nullable(),
   })).max(1),
 });
@@ -63,7 +63,7 @@ export function lmStudio(model: string, port: number): NativeModel {
         (entry.key === model || entry.loaded_instances?.some(({ id }) => id === model)));
       return selected?.capabilities?.trained_for_tool_use === true;
     },
-    async reply(messages, tools, { signal, emitText }) {
+    async reply(messages, tools, { signal, emitText, emitThought }) {
       const body = {
         model, stream: true, max_tokens: nativeLimits.outputTokens,
         ...(tools.length ? { tools: tools.map(({ name, description, schema }) => ({
@@ -93,6 +93,9 @@ export function lmStudio(model: string, port: number): NativeModel {
           const [choice] = update.data.choices;
           if (!choice) continue;
           if (finish !== null) throw new YokaiError('PROTOCOL', 'LM Studio returned a chat update after finishing the response.');
+          // LM Studio 0.3.23+ sends `reasoning`; older opt-in builds send `reasoning_content`.
+          const reasoning = choice.delta.reasoning ?? choice.delta.reasoning_content;
+          if (reasoning) emitThought?.(reasoning);
           if (choice.delta.content) {
             text += choice.delta.content;
             emitText(choice.delta.content);

@@ -70,7 +70,7 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
         {!loading && projectId && !project &&
           <p role="status" className="px-2 pb-1.5 text-xs text-muted">Choose an available project or No project.</p>}
       </>}
-      context={<Select label="Project" value={projectId ?? noProject} disabled={loading || create.isPending}
+      context={<Select label="Project" variant="outline" value={projectId ?? noProject} disabled={loading || create.isPending}
           icon={<FolderIcon size={14} />} side="top"
           items={[
             { value: noProject, label: 'No project' },

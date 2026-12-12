@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandItemIcon, CommandList } from '@ui-sdk/react/command';
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog';
-import { FileTextIcon, SearchIcon, TerminalIcon } from '../icons';
+import { FileTextIcon, SearchIcon, TerminalIcon, ArrowDownIcon, ArrowUpIcon, CornerDownLeftIcon } from '../icons';
 
 export interface CommandMenuItem {
   id: string;
@@ -41,18 +41,18 @@ export function CommandMenu({ open, onOpenChange, items, onSelect, conversationS
             aria-label={conversationSearch ? 'Search conversations and commands' : 'Search commands'}
             placeholder={conversationSearch ? 'Search conversations and commands…' : 'Search commands…'}
             maxLength={conversationSearch?.maxLength}
-            autoComplete="off" className="ui-focus-delegate h-12 min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-ink placeholder:text-muted" />
+            autoComplete="off" className="ui-focus-delegate h-12 min-w-0 flex-1 border-0 bg-transparent p-0 text-ui text-ink placeholder:text-muted" />
           <DialogClose aria-label="Close search"
-            className="ui-control h-6 min-w-8 shrink-0 rounded-control border-0 bg-raised px-1.5 font-mono text-[11px] text-muted hover:bg-selected hover:text-ink">
+            className="ui-control h-6 min-w-8 shrink-0 rounded-control border-0 bg-raised px-1.5 font-mono text-caption text-muted hover:bg-selected hover:text-ink">
             Esc
           </DialogClose>
         </div>
         <CommandEmpty className="hidden px-3.5 py-4 data-empty:block">
           {conversationSearch
-            ? <p className="text-[13px] text-muted">{conversationSearch.pending ? 'Searching conversations…'
+            ? <p className="text-ui text-muted">{conversationSearch.pending ? 'Searching conversations…'
               : conversationSearch.hasQuery ? 'No matching conversations or commands.' : 'Find a past conversation by its title or messages.'}</p>
             : <>
-              <p className="text-[13px] font-medium">{items.length ? 'No matching commands.' : 'No commands available.'}</p>
+              <p className="text-ui font-medium">{items.length ? 'No matching commands.' : 'No commands available.'}</p>
               <p className="mt-0.5 text-xs text-muted">{items.length
                 ? 'Try a different command name or ID.' : 'Enable an extension to add commands.'}</p>
             </>}
@@ -62,21 +62,21 @@ export function CommandMenu({ open, onOpenChange, items, onSelect, conversationS
           onPointerMove={() => setPointer(true)}>
           {items.map((item) => <CommandItem key={item.id} value={item.id} label={item.title}
             keywords={item.keywords ? [...item.keywords] : item.source ? [item.id, item.source] : [item.id]}
-            className="ui-control group flex min-h-11 min-w-0 cursor-pointer items-center gap-2.5 rounded-field px-2 py-1.5 text-ink hover:bg-raised data-highlighted:bg-selected group-data-[modality=keyboard]/command:data-highlighted:ui-focus-fill"
+            className="ui-control group flex min-h-11 min-w-0 cursor-pointer items-center gap-2.5 rounded-field px-2 py-1.5 text-ink hover:bg-raised data-highlighted:bg-selected group-data-[modality=keyboard]/command:data-highlighted:ui-focus-ring"
             onSelect={() => { changeOpen(false); onSelect(item.id); }}>
-            <CommandItemIcon className="grid size-control shrink-0 place-items-center rounded-control bg-raised text-muted group-data-highlighted:bg-action group-data-highlighted:text-ink">
+            <CommandItemIcon className="grid size-control shrink-0 place-items-center rounded-control bg-raised text-muted group-data-highlighted:bg-edge group-data-highlighted:text-ink">
               {item.kind === 'conversation' ? <FileTextIcon size={14} /> : <TerminalIcon size={14} />}
             </CommandItemIcon>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px] leading-5 font-medium">{item.title}</span>
+              <span className="block truncate text-ui leading-5 font-medium">{item.title}</span>
               <span className="block truncate text-xs text-muted">{item.source ?? item.id}</span>
             </span>
           </CommandItem>)}
         </CommandList>
       </Command>
       {items.length > 0 && <div className="rule-t flex flex-wrap justify-end gap-x-3 gap-y-1 px-3 py-1.5 text-xs text-muted">
-        <span><kbd className="ui-keycap">↑</kbd> <kbd className="ui-keycap">↓</kbd> Navigate</span>
-        <span><kbd className="ui-keycap">↵</kbd> {conversationSearch ? 'Select' : 'Run'}</span>
+        <span className="inline-flex items-center gap-1"><kbd className="ui-keycap"><ArrowUpIcon size={11} /><span className="sr-only">Up arrow</span></kbd><kbd className="ui-keycap"><ArrowDownIcon size={11} /><span className="sr-only">Down arrow</span></kbd> Navigate</span>
+        <span className="inline-flex items-center gap-1"><kbd className="ui-keycap"><CornerDownLeftIcon size={11} /><span className="sr-only">Enter</span></kbd> {conversationSearch ? 'Select' : 'Run'}</span>
       </div>}
     </DialogContent>
   </Dialog>;

@@ -1,5 +1,5 @@
 import { Link, useNavigate } from '@tanstack/react-router';
-import { Button, ChevronRightIcon, EmptyState, FolderIcon, PageHeading } from '@yokai/ui';
+import { Button, ChevronRightIcon, FolderIcon, PageGroup, PageHeading } from '@yokai/ui';
 import type { AgentSession, Project } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
 import { projectFolderLabel, useRemoveProject } from '../../projects';
@@ -17,30 +17,37 @@ export function ProjectOverview({ project, threads }: { project: Project; thread
     }
   }
 
+  const count = (value: number, noun: string) => `${value} ${noun}${value === 1 ? '' : 's'}`;
+
   return <div className="page-content">
-    <PageHeading title="Project overview" icon={<FolderIcon size={17} />} actions={
-      <Button variant="secondary" disabled={remove.isPending} onClick={() => { void forgetProject(); }}>Remove project</Button>
-    } />
-    {remove.error && <p className="mt-2 text-sm" role="alert">{remove.error.message}</p>}
-    <section className="mt-4" aria-labelledby="project-threads">
-      <h3 id="project-threads" className="mb-1.5 text-xs font-semibold text-muted">Project threads</h3>
+    <PageHeading title={project.name} metadata={<>
+      <span>{count(threads.length, 'thread')}</span>
+      <span aria-hidden="true">·</span>
+      <span>{count(project.folders.length, 'source folder')}</span>
+    </>} actions={<>
+      <Button disabled={remove.isPending} onClick={() => { void forgetProject(); }}>Remove project</Button>
+      <Button variant="primary" onClick={() => { void navigate({ to: paths.home, search: { session: 'new', project: project.id } }); }}>
+        Start a thread
+      </Button>
+    </>} />
+    {remove.error && <p className="text-ui" role="alert">{remove.error.message}</p>}
+    <PageGroup label="Project threads" id="project-threads">
       {threads.length ? <ul role="list" className="ui-list">
         {threads.map(({ id, title }) => <li key={id}>
-          <Link to={paths.home} search={{ session: id }} className="ui-list-link justify-between text-[13px]">
+          <Link to={paths.home} search={{ session: id }} className="ui-list-link justify-between px-3.5 py-2.5 text-ui">
             <span className="min-w-0 wrap-break-word">{title}</span>
-            <ChevronRightIcon size={14} className="shrink-0 text-muted" aria-hidden="true" />
+            <ChevronRightIcon size={14} className="shrink-0 text-subtle" aria-hidden="true" />
           </Link>
         </li>)}
-      </ul> : <EmptyState heading="h3" title="No project threads yet" description="Choose New thread in the sidebar to start here." />}
-    </section>
-    <section className="mt-4" aria-labelledby="project-folders">
-      <h3 id="project-folders" className="mb-1.5 text-xs font-semibold text-muted">Source folders</h3>
-      <ul role="list" className="ui-list text-[13px] text-muted">
-        {project.folders.map((folder) => <li key={folder.id} className="ui-row">
+      </ul> : <p className="text-ui text-muted">No project threads yet.</p>}
+    </PageGroup>
+    <PageGroup label="Source folders" id="project-folders">
+      <ul role="list" className="ui-list text-ui text-muted">
+        {project.folders.map((folder) => <li key={folder.id} className="ui-row px-3.5 py-2.5">
           <FolderIcon size={14} className="shrink-0" aria-hidden="true" />
           <span className="min-w-0 wrap-break-word">{projectFolderLabel(folder)}</span>
         </li>)}
       </ul>
-    </section>
+    </PageGroup>
   </div>;
 }

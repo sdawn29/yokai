@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { agentProviderNames, localProviderSettings, settingsLimits } from '@yokai/workbench-contract';
 import type { Actions, NativeAgentProvider, SettingsSnapshot } from '@yokai/workbench-contract';
-import { Button, StatusLabel, Switch, TextField } from '@yokai/ui';
-import { AgentLogo } from '../../sessions';
+import { Button, TextField } from '@yokai/ui';
 
 type LocalSettings = SettingsSnapshot['local'][NativeAgentProvider];
 
@@ -21,7 +20,7 @@ export function LocalProviderForm({ provider, settings, busy, saved, onSave }: {
   const dirty = (!settings.modelOverride && model.trim() !== settings.model) ||
     (!settings.portOverride && port !== String(settings.port));
 
-  return <form aria-labelledby={provider + '-local-settings'} className="ui-surface @container flex min-w-0 flex-col" onSubmit={(event) => {
+  return <form aria-label={name} className="ui-surface @container flex min-w-0 flex-col" onSubmit={(event) => {
     event.preventDefault();
     if (busy || !dirty) return;
     const parsed = localProviderSettings.safeParse({ model, port: /^\d+$/.test(port) ? Number(port) : NaN });
@@ -42,19 +41,6 @@ export function LocalProviderForm({ provider, settings, busy, saved, onSave }: {
       ...(changedPort ? { port: parsed.data.port } : {}),
     });
   }}>
-    <header className="rule-b flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-      <div className="flex items-center gap-2.5">
-        <span className="ui-emblem"><AgentLogo provider={provider} /></span>
-        <h3 id={provider + '-local-settings'} className="ui-section-title">{name}</h3>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusLabel indicator={settings.enabled && settings.configured ? 'on' : 'off'}>
-          {!settings.enabled ? 'Disabled' : settings.configured ? 'Model configured' : 'Model not configured'}
-        </StatusLabel>
-        <Switch aria-label={'Enable ' + name} checked={settings.enabled} readOnly={busy}
-          onCheckedChange={(enabled) => onSave({ provider, enabled })} />
-      </div>
-    </header>
     <div className="grid grow content-start gap-3 px-4 py-4">
       <div className="grid items-start gap-3 @min-[21rem]:grid-cols-[minmax(0,1fr)_7rem]">
         <TextField label={name + ' model'} value={model} disabled={settings.modelOverride} readOnly={busy}
@@ -72,7 +58,7 @@ export function LocalProviderForm({ provider, settings, busy, saved, onSave }: {
     </div>
     <div className="rule-t flex flex-wrap items-center justify-between gap-2 px-4 py-3">
       <p role="status" className="text-xs text-muted">{saved && !dirty ? `${name} settings saved.` : 'Changes apply when saved.'}</p>
-      <Button type="submit" variant="secondary" aria-disabled={busy || !dirty} className="aria-disabled:opacity-60">Save {name}</Button>
+      <Button type="submit" variant={dirty ? 'primary' : 'secondary'} aria-disabled={busy || !dirty} className="aria-disabled:opacity-60">Save {name}</Button>
     </div>
   </form>;
 }

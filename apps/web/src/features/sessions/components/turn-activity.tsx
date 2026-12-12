@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { continuesToolGroup } from '@yokai/workbench-contract';
 import type { Actions, AgentToolCall, AgentTurn } from '@yokai/workbench-contract';
-import { Button, CheckIcon, ChevronDownIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, ComposeIcon, FileTextIcon, TerminalIcon, WrenchIcon } from '@yokai/ui';
+import { Button, CheckIcon, ChevronDownIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, FileTextIcon, StatusLabel, TriangleAlertIcon, WrenchIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
-import { ToolDiff } from './tool-diff';
+import { countChanges, ToolDiff } from './tool-diff';
 
 type Approval = NonNullable<AgentTurn['approval']>;
 type OpenToolFile = (toolCallId: string, path: string, diffLine?: number) => void;
@@ -28,7 +28,17 @@ const toolLabels = {
   unconfirmed: 'Outcome unconfirmed',
 };
 
-const toolIcons = { read: FileTextIcon, edit: ComposeIcon, execute: TerminalIcon };
+const toolVerbs = {
+  read: { active: 'Reading', done: 'Read', other: 'Read' },
+  edit: { active: 'Editing', done: 'Edited', other: 'Edit' },
+  execute: { active: 'Running', done: 'Ran', other: 'Run' },
+};
+
+const statusIndicators = {
+  pending: undefined, in_progress: 'running', completed: 'on', failed: 'failed', unconfirmed: 'attention',
+} as const;
+
+const outputTailLines = 4;
 
 const responseLabels = {
   running: 'Responding',
@@ -47,6 +57,29 @@ function formatDuration(ms: number) {
   return `${hours ? `${hours}h ` : ''}${hours || minutes ? `${minutes}m ` : ''}${seconds % 60}s`;
 }
 
+function summarizeCalls(calls: AgentToolCall[]) {
+  const count = (kind: AgentToolCall['kind']) => calls.filter((call) => call.kind === kind).length;
+  const plural = (value: number, noun: string) => `${value} ${noun}${value === 1 ? '' : 's'}`;
+  const [reads, edits, commands] = [count('read'), count('edit'), count('execute')];
+  const others = calls.length - reads - edits - commands;
+  const text = [
+    reads && `read ${plural(reads, 'file')}`, edits && `edited ${edits}`,
+    commands && `ran ${plural(commands, 'command')}`, others && `used ${plural(others, 'tool')}`,
+  ].filter(Boolean).join(', ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function CallOutcome({ calls }: { calls: AgentToolCall[] }) {
+  const having = (...statuses: AgentToolCall['status'][]) => calls.filter(({ status }) => statuses.includes(status)).length;
+  const failed = having('failed');
+  const unconfirmed = having('unconfirmed');
+  const running = having('pending', 'in_progress');
+  if (failed) return <StatusLabel indicator="failed">{failed} failed</StatusLabel>;
+  if (unconfirmed) return <StatusLabel indicator="attention">{unconfirmed} unconfirmed</StatusLabel>;
+  if (running) return <StatusLabel indicator="running">{running} running</StatusLabel>;
+  return <StatusLabel indicator="on">All succeeded</StatusLabel>;
+}
+
 function WorkingTime({ startedAt }: { startedAt: number }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -57,14 +90,15 @@ function WorkingTime({ startedAt }: { startedAt: number }) {
 }
 
 function Disclosure({ label, summary, children, open, onOpenChange }: {
-  label: ReactNode; summary?: string; children: ReactNode; open?: boolean; onOpenChange?(open: boolean): void;
+  label: ReactNode; summary?: ReactNode; children: ReactNode; open?: boolean; onOpenChange?(open: boolean): void;
 }) {
   return <Collapsible className="min-w-0" open={open} onOpenChange={onOpenChange}>
     <CollapsibleTrigger className="group flex min-h-control w-full min-w-0 items-center gap-2
       rounded-control px-2 py-1 text-start text-xs text-muted hover:bg-white/4 hover:text-ink">
       {label}
-      {summary && <span className="max-w-[45%] shrink-0 text-end text-subtle wrap-anywhere">{summary}</span>}
-      <span className="ms-auto shrink-0 text-muted transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none">
+      {summary && <span className="ms-auto max-w-[45%] shrink-0 text-end text-subtle wrap-anywhere">{summary}</span>}
+      <span aria-hidden="true" className={`${summary ? '' : 'ms-auto '}shrink-0 text-muted transition-transform
+        group-aria-expanded:rotate-180 motion-reduce:transition-none`}>
         <ChevronDownIcon size={13} />
       </span>
     </CollapsibleTrigger>
@@ -75,19 +109,38 @@ function Disclosure({ label, summary, children, open, onOpenChange }: {
 function DetailsBlock({ label, text, inset = false }: { label: string; text: string; inset?: boolean }) {
   return <pre tabIndex={0} aria-label={label} className={[
     'max-h-48 overflow-auto text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere',
-    inset ? 'ui-inset bg-inset/45 p-2.5' : 'border-s border-ink/15 ps-2',
+    inset ? 'rounded-control bg-canvas px-2.5 py-2 font-mono' : 'border-s border-ink/15 ps-2',
   ].join(' ')}>{text}</pre>;
 }
 
-function ToolLabel({ kind, title, command }: Pick<AgentToolCall, 'kind' | 'title' | 'command'>) {
-  const Icon = kind ? toolIcons[kind] : WrenchIcon;
-  return <span className="flex min-w-0 flex-1 items-center gap-2">
-    <Icon size={14} className="shrink-0 text-muted" />
-    {kind === 'execute' && command ? <>
-      <span className="sr-only">{title}</span>
-      <code className="min-w-0 truncate font-mono" title={command}>{command}</code>
-    </> : <span className="min-w-0 truncate" title={title}>{title}</span>}
+function ToolLabel({ call, title = '' }: { call?: AgentToolCall; title?: string }) {
+  const name = call?.title ?? title;
+  const path = call?.diffs?.[0]?.path ?? call?.paths?.[0]?.path;
+  const target = call?.kind === 'execute' ? call.command : call?.kind && path?.split(/[\\/]/).pop();
+  if (!call?.kind || !target) return <span className="min-w-0 truncate text-ink" title={name}>{name}</span>;
+  const verbs = toolVerbs[call.kind];
+  const active = call.status === 'in_progress';
+  const files = new Set([...call.paths ?? [], ...call.diffs ?? []].map((file) => file.path)).size;
+  return <span className="flex min-w-0 flex-1 items-center gap-1.5">
+    <span className="sr-only">{name}</span>
+    <span className={`shrink-0 ${active ? 'activity-shimmer' : 'text-ink'}`}>
+      {active ? verbs.active : call.status === 'completed' ? verbs.done : verbs.other}
+    </span>
+    <code className="min-w-0 truncate font-mono" title={call.kind === 'execute' ? call.command : path}>{target}</code>
+    {call.kind !== 'execute' && files > 1 && <span className="shrink-0 text-subtle">+{files - 1} more</span>}
   </span>;
+}
+
+function ToolMeta({ call }: { call: AgentToolCall }) {
+  const changes = call.status === 'completed' && !call.diffs?.some(({ truncated }) => truncated)
+    ? call.diffs?.map(countChanges) : undefined;
+  return <>
+    {changes && changes.length > 0 && <span className="me-1.5 tabular-nums">
+      <span className="text-positive">+{changes.reduce((total, { added }) => total + added, 0)}</span>{' '}
+      <span className="text-danger">−{changes.reduce((total, { removed }) => total + removed, 0)}</span>
+    </span>}
+    <StatusLabel indicator={statusIndicators[call.status]}>{toolLabels[call.status]}</StatusLabel>
+  </>;
 }
 
 type ToolDetailsProps = { call: AgentToolCall; scope: TurnScope; openFile: OpenToolFile };
@@ -96,16 +149,19 @@ function ToolRow({ call, scope, openFile, setDisclosure }: ToolDetailsProps & { 
   const hasDetails = call.input || call.output || call.diffs?.length ||
     ((call.kind === 'read' || call.kind === 'edit') && call.paths?.length) ||
     (call.kind === 'execute' && (call.command || call.terminalOutput));
-  return <li className="min-w-0">
-    {hasDetails ? <Disclosure label={<ToolLabel kind={call.kind} title={call.title} command={call.command} />}
-      summary={toolLabels[call.status]} open={Boolean(call.detailsOpen)}
+  const output = call.kind === 'execute' && (call.status === 'in_progress' || call.status === 'failed') && !call.detailsOpen
+    ? (call.terminalOutput ?? call.output)?.trimEnd().split('\n').slice(-outputTailLines).join('\n') : undefined;
+  return <>
+    {hasDetails ? <Disclosure label={<ToolLabel call={call} />} summary={<ToolMeta call={call} />} open={Boolean(call.detailsOpen)}
       onOpenChange={(open) => setDisclosure({ kind: 'details', toolCallId: call.id }, open)}>
       <ToolDetails call={call} scope={scope} openFile={openFile} />
-    </Disclosure> : <div className="flex flex-wrap items-baseline justify-between gap-x-2 px-2 py-1.5">
-      <ToolLabel kind={call.kind} title={call.title} />
-      <span className="text-muted">{toolLabels[call.status]}</span>
+    </Disclosure> : <div className="flex min-h-control min-w-0 items-center justify-between gap-2 px-2 py-1 text-muted">
+      <ToolLabel call={call} />
+      <span className="shrink-0"><ToolMeta call={call} /></span>
     </div>}
-  </li>;
+    {output && <pre tabIndex={0} aria-label="Latest output" className="ui-inset mx-2 mb-1 overflow-auto px-2.5 py-1.5
+      font-mono text-xs text-muted whitespace-pre">{output}</pre>}
+  </>;
 }
 
 function ShellDetails({ command, output, status }: {
@@ -144,7 +200,7 @@ function ToolDetails({ call, scope, openFile }: ToolDetailsProps) {
   const terminal = kind === 'execute';
   const commandOutput = terminalOutput ?? output;
 
-  return <div className="grid min-w-0 gap-2 pt-1 pb-2 ps-[30px] pe-2">
+  return <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 pt-1 pb-2 ps-2 pe-2">
     {paths.length > 0 && <ul aria-label="File paths" className="grid gap-1 text-muted">
       {paths.map(({ path, line }) => <li key={path}>
         <Button className="max-w-full justify-start text-start underline decoration-ink/35 underline-offset-2"
@@ -162,8 +218,18 @@ function ToolDetails({ call, scope, openFile }: ToolDetailsProps) {
   </div>;
 }
 
-function ToolCalls({ calls, scope, openFile, setDisclosure }: {
-  calls: AgentToolCall[]; scope: TurnScope; openFile: OpenToolFile; setDisclosure: SetDisclosure;
+const dotTones = {
+  pending: 'bg-edge', in_progress: 'bg-ink motion-safe:animate-pulse', completed: 'bg-subtle', failed: 'bg-danger', unconfirmed: 'bg-caution',
+};
+
+function Step({ tone, children }: { tone: string; children: ReactNode }) {
+  return <li className="activity-step"><span aria-hidden="true" className={`activity-dot ${tone}`} />{children}</li>;
+}
+
+/** Reasoning and tool calls in the order the agent reported them. */
+function Timeline({ calls, thoughts, thinking, scope, openFile, setDisclosure }: {
+  calls: AgentToolCall[]; thoughts: NonNullable<AgentTurn['thoughts']>; thinking: boolean;
+  scope: TurnScope; openFile: OpenToolFile; setDisclosure: SetDisclosure;
 }) {
   const groups: [AgentToolCall, ...AgentToolCall[]][] = [];
   for (const call of calls) {
@@ -172,24 +238,41 @@ function ToolCalls({ calls, scope, openFile, setDisclosure }: {
     if (group && continuesToolGroup(first, call)) group.push(call);
     else groups.push([call]);
   }
+  const reasoning = (items: typeof thoughts) => items.map((thought) => <Step key={`thought:${thought.after ?? ''}`}
+    tone={thinking && thought === thoughts.at(-1) ? dotTones.in_progress : dotTones.pending}>
+    <p className="px-2 py-1 text-ui text-muted whitespace-pre-wrap wrap-anywhere">
+      <span className="sr-only">Reasoning: </span>{thought.text}
+    </p>
+  </Step>);
 
-  return <ul className="grid gap-0.5">{groups.map(([first, ...rest]) => {
-    if (!rest.length) return <ToolRow key={first.id} call={first} scope={scope} openFile={openFile} setDisclosure={setDisclosure} />;
-    const group = [first, ...rest];
-    const title = rest.every((call) => call.title === first.title) ? first.title : first.name ?? first.title;
-    const counts = new Map<AgentToolCall['status'], number>();
-    for (const { status } of group) counts.set(status, (counts.get(status) ?? 0) + 1);
-    const statuses = counts.size === 1 ? toolLabels[first.status]
-      : [...counts].map(([status, count]) => `${count} ${toolLabels[status].toLowerCase()}`).join(' · ');
-    return <li key={first.id} className="min-w-0">
-      <Disclosure label={<ToolLabel kind={first.kind} title={title} />} summary={`${group.length} calls · ${statuses}`}
-        open={Boolean(first.groupOpen)} onOpenChange={(open) => setDisclosure({ kind: 'group', toolCallId: first.id }, open)}>
-        <ul className="ms-3.5 grid gap-0.5 border-s border-ink/15 ps-2">
-          {group.map((call) => <ToolRow key={call.id} call={call} scope={scope} openFile={openFile} setDisclosure={setDisclosure} />)}
-        </ul>
-      </Disclosure>
-    </li>;
-  })}</ul>;
+  return <ol className="activity-timeline min-w-0">
+    {reasoning(thoughts.filter(({ after }) => !calls.some(({ id }) => id === after)))}
+    {groups.map((group) => {
+      const [first, ...rest] = group;
+      const status = (['failed', 'in_progress', 'unconfirmed', 'pending'] as const)
+        .find((value) => group.some((call) => call.status === value)) ?? 'completed';
+      let row = <ToolRow call={first} scope={scope} openFile={openFile} setDisclosure={setDisclosure} />;
+      if (rest.length) {
+        const title = rest.every((call) => call.title === first.title) ? first.title : first.name ?? first.title;
+        const counts = new Map<AgentToolCall['status'], number>();
+        for (const call of group) counts.set(call.status, (counts.get(call.status) ?? 0) + 1);
+        const statuses = counts.size === 1 ? toolLabels[first.status]
+          : [...counts].map(([value, count]) => `${count} ${toolLabels[value].toLowerCase()}`).join(' · ');
+        row = <Disclosure label={<ToolLabel title={title} />} summary={`${group.length} calls · ${statuses}`}
+          open={Boolean(first.groupOpen)} onOpenChange={(open) => setDisclosure({ kind: 'group', toolCallId: first.id }, open)}>
+          <ul className="ms-2 grid gap-0.5 border-s border-ink/15 ps-2">
+            {group.map((call) => <li key={call.id} className="min-w-0">
+              <ToolRow call={call} scope={scope} openFile={openFile} setDisclosure={setDisclosure} />
+            </li>)}
+          </ul>
+        </Disclosure>;
+      }
+      return <Fragment key={first.id}>
+        <Step tone={dotTones[status]}>{row}</Step>
+        {reasoning(thoughts.filter(({ after }) => group.some(({ id }) => id === after)))}
+      </Fragment>;
+    })}
+  </ol>;
 }
 
 function ToolField({ label, text }: { label: string; text: string }) {
@@ -206,7 +289,7 @@ export function TurnActivity({ sessionId, turn, openFile }: { sessionId: string;
     .filter(({ status }) => status !== 'pending');
   const time = running && turn.startedAt !== undefined ? <WorkingTime startedAt={turn.startedAt} />
     : turn.elapsedMs !== undefined ? <span className="tabular-nums">Worked for {formatDuration(turn.elapsedMs)}</span> : null;
-  if (!turn.plan?.length && !turn.toolCalls?.length && !approvals.length) {
+  if (!turn.plan?.length && !turn.toolCalls?.length && !turn.thoughts?.length && !approvals.length) {
     return time && <p className="flex min-h-control items-center text-xs text-muted">{time}</p>;
   }
   const summary = turn.approval?.status === 'pending' ? approvalLabels.pending : responseLabels[turn.status];
@@ -217,28 +300,40 @@ export function TurnActivity({ sessionId, turn, openFile }: { sessionId: string;
       setDisclosureError(error instanceof Error ? error.message : 'Could not save the Activity panel state.');
     });
   }
+  const waiting = turn.approval?.status === 'pending';
+  const current = turn.toolCalls?.filter(({ status }) => status === 'in_progress').at(-1);
+  const lastThought = turn.thoughts?.at(-1);
+  const thinking = running && !waiting && !current && !turn.response && Boolean(lastThought) &&
+    lastThought?.after === turn.toolCalls?.at(-1)?.id;
+  const activity = running ? current?.title ?? (thinking ? 'Thinking' : undefined) : undefined;
   return <>
   <Collapsible className="min-w-0" open={running || Boolean(turn.activityOpen)} disabled={running}
     onOpenChange={(open) => { if (!running) setDisclosure({ kind: 'activity' }, open); }}>
-    <CollapsibleTrigger className="group inline-flex min-h-control max-w-full flex-wrap items-center gap-x-1.5
-      rounded-control text-start text-xs text-muted hover:text-ink aria-disabled:hover:text-muted">
-      {time ?? <><span>Activity</span><span aria-hidden="true">·</span><span>{summary}</span></>}
-      <span className="shrink-0 transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none">
+    <CollapsibleTrigger className="group ui-focus-inside -ms-2 flex min-h-control w-[calc(100%+0.5rem)] min-w-0 flex-wrap items-center
+      gap-x-2.5 gap-y-0.5 rounded-control px-2 py-1 text-start text-xs text-muted hover:bg-white/4
+      aria-disabled:cursor-default aria-disabled:opacity-100 aria-disabled:hover:bg-transparent">
+      <span className="text-ink">{time ?? <><span>Activity</span> <span aria-hidden="true">·</span> <span>{summary}</span></>}</span>
+      {waiting ? <StatusLabel indicator="attention">Waiting for you</StatusLabel>
+        : activity ? <span className="activity-shimmer min-w-0 truncate">{activity}</span>
+          : Boolean(turn.toolCalls?.length) && <span>{summarizeCalls(turn.toolCalls ?? [])}</span>}
+      {Boolean(turn.toolCalls?.length) && !running && <CallOutcome calls={turn.toolCalls ?? []} />}
+      <span aria-hidden="true" className="shrink-0 transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none">
         <ChevronDownIcon size={13} />
       </span>
     </CollapsibleTrigger>
     <CollapsiblePanel>
-      <div className="ms-1.5 grid gap-2 border-s border-ink/15 ps-2 pb-1 text-xs">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-2 pb-1 text-xs">
         {Boolean(turn.plan?.length) && <section aria-label="Agent plan">
-          <h3 className="flex items-center gap-2 py-1 text-muted"><FileTextIcon size={14} />Agent plan</h3>
+          <h3 className="flex items-center gap-2 px-2 py-1 text-muted"><FileTextIcon size={14} />Agent plan</h3>
           <ol className="list-decimal ps-9 pe-2">
             {turn.plan?.map(({ content, status }, index) => <li key={`${index}:${content}`} className="py-1 wrap-anywhere">
               {content} <span className="text-muted">· {planLabels[status]}</span>
             </li>)}
           </ol>
         </section>}
-        {turn.toolCalls && turn.toolCalls.length > 0 && <section aria-label="Tool calls">
-          <ToolCalls calls={turn.toolCalls} scope={scope} openFile={openFile} setDisclosure={setDisclosure} />
+        {Boolean(turn.toolCalls?.length || turn.thoughts?.length) && <section className="min-w-0" aria-label={turn.toolCalls?.length ? 'Tool calls' : 'Reasoning'}>
+          <Timeline calls={turn.toolCalls ?? []} thoughts={turn.thoughts ?? []} thinking={thinking}
+            scope={scope} openFile={openFile} setDisclosure={setDisclosure} />
         </section>}
         {approvals.length > 0 && <section aria-label="Approval decisions">
           <h3 className="flex items-center gap-2 py-1 text-muted"><WrenchIcon size={14} />Approval decisions</h3>
@@ -259,24 +354,24 @@ export function TurnActivity({ sessionId, turn, openFile }: { sessionId: string;
   </>;
 }
 
-export function PendingApproval({ approval, disabled, onAnswer }: {
+export function PendingApproval({ approval, provider, disabled, onAnswer }: {
   approval: Approval;
+  provider: string;
   disabled: boolean;
   onAnswer(approve: boolean): void;
 }) {
-  return <section aria-label="Approval required" className="ui-overlay-surface grid min-w-0 gap-2 rounded-field p-3">
-    <div className="flex items-start gap-2.5">
-      <span className="grid size-7 shrink-0 place-items-center rounded-control bg-ink/10 text-ink"><WrenchIcon size={15} /></span>
+  return <section aria-label="Approval required"
+    className="grid min-w-0 gap-2.5 rounded-field bg-caution-soft p-3">
+    <div className="flex items-start gap-2">
+      <TriangleAlertIcon aria-hidden="true" size={12} className="mt-0.75 shrink-0 text-caution" />
       <div className="min-w-0">
-        <h3 className="text-sm font-semibold">Approval required</h3>
-        <p className="text-xs leading-relaxed text-muted wrap-anywhere">{approval.description}</p>
+        <h3 className="text-ui font-semibold text-caution">{provider} needs your approval</h3>
+        <p className="text-xs leading-5 text-muted wrap-anywhere">{approval.description}</p>
       </div>
     </div>
-    {approval.details && <Disclosure label="Tool details">
-      <div className="px-1 pb-1"><DetailsBlock label="Operation details" text={approval.details} inset /></div>
-    </Disclosure>}
-    <div className="flex flex-wrap justify-end gap-1.5">
-      <Button variant="ghost" disabled={disabled} onClick={() => onAnswer(false)}>Deny</Button>
+    {approval.details && <DetailsBlock label="Operation details" text={approval.details} inset />}
+    <div className="flex flex-wrap justify-end gap-2">
+      <Button variant="secondary" disabled={disabled} onClick={() => onAnswer(false)}>Deny</Button>
       <Button variant="primary" data-agent-confirm={approval.description} disabled={disabled} onClick={() => onAnswer(true)}>Allow once</Button>
     </div>
   </section>;

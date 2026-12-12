@@ -31,7 +31,7 @@ export function ollama(model: string, port: number): NativeModel {
       if (!result.success) throw new YokaiError('PROTOCOL', 'Ollama returned invalid model capabilities.');
       return result.data.capabilities.includes('tools');
     },
-    async reply(messages, tools, { signal, emitText }) {
+    async reply(messages, tools, { signal, emitText, emitThought }) {
       const requestBody = {
         model, stream: true,
         options: { num_predict: nativeLimits.outputTokens },
@@ -58,7 +58,10 @@ export function ollama(model: string, port: number): NativeModel {
           const update = chunk.safeParse(value);
           if (!update.success || (!update.data.message && !update.data.done)) throw new YokaiError('PROTOCOL', 'Ollama returned an invalid chat update.');
           const message = update.data.message;
-          thinking += message?.thinking ?? '';
+          if (message?.thinking) {
+            thinking += message.thinking;
+            emitThought?.(message.thinking);
+          }
           if (message?.content) {
             text += message.content;
             emitText(message.content);

@@ -229,6 +229,9 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         if (update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text') {
           active?.emitText(update.content.text);
         }
+        if (update.sessionUpdate === 'agent_thought_chunk' && update.content.type === 'text') {
+          active?.emitThought?.(update.content.text);
+        }
         if (update.sessionUpdate === 'plan') {
           active?.emitPlan?.(update.entries.slice(0, agentActivityLimits.planSteps).flatMap(({ content, status }) => {
             const label = content.trim().slice(0, agentActivityLimits.label);

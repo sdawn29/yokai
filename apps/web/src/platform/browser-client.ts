@@ -29,7 +29,8 @@ async function desktopOnly(): Promise<never> {
 export const browserClient: WorkbenchClient = {
   mode: 'preview',
   settings: { get: desktopOnly, pickExecutable: desktopOnly, resetExecutable: desktopOnly,
-    setExternalEnabled: desktopOnly, saveLocal: desktopOnly },
+    setExternalEnabled: desktopOnly, saveLocal: desktopOnly, getSetup: desktopOnly, installSetupStep: desktopOnly,
+    cancelSetupInstall: desktopOnly, copySetupCommand: desktopOnly, openSetupGuide: desktopOnly },
   projects: { list: async () => [], pickFolders: desktopOnly, add: desktopOnly, remove: desktopOnly, listSkills: desktopOnly, readSkill: desktopOnly },
   agents: {
     getSnapshot: async () => ({ revision: 0, sessions: [], cursorAvailable: false, codexAvailable: false, claudeAvailable: false }),
@@ -48,7 +49,7 @@ export const browserClient: WorkbenchClient = {
     listAcpModels: desktopOnly,
     previewModel: desktopOnly,
     subscribe: () => () => {},
-    create: desktopOnly, resume: desktopOnly, send: desktopOnly, setModel: desktopOnly, switchAgent: desktopOnly, stop: desktopOnly, answer: desktopOnly,
+    create: desktopOnly, resume: desktopOnly, send: desktopOnly, setModel: desktopOnly, switchAgent: desktopOnly, stop: desktopOnly, answer: desktopOnly, delete: desktopOnly,
   },
   workbench: { getSnapshot, subscribe: () => () => {} },
   extensions: { addFolder: desktopOnly, addExample: desktopOnly, updateCredential: desktopOnly, setEnabled: desktopOnly },

@@ -126,6 +126,13 @@ export class WorkbenchDatabase {
     this.transaction(() => this.writeThreads(sessions));
   }
 
+  deleteThread(id: string) {
+    this.transaction(() => {
+      this.db.prepare('DELETE FROM conversation_search WHERE thread_id = ?').run(id);
+      this.db.prepare('DELETE FROM threads WHERE id = ?').run(id);
+    });
+  }
+
   searchConversations(query: string): SearchResults {
     const terms = query.match(/[\p{L}\p{N}\p{M}]+/gu)?.slice(0, 16);
     if (!terms?.length) return [];

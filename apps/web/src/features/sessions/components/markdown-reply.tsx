@@ -34,7 +34,7 @@ function CodeBlock({ children }: { children: ReactNode }) {
       <span className="sr-only" role="status">{status === 'copied' ? 'Code copied.' : status === 'failed' ? 'Could not copy code.' : ''}</span>
     </div>
     <pre ref={pre} tabIndex={0} aria-label={`${language ?? 'Plain text'} code block`}
-      className="max-w-full overflow-x-auto overscroll-x-contain px-3 py-2.5 font-mono text-[13px] leading-6 whitespace-pre">{children}</pre>
+      className="max-w-full overflow-x-auto overscroll-x-contain px-3 py-2.5 font-mono text-ui leading-6 whitespace-pre">{children}</pre>
   </div>;
 }
 

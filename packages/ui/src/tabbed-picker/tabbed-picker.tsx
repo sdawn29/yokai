@@ -1,18 +1,20 @@
-import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { ReactNode, Ref } from 'react';
+import { useId, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@ui-sdk/react/command';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover';
 import { Radio, RadioGroup } from '@ui-sdk/react/radio';
-import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack } from '@ui-sdk/react/slider';
+import { Slider, SliderControl, SliderThumb, SliderTrack } from '@ui-sdk/react/slider';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
-import { Button } from '../button/button';
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, SearchIcon } from '../icons';
+import { CheckIcon, SearchIcon } from '../icons';
+import { Tooltip } from '../tooltip/tooltip';
 
 export interface PickerItem {
   value: string;
   label: string;
   detail?: string;
   keywords?: readonly string[];
+  /** Marks a choice that asks for settings before it applies. */
+  hasOptions?: boolean;
 }
 
 export interface PickerGroup {
@@ -22,86 +24,57 @@ export interface PickerGroup {
   items: readonly PickerItem[];
 }
 
-export function PickerChoices({ label, value, items, onValueChange, compact, disabled }: {
+/** A segmented single choice. */
+export function PickerChoices({ label, value, items, onValueChange, disabled }: {
   label: string;
   value: string;
   items: readonly PickerItem[];
   onValueChange(value: string): void;
-  compact?: boolean;
   disabled?: boolean;
 }) {
   return <RadioGroup aria-label={label} value={value} disabled={disabled} onValueChange={(next) => { if (next) onValueChange(next); }}
-    className={compact ? 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,3.75rem),1fr))] gap-0.5' : 'grid gap-0.5'}>
+    className="flex w-fit max-w-full flex-row flex-wrap gap-0.5 rounded-control bg-canvas p-0.5">
     {items.map((item) => <Radio key={item.value} value={item.value} aria-label={item.label} aria-description={item.detail}
-      className={compact
-        ? 'group flex h-auto min-h-control w-full min-w-0 cursor-pointer items-center appearance-none rounded-control border-0 bg-transparent px-2 text-center text-xs text-muted hover:bg-raised aria-checked:bg-selected aria-checked:font-semibold aria-checked:text-ink data-disabled:cursor-default'
-        : 'group flex min-h-control w-full min-w-0 cursor-pointer items-center gap-2 appearance-none rounded-control border-0 bg-transparent px-2 text-start text-[13px] text-ink hover:bg-raised aria-checked:bg-selected'}>
-      {!compact && <span className="grid size-3.5 shrink-0 place-items-center rounded-full border border-muted group-data-checked:border-ink"
-        aria-hidden="true"><CheckIcon size={11} className="hidden group-data-checked:block" /></span>}
-      <span className="min-w-0 flex-1 wrap-anywhere">{item.label}</span>
-      {item.detail && <span aria-hidden="true" className="shrink-0 text-xs text-muted">{item.detail}</span>}
+      className="flex h-auto min-h-6 w-auto max-w-full cursor-pointer items-center justify-center appearance-none rounded-sm border-0 bg-transparent px-2.5 text-xs text-muted hover:text-ink aria-checked:bg-edge aria-checked:font-semibold aria-checked:text-ink data-disabled:cursor-default">
+      <span className="break-words">{item.label}</span>
     </Radio>)}
   </RadioGroup>;
 }
 
-interface PickerAdjustment {
+/** A single choice along an ordered scale, such as effort. Takes two or more items, lowest first. */
+export function PickerSlider({ label, value, items, onValueChange, disabled }: {
   label: string;
-  items: readonly PickerItem[];
   value: string;
+  items: readonly PickerItem[];
   onValueChange(value: string): void;
-}
-
-function PickerSummary({ item, group, detail, adjustment, additionalSettings, settingsRef, browseId, browse, disabled }: {
-  item: PickerItem;
-  group: PickerGroup;
-  detail?: string;
-  adjustment?: PickerAdjustment;
-  additionalSettings?: ReactNode;
-  settingsRef: Ref<HTMLDivElement>;
-  browseId: string;
-  browse(): void;
   disabled?: boolean;
 }) {
-  const [draft, setDraft] = useState<number>();
-  const index = adjustment?.items.findIndex(({ value }) => value === adjustment.value) ?? 0;
-  const format = (position: number) => adjustment?.items[position]?.label ?? '';
-
-  return <div className="grid min-w-0 gap-0.5">
-    <Button id={browseId} type="button" aria-label="Browse models" onClick={browse} disabled={disabled}
-      className="w-full min-w-0 justify-start gap-2 px-2 py-0">
-      {group.icon && <span aria-hidden="true" className="grid shrink-0 place-items-center text-muted">{group.icon}</span>}
-      <span className="min-w-0 flex-1 truncate text-start" title={item.label}>{item.label}
-        {!adjustment && detail && <span className="ms-1.5 font-normal text-muted">{detail}</span>}
-      </span>
-      <span aria-hidden="true" className="shrink-0 text-xs text-muted max-[360px]:sr-only">Change</span>
-      <ChevronRightIcon size={14} className="shrink-0 text-muted" />
-    </Button>
-    {adjustment && <Slider aria-label={adjustment.label} className="rule-t grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-2 text-xs" value={draft ?? index} min={0} max={adjustment.items.length - 1}
-      format={format} readOnly={disabled}
-      onValueChange={(next) => { if (typeof next === 'number') setDraft(next); }}
-      onValueCommit={(next) => {
-        setDraft(undefined);
-        const item = typeof next === 'number' && adjustment.items[next];
-        if (item && item.value !== adjustment.value) adjustment.onValueChange(item.value);
-      }}>
-      <span className="text-muted">{adjustment.label}</span>
-      <SliderControl className="h-control min-w-0 cursor-pointer px-2">
-        <SliderTrack className="h-1 rounded-full bg-action-hover">
-          <SliderIndicator className="rounded-full bg-subtle" />
-          <div className="pointer-events-none absolute inset-y-0 -inset-x-0.5 flex items-center justify-between" aria-hidden="true">
-            {adjustment.items.map(({ value }) => <span key={value} className="size-1 rounded-full bg-ink/65" />)}
-          </div>
-          <SliderThumb aria-label={adjustment.label}
-            className="size-3 cursor-grab rounded-full border-0 bg-ink data-dragging:cursor-grabbing has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink" />
+  const index = Math.max(0, items.findIndex((item) => item.value === value));
+  const last = items.length - 1;
+  // The thumb is 1.25rem wide and stays inside the track, so every stop is measured within that inset.
+  const stop = (position: number) => `calc((100% - 1.25rem) * ${position / last})`;
+  return <div className="flex min-w-0 max-w-full items-center gap-2">
+    <Slider min={0} max={last} step={1} value={index} disabled={disabled} thumbAlignment="edge"
+      format={(position) => [items[position]?.label, items[position]?.detail].filter(Boolean).join(', ')}
+      onValueChange={(next) => { const item = items[Number(next)]; if (item) onValueChange(item.value); }}
+      className="m-0 min-w-32 max-w-75 flex-1 basis-48">
+      <SliderControl className="flex h-control w-full cursor-pointer touch-none items-center rounded-control bg-canvas p-0.5 has-focus-visible:ui-focus-ring data-disabled:cursor-default">
+        <SliderTrack className="relative m-0 h-full w-full rounded-none border-0 bg-transparent">
+          <span aria-hidden="true" className="absolute inset-y-0 start-0 rounded-sm bg-edge" style={{ width: `calc(1.25rem + ${stop(index)})` }} />
+          {items.map((item, position) => position !== index && <span key={item.value} aria-hidden="true"
+            className="absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-subtle"
+            style={{ left: `calc(0.625rem + ${stop(position)})` }} />)}
+          <SliderThumb aria-label={label} className="m-0 grid h-full w-5 place-items-center border-0 bg-transparent p-0 shadow-none">
+            <span aria-hidden="true" className="h-4 w-1 rounded-full bg-ink" />
+          </SliderThumb>
         </SliderTrack>
       </SliderControl>
-      <span className="max-w-24 wrap-anywhere text-end text-ink">{format(draft ?? index)}</span>
-    </Slider>}
-    {additionalSettings && <div ref={settingsRef} tabIndex={-1} className="rule-t">{additionalSettings}</div>}
+    </Slider>
+    <span aria-hidden="true" className="min-w-15 shrink-0 text-xs font-semibold">{items[index]?.label}</span>
   </div>;
 }
 
-export function TabbedPicker({ label, groupLabel, searchLabel, groups, value, onValueChange, disabled, nextStep, listHeading, selectionDetails, popupClassName, triggerDetail, adjustment, additionalSettings, settingsShortcut }: {
+export function TabbedPicker({ label, groupLabel, searchLabel, groups, value, onValueChange, disabled, triggerDetail, selectionDetails, groupChangeNotice, emptyGroup, settings }: {
   label: string;
   groupLabel: string;
   searchLabel: string;
@@ -109,58 +82,27 @@ export function TabbedPicker({ label, groupLabel, searchLabel, groups, value, on
   value: string;
   onValueChange(value: string): void;
   disabled?: boolean;
-  listHeading?: string;
-  popupClassName?: string;
   triggerDetail?: string;
-  adjustment?: PickerAdjustment;
-  additionalSettings?: ReactNode;
-  settingsShortcut?: { label: string; value: string };
   selectionDetails?: readonly { label: string; value: string }[];
-  nextStep?: {
-    start(value: string): boolean;
-    render(value: string, back: () => void, close: () => void): ReactNode;
+  /** Shown while browsing a group other than the selected one. */
+  groupChangeNotice?: string;
+  emptyGroup?(group: PickerGroup, close: () => void): ReactNode;
+  settings?: {
+    /** Whether choosing this value opens its settings instead of applying it. */
+    required(value: string): boolean;
+    /** Whether the selected value shows its settings as soon as the picker opens. */
+    showForSelection?: boolean;
+    render(value: string, state: { close(): void; selected: boolean }): ReactNode;
   };
 }) {
   const inputId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  const browseId = inputId + '-browse';
-  const input = useRef<HTMLInputElement>(null);
-  const settings = useRef<HTMLDivElement>(null);
-  const settingsFocus = useCallback(() =>
-    settings.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]:not(:disabled)') ?? settings.current, []);
   const [open, setOpen] = useState(false);
-  const [fromSettings, setFromSettings] = useState(false);
-  const focusOnTakeover = useRef(false);
-  const [stepValue, setStepValue] = useState<string>();
-  const [browsing, setBrowsing] = useState(false);
-  const returnToSearch = useRef(false);
-  const returnToSummary = useRef(false);
-  const back = useCallback(() => {
-    returnToSearch.current = true;
-    setStepValue(undefined);
-  }, []);
-  const close = useCallback(() => setOpen(false), []);
-  useLayoutEffect(() => {
-    if (!stepValue && returnToSearch.current) {
-      returnToSearch.current = false;
-      input.current?.focus();
-    }
-    if (!browsing && returnToSummary.current) {
-      returnToSummary.current = false;
-      document.getElementById(browseId)?.focus();
-    }
-  }, [stepValue, browsing, browseId]);
   const [tab, setTab] = useState<string>();
   const [query, setQuery] = useState('');
+  const [pending, setPending] = useState<string>();
   const [pointer, setPointer] = useState(false);
   const selectedGroup = groups.find((group) => group.items.some((item) => item.value === value));
   const selected = selectedGroup?.items.find((item) => item.value === value);
-  const hasQuickSettings = Boolean(adjustment || additionalSettings);
-  const quickView = Boolean(selected && hasQuickSettings && !browsing);
-  useLayoutEffect(() => {
-    if (!open || !quickView || !focusOnTakeover.current) return;
-    focusOnTakeover.current = false;
-    settingsFocus()?.focus();
-  }, [open, fromSettings, quickView, settingsFocus]);
   const details = selected ? selectionDetails ?? [] : [];
   const description = selected && [selected.label, ...details.map(({ label, value }) => `${label} ${value}`)].join(', ');
   const activeGroup = groups.find((group) => group.id === tab) ?? selectedGroup ?? groups[0];
@@ -172,108 +114,102 @@ export function TabbedPicker({ label, groupLabel, searchLabel, groups, value, on
       return terms.every((term) => searchable.includes(term));
     })
     .map((item) => ({ item, group })));
+  const configuring = pending ?? (settings?.showForSelection ? value : undefined);
+  const showSettings = Boolean(settings && configuring && results.some(({ item }) => item.value === configuring));
+  const switching = !searching && Boolean(selectedGroup && activeGroup?.items.length && activeGroup.id !== selectedGroup.id);
 
   function changeOpen(next: boolean) {
     if (next) {
-      setStepValue(undefined);
-      setBrowsing(false);
+      setPending(undefined);
       setTab(undefined);
       setQuery('');
-      setPointer(false);
     }
     setOpen(next);
   }
 
-  return <Popover open={open} onOpenChange={changeOpen} onPayloadChange={(payload) => {
-    setFromSettings(payload === 'settings');
-    if (open) {
-      focusOnTakeover.current = payload === 'settings';
-      changeOpen(true);
-    }
-  }}>
-    <PopoverTrigger type="button" payload="model" aria-label={label} aria-description={description} disabled={disabled || !activeGroup}
-      className={`ui-control inline-flex h-control max-w-60 min-w-0 items-center justify-start gap-2 rounded-full border-0 px-2.5 text-xs font-medium text-ink enabled:hover:bg-action data-open:bg-action disabled:opacity-60 ${settingsShortcut ? 'bg-transparent' : 'bg-action/65'}`}>
+  const close = () => changeOpen(false);
+
+  return <Popover open={open} onOpenChange={changeOpen}>
+    <PopoverTrigger type="button" aria-label={label}
+      // The highlight ring is for keyboard use, so it follows how the picker was opened.
+      onPointerDown={() => setPointer(true)} onKeyDown={() => setPointer(false)} aria-description={description} disabled={disabled || !activeGroup}
+      className="ui-press ui-pill max-w-full text-ink enabled:hover:bg-raised data-open:bg-selected disabled:opacity-60">
       {selectedGroup?.icon && <span aria-hidden="true" className="grid shrink-0 place-items-center text-muted">{selectedGroup.icon}</span>}
-      <span className="min-w-0 truncate" title={selected?.label}>{selected?.label ?? label}</span>
-      {triggerDetail && <span className="max-w-20 shrink-0 truncate text-[11px] leading-4 text-muted">{triggerDetail}</span>}
+      {selectedGroup && <span aria-hidden="true" className="hidden shrink-0 whitespace-nowrap @lg:inline">{selectedGroup.label} <span className="text-subtle">·</span></span>}
+      <span className="min-w-0 truncate">{selected?.label ?? label}</span>
+      {triggerDetail && <span className="max-w-20 shrink-0 truncate text-muted">{triggerDetail}</span>}
     </PopoverTrigger>
-    {settingsShortcut && <PopoverTrigger type="button" payload="settings" aria-label={settingsShortcut.label}
-      aria-description={settingsShortcut.value} disabled={disabled || !activeGroup}
-      className="ui-control inline-flex h-control shrink-0 items-center rounded-full border-0 bg-transparent px-2.5 text-xs text-muted enabled:hover:bg-action enabled:hover:text-ink data-open:bg-action data-open:text-ink disabled:opacity-60">
-      <span className="max-w-20 truncate">{settingsShortcut.value}</span>
-    </PopoverTrigger>}
-    <PopoverContent side="top" align="end" sideOffset={6} collisionPadding={12}
-      initialFocus={quickView && fromSettings ? settingsFocus : '#' + (quickView ? browseId : inputId)}
-      className={`ui-overlay-surface z-50 block ${quickView ? 'w-68' : popupClassName ?? 'w-84'} max-w-[min(var(--available-width,100vw),calc(100vw-1.5rem))] max-h-[var(--available-height,24rem)] overflow-auto overscroll-contain rounded-surface border border-white/12 bg-panel/65 p-1.5 shadow-overlay [--picker-height:var(--available-height,24rem)]`}>
+    <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12} initialFocus={'#' + inputId}
+      className="ui-overlay-surface ui-popup-motion ui-edge z-50 flex h-[min(18.75rem,var(--available-height,18.75rem))] w-[25rem] max-w-[min(var(--available-width,100vw),calc(100vw-1.5rem))] flex-col overflow-hidden rounded-overlay p-0 shadow-overlay">
       <PopoverTitle className="sr-only">{label}</PopoverTitle>
-      {quickView && selected && selectedGroup ? <PickerSummary item={selected} group={selectedGroup} detail={triggerDetail} adjustment={adjustment}
-        additionalSettings={additionalSettings} settingsRef={settings} browseId={browseId} disabled={disabled}
-        browse={() => { returnToSearch.current = true; setFromSettings(false); setBrowsing(true); }} />
-        : stepValue && nextStep ? open && nextStep.render(stepValue, back, close) : <>
-        {(listHeading || hasQuickSettings) && <div className="flex min-h-8 items-center gap-1 px-2">
-          {hasQuickSettings && <Button type="button" aria-label="Back to model settings" className="shrink-0 text-muted"
-            onClick={() => { returnToSummary.current = true; setBrowsing(false); }}>
-            <ChevronLeftIcon size={14} />
-          </Button>}
-          {listHeading && <h2 className="text-sm font-semibold text-ink">{listHeading}</h2>}
-        </div>}
-        <Command filter={false} query={query} onQueryChange={setQuery}
-          className="group/picker w-full border-0 bg-transparent" data-modality={pointer ? 'pointer' : 'keyboard'}
-          onKeyDownCapture={() => setPointer(false)}>
-          <div className="ui-inset ui-focus-proxy my-0.5 flex items-center gap-2 px-2">
-            <SearchIcon size={15} className="shrink-0 text-muted" aria-hidden="true" />
-            <CommandInput ref={input} id={inputId} aria-label={searchLabel} placeholder={searchLabel + '…'} autoComplete="off"
-              onKeyDown={(event) => { if (event.key === 'Enter' && results.length === 0) event.preventDefault(); }}
-              className="ui-focus-delegate h-control min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] text-ink placeholder:text-muted" />
-          </div>
-          <Tabs value={activeGroup?.id ?? null} onValueChange={(next) => {
-            if (!next) return;
-            setTab(next);
-            setQuery('');
-            setPointer(false);
-          }} className="min-w-0">
-            <TabsList aria-label={groupLabel} className="rule-b flex flex-wrap gap-0.5 border-x-0 border-t-0 pb-0.5">
-              {groups.map((group) => <TabsTab key={group.id} value={group.id} type="button"
-                className="ui-control m-0 inline-flex min-h-control min-w-0 items-center gap-1.5 rounded-control border-0 px-2 text-xs font-medium text-muted hover:bg-raised hover:text-ink aria-selected:bg-selected aria-selected:text-ink">
-                {group.icon && <span aria-hidden="true" className="grid shrink-0 place-items-center">{group.icon}</span>}
-                {group.label}
-              </TabsTab>)}
-            </TabsList>
-            {groups.map((group) => <TabsPanel key={group.id} value={group.id} className="min-w-0 bg-transparent p-0">
-              {activeGroup?.id === group.id && <>
-                <CommandEmpty className="hidden px-2 py-1 text-xs text-muted data-empty:block">
-                  {searching ? 'No matches. Try another search.' : 'No options available.'}
-                </CommandEmpty>
-                <CommandList aria-label={searching ? 'Search results' : group.label + ' options'}
-                  className="mt-0.5 max-h-[min(19rem,max(4rem,calc(var(--picker-height)_-_6rem)))] overflow-y-auto overscroll-contain"
-                  onPointerMove={() => setPointer(true)}>
-                  {results.map(({ item, group: resultGroup }) => <CommandItem key={item.value} value={item.value} label={item.label}
-                    className="flex min-h-control min-w-0 cursor-pointer items-center gap-2 rounded-control px-2 text-[13px] leading-4 hover:bg-raised data-highlighted:bg-selected group-data-[modality=keyboard]/picker:data-highlighted:ui-focus-fill"
-                    onSelect={() => {
-                      if (nextStep?.start(item.value)) {
-                        setTab(resultGroup.id);
-                        setStepValue(item.value);
-                      } else {
-                        close();
-                        onValueChange(item.value);
-                      }
-                    }}>
-                    {searching && resultGroup.icon && <span aria-hidden="true" className="grid shrink-0 place-items-center text-muted">{resultGroup.icon}</span>}
-                    <span className="min-w-0 flex-1 wrap-anywhere font-medium">{item.label}
-                      {(searching || item.detail) && <small className="mt-0.5 block text-[11px] leading-4 font-normal text-muted">
-                        {searching && resultGroup.label}{searching && item.detail && ' · '}{item.detail}
-                      </small>}
-                    </span>
-                    {item.value === value
-                      ? <span className="flex shrink-0 items-center gap-1 text-[11px] leading-none text-muted"><CheckIcon size={12} /><span>Current</span></span>
-                      : nextStep?.start(item.value) && <ChevronRightIcon size={13} className="shrink-0 text-muted" />}
-                  </CommandItem>)}
-                </CommandList>
-              </>}
-            </TabsPanel>)}
-          </Tabs>
-        </Command>
-      </>}
+      <Command filter={false} query={query} onQueryChange={setQuery}
+        className="group/picker flex min-h-28 w-full flex-1 flex-col border-0 bg-transparent" data-modality={pointer ? 'pointer' : 'keyboard'}
+        onKeyDownCapture={() => setPointer(false)} onPointerDownCapture={() => setPointer(true)}>
+        <div className="rule-b ui-focus-proxy flex h-9 shrink-0 items-center gap-2 px-3.5">
+          <SearchIcon size={14} className="shrink-0 text-subtle" aria-hidden="true" />
+          <CommandInput id={inputId} aria-label={searchLabel} placeholder={searchLabel + '…'} autoComplete="off"
+            onKeyDown={(event) => { if (event.key === 'Enter' && results.length === 0) event.preventDefault(); }}
+            className="ui-focus-delegate h-control min-w-0 flex-1 border-0 bg-transparent p-0 text-ui text-ink placeholder:text-subtle" />
+          <span aria-hidden="true" className="shrink-0 text-caption text-subtle">esc</span>
+        </div>
+        <Tabs orientation="vertical" value={activeGroup?.id ?? null} onValueChange={(next) => {
+          if (!next) return;
+          setTab(next);
+          setPending(undefined);
+          setQuery('');
+        }} className="flex min-h-0 min-w-0 flex-1 flex-row gap-0">
+          {/* A rail of agent logos. Search spans every group, so the rail steps aside while it is in use. */}
+          <TabsList aria-label={groupLabel} className={`m-0 h-auto w-auto shrink-0 flex-col items-center justify-start gap-0.5 overflow-y-auto rounded-none border-0 border-e border-solid border-line bg-transparent p-1.5 ${searching ? 'hidden' : 'flex'}`}>
+            {groups.map((group) => <Tooltip key={group.id} side="right" text={group.items.length ? group.label : group.label + ' · Off'}>
+              <TabsTab value={group.id} type="button" aria-label={group.label}
+                aria-description={group === selectedGroup ? 'Current agent' : group.items.length ? undefined : 'Not set up'}
+                className="ui-control ui-focus-inside relative m-0 grid size-control shrink-0 place-items-center rounded-control border-0 p-0 text-ink hover:bg-raised aria-selected:bg-selected">
+                <span aria-hidden="true" className={`grid size-4 place-items-center ${group.items.length ? '' : 'opacity-45'}`}>
+                  {group.icon ?? <span className="text-xs font-semibold">{group.label.slice(0, 1)}</span>}
+                </span>
+                {group === selectedGroup && <span aria-hidden="true" className="absolute end-1 top-1 size-1.25 rounded-full bg-muted" />}
+              </TabsTab>
+            </Tooltip>)}
+          </TabsList>
+          {groups.map((group) => <TabsPanel key={group.id} value={group.id} className="m-0 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain bg-transparent p-1.5">
+            {activeGroup?.id === group.id && <>
+              {!searching && <p aria-hidden="true" className="m-0 px-2 pt-0.5 pb-1 text-caption font-semibold text-subtle">{group.label}</p>}
+              {!searching && !group.items.length ? emptyGroup?.(group, close)
+                : <CommandEmpty className="hidden px-2 py-1.5 text-xs text-muted data-empty:block">
+                  No matches. Try another search.
+                </CommandEmpty>}
+              <CommandList aria-label={searching ? 'Search results' : group.label + ' options'} // The panel scrolls. The list's own overflow and scroll containment would trap the wheel.
+                className="max-h-none overflow-visible overscroll-auto"
+                onPointerMove={() => setPointer(true)}>
+                {results.map(({ item, group: resultGroup }) => <CommandItem key={item.value} value={item.value} label={item.label}
+                  aria-description={[searching && resultGroup.label, item.value === value && 'Current'].filter(Boolean).join(', ') || undefined}
+                  className={`flex min-h-control min-w-0 cursor-pointer items-center gap-2 rounded-control px-2 text-ui hover:bg-raised data-highlighted:bg-raised group-data-[modality=keyboard]/picker:data-highlighted:ui-focus-ring ${showSettings && item.value === configuring ? 'bg-selected' : ''}`}
+                  onSelect={() => {
+                    if (settings?.required(item.value)) {
+                      setTab(resultGroup.id);
+                      setPending(item.value);
+                    } else {
+                      close();
+                      onValueChange(item.value);
+                    }
+                  }}>
+                  <span aria-hidden="true" className="grid w-3.5 shrink-0 place-items-center">{item.value === value && <CheckIcon size={12} />}</span>
+                  <span className="min-w-0 flex-1 wrap-anywhere">{item.label}
+                    {item.detail && <small className="block text-caption text-subtle">{item.detail}</small>}
+                  </span>
+                  {searching && resultGroup.icon && <span aria-hidden="true" className="grid shrink-0 place-items-center text-muted">{resultGroup.icon}</span>}
+                  {searching ? <span aria-hidden="true" className="shrink-0 text-xs text-muted">{resultGroup.label}</span>
+                    : item.hasOptions && <span aria-hidden="true" className="shrink-0 text-xs text-muted">Options</span>}
+                </CommandItem>)}
+              </CommandList>
+            </>}
+          </TabsPanel>)}
+        </Tabs>
+      </Command>
+      {switching && groupChangeNotice && <p className="rule-t shrink-0 px-3.5 py-1.5 text-xs text-caution">{groupChangeNotice}</p>}
+      {showSettings && configuring && <div key={configuring} className="min-h-0 shrink overflow-y-auto overscroll-contain">
+        {settings?.render(configuring, { close, selected: configuring === value })}
+      </div>}
     </PopoverContent>
   </Popover>;
 }

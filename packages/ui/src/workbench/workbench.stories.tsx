@@ -9,9 +9,9 @@ type Story = StoryObj<typeof meta>;
 
 export const Detail: Story = {
   args: {
-    title: 'Echo', description: 'Returns the supplied text unchanged.', icon: <TerminalIcon size={17} />,
+    title: 'Echo', description: 'Returns the supplied text unchanged.',
     actions: <Button variant="secondary">View extension</Button>,
-    metadata: <StatusLabel indicator="on">No side effects</StatusLabel>,
+    metadata: <StatusLabel tint indicator="on">No side effects</StatusLabel>,
   },
 };
 

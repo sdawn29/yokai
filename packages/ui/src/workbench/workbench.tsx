@@ -1,28 +1,36 @@
 import type { ReactNode } from 'react';
+import { CircleCheckIcon, CircleDashedIcon, CircleIcon, CircleXIcon, TriangleAlertIcon } from '../icons';
 
-export function PageHeading({ title, id, description, icon, actions, metadata }: {
+/** The one title of a page, with a single line of facts and the page actions. */
+export function PageHeading({ title, id, description, actions, metadata }: {
   title: string;
   id?: string;
   description?: string;
-  icon?: ReactNode;
   actions?: ReactNode;
   metadata?: ReactNode;
 }) {
-  return <header className="grid gap-2.5">
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
-        {icon && <span className="ui-emblem" aria-hidden="true">{icon}</span>}
-        <div className="min-w-0">
-          <h2 id={id} className="ui-page-title wrap-break-word">{title}</h2>
-          {description && <p className="mt-0.5 wrap-break-word text-[13px] leading-5 text-muted">{description}</p>}
-        </div>
-      </div>
-      {actions && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}
+  return <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+    <div className="grid min-w-0 flex-1 basis-48 gap-1">
+      <h1 id={id} className="ui-page-title wrap-break-word">{title}</h1>
+      {description && <p className="wrap-break-word text-xs text-muted">{description}</p>}
+      {metadata && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-subtle">{metadata}</div>}
     </div>
-    {metadata && <div className="flex flex-wrap items-center gap-1.5">{metadata}</div>}
+    {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
   </header>;
 }
 
+/** A labelled group of related settings, facts or rows. */
+export function PageGroup({ label, id, action, children }: { label: string; id: string; action?: ReactNode; children: ReactNode }) {
+  return <section className="grid min-w-0 gap-2" aria-labelledby={id}>
+    <div className="flex min-h-5 items-center justify-between gap-2">
+      <h2 id={id} className="ui-group-label">{label}</h2>
+      {action}
+    </div>
+    {children}
+  </section>;
+}
+
+/** Explains why an area is empty and offers one recovery action. */
 export function EmptyState({ title, description, icon, action, heading = 'h2' }: {
   title: string;
   description?: string;
@@ -31,22 +39,31 @@ export function EmptyState({ title, description, icon, action, heading = 'h2' }:
   heading?: 'h2' | 'h3';
 }) {
   const Heading = heading;
-  return <section className="ui-surface flex flex-wrap items-center gap-2.5 p-3.5">
+  // Flat and laid out at the page inset: an icon tile, a short reason and one way forward.
+  return <section className="flex min-w-0 flex-col items-start gap-2 py-2">
     {icon && <span className="ui-emblem" aria-hidden="true">{icon}</span>}
-    <div className="min-w-0 flex-1 basis-40">
+    <div className="grid min-w-0 gap-0.5">
       <Heading className="text-sm font-semibold">{title}</Heading>
-      {description && <p className="mt-0.5 text-[13px] leading-5 text-muted">{description}</p>}
+      {description && <p className="text-ui text-muted">{description}</p>}
     </div>
     {action}
   </section>;
 }
 
-export function StatusLabel({ children, indicator }: {
+const statusIcons = { on: CircleCheckIcon, off: CircleIcon, running: CircleDashedIcon, attention: TriangleAlertIcon, failed: CircleXIcon } as const;
+
+/**
+ * A state shown as a shape and words, in the tone that matches it.
+ * Set `tint` in lists, headers and page metadata; leave it off in dense rows such as tool calls.
+ */
+export function StatusLabel({ children, indicator, tint = false }: {
   children: ReactNode;
-  indicator?: 'on' | 'off' | 'attention';
+  indicator?: keyof typeof statusIcons;
+  tint?: boolean;
 }) {
-  return <span className="ui-status">
-    {indicator && <span aria-hidden="true" data-indicator={indicator} className="ui-status-dot" />}
-    {children}
+  const Icon = indicator && statusIcons[indicator];
+  return <span className="ui-status" data-indicator={indicator} data-tint={tint || undefined}>
+    {Icon && <Icon size={12} className="shrink-0" />}
+    <span>{children}</span>
   </span>;
 }

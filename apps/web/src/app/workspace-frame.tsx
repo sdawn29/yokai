@@ -1,11 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, Fragment } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { macWindowChrome } from '@yokai/workbench-contract';
-import {
-  BlocksIcon, Button, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon,
-  PanelRightOpenIcon, SettingsIcon, Tooltip, WrenchIcon,
-} from '@yokai/ui';
+import { BlocksIcon, Button, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightOpenIcon, SettingsIcon, Tooltip, WrenchIcon, ChevronRightIcon } from '@yokai/ui';
 import { paths, sidebarLayout } from '../config/constants';
 import { useSessionPreview } from '../features/sessions/preview-state';
 import { nativeTrafficLights, subscribeToFullscreen, workbenchClient } from '../platform/client';
@@ -39,7 +36,11 @@ export interface RightPane {
 interface WorkspaceFrameProps {
   section: typeof sections[number]['name'] | 'Settings';
   title: string;
-  caption?: string;
+  /** Where this page sits, shown before the title, outermost first. */
+  parent?: string | readonly string[];
+  /** False when the page body carries the title as its heading. */
+  heading?: boolean;
+  actions?: ReactNode;
   sidebar: ReactNode;
   children: ReactNode;
   rightPane?: RightPane;
@@ -47,7 +48,8 @@ interface WorkspaceFrameProps {
 }
 
 /** Section routes own their sidebar and can supply an optional utility pane. */
-export function WorkspaceFrame({ section, title, caption, sidebar, rightPane, children, ownScroll = false }: WorkspaceFrameProps) {
+export function WorkspaceFrame({ section, title, parent, heading = true, actions, sidebar, rightPane, children, ownScroll = false }: WorkspaceFrameProps) {
+  const Title = heading ? 'h1' : 'span';
   const leftOpen = useLayout((state) => state.leftOpen);
   const setLeftOpen = useLayout((state) => state.setLeftOpen);
   const widths = useLayout((state) => state.sidebarWidths);
@@ -64,12 +66,11 @@ export function WorkspaceFrame({ section, title, caption, sidebar, rightPane, ch
     else setWidth('right', width);
   }
 
-  async function commitRight(width: number) {
+  // The chosen width stays on screen: the thread's saved copy refreshes after the save resolves.
+  function commitRight(width: number) {
     if (!paneSize) return;
-    const pending = { sessionId: paneSize.sessionId, width };
-    setResizing(pending);
-    await paneSize.onCommit(width);
-    setResizing((current) => current === pending ? undefined : current);
+    setResizing({ sessionId: paneSize.sessionId, width });
+    void paneSize.onCommit(width);
   }
   const trafficLightInset = nativeTrafficLights && !fullscreen ? macWindowChrome.trafficLightInset : 0;
   const style: SidebarStyles = {
@@ -122,20 +123,23 @@ export function WorkspaceFrame({ section, title, caption, sidebar, rightPane, ch
           <div className="context-sidebar-content">{sidebar}</div>
         </div>
       </div>
-      {leftOpen && resize.leftDocked && <SidebarResizeHandle side="left" paneId="workbench-sidebar"
-        range={resize.left} onResize={(width) => setWidth('left', width)} />}
     </aside>
 
     <main className="workspace-main">
       <header className="workspace-header">
-        <h1 className="min-w-0 truncate text-sm font-semibold tracking-tight">{title}</h1>
+        <div className="flex min-w-0 items-center gap-1.5 text-ui">
+          {(typeof parent === 'string' ? [parent] : parent ?? []).map((part) => <Fragment key={part}>
+            <span className="max-w-40 shrink truncate text-subtle">{part}</span>
+            <ChevronRightIcon size={13} className="shrink-0 text-subtle" />
+          </Fragment>)}
+          <Title className="min-w-0 truncate font-semibold">{title}</Title>
+        </div>
         <div className="flex shrink-0 items-center gap-1">
-          {(caption || workbenchClient.mode === 'preview') && <span className="workspace-caption mr-1 text-xs text-muted">
-            {workbenchClient.mode === 'preview' ? 'Web preview' : caption}
-          </span>}
+          {workbenchClient.mode === 'preview' && <span className="workspace-caption mr-1 text-xs text-muted">Web preview</span>}
+          {actions}
           {rightPane?.open && !resize.rightDocked && <Button className="text-muted"
-            aria-controls="home-utility" aria-label="Jump to Browser and Files"
-            onClick={() => document.getElementById('home-utility')?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()}>
+            aria-controls="home-utility" aria-label="Jump to Files"
+            onClick={() => document.getElementById('home-utility')?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"], button')?.focus()}>
             <PanelRightOpenIcon size={16} aria-hidden="true" />
           </Button>}
           {rightPane && !rightPane.open && <Button id="home-utility-open" className="px-1 text-muted"
@@ -153,8 +157,12 @@ export function WorkspaceFrame({ section, title, caption, sidebar, rightPane, ch
 
     {rightPane && <aside id="home-utility" className="utility-pane" hidden={!rightPane.open} aria-label="Additional windows">
       {rightPane.content}
-      {rightPane.open && resize.rightDocked && <SidebarResizeHandle key={paneSize?.sessionId} side="right" paneId="home-utility"
-        range={resize.right} onResize={resizeRight} onResizeCommit={paneSize ? (width) => void commitRight(width) : undefined} />}
     </aside>}
+
+    {leftOpen && resize.leftDocked && <SidebarResizeHandle side="left"
+      range={resize.left} available={resize.available} onResize={(width) => setWidth('left', width)} />}
+    {rightPane?.open && resize.rightDocked && <SidebarResizeHandle key={paneSize?.sessionId} side="right"
+      range={resize.right} available={resize.available} onResize={resizeRight}
+      onResizeCommit={paneSize ? commitRight : undefined} />}
   </div>;
 }

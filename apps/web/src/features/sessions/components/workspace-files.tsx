@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { workspaceExpandedLimit, workspaceTreeWidth } from '@yokai/workbench-contract';
 import type { Actions, WorkspaceEntry, WorkspaceFilesState, WorkspaceScope, WorkspaceScroll } from '@yokai/workbench-contract';
-import { ChevronRightIcon, FileTextIcon, FolderIcon, Resizable, ResizableHandle, ResizablePanel,
+import { ChevronDownIcon, FileTextIcon, FolderIcon, Resizable, ResizableHandle, ResizablePanel,
   Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { ActivityFilePreview } from './activity-file-preview';
@@ -23,10 +23,10 @@ function FileItems({ items, directories }: { items: WorkspaceEntry[]; directorie
     return <TreeItem key={item.path} value={item.path} label={item.name} branch={folder}
       className="ui-focus-delegate group/file rounded-control">
       <TreeItemLabel className="flex min-h-control min-w-0 cursor-default items-center gap-1.5 rounded-control px-1.5 py-1
-        text-xs text-ink hover:bg-selected/65 data-selected:bg-selected group-focus-visible/file:ui-focus-fill">
+        text-xs text-ink hover:bg-selected/65 data-selected:bg-selected group-focus-visible/file:ui-focus-ring">
         {folder ? <>
-          <TreeItemIndicator className="shrink-0 text-muted transition-transform data-expanded:rotate-90 motion-reduce:transition-none">
-            <ChevronRightIcon size={12} />
+          <TreeItemIndicator className="shrink-0 text-muted transition-transform motion-reduce:transition-none">
+            <ChevronDownIcon size={12} />
           </TreeItemIndicator>
           <FolderIcon size={14} className="shrink-0 text-muted" />
         </> : <FileTextIcon size={14} className="ms-3 shrink-0 text-muted" />}
@@ -205,29 +205,14 @@ export function WorkspaceFiles({ scope, activity, savedPane, onActivityHandled }
 
   const files = new Set(Object.values(directories).flatMap(({ entries }) =>
     entries.filter(({ kind }) => kind === 'file').map(({ path }) => path)));
-  return <section aria-label="Workspace files" className="h-[min(68vh,36rem)] min-w-0">
-    <Resizable className="h-full min-w-0" onLayoutCommit={(layout) => {
-      const width = layout[1];
+  // The saved treeWidthPercent is the tree's share of the pane, which now stacks it above the preview.
+  return <section aria-label="Workspace files" className="h-full min-h-72 min-w-0">
+    <Resizable orientation="vertical" className="h-full min-w-0 border-0" onLayoutCommit={(layout) => {
+      const width = layout[0];
       if (width === undefined) return;
       const treeWidthPercent = Math.max(workspaceTreeWidth.min, Math.min(workspaceTreeWidth.max, Math.round(width * 100) / 100));
       void remember({ treeWidthPercent });
     }}>
-    <ResizablePanel defaultSize={100 - initialTreeWidth} minSize={100 - workspaceTreeWidth.max}
-      className="flex min-h-0 min-w-0 flex-col overflow-hidden">
-      {previewPath ? <ActivityFilePreview path={previewPath} file={preview?.file} error={preview?.error} focusPreview={Boolean(request)}
-        scroll={selection?.kind === 'workspace' ? selection.scroll : undefined} onScroll={(element) => {
-          const path = preview?.file?.path;
-          if (!path) return;
-          const scroll = scrollPosition(element);
-          const previous = lastPreviewScroll.current;
-          if (previous?.path === path && previous.scroll?.top === scroll.top && previous.scroll.left === scroll.left) return;
-          lastPreviewScroll.current = { path, scroll };
-          queueScroll({ previewScroll: { path, scroll } });
-        }} /> : <p className="p-2 text-xs text-muted">Select a file to preview.</p>}
-    </ResizablePanel>
-    <ResizableHandle aria-label="Resize file preview and tree" className="relative w-2 shrink-0 cursor-col-resize
-      rounded-control bg-transparent hover:bg-selected data-dragging:bg-action
-      before:absolute before:inset-y-0 before:start-1/2 before:w-px before:bg-edge" />
     <ResizablePanel defaultSize={initialTreeWidth} minSize={workspaceTreeWidth.min}
       className="flex min-h-0 min-w-0 flex-col gap-1.5 overflow-hidden">
     {treeError && <p role="alert" className="text-xs wrap-anywhere">{treeError}</p>}
@@ -268,6 +253,22 @@ export function WorkspaceFiles({ scope, activity, savedPane, onActivityHandled }
           </div>}
     {Object.values(directories).some(({ limited }) => limited) &&
       <p className="text-xs text-muted">Some folders show a limited set of entries.</p>}
+    </ResizablePanel>
+    <ResizableHandle aria-label="Resize file preview and tree" className="relative h-2 shrink-0 cursor-row-resize
+      rounded-control bg-transparent hover:bg-selected data-dragging:bg-edge
+      before:absolute before:inset-x-0 before:top-1/2 before:h-px before:bg-line" />
+    <ResizablePanel defaultSize={100 - initialTreeWidth} minSize={100 - workspaceTreeWidth.max}
+      className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+      {previewPath ? <ActivityFilePreview path={previewPath} file={preview?.file} error={preview?.error} focusPreview={Boolean(request)}
+        scroll={selection?.kind === 'workspace' ? selection.scroll : undefined} onScroll={(element) => {
+          const path = preview?.file?.path;
+          if (!path) return;
+          const scroll = scrollPosition(element);
+          const previous = lastPreviewScroll.current;
+          if (previous?.path === path && previous.scroll?.top === scroll.top && previous.scroll.left === scroll.left) return;
+          lastPreviewScroll.current = { path, scroll };
+          queueScroll({ previewScroll: { path, scroll } });
+        }} /> : <p className="p-2 text-xs text-muted">Select a file to preview.</p>}
     </ResizablePanel>
     </Resizable>
   </section>;

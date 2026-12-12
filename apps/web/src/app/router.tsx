@@ -1,7 +1,7 @@
 import { createHashHistory, createRootRoute, createRoute, createRouter, Link } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
-import { agentProvider, externalAgentProvider, projectId } from '@yokai/workbench-contract';
-import type { ExternalAgentProvider } from '@yokai/workbench-contract';
+import { agentProvider, externalAgentProvider, projectId, nativeAgentProvider } from '@yokai/workbench-contract';
+import type { ExternalAgentProvider, NativeAgentProvider } from '@yokai/workbench-contract';
 import { paths, workspace } from '../config/constants';
 import { ExtensionViewPage } from '../features/extension-views';
 import { ExtensionsPage } from '../features/extensions';
@@ -10,13 +10,14 @@ import type { HomeSearch } from '../features/sessions';
 import { SettingsPage, settingsPanel } from '../features/settings/settings-page';
 import type { SettingsPanel } from '../features/settings/settings-page';
 import { ToolsPage } from '../features/tools';
+import { workbenchClient } from '../platform/client';
 import { WorkbenchRoot } from './workbench-root';
 
 const rootRoute = createRootRoute({
   component: WorkbenchRoot,
-  notFoundComponent: () => <main className="page-content">
-    <h1 className="text-lg font-semibold">Page unavailable</h1>
-    <Link to={paths.home} search={{}} className="mt-3 inline-block text-sm underline">Back to Home</Link>
+  notFoundComponent: () => <main className="page-content items-start gap-3">
+    <h1 className="ui-page-title">Page unavailable</h1>
+    <Link to={paths.home} search={{}} className="text-ui underline">Back to Home</Link>
   </main>,
 });
 
@@ -32,7 +33,8 @@ const home = createRoute({
   },
   component: function Home(): ReactElement {
     const { session, project, agent } = home.useSearch();
-    return <HomePage sessionId={session ?? workspace.initialSession} projectId={project} draftAgent={agent} />;
+    const initial = workbenchClient.mode === 'desktop' && !project ? 'new' : workspace.initialSession;
+    return <HomePage sessionId={session ?? initial} projectId={project} draftAgent={agent} />;
   },
 });
 
@@ -61,11 +63,12 @@ const tool = createRoute({
 const settings = createRoute({
   getParentRoute: () => rootRoute,
   path: paths.settings,
-  validateSearch: (search: Record<string, unknown>): { panel?: SettingsPanel; provider?: ExternalAgentProvider } => {
+  validateSearch: (search: Record<string, unknown>): { panel?: SettingsPanel; provider?: ExternalAgentProvider | NativeAgentProvider } => {
     const panel = settingsPanel.safeParse(search.panel);
-    const provider = externalAgentProvider.safeParse(search.provider);
-    if (panel.data === 'external' && provider.success) return { panel: panel.data, provider: provider.data };
-    return panel.success ? { panel: panel.data } : {};
+    if (!panel.success) return {};
+    const providers = { external: externalAgentProvider, local: nativeAgentProvider, layout: undefined, providers: undefined }[panel.data];
+    const provider = providers?.safeParse(search.provider);
+    return provider?.success ? { panel: panel.data, provider: provider.data } : { panel: panel.data };
   },
   component: function Settings(): ReactElement {
     const { panel = 'layout', provider } = settings.useSearch();

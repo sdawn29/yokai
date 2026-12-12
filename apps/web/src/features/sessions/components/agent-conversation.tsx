@@ -16,6 +16,7 @@ import { PendingApproval, TurnActivity } from './turn-activity';
 
 const scenarios = [
   { value: 'reply', label: 'Reply' },
+  { value: 'activity', label: 'Tool activity' },
   { value: 'approval', label: 'Request approval' },
   { value: 'failure', label: 'Simulate failure' },
 ];
@@ -99,11 +100,11 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
       }}>
       <div className="mx-auto flex min-h-40 w-full max-w-2xl shrink-0 grow flex-col gap-5 px-4 pt-3 pb-6 sm:px-5 md:px-8">
         {session.turns.length === 0 && <div className="m-auto max-w-sm text-center">
-          <span className="ui-inset mx-auto mb-2 grid size-8 place-items-center text-muted"><GhostIcon size={17} /></span>
+          <span className="ui-emblem mx-auto mb-2 text-muted"><GhostIcon size={17} /></span>
           <h2 className="ui-section-title">{!isMock ? `Start a ${providerName} conversation` : 'Try the mock agent'}</h2>
-          <p className="mt-2 text-sm leading-relaxed text-muted">{!isMock
+          <p className="mt-2 text-ui leading-relaxed text-muted">{!isMock
             ? isNativeAgent(session.provider) ? `Yokai sends prompts to your configured ${providerName} model.` : `${providerName} handles prompts using its CLI account and permissions.`
-            : 'Send a message to test streaming. Use the Scenario menu to try an approval or a failure.'}</p>
+            : 'Send a message to test streaming. Use the Scenario menu to try tool activity, an approval or a failure.'}</p>
         </div>}
         {session.turns.map((turn) => {
           const approval = turn.approval;
@@ -116,16 +117,17 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
               {turn.response && <MarkdownReply text={turn.response} />}
               {turn.responseTruncated && <p className="text-xs text-muted">The response exceeded the transcript display limit.</p>}
               {approval?.status === 'pending' && <PendingApproval key={approval.id} approval={approval} disabled={actions.isPending}
+                provider={agentProviderNames[turn.provider ?? session.provider]}
                 onAnswer={(approve) => actions.mutate({
                   type: 'answer', args: { sessionId: session.id, turnId: turn.id, approvalId: approval.id, approve },
                 })} />}
               {turn.status === 'stopped' && <p className="text-xs text-muted">Response stopped.</p>}
               {turn.status === 'interrupted' && <p className="text-xs text-muted">Response interrupted when Yokai closed.</p>}
-              {turn.error && <p className="text-sm wrap-anywhere text-danger">{turn.error}</p>}
+              {turn.error && <p className="text-ui wrap-anywhere text-danger">{turn.error}</p>}
             </AgentReply>}
           </article>;
         })}
-        {actions.error && !connectionError && <p role="alert" className="text-sm">{actions.error.message}</p>}
+        {actions.error && !connectionError && <p role="alert" className="text-ui">{actions.error.message}</p>}
       </div>
     </div>
     <p role="status" className="sr-only">
@@ -160,7 +162,8 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
     </div>}
     <SessionComposer draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput}
       limit={agentLimits.prompt} projectId={session.projectId} disabled={busy || providerUnavailable || Boolean(session.historyOnly && !usingTranscript)}
-      placeholder={!isMock ? `Message ${providerName}…` : 'Message the mock agent…'}
+      placeholder={active?.approval?.status === 'pending' ? 'Waiting for your approval above…'
+        : !isMock ? `Message ${providerName}…` : 'Message the mock agent…'}
       feedback={<>
         <ModelCatalogFeedback catalogs={catalogs} />
         {session.contextLimitReached && !active && <p role="status" className="px-2 pb-1.5 text-xs text-muted">
@@ -177,16 +180,17 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
           {providerName} will answer the next message in a fresh agent session. Include any earlier context it needs.
         </p>}
       </>}
-      context={isMock && <Select label="Scenario" value={scenario} items={scenarios} disabled={busy}
+      context={isMock && <Select label="Scenario" variant="outline" value={scenario} items={scenarios} disabled={busy}
         icon={<SlidersIcon size={14} />} side="top" onValueChange={(value) => setScenario(mockScenario.parse(value))} />}
       options={!usingTranscript && (!isMock || groups.length > 1) ? <ModelPicker value={modelValue} disabled={busy || session.historyOnly}
         agents={groups} settings={session.modelSettings} scope={{ kind: 'thread', sessionId: session.id }}
+        switchNotice={session.turns.length ? 'Switching agent starts a fresh session.' : undefined}
         onConfigureChange={setConfiguringModel} onValueChange={chooseModel} /> : undefined}
       activeControl={active && <>
         <span aria-hidden="true" className="hidden text-xs whitespace-nowrap text-muted @sm:inline">
           {active.approval?.status === 'pending' ? 'Awaiting approval' : 'Responding'}
         </span>
-        <Button type="button" variant="contrast" disabled={actions.isPending} aria-label="Stop response"
+        <Button type="button" variant="action" disabled={actions.isPending} aria-label="Stop response"
           onClick={() => actions.mutate({ type: 'stop', args: { sessionId: session.id, turnId: active.id } })}>
           <StopIcon size={15} />
         </Button>

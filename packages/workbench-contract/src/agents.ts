@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { projectId } from './projects';
 
 export const agentLimits = { sessions: 12, prompt: 8192, response: 8192, approvalDetails: 4096 } as const;
-export const agentActivityLimits = { tools: 12, approvals: 8, planSteps: 12, label: 256, toolDetails: 1024, files: 4 } as const;
+export const agentActivityLimits = { tools: 12, approvals: 8, planSteps: 12, label: 256, toolDetails: 1024, files: 4, thoughts: 12, thought: 2048 } as const;
 export const activityFileBytes = 256 * 1024;
 export const activityDiffLineLimit = 120;
 export const workspaceDirectoryLimit = 512;
@@ -24,7 +24,7 @@ export function isExternalAgent(provider: AgentProvider): provider is ExternalAg
   return provider !== 'mock' && !isNativeAgent(provider);
 }
 export const agentProviderNames = { mock: 'Mock', cursor: 'Cursor', codex: 'Codex', claude: 'Claude Code', ollama: 'Ollama', lmstudio: 'LM Studio' } satisfies Record<AgentProvider, string>;
-export const mockScenario = z.enum(['reply', 'approval', 'failure']);
+export const mockScenario = z.enum(['reply', 'activity', 'approval', 'failure']);
 export type MockScenario = z.infer<typeof mockScenario>;
 const modelId = z.string().min(1).max(256);
 const agentModel = z.strictObject({ id: modelId, name: z.string().trim().min(1).max(120) });
@@ -72,6 +72,11 @@ const planStep = z.strictObject({
   content: z.string().min(1).max(agentActivityLimits.label),
   status: z.enum(['pending', 'in_progress', 'completed']),
 });
+/** Reasoning an agent chose to report. `after` names the tool call it followed. */
+const thought = z.strictObject({
+  text: z.string().min(1).max(agentActivityLimits.thought),
+  after: z.string().min(1).max(agentActivityLimits.label).optional(),
+});
 const turn = z.strictObject({
   id: z.uuid(),
   provider: agentProvider.optional(),
@@ -88,6 +93,7 @@ const turn = z.strictObject({
   earlierApprovals: z.array(approval).max(agentActivityLimits.approvals - 1).optional(),
   toolCalls: z.array(toolCall).max(agentActivityLimits.tools).optional(),
   plan: z.array(planStep).max(agentActivityLimits.planSteps).optional(),
+  thoughts: z.array(thought).max(agentActivityLimits.thoughts).optional(),
   error: z.string().max(256).optional(),
 });
 export const agentModelCatalogSchema = z.array(agentModel).min(1).max(1024);
@@ -183,6 +189,7 @@ const workspaceFile = { path: workspacePath, text: z.string().max(activityFileBy
 const prompt = z.string().trim().min(1).max(agentLimits.prompt);
 export const agentActions = {
   agentSnapshot: { args: z.undefined(), result: agentSnapshotSchema },
+  deleteAgentSession: { args: z.strictObject({ sessionId: agentSessionId }), result: z.null() },
   copyReplyCode: { args: z.strictObject({ code: z.string().max(agentLimits.response + 1) }), result: z.null() },
   openReplyLink: {
     args: z.strictObject({ url: z.string().max(2048).refine((value) => {

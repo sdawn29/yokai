@@ -43,7 +43,7 @@ export function ActivityFilePreview({ path, file, error, focusPreview, scroll, o
   }
 
   return <section aria-label="Activity file" className="ui-inset flex min-h-0 min-w-0 flex-col overflow-hidden">
-    <h2 className="ui-row shrink-0 items-start bg-panel text-xs font-semibold">
+    <h2 className="ui-row rule-b shrink-0 items-start text-xs font-semibold">
       <FileTextIcon size={14} className="mt-0.5 shrink-0 text-muted" />
       <span className="min-w-0 wrap-anywhere">{filename}</span>
     </h2>

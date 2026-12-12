@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readdir, readFile, realpath, rm, stat } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, protocol, session, shell, utilityProcess } from 'electron';
 import { nativeThread } from '../agents/native-thread';
 import type { ToolRegistry } from '../agents/agent-tools';
@@ -25,12 +25,13 @@ import { readActivityFile, workspaceAncestors, workspacePath } from '../projects
 import { listWorkspaceDirectory } from '../projects/workspace-directory';
 import type { WorkspaceScope } from '@yokai/workbench-contract';
 import { ProjectStore } from '../projects/project-store';
-import { actionSchemas, agentProviderNames, isExternalAgent, macWindowChrome, YokaiError } from '@yokai/workbench-contract';
-import type { Actions, AgentModel, AgentProvider, AgentSession, NativeAgentProvider, ExternalAgentProvider, SettingsSnapshot } from '@yokai/workbench-contract';
+import { actionSchemas, agentProviderNames, externalAgentProvider, isExternalAgent, macWindowChrome, YokaiError } from '@yokai/workbench-contract';
+import type { Actions, AgentModel, AgentProvider, AgentSession, NativeAgentProvider, ExternalAgentProvider, SettingsSnapshot, SetupStepId } from '@yokai/workbench-contract';
 import { SettingsStore } from '../config/settings-store';
+import { ProviderSetup } from '../setup/provider-setup';
 import { WorkbenchDatabase } from '../storage/workbench-database';
 import { receive } from './ipc';
-import { desktopLimits, isWorkbenchDocument, settingsStorage, workbenchHost, workbenchOrigin, workbenchScheme, workbenchUrl } from '../config/constants';
+import { desktopLimits, isWorkbenchDocument, settingsStorage, setupConfig, setupGuides, workbenchHost, workbenchOrigin, workbenchScheme, workbenchUrl } from '../config/constants';
 import { agentChanged, fullscreenChanged, workbenchChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
 import type { IpcHandlers } from './ipc';
 
@@ -322,6 +323,72 @@ async function applyExternalSettings(provider: ExternalAgentProvider, write: Pro
   return snapshot;
 }
 
+const setup = new ProviderSetup({
+  home: homedir(),
+  env: process.env,
+  executables: () => {
+    const { external } = settings.snapshot();
+    return { cursor: external.cursor.available, codex: external.codex.available, claude: external.claude.available };
+  },
+  ports: () => {
+    const { local } = settings.snapshot();
+    return { ollama: local.ollama.port, lmstudio: local.lmstudio.port };
+  },
+  onInstalled: setupInstalled,
+});
+
+/** Starts using what was just installed without a restart. */
+async function setupInstalled(id: SetupStepId) {
+  if (quitting) return;
+  if (id === 'codexAcp' || id === 'claudeAcp') {
+    const provider = id === 'codexAcp' ? 'codex' : 'claude';
+    const { external, loadError } = settings.snapshot();
+    const stale = external[provider].custom && !external[provider].available && !loadError;
+    await applyExternalSettings(provider, stale ? settings.setExecutable(provider) : Promise.resolve(settings.snapshot()));
+  } else if (id === 'ollamaModel') {
+    const { local, loadError } = settings.snapshot();
+    if (local.ollama.model || local.ollama.modelOverride || loadError) return;
+    const snapshot = await settings.setLocal({ provider: 'ollama', model: setupConfig.ollamaModel });
+    agents.setNativeProvider('ollama', nativeProvider('ollama', snapshot.local.ollama));
+  }
+}
+
+async function installSetupStep(id: SetupStepId) {
+  const owner = window;
+  if (!owner || quitting) throw new YokaiError('FORBIDDEN', 'Workbench is unavailable.');
+  if (choosingPath) throw new YokaiError('BUSY', 'Another native dialog is open.');
+  choosingPath = true;
+  try {
+    const step = (await setup.snapshot()).steps.find((entry) => entry.id === id);
+    const { external } = settings.snapshot();
+    const overridden = (id === 'codexAcp' && external.codex.overridden) || (id === 'claudeAcp' && external.claude.overridden);
+    if (!step?.install || overridden) throw new YokaiError('FORBIDDEN', 'Yokai cannot install this step.');
+    const model = id === 'ollamaModel';
+    const { response } = await dialog.showMessageBox(owner, {
+      type: 'question',
+      title: model ? 'Download model?' : 'Install with npm?',
+      message: model ? `Download ${setupConfig.ollamaModel} with Ollama?` : `Install ${step.title}?`,
+      detail: `${model ? 'The download is a few gigabytes.' : 'npm downloads the package and installs it for your user account.'}\n\n${step.command ?? ''}`,
+      buttons: ['Cancel', model ? 'Download' : 'Install'], defaultId: 0, cancelId: 0, noLink: true,
+    });
+    if (response !== 1 || owner.isDestroyed() || quitting) return await setup.snapshot();
+    return await setup.install(id);
+  } finally {
+    choosingPath = false;
+  }
+}
+
+/** Picks up tools installed from a terminal while Yokai is open. */
+function refreshExternalProviders() {
+  if (quitting) return;
+  const { external } = settings.snapshot();
+  for (const provider of externalAgentProvider.options) {
+    const { enabled, available, path: executable } = external[provider];
+    if ((enabled && available ? executable : undefined) === activeProviders[provider]?.executable) continue;
+    agents.setExternalProvider(provider, configureExternalProvider(provider, external[provider]));
+  }
+}
+
 async function updateExtensionCredential({ id, action }: Actions['updateExtensionCredential']['args']) {
   ensureSettingsWritable();
   const owner = window;
@@ -378,6 +445,23 @@ const handlers: IpcHandlers = {
     const snapshot = await settings.setLocal(args);
     if (!quitting) agents.setNativeProvider(provider, nativeProvider(provider, snapshot.local[provider]));
     return snapshot;
+  },
+  getSetup: () => {
+    refreshExternalProviders();
+    return setup.snapshot();
+  },
+  installSetupStep: ({ id }) => installSetupStep(id),
+  cancelSetupInstall: () => setup.cancel(),
+  copySetupCommand: async ({ id }) => {
+    const command = (await setup.snapshot()).steps.find((entry) => entry.id === id)?.command;
+    if (!command) throw new YokaiError('NOT_FOUND', 'This step has no command.');
+    await clipboard.writeText(command);
+    return null;
+  },
+  openSetupGuide: async ({ id }) => {
+    if (!Object.hasOwn(setupGuides, id)) throw new YokaiError('NOT_FOUND', 'This step has no guide.');
+    await shell.openExternal(setupGuides[id as keyof typeof setupGuides]);
+    return null;
   },
   agentSnapshot: async () => agents.snapshot(),
   copyReplyCode: async ({ code }) => { await clipboard.writeText(code); return null; },
@@ -529,6 +613,11 @@ const handlers: IpcHandlers = {
       }
       await validateAgentRoots(roots, projectId);
     });
+    return null;
+  },
+  deleteAgentSession: async ({ sessionId }) => {
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    await agents.delete(sessionId, () => history.remove(sessionId));
     return null;
   },
   sendAgentPrompt: async (args) => {
@@ -694,6 +783,6 @@ app.on('before-quit', (event) => {
   event.preventDefault();
   quitting = true;
   credentialPrompts.abort();
-  void Promise.allSettled([cancelOperations(true), manager.shutdown(), settings.flush(), credentialWrite])
+  void Promise.allSettled([cancelOperations(true), manager.shutdown(), setup.dispose().then(() => settings.flush()), credentialWrite])
     .then(() => history.flush()).finally(() => { storage.close(); app.quit(); });
 });

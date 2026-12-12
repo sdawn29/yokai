@@ -25,6 +25,7 @@ export interface NativeModel {
   reply(messages: readonly ConversationMessage[], tools: readonly ToolDefinition[], context: {
     signal: AbortSignal;
     emitText(text: string): void;
+    emitThought?(text: string): void;
   }): Promise<Extract<ConversationMessage, { role: 'assistant' }>>;
 }
 
@@ -120,7 +121,8 @@ export function nativeThread(model: NativeModel, registry: ToolRegistry, previou
           signal.throwIfAborted();
           const tools = round + 1 < nativeLimits.rounds && remaining > 0 ? definitions : [];
           let emitted = false;
-          const replyContext = { signal, emitText: (text: string) => { emitted = true; context.emitText(text); } };
+          const replyContext = { signal, emitText: (text: string) => { emitted = true; context.emitText(text); },
+            emitThought: (text: string) => { context.emitThought?.(text); } };
           const response = await model.reply(messages, tools, replyContext).catch(async (error: unknown) => {
             if (!(error instanceof ContextWindowError) || round !== 0 || emitted || messages.length <= 1) throw error;
             messages = await modelContext(model, history, summary, signal, true);

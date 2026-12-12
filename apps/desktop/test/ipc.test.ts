@@ -16,7 +16,13 @@ function handler(tool: IpcHandlers['tool']): IpcHandlers {
     resetAgentExecutable: async () => assert.fail('Unexpected settings operation'),
     setExternalProviderEnabled: async () => assert.fail('Unexpected settings operation'),
     saveLocalProvider: async () => assert.fail('Unexpected settings operation'),
+    getSetup: async () => assert.fail('Unexpected setup check'),
+    installSetupStep: async () => assert.fail('Unexpected install'),
+    cancelSetupInstall: async () => assert.fail('Unexpected install cancellation'),
+    copySetupCommand: async () => assert.fail('Unexpected clipboard write'),
+    openSetupGuide: async () => assert.fail('Unexpected external link'),
     agentSnapshot: async () => ({ revision: 0, sessions: [], cursorAvailable: false, codexAvailable: false, claudeAvailable: false }),
+    deleteAgentSession: async () => assert.fail('Unexpected thread deletion'),
     searchConversations: async () => assert.fail('Unexpected conversation search'),
     copyReplyCode: async () => assert.fail('Unexpected clipboard write'),
     openReplyLink: async () => assert.fail('Unexpected external link'),
@@ -237,6 +243,19 @@ test('settings IPC rejects renderer-supplied executable paths and invalid local 
   }
 });
 
+test('setup IPC accepts a known step ID alone', async () => {
+  const handlers = handler(async () => null);
+  for (const reply of [
+    await receive(handlers, 'installSetupStep', validSender, { id: 'codexAcp', command: 'rm -rf /' }),
+    await receive(handlers, 'installSetupStep', validSender, { id: 'left-pad' }),
+    await receive(handlers, 'copySetupCommand', validSender, { id: 'codexAcp', text: 'anything' }),
+    await receive(handlers, 'openSetupGuide', validSender, { id: 'ollamaApp', url: 'https://example.invalid/' }),
+  ]) {
+    assert.ok(!reply.ok);
+    assert.equal(reply.error.code, 'INVALID_REQUEST');
+  }
+});
+
 test('credential IPC accepts an extension ID and action alone', async () => {
   const handlers = handler(async () => null);
   let seen: unknown;
@@ -250,4 +269,18 @@ test('credential IPC accepts an extension ID and action alone', async () => {
   assert.equal(seen, undefined);
   assert.deepEqual(await receive(handlers, 'updateExtensionCredential', validSender, args), { ok: true, value: 'saved' });
   assert.deepEqual(seen, args);
+});
+
+test('thread deletion IPC accepts a thread ID alone', async () => {
+  const handlers = handler(async () => null);
+  const received: unknown[] = [];
+  handlers.deleteAgentSession = async (args) => { received.push(args); return null; };
+  const sessionId = randomUUID();
+  for (const args of [{}, { sessionId: 'first' }, { sessionId, path: '/tmp' }]) {
+    const reply = await receive(handlers, 'deleteAgentSession', validSender, args);
+    assert.ok(!reply.ok);
+    assert.equal(reply.error.code, 'INVALID_REQUEST');
+  }
+  assert.ok((await receive(handlers, 'deleteAgentSession', validSender, { sessionId })).ok);
+  assert.deepEqual(received, [{ sessionId }]);
 });

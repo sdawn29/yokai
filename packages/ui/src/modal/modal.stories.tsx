@@ -8,7 +8,7 @@ function ModalExample() {
   return <>
     <Button onClick={() => setOpen(true)}>New project</Button>
     <Modal open={open} onOpenChange={setOpen} title="New project" initialFocus="#project-name">
-      <label className="mt-3 grid gap-1 text-sm">
+      <label className="mt-3 grid gap-1 text-ui">
         Project name
         <input id="project-name" className="ui-input px-3 py-2" />
       </label>

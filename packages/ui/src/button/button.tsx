@@ -1,11 +1,15 @@
 import type { ComponentProps } from 'react';
 import { Button as SdkButton } from '@ui-sdk/react/button';
 
+// Buttons are flat fills. A disabled button keeps its shape and fades, so it still reads as a button.
+const disabled = 'disabled:opacity-50';
+
 const variants = {
-  ghost: 'bg-transparent text-ink enabled:hover:bg-selected enabled:active:bg-raised',
-  secondary: 'bg-raised text-ink enabled:hover:bg-selected enabled:active:bg-panel',
-  primary: 'bg-action text-ink enabled:hover:bg-action-hover enabled:active:bg-selected',
-  contrast: 'bg-action text-ink enabled:hover:bg-action-hover enabled:active:bg-selected disabled:bg-raised/65 disabled:text-subtle disabled:opacity-100',
+  ghost: `border-0 bg-transparent text-ink enabled:hover:bg-raised enabled:active:bg-selected ${disabled}`,
+  secondary: `border-0 bg-raised text-ink enabled:hover:bg-selected ${disabled}`,
+  primary: `border-0 bg-primary font-semibold text-on-primary enabled:hover:bg-primary-hover ${disabled}`,
+  danger: `border-0 bg-danger-soft font-semibold text-danger enabled:hover:bg-danger/25 ${disabled}`,
+  action: 'border border-solid border-edge bg-raised text-ink enabled:hover:bg-selected disabled:bg-transparent disabled:text-subtle',
 } as const;
 
 export type ButtonProps = ComponentProps<typeof SdkButton> & {
@@ -16,8 +20,8 @@ export type ButtonProps = ComponentProps<typeof SdkButton> & {
 /** Styled UI SDK button with native keyboard and disabled behavior. */
 export function Button({ className, variant = 'ghost', ...props }: ButtonProps) {
   return <SdkButton {...props} className={[
-    'ui-control inline-flex min-h-control min-w-control items-center justify-center gap-1.5 border-0 text-[13px] leading-4 font-medium disabled:cursor-not-allowed disabled:opacity-60',
-    variant === 'contrast' ? 'size-8 shrink-0 rounded-full p-0' : 'h-auto rounded-control px-2.5 py-1',
+    'ui-press inline-flex min-h-control min-w-control items-center justify-center gap-1.5 rounded-control text-ui leading-4 font-medium disabled:cursor-not-allowed',
+    variant === 'action' ? 'size-main shrink-0 p-0' : 'h-auto px-3 py-1',
     variants[variant], className,
   ].filter(Boolean).join(' ')} />;
 }

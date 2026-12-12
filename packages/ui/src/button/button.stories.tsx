@@ -6,7 +6,7 @@ const meta = {
   title: 'Controls/Button',
   component: Button,
   args: { children: 'Save changes', onClick: fn() },
-  argTypes: { variant: { options: ['primary', 'secondary', 'ghost'], control: 'select' } },
+  argTypes: { variant: { options: ['primary', 'secondary', 'ghost', 'danger', 'action'], control: 'select' } },
 } satisfies Meta<typeof Button>;
 
 export default meta;
@@ -23,4 +23,5 @@ export const Primary: Story = {
 };
 
 export const Secondary: Story = { args: { variant: 'secondary' } };
+export const Danger: Story = { args: { variant: 'danger', children: 'Delete' } };
 export const Disabled: Story = { args: { variant: 'primary', disabled: true } };

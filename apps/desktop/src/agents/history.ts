@@ -1,5 +1,5 @@
 import { open } from 'node:fs/promises';
-import { agentLimits, agentSessionSchema, continuesToolGroup, isExternalAgent, isNativeAgent, projectFolderLimit } from '@yokai/workbench-contract';
+import { agentLimits, agentSessionSchema, continuesToolGroup, isExternalAgent, isNativeAgent, projectFolderLimit, YokaiError } from '@yokai/workbench-contract';
 import type { AgentSession, AgentToolCall, AgentTurn } from '@yokai/workbench-contract';
 import { z } from 'zod';
 import { agentHistoryStorage } from '../config/constants';
@@ -74,6 +74,16 @@ export class AgentHistory {
     this.timer ??= setTimeout(() => { void this.flush(); }, agentHistoryStorage.checkpointMs);
   }
 
+  remove(sessionId: string) {
+    if (!this.writable) return;
+    try {
+      this.storage.deleteThread(sessionId);
+    } catch {
+      throw new YokaiError('INTERNAL', 'Could not delete the saved thread.');
+    }
+    this.pending = this.pending?.filter(({ id }) => id !== sessionId);
+  }
+
   flush() {
     clearTimeout(this.timer);
     this.timer = undefined;
@@ -115,7 +125,7 @@ function storedEditCalls(calls: AgentToolCall[] = []) {
 export function storedThread({ id, title, provider, projectId, model, turns, resume, newAgentSession, standaloneRoot, filesPane,
   nativeSummary, externalSummary, contextLimitReached }: SavedAgentSession): SavedAgentSession {
   const savedTurns = turns.map((turn) => ({
-    ...turn, plan: undefined, toolCalls: storedEditCalls(turn.toolCalls),
+    ...turn, plan: undefined, thoughts: undefined, toolCalls: storedEditCalls(turn.toolCalls),
     approval: turn.approval && { ...turn.approval, details: undefined },
     earlierApprovals: turn.earlierApprovals?.map((approval) => ({ ...approval, details: undefined })),
   }));

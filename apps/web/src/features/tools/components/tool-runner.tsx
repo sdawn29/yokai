@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, ChevronDownIcon, PageHeading, StatusLabel, TerminalIcon, TextareaField, TextField } from '@yokai/ui';
+import { Button, PageHeading, StatusLabel, TextareaField, TextField, Disclosure } from '@yokai/ui';
+import { effectLabels } from '../model/effect-labels';
 import type { Workbench } from '@yokai/workbench-contract';
 import { inputLimits } from '../../../config/constants';
 import { workbenchClient } from '../../../platform/client';
 import { useRunTool } from '../data/tool-mutations';
 import { fieldValues, parseToolInput, toolFieldInput, toolFields, toolInputExample } from '../model/tool-input';
-
-const effectLabels = { none: 'No side effects', read: 'Reads data', write: 'Writes data' } as const;
 
 export function ToolRunner({ tool }: { tool: Workbench['tools'][number] }) {
   const example = toolInputExample(tool.inputSchema);
@@ -89,17 +88,18 @@ export function ToolRunner({ tool }: { tool: Workbench['tools'][number] }) {
   }
 
   return <>
-    <PageHeading title={tool.title} description={tool.description} icon={<TerminalIcon size={17} />} metadata={<>
-      <code className="min-w-0 wrap-break-word rounded-control bg-raised px-1.5 text-xs leading-5 text-muted">{tool.id}</code>
-      <StatusLabel indicator={tool.sideEffects === 'none' ? 'on' : 'attention'}>
+    <PageHeading title={tool.title} description={tool.description} metadata={<>
+      <StatusLabel tint indicator={tool.sideEffects === 'none' ? 'on' : 'attention'}>
         {effectLabels[tool.sideEffects]}
       </StatusLabel>
+      <span aria-hidden="true">·</span>
+      <code className="min-w-0 wrap-break-word">{tool.id}</code>
     </>} />
-    <form onSubmit={(event) => { event.preventDefault(); submit(event.currentTarget); }} className="ui-surface mt-4">
+    <form onSubmit={(event) => { event.preventDefault(); submit(event.currentTarget); }} className="ui-surface">
       <div className="tool-console">
         <div className="min-w-0 p-3">
           {fields && <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold">Input</h3>
+            <h2 className="ui-group-label">Input</h2>
             <Button type="button" variant="secondary" onClick={switchEditor}>
               {showFields ? 'Edit JSON' : 'Use fields'}
             </Button>
@@ -120,18 +120,18 @@ export function ToolRunner({ tool }: { tool: Workbench['tools'][number] }) {
         </div>
         <section className="tool-result min-w-0 p-3" aria-labelledby="tool-result-title" aria-busy={isPending}>
           <div className="mb-1.5 flex items-center justify-between gap-2">
-            <h3 id="tool-result-title" className="text-xs font-semibold">Result</h3>
+            <h2 id="tool-result-title" className="ui-group-label">Result</h2>
             {data !== undefined && <span className="text-xs text-subtle">JSON</span>}
           </div>
           <div className="ui-inset min-h-28">
-            {error && <p role="alert" className="wrap-break-word p-2.5 text-sm leading-relaxed">{'code' in error ? String(error.code) + ' · ' : ''}{error.message}</p>}
-            <p role="status" className={data !== undefined || error ? 'sr-only' : 'p-2.5 text-[13px] text-muted'}>
+            {error && <p role="alert" className="wrap-break-word p-2.5 text-ui leading-relaxed">{'code' in error ? String(error.code) + ' · ' : ''}{error.message}</p>}
+            <p role="status" className={data !== undefined || error ? 'sr-only' : 'p-2.5 text-ui text-muted'}>
               {isPending ? 'Running tool…' : data !== undefined ? 'Tool finished.' : error ? '' : 'Run the tool to see its output here.'}
             </p>
             {data !== undefined && <pre aria-label="Tool result" tabIndex={0}
               className="max-h-96 overflow-auto whitespace-pre-wrap wrap-break-word p-2.5 text-xs leading-5">{JSON.stringify(metadata, null, 2)}</pre>}
             {textField && hasText && <div className="rule-t p-2.5">
-              <h4 className="mb-1.5 text-xs font-semibold">{textField.title}</h4>
+              <h3 className="mb-1.5 text-xs font-semibold">{textField.title}</h3>
               <pre aria-label={textField.title} tabIndex={0}
                 className="max-h-96 overflow-auto whitespace-pre text-xs leading-5">{text || 'Empty result.'}</pre>
             </div>}
@@ -147,11 +147,8 @@ export function ToolRunner({ tool }: { tool: Workbench['tools'][number] }) {
         <Button type="submit" variant="primary" disabled={!canRun || isPending}>{isPending ? 'Running…' : 'Run tool'}</Button>
       </div>
     </form>
-    <details className="group mt-2 text-xs">
-      <summary className="ui-control flex min-h-control cursor-pointer list-none items-center gap-2 rounded-control px-2 text-muted hover:bg-panel hover:text-ink">
-        <ChevronDownIcon size={14} className="group-open:rotate-180" aria-hidden="true" />Input schema
-      </summary>
+    <Disclosure summary="Input schema" className="-mt-4 text-xs" triggerClassName="text-muted hover:text-ink">
       <pre className="ui-inset mt-1.5 whitespace-pre-wrap break-words p-2.5 text-xs leading-5">{JSON.stringify(tool.inputSchema, null, 2)}</pre>
-    </details>
+    </Disclosure>
   </>;
 }

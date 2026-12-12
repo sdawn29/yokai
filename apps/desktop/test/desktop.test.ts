@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile, symlink } from 'node:fs/promises';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createServer } from 'node:http';
@@ -9,12 +9,13 @@ import path from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { _electron as electron } from 'playwright-core';
+import type { Locator, Page } from 'playwright-core';
 import { macWindowChrome } from '@yokai/workbench-contract';
 import type { DesktopApi } from '@yokai/workbench-contract';
 import { claudeAcp, codexAcp, cursorAcp, lmStudioConfig, ollamaConfig } from '../src/config/constants';
 
 async function launchWorkbench(context: TestContext, useCursorFixture: boolean | 'mcp' = false, useCodexFixture = false, useClaudeFixture = false, localModels: {
-  ollamaPort?: number; lmStudioPort?: number; settingsMode?: boolean; editableLmStudio?: boolean; prepareProfile?: (profile: string) => Promise<void>;
+  ollamaPort?: number; lmStudioPort?: number; settingsMode?: boolean; editableLmStudio?: boolean; editableCodex?: boolean; toolsOnly?: boolean; prepareProfile?: (profile: string) => Promise<void>;
 } = {},
 ) {
   const { ollamaPort, lmStudioPort, settingsMode, prepareProfile } = localModels;
@@ -55,6 +56,9 @@ async function launchWorkbench(context: TestContext, useCursorFixture: boolean |
     delete launchEnv[lmStudioConfig.modelEnv];
     delete launchEnv[lmStudioConfig.portEnv];
   }
+  if (localModels.editableCodex) delete launchEnv[codexAcp.executableEnv];
+  // Keeps a real npm off PATH, so install tests only ever reach their fake.
+  if (localModels.toolsOnly) launchEnv.PATH = [path.join(profile, 'tools'), '/usr/bin', '/bin'].join(path.delimiter);
   await prepareProfile?.(profile);
   const launch = () => electron.launch({
     args: [`--user-data-dir=${profile}`, '.'],
@@ -82,8 +86,26 @@ async function launchWorkbench(context: TestContext, useCursorFixture: boolean |
   } };
 }
 
+/** Opens a provider's settings page through the Providers list. */
+async function openProviderPage(page: Page, provider: string) {
+  await page.getByRole('navigation', { name: 'Settings pages' }).getByRole('link', { name: 'Providers' }).click();
+  await page.getByRole('main').getByRole('region', { name: 'All providers' }).getByRole('link', { name: provider, exact: true }).click();
+  await page.getByRole('main').getByRole('heading', { name: provider, exact: true }).waitFor();
+}
+
+/** Moves the effort slider to a named level with the keyboard. */
+async function chooseEffort(effort: Locator, level: string) {
+  await effort.press('Home');
+  for (let step = 0; step < 12; step += 1) {
+    if ((await effort.getAttribute('aria-valuetext'))?.split(', ')[0] === level) return;
+    await effort.press('ArrowRight');
+  }
+  assert.fail('No effort level ' + level);
+}
+
 test('Settings saves provider configuration and applies it on restart', { timeout: 40_000 }, async (context) => {
   const server = createServer((request, response) => {
+    if (request.url === '/api/tags') return void response.end(JSON.stringify({ models: [] }));
     const chunks: Buffer[] = [];
     request.on('data', (part: Buffer) => chunks.push(part));
     request.on('end', () => {
@@ -110,40 +132,40 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   const nav = page.getByRole('navigation', { name: 'Settings pages' });
   const main = page.getByRole('main');
-  await main.getByRole('switch', { name: 'Show Browser and Files on Home' }).click();
+  await main.getByRole('switch', { name: 'Show Files on Home' }).click();
   await nav.getByRole('link', { name: 'Providers' }).click();
   assert.equal(await nav.getByRole('link', { name: 'Providers' }).getAttribute('aria-current'), 'page');
   assert.equal(await nav.getByRole('link', { name: 'Layout', exact: true }).getAttribute('aria-current'), null);
-  const providerNav = main.getByRole('navigation', { name: 'Agent providers' });
-  const codex = providerNav.getByRole('link', { name: 'Codex', exact: true });
-  await codex.press('Enter');
-  const details = main.getByRole('region', { name: 'Codex', exact: true });
-  await details.waitFor();
-  assert.equal(await codex.getAttribute('aria-current'), 'page');
-  assert.equal(await nav.getByRole('link', { name: 'Providers' }).getAttribute('aria-current'), 'page');
-  assert.equal(await details.getByRole('button', { name: 'Choose Codex executable' }).isDisabled(), true);
-  await details.getByText('Set by the launch environment.').waitFor();
-  await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1180, 770));
-  await page.waitForFunction(() => window.innerWidth === 1180);
-  assert.equal((await providerNav.boundingBox())?.y, (await details.boundingBox())?.y);
+  // Agents and local models share one list on the Providers page; the sidebar keeps only Layout and Providers.
+  const allProviders = main.getByRole('region', { name: 'All providers' });
+  await allProviders.getByRole('link', { name: 'Cursor', exact: true }).waitFor();
+  await allProviders.getByRole('link', { name: 'Ollama', exact: true }).waitFor();
+  assert.equal(await nav.getByRole('link').count(), 2);
+  await allProviders.getByRole('link', { name: 'Codex', exact: true }).press('Enter');
+  await main.getByRole('heading', { name: 'Codex', exact: true }).waitFor();
+  assert.equal(await nav.getByRole('link', { name: 'Providers' }).getAttribute('aria-current'), 'true');
+  await main.getByRole('link', { name: 'All providers' }).waitFor();
+  const executable = main.getByRole('region', { name: 'Executable' });
+  assert.equal(await executable.getByRole('button', { name: 'Choose Codex executable' }).isDisabled(), true);
+  await executable.getByText('Set by the launch environment.').waitFor();
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(760, 560));
   await page.waitForFunction(() => window.innerWidth === 760);
-  const narrowNav = await providerNav.boundingBox();
-  const narrowDetails = await details.boundingBox();
-  assert.ok(narrowNav && narrowDetails && narrowDetails.y >= narrowNav.y + narrowNav.height);
+  assert.equal(await main.evaluate((element) => element.scrollWidth <= element.clientWidth), true);
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1180, 770));
-  await providerNav.getByRole('link', { name: 'Cursor', exact: true }).press('Enter');
+  await openProviderPage(page, 'Cursor');
   await main.getByRole('button', { name: 'Choose Cursor executable' }).press('Enter');
   await main.getByText(path.join(profile, 'cursor-fixture.mjs'), { exact: true }).waitFor();
   assert.equal(await main.getByRole('button', { name: 'Restart Yokai' }).count(), 0);
-  const cursorSwitch = providerNav.getByRole('switch', { name: 'Enable Cursor' });
+  const cursorSwitch = main.getByRole('switch', { name: 'Enable Cursor' });
   assert.equal(await cursorSwitch.getAttribute('aria-checked'), 'true');
   await cursorSwitch.press('Space');
   await cursorSwitch.and(page.locator('[aria-checked="false"]:focus')).waitFor();
-  await main.getByRole('region', { name: 'Cursor', exact: true }).getByText('Disabled', { exact: true }).waitFor();
-  assert.equal(await providerNav.getByRole('switch', { name: 'Enable Codex' }).getAttribute('aria-checked'), 'true');
-  await nav.getByRole('link', { name: 'Local models' }).click();
+  await main.getByText('Off', { exact: true }).waitFor();
+  await nav.getByRole('link', { name: 'Providers' }).click();
+  assert.equal(await main.getByRole('switch', { name: 'Enable Codex' }).getAttribute('aria-checked'), 'true');
+  await openProviderPage(page, 'LM Studio');
   assert.equal(await main.getByRole('textbox', { name: 'LM Studio model' }).isDisabled(), true);
+  await openProviderPage(page, 'Ollama');
   await main.getByRole('textbox', { name: 'Ollama model' }).fill('settings-test');
   await main.getByRole('textbox', { name: 'Ollama port' }).fill('0');
   await main.getByRole('button', { name: 'Save Ollama', exact: true }).click();
@@ -161,9 +183,9 @@ test('Settings saves provider configuration and applies it on restart', { timeou
 
   const restored = await relaunch();
   await restored.getByRole('link', { name: 'Settings', exact: true }).click();
-  assert.equal(await restored.getByRole('switch', { name: 'Show Browser and Files on Home' }).getAttribute('aria-checked'), 'false');
+  assert.equal(await restored.getByRole('switch', { name: 'Show Files on Home' }).getAttribute('aria-checked'), 'false');
   const restoredNav = restored.getByRole('navigation', { name: 'Settings pages' });
-  await restoredNav.getByRole('link', { name: 'Providers' }).click();
+  await openProviderPage(restored, 'Cursor');
   await restored.getByText(path.join(profile, 'cursor-fixture.mjs'), { exact: true }).waitFor();
   assert.equal(await restored.getByRole('switch', { name: 'Enable Cursor' }).getAttribute('aria-checked'), 'false');
   assert.equal(await restored.getByRole('button', { name: 'Restart Yokai' }).count(), 0);
@@ -172,7 +194,10 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   await restored.getByRole('button', { name: 'Model', exact: true }).click();
   const ollamaTab = restored.getByRole('tab', { name: 'Ollama', exact: true });
   await ollamaTab.waitFor();
-  assert.equal(await restored.getByRole('tab', { name: 'Cursor', exact: true }).count(), 0);
+  await restored.getByRole('tab', { name: 'Cursor', exact: true }).click();
+  await restored.getByText('Cursor has no model yet.', { exact: true }).waitFor();
+  await restored.getByRole('dialog', { name: 'Model' }).getByRole('link', { name: 'Set up in Settings' }).waitFor();
+  assert.equal(await restored.getByRole('dialog', { name: 'Model' }).getByRole('option').count(), 0);
   await ollamaTab.click();
   await restored.getByRole('option', { name: /^settings-test\b/ }).click();
   await restored.getByRole('textbox', { name: 'Message' }).fill('Check provider settings');
@@ -200,7 +225,8 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   await restored.getByRole('button', { name: 'New thread', exact: true }).click();
   await restored.getByRole('button', { name: 'Model', exact: true }).click();
   await ollamaTab.waitFor();
-  assert.equal(await restored.getByRole('tab', { name: 'Cursor', exact: true }).count(), 0);
+  await restored.getByRole('tab', { name: 'Cursor', exact: true }).click();
+  await restored.getByText('Cursor has no model yet.', { exact: true }).waitFor();
   await restored.keyboard.press('Escape');
 
   await restored.getByRole('link', { name: 'Settings', exact: true }).click();
@@ -246,22 +272,18 @@ test('Local models saves and uses Ollama and LM Studio endpoints immediately', {
   const { application, page, relaunch } = await launchWorkbench(context, false, false, false, { settingsMode: true, editableLmStudio: true });
   const openLocalSettings = async (current: typeof page) => {
     await current.getByRole('link', { name: 'Settings', exact: true }).click();
-    await current.getByRole('navigation', { name: 'Settings pages' }).getByRole('link', { name: 'Local models' }).click();
-    await current.getByRole('heading', { name: 'Local models', exact: true }).waitFor();
+  };
+  const openProvider = async (current: typeof page, provider: string) => {
+    await openProviderPage(current, provider);
   };
   await openLocalSettings(page);
-  const ollama = page.getByRole('form', { name: 'Ollama' });
-  const lmStudio = page.getByRole('form', { name: 'LM Studio' });
-  await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1180, 760));
-  await page.waitForFunction(() => window.innerWidth === 1180);
-  assert.equal((await ollama.boundingBox())?.y, (await lmStudio.boundingBox())?.y);
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(760, 620));
   await page.waitForFunction(() => window.innerWidth === 760);
-  const first = await ollama.boundingBox();
-  const second = await lmStudio.boundingBox();
-  assert.ok(first && second && second.y >= first.y + first.height);
+  await openProvider(page, 'Ollama');
+  assert.equal(await page.getByRole('main').evaluate((element) => element.scrollWidth <= element.clientWidth), true);
 
   for (const { provider, model, port } of configurations) {
+    await openProvider(page, provider);
     const form = page.getByRole('form', { name: provider, exact: true });
     await form.getByRole('textbox', { name: provider + ' model' }).fill(model);
     await form.getByRole('textbox', { name: provider + ' port' }).fill(port);
@@ -281,14 +303,15 @@ test('Local models saves and uses Ollama and LM Studio endpoints immediately', {
   }
   await openLocalSettings(page);
   for (const { provider, port } of configurations) {
+    await openProvider(page, provider);
     const form = page.getByRole('form', { name: provider, exact: true });
-    const toggle = form.getByRole('switch', { name: 'Enable ' + provider });
+    const toggle = page.getByRole('switch', { name: 'Enable ' + provider });
     const model = form.getByRole('textbox', { name: provider + ' model' });
     assert.equal(await toggle.getAttribute('aria-checked'), 'true');
     await model.fill('unsaved-model');
     await toggle.press('Space');
     await toggle.and(page.locator('[aria-checked="false"]:focus')).waitFor();
-    await form.getByText('Disabled', { exact: true }).waitFor();
+    await page.getByRole('main').getByText('Off', { exact: true }).waitFor();
     assert.equal(await model.inputValue(), 'unsaved-model');
     assert.equal(await form.getByRole('textbox', { name: provider + ' port' }).inputValue(), port);
   }
@@ -301,8 +324,9 @@ test('Local models saves and uses Ollama and LM Studio endpoints immediately', {
   const restored = await relaunch();
   await openLocalSettings(restored);
   for (const { provider, model, port } of configurations) {
+    await openProvider(restored, provider);
     const form = restored.getByRole('form', { name: provider, exact: true });
-    const toggle = form.getByRole('switch', { name: 'Enable ' + provider });
+    const toggle = restored.getByRole('switch', { name: 'Enable ' + provider });
     assert.equal(await toggle.getAttribute('aria-checked'), 'false');
     assert.equal(await form.getByRole('textbox', { name: provider + ' model' }).inputValue(), model);
     assert.equal(await form.getByRole('textbox', { name: provider + ' port' }).inputValue(), port);
@@ -313,6 +337,68 @@ test('Local models saves and uses Ollama and LM Studio endpoints immediately', {
   await restored.getByRole('button', { name: 'New thread', exact: true }).click();
   await restored.getByRole('button', { name: 'Model', exact: true }).click();
   for (const { provider } of configurations) await restored.getByRole('tab', { name: provider, exact: true }).waitFor();
+});
+
+test('Settings installs a recommended tool after confirmation and starts using it', { timeout: 30_000 }, async (context) => {
+  const { application, page, profile } = await launchWorkbench(context, false, false, false, {
+    settingsMode: true, editableCodex: true, toolsOnly: true,
+    async prepareProfile(directory) {
+      const tools = path.join(directory, 'tools');
+      await mkdir(tools);
+      await symlink(process.execPath, path.join(tools, 'node'));
+      await writeFile(path.join(tools, 'npm'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const path = require('node:path');
+const args = process.argv.slice(2);
+const bin = path.join(args[args.indexOf('--prefix') + 1], 'bin');
+fs.mkdirSync(bin, { recursive: true });
+fs.copyFileSync(${JSON.stringify(path.resolve('test/fixtures/cursor-acp.mjs'))}, path.join(bin, 'codex-acp'));
+fs.chmodSync(path.join(bin, 'codex-acp'), 0o755);
+`, { mode: 0o755 });
+    },
+  });
+  await application.evaluate(({ clipboard, dialog, shell }) => {
+    const state = globalThis as unknown as { prompts: string[]; copied: string[]; opened: string[] };
+    Object.assign(state, { prompts: [], copied: [], opened: [] });
+    dialog.showMessageBox = async (first: Electron.BaseWindow | Electron.MessageBoxOptions, second?: Electron.MessageBoxOptions) => {
+      state.prompts.push((second ?? first as Electron.MessageBoxOptions).detail ?? '');
+      return { response: state.prompts.length === 1 ? 0 : 1, checkboxChecked: false };
+    };
+    clipboard.writeText = async (text: string) => { state.copied.push(text); };
+    shell.openExternal = async (url: string) => { state.opened.push(url); };
+  });
+  const recorded = () => application.evaluate(() => {
+    const { prompts, copied, opened } = globalThis as unknown as { prompts: string[]; copied: string[]; opened: string[] };
+    return { prompts, copied, opened };
+  });
+
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  const nav = page.getByRole('navigation', { name: 'Settings pages' });
+  const main = page.getByRole('main');
+  await nav.getByRole('link', { name: 'Providers' }).click();
+  await main.getByRole('region', { name: 'Recommended' }).getByRole('button', { name: 'Install Codex ACP bridge' }).waitFor();
+  assert.equal(await main.getByRole('button', { name: 'Install Claude Code ACP bridge' }).count(), 0);
+
+  await main.getByRole('region', { name: 'All providers' }).getByRole('link', { name: 'Codex', exact: true }).click();
+  const setup = main.getByRole('region', { name: 'Setup' });
+  const install = setup.getByRole('button', { name: 'Install Codex ACP bridge' });
+  await setup.getByRole('button', { name: 'Copy Sign in command' }).click();
+  await setup.getByRole('button', { name: 'Open Codex ACP bridge guide' }).click();
+  await install.click();
+  await page.waitForTimeout(300);
+  assert.equal(await install.isVisible(), true);
+  await assert.rejects(readFile(path.join(profile, ...codexAcp.defaultExecutable)));
+
+  await install.click();
+  await main.getByText('Installed', { exact: true }).waitFor();
+  await install.waitFor({ state: 'detached' });
+  const snapshot = await page.evaluate(() => (window as unknown as { yokai: DesktopApi }).yokai.agentSnapshot(undefined));
+  assert.equal(snapshot.ok && snapshot.value.codexAvailable, true);
+  const { prompts, copied, opened } = await recorded();
+  assert.equal(prompts.length, 2);
+  assert.match(prompts[1] ?? '', /npm install --global --prefix ~\/\.local @agentclientprotocol\/codex-acp@2\.13\.0/);
+  assert.deepEqual(copied, ['codex login']);
+  assert.deepEqual(opened, ['https://github.com/agentclientprotocol/codex-acp/tree/v2.13.0#installation']);
 });
 
 test('choosing and resetting a provider executable refreshes its models without a restart', { timeout: 25_000 }, async (context) => {
@@ -333,7 +419,6 @@ test('choosing and resetting a provider executable refreshes its models without 
   }, replacement);
 
   const settings = page.getByRole('link', { name: 'Settings', exact: true });
-  const providers = page.getByRole('navigation', { name: 'Settings pages' }).getByRole('link', { name: 'Providers' });
   const restart = page.getByRole('button', { name: 'Restart Yokai' });
   const chooseModel = page.getByRole('button', { name: 'Model', exact: true });
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
@@ -342,7 +427,7 @@ test('choosing and resetting a provider executable refreshes its models without 
   await page.keyboard.press('Escape');
 
   await settings.click();
-  await providers.click();
+  await openProviderPage(page, 'Cursor');
   await page.getByRole('button', { name: 'Choose Cursor executable' }).click();
   await page.getByText(replacement, { exact: true }).waitFor();
   assert.equal(await restart.count(), 0);
@@ -353,7 +438,7 @@ test('choosing and resetting a provider executable refreshes its models without 
   await page.keyboard.press('Escape');
 
   await settings.click();
-  await providers.click();
+  await openProviderPage(page, 'Cursor');
   await page.getByRole('button', { name: 'Reset Cursor executable' }).click();
   await page.getByText('Default path on this device.', { exact: true }).waitFor();
   assert.equal(await restart.count(), 0);
@@ -393,7 +478,7 @@ test('extension credential controls expose the endpoint and open a native confir
   const credentials = page.getByRole('region', { name: 'Extension credential' });
   await credentials.getByText(endpoint, { exact: true }).waitFor();
   await credentials.getByRole('button', { name: 'Set token' }).focus();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
   const remove = credentials.getByRole('button', { name: 'Remove token' });
   assert.equal(await remove.evaluate((element) => element === document.activeElement), true);
   await page.keyboard.press('Enter');
@@ -585,8 +670,7 @@ test('native Ollama thread approves Echo, respects denial, and cancels streaming
     await page.getByRole('button', { name: 'Send message', exact: true }).click();
   }
   await send('Use Echo');
-  await log.getByRole('heading', { name: 'Approval required' }).waitFor();
-  await log.getByRole('button', { name: 'Tool details', exact: true }).click();
+  await log.getByRole('region', { name: 'Approval required' }).waitFor();
   await log.getByLabel('Operation details').getByText(/example\.hello\.echo/).waitFor();
   assert.equal(calls.length, 1);
   await log.getByRole('button', { name: 'Allow once' }).click();
@@ -715,7 +799,6 @@ test('LM Studio switches from Ollama and returns approved tools to their streame
   await textbox.fill('Use the Echo tool');
   await send.click();
   const approval = log.getByRole('region', { name: 'Approval required' });
-  await approval.getByRole('button', { name: 'Tool details', exact: true }).click();
   await approval.getByLabel('Operation details').filter({ hasText: /"text": "LM Studio"/ }).waitFor();
   assert.equal(requests.length, 2);
   await approval.getByRole('button', { name: 'Allow once' }).click();
@@ -1061,56 +1144,45 @@ test('Codex resumes a multi-folder project after restart and supports turn contr
   await page.getByRole('option', { name: 'Standard', exact: true }).waitFor();
   await page.getByRole('tab', { name: 'Cursor', exact: true }).click();
   await search.fill('codex standard');
-  assert.equal(await page.getByRole('tab', { name: 'Cursor', exact: true }).getAttribute('aria-selected'), 'true');
+  await page.getByRole('tablist', { name: 'Agents' }).waitFor({ state: 'hidden' });
+  assert.equal(await page.getByRole('tab', { name: 'Cursor', exact: true, includeHidden: true }).getAttribute('aria-selected'), 'true');
   await page.getByRole('option').filter({ hasText: 'Standard' }).waitFor();
   assert.equal(await page.getByRole('option').count(), 1);
   const deferSettings = path.join(workspace, '.defer-model-settings');
   await writeFile(deferSettings, '');
   await search.press('Enter');
-  const effort = page.getByRole('heading', { name: 'Effort', exact: true });
-  const contextLength = page.getByRole('heading', { name: 'Context length', exact: true });
-  await effort.and(page.locator(':focus')).waitFor();
+  const effort = page.getByRole('slider', { name: 'Effort', exact: true });
+  const contextLength = page.getByRole('radiogroup', { name: 'Context length', exact: true });
+  const focusedEffort = effort.and(page.locator(':focus'));
+  await focusedEffort.waitFor();
   const modelDialog = page.getByRole('dialog', { name: 'Model', exact: true });
   assert.equal(await modelDialog.locator('[aria-busy="true"]').count(), 1);
   assert.doesNotMatch(await modelDialog.innerText(), /loading|checking/i);
-  await page.getByRole('radio', { name: 'High', exact: true }).press('Space');
-  await button('Continue').press('Enter');
-  await contextLength.and(page.locator(':focus')).waitFor();
-  await button('Back to effort').press('Enter');
-  await effort.and(page.locator(':focus')).waitFor();
-  await button('Back to models').press('Enter');
-  await search.and(page.locator(':focus')).waitFor();
-  await search.press('Enter');
-  await page.getByRole('radio', { name: 'High', exact: true }).press('Space');
-  await button('Continue').press('Enter');
-  await page.getByRole('radio', { name: '1M', exact: true }).press('Space');
-  await button('Apply').press('Enter');
+  await chooseEffort(effort, 'High');
+  await contextLength.getByRole('radio', { name: '1M', exact: true }).press('Space');
+  await button('Use model').press('Enter');
   await model.and(page.locator(':focus')).waitFor();
   await rm(deferSettings);
-  await model.click();
-  await button('Browse models').locator('img[src*="codex"]').evaluate((image: HTMLImageElement) => image.decode());
-  await page.keyboard.press('Escape');
+  await model.locator('img[src*="codex"]').evaluate((image: HTMLImageElement) => image.decode());
   await prompt('workspace');
   await log.getByText(/Codex turn 1\. Workspace: workspace, shared\. Model: standard\. Effort: high\. Context: 1m/).waitFor();
 
   await model.and(page.locator(':enabled')).click();
-  await button('Browse models').click();
   await page.getByRole('option', { name: 'Fast', exact: true }).click();
-  await effort.and(page.locator(':focus')).waitFor();
-  assert.equal(await page.getByRole('radio', { name: 'High', exact: true }).count(), 0);
-  await button('Apply').and(page.locator(':enabled')).waitFor();
-  await effort.press('Escape');
+  await focusedEffort.waitFor();
+  await effort.press('End');
+  assert.notEqual(await effort.getAttribute('aria-valuetext'), 'High');
+  await button('Use model').and(page.locator(':enabled')).waitFor();
+  await page.keyboard.press('Escape');
   await model.getByText('Standard', { exact: true }).waitFor();
   await writeFile(deferSettings, '');
   await model.click();
-  await button('Browse models').click();
   await page.getByRole('option', { name: 'Fast', exact: true }).click();
-  await effort.and(page.locator(':focus')).waitFor();
+  await focusedEffort.waitFor();
   assert.equal(await modelDialog.locator('[aria-busy="true"]').count(), 0);
   await rm(deferSettings);
-  await page.getByRole('radio', { name: 'Medium', exact: true }).press('Space');
-  await button('Apply').press('Enter');
-  assert.equal(await contextLength.count(), 0);
+  await chooseEffort(effort, 'Medium');
+  await button('Use model').press('Enter');
   await model.getByText('Fast', { exact: true }).waitFor();
   await model.getByText('Medium', { exact: true }).waitFor();
   await prompt('model');
@@ -1156,45 +1228,36 @@ test('Cursor configures effort and context before the first message', { timeout:
   await picker.press('Enter');
   const option = page.getByRole('option', { name: 'Configurable', exact: true });
   await option.click();
-  const effort = page.getByRole('radiogroup', { name: 'Effort', exact: true });
+  const effort = page.getByRole('slider', { name: 'Effort', exact: true });
   await effort.waitFor();
   assert.equal(await send.isDisabled(), true);
-  const low = effort.getByRole('radio', { name: 'Low', exact: true });
-  await low.press('ArrowDown');
-  assert.equal(await effort.getByRole('radio', { name: 'Extended', exact: true }).getAttribute('aria-checked'), 'true');
-  await page.getByRole('button', { name: 'Continue', exact: true }).press('Enter');
+  await effort.press('Home');
+  assert.match(await effort.getAttribute('aria-valuetext') ?? '', /^Low/);
+  await effort.press('ArrowRight');
+  assert.match(await effort.getAttribute('aria-valuetext') ?? '', /^Extended/);
   const length = page.getByRole('radiogroup', { name: 'Context length', exact: true });
   await length.getByRole('radio', { name: '1M', exact: true }).click();
-  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  const use = page.getByRole('button', { name: 'Use model', exact: true });
+  await use.click();
   await picker.getByText('Configurable', { exact: true }).waitFor();
-  const quickSettings = page.getByRole('dialog', { name: 'Model', exact: true });
-  const effortSlider = quickSettings.getByRole('slider', { name: 'Effort', exact: true });
-  const popoverContext = quickSettings.getByRole('radiogroup', { name: 'Context length', exact: true });
-  const contextShortcut = page.getByRole('button', { name: 'Context length', exact: true });
   await picker.getByText('Extended', { exact: true }).waitFor();
-  await contextShortcut.getByText('1M', { exact: true }).waitFor();
   assert.equal(await picker.getAttribute('aria-description'), 'Configurable, Effort Extended, Context length 1M');
 
-  await contextShortcut.press('Enter');
-  await popoverContext.getByRole('radio', { name: '1M', checked: true }).and(page.locator(':focus')).waitFor();
-  await popoverContext.getByRole('radio', { name: '200K' }).click();
-  await popoverContext.getByRole('radio', { name: '200K', checked: true }).waitFor();
-  await contextShortcut.getByText('200K', { exact: true }).waitFor();
-  await effortSlider.and(page.locator('[aria-valuetext="Extended"]')).waitFor();
-  await effortSlider.press('Home');
-  await picker.getByText('Low', { exact: true }).waitFor();
-  await effortSlider.press('End');
-  await picker.getByText('Extended', { exact: true }).waitFor();
-  await effortSlider.press('Escape');
-  await contextShortcut.and(page.locator(':focus')).waitFor();
+  // The current model reopens with its settings, so changing one takes no search.
+  await picker.press('Enter');
+  await length.getByRole('radio', { name: '1M', checked: true }).waitFor();
+  await length.getByRole('radio', { name: '200K' }).click();
+  await use.press('Enter');
+  await picker.and(page.locator(':focus')).waitFor();
+  assert.equal(await picker.getAttribute('aria-description'), 'Configurable, Effort Extended, Context length 200K');
 
   const log = page.getByRole('log', { name: 'Agent conversation' });
   await send.click();
   await log.getByText(/Cursor turn 1\. Model: configurable\. Effort: high\. Context: 200k/).waitFor();
   await picker.click();
-  await effortSlider.press('ArrowLeft');
+  await chooseEffort(effort, 'Low');
+  await use.click();
   await picker.getByText('Low', { exact: true }).waitFor();
-  await effortSlider.press('Escape');
   assert.equal(await picker.getAttribute('aria-description'), 'Configurable, Effort Low, Context length 200K');
   await message.fill('model');
   await send.click();
@@ -1214,52 +1277,33 @@ test('Cursor groups catalog variants by model and applies the advertised effort 
   await family.waitFor();
   assert.equal(await page.getByRole('option').filter({ hasText: 'GPT-5.6 Sol' }).count(), 1);
   await family.click();
-  const effort = page.getByRole('radiogroup', { name: 'Effort', exact: true });
+  const effort = page.getByRole('slider', { name: 'Effort', exact: true });
   const contextLength = page.getByRole('radiogroup', { name: 'Context length', exact: true });
-  await effort.getByRole('radio', { name: 'Low', exact: true }).click();
-  await button('Continue').click();
+  await chooseEffort(effort, 'Low');
   await contextLength.getByRole('radio', { name: '272K', exact: true }).waitFor();
   assert.equal(await contextLength.getByRole('radio', { name: '1M', exact: true }).count(), 0);
-
-  const back = button('Back to effort');
-  assert.equal(await back.evaluate((element) => {
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    const content = range.getBoundingClientRect();
-    const bounds = element.getBoundingClientRect();
-    return content.left >= bounds.left + 4 && content.right <= bounds.right - 4;
-  }), true);
-  await back.click();
-  await effort.getByRole('radio', { name: 'High', exact: true }).click();
-  await button('Continue').click();
+  await chooseEffort(effort, 'High');
   await contextLength.getByRole('radio', { name: '1M', exact: true }).click();
-  await button('Continue').click();
   const variants = page.getByRole('radiogroup', { name: 'Variant', exact: true });
   await variants.getByRole('radio', { name: 'GPT-5.6 Sol 1M High', exact: true }).click();
-  await button('Apply').click();
+  await button('Use model').click();
   await button('Model').getByText('GPT-5.6 Sol', { exact: true }).waitFor();
-  await button('Context length').getByText('1M', { exact: true }).waitFor();
   assert.equal(await button('Model').getAttribute('aria-description'), 'GPT-5.6 Sol, Effort High, Context length 1M');
 
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('model');
   await button('Send message').click();
   await page.getByRole('log', { name: 'Agent conversation' }).getByText('Cursor turn 1. Model: gpt-5.6-sol-high', { exact: true }).waitFor();
-  const contextShortcut = button('Context length');
-  await contextShortcut.getByText('1M', { exact: true }).waitFor();
   assert.equal(await button('Model').getAttribute('aria-description'), 'GPT-5.6 Sol, Effort High, Context length 1M');
-  await contextShortcut.click();
-  const quickSettings = page.getByRole('dialog', { name: 'Model', exact: true });
-  const effortSlider = quickSettings.getByRole('slider', { name: 'Effort', exact: true });
-  const popoverContext = quickSettings.getByRole('radiogroup', { name: 'Context length', exact: true });
-  await popoverContext.getByRole('radio', { name: '1M', checked: true }).and(page.locator(':focus')).waitFor();
-  assert.equal(await effortSlider.count(), 0);
-  await popoverContext.getByRole('radio', { name: '272K' }).click();
-  await popoverContext.getByRole('radio', { name: '272K', checked: true }).waitFor();
-  await contextShortcut.getByText('272K', { exact: true }).waitFor();
+  await button('Model').click();
+  await contextLength.getByRole('radio', { name: '1M', checked: true }).waitFor();
+  await contextLength.getByRole('radio', { name: '272K' }).click();
+  await button('Use model').click();
   await button('Model').getByText('High', { exact: true }).waitFor();
-  await effortSlider.press('Home');
+  assert.equal(await button('Model').getAttribute('aria-description'), 'GPT-5.6 Sol, Effort High, Context length 272K');
+  await button('Model').click();
+  await chooseEffort(effort, 'Low');
+  await button('Use model').click();
   await button('Model').getByText('Low', { exact: true }).waitFor();
-  await quickSettings.getByText('272K', { exact: true }).waitFor();
   assert.equal(await button('Model').getAttribute('aria-description'), 'GPT-5.6 Sol, Effort Low, Context length 272K');
 });
 
@@ -1289,14 +1333,12 @@ test('Claude Code advertises its models, receives every project root and preserv
   await results.filter({ hasText: 'Haiku' }).waitFor();
   assert.equal(await results.count(), 1);
   await search.press('Enter');
-  const effort = page.getByRole('radiogroup', { name: 'Effort', exact: true });
-  await effort.getByRole('radio', { name: 'Agent default', checked: true }).waitFor();
-  await effort.getByRole('radio', { name: 'Medium', exact: true }).click();
-  await button('Apply').click();
+  const effort = page.getByRole('slider', { name: 'Effort', exact: true });
+  await effort.and(page.locator('[aria-valuetext="Agent default"]')).waitFor();
+  await chooseEffort(effort, 'Medium');
+  await button('Use model').click();
   await button('Model').getByText('Haiku', { exact: true }).waitFor();
-  await button('Model').click();
-  await button('Browse models').locator('img[src*="claude"]').evaluate((image: HTMLImageElement) => image.decode());
-  await page.keyboard.press('Escape');
+  await button('Model').locator('img[src*="claude"]').evaluate((image: HTMLImageElement) => image.decode());
   await page.getByRole('textbox', { name: 'Message' }).fill('workspace');
   await button('Send message').click();
   await log.getByText('Claude Code turn 1. Workspace: workspace, shared. Model: fast. Effort: medium', { exact: true }).waitFor();
@@ -1332,7 +1374,6 @@ test('an HTTP-capable ACP agent runs the shared Echo tool through workbench appr
   async function send(message: string) {
     await page.getByRole('textbox', { name: 'Message' }).fill(message);
     await page.getByRole('button', { name: 'Send message', exact: true }).click();
-    await log.getByRole('button', { name: 'Tool details', exact: true }).click();
     await log.getByLabel('Operation details').filter({ hasText: message }).waitFor();
   }
 
@@ -1388,11 +1429,12 @@ test('Files restores each conversation’s visibility and workspace state after 
     await search.getByRole('option', { name: title }).click();
   }
   await openThread(page, 'Files conversation', 'saved draft');
-  await page.getByRole('tab', { name: 'Files', exact: true }).click();
+  await page.getByRole('heading', { name: 'Files', exact: true }).waitFor();
+  assert.equal(await page.getByRole('tab').count(), 0);
   const closePane = (target: typeof page) => target.getByRole('button', { name: 'Collapse right sidebar' });
   const expandPane = (target: typeof page) => target.getByRole('button', { name: 'Expand right sidebar' });
   const paneDivider = (target: typeof page) => target.getByRole('separator', { name: 'Resize right sidebar' });
-  const paneWidth = (target: typeof page) => paneDivider(target).getAttribute('aria-valuenow').then(Number);
+  const paneWidth = (target: typeof page) => paneDivider(target).getAttribute('aria-valuetext').then((text) => parseInt(text!, 10));
   const defaultPaneWidth = await paneWidth(page);
   const paneHandle = await paneDivider(page).boundingBox();
   assert.ok(paneHandle);
@@ -1420,18 +1462,18 @@ test('Files restores each conversation’s visibility and workspace state after 
   await preview.getByText('The last file I opened').waitFor();
   const previewBounds = await preview.boundingBox();
   const treeBounds = await tree.boundingBox();
-  assert.ok(previewBounds && treeBounds && previewBounds.x + previewBounds.width <= treeBounds.x);
+  assert.ok(previewBounds && treeBounds && treeBounds.y < previewBounds.y);
   const divider = page.getByRole('separator', { name: 'Resize file preview and tree', exact: true });
   const initialWidth = Number(await divider.getAttribute('aria-valuenow'));
   const handle = await divider.boundingBox();
   assert.ok(handle);
   await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
   await page.mouse.down();
-  await page.mouse.move(handle.x + handle.width / 2 - 30, handle.y + handle.height / 2, { steps: 6 });
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2 - 30, { steps: 6 });
   await page.mouse.up();
   const draggedWidth = Number(await divider.getAttribute('aria-valuenow'));
   assert.ok(draggedWidth < initialWidth);
-  await divider.press('ArrowRight');
+  await divider.press('ArrowDown');
   const previewWidth = Number(await divider.getAttribute('aria-valuenow'));
   assert.ok(previewWidth > draggedWidth && previewWidth < initialWidth);
   await tree.evaluate((element) => { element.parentElement!.scrollTop = 120; });
@@ -1453,13 +1495,11 @@ test('Files restores each conversation’s visibility and workspace state after 
   assert.deepEqual(saved.expanded.map((folder) => path.basename(folder)), ['source', 'src', 'nested']);
   assert.deepEqual(saved.treeScroll, { top: 120, left: 0 });
   assert.deepEqual(saved.file.scroll, { top: 180, left: 45 });
-  assert.ok(saved.treeWidthPercent && Math.abs(saved.treeWidthPercent - (100 - previewWidth)) <= 1);
+  assert.ok(saved.treeWidthPercent && Math.abs(saved.treeWidthPercent - previewWidth) <= 1);
   assert.equal(saved.open, true);
-  assert.equal(saved.tab, 'files');
   assert.equal(saved.width, firstPaneWidth);
   await openThread(page, 'Another conversation', 'independent workspace');
-  await page.getByRole('tab', { name: 'Files', exact: true }).click();
-  await page.getByRole('tab', { name: 'Files', exact: true, selected: true }).waitFor();
+  await page.getByRole('heading', { name: 'Files', exact: true }).waitFor();
   assert.equal(await paneWidth(page), defaultPaneWidth);
   await paneDivider(page).press('ArrowLeft');
   const secondPaneWidth = await paneWidth(page);
@@ -1488,7 +1528,7 @@ test('Files restores each conversation’s visibility and workspace state after 
   await expandPane(restored).waitFor();
   assert.equal(await restoredTree.count(), 0);
   await expandPane(restored).press('Enter');
-  await restored.getByRole('tab', { name: 'Files', exact: true, selected: true }).waitFor();
+  await restored.getByRole('heading', { name: 'Files', exact: true }).waitFor();
   assert.equal(await paneWidth(restored), secondPaneWidth);
   await restoredTree.getByRole('treeitem', { name: 'source', exact: true }).waitFor();
   assert.equal(await restoredTree.getByRole('treeitem', { name: 'source', exact: true }).getAttribute('aria-expanded'), 'false');
@@ -1535,25 +1575,18 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
   await model.getByText('Catalog only').waitFor();
   await logo.evaluate((image: HTMLImageElement) => image.decode());
   const approval = log.getByRole('region', { name: 'Approval required' });
-  const details = approval.getByRole('button', { name: 'Tool details', exact: true });
-  await details.waitFor();
-  const workingActivity = log.getByRole('button', { name: /^Working for [1-9]\d*s$/ });
+  await approval.getByLabel('Operation details').filter({ hasText: 'sample.txt' }).waitFor();
+  const workingActivity = log.getByRole('button', { name: /^Working for [1-9]\d*s/ });
   const plan = log.getByRole('region', { name: 'Agent plan' });
   await plan.waitFor();
   await workingActivity.waitFor();
   assert.equal(await workingActivity.getAttribute('aria-expanded'), 'true');
   assert.equal(await workingActivity.getAttribute('aria-disabled'), 'true');
   assert.equal(await workingActivity.evaluate((element) => getComputedStyle(element.parentElement!).backgroundColor), 'rgba(0, 0, 0, 0)');
-  assert.match(await approval.evaluate((element) => getComputedStyle(element).backdropFilter), /blur\(/);
-  assert.equal(await details.getAttribute('aria-expanded'), 'false');
-  assert.equal(await log.getByLabel('Operation details').count(), 0);
-  await details.press('Enter');
-  await log.getByLabel('Operation details').filter({ hasText: 'sample.txt' }).waitFor();
-  assert.equal(await details.getAttribute('aria-expanded'), 'true');
   await page.getByRole('button', { name: 'Allow once' }).click();
   const reply = log.getByText(/Cursor turn 1. Permission outcome: once/);
   await reply.waitFor();
-  const activity = log.getByRole('button', { name: /^Worked for [1-9]\d*s$/ });
+  const activity = log.getByRole('button', { name: /^Worked for [1-9]\d*s/ });
   await activity.waitFor();
   assert.equal(await activity.getAttribute('aria-expanded'), 'false');
   await plan.waitFor({ state: 'hidden' });
@@ -1565,27 +1598,24 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
   assert.equal(await activity.getAttribute('aria-expanded'), 'true');
   const tools = log.getByRole('region', { name: 'Tool calls' });
   const reads = tools.getByRole('button', { name: 'read_file 2 calls · 1 completed · 1 failed', exact: true });
-  const edit = tools.getByRole('button', { name: 'Edit sample Completed', exact: true });
+  const edit = tools.getByRole('button', { name: /^Edit sample\b(?! again).*Completed$/ });
   const command = tools.getByRole('button', { name: /Run check.*echo Check complete.*Completed/ });
-  const standaloneRead = tools.getByRole('button', { name: 'Read result Completed', exact: true });
+  const standaloneRead = tools.getByRole('button', { name: /^Read result\b.*Completed$/ });
   await standaloneRead.waitFor();
-  const icons = await Promise.all([reads, edit, command, standaloneRead].map((row) => row.locator('svg').first().innerHTML()));
-  assert.equal(new Set(icons.slice(0, 3)).size, 3);
-  assert.equal(icons[0], icons[3]);
   assert.equal(await reads.getAttribute('aria-expanded'), 'false');
   await reads.press('Enter');
-  await tools.getByRole('button', { name: 'Read notes Failed', exact: true }).waitFor();
-  const tool = tools.getByRole('button', { name: 'Read sample Completed', exact: true });
+  await tools.getByRole('button', { name: /^Read notes\b.*Failed$/ }).waitFor();
+  const tool = tools.getByRole('button', { name: /^Read sample\b.*Completed$/ });
   await tool.press('Space');
   await log.getByLabel('Input', { exact: true }).getByText(/sample.txt/).waitFor();
   await log.getByLabel('Output', { exact: true }).getByText(/Contents read/).waitFor();
   await log.getByRole('region', { name: 'Approval decisions' }).getByText('Allowed once', { exact: true }).waitFor();
-  assert.equal(await log.getByText('Fixture private reasoning').count(), 0);
+  await tools.getByText('Fixture private reasoning').waitFor();
   await tool.press('Space');
   await log.getByLabel('Output', { exact: true }).waitFor({ state: 'hidden' });
   await standaloneRead.press('Enter');
   const filePaths = tools.getByRole('list', { name: 'File paths' });
-  const pane = page.getByRole('tabpanel', { name: 'Files' });
+  const pane = page.getByRole('region', { name: 'Files', exact: true });
   await page.getByRole('button', { name: 'Collapse right sidebar', exact: true }).click();
   await filePaths.getByRole('button', { name: `${resultPath}:60`, exact: true }).press('Enter');
   await pane.getByText('Line 60', { exact: true }).waitFor();
@@ -1702,7 +1732,7 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('yokai:layout') ?? '{}').state?.diffView), 'split');
   await edit.press('Enter');
   await diff.waitFor({ state: 'hidden' });
-  const secondEdit = tools.getByRole('button', { name: 'Edit sample again Completed', exact: true });
+  const secondEdit = tools.getByRole('button', { name: /^Edit sample again\b.*Completed$/ });
   await secondEdit.press('Enter');
   await showPrefix.waitFor();
   await showContext.waitFor();
@@ -1765,13 +1795,13 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
   const savedDiff = savedTools.getByLabel(`Changes to ${samplePath}`, { exact: true });
   await savedDiff.getByRole('button', { name: 'Hide 5 unchanged lines', exact: true }).waitFor();
   assert.equal(await restoredLog.getByRole('button', { name: /^Worked for / }).getAttribute('aria-expanded'), 'true');
-  assert.equal(await savedTools.getByRole('button', { name: 'Edit sample Completed', exact: true }).getAttribute('aria-expanded'), 'true');
-  assert.equal(await savedTools.getByRole('button', { name: 'Edit sample again Completed', exact: true }).getAttribute('aria-expanded'), 'false');
+  assert.equal(await savedTools.getByRole('button', { name: /^Edit sample\b(?! again).*Completed$/ }).getAttribute('aria-expanded'), 'true');
+  assert.equal(await savedTools.getByRole('button', { name: /^Edit sample again\b.*Completed$/ }).getAttribute('aria-expanded'), 'false');
   await savedDiff.getByRole('button', { name: 'Show 11 unchanged lines', exact: true }).waitFor();
   await savedTools.getByRole('group', { name: 'Change navigation' }).getByText('Change 3 of 3', { exact: true }).waitFor();
   assert.equal(await savedDiff.evaluate((element) => element.scrollTop), scrollTop);
   await savedDiff.getByRole('button', { name: /^Open added line 11:/ }).click();
-  const savedPreview = restored.getByRole('tabpanel', { name: 'Files' });
+  const savedPreview = restored.getByRole('region', { name: 'Files', exact: true });
   await savedPreview.getByText('Line 11', { exact: true }).waitFor();
   assert.equal(await savedPreview.locator('mark').textContent(), 'new tail');
   assert.equal(await savedTools.getByText('Run check').count(), 0);
@@ -1789,12 +1819,11 @@ test('an idle thread switches agents and keeps its workspace, transcript, and tu
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const log = page.getByRole('log', { name: 'Agent conversation' });
   const composer = page.getByRole('textbox', { name: 'Message' });
-  async function choose(agent: string, model: string, fromEffortSettings = false) {
+  async function choose(agent: string, model: string) {
     await button('Model').click();
-    if (fromEffortSettings) await button('Browse models').click();
     await page.getByRole('tab', { name: agent, exact: true }).click();
     await page.getByRole('option', { name: model, exact: true }).click();
-    if (agent === 'Claude Code') await button('Apply').click();
+    if (agent === 'Claude Code') await button('Use model').click();
     await button('Model').getByText(model, { exact: true }).waitFor();
   }
   async function send(prompt: string) {
@@ -1812,9 +1841,10 @@ test('an idle thread switches agents and keeps its workspace, transcript, and tu
   await composer.fill('workspace');
   await button('Model').click();
   await page.getByRole('tab', { name: 'Codex', exact: true }).click();
+  await page.getByText('Switching agent starts a fresh session.', { exact: true }).waitFor();
   await page.getByRole('option', { name: 'Fast', exact: true }).click();
-  await page.getByRole('radio', { name: 'Medium', exact: true }).press('Space');
-  await button('Apply').press('Enter');
+  await chooseEffort(page.getByRole('slider', { name: 'Effort', exact: true }), 'Medium');
+  await button('Use model').and(page.locator(':enabled')).press('Enter');
   await page.getByText(/Codex will answer the next message in a fresh agent session/).waitFor();
   assert.equal(await composer.inputValue(), 'workspace');
   await button('Send message').click();
@@ -1827,7 +1857,7 @@ test('an idle thread switches agents and keeps its workspace, transcript, and tu
   await log.getByText(/Permission outcome: deny/).waitFor();
   await page.getByText('Response complete.', { exact: true }).waitFor();
 
-  await choose('Cursor', 'Standard', true);
+  await choose('Cursor', 'Standard');
   await send('workspace');
   await log.getByText(/Cursor turn 1\. Workspace: workspace/).waitFor();
   await page.getByText('Response complete.', { exact: true }).waitFor();
@@ -1874,22 +1904,14 @@ test('Home scopes threads to a whole project and supports the unified model pick
     await details.waitFor({ state: 'hidden' });
   }
   const addProject = button('Add project');
-  const addProjectOpacity = () => addProject.evaluate((element) => getComputedStyle(element).opacity);
-  assert.equal(await addProjectOpacity(), '0');
-  await page.getByRole('heading', { name: 'Projects', exact: true }).hover();
-  assert.equal(await addProjectOpacity(), '1');
-  await addProject.hover();
-  assert.equal(await addProjectOpacity(), '1');
+  assert.equal(await addProject.evaluate((element) => getComputedStyle(element).opacity), '1');
   const newThread = button('New thread');
-  await newThread.hover();
-  assert.equal(await addProjectOpacity(), '0');
   await newThread.focus();
   await page.keyboard.press('Tab');
   const search = button('Search');
   assert.equal(await search.evaluate((element) => element === document.activeElement), true);
   await page.keyboard.press('Tab');
   assert.equal(await addProject.evaluate((element) => element === document.activeElement), true);
-  assert.equal(await addProjectOpacity(), '1');
   await page.keyboard.press('Enter');
   const modal = page.getByRole('dialog', { name: 'New project' });
   const name = modal.getByRole('textbox', { name: 'Project name' });
@@ -1919,7 +1941,7 @@ test('Home scopes threads to a whole project and supports the unified model pick
   assert.equal(await create.evaluate(async (element) => {
     await Promise.all(element.getAnimations().map((animation) => animation.finished));
     return getComputedStyle(element).backgroundColor;
-  }), 'rgb(53, 53, 53)');
+  }), 'rgb(236, 236, 236)');
   await create.click();
   await modal.waitFor({ state: 'hidden' });
   await heading(projectName).waitFor();
@@ -1950,32 +1972,18 @@ test('Home scopes threads to a whole project and supports the unified model pick
       return getComputedStyle(element).backgroundColor;
     });
   }
-  const sampleThread = standalone.getByRole('link', { name: 'Draft release notes' });
-  assert.deepEqual(await sampleThread.evaluate((element) => {
-    const { backgroundColor, borderWidth } = getComputedStyle(element);
-    return { backgroundColor, borderWidth };
-  }), { backgroundColor: idleBackground, borderWidth: '0px' });
-  const sidebarInk = await newThread.evaluate((element) => getComputedStyle(element).color);
-  assert.equal(await sampleThread.locator('span').evaluate((element) => getComputedStyle(element).color), sidebarInk);
-  async function fontWeight(row: typeof newThread) {
-    return row.evaluate((element) => Number(getComputedStyle(element).fontWeight));
-  }
-  assert.ok(await fontWeight(page.getByRole('heading', { name: 'Projects', exact: true })) < await fontWeight(projectToggle));
-  assert.ok(await fontWeight(standalone.getByRole('heading')) < await fontWeight(sampleThread));
-  const hoveredBackground = await hoverBackground(sampleThread);
-  assert.equal(await page.getByRole('tooltip', { includeHidden: true }).filter({ hasText: 'Draft release notes' }).count(), 0);
-  assert.equal(hoveredBackground, 'rgb(38, 38, 38)');
-  assert.equal(await hoverBackground(projectToggle), hoveredBackground);
-  assert.equal(await hoverBackground(addProject), idleBackground);
-  assert.deepEqual(await addProject.evaluate((element) => {
-    const { width, height } = element.getBoundingClientRect();
-    return { width, height, border: getComputedStyle(element).borderWidth };
-  }), { width: 24, height: 24, border: '0px' });
+  assert.equal(await standalone.getByRole('link').count(), 0);
+  const hoveredBackground = await hoverBackground(projectToggle);
+  assert.equal(hoveredBackground, 'rgb(42, 42, 42)');
   assert.equal(await hoverBackground(newThread), hoveredBackground);
-  assert.equal(await sampleThread.evaluate((element) => getComputedStyle(element.parentElement!, '::before').content), 'none');
+  const sidebarInk = await newThread.evaluate((element) => getComputedStyle(element).color);
+  const fontSize = (row: typeof newThread) => row.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+  assert.ok(await fontSize(page.getByRole('heading', { name: 'Projects', exact: true })) < await fontSize(projectToggle));
 
   await newThread.click();
   const composer = page.getByRole('region', { name: 'Message composer' });
+  // The visible box holds the message and Send; the pills sit under it inside the same region.
+  const composerBox = composer.locator('form');
   const select = (label: string) => composer.getByRole(label === 'Model' ? 'button' : 'combobox', { name: label, exact: true });
   async function choose(label: string, value: string) {
     await select(label).click();
@@ -1988,55 +1996,46 @@ test('Home scopes threads to a whole project and supports the unified model pick
   const message = composer.getByRole('textbox', { name: 'Message' });
   await select('Project').getByText(projectName).waitFor();
   assert.equal(await message.evaluate((element) => element === document.activeElement), true);
-  const focusedBackground = await composer.evaluate((element) => {
+  const focusedBackground = await composerBox.evaluate((element) => {
     const { backgroundColor, backgroundImage } = getComputedStyle(element);
     return { backgroundColor, backgroundImage };
   });
   await select('Project').focus();
-  assert.deepEqual(await composer.evaluate((element) => {
+  assert.deepEqual(await composerBox.evaluate((element) => {
     const { backgroundColor, backgroundImage } = getComputedStyle(element);
     return { backgroundColor, backgroundImage };
   }), focusedBackground);
   await select('Project').press('Shift+Tab');
   await message.and(page.locator(':focus')).waitFor();
-  assert.equal(await composer.evaluate((element) => getComputedStyle(element).outlineStyle), 'solid');
+  assert.equal(await composerBox.evaluate((element) => getComputedStyle(element).outlineStyle), 'solid');
   await message.press('x');
   assert.equal(await message.inputValue(), 'x');
   await message.and(page.locator(':focus')).waitFor();
-  await composer.evaluate(async (element) => {
+  await composerBox.evaluate(async (element) => {
     const fades = element.getAnimations().filter((animation) =>
       animation instanceof CSSAnimation && animation.animationName === 'ui-input-focus-fade');
     await Promise.all(fades.map((fade) => fade.finished));
   });
-  assert.equal(await composer.evaluate((element) => getComputedStyle(element).outlineStyle), 'none');
+  assert.equal(await composerBox.evaluate((element) => getComputedStyle(element).outlineStyle), 'none');
   await message.press('Backspace');
-  const emptyHeight = await composer.evaluate((element) => element.getBoundingClientRect().height);
+  const emptyHeight = await composerBox.evaluate((element) => element.getBoundingClientRect().height);
   assert.ok(emptyHeight < 90);
-  assert.match(await composer.evaluate((element) => getComputedStyle(element).backdropFilter), /blur\(/);
   const send = button('Send message');
   assert.equal(await send.evaluate((element) => {
     const { width, height } = element.getBoundingClientRect();
-    return width === 32 && height === 32 && parseFloat(getComputedStyle(element).borderTopLeftRadius) >= width / 2;
+    return width === 32 && height === 32 && parseFloat(getComputedStyle(element).borderTopLeftRadius) === 10;
   }), true);
-  async function fillAlpha(control: typeof send) {
-    return control.evaluate(async (element) => {
-      await Promise.all(element.getAnimations().map((animation) => animation.finished));
-      const context = document.createElement('canvas').getContext('2d')!;
-      context.fillStyle = getComputedStyle(element).backgroundColor;
-      context.fillRect(0, 0, 1, 1);
-      return context.getImageData(0, 0, 1, 1).data[3]!;
-    });
-  }
-  for (const control of [composer, select('Model'), send]) {
-    const alpha = await fillAlpha(control);
-    assert.ok(alpha > 0 && alpha < 255);
-  }
+  const background = (control: typeof send) => control.evaluate(async (element) => {
+    await Promise.all(element.getAnimations().map((animation) => animation.finished));
+    return getComputedStyle(element).backgroundColor;
+  });
+  // The composer box uses the sidebar fill, a step above the canvas.
+  assert.equal(await background(composerBox), 'rgb(27, 27, 27)');
   assert.equal(await send.isDisabled(), true);
   await message.fill('One line\nTwo lines\nThree lines');
-  assert.ok(await composer.evaluate((element) => element.getBoundingClientRect().height) > emptyHeight);
+  assert.ok(await composerBox.evaluate((element) => element.getBoundingClientRect().height) > emptyHeight);
   await send.and(page.locator(':enabled')).waitFor();
-  assert.equal(await fillAlpha(send), 255);
-  assert.equal(await send.evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(53, 53, 53)');
+  assert.equal(await background(send), 'rgb(42, 42, 42)');
   await message.clear();
   const projectSelect = select('Project');
   assert.equal(await projectSelect.evaluate((element) => getComputedStyle(element, '::after').content), 'none');
@@ -2054,24 +2053,25 @@ test('Home scopes threads to a whole project and supports the unified model pick
   await select('Model').getByText('Mock agent').waitFor();
   assert.equal(await select('Model').locator('img').count(), 0);
   await select('Project').getByText('No project').waitFor();
-  const standaloneTitle = 'Walk through wide screens and window resizing';
+  const standaloneTitle = 'Walk through wide screens and window sizing';
   await message.fill(standaloneTitle);
   await button('Send message').click();
   const standaloneThread = standalone.getByRole('link', { name: standaloneTitle, exact: true });
-  const standaloneLabel = standaloneThread.locator('span');
+  // The first span is the title; a running thread adds its status after it.
+  const standaloneLabel = standaloneThread.locator('span').first();
   assert.deepEqual(await standaloneLabel.evaluate((element) => {
     const { textAlign, whiteSpace, textOverflow } = getComputedStyle(element);
     return { textAlign, whiteSpace, textOverflow, clipped: element.scrollWidth > element.clientWidth };
   }), { textAlign: 'left', whiteSpace: 'nowrap', textOverflow: 'ellipsis', clipped: true });
   const titleTooltip = page.getByRole('tooltip').filter({ hasText: standaloneTitle });
   assert.equal(await standaloneThread.getAttribute('aria-current'), 'page');
-  assert.equal(await hoverBackground(standaloneThread), 'rgb(46, 46, 46)');
+  assert.equal(await hoverBackground(standaloneThread), 'rgb(51, 51, 51)');
   await titleTooltip.waitFor();
   assert.equal(await titleTooltip.textContent(), standaloneTitle);
   assert.deepEqual(await titleTooltip.evaluate((element) => {
     const { backgroundColor, color, textAlign } = getComputedStyle(element);
     return { backgroundColor, color, textAlign };
-  }), { backgroundColor: 'rgb(30, 30, 30)', color: sidebarInk, textAlign: 'left' });
+  }), { backgroundColor: 'rgb(32, 32, 32)', color: sidebarInk, textAlign: 'left' });
   await page.keyboard.press('Escape');
   await titleTooltip.waitFor({ state: 'hidden' });
   assert.equal(await projectToggle.getAttribute('data-active-project'), 'false');
@@ -2085,14 +2085,17 @@ test('Home scopes threads to a whole project and supports the unified model pick
   const modelControl = await select('Model').boundingBox();
   const sendControl = await button('Send message').boundingBox();
   assert.ok(projectControl && modelControl && sendControl);
-  assert.ok(projectControl.x < modelControl.x && modelControl.x + modelControl.width <= sendControl.x);
+  // Project and model sit as pills under the box: project at the start, model at the end under Send.
+  assert.ok(projectControl.x < modelControl.x);
+  assert.ok(projectControl.y >= sendControl.y + sendControl.height && modelControl.y >= sendControl.y + sendControl.height);
+  assert.ok(Math.abs(modelControl.x + modelControl.width - (sendControl.x + sendControl.width)) <= 12);
   await message.fill('workspace');
   await button('Send message').click();
   await heading('workspace').waitFor();
   const sidebarThread = project.getByRole('link', { name: 'workspace', exact: true });
   await sidebarThread.waitFor();
   assert.equal(await sidebarThread.getAttribute('aria-current'), 'page');
-  assert.equal(await hoverBackground(sidebarThread), 'rgb(46, 46, 46)');
+  assert.equal(await hoverBackground(sidebarThread), 'rgb(51, 51, 51)');
   assert.equal(await standaloneThread.evaluate((element) => getComputedStyle(element).backgroundColor), idleBackground);
   await projectToggle.press('Enter');
   assert.equal(await projectToggle.getAttribute('aria-expanded'), 'false');
@@ -2130,7 +2133,7 @@ test('Home scopes threads to a whole project and supports the unified model pick
   await heading('workspace').waitFor();
   await openProjectOverview();
   await button('Remove project').click();
-  await heading('Draft release notes').waitFor();
+  await heading('New thread').waitFor();
   assert.equal(await project.isVisible(), false);
   await standalone.getByRole('link', { name: 'workspace' }).waitFor();
 
@@ -2147,10 +2150,6 @@ test('overflowing conversations keep space above the composer at the bottom', { 
   const composer = page.getByRole('region', { name: 'Message composer' });
   const longPrompt = 'Long line\n'.repeat(45).trim();
   const send = page.getByRole('button', { name: 'Send message', exact: true });
-
-  await message.fill(longPrompt);
-  await send.click();
-  await checkGap('Sample conversation');
 
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
   await message.fill(longPrompt);
@@ -2177,7 +2176,9 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   const main = page.getByRole('main');
   const utility = page.getByRole('complementary', { name: 'Additional windows' });
   const button = (name: string) => page.getByRole('button', { name, exact: true });
-  await page.getByRole('heading', { name: 'Draft release notes', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'New thread', exact: true }).waitFor();
+  // The desktop opens on an empty draft, without sample conversations or files.
+  assert.equal(await page.getByText('Draft release notes').count(), 0);
   assert.equal(await page.locator('.workspace-header').evaluate((element) => element.getBoundingClientRect().height), 44);
   const searchButton = page.getByRole('region', { name: 'Home sidebar' }).getByRole('button', { name: 'Search', exact: true });
   const searchDialog = page.getByRole('dialog', { name: 'Search', exact: true });
@@ -2195,7 +2196,7 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   assert.ok(panelAlpha > 0 && panelAlpha < 255);
   await page.keyboard.press('Escape');
   await searchButton.and(page.locator(':focus')).waitFor();
-  const utilityBar = utility.getByRole('tablist').locator('..');
+  const utilityBar = utility.getByRole('heading', { name: 'Files', exact: true }).locator('..');
   assert.equal(await utilityBar.evaluate((element) => element.getBoundingClientRect().height), 44);
   assert.equal(await page.evaluate(() => typeof Reflect.get(window, 'require')), 'undefined');
   assert.equal(await page.evaluate(() => typeof Reflect.get(window, 'process')), 'undefined');
@@ -2204,28 +2205,26 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   // A long thread scrolls to its latest message while the input and docked shell stay put.
   const composer = page.getByRole('region', { name: 'Message composer' });
   const message = composer.getByRole('textbox', { name: 'Message' });
-  const composerTop = await composer.evaluate((element) => element.getBoundingClientRect().top);
   await message.focus();
   assert.equal(await message.evaluate((element) => getComputedStyle(element).outlineStyle), 'none');
   assert.ok(await composer.evaluate((element) => element.matches(':focus-within')));
-  for (let index = 0; index < 9; index++) {
-    await message.fill(`Follow-up ${index + 1}. ${'Review the extension and its registered tools. '.repeat(9)}`);
-    await message.press(process.platform === 'darwin' ? 'Meta+Enter' : 'Control+Enter');
-  }
-  const log = page.getByRole('log', { name: 'Sample conversation' });
-  await log.getByRole('group', { name: 'Yokai', exact: true }).getByRole('heading', { name: 'Desktop workbench preview' }).waitFor();
-  await log.getByRole('group', { name: 'You', exact: true }).first().getByText(/Draft a short release note/).waitFor();
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  const send = (text: string) => message.fill(text).then(() => message.press(process.platform === 'darwin' ? 'Meta+Enter' : 'Control+Enter'));
+  await send('Review the extension and its registered tools.\n'.repeat(45).trim());
+  await page.getByRole('status').filter({ hasText: 'Response complete.' }).waitFor();
+  const composerTop = await composer.evaluate((element) => element.getBoundingClientRect().top);
+  await send('Follow-up on the registered tools');
+  await log.getByRole('group', { name: 'You', exact: true }).getByText('Follow-up on the registered tools', { exact: true }).waitFor();
   await page.waitForFunction(() => {
     const log = document.querySelector('[role="log"]');
     return log && log.scrollTop > 0 && log.scrollHeight - log.clientHeight - log.scrollTop <= 1;
   });
-  assert.ok(await log.getByText(/^Follow-up 9\./).isVisible());
   assert.equal(await composer.evaluate((element) => element.getBoundingClientRect().top), composerTop);
   assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), await page.evaluate(() => window.innerHeight));
 
   const leftDivider = page.getByRole('separator', { name: 'Resize left sidebar' });
   const rightDivider = page.getByRole('separator', { name: 'Resize right sidebar' });
-  const width = (divider: typeof leftDivider) => divider.getAttribute('aria-valuenow').then(Number);
+  const width = (divider: typeof leftDivider) => divider.getAttribute('aria-valuetext').then((text) => parseInt(text!, 10));
   const previousLeft = await width(leftDivider);
   const previousRight = await width(rightDivider);
   const handle = await leftDivider.boundingBox();
@@ -2243,33 +2242,43 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   assert.equal(await page.locator('#workbench-sidebar').evaluate((element) => element.getBoundingClientRect().width), previousLeft + 56);
 
   await rightDivider.press('ArrowLeft');
-  assert.equal(await rightDivider.evaluate((element) => {
-    const { backgroundImage, outlineStyle } = getComputedStyle(element);
-    return backgroundImage.startsWith('linear-gradient(') && outlineStyle === 'none';
-  }), true);
+  assert.equal(await rightDivider.evaluate((element) => getComputedStyle(element).outlineStyle), 'solid');
   assert.ok(await width(rightDivider) > previousRight);
   assert.equal(await width(leftDivider), previousLeft + 56);
   await rightDivider.press('End');
+  assert.equal(await rightDivider.getAttribute('aria-valuenow'), await rightDivider.getAttribute('aria-valuemax'));
   await leftDivider.press('End');
   assert.equal(await leftDivider.getAttribute('aria-valuenow'), await leftDivider.getAttribute('aria-valuemax'));
+  assert.equal(await utility.evaluate((element) => element.getBoundingClientRect().width), await width(rightDivider));
+  // Escape during a drag puts the sidebar back where it started.
+  const widest = await width(rightDivider);
+  const edge = await rightDivider.boundingBox();
+  assert.ok(edge);
+  await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(edge.x + edge.width / 2 + 40, edge.y + edge.height / 2, { steps: 4 });
+  assert.equal(await width(rightDivider), widest - 40);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  assert.equal(await width(rightDivider), widest);
   assert.ok(await main.evaluate((element) => element.getBoundingClientRect().width) >= 360);
   const retainedLeft = await width(leftDivider);
   const retainedRight = await width(rightDivider);
 
-  await utility.getByRole('tab', { name: 'Files' }).click();
-  await utility.getByRole('button', { name: 'yokai.json' }).click();
-  await utility.getByLabel('Selected file preview').filter({ hasText: 'sdkVersion' }).waitFor();
+  await utility.getByRole('heading', { name: 'Files', exact: true }).waitFor();
   await button('Collapse right sidebar').click();
-  assert.equal(await utility.isVisible(), false);
+  // A real thread saves its pane state before the pane hides.
+  await utility.waitFor({ state: 'hidden' });
   assert.equal(await rightDivider.isVisible(), false);
   await button('Expand right sidebar').click();
+  await utility.waitFor();
   assert.equal(await width(rightDivider), retainedRight);
   await button('Collapse right sidebar').click();
   await button('Collapse left sidebar').click();
   assert.equal(await page.getByRole('navigation', { name: 'Yokai workspace' }).isVisible(), false);
   await button('Expand left sidebar').click();
   assert.equal(await width(leftDivider), retainedLeft);
-  await main.getByRole('link', { name: 'Set up Hello Yokai' }).click();
+  await nav.getByRole('link', { name: 'Extensions' }).click();
   await main.getByRole('heading', { name: 'Installed extensions' }).waitFor();
   assert.equal(await utility.isVisible(), false);
   assert.equal(await button('Expand right sidebar').isVisible(), false);
@@ -2337,7 +2346,7 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).click();
   await button('Disable').click();
   await button('Enable').waitFor();
-  assert.equal(await button('Search').count(), 0);
+  assert.equal(await button('Search').count(), 1);
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
   await page.getByText('Find a past conversation by its title or messages.').waitFor();
   await page.keyboard.press('Escape');
@@ -2350,13 +2359,11 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   await main.getByRole('link', { name: 'Hello Yokai View' }).click();
   await page.getByText('Greetings sent: 0', { exact: true }).waitFor();
   await nav.getByRole('link', { name: 'Home' }).click();
-  assert.equal(await utility.isVisible(), false);
-  await button('Expand right sidebar').click();
-  await utility.getByRole('tab', { name: 'Files' }).click();
-  await main.getByRole('link', { name: 'Open Hello Yokai' }).waitFor();
+  // Home returns to the thread, which left its Files pane open.
+  await utility.getByRole('heading', { name: 'Files', exact: true }).waitFor();
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(800, 600));
-  await button('Jump to Browser and Files').click();
-  assert.equal(await utility.getByRole('tab', { name: 'Files' }).evaluate((element) => element === document.activeElement), true);
+  await button('Jump to Files').click();
+  assert.equal(await page.locator('#home-utility').evaluate((element) => element.contains(document.activeElement)), true);
   assert.deepEqual(rendererErrors, []);
 });
 
@@ -2419,7 +2426,7 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   const [userStyle, agentStyle] = await Promise.all([bubbleStyle(userBubble), bubbleStyle(agentBubble)]);
   assert.ok(userStyle.left > 0 && Math.abs(userStyle.right) < 1);
   assert.ok(Math.abs(agentStyle.left) < 1 && Math.abs(agentStyle.right) < 1);
-  assert.ok(userStyle.alpha > 0 && userStyle.alpha < 255);
+  assert.equal(userStyle.alpha, 255);
   assert.equal(agentStyle.alpha, 0);
   await message.fill('Draft kept when switching');
 
@@ -2430,7 +2437,12 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   await heading('Second thread').waitFor();
   await complete.waitFor();
   await send('Request a check', 'approval');
-  await log.getByRole('heading', { name: 'Approval required' }).waitFor();
+  await log.getByRole('region', { name: 'Approval required' }).waitFor();
+  // The sidebar shows each thread's state beside its name.
+  const threadStatus = (thread: typeof firstThread) => thread.getAttribute('aria-description');
+  await secondThread.and(page.locator('[aria-description="Needs you"]')).waitFor();
+  await secondThread.getByText('Needs you', { exact: true }).waitFor();
+  assert.equal(await threadStatus(firstThread), null);
 
   await firstThread.click();
   assert.equal(await message.inputValue(), 'Draft kept when switching');
@@ -2453,9 +2465,12 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
 
   await send('Fail a turn', 'failure');
   await log.getByText(/The mock agent simulated a failure/).waitFor();
+  await secondThread.and(page.locator('[aria-description="Failed"]')).waitFor();
   await send('Try again');
+  await secondThread.and(page.locator('[aria-description="Running"]')).waitFor();
   await log.getByText(/Prompt: Try again/).waitFor();
   await complete.waitFor();
+  await secondThread.and(page.locator(':not([aria-description])')).waitFor();
   await page.reload();
   await heading('Second thread').waitFor();
   await log.getByText(/Prompt: Try again/).waitFor();
@@ -2501,7 +2516,7 @@ test('sidebar footer and history controls remain usable when collapsed', { timeo
   const footer = sidebar.locator('footer');
   const settings = footer.getByRole('link', { name: 'Settings' });
 
-  await heading('Draft release notes').waitFor();
+  await heading('New thread').waitFor();
   if (process.platform === 'darwin') {
     const chrome = await application.evaluate(({ BrowserWindow }) => {
       const owner = BrowserWindow.getAllWindows()[0];
@@ -2543,12 +2558,13 @@ test('sidebar footer and history controls remain usable when collapsed', { timeo
   await homeIcon.hover();
   await page.getByRole('tooltip', { name: 'Home', exact: true }).waitFor();
   await separator.press('ArrowRight');
-  await sidebar.getByRole('link', { name: 'Plan extension settings' }).click();
+  await appSections.getByRole('link', { name: 'Extensions', exact: true }).click();
+  await heading('Installed extensions').waitFor();
   await settings.click();
-  await heading('Settings').waitFor();
+  await heading('Layout').waitFor();
   await button('Reset sidebar widths').click();
   assert.equal(await button('Reset sidebar widths').isDisabled(), true);
-  const utilityToggle = page.getByRole('switch', { name: 'Show Browser and Files on Home' });
+  const utilityToggle = page.getByRole('switch', { name: 'Show Files on Home' });
   const sidebarToggle = page.getByRole('switch', { name: 'Show left sidebar' });
   await utilityToggle.press('Space');
   await sidebarToggle.press('Space');
@@ -2561,7 +2577,7 @@ test('sidebar footer and history controls remain usable when collapsed', { timeo
   const toggle = await button('Expand left sidebar').boundingBox();
   const rail = await sidebar.boundingBox();
   const section = await sidebar.getByRole('link', { name: 'Home', exact: true }).boundingBox();
-  const title = await heading('Settings').boundingBox();
+  const title = await page.locator('.workspace-header').getByText('Settings', { exact: true }).boundingBox();
   const toolbar = await sidebar.locator('.sidebar-toolbar').boundingBox();
   const header = await page.locator('.workspace-header').boundingBox();
   assert.ok(back && forward && toggle && rail && section && title && toolbar && header);
@@ -2581,15 +2597,15 @@ test('sidebar footer and history controls remain usable when collapsed', { timeo
   assert.equal(await sidebarToggle.getAttribute('aria-checked'), 'false');
 
   await button('Back').click();
-  await heading('Plan extension settings').waitFor();
-  assert.equal(await page.getByRole('complementary', { name: 'Additional windows' }).isVisible(), false);
+  await heading('Installed extensions').waitFor();
   await button('Back').click();
-  await heading('Draft release notes').waitFor();
+  await heading('New thread').waitFor();
+  assert.equal(await page.getByRole('complementary', { name: 'Additional windows' }).isVisible(), false);
   assert.equal(await button('Back').isDisabled(), true);
   await button('Forward').click();
-  await heading('Plan extension settings').waitFor();
+  await heading('Installed extensions').waitFor();
   await button('Forward').click();
-  await heading('Settings').waitFor();
+  await heading('Layout').waitFor();
   assert.equal(await button('Forward').isDisabled(), true);
   await sidebar.getByRole('link', { name: 'Tools', exact: true }).click();
   await heading('Tools').waitFor();
@@ -2606,7 +2622,7 @@ test('macOS fullscreen reclaims the traffic-light inset in both sidebar layouts'
   { skip: process.platform !== 'darwin', timeout: 30_000 }, async (context) => {
     const { application, page } = await launchWorkbench(context);
     const toolbar = page.locator('.sidebar-toolbar');
-    const title = page.getByRole('heading', { name: 'Draft release notes', exact: true });
+    const title = page.getByRole('heading', { name: 'New thread', exact: true });
     const button = (name: string) => toolbar.getByRole('button', { name, exact: true });
     const left = async (name: string) => {
       const box = await button(name).boundingBox();
@@ -2648,3 +2664,87 @@ test('macOS fullscreen reclaims the traffic-light inset in both sidebar layouts'
     await button('Expand left sidebar').click();
     assert.equal(await left('Back'), windowedBack);
   });
+
+test('a thread is deleted only after confirmation and stays deleted after restart', { timeout: 40_000 }, async (context) => {
+  const { page, relaunch } = await launchWorkbench(context);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Delete thread?' });
+  const thread = page.getByRole('link', { name: 'Disposable prompt' });
+  await button('New thread').click();
+  await page.getByRole('textbox', { name: 'Message' }).fill('Disposable prompt');
+  await button('Send message').click();
+  await page.getByRole('status').filter({ hasText: 'Response complete.' }).waitFor();
+
+  const deleteItem = page.getByRole('menuitem', { name: 'Delete thread' });
+  await button('Thread actions').click();
+  await deleteItem.click();
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await button('Thread actions').and(page.locator(':focus')).waitFor();
+  assert.equal(await thread.count(), 1);
+
+  await button('Thread actions').press('Enter');
+  await deleteItem.press('Enter');
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await thread.waitFor({ state: 'detached' });
+  await page.getByRole('heading', { name: 'Thread unavailable' }).waitFor({ state: 'hidden' });
+
+  const restored = await relaunch();
+  await restored.getByRole('navigation', { name: 'Standalone threads' }).waitFor();
+  assert.equal(await restored.getByRole('link', { name: 'Disposable prompt' }).count(), 0);
+});
+
+test('a narrow window keeps the composer and the side pane on screen', { timeout: 40_000 }, async (context) => {
+  const { application, page } = await launchWorkbench(context);
+  const composer = page.getByRole('region', { name: 'Message composer' });
+  const utility = page.getByRole('complementary', { name: 'Additional windows' });
+  await page.getByRole('button', { name: 'New thread', exact: true }).click();
+  await composer.getByRole('textbox', { name: 'Message' }).fill('Long line\n'.repeat(45).trim());
+  await composer.getByRole('button', { name: 'Send message', exact: true }).click();
+  await page.getByRole('status').filter({ hasText: 'Response complete.' }).waitFor();
+  for (const [width, height] of [[760, 560], [959, 700], [1180, 770]] as const) {
+    await application.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]?.setContentSize(size.width, size.height), { width, height });
+    await page.waitForFunction((size) => window.innerWidth === size.width && window.innerHeight === size.height, { width, height });
+    const input = await composer.boundingBox();
+    const pane = await utility.boundingBox();
+    assert.ok(input && pane);
+    assert.ok(input.y + input.height <= height, `composer ends at ${input.y + input.height} in a ${width}x${height} window`);
+    assert.ok(pane.height >= 160 && pane.y + pane.height <= height + 1, `side pane ${pane.y}+${pane.height} in a ${width}x${height} window`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), height);
+  }
+});
+
+test('the mock activity scenario shows reasoning between tool calls on one timeline', async (context) => {
+  const { page } = await launchWorkbench(context);
+  await page.getByRole('textbox', { name: 'Message' }).fill('First prompt');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await page.getByRole('status').filter({ hasText: 'Response complete.' }).waitFor();
+  await page.getByRole('combobox', { name: 'Scenario' }).click();
+  await page.getByRole('option', { name: 'Tool activity', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Message' }).fill('Fix the flaky test');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  await log.getByRole('region', { name: 'Approval required' }).waitFor();
+  await log.getByText('Waiting for you').waitFor();
+  const timeline = log.getByRole('region', { name: 'Tool calls' });
+  const steps = await timeline.locator('.activity-step').allInnerTexts();
+  assert.equal(steps.length, 5);
+  assert.match(steps[0]!, /only fails on a second run/);
+  assert.match(steps[1]!, /Read\s+sample\.test\.ts/);
+  assert.match(steps[2]!, /same file/);
+  assert.match(steps[3]!, /Edited\s+sample\.test\.ts[\s\S]*\+2 −1/);
+  assert.match(steps[4]!, /Run\s+pnpm[\s\S]*Queued/);
+  await page.getByRole('button', { name: 'Allow once' }).click();
+  await timeline.getByLabel('Latest output').waitFor();
+  await log.getByText(/Mock activity complete/).waitFor();
+  const activity = log.getByRole('button', { name: /^Worked for / }).last();
+  assert.equal(await activity.getAttribute('aria-expanded'), 'false');
+  await activity.press('Enter');
+  await timeline.getByRole('button', { name: /^Edit sample test.*Completed$/ }).press('Enter');
+  await timeline.getByRole('button', { name: /^Run tests.*Completed$/ }).press('Enter');
+  await timeline.getByLabel('Shell details').waitFor();
+  const column = (await log.boundingBox())!;
+  const right = column.x + column.width;
+  for (const box of await timeline.locator('.activity-step, .activity-step *').evaluateAll((nodes) =>
+    nodes.map((node) => node.getBoundingClientRect().right))) assert.ok(box <= right + 1, 'timeline stays inside the conversation column');
+});

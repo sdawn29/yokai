@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Button, Modal, Select } from '@yokai/ui';
+import { BaseButton, Button, Modal, Select } from '@yokai/ui';
 import type { ProjectSkill } from '@yokai/workbench-contract';
 import { workbenchClient } from '../../../platform/client';
 import { projectFolderLabel } from '../../projects/project-folder-label';
@@ -41,8 +41,8 @@ function SkillPreview({ projectId, draft, limit, disabled, onDraft, onClose }: P
 
   return <div className="mt-2.5 grid gap-2.5">
     {catalog.isPending && <p role="status" className="text-xs text-muted">Looking for project skills…</p>}
-    {catalog.error && <p role="alert" className="text-sm">{catalog.error.message}</p>}
-    {catalog.data && available.length === 0 && <p className="text-sm text-muted">No skills found in .agents/skills.</p>}
+    {catalog.error && <p role="alert" className="text-ui">{catalog.error.message}</p>}
+    {catalog.data && available.length === 0 && <p className="text-ui text-muted">No skills found in .agents/skills.</p>}
     {available.length > 0 && <div className="flex flex-wrap items-center gap-2">
       <Select label="Skill" variant="pill" value={selection} onValueChange={setSelection} items={[
         { value: emptySelection, label: 'Choose a skill' },
@@ -52,7 +52,7 @@ function SkillPreview({ projectId, draft, limit, disabled, onDraft, onClose }: P
     </div>}
     {catalog.data?.limited && <p role="status" className="text-xs text-muted">Showing a limited set of project skills.</p>}
     {skill && preview.isPending && <p role="status" className="text-xs text-muted">Loading skill text…</p>}
-    {preview.error && <p role="alert" className="text-sm">{preview.error.message}</p>}
+    {preview.error && <p role="alert" className="text-ui">{preview.error.message}</p>}
     {preview.data !== undefined && <pre aria-label="Skill text" tabIndex={0}
       className="ui-inset max-h-64 overflow-auto bg-inset/45 whitespace-pre-wrap wrap-anywhere p-2.5 text-xs leading-5">{preview.data}</pre>}
     {combined !== undefined && !fits && <p role="status" className="text-xs text-muted">
@@ -74,7 +74,8 @@ function SkillPreview({ projectId, draft, limit, disabled, onDraft, onClose }: P
 export function ProjectSkillPicker(props: PickerProps) {
   const [open, setOpen] = useState(false);
   return <>
-    <Button type="button" aria-haspopup="dialog" disabled={props.disabled} onClick={() => setOpen(true)}>Skills</Button>
+    <BaseButton type="button" aria-haspopup="dialog" disabled={props.disabled} onClick={() => setOpen(true)}
+      className="ui-press ui-pill cursor-pointer enabled:hover:bg-raised enabled:hover:text-ink disabled:cursor-not-allowed disabled:opacity-50">Skills</BaseButton>
     <Modal title="Project skills" open={open} onOpenChange={setOpen}>
       {open && <SkillPreview {...props} onClose={() => setOpen(false)} />}
     </Modal>

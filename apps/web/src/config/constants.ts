@@ -22,7 +22,7 @@ export const layoutStorageKey = 'yokai:layout';
 export const sidebarLayout = {
   dockRightAt: 960,
   workspaceMin: 360,
-  activityRailWidth: 44,
+  activityRailWidth: 48,
   collapsedToolbarWidth: 176,
   keyboardStep: 16,
   left: { min: 170, max: 400, defaultShare: 0.18, defaultMax: 224 },

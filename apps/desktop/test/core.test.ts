@@ -9,14 +9,19 @@ import { setTimeout } from 'node:timers/promises';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { lmStudio } from '../src/agents/lm-studio';
+import { mockAgent } from '../src/agents/mock-adapter';
+import { ollama } from '../src/agents/ollama';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { startAgentMcp } from '../src/agents/agent-mcp';
 import type { ExtensionManifest } from '@yokai/sdk';
-import { agentSnapshotSchema, projectSkillLimits } from '@yokai/workbench-contract';
+import { agentActivityLimits, agentLimits, agentSnapshotSchema, projectSkillLimits } from '@yokai/workbench-contract';
 import { modelSettingsFromCatalog, readAcpModelCatalog } from '../src/agents/acp-models';
 import { acpThread } from '../src/agents/acp-thread';
-import { AgentHistory, readLegacyThreads } from '../src/agents/history';
+import { AgentHistory, readLegacyThreads, storedThread } from '../src/agents/history';
 import { AgentSessions } from '../src/agents/sessions';
 import { ollamaConfig } from '../src/config/constants';
 import { SettingsStore } from '../src/config/settings-store';
@@ -861,12 +866,14 @@ test('Cursor ACP negotiates, reuses the remote session, scopes approvals, cancel
   });
 
   let response = '';
+  let thought = '';
   let requestCount = 0;
   const controller = new AbortController();
   const run = (prompt: string, signal = new AbortController().signal, decision: 'approved' | 'denied' = 'approved') =>
     adapter.run({ prompt, scenario: 'reply' }, {
       signal,
       emitText: (chunk) => { response += chunk; },
+      emitThought: (chunk) => { thought += chunk; },
       requestApproval: async (title, details) => {
         requestCount++;
         assert.equal(title, 'Preview the sample');
@@ -879,6 +886,7 @@ test('Cursor ACP negotiates, reuses the remote session, scopes approvals, cancel
   assert.equal(response, 'Cursor turn 1. Reply received.');
   await run('approve');
   assert.match(response, /Cursor turn 2. Permission outcome: once/);
+  assert.equal(thought, 'Fixture private reasoning');
   await run('approve', undefined, 'denied');
   assert.match(response, /Cursor turn 3. Permission outcome: deny/);
   await run('missing details');
@@ -1373,4 +1381,161 @@ test('malformed RPC and stalled workers are retired and reject pending operation
     assert.equal(failure, expected);
     assert.equal(killed, true);
   }
+});
+
+function replyingThread(reply = 'Credential rotation verified') {
+  return { run: async (_input: unknown, turn: { emitText(chunk: string): void }) => turn.emitText(reply), close: async () => {} };
+}
+
+test('deleting a thread removes it from memory, search and disk, and frees a slot', async (context) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'yokai-delete-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const database = await openWorkbenchDatabase(context, directory);
+  const history = new AgentHistory(database, () => {});
+  history.load();
+  const agents: AgentSessions = new AgentSessions(() => replyingThread(), () => history.checkpoint(agents.savedSessions()));
+  const ids = Array.from({ length: agentLimits.sessions }, () => agents.create());
+  const [first] = ids;
+  assert.ok(first);
+  assert.throws(() => agents.create(), /Delete a thread/);
+  agents.send({ sessionId: first, prompt: 'Check permissions', scenario: 'reply' });
+  await setTimeout(10);
+  history.flush();
+  assert.equal(database.searchConversations('rotation')[0]?.id, first);
+
+  await agents.delete(first, () => history.remove(first));
+  history.flush();
+
+  assert.deepEqual(agents.snapshot().sessions.map(({ id }) => id), ids.slice(1));
+  assert.deepEqual(database.searchConversations('rotation'), []);
+  const reopened = await openWorkbenchDatabase(context, directory);
+  assert.deepEqual(reopened.loadThreads().map(({ id }) => id), ids.slice(1));
+  assert.ok(agents.create());
+});
+
+test('a thread with a running response or a failed disk delete is kept', async () => {
+  let finish = () => {};
+  const agents = new AgentSessions(() => ({
+    run: () => new Promise<void>((resolve) => { finish = resolve; }), close: async () => {},
+  }), () => {});
+  const sessionId = agents.create();
+  await assert.rejects(agents.delete(randomUUID(), () => assert.fail('Unexpected disk delete')), { code: 'NOT_FOUND' });
+  agents.send({ sessionId, prompt: 'Keep working', scenario: 'reply' });
+  await assert.rejects(agents.delete(sessionId, () => assert.fail('Unexpected disk delete')), { code: 'BUSY' });
+  finish();
+  await setTimeout(10);
+  await assert.rejects(agents.delete(sessionId, () => { throw new Error('disk full'); }), /disk full/);
+  assert.equal(agents.snapshot().sessions[0]?.id, sessionId);
+});
+
+test('deleting a thread while it switches agents starts no new agent process', async () => {
+  let created = 0;
+  const agents = new AgentSessions(() => replyingThread(), () => {}, {
+    codex: () => { created++; return replyingThread(); },
+  });
+  const sessionId = agents.create();
+  let choose: (setup: { roots: string[] }) => void = () => {};
+  const switching = agents.switchAgent({ sessionId, provider: 'codex' }, () => new Promise((resolve) => { choose = resolve; }));
+  await agents.delete(sessionId, () => {});
+  choose({ roots: [tmpdir()] });
+  await assert.rejects(switching, { code: 'CANCELLED' });
+  assert.equal(created, 0);
+});
+
+test('deleting a thread while it reconnects closes the agent and leaves it deleted', async () => {
+  let closed = 0;
+  let connect = () => {};
+  const agents = new AgentSessions(() => replyingThread(), () => {}, {
+    codex: () => ({
+      ...replyingThread(), close: async () => { closed++; },
+      resume: () => new Promise<void>((resolve) => { connect = resolve; }),
+    }),
+  });
+  const sessionId = randomUUID();
+  agents.restore([{ id: sessionId, title: 'Saved', provider: 'codex', historyOnly: true, turns: [],
+    resume: { sessionId: 'remote', roots: [tmpdir()] } }]);
+  const reconnecting = agents.resume(sessionId, async () => {});
+  await setTimeout(10);
+  await agents.delete(sessionId, () => {});
+  connect();
+  await assert.rejects(reconnecting, { code: 'CANCELLED' });
+  assert.ok(closed >= 1);
+  assert.deepEqual(agents.snapshot().sessions, []);
+});
+
+test('reasoning is kept in order between tool calls, bounded, and left out of saved history', async (context) => {
+  const sessions = new AgentSessions(() => ({
+    async run(_, { emitThought, emitTool }) {
+      emitThought?.('Look at ');
+      emitThought?.('the test.');
+      emitTool?.({ id: 'read', title: 'Read test', status: 'in_progress' });
+      emitThought?.('It shares a file.');
+      emitTool?.({ id: 'read', status: 'completed' });
+      emitThought?.(' So isolate it.');
+      emitTool?.({ id: 'edit', title: 'Edit test', status: 'completed' });
+      emitThought?.('x'.repeat(agentActivityLimits.thought));
+    },
+    close() {},
+  }), (snapshot) => { agentSnapshotSchema.parse(snapshot); });
+  context.after(() => sessions.stopAll());
+  const sessionId = sessions.create();
+  sessions.send({ sessionId, prompt: 'Fix it', scenario: 'reply' });
+  await waitFor(() => sessions.snapshot().sessions[0]?.turns[0]?.status === 'completed');
+  const thoughts = sessions.snapshot().sessions[0]!.turns[0]!.thoughts!;
+  assert.deepEqual(thoughts.slice(0, 2).map(({ text, after }) => [text, after]), [
+    ['Look at the test.', undefined], ['It shares a file. So isolate it.', 'read'],
+  ]);
+  assert.equal(thoughts[2]?.after, 'edit');
+  // Reasoning between two calls keeps them from folding into one group.
+  assert.equal(sessions.snapshot().sessions[0]!.turns[0]!.toolCalls![1]!.startsGroup, true);
+  assert.equal(thoughts[2]?.text.length, agentActivityLimits.thought);
+  assert.equal(storedThread(sessions.savedSessions()[0]!).turns[0]?.thoughts, undefined);
+});
+
+test('local model adapters report reasoning apart from the answer', async (context) => {
+  const server = createServer((request, response) => {
+    request.resume();
+    if (request.url === '/api/chat') {
+      response.end([
+        { message: { role: 'assistant', content: '', thinking: 'Ollama thought' }, done: false },
+        { message: { role: 'assistant', content: 'Answer' }, done: true, done_reason: 'stop' },
+      ].map((line) => JSON.stringify(line)).join('\n'));
+    } else {
+      response.end([
+        { choices: [{ index: 0, delta: { reasoning: 'New field. ' }, finish_reason: null }] },
+        { choices: [{ index: 0, delta: { reasoning_content: 'Old field.' }, finish_reason: null }] },
+        { choices: [{ index: 0, delta: { content: 'Answer' }, finish_reason: 'stop' }] },
+      ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join('') + 'data: [DONE]\n\n');
+    }
+  }).listen(0, '127.0.0.1');
+  context.after(() => { server.close(); });
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+  for (const [model, expected] of [[ollama('m', port), 'Ollama thought'], [lmStudio('m', port), 'New field. Old field.']] as const) {
+    let thought = '';
+    let text = '';
+    await model.reply([{ role: 'user', text: 'Hi' }], [], {
+      signal: new AbortController().signal,
+      emitText: (chunk) => { text += chunk; },
+      emitThought: (chunk) => { thought += chunk; },
+    });
+    assert.equal(thought, expected);
+    assert.equal(text, 'Answer');
+  }
+});
+
+test('the mock activity scenario produces reasoning, tool calls and an approval', async (context) => {
+  const sessions = new AgentSessions(mockAgent, (snapshot) => { agentSnapshotSchema.parse(snapshot); });
+  context.after(() => sessions.stopAll());
+  const sessionId = sessions.create();
+  sessions.send({ sessionId, prompt: 'Fix the test', scenario: 'activity' });
+  const turn = () => sessions.snapshot().sessions[0]!.turns[0]!;
+  await waitFor(() => turn().approval?.status === 'pending');
+  assert.ok(turn().thoughts?.length);
+  assert.deepEqual(turn().toolCalls?.map(({ kind, status }) => [kind, status]), [
+    ['read', 'completed'], ['edit', 'completed'], ['execute', 'pending'],
+  ]);
+  sessions.answer({ sessionId, turnId: turn().id, approvalId: turn().approval!.id, approve: true });
+  await waitFor(() => turn().status === 'completed');
+  assert.equal(turn().toolCalls?.at(-1)?.status, 'completed');
 });

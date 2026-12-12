@@ -15,6 +15,10 @@ export function useCreateAgentSession() {
   return useMutation({ mutationFn: workbenchClient.agents.create });
 }
 
+export function useDeleteAgentSession() {
+  return useMutation({ mutationFn: workbenchClient.agents.delete });
+}
+
 const reconnecting = new Map<string, Promise<null>>();
 
 function resumeAgentSession(args: Actions['resumeAgentSession']['args']) {

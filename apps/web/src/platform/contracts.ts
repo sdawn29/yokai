@@ -13,6 +13,11 @@ export interface WorkbenchClient {
     resetExecutable(args: Actions['resetAgentExecutable']['args']): Promise<Actions['resetAgentExecutable']['result']>;
     setExternalEnabled(args: Actions['setExternalProviderEnabled']['args']): Promise<Actions['setExternalProviderEnabled']['result']>;
     saveLocal(args: Actions['saveLocalProvider']['args']): Promise<Actions['saveLocalProvider']['result']>;
+    getSetup(): Promise<Actions['getSetup']['result']>;
+    installSetupStep(args: Actions['installSetupStep']['args']): Promise<Actions['installSetupStep']['result']>;
+    cancelSetupInstall(): Promise<Actions['cancelSetupInstall']['result']>;
+    copySetupCommand(args: Actions['copySetupCommand']['args']): Promise<null>;
+    openSetupGuide(args: Actions['openSetupGuide']['args']): Promise<null>;
   };
   projects: {
     list(): Promise<Project[]>;
@@ -46,6 +51,7 @@ export interface WorkbenchClient {
     switchAgent(args: Actions['switchAgent']['args']): Promise<null>;
     stop(args: Actions['stopAgentTurn']['args']): Promise<null>;
     answer(args: Actions['answerAgentApproval']['args']): Promise<null>;
+    delete(args: Actions['deleteAgentSession']['args']): Promise<null>;
   };
   workbench: {
     getSnapshot(options?: RequestOptions): Promise<Workbench>;

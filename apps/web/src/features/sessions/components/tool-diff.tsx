@@ -64,6 +64,12 @@ function diffLines(before: string[], after: string[]) {
   return { lines, changeCount: change + 1 };
 }
 
+export function countChanges({ before, after }: Pick<FileDiff, 'before' | 'after'>) {
+  const split = (text: string) => text.match(/[^\n]*\n|[^\n]+$/g)?.slice(0, activityDiffLineLimit) ?? [];
+  const { lines } = diffLines(split(before ?? ''), split(after));
+  return { added: lines.filter(({ sign }) => sign === '+').length, removed: lines.filter(({ sign }) => sign === '-').length };
+}
+
 function splitRows(lines: DiffLine[]) {
   const rows: { key: string; before?: DiffLine; after?: DiffLine }[] = [];
   let removed: DiffLine[] = [];

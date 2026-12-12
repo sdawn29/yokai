@@ -267,7 +267,7 @@ export class AgentSessions {
   }
 
   create(provider: AgentProvider = 'mock', roots: string[] = [], projectId?: string, model?: AgentModel, modelSettings?: AgentModelSettings) {
-    if (this.state.sessions.length >= agentLimits.sessions) throw new YokaiError('BUSY', 'Thread history has reached its current limit.');
+    if (this.state.sessions.length >= agentLimits.sessions) throw new YokaiError('BUSY', `Yokai keeps up to ${agentLimits.sessions} threads. Delete a thread to start another.`);
     const id = randomUUID();
     if (isNativeAgent(provider)) model = this.requireNativeProvider(provider).model;
     else this.threads.set(id, this.makeThread(id, provider, roots, projectId, model, modelSettings));
@@ -292,7 +292,9 @@ export class AgentSessions {
     try {
       const setup = await prepare(session.projectId, this.standaloneRoots.get(sessionId));
       if (!setup) return;
-      if (this.state.sessions.find(({ id }) => id === sessionId)?.projectId !== session.projectId) {
+      const current = this.state.sessions.find(({ id }) => id === sessionId);
+      if (!current) throw new YokaiError('CANCELLED', 'This thread was deleted.');
+      if (current.projectId !== session.projectId) {
         throw new YokaiError('CANCELLED', 'The thread project changed. Choose the agent again.');
       }
       const previous = this.threads.get(sessionId);
@@ -400,6 +402,25 @@ export class AgentSessions {
       return this.state.sessions.find(({ id }) => id === sessionId)?.models ?? null;
     } finally {
       this.configuring.delete(sessionId);
+    }
+  }
+
+  /** `forget` removes the saved copy first, so a failed disk delete keeps the thread. */
+  async delete(sessionId: string, forget: () => void) {
+    if (!this.state.sessions.some(({ id }) => id === sessionId)) throw new YokaiError('NOT_FOUND', 'This thread is unavailable.');
+    if (this.running.has(sessionId)) throw new YokaiError('BUSY', 'Stop or finish the current turn before deleting this thread.');
+    forget();
+    const thread = this.threads.get(sessionId);
+    this.threads.delete(sessionId);
+    this.standaloneRoots.delete(sessionId);
+    this.resumable.delete(sessionId);
+    this.nativeSummaries.delete(sessionId);
+    this.externalSummaries.delete(sessionId);
+    this.publish(this.state.sessions.filter(({ id }) => id !== sessionId));
+    try {
+      await thread?.close();
+    } catch {
+      // The thread is already deleted.
     }
   }
 
@@ -513,6 +534,18 @@ export class AgentSessions {
       await thread.run(input, {
         signal,
         requestApproval: (description, details, approvalSignal) => this.requestApproval(sessionId, run, description, details, approvalSignal),
+        emitThought: (chunk) => {
+          if (signal.aborted || !chunk) return;
+          this.updateTurn(sessionId, run, (turn) => {
+            const thoughts = turn.thoughts ?? [];
+            const after = turn.toolCalls?.at(-1)?.id;
+            const last = thoughts.at(-1);
+            const open = last && last.after === after ? last : undefined;
+            const text = ((open?.text ?? '') + chunk).slice(0, agentActivityLimits.thought);
+            if (!text.trim() || text === open?.text) return turn;
+            return { ...turn, thoughts: [...(open ? thoughts.slice(0, -1) : thoughts), { text, after }].slice(-agentActivityLimits.thoughts) };
+          });
+        },
         emitPlan: (plan) => {
           if (!signal.aborted) this.updateTurn(sessionId, run, (turn) => ({ ...turn, plan }));
         },
@@ -533,7 +566,9 @@ export class AgentSessions {
               return { ...turn, toolCalls: calls.map((call) => call === existing ? updated : call) };
             }
             if (!update.title || !update.status) return turn;
-            const call = { ...update, title: update.title, status: update.status };
+            const previous = calls.at(-1);
+            const call = { ...update, title: update.title, status: update.status,
+              startsGroup: previous && turn.thoughts?.some(({ after }) => after === previous.id) ? true as const : update.startsGroup };
             return { ...turn, toolCalls: [...calls, call].slice(-agentActivityLimits.tools) };
           });
         },

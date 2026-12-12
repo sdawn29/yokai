@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import { Button, FolderAddIcon, FolderIcon, Modal, TextField, Tooltip, XIcon } from '@yokai/ui';
+import { Button, FolderAddIcon, FolderIcon, Modal, TextField, Tooltip, XIcon, BaseButton } from '@yokai/ui';
 import { projectFolderLimit, projectNameLimit } from '@yokai/workbench-contract';
 import type { Project, ProjectFolder } from '@yokai/workbench-contract';
 import { useAddProject, usePickProjectFolders } from '../data/project-queries';
@@ -28,10 +28,10 @@ export function NewProjectDialog({ onCreated }: { onCreated(project: Project): v
 
   return <>
     <Tooltip text="Add project" side="right">
-      <button type="button" className="grid size-6 shrink-0 place-items-center rounded-sm border-0 bg-transparent p-0 text-muted opacity-0 group-hover/project-heading:opacity-100 hover:text-ink focus-visible:text-ink focus-visible:opacity-100 motion-safe:transition-colors"
+      <BaseButton type="button" className="grid size-6 shrink-0 place-items-center rounded-control border-0 bg-transparent p-0 text-muted hover:text-ink motion-safe:transition-colors"
         aria-label="Add project" aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <FolderAddIcon size={14} className="size-3.5" />
-      </button>
+      </BaseButton>
     </Tooltip>
     <Modal title="New project" open={open} initialFocus={'#' + inputId} dismissible={!pending}
       onOpenChange={(next) => { if (!next) close(); }}>
@@ -65,11 +65,11 @@ export function NewProjectDialog({ onCreated }: { onCreated(project: Project): v
             </div>
             {folders.length > 0 && <ul aria-label="Selected source folders" className="rule-t ui-dividers max-h-44 overflow-y-auto overscroll-contain px-2.5">
               {folders.map((folder, index) => <li key={folder.id} className="flex min-w-0 items-center gap-2.5 py-2">
-                <span className="grid size-control shrink-0 place-items-center rounded-control bg-white/6 text-muted"><FolderIcon size={15} /></span>
+                <span className="grid size-control shrink-0 place-items-center rounded-control bg-raised text-muted"><FolderIcon size={15} /></span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                    <span className="min-w-0 wrap-anywhere text-[13px] font-medium">{folder.name}</span>
-                    {index === 0 && <span className="rounded-control bg-white/6 px-1.5 text-[11px] text-muted">Working directory</span>}
+                    <span className="min-w-0 wrap-anywhere text-ui font-medium">{folder.name}</span>
+                    {index === 0 && <span className="rounded-control bg-raised px-1.5 text-caption text-muted">Working directory</span>}
                   </div>
                   {folder.parent && <p className="wrap-anywhere text-xs text-subtle">{folder.parent}</p>}
                 </div>

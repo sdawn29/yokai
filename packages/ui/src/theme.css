@@ -1,30 +1,47 @@
 @theme {
-  --color-canvas: #151515;
-  --color-sidebar: #191919;
-  --color-panel: #1e1e1e;
-  --color-raised: #262626;
-  --color-inset: #181818;
-  --color-line: #252525;
-  --color-edge: #2b2b2b;
-  --color-ink: #efefef;
-  --color-muted: #ababab;
+  --color-canvas: #141414;
+  --color-sidebar: #1b1b1b;
+  --color-panel: #202020;
+  --color-raised: #2a2a2a;
+  --color-inset: #171717;
+  --color-selected: #333333;
+  --color-line: #2e2e2e;
+  --color-edge: #3d3d3d;
+  --color-ink: #f2f2f2;
+  --color-muted: #b4b4b4;
   --color-subtle: #949494;
-  --color-selected: #2e2e2e;
-  --color-action: #353535;
-  --color-action-hover: #414141;
-  --color-thread: #333333;
+  --color-primary: #ececec;
+  --color-primary-hover: #ffffff;
+  --color-on-primary: #141414;
+  --color-thread: #3d3d3d;
+  /* Context tones: the strong value is for text and shapes, the soft tint sits behind status labels and notices. */
   --color-positive: #9abd9e;
-  --color-caution: #c9aa79;
-  --color-danger: #dca6a1;
-  --shadow-overlay: 0 8px 28px #0005;
+  --color-positive-soft: #9abd9e1f;
+  --color-caution: #d4b483;
+  --color-caution-soft: #c9aa7924;
+  --color-caution-edge: #6b5a38;
+  --color-danger: #ee9a93;
+  --color-danger-soft: #e8938c24;
+  --color-on-danger: #1f0c0a;
+  --color-info: #93b4dc;
+  --color-info-soft: #8fb3d924;
+  --shadow-overlay: 0 12px 32px #00000080;
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Consolas, monospace;
+  --text-caption: 0.6875rem;
+  --text-caption--line-height: 1rem;
+  --text-ui: 0.8125rem;
+  --text-ui--line-height: 1.125rem;
+  --text-title: 1.25rem;
+  --text-title--line-height: 1.75rem;
   --spacing-control: 1.75rem;
+  --spacing-main: 2rem;
   --spacing-toolbar: 2.75rem;
-  --radius-control: 0.5rem;
-  --radius-field: 0.75rem;
-  --radius-surface: 0.875rem;
-  --radius-overlay: 1.25rem;
+  --radius-control: 0.625rem;
+  --radius-field: 0.875rem;
+  --radius-surface: 1.125rem;
+  --radius-overlay: 1.375rem;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 :root {
@@ -35,23 +52,35 @@
   --ui-muted-foreground: var(--color-muted);
   --ui-border: var(--color-line);
   --ui-input: var(--color-edge);
-  --ui-primary: var(--color-action);
-  --ui-primary-foreground: var(--color-ink);
+  --ui-primary: var(--color-primary);
+  --ui-primary-foreground: var(--color-on-primary);
   --ui-ring: transparent;
   --ui-ring-border: var(--color-edge);
   --ui-shadow: var(--shadow-overlay);
-  --ui-focus-fill: #ffffff16;
+  --ui-focus-width: 2px;
+  --ui-radius: var(--radius-control);
+  /* The glyphs web.css masks onto parts that hold no icon, redrawn with Lucide's paths. */
+  --ui-icon-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --ui-icon-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  --ui-icon-minus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E");
+  --ui-icon-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M5 12h14M12 5v14'/%3E%3C/svg%3E");
+  --ui-icon-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E");
 }
 
 @media (prefers-contrast: more) {
-  :root { --ui-focus-fill: #ffffff30; }
+  :root { --ui-focus-width: 3px; }
 }
 
 @layer utilities {
   p[role="alert"] { color: var(--color-danger); }
 
   :focus-visible:not(.ui-focus-delegate, .ui-input) {
-    @apply ui-focus-fill;
+    outline: var(--ui-focus-width) solid var(--color-ink);
+    outline-offset: 2px;
+
+    @media (forced-colors: active) {
+      outline-color: Highlight;
+    }
   }
 
   .ui-input:focus {
@@ -91,13 +120,38 @@
   to { outline-style: solid; outline-color: transparent; }
 }
 
-@utility ui-focus-fill {
-  background-image: linear-gradient(var(--ui-focus-fill), var(--ui-focus-fill));
-  outline: none;
+@utility ui-focus-ring {
+  outline: var(--ui-focus-width) solid var(--color-ink);
+  outline-offset: calc(-1 * var(--ui-focus-width));
   @media (forced-colors: active) {
-    outline: 2px solid Highlight;
-    outline-offset: -2px;
+    outline-color: Highlight;
   }
+}
+
+/* Rows sit flush inside scroll containers, which would clip an outer ring. */
+@utility ui-focus-inside {
+  &:focus-visible {
+    outline-offset: calc(-1 * var(--ui-focus-width));
+  }
+}
+
+@utility ui-press {
+  @media (prefers-reduced-motion: no-preference) {
+    transition-property: background-color, color, border-color, filter, scale;
+    transition-duration: 120ms;
+    transition-timing-function: var(--ease-out);
+    &:active:not(:disabled) {
+      scale: 0.97;
+    }
+  }
+}
+
+@utility ui-popup-motion {
+  @apply origin-(--transform-origin) transition-[opacity,scale] duration-160 ease-out data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-96 data-ending-style:opacity-0 motion-reduce:transition-none;
+}
+
+@utility ui-dialog-motion {
+  @apply transition-[opacity,scale] duration-200 ease-out data-starting-style:scale-97 data-starting-style:opacity-0 data-ending-style:scale-97 data-ending-style:opacity-0 motion-reduce:transition-none;
 }
 
 @utility ui-focus-delegate {
@@ -166,27 +220,38 @@
   @apply flex min-h-control min-w-0 items-center gap-2 px-3 py-1.5;
 }
 
+/* A compact control under the composer, such as the project or model choice. */
+@utility ui-pill {
+  @apply inline-flex h-6 min-w-0 items-center gap-1.5 rounded-full border border-solid border-line bg-transparent px-2.5 text-xs text-muted;
+}
+
 @utility ui-section-title {
-  @apply text-lg leading-6 font-semibold tracking-tight;
+  @apply text-sm leading-5 font-semibold;
 }
 
 @utility ui-page-title {
-  @apply text-[22px] leading-7 font-semibold tracking-tight;
+  @apply text-title font-semibold tracking-tight;
 }
 
+@utility ui-group-label {
+  @apply text-caption font-semibold text-subtle;
+}
+
+/* Level 1, grouped: a hairline around the group and between its rows, no fill. */
 @utility ui-list {
-  @apply ui-dividers rounded-surface ui-squircle bg-panel;
+  @apply ui-dividers ui-edge rounded-surface ui-squircle border-line;
 }
 
 @utility ui-list-link {
-  @apply ui-row rounded-control ui-squircle text-ink no-underline hover:bg-raised motion-safe:transition-colors;
+  @apply ui-row ui-focus-inside rounded-control ui-squircle text-ink no-underline hover:bg-raised motion-safe:transition-colors;
   li:first-child > & { border-start-start-radius: var(--radius-surface); border-start-end-radius: var(--radius-surface); }
   li:last-child > & { border-end-start-radius: var(--radius-surface); border-end-end-radius: var(--radius-surface); }
 }
 
 @layer components {
+  /* Level 0, flat: a fill step and no border. */
   .ui-surface {
-    @apply rounded-surface ui-squircle bg-panel;
+    @apply rounded-surface ui-squircle bg-sidebar;
   }
 
   .ui-inset {
@@ -198,30 +263,33 @@
   }
 
   .ui-status {
-    @apply inline-flex min-h-5 items-center gap-1.5 rounded-control bg-raised px-1.5 text-xs leading-5 text-muted;
+    @apply inline-flex min-h-5 items-center gap-1.5 text-xs leading-5 text-muted;
   }
 
-  .ui-status-dot {
-    @apply size-1.5 shrink-0 rounded-full bg-subtle;
-  }
-
-  .ui-status-dot[data-indicator="on"] { @apply bg-positive; }
-  .ui-status-dot[data-indicator="attention"] { @apply bg-caution; }
+  .ui-status[data-indicator="on"] { @apply text-positive; }
+  .ui-status[data-indicator="attention"] { @apply text-caution; }
+  .ui-status[data-indicator="failed"] { @apply text-danger; }
+  .ui-status[data-indicator="running"] { @apply text-info; }
+  .ui-status[data-tint] { @apply rounded-md bg-white/6 px-2; }
+  .ui-status[data-tint][data-indicator="on"] { @apply bg-positive-soft; }
+  .ui-status[data-tint][data-indicator="attention"] { @apply bg-caution-soft; }
+  .ui-status[data-tint][data-indicator="failed"] { @apply bg-danger-soft; }
+  .ui-status[data-tint][data-indicator="running"] { @apply bg-info-soft; }
 
   .ui-switch {
-    @apply ui-edge relative m-0 inline-flex h-6 w-10 shrink-0 items-center rounded-full bg-inset p-0.5 data-checked:bg-action;
+    @apply relative m-0 inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-solid border-[#6a6a6a] bg-transparent p-px data-checked:border-primary data-checked:bg-primary;
   }
 
   .ui-switch-thumb {
-    @apply size-4 rounded-full bg-muted;
+    @apply size-3.5 rounded-full bg-subtle motion-safe:transition-[margin,background-color] motion-safe:duration-120;
   }
 
   .ui-switch[data-checked] .ui-switch-thumb {
-    @apply ms-auto bg-ink;
+    @apply ms-auto bg-on-primary;
   }
 
   .ui-input {
-    @apply ui-edge appearance-none rounded-field ui-squircle bg-inset text-sm text-ink caret-ink placeholder:text-muted motion-safe:transition-colors;
+    @apply ui-edge appearance-none rounded-field ui-squircle bg-inset text-ui text-ink caret-ink placeholder:text-muted motion-safe:transition-colors;
   }
 
   .ui-input[data-invalid]:focus-visible {
@@ -245,6 +313,6 @@
   }
 
   .ui-keycap {
-    @apply inline-grid min-h-4.5 min-w-4.5 place-items-center rounded-md border-0 bg-raised px-1 font-sans text-[11px] leading-none text-ink;
+    @apply inline-grid min-h-4.5 min-w-4.5 place-items-center rounded-control border-0 bg-raised px-1 font-sans text-caption leading-none text-ink;
   }
 }

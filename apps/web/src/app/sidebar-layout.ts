@@ -54,7 +54,7 @@ export function useSidebarLayout(leftOpen: boolean, rightOpen: boolean, widths: 
     : 0;
 
   return {
-    shellRef, leftDocked, rightDocked,
+    shellRef, available, leftDocked, rightDocked,
     left: { width: leftWidth, min: minLeft, max: Math.min(left.max, available - workspaceMin - rightWidth) },
     right: { width: rightWidth, min: right.min, max: rightMax },
   };

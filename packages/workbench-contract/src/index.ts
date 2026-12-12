@@ -86,7 +86,7 @@ export const viewContent = z.strictObject({
 
 const operation = { id: contributionId, requestId: z.uuid() };
 export { configuredModelName, executablePath, localModelPort, localProviderSettings, settingsLimits } from './settings';
-export type { SettingsSnapshot } from './settings';
+export type { SettingsSnapshot, SetupSnapshot, SetupStep, SetupStepId } from './settings';
 
 const actions = {
   ...agentActions,

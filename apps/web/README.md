@@ -10,10 +10,10 @@ Run `pnpm dev:web` from the workspace root for the Vite browser preview. It read
 
 ## Routes and state
 
-- `/` is Home. The typed `session` search parameter selects a thread, and `project` opens a registered local folder's overview. Home supplies the Browser and Files pane.
+- `/` is Home. The typed `session` search parameter selects a thread, and `project` opens a registered local folder's overview. Home supplies the Files pane. The Browser fixture and sample files appear only in the web preview.
 - `/extensions` and `/extensions/$extensionId` show installed extensions and their details.
 - `/tools` and `/tools/$toolId` show registered tools and the selected runner.
-- `/settings` exposes workbench layout preferences for the current launch.
+- `/settings` holds layout preferences and, in the desktop app, provider setup, installs and connections.
 
 The workbench frame owns the permanent activity rail. Each section supplies the contents of the collapsible sidebar beside it.
 - `/views/$viewId` opens a declarative contribution.

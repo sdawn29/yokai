@@ -1,0 +1,241 @@
+# Frontend design
+
+This is the design system for Yokai's renderer (`apps/web`) and shared UI package (`packages/ui`). It describes the target design that came out of the December 2026 audit and mock review. [WORKBENCH.md](WORKBENCH.md) describes how each workbench feature behaves; this file describes how every surface looks. Where the current code differs, **Changes from today** lists the work.
+
+## Principles
+
+- **Flat.** Structure comes from steps of gray, not from borders and shadows. A group is either a fill step or a hairline list, never both. Only floating overlays cast a shadow.
+- **Color means state.** The interface is grayscale. Color appears only to say something: a status, a warning, a failure, an addition or removal in a diff, or a provider's own mark.
+- **One clear hierarchy.** One page title, then headings, then body text, then metadata. Each level differs in size or weight, never both at once without reason.
+- **Shared pieces.** Every surface is built from components in `@yokai/ui`, which wrap UI SDK behaviors. A feature does not restyle a shared component or draw its own copy of one.
+- **Dense, but legible.** Compact rows and controls, a little inset padding everywhere, readable secondary text.
+
+## Layout
+
+The window is a row of four regions on the canvas color:
+
+| Region | Width | Fill | Contents |
+|---|---|---|---|
+| Section rail | 48 px | sidebar | Home, Extensions, Tools; Settings at the bottom. 32 px icon buttons, 4 px apart. |
+| Section sidebar | 232 px default, resizable | sidebar | Main action, Search, then labelled groups of rows. |
+| Workspace | Remaining | canvas | 44 px header with the breadcrumb, the page status and page actions; then the page. |
+| Utility pane (Home only) | 288 px default, resizable | sidebar | Browser and Files tabs, the file tree, then the preview. |
+
+- Toolbars and headers are 44 px tall. The breadcrumb names the section and the page, such as **Settings / Providers / Codex**, with the last part in ink and semibold.
+- Page content starts 32 px from the workspace edges (24 px from the header) and is capped at a readable width: 720 px for a thread, 760 px for detail and settings pages, 960 px for the tool runner.
+- Below 960 px the section sidebar opens over the workspace, and the utility pane moves under the composer with its own tab row, capped at 40% of the window height.
+
+## Color
+
+All colors are tokens in `packages/ui/src/theme.css`, available as Tailwind utilities such as `text-caution` and `bg-caution-soft`. Features use the tokens, never raw values.
+
+### Neutrals
+
+| Token | Value | Use |
+|---|---|---|
+| `canvas` | `#141414` | Workspace ground |
+| `sidebar` | `#1b1b1b` | Rail, sidebars, utility pane, composer, grouped panels |
+| `panel` | `#202020` | Overlays |
+| `inset` | `#171717` | Fields, code, logs, command output |
+| `raised` | `#2a2a2a` | Hover, secondary buttons, the user's message |
+| `selected` | `#333333` | Selected row, active tab or segment |
+| `line` | `#2e2e2e` | Hairlines between rows and around grouped lists |
+| `edge` | `#3d3d3d` | Overlay edge, slider fill |
+| `ink` | `#f2f2f2` | Primary text |
+| `muted` | `#b4b4b4` | Secondary text, descriptions |
+| `subtle` | `#949494` | Metadata, labels, placeholders, icons at rest |
+
+### Context tones
+
+Each tone has a strong value for text and shapes and a soft tint for the background of status labels and notices.
+
+| Tone | Strong | Soft tint | Means |
+|---|---|---|---|
+| `positive` | `#9abd9e` | `#9abd9e1f` | Ready, completed, enabled, added lines |
+| `caution` | `#d4b483` | `#c9aa7924` | Needs you, approvals, setup left, switching warnings |
+| `danger` | `#ee9a93` | `#e8938c24` | Failed, offline, destructive actions, removed lines, field errors |
+| `info` | `#93b4dc` | `#8fb3d924` | Running, connecting, in progress, informational notices |
+
+Rules:
+
+- Pair every tone with a shape and words: ● ready, ◌ running, ▲ needs you, ✕ failed. Color is never the only signal.
+- Use the strong value for text and shapes only. Use the soft tint behind a status label or a notice, never as a page or panel fill.
+- The primary button is light gray, not a tone. Danger actions use the danger tint, not a solid red block.
+- Provider marks keep their own colors, such as Claude Code's terracotta.
+- Diffs use positive and danger for added and removed lines; code uses syntax colors inside code blocks only.
+
+## Typography
+
+The system font stack throughout, with the system monospace stack for code, paths, IDs and commands.
+
+| Role | Size / line | Weight | Color | Use |
+|---|---|---|---|---|
+| Title | 20 / 28 | 600 | ink | One per page: the page or entity name |
+| Heading | 14 / 20 | 600 | ink | Sections inside a page, headings inside replies |
+| Body | 13 / 18 | 400 | ink or muted | Rows, controls, descriptions, replies |
+| Meta | 12 / 16 | 400 | muted or subtle | Row descriptions, counts, versions, timestamps |
+| Label | 11 / 16 | 600 | subtle | Group labels in sidebars and pages, in sentence case |
+| Code | 12 / 18 | 400 mono | ink or muted | Paths, IDs, commands, logs, JSON |
+
+- Body text is 13 px everywhere. 14 px is reserved for headings.
+- Group labels are sentence case, not uppercase and tracked.
+- Weight carries emphasis within a line; do not enlarge text for emphasis.
+
+## Spacing
+
+Spacing follows a 4 px scale: **4, 8, 12, 16, 24, 32**.
+
+| Step | Use |
+|---|---|
+| 4 | Gap between an icon and its label in tight spots |
+| 8 | Gap between controls, between related lines, row inset from its container |
+| 12 | Horizontal padding inside rows and fields; gap between a row's icon, text and status |
+| 16 | Padding inside grouped panels; gap between a field's label and the next field |
+| 24 | Gap between page sections and between messages in a thread |
+| 32 | Page inset from the workspace edges |
+
+Controls are 28 px tall, sidebar rows 30 px, fields 32 px, and the composer's send button 32 px. Rows grow for wrapping text.
+
+## Radii and depth
+
+| Radius | Use |
+|---|---|
+| 6 px | Chips, status labels, segments inside a segmented control |
+| 10 px | Controls, rows, icon tiles |
+| 14 px | Fields, grouped lists, notices, code blocks |
+| 18 px | Panels, the composer, message bubbles |
+| 22 px | Overlays |
+
+| Level | Treatment | Use |
+|---|---|---|
+| 0 · flat | A fill step, no border | Pages, docked panes, the tool runner's input and result panels |
+| 1 · grouped | A 1 px `line` hairline around the group and between its rows | Settings groups, contribution lists, setup steps, recent runs |
+| 2 · floating | `panel` fill, `edge` hairline, `shadow-overlay`, backdrop blur | Menus, popovers, dialogs, tooltips, toasts, the model picker |
+
+## Components
+
+Use these from `@yokai/ui`. Each wraps a UI SDK primitive; follow the `ui-sdk` skill and `node_modules/@ui-sdk/react/docs/llms.txt` when building or changing one.
+
+### Button
+
+| Variant | Look | Use |
+|---|---|---|
+| `primary` | Light gray fill, dark semibold text | The one main action on a screen: **Allow once**, **Run tool**, **Install** |
+| `secondary` | `raised` fill, no border | Other actions: **Edit JSON**, **Check again**, **Choose…** |
+| `ghost` | Text only, `raised` on hover | Low-emphasis and icon actions: **Cancel**, **Copy**, ••• |
+| `danger` | Danger tint, danger text | Destructive actions: **Delete thread** |
+
+- At most one primary button per screen.
+- A disabled button keeps its shape at reduced opacity and says why beside it, such as *Open Yokai desktop to run tools*.
+- Icon-only buttons have an accessible name and the shared `Tooltip`.
+
+### Fields and choices
+
+- `TextField`, `TextareaField` and `Textarea` use the `inset` fill, 14 px radius and 32 px height. The label sits above in 12 px muted text; a requirement such as *required* or *whole number* follows the label in subtle text.
+- An error draws a danger hairline around the field and a danger message under it.
+- `SegmentedControl` (and `PickerChoices` in the model picker) chooses between two to four options: an `inset` track with the selected segment in `selected` and semibold.
+- `PickerSlider` chooses along an ordered scale, such as effort.
+- `Switch` and `SwitchRow` change settings that apply at once.
+- `Select` and `ActionMenu` open floating lists; their triggers use a label or pill with no chevron.
+
+### Status label
+
+`StatusLabel` shows a state with a shape and words. Inside lists, headers and page metadata it sits on the tone's soft tint; in dense rows such as tool calls and sidebar rows it is bare text in the tone's color.
+
+| Indicator | Tone | Shape |
+|---|---|---|
+| `on` | positive | ● |
+| `running` | info | ◌ |
+| `attention` | caution | ▲ |
+| `failed` | danger | ✕ |
+| `off` | neutral (muted) | ● |
+
+### Rows and lists
+
+- Sidebar rows are 30 px, inset 8 px, with `raised` on hover and selection. A row's status sits at its end.
+- A grouped list (level 1) has rows of 12 px horizontal padding with a leading icon or provider tile, a name with a 12 px description underneath, then status, a control and a chevron when the row opens a page.
+- `PageGroup` labels a group with the 11 px label style and an optional action.
+- Metadata stays in the row it describes.
+
+### Notices
+
+An inline notice is a soft-tinted block with 14 px radius: a tone shape, a semibold title in the tone's color, a short body in near-ink, and its actions below. Use it for approvals (caution), failures that need a fix (danger) and context the user should know (info). Approvals keep **Allow once** as the primary action and **Deny** as secondary.
+
+### Empty state
+
+`EmptyState` shows a 32 px icon tile, a 14 px heading, one line explaining why the area is empty and one recovery action, laid out at the page inset.
+
+### Overlays
+
+`Modal`, `ActionMenu`, `Select`, `CommandMenu`, `HoverCard`, `Tooltip` and the `TabbedPicker` share the level 2 surface. Popups scale in from their trigger and skip the motion when reduced motion is requested.
+
+### Activity and tool calls
+
+A turn's activity collapses to one summary row, such as *Worked for 48s · read 6 files, edited 2, ran 3 commands*, with an overall status at the end. Each call is a 30 px row: icon, action (**Read**, **Edit**, **Run**), the file or command in monospace, line counts for edits (+ in positive, − in danger), a bare status and a chevron. An open row uses the `panel` fill; its details sit beneath it without an extra border.
+
+## Surfaces
+
+### Home and threads
+
+- The sidebar groups threads under projects, then **Standalone threads**. A thread row shows its status at the end: running, needs you or failed.
+- The header shows the breadcrumb (project, thread), the turn's status label while it runs, and **Thread actions** (•••).
+- The user's message is a right-aligned `raised` bubble, at most 80% wide. The agent's reply uses the full 720 px column under a line naming the agent, its mark, the model and the effort.
+- Approvals and failures appear as notices in the reply, above the text that follows them.
+
+### Composer
+
+- The box holds only the message field and the 32 px **Send** button, at the end of its last line. It uses the `sidebar` fill, a `line` hairline and an 18 px radius, and grows with its text to a height limit.
+- Under the box sits one row of pills, 24 px tall with a 12 px radius, a `line` hairline and no fill change. The **project** pill sits at the leading end. The **model** pill sits at the trailing end, under Send, and shows the agent's mark, the model and the effort in brighter text. A short send hint (⌘ ↵) sits just before the model pill.
+- The model pill opens the model picker described in [WORKBENCH.md](WORKBENCH.md).
+
+### Files
+
+The utility pane's tab row holds **Browser** and **Files** as a segmented choice. The tree uses 28 px rows indented 16 px per level, with a file's change marker at the end (M in positive, ? in caution). The preview below has its own header (file name, then folder in subtle text) and monospace lines with numbers; a highlighted line uses the positive tint.
+
+### Extensions
+
+The sidebar lists extensions with their status (On, Off, Failed) and **Add folder**. The detail page has an icon tile, the title, a metadata line (status label, version, ID, folder), a one-line description and the page actions (**Reload**, **Disable**). **What it adds** is a grouped list of contributions; **Recent logs** is an `inset` monospace block with levels in info, caution and danger; an info notice explains that extension processes are trusted code, not a security boundary.
+
+### Tools
+
+The sidebar groups tools by their extension. The runner page has the title, a metadata line (side effects status, ID, extension) and a description, then **Input** and **Result** as two flat panels side by side that stack when the workspace narrows. Input has a Form/JSON segmented choice, labelled fields, **Run tool** as the primary action and **Use example**. Result shows the run's status label, a copy action and the output in an `inset` block. **Recent runs** is a grouped list of time, arguments and status.
+
+### Settings
+
+- The sidebar holds only **Layout** and **Providers**.
+- **Layout** is a group of `SwitchRow`s and a reset action.
+- **Providers** is one combined list of every agent and local model: provider tile, name, a description that names its kind (*Agent · Codex ACP bridge*, *Local model · llama3.2 on 127.0.0.1:11434*), status, its switch and a chevron. A filter field and an **All / Agents / Local models** segmented choice sit above it, **Check again** in the page actions, and a caution notice points to any provider with setup left.
+- A **provider page** opens from that list with **All providers** above the title and **Settings / Providers / Codex** in the breadcrumb. It shows the provider tile and title, a status label, its switch, then **Setup** as numbered steps (each with a status, its command in an `inset` block with **Copy**, and **Install** or **Guide** where they apply) and then its executable or connection.
+
+### Search
+
+Search opens as a level 2 overlay with the field on top (search icon, placeholder, **esc** hint) and result rows that name their kind (Thread, or the extension for a command) at the end.
+
+## Accessibility and interaction
+
+- Text meets 4.5:1 against its background, including 11 px labels and text on soft tints.
+- Keyboard focus is a 2 px ink ring, drawn inside rows in lists, pickers and trees; it strengthens with increased contrast and uses the system highlight in forced colors.
+- Every icon-only control has an accessible name. Status is never conveyed by color alone.
+- Real buttons, links and inputs only; no click handlers on generic elements.
+- Respect reduced motion: no scale-in, no shimmer.
+- Check new surfaces at full width and below 960 px, with both sidebars open and closed, with long labels and in empty and error states.
+
+## Changes from today
+
+The audit's nine changes are all in the code as of December 2026:
+
+1. **Type.** Body text is 13 px `text-ui` throughout; 14 px remains for headings. Group labels are sentence case.
+2. **Tokens.** `theme.css` defines `info` and a `-soft` tint for every tone (`bg-positive-soft`, `bg-caution-soft`, `bg-danger-soft`, `bg-info-soft`), with `caution` and `danger` at the strong values above. Each strong value keeps at least 5.8:1 against the canvas, sidebar and panel fills and against its own tint.
+3. **Buttons.** Every variant except `action` is a flat fill with no border, `danger` uses the danger tint with danger text, and a disabled button keeps its fill at half opacity.
+4. **Status.** `StatusLabel` has a `running` indicator and a `tint` option. Extensions, tools and providers use tinted labels; turn activity and tool call rows use bare ones, including **Waiting for you**.
+5. **Flatness.** `.ui-surface` is a fill with no border and `ui-list` is a hairline group with no fill. The approval card is a caution notice, and preview headers use a hairline instead of a second fill.
+6. **Spacing.** Pages use a 32 px inset (16 px when narrow), 24 px from the header and 760 px of content; the tool runner allows 960 px.
+7. **Settings.** The sidebar holds Layout and Providers; Providers is the combined list with a kind filter, and provider pages open from it under **Settings / Providers**.
+8. **Composer.** The box holds the message and Send; project, Skills and model are pills (`ui-pill`) beneath it.
+9. **Empty and preview states.** `EmptyState` is flat at the page inset with an icon tile; preview-only commands say why they are unavailable.
+
+Thread rows in the Home sidebar show their latest turn's status after the name: **Running**, **Needs you** while an approval is pending, or **Failed**. Nothing shows once a turn completes or stops. Screen readers hear it as the link's description.
+
+## Verification
+
+Check every change in Storybook (`pnpm test:storybook`) and in the Electron workbench (`pnpm test:desktop`), and run `pnpm lint`, `pnpm typecheck` and `pnpm test`. Compare against the reviewed mocks at 1440 × 900 and at a narrow width.
