@@ -2823,14 +2823,23 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   assert.match(steps[3]!, /Edited\s+sample\.test\.ts[\s\S]*\+2 −1/);
   assert.match(steps[4]!, /Run\s+pnpm[\s\S]*Queued/);
   await page.getByRole('button', { name: 'Allow once' }).click();
-  await timeline.getByLabel('Latest output').waitFor();
+  await timeline.getByLabel('Shell details').waitFor();
   await log.getByText(/Mock activity complete/).waitFor();
   const activity = log.getByRole('button', { name: /^Worked for / }).last();
   assert.equal(await activity.getAttribute('aria-expanded'), 'false');
   await activity.press('Enter');
+  const runRow = timeline.getByRole('button', { name: /^Run tests.*Completed$/ });
+  assert.equal(await runRow.getAttribute('aria-expanded'), 'false');
   await timeline.getByRole('button', { name: /^Edit sample test.*Completed$/ }).press('Enter');
-  await timeline.getByRole('button', { name: /^Run tests.*Completed$/ }).press('Enter');
+  await runRow.press('Enter');
   await timeline.getByLabel('Shell details').waitFor();
+  // Every row, thought and detail block starts where the reply does.
+  const left = async (target: Locator) => (await target.boundingBox())!.x;
+  const edge = await left(log.locator('.markdown-reply').last());
+  for (const target of [timeline.getByRole('button', { name: /^Edit sample test/ }).locator('svg').first(), runRow.locator('svg').first(),
+    timeline.getByLabel('Shell details'), timeline.getByText(/only fails on a second run/)]) {
+    assert.ok(Math.abs(await left(target) - edge) <= 1, `starts at ${await left(target)}, the reply at ${edge}`);
+  }
   assert.equal(await timeline.locator('.ui-status').count(), 0);
   // Rows end at their chevron and diff lines are one text line tall.
   const editRow = timeline.getByRole('button', { name: /^Edit sample test/ });
@@ -2848,6 +2857,8 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   const right = column.x + column.width;
   for (const box of await timeline.locator('.activity-step, .activity-step *').evaluateAll((nodes) =>
     nodes.map((node) => node.getBoundingClientRect().right))) assert.ok(box <= right + 1, 'timeline stays inside the conversation column');
+  await page.setViewportSize({ width: 640, height: 800 });
+  assert.ok(await log.evaluate((element) => element.scrollWidth <= element.clientWidth), 'long commands do not scroll the conversation');
 });
 
 test('control icon masks load under the content security policy', { timeout: 30_000 }, async (context) => {

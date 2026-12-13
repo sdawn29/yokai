@@ -1,0 +1,159 @@
+import type { ReactNode } from 'react';
+import type { Actions, AgentToolCall } from '@yokai/workbench-contract';
+import { Button, ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, ComposeIcon, CopyButton, FileTextIcon, FolderIcon, SearchIcon, StatusLabel, TerminalIcon, WrenchIcon } from '@yokai/ui';
+import { workbenchClient } from '../../../platform/client';
+import { countChanges, ToolDiff } from './tool-diff';
+
+export type OpenToolFile = (toolCallId: string, path: string, diffLine?: number) => void;
+export type TurnScope = { sessionId: string; turnId: string };
+export type DisclosureTarget = Actions['setActivityDisclosure']['args']['target'];
+export type SetDisclosure = (target: DisclosureTarget, open: boolean) => void;
+
+export const toolLabels = {
+  pending: 'Queued',
+  in_progress: 'Running',
+  completed: 'Completed',
+  failed: 'Failed',
+  unconfirmed: 'Outcome unconfirmed',
+};
+
+export const toolVerbs = {
+  read: { active: 'Reading', done: 'Read', other: 'Read' },
+  edit: { active: 'Editing', done: 'Edited', other: 'Edit' },
+  execute: { active: 'Running', done: 'Ran', other: 'Run' },
+};
+
+const toolIcons = { read: FileTextIcon, edit: ComposeIcon, execute: TerminalIcon };
+
+const statusIndicators = {
+  pending: undefined, in_progress: 'running', completed: 'on', failed: 'failed', unconfirmed: 'attention',
+} as const;
+
+export function Disclosure({ label, summary, children, open, onOpenChange }: {
+  label: ReactNode; summary?: ReactNode; children: ReactNode; open?: boolean; onOpenChange?(open: boolean): void;
+}) {
+  return <Collapsible className="min-w-0" open={open} onOpenChange={onOpenChange}>
+    <CollapsibleTrigger className="group ui-focus-inside flex min-h-7.5 w-full min-w-0 items-center gap-2
+      rounded-control px-2 py-1 text-start text-xs text-muted hover:bg-raised aria-expanded:bg-panel after:hidden">
+      {label}
+      {summary && <span className="ms-auto max-w-[45%] shrink-0 text-end text-subtle wrap-anywhere">{summary}</span>}
+      <span aria-hidden="true" className={`${summary ? '' : 'ms-auto '}shrink-0 text-subtle transition-transform
+        group-aria-expanded:rotate-90 motion-reduce:transition-none`}>
+        <ChevronRightIcon size={12} />
+      </span>
+    </CollapsibleTrigger>
+    <CollapsiblePanel>{children}</CollapsiblePanel>
+  </Collapsible>;
+}
+
+function ToolIcon({ kind, title, failed }: { kind?: AgentToolCall['kind']; title: string; failed: boolean }) {
+  const Icon = kind ? toolIcons[kind]
+    : title.startsWith('List files') ? FolderIcon : title.startsWith('Search') ? SearchIcon : WrenchIcon;
+  return <Icon size={14} className={`shrink-0 ${failed ? 'text-danger' : 'text-subtle'}`} />;
+}
+
+export function DetailsBlock({ label, text }: { label: string; text: string }) {
+  return <pre tabIndex={0} aria-label={label} className="max-h-48 overflow-auto rounded-field bg-inset px-3 py-2 font-mono
+    text-xs leading-5 text-muted whitespace-pre-wrap wrap-anywhere">{text}</pre>;
+}
+
+export function ToolLabel({ call, title = '', kind, failed = false }: {
+  call?: AgentToolCall; title?: string; kind?: AgentToolCall['kind']; failed?: boolean;
+}) {
+  const name = call?.title ?? title;
+  const path = call?.diffs?.[0]?.path ?? call?.paths?.[0]?.path;
+  const target = call?.kind === 'execute' ? call.command : call?.kind && path?.split(/[\\/]/).pop();
+  const icon = <ToolIcon kind={call?.kind ?? kind} title={name} failed={failed || call?.status === 'failed'} />;
+  if (!call?.kind || !target) return <span className="flex min-w-0 items-center gap-2">
+    {icon}<span className="min-w-0 truncate text-ink" title={name}>{name}</span>
+  </span>;
+  const verbs = toolVerbs[call.kind];
+  const active = call.status === 'in_progress';
+  const files = new Set([...call.paths ?? [], ...call.diffs ?? []].map((file) => file.path)).size;
+  return <span className="flex min-w-0 flex-1 items-center gap-2">
+    {icon}
+    <span className="sr-only">{name}</span>
+    <span className={`shrink-0 ${active ? 'activity-shimmer' : 'text-ink'}`}>
+      {active ? verbs.active : call.status === 'completed' ? verbs.done : verbs.other}
+    </span>
+    <code className="min-w-0 truncate bg-transparent p-0 font-mono" title={call.kind === 'execute' ? call.command : path}>{target}</code>
+    {call.kind !== 'execute' && files > 1 && <span className="shrink-0 text-subtle">+{files - 1} more</span>}
+  </span>;
+}
+
+function ToolMeta({ call }: { call: AgentToolCall }) {
+  const changes = call.status === 'completed' && !call.diffs?.some(({ truncated }) => truncated)
+    ? call.diffs?.map(countChanges) : undefined;
+  return <>
+    {changes && changes.length > 0 && <span className="me-1.5 tabular-nums">
+      <span className="text-positive">+{changes.reduce((total, { added }) => total + added, 0)}</span>{' '}
+      <span className="text-danger">−{changes.reduce((total, { removed }) => total + removed, 0)}</span>
+    </span>}
+    {call.status === 'completed' ? <span className="sr-only">Completed</span>
+      : <StatusLabel indicator={statusIndicators[call.status]}>{toolLabels[call.status]}</StatusLabel>}
+  </>;
+}
+
+type ToolDetailsProps = { call: AgentToolCall; scope: TurnScope; openFile: OpenToolFile };
+
+export function ToolRow({ call, scope, openFile, setDisclosure }: ToolDetailsProps & { setDisclosure: SetDisclosure }) {
+  const hasDetails = call.input || call.output || call.diffs?.length || (!call.kind && call.terminalOutput) ||
+    ((call.kind === 'read' || call.kind === 'edit') && call.paths?.length) ||
+    (call.kind === 'execute' && (call.command || call.terminalOutput));
+  // A command still running or failed starts open until you choose otherwise.
+  const open = call.detailsOpen ?? (call.kind === 'execute' && (call.status === 'failed' || call.status === 'in_progress'));
+  return hasDetails ? <Disclosure label={<ToolLabel call={call} />} summary={<ToolMeta call={call} />} open={open}
+      onOpenChange={(next) => setDisclosure({ kind: 'details', toolCallId: call.id }, next)}>
+      <ToolDetails call={call} scope={scope} openFile={openFile} />
+    </Disclosure> : <div className="flex min-h-7.5 min-w-0 items-center justify-between gap-2 px-2 py-1 text-xs text-muted">
+      <ToolLabel call={call} />
+      <span className="shrink-0"><ToolMeta call={call} /></span>
+    </div>;
+}
+
+function ShellDetails({ command, output }: { command?: string; output?: string }) {
+  return <section aria-label="Shell details" className="min-w-0 overflow-hidden rounded-field bg-inset font-mono text-xs leading-5">
+    <div className="flex items-start gap-2 px-3 py-2">
+      {command && <pre tabIndex={0} aria-label="Command" className="max-h-24 min-w-0 flex-1 overflow-auto font-mono
+        whitespace-pre-wrap wrap-anywhere"><span aria-hidden="true" className="text-subtle">$ </span>{command}</pre>}
+      {output && <CopyButton label="Copy command output" className="ms-auto"
+        onCopy={() => workbenchClient.agents.copyReplyCode(output)} />}
+    </div>
+    {output && <pre tabIndex={0} aria-label="Command output" className={`max-h-48 overflow-auto px-3 py-2 font-mono
+      text-muted whitespace-pre ${command ? 'rule-t' : ''}`}>{output}</pre>}
+  </section>;
+}
+
+function ToolDetails({ call, scope, openFile }: ToolDetailsProps) {
+  const { kind, input, output, diffs, command, terminalOutput } = call;
+  const paths = (kind === 'read' || kind === 'edit' ? call.paths ?? [] : [])
+    .filter(({ path }) => !diffs?.some((diff) => diff.path === path));
+  const terminal = kind === 'execute';
+  const commandOutput = terminalOutput ?? output;
+  // A search or another unclassified tool reports its result as streamed text; a file read only names its file.
+  const result = kind ? output : commandOutput;
+
+  return <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 px-2 pt-1 pb-2">
+    {paths.length > 0 && <ul aria-label="File paths" className="grid grid-cols-[minmax(0,1fr)] gap-1 text-muted">
+      {paths.map(({ path, line }) => <li key={path}>
+        <Button className="h-auto! max-w-full justify-start px-0 text-start whitespace-normal! text-muted hover:text-ink hover:underline"
+          onClick={() => openFile(call.id, path)}>
+          <FileTextIcon size={13} className="shrink-0 text-subtle" />
+          <code className="min-w-0 bg-transparent p-0 font-mono wrap-anywhere">{path}{line ? `:${line}` : ''}</code>
+        </Button>
+      </li>)}
+    </ul>}
+    {diffs?.map((diff) => <ToolDiff key={diff.path} scope={{ ...scope, toolCallId: call.id }} {...diff}
+      line={call.paths?.find(({ path }) => path === diff.path)?.line} onOpen={(diffLine) => openFile(call.id, diff.path, diffLine)} />)}
+    {input && !(terminal && command) && <ToolField label="Input" text={input} />}
+    {terminal ? (command || commandOutput) && <ShellDetails command={command} output={commandOutput} />
+      : result && <ToolField label="Output" text={result} />}
+  </div>;
+}
+
+function ToolField({ label, text }: { label: string; text: string }) {
+  return <div>
+    <p className="mb-1 text-xs text-muted">{label}</p>
+    <DetailsBlock label={label} text={text} />
+  </div>;
+}
