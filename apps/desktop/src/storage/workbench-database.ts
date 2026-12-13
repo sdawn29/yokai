@@ -86,7 +86,7 @@ export class WorkbenchDatabase {
       this.db.prepare(`
         UPDATE threads SET resume = NULL, metadata = CASE
           WHEN json_type(metadata, '$.filesPane.open') IS NOT NULL OR json_type(metadata, '$.filesPane.tab') IS NOT NULL
-            OR json_type(metadata, '$.filesPane.width') IS NOT NULL
+            OR json_type(metadata, '$.filesPane.tabs') IS NOT NULL OR json_type(metadata, '$.filesPane.width') IS NOT NULL
           THEN json_remove(json_set(metadata, '$.filesPane.expanded', json('[]')),
             '$.filesPane.file', '$.filesPane.treeScroll', '$.filesPane.treeWidthPercent')
           ELSE json_remove(metadata, '$.filesPane')

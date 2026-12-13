@@ -35,8 +35,8 @@ function settleTools(calls: AgentToolCall[] | undefined): AgentToolCall[] | unde
 }
 
 function clearWorkspacePaths(pane: AgentSession['filesPane']): AgentSession['filesPane'] {
-  return pane && (pane.open !== undefined || pane.tab !== undefined || pane.width !== undefined)
-    ? { open: pane.open, tab: pane.tab, width: pane.width, expanded: [] } : undefined;
+  return pane && (pane.open !== undefined || pane.tab !== undefined || pane.tabs !== undefined || pane.width !== undefined)
+    ? { open: pane.open, tab: pane.tab, tabs: pane.tabs, treeHidden: pane.treeHidden, width: pane.width, expanded: [] } : undefined;
 }
 
 /** Owns in-memory sessions and binds controls to the particular active turn and approval. */
@@ -200,13 +200,15 @@ export class AgentSessions {
     return { projectId: session.projectId, standaloneRoot: this.standaloneRoots.get(sessionId) ?? this.resumable.get(sessionId)?.roots[0] };
   }
 
-  setWorkspaceFilesState({ sessionId, open, tab, width, expanded, file, treeScroll, previewScroll, treeWidthPercent }: Actions['setWorkspaceFilesState']['args']) {
+  setWorkspaceFilesState({ sessionId, open, tab, tabs, treeHidden, width, expanded, file, treeScroll, previewScroll, treeWidthPercent }: Actions['setWorkspaceFilesState']['args']) {
     this.update(sessionId, (session) => {
       const selectedFile = file ?? session.filesPane?.file;
       return {
         ...session, filesPane: {
           open: open ?? session.filesPane?.open,
           tab: tab ?? session.filesPane?.tab,
+          tabs: tabs ?? session.filesPane?.tabs,
+          treeHidden: treeHidden ?? session.filesPane?.treeHidden,
           width: width ?? session.filesPane?.width,
           expanded: expanded ?? session.filesPane?.expanded ?? [],
           file: selectedFile && previewScroll?.path === selectedFile.path

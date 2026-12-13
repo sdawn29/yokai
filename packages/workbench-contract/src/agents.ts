@@ -10,7 +10,9 @@ export const activityDiffLineLimit = 120;
 export const workspaceDirectoryLimit = 512;
 export const workspaceExpandedLimit = 128;
 export const workspaceTreeWidth = { min: 30, max: 60, initial: 35 } as const;
-export const workspacePaneWidth = { min: 214, max: 480 } as const;
+export const workspacePaneWidth = { min: 214, max: 1600 } as const;
+/** The kinds of tab the side pane can hold open. */
+export const workspacePaneTabs = ['browser', 'files'] as const;
 export const conversationSearchLimits = { query: 160, results: 12, snippet: 240 } as const;
 export const agentSessionId = z.uuid();
 export const nativeAgentProvider = z.enum(['ollama', 'lmstudio']);
@@ -131,9 +133,14 @@ const workspaceAncestors = z.array(workspacePath).max(512);
 const workspaceScroll = z.strictObject({ top: z.int().min(0).max(10_000_000), left: z.int().min(0).max(10_000_000) });
 export type WorkspaceScroll = z.infer<typeof workspaceScroll>;
 const workspaceSelection = z.strictObject({ path: workspacePath, line: fileLine.optional(), scroll: workspaceScroll.optional() });
+const workspacePaneTab = z.enum(workspacePaneTabs);
+export type WorkspacePaneTab = z.infer<typeof workspacePaneTab>;
 const workspaceFilesState = z.strictObject({
   open: z.boolean().optional(),
-  tab: z.enum(['browser', 'files']).optional(),
+  tab: workspacePaneTab.optional(),
+  tabs: z.array(workspacePaneTab).max(workspacePaneTabs.length)
+    .refine((tabs) => new Set(tabs).size === tabs.length).optional(),
+  treeHidden: z.boolean().optional(),
   width: z.int().min(workspacePaneWidth.min).max(workspacePaneWidth.max).optional(),
   expanded: z.array(workspacePath).max(workspaceExpandedLimit),
   file: workspaceSelection.optional(),
@@ -141,6 +148,11 @@ const workspaceFilesState = z.strictObject({
   treeWidthPercent: z.number().min(workspaceTreeWidth.min).max(workspaceTreeWidth.max).optional(),
 });
 export type WorkspaceFilesState = z.infer<typeof workspaceFilesState>;
+
+/** The tabs a pane has open. Saves from before tabs could be closed show what they had on screen. */
+export function openPaneTabs(pane?: Partial<Pick<WorkspaceFilesState, 'tabs' | 'tab' | 'file'>>): WorkspacePaneTab[] {
+  return pane?.tabs ?? (pane?.tab || pane?.file ? [pane.tab ?? 'files'] : []);
+}
 
 const agentCommand = z.strictObject({
   name: z.string().max(agentCommandLimits.name).regex(/^[^\s/]+$/),
@@ -269,15 +281,15 @@ export const agentActions = {
       sessionId: agentSessionId,
       open: workspaceFilesState.shape.open,
       tab: workspaceFilesState.shape.tab,
+      tabs: workspaceFilesState.shape.tabs,
+      treeHidden: workspaceFilesState.shape.treeHidden,
       width: workspaceFilesState.shape.width,
       expanded: workspaceFilesState.shape.expanded.optional(),
       file: workspaceSelection.optional(),
       treeScroll: workspaceScroll.optional(),
       treeWidthPercent: workspaceFilesState.shape.treeWidthPercent,
       previewScroll: z.strictObject({ path: workspacePath, scroll: workspaceScroll }).optional(),
-    }).refine(({ open, tab, width, expanded, file, treeScroll, previewScroll, treeWidthPercent }) =>
-      open !== undefined || tab !== undefined || width !== undefined || expanded !== undefined || file !== undefined ||
-      treeScroll !== undefined || previewScroll !== undefined || treeWidthPercent !== undefined),
+    }).refine(({ sessionId: _, ...patch }) => Object.values(patch).some((value) => value !== undefined)),
     result: z.null(),
   },
   searchConversations: {

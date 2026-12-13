@@ -18,7 +18,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { startAgentMcp } from '../src/agents/agent-mcp';
 import type { ExtensionManifest } from '@yokai/sdk';
-import { agentActivityLimits, agentLimits, agentSessionSchema, agentSnapshotSchema, changedFiles, projectSkillLimits } from '@yokai/workbench-contract';
+import { actionSchemas, agentActivityLimits, agentLimits, agentSessionSchema, openPaneTabs, agentSnapshotSchema, changedFiles, projectSkillLimits } from '@yokai/workbench-contract';
 import { modelSettingsFromCatalog, readAcpModelCatalog } from '../src/agents/acp-models';
 import { acpThread } from '../src/agents/acp-thread';
 import { AgentHistory, readLegacyThreads, storedThread } from '../src/agents/history';
@@ -1627,4 +1627,25 @@ test('the mock activity scenario produces reasoning, tool calls and an approval'
   sessions.answer({ sessionId, turnId: turn().id, approvalId: turn().approval!.id, approve: true });
   await waitFor(() => turn().status === 'completed');
   assert.equal(turn().toolCalls?.at(-1)?.status, 'completed');
+});
+
+test('open pane tabs come from saved tabs, or from what an older save shows', () => {
+  assert.deepEqual(openPaneTabs(undefined), []);
+  assert.deepEqual(openPaneTabs({}), []);
+  assert.deepEqual(openPaneTabs({ tab: 'files' }), ['files']);
+  assert.deepEqual(openPaneTabs({ file: { path: '/a/b.ts' } }), ['files']);
+  assert.deepEqual(openPaneTabs({ tab: 'browser' }), ['browser']);
+  // Saved tabs win, including none.
+  assert.deepEqual(openPaneTabs({ tabs: [], tab: 'files', file: { path: '/a/b.ts' } }), []);
+});
+
+test('the pane action accepts tabs and tree visibility within limits', () => {
+  const { args } = actionSchemas.setWorkspaceFilesState;
+  const sessionId = randomUUID();
+  for (const patch of [{ tabs: [] }, { treeHidden: true }, { width: 1600 }]) {
+    assert.equal(args.safeParse({ sessionId, ...patch }).success, true, JSON.stringify(patch));
+  }
+  for (const patch of [{ tabs: ['files', 'files'] }, { tabs: ['terminal'] }, { width: 1601 }]) {
+    assert.equal(args.safeParse({ sessionId, ...patch }).success, false, JSON.stringify(patch));
+  }
 });
