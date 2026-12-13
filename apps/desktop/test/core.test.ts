@@ -879,6 +879,37 @@ test('an agent lists every command it offers before any prompt', async (context)
   assert.deepEqual(names.slice(0, 3), ['compact', 'review', 'plugin:' + 'long-skill-name-'.repeat(6)]);
 });
 
+test('Codex tool calls keep their output, short names and separate rows', async (context) => {
+  const workspace = process.cwd();
+  const adapter = acpThread({ provider: 'codex', workspace,
+    launch: () => spawn(process.execPath, [path.join(workspace, 'test/fixtures/cursor-acp.mjs')], {
+      cwd: workspace, stdio: ['pipe', 'pipe', 'ignore'],
+    }) });
+  context.after(() => adapter.close());
+
+  const calls = new Map<string, Record<string, unknown>>();
+  await adapter.run({ prompt: 'codex tools', scenario: 'reply' }, {
+    signal: new AbortController().signal,
+    emitText: () => {},
+    requestApproval: async () => 'denied',
+    emitTool: (update) => {
+      const defined = Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined));
+      calls.set(update.id, { ...calls.get(update.id), ...defined });
+    },
+  });
+
+  assert.equal(calls.get('codex-pnpm-test')?.terminalOutput, 'line 1 of pnpm test\nline 2 of pnpm test\n');
+  assert.equal(calls.get('codex-search-alpha')?.terminalOutput, 'src/a.ts:1:alpha\n');
+  assert.equal(calls.get('codex-pnpm-test')?.name, 'exec_command');
+  // Every Codex command shares one tool name, which must not join unrelated calls or label them.
+  assert.equal(calls.get('codex-search-alpha')?.name, undefined);
+  assert.equal(calls.get('codex-list')?.name, undefined);
+  assert.equal(calls.get('codex-list')?.kind, undefined);
+  assert.equal(calls.get('codex-list')?.title, 'List files in src');
+  assert.equal(calls.get('codex-read')?.title, 'Read sample.txt');
+  assert.equal(calls.get('codex-read')?.kind, 'read');
+});
+
 test('Cursor ACP negotiates, reuses the remote session, scopes approvals, cancels and handles disconnect', async (context) => {
   const launches: Promise<unknown>[] = [];
   const workspace = process.cwd();

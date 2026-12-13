@@ -13,6 +13,36 @@ const solVariants = [
   { value: 'gpt-5.6-sol-high-fast', name: 'GPT-5.6 Sol 1M High Fast' },
 ];
 const fixtureDirectory = path.dirname(process.argv[1]);
+// The shapes @agentclientprotocol/codex-acp 2.13.0 sends to a client that declares no terminal capability.
+function codexTools() {
+  const call = (toolCallId, kind, title, extra = {}) =>
+    notify({ sessionUpdate: 'tool_call', toolCallId, kind, title, name: 'exec_command', status: 'in_progress', ...extra });
+  const output = (toolCallId, data) => notify({ sessionUpdate: 'tool_call_update', toolCallId,
+    _meta: { terminal_output_delta: { data, terminal_id: toolCallId } } });
+  const done = (toolCallId, extra = {}) =>
+    notify({ sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', ...extra });
+  const file = path.join(process.cwd(), 'sample.txt');
+  const folder = path.join(process.cwd(), 'src');
+  call('codex-read', 'read', `Read file '${file}'`, { locations: [{ path: file }] });
+  done('codex-read');
+  call('codex-list', 'read', `List files in '${folder}'`, { locations: [{ path: folder }] });
+  done('codex-list');
+  for (const word of ['alpha', 'beta']) {
+    call('codex-search-' + word, 'search', `Search for '${word}' in src`);
+    output('codex-search-' + word, `src/a.ts:1:${word}\n`);
+    done('codex-search-' + word, { rawOutput: { exit_code: 0 } });
+  }
+  notify({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: '**Checking hidden symlinks**' } });
+  for (const command of ['pnpm lint', 'pnpm test']) {
+    const toolCallId = 'codex-' + command.replace(' ', '-');
+    call(toolCallId, 'execute', command, { rawInput: { command, cwd: process.cwd() },
+      content: [{ type: 'terminal', terminalId: toolCallId }] });
+    output(toolCallId, 'line 1 of ' + command + '\n');
+    output(toolCallId, 'line 2 of ' + command + '\n');
+    done(toolCallId, { _meta: { terminal_exit: { exit_code: 0, signal: null, terminal_id: toolCallId } } });
+  }
+}
+
 function afterFixtureGate(name, action) {
   if (existsSync(path.join(fixtureDirectory, name))) setTimeout(() => afterFixtureGate(name, action), 20);
   else action();
@@ -252,6 +282,11 @@ lines.on('line', (line) => {
             { optionId: 'deny', name: 'Deny', kind: 'reject_once' },
           ],
         } });
+        break;
+      }
+      if (text === 'codex tools') {
+        codexTools();
+        reply(id, { stopReason: 'end_turn' });
         break;
       }
       update(text.includes('Summary of older messages:\n"The user asked the agent to remember a violet key."') &&

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { SettingsSnapshot, SetupSnapshot, SetupStep } from '@yokai/workbench-contract';
 import {
-  Button, CheckIcon, ChevronRightIcon, CircleCheckIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, CopyIcon,
+  Button, ChevronRightIcon, CircleCheckIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, CopyButton,
 } from '@yokai/ui';
 import { useSetupAction } from '../data/settings-queries';
 import { canInstall } from '../model/provider-status';
@@ -19,7 +19,6 @@ export function SetupChecklist({ settings, setup, steps }: {
   const [toggled, setToggled] = useState<Partial<Record<string, boolean>>>({});
   const primary = steps.find((step) => canInstall(settings, step))?.id;
   const next = steps.find((step) => step.state !== 'done')?.id;
-  const sent = action.variables;
 
   return <div className="grid gap-2">
     {action.error && <p role="alert" className="ui-surface p-3 text-ui">{action.error.message}</p>}
@@ -27,7 +26,6 @@ export function SetupChecklist({ settings, setup, steps }: {
       {steps.map((step, index) => {
         const installing = setup.installing?.id === step.id ? setup.installing : undefined;
         const failure = setup.failure?.id === step.id ? setup.failure.message : undefined;
-        const copied = action.isSuccess && sent?.kind === 'copy' && sent.id === step.id;
         const download = step.id === 'ollamaModel';
         const verb = download ? 'Download' : 'Install';
         const name = download ? step.title.replace('Recommended model: ', '') : step.title;
@@ -52,12 +50,8 @@ export function SetupChecklist({ settings, setup, steps }: {
                 <p className="text-xs text-muted">{step.detail}</p>
                 {step.command && !done && <div className="ui-inset flex min-w-0 items-start gap-2 py-1.5 ps-2.5 pe-1.5">
                   <code className="min-w-0 flex-1 self-center bg-transparent p-0 font-mono text-xs wrap-anywhere text-ink">{step.command}</code>
-                  <Button aria-label={`Copy ${step.title} command`} title={copied ? 'Copied' : 'Copy'}
-                    className="size-6 min-h-6! shrink-0 justify-center rounded-md p-0 text-subtle hover:bg-raised hover:text-ink"
-                    onClick={() => action.mutate({ kind: 'copy', id: step.id })}>
-                    {copied ? <CheckIcon size={14} className="text-positive" /> : <CopyIcon size={14} />}
-                  </Button>
-                  <span role="status" className="sr-only">{copied ? 'Copied' : ''}</span>
+                  <CopyButton label={`Copy ${step.title} command`}
+                    onCopy={() => action.mutateAsync({ kind: 'copy', id: step.id })} />
                 </div>}
                 {installing && <SetupProgress installing={installing} download={download} name={name} />}
                 {failure && <p role="alert" className="text-xs text-danger">{failure}</p>}

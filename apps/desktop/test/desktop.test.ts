@@ -962,8 +962,10 @@ test('Search opens migrated conversations and SQLite preserves project membershi
     clipboard.writeText = async (value) => { Reflect.set(clipboard, 'testCopy', value); };
     shell.openExternal = async (value) => { Reflect.set(shell, 'testLink', value); };
   });
-  await log.getByRole('button', { name: 'Copy code' }).click();
-  await log.getByText('Copied', { exact: true }).waitFor();
+  const copyCode = log.getByRole('button', { name: 'Copy code' });
+  assert.equal((await copyCode.textContent())?.trim(), '');
+  await copyCode.click();
+  await log.getByRole('status').filter({ hasText: 'Copied' }).waitFor({ state: 'attached' });
   assert.equal(await application.evaluate(({ clipboard }) => Reflect.get(clipboard, 'testCopy')), code);
   await log.getByRole('link', { name: 'Release guide' }).click();
   assert.equal(await application.evaluate(({ shell }) => Reflect.get(shell, 'testLink')), 'https://example.com/guide');
@@ -1583,6 +1585,33 @@ test('Files restores each conversation’s visibility and workspace state after 
   assert.equal(await restored.getByLabel('Selected file preview').count(), 0);
 });
 
+test('Codex tool calls read as short rows with their output and formatted reasoning', { timeout: 40_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, true);
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  await page.getByRole('button', { name: 'New thread', exact: true }).and(page.locator(':enabled')).press('Enter');
+  await page.getByRole('textbox', { name: 'Message' }).fill('codex tools');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  await log.getByRole('button', { name: /^Worked for / }).click();
+  const tools = log.getByRole('region', { name: 'Tool calls' });
+
+  await tools.getByRole('button', { name: /^List files in src/ }).or(tools.getByText('List files in src', { exact: true })).first().waitFor();
+  assert.equal(await tools.getByText('exec_command').count(), 0);
+  const reasoning = tools.locator('strong', { hasText: 'Checking hidden symlinks' });
+  await reasoning.waitFor();
+  assert.equal(await tools.getByText('**', { exact: false }).count(), 0);
+
+  const commands = tools.getByRole('button', { name: /^Ran 2 commands/ });
+  await commands.press('Enter');
+  await tools.getByRole('button', { name: /pnpm test/ }).press('Enter');
+  assert.equal((await tools.getByLabel('Command output', { exact: true }).textContent())?.trim(),
+    'line 1 of pnpm test\nline 2 of pnpm test');
+  await tools.getByRole('button', { name: /^Search for 'alpha'/ }).press('Enter');
+  await tools.getByLabel('Output', { exact: true }).getByText('src/a.ts:1:alpha').waitFor();
+});
+
 test('desktop can pick a catalog model before the first Cursor ACP thread', { timeout: 40_000 }, async (context) => {
   const { application, page, workspace, relaunch } = await launchWorkbench(context, true);
   const resultPath = path.join(workspace, 'src', 'nested', 'result.ts');
@@ -1645,7 +1674,7 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
   await log.getByRole('region', { name: 'Agent plan' }).getByText('Inspect the sample').waitFor();
   assert.equal(await activity.getAttribute('aria-expanded'), 'true');
   const tools = log.getByRole('region', { name: 'Tool calls' });
-  const reads = tools.getByRole('button', { name: 'read_file 2 calls · 1 completed · 1 failed', exact: true });
+  const reads = tools.getByRole('button', { name: 'Read 2 files 2 calls · 1 completed · 1 failed', exact: true });
   const edit = tools.getByRole('button', { name: /^Edit sample\b(?! again).*Completed$/ });
   const command = tools.getByRole('button', { name: /Run check.*echo Check complete.*Completed/ });
   const standaloneRead = tools.getByRole('button', { name: /^Read result\b.*Completed$/ });
@@ -1663,6 +1692,13 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
   await log.getByLabel('Output', { exact: true }).waitFor({ state: 'hidden' });
   await standaloneRead.press('Enter');
   const filePaths = tools.getByRole('list', { name: 'File paths' });
+  // Long paths wrap inside their row instead of running past the conversation.
+  await filePaths.getByRole('button').nth(1).waitFor();
+  assert.deepEqual(await filePaths.getByRole('button').evaluateAll((buttons) => buttons.map((button) => {
+    const list = button.closest('ul')!.getBoundingClientRect();
+    const text = button.querySelector('code')!.getBoundingClientRect();
+    return text.right <= list.right + 1;
+  })), [true, true]);
   const pane = page.getByRole('region', { name: 'Files', exact: true });
   await page.getByRole('button', { name: 'Collapse right sidebar', exact: true }).click();
   await filePaths.getByRole('button', { name: `${resultPath}:60`, exact: true }).press('Enter');
@@ -1798,8 +1834,9 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
   // A call that simply worked shows no status; screen readers still hear it in the row's name.
   assert.equal(await command.locator('.ui-status').count(), 0);
   const copyOutput = tools.getByRole('button', { name: 'Copy command output' });
+  assert.equal((await copyOutput.textContent())?.trim(), '');
   await copyOutput.click();
-  await copyOutput.getByText('Copied', { exact: true }).waitFor();
+  await tools.getByRole('status').filter({ hasText: 'Copied' }).waitFor({ state: 'attached' });
   assert.equal((await application.evaluate(({ clipboard }) => clipboard.readText())).trim(), 'Check complete');
   await message.fill('stop');
   await send.click();

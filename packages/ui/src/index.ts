@@ -4,6 +4,7 @@ export { Progress, ProgressIndicator, ProgressTrack } from '@ui-sdk/react/progre
 export { Button as BaseButton } from '@ui-sdk/react/button';
 export { Toggle } from '@ui-sdk/react/toggle';
 export { Button } from './button/button';
+export { CopyButton } from './copy-button/copy-button';
 export { Disclosure } from './disclosure/disclosure';
 export type { ButtonProps } from './button/button';
 export { CommandMenu } from './command-menu/command-menu';

@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { ChildProcessByStdio } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
 import { agentActivityLimits, agentCommandLimits, agentCommandSchema, agentLimits, agentModelsSchema, agentProviderNames, YokaiError } from '@yokai/workbench-contract';
@@ -137,6 +138,34 @@ function activityToolDetails({ rawInput, rawOutput, kind, locations, content }: 
   };
 }
 
+/** A chunk of command output in `_meta`, the form the Codex bridge uses for a client without terminals. */
+function outputChunk(meta: Record<string, unknown> | null | undefined) {
+  const chunk = meta?.terminal_output_delta ?? meta?.terminal_output;
+  return chunk && typeof chunk === 'object' && 'data' in chunk && typeof chunk.data === 'string' ? chunk.data : undefined;
+}
+
+/** Keeps the end of long output, where a command reports how it went. */
+function outputTail(text: string) {
+  const limit = agentActivityLimits.toolDetails;
+  return text.length > limit ? `…\n${text.slice(2 - limit)}` : text;
+}
+
+/**
+ * The Codex bridge names every shell tool `exec_command` and titles reads and listings with a quoted absolute path.
+ * A listing or search is not a file read, and unrelated ones must not group under that shared name.
+ */
+function toolIdentity({ title, name, kind }: ToolCallUpdate) {
+  if (name !== 'exec_command') return { title, name, kind };
+  const [, action, target] = title?.match(/^(Read file|List files in) '(.+)'$/s) ?? [];
+  const listing = action === 'List files in' || title === 'List files';
+  const named = !listing && (kind === 'read' || kind === 'execute');
+  return {
+    title: target ? `${listing ? 'List files in' : 'Read'} ${path.basename(target)}` : title,
+    name: named ? name : undefined,
+    kind: listing ? undefined : kind,
+  };
+}
+
 /** One child and one remote session per Yokai thread. Context is lost if the child exits. */
 export function acpThread({ provider, workspace, additionalDirectories = [], launch, modelsChanged = () => {}, initialModel, initialSettings, tools }: {
   provider: ExternalAgentProvider;
@@ -166,6 +195,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
   let advertised: { sessionId: string; commands: AgentCommand[] } | undefined;
 
   let commandsArrived: (() => void) | undefined;
+  const streamedOutput = new Map<string, string>();
 
   function publishCommands() {
     if (advertised && advertised.sessionId === sessionId) commandsArrived?.();
@@ -270,18 +300,23 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
             item.type === 'content' && item.content.type === 'text' ? [item.content.text] : []).join('\n');
           const output = update.rawOutput == null ? contentText : JSON.stringify(update.rawOutput, null, 2);
           const details = activityToolDetails(update);
+          const identity = toolIdentity(update);
+          const chunk = outputChunk(update._meta);
+          const streamed = chunk === undefined ? undefined : outputTail((streamedOutput.get(update.toolCallId) ?? '') + chunk);
+          if (streamed !== undefined) streamedOutput.set(update.toolCallId, streamed);
+          if (update.status === 'completed' || update.status === 'failed') streamedOutput.delete(update.toolCallId);
           active.emitTool({
             id: update.toolCallId,
-            title: update.title?.trim().slice(0, agentActivityLimits.label) ||
+            title: identity.title?.trim().slice(0, agentActivityLimits.label) ||
               (update.sessionUpdate === 'tool_call' ? 'Tool call' : undefined),
-            name: update.name?.trim().slice(0, agentActivityLimits.label) || undefined,
-            kind: update.kind === 'read' || update.kind === 'edit' || update.kind === 'execute'
-              ? update.kind : details.diffs ? 'edit' : undefined,
+            name: identity.name?.trim().slice(0, agentActivityLimits.label) || undefined,
+            kind: identity.kind === 'read' || identity.kind === 'edit' || identity.kind === 'execute'
+              ? identity.kind : details.diffs ? 'edit' : undefined,
             status: update.status ?? (update.sessionUpdate === 'tool_call' ? 'pending' : undefined),
             input: update.rawInput == null ? undefined : toolPreview(JSON.stringify(update.rawInput, null, 2)),
             output: output === undefined ? undefined : toolPreview(output),
             ...details,
-            terminalOutput: details.terminalOutput ?? (contentText ? toolPreview(contentText) : undefined),
+            terminalOutput: streamed ?? details.terminalOutput ?? (contentText ? toolPreview(contentText) : undefined),
           });
         }
       })

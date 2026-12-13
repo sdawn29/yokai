@@ -2,8 +2,9 @@ import { Fragment, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { continuesToolGroup } from '@yokai/workbench-contract';
 import type { Actions, AgentToolCall, AgentTurn } from '@yokai/workbench-contract';
-import { Button, ChevronDownIcon, ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, ComposeIcon, FileTextIcon, StatusLabel, TerminalIcon, TriangleAlertIcon, WrenchIcon } from '@yokai/ui';
+import { Button, ChevronDownIcon, ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, ComposeIcon, CopyButton, FileTextIcon, FolderIcon, SearchIcon, StatusLabel, TerminalIcon, TriangleAlertIcon, WrenchIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
+import { MarkdownReply } from './markdown-reply';
 import { countChanges, ToolDiff } from './tool-diff';
 
 type Approval = NonNullable<AgentTurn['approval']>;
@@ -108,8 +109,9 @@ function Disclosure({ label, summary, children, open, onOpenChange }: {
   </Collapsible>;
 }
 
-function ToolIcon({ kind, failed }: { kind?: AgentToolCall['kind']; failed: boolean }) {
-  const Icon = kind ? toolIcons[kind] : WrenchIcon;
+function ToolIcon({ kind, title, failed }: { kind?: AgentToolCall['kind']; title: string; failed: boolean }) {
+  const Icon = kind ? toolIcons[kind]
+    : title.startsWith('List files') ? FolderIcon : title.startsWith('Search') ? SearchIcon : WrenchIcon;
   return <Icon size={14} className={`shrink-0 ${failed ? 'text-danger' : 'text-subtle'}`} />;
 }
 
@@ -124,7 +126,7 @@ function ToolLabel({ call, title = '', kind, failed = false }: {
   const name = call?.title ?? title;
   const path = call?.diffs?.[0]?.path ?? call?.paths?.[0]?.path;
   const target = call?.kind === 'execute' ? call.command : call?.kind && path?.split(/[\\/]/).pop();
-  const icon = <ToolIcon kind={call?.kind ?? kind} failed={failed || call?.status === 'failed'} />;
+  const icon = <ToolIcon kind={call?.kind ?? kind} title={name} failed={failed || call?.status === 'failed'} />;
   if (!call?.kind || !target) return <span className="flex min-w-0 items-center gap-2">
     {icon}<span className="min-w-0 truncate text-ink" title={name}>{name}</span>
   </span>;
@@ -140,6 +142,24 @@ function ToolLabel({ call, title = '', kind, failed = false }: {
     <code className="min-w-0 truncate bg-transparent p-0 font-mono" title={call.kind === 'execute' ? call.command : path}>{target}</code>
     {call.kind !== 'execute' && files > 1 && <span className="shrink-0 text-subtle">+{files - 1} more</span>}
   </span>;
+}
+
+/** A group says what it did, because agents do not all give their tools readable names. */
+function describeGroup(group: [AgentToolCall, ...AgentToolCall[]]) {
+  const [first] = group;
+  if (!first.kind) {
+    const title = group.every((call) => call.title === first.title) ? first.title : first.name ?? first.title;
+    return { title, counted: false };
+  }
+  const verbs = toolVerbs[first.kind];
+  const verb = group.some((call) => call.status === 'in_progress') ? verbs.active
+    : group.every((call) => call.status === 'completed') ? verbs.done : verbs.other;
+  if (first.kind === 'execute') return { title: `${verb} ${group.length} commands`, counted: true };
+  const targets = group.map((call) => [...call.paths ?? [], ...call.diffs ?? []].map(({ path }) => path));
+  if (targets.some((paths) => !paths.length)) return { title: 'Explored files', counted: false };
+  const files = [...new Set(targets.flat())];
+  return files.length === 1 ? { title: `${verb} ${files[0]!.split(/[\\/]/).pop()}`, counted: false }
+    : { title: `${verb} ${files.length} files`, counted: files.length === group.length };
 }
 
 function ToolMeta({ call }: { call: AgentToolCall }) {
@@ -158,7 +178,7 @@ function ToolMeta({ call }: { call: AgentToolCall }) {
 type ToolDetailsProps = { call: AgentToolCall; scope: TurnScope; openFile: OpenToolFile };
 
 function ToolRow({ call, scope, openFile, setDisclosure }: ToolDetailsProps & { setDisclosure: SetDisclosure }) {
-  const hasDetails = call.input || call.output || call.diffs?.length ||
+  const hasDetails = call.input || call.output || call.diffs?.length || (!call.kind && call.terminalOutput) ||
     ((call.kind === 'read' || call.kind === 'edit') && call.paths?.length) ||
     (call.kind === 'execute' && (call.command || call.terminalOutput));
   const output = call.kind === 'execute' && (call.status === 'in_progress' || call.status === 'failed') && !call.detailsOpen
@@ -177,22 +197,12 @@ function ToolRow({ call, scope, openFile, setDisclosure }: ToolDetailsProps & { 
 }
 
 function ShellDetails({ command, output }: { command?: string; output?: string }) {
-  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   return <section aria-label="Shell details" className="min-w-0 overflow-hidden rounded-field bg-inset font-mono text-xs leading-5">
     <div className="flex items-start gap-2 px-3 py-2">
       {command && <pre tabIndex={0} aria-label="Command" className="max-h-24 min-w-0 flex-1 overflow-auto font-mono
         whitespace-pre-wrap wrap-anywhere"><span aria-hidden="true" className="text-subtle">$ </span>{command}</pre>}
-      {output && <Button onClick={async () => {
-        try {
-          await workbenchClient.agents.copyReplyCode(output);
-          setCopyStatus('copied');
-        } catch {
-          setCopyStatus('failed');
-        }
-      }} className="ms-auto min-h-5! shrink-0 rounded-md px-1.5 py-0 font-sans text-caption! text-subtle
-        hover:bg-raised hover:text-ink" aria-label="Copy command output">
-        {copyStatus === 'copied' ? 'Copied' : copyStatus === 'failed' ? 'Retry copy' : 'Copy'}
-      </Button>}
+      {output && <CopyButton label="Copy command output" className="ms-auto"
+        onCopy={() => workbenchClient.agents.copyReplyCode(output)} />}
     </div>
     {output && <pre tabIndex={0} aria-label="Command output" className={`max-h-48 overflow-auto px-3 py-2 font-mono
       text-muted whitespace-pre ${command ? 'rule-t' : ''}`}>{output}</pre>}
@@ -205,11 +215,13 @@ function ToolDetails({ call, scope, openFile }: ToolDetailsProps) {
     .filter(({ path }) => !diffs?.some((diff) => diff.path === path));
   const terminal = kind === 'execute';
   const commandOutput = terminalOutput ?? output;
+  // A search or another unclassified tool reports its result as streamed text; a file read only names its file.
+  const result = kind ? output : commandOutput;
 
   return <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 pt-1 pb-2 ps-7.5">
-    {paths.length > 0 && <ul aria-label="File paths" className="grid gap-1 text-muted">
+    {paths.length > 0 && <ul aria-label="File paths" className="grid grid-cols-[minmax(0,1fr)] gap-1 text-muted">
       {paths.map(({ path, line }) => <li key={path}>
-        <Button className="max-w-full justify-start px-0 text-start text-muted hover:text-ink hover:underline"
+        <Button className="h-auto! max-w-full justify-start px-0 text-start whitespace-normal! text-muted hover:text-ink hover:underline"
           onClick={() => openFile(call.id, path)}>
           <FileTextIcon size={13} className="shrink-0 text-subtle" />
           <code className="min-w-0 bg-transparent p-0 font-mono wrap-anywhere">{path}{line ? `:${line}` : ''}</code>
@@ -220,7 +232,7 @@ function ToolDetails({ call, scope, openFile }: ToolDetailsProps) {
       line={call.paths?.find(({ path }) => path === diff.path)?.line} onOpen={(diffLine) => openFile(call.id, diff.path, diffLine)} />)}
     {input && !(terminal && command) && <ToolField label="Input" text={input} />}
     {terminal ? (command || commandOutput) && <ShellDetails command={command} output={commandOutput} />
-      : output && <ToolField label="Output" text={output} />}
+      : result && <ToolField label="Output" text={result} />}
   </div>;
 }
 
@@ -241,9 +253,9 @@ function Timeline({ calls, thoughts, scope, openFile, setDisclosure }: {
     else groups.push([call]);
   }
   const reasoning = (items: typeof thoughts) => items.map((thought) => <Step key={`thought:${thought.after ?? ''}`}>
-    <p className="px-2 py-1 text-ui text-muted whitespace-pre-wrap wrap-anywhere">
-      <span className="sr-only">Reasoning: </span>{thought.text}
-    </p>
+    <div className="px-2 py-1 text-ui text-muted">
+      <span className="sr-only">Reasoning: </span><MarkdownReply text={thought.text} />
+    </div>
   </Step>);
 
   return <ol className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5">
@@ -254,13 +266,13 @@ function Timeline({ calls, thoughts, scope, openFile, setDisclosure }: {
         .find((value) => group.some((call) => call.status === value)) ?? 'completed';
       let row = <ToolRow call={first} scope={scope} openFile={openFile} setDisclosure={setDisclosure} />;
       if (rest.length) {
-        const title = rest.every((call) => call.title === first.title) ? first.title : first.name ?? first.title;
+        const { title, counted } = describeGroup(group);
         const counts = new Map<AgentToolCall['status'], number>();
         for (const call of group) counts.set(call.status, (counts.get(call.status) ?? 0) + 1);
         const statuses = counts.size === 1 ? toolLabels[first.status]
           : [...counts].map(([value, count]) => `${count} ${toolLabels[value].toLowerCase()}`).join(' · ');
         row = <Disclosure label={<ToolLabel title={title} kind={first.kind} failed={status === 'failed'} />}
-          summary={status === 'completed' ? <>{group.length} calls<span className="sr-only"> · {statuses}</span></>
+          summary={status === 'completed' ? <>{!counted && `${group.length} calls`}<span className="sr-only"> {statuses}</span></>
             : `${group.length} calls · ${statuses}`}
           open={Boolean(first.groupOpen)} onOpenChange={(open) => setDisclosure({ kind: 'group', toolCallId: first.id }, open)}>
           <ul className="grid gap-0.5 ps-5">

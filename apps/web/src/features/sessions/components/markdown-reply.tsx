@@ -1,37 +1,22 @@
-import { Children, isValidElement, memo, useEffect, useRef, useState } from 'react';
+import { Children, isValidElement, memo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import Markdown from 'react-markdown';
 import type { Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
-import { Button } from '@yokai/ui';
+import { CopyButton } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 
 function CodeBlock({ children }: { children: ReactNode }) {
   const pre = useRef<HTMLPreElement>(null);
-  const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const code = Children.toArray(children)[0];
   const language = isValidElement<{ className?: string }>(code)
     ? code.props.className?.match(/(?:^|\s)language-([^\s]+)/u)?.[1] : undefined;
 
-  useEffect(() => {
-    if (status === 'idle') return;
-    const timeout = setTimeout(() => setStatus('idle'), 2000);
-    return () => clearTimeout(timeout);
-  }, [status]);
-
   return <div className="ui-overlay-surface min-w-0 overflow-hidden rounded-field">
-    <div className="rule-b flex min-w-0 items-center justify-between gap-2 bg-white/4 px-3 py-1.5">
+    <div className="rule-b flex min-w-0 items-center justify-between gap-2 bg-white/4 py-1 ps-3 pe-1.5">
       <span className="min-w-0 truncate text-xs font-medium text-muted">{language ?? 'Plain text'}</span>
-      <Button type="button" className="shrink-0 text-xs text-muted" aria-label="Copy code" onClick={async () => {
-        try {
-          await workbenchClient.agents.copyReplyCode(pre.current?.textContent ?? '');
-          setStatus('copied');
-        } catch {
-          setStatus('failed');
-        }
-      }}>{status === 'copied' ? 'Copied' : status === 'failed' ? 'Retry copy' : 'Copy'}</Button>
-      <span className="sr-only" role="status">{status === 'copied' ? 'Code copied.' : status === 'failed' ? 'Could not copy code.' : ''}</span>
+      <CopyButton label="Copy code" onCopy={() => workbenchClient.agents.copyReplyCode(pre.current?.textContent ?? '')} />
     </div>
     <pre ref={pre} tabIndex={0} aria-label={`${language ?? 'Plain text'} code block`}
       className="max-w-full overflow-x-auto overscroll-x-contain px-3 py-2.5 font-mono text-ui leading-6 whitespace-pre">{children}</pre>

@@ -7,7 +7,7 @@ This is the design system for Yokai's renderer (`apps/web`) and shared UI packag
 - **Flat.** Structure comes from steps of gray, not from borders and shadows. A group is either a fill step or a hairline list, never both. Only floating overlays cast a shadow.
 - **Color means state.** The interface is grayscale. Color appears only to say something: a status, a warning, a failure, an addition or removal in a diff, or a provider's own mark.
 - **One clear hierarchy.** One page title, then headings, then body text, then metadata. Each level differs in size or weight, never both at once without reason.
-- **Shared pieces.** Every surface is built from components in `@yokai/ui`, which wrap UI SDK behaviors. A feature does not restyle a shared component or draw its own copy of one.
+- **Shared pieces.** Every surface is built from components in `@yokai/ui`, which wrap UI SDK behaviors. A feature does not restyle a shared component or draw its own copy of one. Every copy action is `CopyButton`: a copy icon with an accessible name, which shows a check, or a warning if copying failed, for two seconds.
 - **Dense, but legible.** Compact rows and controls, a little inset padding everywhere, readable secondary text.
 
 ## Layout
@@ -122,7 +122,7 @@ Use these from `@yokai/ui`. Each wraps a UI SDK primitive; follow the `ui-sdk` s
 |---|---|---|
 | `primary` | Light gray fill, dark semibold text | The one main action on a screen: **Allow once**, **Run tool**, **Install** |
 | `secondary` | `raised` fill, no border | Other actions: **Edit JSON**, **Check again**, **Choose…** |
-| `ghost` | Text only, `raised` on hover | Low-emphasis and icon actions: **Cancel**, **Copy**, ••• |
+| `ghost` | Text only, `raised` on hover | Low-emphasis and icon actions: **Cancel**, **Guide**, ••• |
 | `danger` | Danger tint, danger text | Destructive actions: **Delete thread** |
 
 - At most one primary button per screen.
@@ -171,12 +171,12 @@ An inline notice is a soft-tinted block with 14 px radius: a tone shape, a semib
 
 ### Activity and tool calls
 
-A turn's activity collapses to one summary row, such as *Worked for 48s · read 6 files, edited 2, ran 3 commands*. It shows a status only when calls failed, ended unconfirmed or are still running. Each call is a 30 px row: kind icon, action (**Read**, **Edit**, **Run**), the file or command in monospace, line counts for edits (+ in positive, − in danger), a bare status and a chevron. A call that completed shows no status; screen readers still hear **Completed**. A failed call also turns its icon to danger. An open row uses the `panel` fill; its details sit beneath it, indented under the row's text. There is no timeline line or dot.
+A turn's activity collapses to one summary row, such as *Worked for 48s · read 6 files, edited 2, ran 3 commands*. It shows a status only when calls failed, ended unconfirmed or are still running. Each call is a 30 px row: kind icon, action (**Read**, **Edit**, **Run**), the file or command in monospace, line counts for edits (+ in positive, − in danger), a bare status and a chevron. A call that completed shows no status; screen readers still hear **Completed**. A failed call also turns its icon to danger. A listing or search has its own folder or magnifier icon and its title. A group is named for what it did (**Ran 2 commands**, **Read 3 files**, **Explored files**). An open row uses the `panel` fill; its details sit beneath it, indented under the row's text. There is no timeline line or dot.
 
 Details are flat `inset` blocks with a 14 px radius, never an overlay surface:
 
 - **Diff:** a header with the file name, its folder, the change count, previous and next, and **Unified / Split**. Unified has one line-number column with the + or − beside the number; added and removed lines take a light positive or danger tint, and the code stays in ink. Unchanged runs collapse to a **⋯ unchanged lines** row. There are no visible column headings.
-- **Command:** the command after `$` with **Copy** at its end, then its output below a hairline. The row, not the block, carries the outcome.
+- **Command:** the command after `$` with the copy icon at its end, then its output below a hairline. The row, not the block, carries the outcome.
 
 ## Surfaces
 
