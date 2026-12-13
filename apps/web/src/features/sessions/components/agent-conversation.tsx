@@ -153,7 +153,11 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
               {turn.status !== 'running' && <ChangedFiles calls={turn.toolCalls ?? []}
                 onOpen={(toolCallId, path) => openFile(turn.id, toolCallId, path)} />}
               {turn.status !== 'running' && <ReplyActions response={turn.response}
-                onRetry={turn === latest && !composerDisabled && !configuringModel ? () => sendPrompt(turn.prompt) : undefined} />}
+                onRetry={turn === latest && !composerDisabled && !configuringModel ? () => {
+                  // The button leaves with this turn, so focus moves to the conversation.
+                  log.current?.focus();
+                  sendPrompt(turn.prompt);
+                } : undefined} />}
             </AgentReply>}
           </article>;
         })}

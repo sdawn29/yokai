@@ -2556,6 +2556,7 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   await message.fill('unrelated draft');
   const turns = await log.getByRole('article').count();
   await action('Retry').press('Enter');
+  assert.equal(await log.evaluate((element) => element === document.activeElement), true);
   await log.getByRole('article').nth(turns).waitFor();
   await complete.waitFor();
   assert.equal(await log.getByRole('article').count(), turns + 1);
@@ -2890,6 +2891,14 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   assert.match(steps[2]!, /same file/);
   assert.match(steps[3]!, /Edited\s+sample\.test\.ts[\s\S]*\+2 −1/);
   assert.match(steps[4]!, /Run\s+pnpm[\s\S]*Queued/);
+  // A call you opened does not fold away from under you.
+  const readRow = timeline.getByRole('button', { name: /Read\s*sample\.test\.ts/ });
+  await readRow.press('Enter');
+  await timeline.locator('.activity-step [aria-expanded="true"]').waitFor();
+  await timeline.getByRole('button', { name: /earlier steps?/ }).press('Enter');
+  await readRow.waitFor({ timeout: 2000 });
+  await readRow.press('Enter');
+  await readRow.waitFor({ state: 'detached' });
   await card.getByRole('button', { name: 'Deny' }).focus();
   await page.keyboard.press('ControlOrMeta+Enter');
   await card.waitFor({ state: 'detached' });

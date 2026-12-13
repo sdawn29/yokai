@@ -52,10 +52,10 @@ function Step({ children }: { children: ReactNode }) {
   return <li className="activity-step min-w-0">{children}</li>;
 }
 
-/** The newest call and any that is running or failed stay in view; the rest fold away. */
+/** The newest call, any you opened and any that is running or failed stay in view; the rest fold away. */
 export function foldCalls(calls: AgentToolCall[]) {
   const inView = (call: AgentToolCall, index: number) =>
-    index === calls.length - 1 || call.status === 'in_progress' || call.status === 'failed';
+    index === calls.length - 1 || call.detailsOpen === true || call.status === 'in_progress' || call.status === 'failed';
   return { shown: calls.filter(inView), folded: calls.filter((call, index) => !inView(call, index)) };
 }
 
