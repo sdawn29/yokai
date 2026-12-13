@@ -1,8 +1,8 @@
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
 import { continuesToolGroup } from '@yokai/workbench-contract';
 import type { AgentToolCall, AgentTurn } from '@yokai/workbench-contract';
-import { StatusLabel } from '@yokai/ui';
+import { Button, ChevronRightIcon, StatusLabel } from '@yokai/ui';
 import { MarkdownReply } from './markdown-reply';
 import { Disclosure, ToolLabel, toolLabels, ToolRow, toolVerbs } from './tool-row';
 import type { OpenToolFile, SetDisclosure, TurnScope } from './tool-row';
@@ -52,16 +52,31 @@ function Step({ children }: { children: ReactNode }) {
   return <li className="activity-step min-w-0">{children}</li>;
 }
 
+/** The newest call and any that is running or failed stay in view; the rest fold away. */
+export function foldCalls(calls: AgentToolCall[]) {
+  const inView = (call: AgentToolCall, index: number) =>
+    index === calls.length - 1 || call.status === 'in_progress' || call.status === 'failed';
+  return { shown: calls.filter(inView), folded: calls.filter((call, index) => !inView(call, index)) };
+}
+
 /** Reasoning and tool calls in the order the agent reported them. */
-export function Timeline({ calls, thoughts, scope, openFile, setDisclosure }: {
+export function Timeline({ calls, thoughts, scope, openFile, setDisclosure, compact = false }: {
   calls: AgentToolCall[]; thoughts: NonNullable<AgentTurn['thoughts']>;
-  scope: TurnScope; openFile: OpenToolFile; setDisclosure: SetDisclosure;
+  scope: TurnScope; openFile: OpenToolFile; setDisclosure: SetDisclosure; compact?: boolean;
 }) {
+  const [showEarlier, setShowEarlier] = useState(false);
+  const { folded, shown } = compact ? foldCalls(calls) : { folded: [], shown: calls };
+  // A call that stays in view never hides inside a closed group.
+  const solo = new Set(compact ? shown : []);
+  const hidden = new Set(showEarlier ? [] : folded);
+  const latestThought = thoughts.at(-1);
+
   const groups: [AgentToolCall, ...AgentToolCall[]][] = [];
   for (const call of calls) {
+    if (hidden.has(call)) continue;
     const group = groups.at(-1);
     const first = group?.[0];
-    if (group && continuesToolGroup(first, call)) group.push(call);
+    if (group && !solo.has(call) && !solo.has(group[0]) && continuesToolGroup(first, call)) group.push(call);
     else groups.push([call]);
   }
   const reasoning = (items: typeof thoughts) => items.map((thought) => <Step key={`thought:${thought.after ?? ''}`}>
@@ -70,8 +85,20 @@ export function Timeline({ calls, thoughts, scope, openFile, setDisclosure }: {
     </div>
   </Step>);
 
-  return <ol className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5">
-    {reasoning(thoughts.filter(({ after }) => !calls.some(({ id }) => id === after)))}
+  // Reasoning folds with the call it followed; the latest thought stays in view.
+  const inView = thoughts.filter((thought) => thought === latestThought || showEarlier || !folded.length ||
+    shown.some(({ id }) => id === thought.after));
+  const earlier = folded.length === 1 ? '1 earlier step' : `${folded.length} earlier steps`;
+  const summary = summarizeCalls(folded);
+
+  return <>
+  {folded.length > 0 && <Button aria-expanded={showEarlier} onClick={() => setShowEarlier(!showEarlier)}
+    className="w-fit max-w-full justify-start gap-2 px-2! text-start text-xs font-normal text-subtle">
+    <ChevronRightIcon size={14} className={`shrink-0 ${showEarlier ? 'rotate-90' : ''}`} />
+    <span className="min-w-0 truncate">{earlier} · {summary.charAt(0).toLowerCase() + summary.slice(1)}</span>
+  </Button>}
+  <ol className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5">
+    {reasoning(inView.filter(({ after }) => !groups.some((group) => group.some(({ id }) => id === after))))}
     {groups.map((group) => {
       const [first, ...rest] = group;
       const status = (['failed', 'in_progress', 'unconfirmed', 'pending'] as const)
@@ -96,8 +123,9 @@ export function Timeline({ calls, thoughts, scope, openFile, setDisclosure }: {
       }
       return <Fragment key={first.id}>
         <Step>{row}</Step>
-        {reasoning(thoughts.filter(({ after }) => group.some(({ id }) => id === after)))}
+        {reasoning(inView.filter(({ after }) => group.some(({ id }) => id === after)))}
       </Fragment>;
     })}
-  </ol>;
+  </ol>
+  </>;
 }

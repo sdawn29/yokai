@@ -61,28 +61,11 @@ export function TurnActivity({ sessionId, turn, openFile }: { sessionId: string;
     });
   }
   const waiting = turn.approval?.status === 'pending';
-  const current = turn.toolCalls?.filter(({ status }) => status === 'in_progress').at(-1);
+  const current = turn.toolCalls?.some(({ status }) => status === 'in_progress');
   const lastThought = turn.thoughts?.at(-1);
   const thinking = running && !waiting && !current && !turn.response && Boolean(lastThought) &&
     lastThought?.after === turn.toolCalls?.at(-1)?.id;
-  const activity = running ? current?.title ?? (thinking ? 'Thinking' : undefined) : undefined;
-  return <>
-  <Collapsible className="-mx-2 min-w-0" open={running || Boolean(turn.activityOpen)} disabled={running}
-    onOpenChange={(open) => { if (!running) setDisclosure({ kind: 'activity' }, open); }}>
-    <CollapsibleTrigger className="group ui-focus-inside after:hidden flex min-h-control w-full min-w-0 flex-wrap items-center
-      gap-x-2.5 gap-y-0.5 rounded-control px-2 py-1 text-start text-xs text-muted hover:bg-white/4
-      aria-disabled:cursor-default aria-disabled:opacity-100 aria-disabled:hover:bg-transparent">
-      <span className="text-ink">{time ?? <><span>Activity</span> <span aria-hidden="true">·</span> <span>{summary}</span></>}</span>
-      {waiting ? <StatusLabel indicator="attention">Waiting for you</StatusLabel>
-        : activity ? <span className="activity-shimmer min-w-0 truncate">{activity}</span>
-          : Boolean(turn.toolCalls?.length) && <span>{summarizeCalls(turn.toolCalls ?? [])}</span>}
-      {Boolean(turn.toolCalls?.length) && !running && <CallOutcome calls={turn.toolCalls ?? []} />}
-      <span aria-hidden="true" className="shrink-0 transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none">
-        <ChevronDownIcon size={13} />
-      </span>
-    </CollapsibleTrigger>
-    <CollapsiblePanel>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-2 pb-1 text-xs">
+  const body = <div className="grid grid-cols-[minmax(0,1fr)] gap-2 pb-1 text-xs">
         {Boolean(turn.plan?.length) && <section aria-label="Agent plan">
           <h3 className="flex items-center gap-2 px-2 py-1 text-muted"><FileTextIcon size={14} />Agent plan</h3>
           <ol className="list-inside list-decimal px-2">
@@ -92,7 +75,7 @@ export function TurnActivity({ sessionId, turn, openFile }: { sessionId: string;
           </ol>
         </section>}
         {Boolean(turn.toolCalls?.length || turn.thoughts?.length) && <section className="min-w-0" aria-label={turn.toolCalls?.length ? 'Tool calls' : 'Reasoning'}>
-          <Timeline calls={turn.toolCalls ?? []} thoughts={turn.thoughts ?? []}
+          <Timeline compact={running} calls={turn.toolCalls ?? []} thoughts={turn.thoughts ?? []}
             scope={scope} openFile={openFile} setDisclosure={setDisclosure} />
         </section>}
         {approvals.length > 0 && <section aria-label="Approval decisions">
@@ -107,9 +90,29 @@ export function TurnActivity({ sessionId, turn, openFile }: { sessionId: string;
             </div>}
           </li>)}</ul>
         </section>}
-      </div>
-    </CollapsiblePanel>
-  </Collapsible>
+      </div>;
+  const heading = time ?? <><span>Activity</span> <span aria-hidden="true">·</span> <span>{summary}</span></>;
+  return <>
+  {running ? <div className="-mx-2 min-w-0">
+    <p className="flex min-h-control flex-wrap items-center gap-x-2.5 gap-y-0.5 px-2 py-1 text-xs text-muted">
+      <span className="text-ink">{heading}</span>
+      {waiting ? <StatusLabel indicator="attention">Waiting for you</StatusLabel>
+        : thinking && <span className="activity-shimmer">Thinking</span>}
+    </p>
+    {body}
+  </div> : <Collapsible className="-mx-2 min-w-0" open={Boolean(turn.activityOpen)}
+    onOpenChange={(open) => setDisclosure({ kind: 'activity' }, open)}>
+    <CollapsibleTrigger className="group ui-focus-inside after:hidden flex min-h-control w-full min-w-0 flex-wrap items-center
+      gap-x-2.5 gap-y-0.5 rounded-control px-2 py-1 text-start text-xs text-muted hover:bg-white/4">
+      <span className="text-ink">{heading}</span>
+      {Boolean(turn.toolCalls?.length) && <span>{summarizeCalls(turn.toolCalls ?? [])}</span>}
+      <CallOutcome calls={turn.toolCalls ?? []} />
+      <span aria-hidden="true" className="shrink-0 transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none">
+        <ChevronDownIcon size={13} />
+      </span>
+    </CollapsibleTrigger>
+    <CollapsiblePanel>{body}</CollapsiblePanel>
+  </Collapsible>}
   {disclosureError && <p role="alert" className="text-xs text-muted">{disclosureError}</p>}
   </>;
 }
