@@ -2413,8 +2413,21 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   assert.equal(await rightDivider.evaluate((element) => getComputedStyle(element).outlineStyle), 'solid');
   assert.ok(await width(rightDivider) > previousRight);
   assert.equal(await width(leftDivider), previousLeft + 56);
+  // End takes the divider as far as it goes, which is full view. Enter brings the pane back.
+  const beforeFull = await width(rightDivider);
   await rightDivider.press('End');
-  assert.equal(await rightDivider.getAttribute('aria-valuenow'), await rightDivider.getAttribute('aria-valuemax'));
+  await utility.getByRole('button', { name: 'Exit full view' }).waitFor();
+  await rightDivider.press('Enter');
+  await utility.getByRole('button', { name: 'Full view' }).waitFor();
+  assert.equal(await width(rightDivider), beforeFull);
+  // A drag a little past the workspace minimum stops at the widest docked size.
+  const limit = await width(leftDivider) + 360;
+  const grip = await rightDivider.boundingBox();
+  assert.ok(grip);
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(limit - 50, grip.y + grip.height / 2, { steps: 5 });
+  await page.mouse.up();
   await leftDivider.press('End');
   assert.equal(await leftDivider.getAttribute('aria-valuenow'), await leftDivider.getAttribute('aria-valuemax'));
   assert.equal(await utility.evaluate((element) => element.getBoundingClientRect().width), await width(rightDivider));
@@ -2886,6 +2899,82 @@ test('a thread is deleted only after confirmation and stays deleted after restar
   const restored = await relaunch();
   await restored.getByRole('navigation', { name: 'Standalone threads' }).waitFor();
   assert.equal(await restored.getByRole('link', { name: 'Disposable prompt' }).count(), 0);
+});
+
+test('the side pane fills the window and comes back', { timeout: 40_000 }, async (context) => {
+  const { application, page } = await launchWorkbench(context);
+  const resize = async (width: number, height: number) => {
+    await application.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]?.setContentSize(size.width, size.height), { width, height });
+    await page.waitForFunction((size) => window.innerWidth === size.width, { width });
+  };
+  await resize(1280, 800);
+  const composer = page.getByRole('region', { name: 'Message composer' });
+  await page.getByRole('button', { name: 'New thread', exact: true }).click();
+  await composer.getByRole('textbox', { name: 'Message' }).fill('Long line\n'.repeat(45).trim());
+  await composer.getByRole('button', { name: 'Send message', exact: true }).click();
+  await page.getByRole('status').filter({ hasText: 'Response complete.' }).waitFor();
+
+  const pane = sidePane(page);
+  const main = page.locator('.workspace-main');
+  const divider = page.getByRole('separator', { name: 'Resize right sidebar' });
+  const fullButton = pane.getByRole('button', { name: 'Full view' });
+  const exitButton = pane.getByRole('button', { name: 'Exit full view' });
+  const width = () => pane.evaluate((element) => element.getBoundingClientRect().width);
+  const inert = () => main.evaluate((element) => element.hasAttribute('inert'));
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  await log.hover();
+  await page.mouse.wheel(0, -300);
+  await delay(300);
+  const scrolled = await log.evaluate((element) => element.scrollTop);
+  const docked = await width();
+
+  await fullButton.click();
+  await exitButton.waitFor();
+  assert.equal(await width(), 1280 - 48);
+  assert.equal(await inert(), true);
+  await page.keyboard.press('Escape');
+  await fullButton.waitFor();
+  assert.equal(await width(), docked);
+  assert.equal(await inert(), false);
+  assert.equal(await log.evaluate((element) => element.scrollTop), scrolled);
+
+  await divider.press('End');
+  await exitButton.waitFor();
+  await divider.press('Enter');
+  await fullButton.waitFor();
+  assert.equal(await width(), docked);
+
+  const drag = async (x: number) => {
+    const box = await divider.boundingBox();
+    assert.ok(box);
+    await page.mouse.move(box.x + box.width / 2, box.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(x, box.y + 300, { steps: 8 });
+    await page.mouse.up();
+  };
+  await drag(60);
+  await exitButton.waitFor();
+  assert.equal(await width(), 1280 - 48);
+  await drag(700);
+  await fullButton.waitFor();
+  assert.ok(await width() < 1280 - 48);
+
+  // Escape closes an open menu before it leaves full view.
+  await fullButton.click();
+  await pane.getByRole('button', { name: 'Add to the side pane' }).click();
+  await page.getByRole('menuitem', { name: 'Files' }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('menuitem', { name: 'Files' }).waitFor({ state: 'hidden' });
+  assert.equal(await exitButton.isVisible(), true);
+
+  // A window too narrow to dock the pane ends full view, and it does not come back.
+  await resize(900, 700);
+  await composer.getByRole('textbox', { name: 'Message' }).click();
+  assert.equal(await inert(), false);
+  assert.equal(await fullButton.count(), 0);
+  await resize(1280, 800);
+  await fullButton.waitFor();
+  assert.equal(await inert(), false);
 });
 
 test('a narrow window keeps the composer and the side pane on screen', { timeout: 40_000 }, async (context) => {

@@ -63,9 +63,9 @@ export function PaneTabs<Value extends string>({ label, tabs, value, onChange, o
             onKeyDown={(event) => { if (event.key === 'Delete') close(tab.value); }}
             className="ui-control ui-focus-inside group/pill mb-0 flex h-7 max-w-44 shrink-0 items-center gap-1.5 rounded-full border-0 ps-2.5 pe-1 text-xs font-medium text-muted hover:bg-raised hover:text-ink aria-selected:bg-selected aria-selected:text-ink">
             <span aria-hidden="true" className="shrink-0">{tab.icon}</span>
-            <span className="truncate" title={tab.label}>{tab.label}</span>
+            <span className="truncate">{tab.label}</span>
             {/* A tab list may hold only tabs, so the cross is a pointer target inside one. Delete closes it from the keyboard. */}
-            <span aria-hidden="true" data-close title={`Close ${tab.label}`}
+            <span aria-hidden="true" data-close
               onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
               onClick={(event) => { event.stopPropagation(); close(tab.value); }}
               className="grid size-5 shrink-0 place-items-center rounded-full text-subtle opacity-0 hover:bg-raised hover:text-ink group-hover/pill:opacity-100 group-data-current/pill:opacity-100">

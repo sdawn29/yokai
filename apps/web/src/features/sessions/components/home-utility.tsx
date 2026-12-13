@@ -1,5 +1,6 @@
-import { Button, FileCodeIcon, FileTextIcon, FolderIcon, GhostIcon, GlobeIcon, PanelRightCloseIcon, PaneTabs, StatusLabel, Toggle } from '@yokai/ui';
+import { Button, CollapseIcon, ExpandIcon, FileCodeIcon, FileTextIcon, FolderIcon, GhostIcon, GlobeIcon, PanelRightCloseIcon, PaneTabs, StatusLabel, Toggle, Tooltip } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
+import type { PaneView } from '../../../app/workspace-frame';
 import { workspace } from '../../../config/constants';
 import { workbenchClient } from '../../../platform/client';
 import { sampleFiles, samplePreviewUrl } from '../session-preview';
@@ -53,7 +54,8 @@ const kinds = {
   files: { label: 'Files', icon: <FolderIcon size={13} /> },
 } satisfies Record<WorkspacePaneTab, unknown>;
 
-export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, onActivityHandled, tabs, tab, onPaneChange }: {
+export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, onActivityHandled, tabs, tab, onPaneChange, view: { full, setFull } }: {
+  view: PaneView;
   onClose(): void;
   activityFile?: ActivitySelection;
   scope?: WorkspaceScope;
@@ -94,8 +96,12 @@ export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, onAc
     }}
     additions={offered.map((value) => ({ value, ...kinds[value] }))}
     onAdd={(added) => onPaneChange({ tab: added, tabs: open.includes(added) ? open : [...open, added] })}
-    actions={<Button id="home-utility-close" aria-label="Collapse right sidebar" aria-expanded="true"
+    actions={full ? <Button onClick={() => setFull?.(false)} aria-keyshortcuts="Escape"
+      className="h-7 min-h-7! shrink-0 gap-1.5 rounded-full! bg-raised px-2.5 text-xs">
+      <CollapseIcon size={13} />Exit full view<kbd aria-hidden="true" className="border-0 bg-transparent p-0 font-sans text-caption text-subtle">Esc</kbd>
+    </Button> : <>{setFull && <Tooltip text="Full view" side="bottom"><Button aria-label="Full view" className="size-7 shrink-0 justify-center rounded-full! p-0 text-muted"
+      onClick={() => setFull(true)}><ExpandIcon size={14} /></Button></Tooltip>}<Button id="home-utility-close" aria-label="Collapse right sidebar" aria-expanded="true"
       aria-controls="home-utility" className="size-7 shrink-0 justify-center rounded-full! p-0 text-muted" onClick={onClose}>
       <PanelRightCloseIcon size={16} aria-hidden="true" />
-    </Button>} />;
+    </Button></>} />;
 }

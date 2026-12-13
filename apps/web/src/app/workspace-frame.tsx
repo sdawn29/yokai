@@ -26,8 +26,11 @@ const sections = [
   { name: 'Tools', to: paths.tools, icon: WrenchIcon },
 ] as const;
 
+/** Whether the right pane fills the window. `setFull` is absent when the pane is not docked. */
+export interface PaneView { full: boolean; setFull?(full: boolean): void }
+
 export interface RightPane {
-  content: ReactNode;
+  content: ReactNode | ((view: PaneView) => ReactNode);
   open: boolean;
   onOpen: () => void | Promise<void>;
   size?: { sessionId: string; width?: number; onCommit(width: number): Promise<void> };
@@ -61,6 +64,23 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
   const paneWidth = resizing && resizing.sessionId === paneSize?.sessionId ? resizing.width : paneSize?.width;
   const resize = useSidebarLayout(leftOpen, Boolean(rightPane?.open), { left: widths.left, right: paneWidth ?? widths.right }, nativeTrafficLights);
 
+  const [wantsFull, setFull] = useState(false);
+  const canFull = Boolean(rightPane?.open) && resize.rightDocked;
+  const full = wantsFull && canFull;
+  // Changing thread, closing the pane or narrowing the window ends full view for good.
+  useEffect(() => setFull(false), [paneSize?.sessionId, rightPane?.open, resize.rightDocked]);
+  useEffect(() => {
+    if (!full) return;
+    function leave(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      // A menu, dialog or field keeps Escape for itself.
+      if (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable], [role="menu"], [role="dialog"]')) return;
+      setFull(false);
+    }
+    window.addEventListener('keydown', leave);
+    return () => window.removeEventListener('keydown', leave);
+  }, [full]);
+
   function resizeRight(width: number) {
     if (paneSize) setResizing({ sessionId: paneSize.sessionId, width });
     else setWidth('right', width);
@@ -84,10 +104,10 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
 
   return <div className="workspace-shell" ref={resize.shellRef} style={style}
     data-native-traffic-lights={nativeTrafficLights} data-fullscreen={fullscreen} data-left-open={leftOpen}
-    data-has-utility={Boolean(rightPane?.open)}
+    data-has-utility={Boolean(rightPane?.open)} data-pane-full={full}
     data-left-docked={resize.leftDocked} data-right-docked={resize.rightDocked}>
     <aside id="workbench-sidebar" aria-label="Workbench sidebar">
-      <header className="sidebar-header">
+      <header className="sidebar-header" inert={full}>
         <div className="sidebar-toolbar">
           <div className="flex shrink-0 items-center gap-1">
             <Button className="size-control shrink-0 px-0! text-muted" aria-expanded={leftOpen} aria-controls="section-sidebar"
@@ -119,13 +139,13 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
             </Link></Tooltip>
           </footer>
         </div>
-        <div id="section-sidebar" className="context-sidebar" hidden={!leftOpen} role="region" aria-label={section + ' sidebar'}>
+        <div id="section-sidebar" className="context-sidebar" inert={full} hidden={!leftOpen} role="region" aria-label={section + ' sidebar'}>
           <div className="context-sidebar-content">{sidebar}</div>
         </div>
       </div>
     </aside>
 
-    <main className="workspace-main">
+    <main className="workspace-main" inert={full}>
       <header className="workspace-header">
         <div className="flex min-w-0 items-center gap-1.5 text-ui">
           {(typeof parent === 'string' ? [parent] : parent ?? []).map((part) => <Fragment key={part}>
@@ -156,13 +176,14 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
     </main>
 
     {rightPane && <aside id="home-utility" className="utility-pane" hidden={!rightPane.open} aria-label="Additional windows">
-      {rightPane.content}
+      {typeof rightPane.content === 'function' ? rightPane.content({ full, setFull: canFull ? setFull : undefined }) : rightPane.content}
     </aside>}
 
     {leftOpen && resize.leftDocked && <SidebarResizeHandle side="left"
       range={resize.left} available={resize.available} onResize={(width) => setWidth('left', width)} />}
     {rightPane?.open && resize.rightDocked && <SidebarResizeHandle key={paneSize?.sessionId} side="right"
       range={resize.right} available={resize.available} onResize={resizeRight}
-      onResizeCommit={paneSize ? commitRight : undefined} />}
+      onResizeCommit={paneSize ? commitRight : undefined}
+      keep={sidebarLayout.workspaceMin + resize.left.width} full={full} onFullChange={setFull} />}
   </div>;
 }

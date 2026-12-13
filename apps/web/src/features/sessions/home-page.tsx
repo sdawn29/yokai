@@ -161,7 +161,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       open: sidebarOpen,
       onOpen: () => updateUtility({ open: true }),
       size: workspaceSessionId ? { sessionId: workspaceSessionId, width: savedPane?.width, onCommit: (width) => updateUtility({ width }) } : undefined,
-      content: sidebarOpen && <HomeUtility key={workspaceProjectId ?? (workspaceSessionId && `${workspaceSessionId}:${agent?.projectId ?? agent?.provider}`)}
+      content: (view) => sidebarOpen && <HomeUtility view={view} key={workspaceProjectId ?? (workspaceSessionId && `${workspaceSessionId}:${agent?.projectId ?? agent?.provider}`)}
         scope={scope} savedFilesPane={savedPane} tabs={utilityTabs} tab={utilityTab} onPaneChange={(patch) => void updateUtility(patch)}
         onActivityHandled={onActivityHandled} activityFile={agent && activityFile?.request.sessionId === agent.id ? activityFile : undefined}
         onClose={async () => {

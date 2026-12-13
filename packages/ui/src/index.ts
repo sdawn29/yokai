@@ -31,7 +31,7 @@ export { EmptyState, PageGroup, PageHeading, StatusLabel } from './workbench/wor
 
 export {
   ArrowDownIcon, ArrowUpIcon, BlocksIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon,
-  CircleDashedIcon, CircleIcon, CircleXIcon, CommandIcon, ComposeIcon, CopyIcon, CornerDownLeftIcon, EllipsisIcon, FileCodeIcon, FileTextIcon,
+  CircleDashedIcon, CircleIcon, CircleXIcon, CollapseIcon, CommandIcon, ComposeIcon, CopyIcon, CornerDownLeftIcon, EllipsisIcon, ExpandIcon, FileCodeIcon, FileTextIcon,
   FolderAddIcon, FolderIcon, GhostIcon, GlobeIcon, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon,
   PanelRightOpenIcon, PlusIcon, RetryIcon, SearchIcon, SettingsIcon, SlidersIcon, StopIcon, TerminalIcon, TriangleAlertIcon,
   WrenchIcon, XIcon,

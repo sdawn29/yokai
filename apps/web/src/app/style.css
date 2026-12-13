@@ -207,6 +207,29 @@
     grid-column: auto;
   }
 
+  /* Full view lays the pane over the workspace and section sidebar, so neither reflows underneath. */
+  .workspace-shell[data-pane-full="true"][data-right-docked="true"] .utility-pane {
+    @apply absolute inset-y-0 right-0 z-[8];
+    left: var(--activity-rail-width);
+  }
+  /* The divider waits at the rail's edge, to be dragged back. */
+  .workspace-shell[data-pane-full="true"] .sidebar-splitter > .sidebar-resize[data-slot="resizable-handle"] {
+    translate: var(--activity-rail-width) 0;
+  }
+  .workspace-shell[data-native-traffic-lights="true"] .utility-pane [data-slot="pane-header"] {
+    -webkit-app-region: no-drag;
+    user-select: none;
+  }
+  .workspace-shell[data-native-traffic-lights="true"][data-pane-full="true"] .utility-pane [data-slot="pane-header"] {
+    -webkit-app-region: drag;
+  }
+  .workspace-shell[data-native-traffic-lights="true"][data-pane-full="true"] .utility-pane [data-slot="pane-header"] button {
+    -webkit-app-region: no-drag;
+  }
+  .workspace-shell[data-native-traffic-lights="true"][data-fullscreen="false"][data-pane-full="true"] .utility-pane [data-slot="pane-header"] {
+    padding-inline-start: max(0.5rem, calc(var(--traffic-light-inset) - var(--activity-rail-width)));
+  }
+
 }
 
 @keyframes spirit-look {
