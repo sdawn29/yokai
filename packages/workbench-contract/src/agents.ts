@@ -48,7 +48,7 @@ const toolCall = z.strictObject({
   title: z.string().min(1).max(agentActivityLimits.label),
   name: z.string().min(1).max(agentActivityLimits.label).optional(),
   kind: z.enum(['read', 'edit', 'execute']).optional(),
-  detailsOpen: z.literal(true).optional(),
+  detailsOpen: z.boolean().optional(),
   groupOpen: z.literal(true).optional(),
   startsGroup: z.literal(true).optional(),
   status: z.enum(['pending', 'in_progress', 'completed', 'failed', 'unconfirmed']),

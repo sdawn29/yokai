@@ -18,7 +18,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { startAgentMcp } from '../src/agents/agent-mcp';
 import type { ExtensionManifest } from '@yokai/sdk';
-import { agentActivityLimits, agentLimits, agentSnapshotSchema, projectSkillLimits } from '@yokai/workbench-contract';
+import { agentActivityLimits, agentLimits, agentSessionSchema, agentSnapshotSchema, projectSkillLimits } from '@yokai/workbench-contract';
 import { modelSettingsFromCatalog, readAcpModelCatalog } from '../src/agents/acp-models';
 import { acpThread } from '../src/agents/acp-thread';
 import { AgentHistory, readLegacyThreads, storedThread } from '../src/agents/history';
@@ -427,6 +427,18 @@ test('native provider changes apply between turns and preserve the original mode
   assert.equal(sessions.snapshot().sessions[0]?.historyOnly, undefined);
 });
 
+test('a closed call detail is remembered as a choice', () => {
+  const sessions = new AgentSessions(() => assert.fail('Restore must not start an agent'), () => {});
+  const sessionId = randomUUID();
+  const turnId = randomUUID();
+  sessions.restore([{ id: sessionId, title: 'Saved', provider: 'mock', turns: [{ id: turnId, prompt: 'Check', response: '',
+    status: 'completed', toolCalls: [{ id: 'run', title: 'Run check', kind: 'execute', status: 'failed' }] }] }]);
+  sessions.setActivityDisclosure({ sessionId, turnId, target: { kind: 'details', toolCallId: 'run' }, open: false });
+  const [saved] = sessions.snapshot().sessions;
+  assert.equal(saved?.turns[0]?.toolCalls?.[0]?.detailsOpen, false);
+  assert.equal(agentSessionSchema.safeParse(saved).success, true);
+});
+
 test('agent history keeps the latest checkpoint and recovers interrupted turns without approval details', async (context) => {
   const directory = await mkdtemp(path.join(tmpdir(), 'yokai-agent-history-'));
   context.after(() => rm(directory, { recursive: true, force: true }));
@@ -450,6 +462,7 @@ test('agent history keeps the latest checkpoint and recovers interrupted turns w
           paths: [{ path: 'note.txt', line: 2 }, { path: 'other.txt' }],
           diffs: [{ path: 'note.txt', before: 'draft text', after: 'updated private note', expandedContext: ['context-before-3'],
             position: { change: 0, unified: { top: 42, left: 11 }, split: { top: 23, left: 0 } } }] },
+        { id: 'closed', title: 'Run check', kind: 'execute' as const, status: 'failed' as const, detailsOpen: false },
       ],
       thoughts: [{ text: 'Check the file first.' }, { text: 'Now edit it.', after: 'read' }],
       plan: [{ content: 'Read the file', status: 'completed' as const }] }],
@@ -478,6 +491,7 @@ test('agent history keeps the latest checkpoint and recovers interrupted turns w
     { id: 'edit-prep', title: 'Prepare edit', name: 'write', kind: 'edit', status: 'completed', groupOpen: true },
     { id: 'edit', title: 'Edit note', name: 'write', kind: 'edit', status: 'unconfirmed', detailsOpen: true,
       paths: [{ path: 'note.txt', line: 2 }, { path: 'other.txt' }], diffs: session.turns[0]!.toolCalls[2]!.diffs },
+    { id: 'closed', title: 'Run check', kind: 'execute', status: 'failed', detailsOpen: false },
   ]);
   assert.equal(saved?.turns[0]?.activityOpen, true);
   assert.deepEqual(saved?.turns[0]?.plan, session.turns[0]!.plan);
