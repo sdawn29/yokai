@@ -13,6 +13,7 @@ import { ModelCatalogFeedback } from './model-catalog-feedback';
 import { SessionComposer } from './session-composer';
 import { AgentReply, UserMessage } from './conversation-bubbles';
 import { MarkdownReply } from './markdown-reply';
+import { PromptActions, ReplyActions } from './message-actions';
 import { PendingApproval } from './approval-card';
 import { ChangedFiles } from './changed-files';
 import { PlanDock } from './plan-dock';
@@ -83,12 +84,23 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
     element?.focus();
   }
 
-  function send() {
-    if (configuringModel) return;
+  const composerDisabled = busy || providerUnavailable || Boolean(session.historyOnly && !usingTranscript);
+
+  function sendPrompt(prompt: string) {
     follow(true);
     actions.mutate({ type: 'send', args: {
-      sessionId: session.id, prompt: draft.trim(), scenario, ...(usingTranscript && { fromTranscript: true }),
+      sessionId: session.id, prompt, scenario, ...(usingTranscript && { fromTranscript: true }),
     } });
+  }
+
+  function send() {
+    if (!configuringModel) sendPrompt(draft.trim());
+  }
+
+  // Keeps whatever is already in the box.
+  function editPrompt(prompt: string) {
+    write(session.id, draft.trim() ? `${draft}\n\n${prompt}` : prompt);
+    composerInput.current?.focus();
   }
 
   function liveModelId(value: string) {
@@ -130,6 +142,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
             || turn.startedAt !== undefined || turn.elapsedMs !== undefined || turn.status === 'stopped' || turn.status === 'interrupted');
           return <article key={turn.id} className="flex min-w-0 flex-col gap-3" aria-label="Conversation turn">
             <UserMessage>{turn.prompt}</UserMessage>
+            <PromptActions prompt={turn.prompt} onEdit={() => editPrompt(turn.prompt)} />
             {hasReply && <AgentReply provider={turn.provider ?? session.provider} model={turn.model?.name}>
               <TurnActivity sessionId={session.id} turn={turn} openFile={(toolCallId, path, diffLine) => openFile(turn.id, toolCallId, path, diffLine)} />
               {turn.response && <MarkdownReply text={turn.response} />}
@@ -139,6 +152,8 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
               {turn.error && <p className="text-ui wrap-anywhere text-danger">{turn.error}</p>}
               {turn.status !== 'running' && <ChangedFiles calls={turn.toolCalls ?? []}
                 onOpen={(toolCallId, path) => openFile(turn.id, toolCallId, path)} />}
+              {turn.status !== 'running' && <ReplyActions response={turn.response}
+                onRetry={turn === latest && !composerDisabled && !configuringModel ? () => sendPrompt(turn.prompt) : undefined} />}
             </AgentReply>}
           </article>;
         })}
@@ -196,7 +211,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
         canChooseModel: !busy && !session.historyOnly && (!isMock || groups.length > 1),
       }}
       draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput}
-      limit={agentLimits.prompt} disabled={busy || providerUnavailable || Boolean(session.historyOnly && !usingTranscript)}
+      limit={agentLimits.prompt} disabled={composerDisabled}
       placeholder={active?.approval?.status === 'pending' ? 'Waiting for your approval above…'
         : !isMock ? `Message ${providerName}…` : 'Message the mock agent…'}
       feedback={<>

@@ -1,5 +1,5 @@
 import {
-  ArrowDownIcon as ArrowDown, ArrowElbowDownLeftIcon as ArrowElbowDownLeft, ArrowUpIcon as ArrowUp, CaretDownIcon as CaretDown, CaretLeftIcon as CaretLeft,
+  ArrowDownIcon as ArrowDown, ArrowClockwiseIcon as ArrowClockwise, ArrowElbowDownLeftIcon as ArrowElbowDownLeft, ArrowUpIcon as ArrowUp, CaretDownIcon as CaretDown, CaretLeftIcon as CaretLeft,
   CaretRightIcon as CaretRight, CheckIcon as Check, CheckCircleIcon as CheckCircle, CircleIcon as Circle, CircleDashedIcon as CircleDashed,
   CommandIcon as Command, CopyIcon as Copy, DotsThreeIcon as DotsThree, FileCodeIcon as FileCode, FileTextIcon as FileText, FolderIcon as Folder,
   FolderPlusIcon as FolderPlus, GearIcon as Gear, GhostIcon as Ghost, GlobeIcon as Globe, HouseIcon as House,
@@ -19,6 +19,7 @@ function decorate(Phosphor: Glyph, defaults?: IconProps) {
 /* Phosphor has one sidebar glyph, so the right-hand controls mirror it. */
 export const ArrowDownIcon = decorate(ArrowDown);
 export const ArrowUpIcon = decorate(ArrowUp);
+export const RetryIcon = decorate(ArrowClockwise);
 export const BlocksIcon = decorate(SquaresFour);
 export const CheckIcon = decorate(Check);
 export const ChevronDownIcon = decorate(CaretDown);

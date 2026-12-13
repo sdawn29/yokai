@@ -33,6 +33,6 @@ export {
   ArrowDownIcon, ArrowUpIcon, BlocksIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon,
   CircleDashedIcon, CircleIcon, CircleXIcon, CommandIcon, ComposeIcon, CopyIcon, CornerDownLeftIcon, EllipsisIcon, FileCodeIcon, FileTextIcon,
   FolderAddIcon, FolderIcon, GhostIcon, GlobeIcon, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon,
-  PanelRightOpenIcon, PlusIcon, SearchIcon, SettingsIcon, SlidersIcon, StopIcon, TerminalIcon, TriangleAlertIcon,
+  PanelRightOpenIcon, PlusIcon, RetryIcon, SearchIcon, SettingsIcon, SlidersIcon, StopIcon, TerminalIcon, TriangleAlertIcon,
   WrenchIcon, XIcon,
 } from './icons';

@@ -2478,7 +2478,7 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
 });
 
 test('Home streams mock agent turns, persists across navigation, and supports approval, stopping and recovery', { timeout: 40_000 }, async (context) => {
-  const { page } = await launchWorkbench(context);
+  const { application, page } = await launchWorkbench(context);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -2538,6 +2538,28 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   assert.ok(Math.abs(agentStyle.left) < 1 && Math.abs(agentStyle.right) < 1);
   assert.equal(userStyle.alpha, 255);
   assert.equal(agentStyle.alpha, 0);
+
+  const clipboard = () => application.evaluate(({ clipboard }) => clipboard.readText());
+  const action = (name: string) => log.getByRole('button', { name, exact: true });
+  await send('Second prompt');
+  await complete.waitFor();
+  await action('Copy message').first().press('Enter');
+  await log.getByRole('button', { name: 'Copy message', exact: true }).first().and(page.locator('[title="Copied"]')).waitFor();
+  assert.equal(await clipboard(), 'First prompt');
+  await action('Copy reply').first().press('Enter');
+  await action('Copy reply').first().and(page.locator('[title="Copied"]')).waitFor();
+  assert.match(await clipboard(), /Prompt: First prompt/);
+  await message.fill('unrelated draft');
+  await action('Edit and resend').first().press('Enter');
+  assert.equal(await message.inputValue(), 'unrelated draft\n\nFirst prompt');
+  assert.equal(await action('Retry').count(), 1);
+  await message.fill('unrelated draft');
+  const turns = await log.getByRole('article').count();
+  await action('Retry').press('Enter');
+  await log.getByRole('article').nth(turns).waitFor();
+  await complete.waitFor();
+  assert.equal(await log.getByRole('article').count(), turns + 1);
+  assert.equal(await message.inputValue(), 'unrelated draft');
   await message.fill('Draft kept when switching');
 
   await button('New thread').click();
