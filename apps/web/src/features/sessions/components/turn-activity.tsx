@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { AgentTurn } from '@yokai/workbench-contract';
-import { Button, ChevronDownIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, FileTextIcon, StatusLabel, TriangleAlertIcon, WrenchIcon } from '@yokai/ui';
+import { ChevronDownIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, FileTextIcon, StatusLabel, WrenchIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { CallOutcome, summarizeCalls, Timeline } from './activity-timeline';
+import { planLabels } from './plan-dock';
 import { DetailsBlock, Disclosure } from './tool-row';
 import type { DisclosureTarget, OpenToolFile } from './tool-row';
-
-type Approval = NonNullable<AgentTurn['approval']>;
 
 const approvalLabels = {
   pending: 'Awaiting approval',
@@ -23,8 +22,6 @@ const responseLabels = {
   failed: 'Response failed',
   interrupted: 'Response interrupted',
 };
-
-const planLabels = { pending: 'Pending', in_progress: 'In progress', completed: 'Completed' };
 
 function formatDuration(ms: number) {
   const seconds = Math.floor(Math.max(0, ms) / 1000);
@@ -66,7 +63,7 @@ export function TurnActivity({ sessionId, turn, openFile }: { sessionId: string;
   const thinking = running && !waiting && !current && !turn.response && Boolean(lastThought) &&
     lastThought?.after === turn.toolCalls?.at(-1)?.id;
   const body = <div className="grid grid-cols-[minmax(0,1fr)] gap-2 pb-1 text-xs">
-        {Boolean(turn.plan?.length) && <section aria-label="Agent plan">
+        {!running && Boolean(turn.plan?.length) && <section aria-label="Agent plan">
           <h3 className="flex items-center gap-2 px-2 py-1 text-muted"><FileTextIcon size={14} />Agent plan</h3>
           <ol className="list-inside list-decimal px-2">
             {turn.plan?.map(({ content, status }, index) => <li key={`${index}:${content}`} className="py-1 wrap-anywhere">
@@ -115,27 +112,4 @@ export function TurnActivity({ sessionId, turn, openFile }: { sessionId: string;
   </Collapsible>}
   {disclosureError && <p role="alert" className="text-xs text-muted">{disclosureError}</p>}
   </>;
-}
-
-export function PendingApproval({ approval, provider, disabled, onAnswer }: {
-  approval: Approval;
-  provider: string;
-  disabled: boolean;
-  onAnswer(approve: boolean): void;
-}) {
-  return <section aria-label="Approval required"
-    className="grid min-w-0 gap-2.5 rounded-field bg-caution-soft p-3">
-    <div className="flex items-start gap-2">
-      <TriangleAlertIcon aria-hidden="true" size={12} className="mt-0.75 shrink-0 text-caution" />
-      <div className="min-w-0">
-        <h3 className="text-ui font-semibold text-caution">{provider} needs your approval</h3>
-        <p className="text-xs leading-5 text-muted wrap-anywhere">{approval.description}</p>
-      </div>
-    </div>
-    {approval.details && <DetailsBlock label="Operation details" text={approval.details} />}
-    <div className="flex flex-wrap justify-end gap-2">
-      <Button variant="secondary" disabled={disabled} onClick={() => onAnswer(false)}>Deny</Button>
-      <Button variant="primary" data-agent-confirm={approval.description} disabled={disabled} onClick={() => onAnswer(true)}>Allow once</Button>
-    </div>
-  </section>;
 }

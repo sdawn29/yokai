@@ -185,7 +185,8 @@ Details are flat `inset` blocks with a 14 px radius, never an overlay surface:
 - The sidebar groups threads under projects, then **Standalone threads**. A thread row shows its status at the end: running, needs you or failed.
 - The header shows the breadcrumb (project, thread), the turn's status label while it runs, and **Thread actions** (•••).
 - The user's message is a right-aligned `raised` bubble, at most 80% wide. The agent's reply uses the full 720 px column under a line naming the agent, its mark, the model and the effort.
-- Approvals and failures appear as notices in the reply, above the text that follows them.
+- Failures appear as notices in the reply, above the text that follows them.
+- A pending approval docks above the composer, so it stays visible wherever the transcript is scrolled. While a turn runs without one, the dock holds the plan as one line that opens to every step.
 
 ### Composer
 

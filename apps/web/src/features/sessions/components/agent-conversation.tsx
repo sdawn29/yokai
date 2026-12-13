@@ -13,7 +13,9 @@ import { ModelCatalogFeedback } from './model-catalog-feedback';
 import { SessionComposer } from './session-composer';
 import { AgentReply, UserMessage } from './conversation-bubbles';
 import { MarkdownReply } from './markdown-reply';
-import { PendingApproval, TurnActivity } from './turn-activity';
+import { PendingApproval } from './approval-card';
+import { PlanDock } from './plan-dock';
+import { TurnActivity } from './turn-activity';
 
 const scenarios = [
   { value: 'reply', label: 'Reply' },
@@ -42,6 +44,8 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
   const following = useRef(true);
   const latest = session.turns.at(-1);
   const active = latest?.status === 'running' ? latest : undefined;
+  const approval = active?.approval?.status === 'pending' ? active.approval : undefined;
+  const plan = !approval && active?.plan?.length ? active.plan : undefined;
   const canReconnect = Boolean(session.historyOnly && session.canResume);
   const connectionError = actions.variables?.type === 'resume' ? actions.error : null;
   const isMock = session.provider === 'mock';
@@ -108,8 +112,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
             : 'Send a message to test streaming. Use the Scenario menu to try tool activity, an approval or a failure.'}</p>
         </div>}
         {session.turns.map((turn) => {
-          const approval = turn.approval;
-          const hasReply = Boolean(turn.response || turn.responseTruncated || approval || turn.plan?.length || turn.toolCalls?.length || turn.error
+          const hasReply = Boolean(turn.response || turn.responseTruncated || turn.approval || turn.plan?.length || turn.toolCalls?.length || turn.error
             || turn.startedAt !== undefined || turn.elapsedMs !== undefined || turn.status === 'stopped' || turn.status === 'interrupted');
           return <article key={turn.id} className="flex min-w-0 flex-col gap-3" aria-label="Conversation turn">
             <UserMessage>{turn.prompt}</UserMessage>
@@ -117,11 +120,6 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
               <TurnActivity sessionId={session.id} turn={turn} openFile={(toolCallId, path, diffLine) => openFile(turn.id, toolCallId, path, diffLine)} />
               {turn.response && <MarkdownReply text={turn.response} />}
               {turn.responseTruncated && <p className="text-xs text-muted">The response exceeded the transcript display limit.</p>}
-              {approval?.status === 'pending' && <PendingApproval key={approval.id} approval={approval} disabled={actions.isPending}
-                provider={agentProviderNames[turn.provider ?? session.provider]}
-                onAnswer={(approve) => actions.mutate({
-                  type: 'answer', args: { sessionId: session.id, turnId: turn.id, approvalId: approval.id, approve },
-                })} />}
               {turn.status === 'stopped' && <p className="text-xs text-muted">Response stopped.</p>}
               {turn.status === 'interrupted' && <p className="text-xs text-muted">Response interrupted when Yokai closed.</p>}
               {turn.error && <p className="text-ui wrap-anywhere text-danger">{turn.error}</p>}
@@ -160,6 +158,15 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
         </Button>}
         <Link to={paths.home} search={{ session: 'new', project: session.projectId, agent: session.provider }} className="action-link">Start a new thread</Link>
       </div>
+    </div>}
+    {(approval || plan) && <div className="mx-auto w-full max-w-2xl shrink-0 px-4 pt-1.5 sm:px-5 md:px-8">
+      {approval && active ? <PendingApproval key={approval.id} approval={approval} disabled={actions.isPending}
+        provider={agentProviderNames[active.provider ?? session.provider]}
+        onAnswer={(approve) => {
+          log.current?.focus();
+          actions.mutate({ type: 'answer', args: { sessionId: session.id, turnId: active.id, approvalId: approval.id, approve } });
+        }} />
+        : plan && <PlanDock key={active?.id} plan={plan} />}
     </div>}
     <SessionComposer slash={{
         projectId: session.projectId, agent: providerUnavailable ? undefined : session.provider, agentCommands: session.commands,

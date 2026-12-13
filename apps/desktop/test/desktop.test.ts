@@ -685,16 +685,16 @@ test('native Ollama thread approves Echo, respects denial, and cancels streaming
     await page.getByRole('button', { name: 'Send message', exact: true }).click();
   }
   await send('Use Echo');
-  await log.getByRole('region', { name: 'Approval required' }).waitFor();
-  await log.getByLabel('Operation details').getByText(/example\.hello\.echo/).waitFor();
+  await page.getByRole('region', { name: 'Approval required' }).waitFor();
+  await page.getByLabel('Operation details').getByText(/example\.hello\.echo/).waitFor();
   assert.equal(calls.length, 1);
-  await log.getByRole('button', { name: 'Allow once' }).click();
+  await page.getByRole('button', { name: 'Allow once' }).click();
   await log.getByText('Echo was approved.', { exact: true }).waitFor();
   await page.getByRole('heading', { name: 'Echo Tool Approval', exact: true }).waitFor();
   assert.equal(calls[1]?.at(-1)?.content, '{"echo":"integration"}');
 
   await send('Try Echo again');
-  await log.getByRole('button', { name: 'Deny' }).click();
+  await page.getByRole('button', { name: 'Deny' }).click();
   await log.getByText('Echo was denied.', { exact: true }).waitFor();
   assert.equal(calls[3]?.at(-1)?.content, 'Tool call denied.');
 
@@ -813,7 +813,7 @@ test('LM Studio switches from Ollama and returns approved tools to their streame
   await picker.locator('img[src*="lm-studio"]').evaluate((img: HTMLImageElement) => img.decode());
   await textbox.fill('Use the Echo tool');
   await send.click();
-  const approval = log.getByRole('region', { name: 'Approval required' });
+  const approval = page.getByRole('region', { name: 'Approval required' });
   await approval.getByLabel('Operation details').filter({ hasText: /"text": "LM Studio"/ }).waitFor();
   assert.equal(requests.length, 2);
   await approval.getByRole('button', { name: 'Allow once' }).click();
@@ -1424,20 +1424,20 @@ test('an HTTP-capable ACP agent runs the shared Echo tool through workbench appr
   async function send(message: string) {
     await page.getByRole('textbox', { name: 'Message' }).fill(message);
     await page.getByRole('button', { name: 'Send message', exact: true }).click();
-    await log.getByLabel('Operation details').filter({ hasText: message }).waitFor();
+    await page.getByLabel('Operation details').filter({ hasText: message }).waitFor();
   }
 
   await send('Run Echo with approval');
-  await log.getByRole('button', { name: 'Allow once' }).click();
+  await page.getByRole('button', { name: 'Allow once' }).click();
   await log.getByText(/"echo":"Run Echo with approval"/).waitFor();
   await send('Run Echo with denial');
-  await log.getByRole('button', { name: 'Deny' }).click();
+  await page.getByRole('button', { name: 'Deny' }).click();
   await log.getByText(/Tool call denied/).waitFor();
   await send('Run Echo and stop');
   await page.getByRole('button', { name: 'Stop response' }).click();
   await log.getByText('Response stopped.', { exact: true }).waitFor();
   await send('Run Echo again');
-  await log.getByRole('button', { name: 'Allow once' }).click();
+  await page.getByRole('button', { name: 'Allow once' }).click();
   await log.getByText(/"echo":"Run Echo again"/).waitFor();
 });
 
@@ -1651,10 +1651,9 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
   await page.getByRole('heading', { name: 'approve', exact: true }).waitFor();
   await model.getByText('Catalog only').waitFor();
   await logo.evaluate((image: HTMLImageElement) => image.decode());
-  const approval = log.getByRole('region', { name: 'Approval required' });
+  const approval = page.getByRole('region', { name: 'Approval required' });
   await approval.getByLabel('Operation details').filter({ hasText: 'sample.txt' }).waitFor();
   const plan = log.getByRole('region', { name: 'Agent plan' });
-  await plan.waitFor();
   await log.getByText(/^Working for [1-9]\d*s/).waitFor();
   assert.equal(await log.getByRole('button', { name: /^Working for/ }).count(), 0);
   await page.getByRole('button', { name: 'Allow once' }).click();
@@ -2521,7 +2520,7 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   await heading('Second thread').waitFor();
   await complete.waitFor();
   await send('Request a check', 'approval');
-  await log.getByRole('region', { name: 'Approval required' }).waitFor();
+  await page.getByRole('region', { name: 'Approval required' }).waitFor();
   // The sidebar shows each thread's state beside its name.
   const threadStatus = (thread: typeof firstThread) => thread.getAttribute('aria-description');
   await secondThread.and(page.locator('[aria-description="Needs you"]')).waitFor();
@@ -2809,7 +2808,19 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   await page.getByRole('textbox', { name: 'Message' }).fill('Fix the flaky test');
   await page.getByRole('button', { name: 'Send message' }).click();
   const log = page.getByRole('log', { name: 'Agent conversation' });
-  await log.getByRole('region', { name: 'Approval required' }).waitFor();
+  // The running plan is docked above the message box.
+  const plan = page.getByRole('region', { name: 'Agent plan' });
+  await plan.getByText('Find why the test is flaky').waitFor();
+  assert.equal(await log.getByRole('region', { name: 'Agent plan' }).count(), 0);
+  await plan.getByRole('button').press('Enter');
+  await plan.getByText('Check the fix').waitFor();
+  const card = page.getByRole('region', { name: 'Approval required' });
+  await card.waitFor();
+  assert.equal(await log.getByRole('region', { name: 'Approval required' }).count(), 0);
+  assert.equal(await plan.count(), 0);
+  assert.equal(await card.evaluate((element) => element.contains(document.activeElement)), false);
+  await log.press('ControlOrMeta+Enter');
+  assert.equal(await card.count(), 1);
   await log.getByText('Waiting for you').waitFor();
   const timeline = log.getByRole('region', { name: 'Tool calls' });
   const fold = timeline.getByRole('button', { name: '2 earlier steps · read 1 file, edited 1', exact: true });
@@ -2828,7 +2839,9 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   assert.match(steps[2]!, /same file/);
   assert.match(steps[3]!, /Edited\s+sample\.test\.ts[\s\S]*\+2 −1/);
   assert.match(steps[4]!, /Run\s+pnpm[\s\S]*Queued/);
-  await page.getByRole('button', { name: 'Allow once' }).click();
+  await card.getByRole('button', { name: 'Deny' }).focus();
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await card.waitFor({ state: 'detached' });
   await timeline.getByLabel('Shell details').waitFor();
   await log.getByText(/Mock activity complete/).waitFor();
   const activity = log.getByRole('button', { name: /^Worked for / }).last();
@@ -2865,6 +2878,11 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
     nodes.map((node) => node.getBoundingClientRect().right))) assert.ok(box <= right + 1, 'timeline stays inside the conversation column');
   await page.setViewportSize({ width: 640, height: 800 });
   assert.ok(await log.evaluate((element) => element.scrollWidth <= element.clientWidth), 'long commands do not scroll the conversation');
+  await page.getByRole('textbox', { name: 'Message' }).fill('Fix it again');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await card.getByRole('button', { name: 'Allow once' }).focus();
+  await page.keyboard.press('Escape');
+  await log.getByText(/The simulated tests were not run/).waitFor();
 });
 
 test('control icon masks load under the content security policy', { timeout: 30_000 }, async (context) => {
