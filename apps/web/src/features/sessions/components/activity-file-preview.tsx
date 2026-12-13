@@ -52,7 +52,8 @@ export function ActivityFilePreview({ path, display, actions, file, error, focus
   return <section aria-label="Activity file" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
     <div className="rule-b flex h-10 shrink-0 items-center gap-1 px-3">
       <Tooltip text={filename} side="bottom">
-        <h2 className="flex min-w-0 flex-1 items-center gap-2 text-xs">
+        {/* The tooltip trigger brings a button's border and fill; a heading has neither. */}
+        <h2 className="flex min-w-0 flex-1 items-center gap-2 border-0! bg-transparent! p-0! text-xs shadow-none!">
           <span className="min-w-0 shrink truncate font-semibold">{display.slice(split + 1)}</span>
           <span className="min-w-0 flex-1 truncate text-subtle">{display.slice(0, Math.max(0, split))}</span>
         </h2>
