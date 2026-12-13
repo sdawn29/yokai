@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario } from '@yokai/workbench-contract';
 import type { AgentModelSettings, AgentSession, MockScenario, NativeModels } from '@yokai/workbench-contract';
-import { Button, Select, SlidersIcon, StopIcon } from '@yokai/ui';
+import { ArrowDownIcon, Button, Select, SlidersIcon, StopIcon } from '@yokai/ui';
 import { paths } from '../../../config/constants';
 import { YokaiMark } from '../../../app/yokai-mark';
 import { useAgentAction } from '../data/agent-mutations';
@@ -42,6 +42,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
   const log = useRef<HTMLDivElement>(null);
   const composerInput = useRef<HTMLTextAreaElement>(null);
   const following = useRef(true);
+  const [away, setAway] = useState(false);
   const latest = session.turns.at(-1);
   const active = latest?.status === 'running' ? latest : undefined;
   const approval = active?.approval?.status === 'pending' ? active.approval : undefined;
@@ -69,9 +70,21 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
     if (element && following.current) element.scrollTop = element.scrollHeight;
   }, [session.turns, actions.error]);
 
+  function follow(value: boolean) {
+    following.current = value;
+    setAway(!value);
+  }
+
+  function jumpToLatest() {
+    follow(true);
+    const element = log.current;
+    if (element) element.scrollTop = element.scrollHeight;
+    element?.focus();
+  }
+
   function send() {
     if (configuringModel) return;
-    following.current = true;
+    follow(true);
     actions.mutate({ type: 'send', args: {
       sessionId: session.id, prompt: draft.trim(), scenario, ...(usingTranscript && { fromTranscript: true }),
     } });
@@ -101,7 +114,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
     <div ref={log} className="conversation-scroll flex flex-1 flex-col"
       role="log" aria-label="Agent conversation" aria-live="off" tabIndex={0}
       onScroll={({ currentTarget: element }) => {
-        following.current = element.scrollHeight - element.clientHeight - element.scrollTop < 64;
+        follow(element.scrollHeight - element.clientHeight - element.scrollTop < 64);
       }}>
       <div className="mx-auto flex min-h-40 w-full max-w-2xl shrink-0 grow flex-col gap-5 px-4 pt-3 pb-6 sm:px-5 md:px-8">
         {session.turns.length === 0 && <div className="m-auto max-w-sm text-center">
@@ -129,6 +142,12 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
         {actions.error && !connectionError && <p role="alert" className="text-ui">{actions.error.message}</p>}
       </div>
     </div>
+    {away && <div className="relative h-0 shrink-0">
+      <Button variant="secondary" onClick={jumpToLatest}
+        className="absolute bottom-2 left-1/2 -translate-x-1/2 gap-1.5 rounded-full text-xs shadow-overlay">
+        <ArrowDownIcon size={13} />Jump to latest
+      </Button>
+    </div>}
     <p role="status" className="sr-only">
       {active ? active.approval?.status === 'pending' ? 'Approval required.' : 'Agent is responding.'
         : latest?.status === 'completed' ? 'Response complete.'

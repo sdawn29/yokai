@@ -2238,6 +2238,31 @@ test('overflowing conversations keep space above the composer at the bottom', { 
   await page.getByRole('status').filter({ hasText: 'Response complete.' }).waitFor();
   await checkGap('Agent conversation');
 
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  const jump = page.getByRole('button', { name: 'Jump to latest', exact: true });
+  const scrollToTop = () => log.evaluate((element) => { element.scrollTop = 0; element.dispatchEvent(new Event('scroll')); });
+  assert.equal(await jump.count(), 0);
+  await scrollToTop();
+  await jump.waitFor();
+  await message.fill(longPrompt);
+  assert.equal(await log.evaluate((element) => element.scrollTop), 0);
+  await jump.press('Enter');
+  await jump.waitFor({ state: 'detached' });
+  assert.ok(await log.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop <= 1));
+
+  // A reply that arrives while older text is being read leaves the view where it is.
+  await page.getByRole('combobox', { name: 'Scenario' }).click();
+  await page.getByRole('option', { name: 'Tool activity', exact: true }).click();
+  await message.fill('Work while I read');
+  await send.click();
+  const card = page.getByRole('region', { name: 'Approval required' });
+  await card.waitFor();
+  await scrollToTop();
+  await card.getByRole('button', { name: 'Allow once' }).click();
+  await page.getByRole('status').filter({ hasText: 'Response complete.' }).waitFor();
+  assert.equal(await log.evaluate((element) => element.scrollTop), 0);
+  await jump.waitFor();
+
   async function checkGap(name: string) {
     const log = page.getByRole('log', { name });
     const latest = await log.getByRole('group').last().boundingBox();
