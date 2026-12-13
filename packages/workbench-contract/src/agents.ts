@@ -289,7 +289,7 @@ export const agentActions = {
       treeScroll: workspaceScroll.optional(),
       treeWidthPercent: workspaceFilesState.shape.treeWidthPercent,
       previewScroll: z.strictObject({ path: workspacePath, scroll: workspaceScroll }).optional(),
-    }).refine(({ sessionId: _, ...patch }) => Object.values(patch).some((value) => value !== undefined)),
+    }).refine((args) => Object.entries(args).some(([key, value]) => key !== 'sessionId' && value !== undefined)),
     result: z.null(),
   },
   searchConversations: {

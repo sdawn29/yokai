@@ -50,7 +50,7 @@ Workspace file search and "changed" marks in the tree are not in these three. Th
 
 - Kinds in plan 1: `files`. The web preview also offers `browser`. Plan 2 adds `changes`, plan 3 adds terminals.
 - Header: pill tabs, then a **+** button that opens a menu of kinds, then full view and collapse.
-- Each pill has a close button. Delete closes the focused tab. Closing a tab selects its neighbour.
+- Each pill has a close cross for the pointer; Delete closes the focused tab from the keyboard. The cross is not a separate button, because a tab list may hold only tabs. Closing a tab selects its neighbour.
 - Changes and Files open once each. Choosing one that is open selects it. Terminals open as often as asked.
 - With no tabs, the pane shows one row per kind.
 - The Files pill shows the selected file's name, or **Files** when none is selected.

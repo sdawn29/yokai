@@ -12,7 +12,7 @@ Yokai is a clean-slate, general-purpose desktop harness with a public extension 
 - Use declarative views with text and extension-owned command buttons. Manifest metadata describes views and tools. SDK registration attaches the implementation during activation. Both sidebar and main contributions open in workspace tabs.
 - Build the renderer with Vite and serve only built assets over Electron's custom scheme. This slice has a build-and-run development loop. Packaging and live reload remain open.
 
-- Treat the right sidebar as route-owned UI. Home supplies Browser and Files. Extensions, Tools and contributed views use the full remaining workspace. The browser and file previews use fixtures.
+- Treat the right sidebar as route-owned UI. Home supplies a pane of tabs that open on request: Files, and Browser in the web preview. A thread saves which are open. Extensions, Tools and contributed views use the full remaining workspace. The browser and file previews use fixtures.
 
 ## Dependency API checks
 

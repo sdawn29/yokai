@@ -110,6 +110,53 @@ async function chooseEffort(effort: Locator, level: string) {
   assert.fail('No effort level ' + level);
 }
 
+const sidePane = (page: Page) => page.getByRole('complementary', { name: 'Additional windows' });
+
+/** Opens the Files tab unless the pane already has one. */
+async function openFiles(page: Page) {
+  const tab = sidePane(page).getByRole('tab').first();
+  const row = sidePane(page).getByRole('button', { name: 'Files', exact: true });
+  await tab.or(row).first().waitFor();
+  if (await row.isVisible()) await row.click();
+  await tab.waitFor();
+}
+
+async function openThread(page: Page, title: string, query: string) {
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  const search = page.getByRole('dialog', { name: 'Search' });
+  await search.getByRole('combobox').fill(query);
+  await search.getByRole('option', { name: title }).click();
+}
+
+/** Two saved conversations in one project whose folder holds the files the pane tests read. */
+function filesProfile(projectId: string, sessionId: string, secondId: string) {
+  return async (profile: string) => {
+    const root = path.join(profile, 'source');
+    await mkdir(path.join(root, 'src', 'nested'), { recursive: true });
+    await mkdir(path.join(root, 'notes'));
+    await writeFile(path.join(root, 'src', 'nested', 'draft.txt'),
+      ['The last file I opened', ...Array.from({ length: 90 }, (_, index) => `Line ${index + 2} ${'content '.repeat(24)}`)].join('\n'));
+    await Promise.all(Array.from({ length: 40 }, (_, index) =>
+      writeFile(path.join(root, 'src', 'nested', `file-${index + 1}.txt`), 'Another file')));
+    await writeFile(path.join(root, 'notes', 'note.txt'), 'Another folder');
+    const workbench = path.join(profile, 'workbench');
+    await mkdir(workbench);
+    await Promise.all([
+      writeFile(path.join(workbench, 'projects.json'), JSON.stringify({
+        version: 2, projects: [{ id: projectId, name: 'File project', folders: [{ id: randomUUID(), root }] }],
+      })),
+      writeFile(path.join(workbench, 'threads.json'), JSON.stringify({ version: 2, sessions: [
+        { id: sessionId, title: 'Files conversation', provider: 'mock', projectId, turns: [
+          { id: randomUUID(), prompt: 'Locate the saved draft', response: 'Here is the draft.', status: 'completed' },
+        ] },
+        { id: secondId, title: 'Another conversation', provider: 'mock', projectId, turns: [
+          { id: randomUUID(), prompt: 'Review the independent workspace', response: 'Workspace opened.', status: 'completed' },
+        ] },
+      ] })),
+    ]);
+  };
+}
+
 test('Settings saves provider configuration and applies it on restart', { timeout: 40_000 }, async (context) => {
   const server = createServer((request, response) => {
     if (request.url === '/api/tags') return void response.end(JSON.stringify({ models: [] }));
@@ -1452,41 +1499,10 @@ test('Files restores each conversation’s visibility and workspace state after 
   const sessionId = randomUUID();
   const secondId = randomUUID();
   const { page, relaunch } = await launchWorkbench(context, false, false, false, {
-    prepareProfile: async (profile) => {
-      const root = path.join(profile, 'source');
-      await mkdir(path.join(root, 'src', 'nested'), { recursive: true });
-      await mkdir(path.join(root, 'notes'));
-      await writeFile(path.join(root, 'src', 'nested', 'draft.txt'),
-        ['The last file I opened', ...Array.from({ length: 90 }, (_, index) => `Line ${index + 2} ${'content '.repeat(24)}`)].join('\n'));
-      await Promise.all(Array.from({ length: 40 }, (_, index) =>
-        writeFile(path.join(root, 'src', 'nested', `file-${index + 1}.txt`), 'Another file')));
-      await writeFile(path.join(root, 'notes', 'note.txt'), 'Another folder');
-      const workbench = path.join(profile, 'workbench');
-      await mkdir(workbench);
-      await Promise.all([
-        writeFile(path.join(workbench, 'projects.json'), JSON.stringify({
-          version: 2, projects: [{ id: projectId, name: 'File project', folders: [{ id: randomUUID(), root }] }],
-        })),
-        writeFile(path.join(workbench, 'threads.json'), JSON.stringify({ version: 2, sessions: [
-          { id: sessionId, title: 'Files conversation', provider: 'mock', projectId, turns: [
-            { id: randomUUID(), prompt: 'Locate the saved draft', response: 'Here is the draft.', status: 'completed' },
-          ] },
-          { id: secondId, title: 'Another conversation', provider: 'mock', projectId, turns: [
-            { id: randomUUID(), prompt: 'Review the independent workspace', response: 'Workspace opened.', status: 'completed' },
-          ] },
-        ] })),
-      ]);
-    },
+    prepareProfile: filesProfile(projectId, sessionId, secondId),
   });
-  async function openThread(target: typeof page, title: string, query: string) {
-    await target.getByRole('button', { name: 'Search', exact: true }).click();
-    const search = target.getByRole('dialog', { name: 'Search' });
-    await search.getByRole('combobox').fill(query);
-    await search.getByRole('option', { name: title }).click();
-  }
   await openThread(page, 'Files conversation', 'saved draft');
-  await page.getByRole('heading', { name: 'Files', exact: true }).waitFor();
-  assert.equal(await page.getByRole('tab').count(), 0);
+  await openFiles(page);
   const closePane = (target: typeof page) => target.getByRole('button', { name: 'Collapse right sidebar' });
   const expandPane = (target: typeof page) => target.getByRole('button', { name: 'Expand right sidebar' });
   const paneDivider = (target: typeof page) => target.getByRole('separator', { name: 'Resize right sidebar' });
@@ -1555,7 +1571,7 @@ test('Files restores each conversation’s visibility and workspace state after 
   assert.equal(saved.open, true);
   assert.equal(saved.width, firstPaneWidth);
   await openThread(page, 'Another conversation', 'independent workspace');
-  await page.getByRole('heading', { name: 'Files', exact: true }).waitFor();
+  await openFiles(page);
   assert.equal(await paneWidth(page), defaultPaneWidth);
   await paneDivider(page).press('ArrowLeft');
   const secondPaneWidth = await paneWidth(page);
@@ -1584,11 +1600,48 @@ test('Files restores each conversation’s visibility and workspace state after 
   await expandPane(restored).waitFor();
   assert.equal(await restoredTree.count(), 0);
   await expandPane(restored).press('Enter');
-  await restored.getByRole('heading', { name: 'Files', exact: true }).waitFor();
+  await sidePane(restored).getByRole('tab', { name: 'Files', exact: true }).waitFor();
   assert.equal(await paneWidth(restored), secondPaneWidth);
   await restoredTree.getByRole('treeitem', { name: 'source', exact: true }).waitFor();
   assert.equal(await restoredTree.getByRole('treeitem', { name: 'source', exact: true }).getAttribute('aria-expanded'), 'false');
   assert.equal(await restored.getByLabel('Selected file preview').count(), 0);
+});
+
+test('the side pane opens tabs on request and keeps them per thread', { timeout: 35_000 }, async (context) => {
+  const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
+  const { page, relaunch } = await launchWorkbench(context, false, false, false, {
+    prepareProfile: filesProfile(projectId, sessionId, secondId),
+  });
+  const pane = sidePane(page);
+  await openThread(page, 'Files conversation', 'saved draft');
+  await pane.getByRole('button', { name: 'Files', exact: true }).waitFor();
+  assert.equal(await pane.getByRole('tab').count(), 0);
+  await pane.getByRole('button', { name: 'Files', exact: true }).press('Enter');
+  await pane.getByRole('tab', { name: 'Files', exact: true }).waitFor();
+  const tree = pane.getByRole('tree', { name: 'Workspace file tree' });
+  for (const folder of ['source', 'src', 'nested']) await tree.getByRole('treeitem', { name: folder, exact: true }).press('ArrowRight');
+  await tree.getByRole('treeitem', { name: 'draft.txt', exact: true }).press('Enter');
+  await pane.getByRole('tab', { name: 'draft.txt' }).waitFor();
+
+  await openThread(page, 'Another conversation', 'independent workspace');
+  await pane.getByRole('button', { name: 'Files', exact: true }).waitFor();
+  assert.equal(await pane.getByRole('tab').count(), 0);
+  await openThread(page, 'Files conversation', 'saved draft');
+  await pane.getByRole('tab', { name: 'draft.txt' }).press('Delete');
+  await pane.getByRole('button', { name: 'Files', exact: true }).waitFor();
+  assert.equal(await pane.getByRole('tab').count(), 0);
+  await pane.getByRole('button', { name: 'Add to the side pane' }).click();
+  await page.getByRole('menuitem', { name: 'Files' }).click();
+  await pane.getByText('The last file I opened').waitFor();
+
+  const restored = await relaunch();
+  await openThread(restored, 'Files conversation', 'saved draft');
+  const tab = sidePane(restored).getByRole('tab', { name: 'draft.txt' });
+  await tab.waitFor();
+  assert.equal(await tab.getAttribute('aria-selected'), 'true');
+  await tab.locator('[data-close]').click();
+  await sidePane(restored).getByRole('button', { name: 'Files', exact: true }).waitFor();
+  assert.equal(await sidePane(restored).getByRole('tab').count(), 0);
 });
 
 test('Codex tool calls read as short rows with their output and formatted reasoning', { timeout: 40_000 }, async (context) => {
@@ -2310,7 +2363,8 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   assert.ok(panelAlpha > 0 && panelAlpha < 255);
   await page.keyboard.press('Escape');
   await searchButton.and(page.locator(':focus')).waitFor();
-  const utilityBar = utility.getByRole('heading', { name: 'Files', exact: true }).locator('..');
+  await openFiles(page);
+  const utilityBar = utility.getByRole('tablist').locator('xpath=ancestor::div[2]');
   assert.equal(await utilityBar.evaluate((element) => element.getBoundingClientRect().height), 44);
   assert.equal(await page.evaluate(() => typeof Reflect.get(window, 'require')), 'undefined');
   assert.equal(await page.evaluate(() => typeof Reflect.get(window, 'process')), 'undefined');
@@ -2379,7 +2433,7 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   const retainedLeft = await width(leftDivider);
   const retainedRight = await width(rightDivider);
 
-  await utility.getByRole('heading', { name: 'Files', exact: true }).waitFor();
+  await openFiles(page);
   await button('Collapse right sidebar').click();
   // A real thread saves its pane state before the pane hides.
   await utility.waitFor({ state: 'hidden' });
@@ -2476,9 +2530,9 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   // After the reload, Home returns to the thread that was open, with its Files pane as it was left.
   await log.waitFor();
   await button('Expand right sidebar').click();
-  await utility.getByRole('heading', { name: 'Files', exact: true }).waitFor();
+  await openFiles(page);
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(800, 600));
-  await button('Jump to Files').click();
+  await button('Jump to side pane').click();
   assert.equal(await page.locator('#home-utility').evaluate((element) => element.contains(document.activeElement)), true);
   assert.deepEqual(rendererErrors, []);
 });
@@ -2891,7 +2945,7 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   await page.setViewportSize({ width: 720, height: 520 });
   const bottom = async (target: Locator) => { const box = (await target.boundingBox())!; return box.y + box.height; };
   const composer = page.getByRole('region', { name: 'Message composer' });
-  const files = page.getByRole('region', { name: 'Files', exact: true });
+  const files = sidePane(page);
   assert.ok(await bottom(card.getByRole('button', { name: 'Allow once' })) <= (await composer.boundingBox())!.y);
   assert.ok(await bottom(composer) <= (await files.boundingBox())!.y, 'the composer stays above Files');
   await page.setViewportSize({ width: 1280, height: 800 });

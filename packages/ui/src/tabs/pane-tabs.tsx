@@ -1,0 +1,102 @@
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu';
+import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
+import { useEffect, useRef } from 'react';
+import type { ReactNode } from 'react';
+import { Button } from '../button/button';
+import { PlusIcon, XIcon } from '../icons';
+
+export interface PaneTab<Value extends string> {
+  value: Value;
+  label: string;
+  icon: ReactNode;
+  content: ReactNode;
+}
+
+/** Closable pill tabs with a menu that opens more. With none open, the menu's choices fill the body. */
+export function PaneTabs<Value extends string>({ label, tabs, value, onChange, onClose, additions, onAdd, actions }: {
+  label: string;
+  /** The open tabs, in order. */
+  tabs: readonly PaneTab<Value>[];
+  value: Value | undefined;
+  onChange(value: Value): void;
+  onClose(value: Value): void;
+  additions: readonly { value: Value; label: string; icon: ReactNode }[];
+  /** Also selects the tab when it is already open. */
+  onAdd(value: Value): void;
+  /** Sits at the right end of the header. */
+  actions?: ReactNode;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const closing = useRef(false);
+  const open = tabs.map((tab) => tab.value).join(' ');
+
+  useEffect(() => {
+    root.current?.querySelector('[data-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [value, open]);
+
+  // The closed tab took focus with it. Hand it to the next tab, or to the first choice.
+  useEffect(() => {
+    if (!closing.current) return;
+    closing.current = false;
+    root.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"], [data-choice]')?.focus();
+  }, [open]);
+
+  function close(tab: Value) {
+    closing.current = true;
+    onClose(tab);
+  }
+
+  const add = (next: string) => {
+    const choice = additions.find((item) => item.value === next);
+    if (choice) onAdd(choice.value);
+  };
+
+  return <Tabs ref={root} value={value ?? ''} onValueChange={(next) => {
+    const tab = tabs.find((item) => item.value === next);
+    if (tab) onChange(tab.value);
+  }} className="flex h-full min-w-0 flex-col">
+    <div data-slot="pane-header" className="rule-b flex h-toolbar shrink-0 items-center gap-1 px-2">
+      <div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
+        {tabs.length > 0 && <TabsList aria-label={label} className="flex gap-1 border-0 p-0">
+          {tabs.map((tab) => <TabsTab key={tab.value} value={tab.value} aria-keyshortcuts="Delete"
+            data-current={tab.value === value ? '' : undefined}
+            onKeyDown={(event) => { if (event.key === 'Delete') close(tab.value); }}
+            className="ui-control ui-focus-inside group/pill mb-0 flex h-7 max-w-44 shrink-0 items-center gap-1.5 rounded-full border-0 ps-2.5 pe-1 text-xs font-medium text-muted hover:bg-raised hover:text-ink aria-selected:bg-selected aria-selected:text-ink">
+            <span aria-hidden="true" className="shrink-0">{tab.icon}</span>
+            <span className="truncate" title={tab.label}>{tab.label}</span>
+            {/* A tab list may hold only tabs, so the cross is a pointer target inside one. Delete closes it from the keyboard. */}
+            <span aria-hidden="true" data-close title={`Close ${tab.label}`}
+              onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
+              onClick={(event) => { event.stopPropagation(); close(tab.value); }}
+              className="grid size-5 shrink-0 place-items-center rounded-full text-subtle opacity-0 hover:bg-raised hover:text-ink group-hover/pill:opacity-100 group-data-current/pill:opacity-100">
+              <XIcon size={11} />
+            </span>
+          </TabsTab>)}
+        </TabsList>}
+      </div>
+      <Menu onAction={add}>
+        <MenuTrigger type="button" aria-label="Add to the side pane"
+          className="ui-press inline-flex size-7 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 text-muted hover:bg-raised hover:text-ink data-open:bg-selected data-open:text-ink">
+          <PlusIcon size={15} />
+        </MenuTrigger>
+        <MenuContent side="bottom" align="start" sideOffset={4} collisionPadding={12}
+          className="ui-overlay-surface ui-popup-motion ui-edge z-50 grid min-w-44 gap-0.5 rounded-field p-1 shadow-overlay">
+          {additions.map((item) => <MenuItem key={item.value} value={item.value}
+            className="flex h-7 cursor-pointer items-center justify-start gap-2 rounded-control px-2 text-xs data-highlighted:bg-selected">
+            <span aria-hidden="true" className="shrink-0 text-muted">{item.icon}</span>{item.label}
+          </MenuItem>)}
+        </MenuContent>
+      </Menu>
+      <span className="flex-1" />
+      {actions}
+    </div>
+    {!tabs.length && <div className="grid min-h-0 flex-1 content-center gap-0.5 overflow-y-auto p-2">
+      {additions.map((item) => <Button key={item.value} data-choice onClick={() => onAdd(item.value)}
+        className="h-7 min-h-7! w-full justify-start gap-2 px-2 text-start text-xs font-normal">
+        <span aria-hidden="true" className="shrink-0 text-muted">{item.icon}</span>{item.label}
+      </Button>)}
+    </div>}
+    {tabs.map((tab) => <TabsPanel key={tab.value} value={tab.value}
+      className="min-h-0 min-w-0 flex-1 overflow-hidden p-0">{tab.content}</TabsPanel>)}
+  </Tabs>;
+}

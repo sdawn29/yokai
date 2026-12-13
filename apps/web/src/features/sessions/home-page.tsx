@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
+import { openPaneTabs } from '@yokai/workbench-contract';
 import type { AgentProvider, WorkspaceFilesState, WorkspaceScope } from '@yokai/workbench-contract';
 import { CheckIcon, ChevronRightIcon, EmptyState, TerminalIcon, Disclosure } from '@yokai/ui';
 import { useLayout } from '../../app/layout-state';
@@ -108,6 +109,8 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   const defaultUtilityTab = useLayout((state) => state.utilityTab);
   const setDefaultSidebarOpen = useLayout((state) => state.setHomeRightOpen);
   const setDefaultUtilityTab = useLayout((state) => state.setUtilityTab);
+  const unsavedTabs = useLayout((state) => state.utilityTabs);
+  const setUnsavedTabs = useLayout((state) => state.setUtilityTabs);
   const [paneError, setPaneError] = useState<{ sessionId: string; message: string }>();
   const [activityFile, setActivityFile] = useState<{ request: ActivityFileRequest; revision: number }>();
   const activityRevision = useRef(0);
@@ -119,6 +122,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   const savedPane = workspaceSessionId ? agent?.filesPane : undefined;
   const sidebarOpen = savedPane?.open ?? defaultSidebarOpen;
   const utilityTab = savedPane?.tab ?? defaultUtilityTab;
+  const utilityTabs = workspaceSessionId ? openPaneTabs(savedPane) : unsavedTabs;
   const scope = useMemo<WorkspaceScope | undefined>(() => {
     if (workspaceProjectId) return { kind: 'project', projectId: workspaceProjectId };
     return workspaceSessionId ? { kind: 'thread', sessionId: workspaceSessionId } : undefined;
@@ -131,10 +135,11 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   const openThread = overview ? undefined : agent?.id;
   useEffect(() => { if (openThread) setLastThread(openThread); }, [openThread, setLastThread]);
 
-  async function updateUtility(patch: Pick<WorkspaceFilesState, 'open' | 'tab' | 'width'>) {
+  async function updateUtility(patch: Pick<WorkspaceFilesState, 'open' | 'tab' | 'tabs' | 'width'>) {
     if (!workspaceSessionId) {
       if (patch.open !== undefined) setDefaultSidebarOpen(patch.open);
       if (patch.tab !== undefined) setDefaultUtilityTab(patch.tab);
+      if (patch.tabs !== undefined) setUnsavedTabs(patch.tabs);
       return;
     }
     setPaneError(undefined);
@@ -157,7 +162,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       onOpen: () => updateUtility({ open: true }),
       size: workspaceSessionId ? { sessionId: workspaceSessionId, width: savedPane?.width, onCommit: (width) => updateUtility({ width }) } : undefined,
       content: sidebarOpen && <HomeUtility key={workspaceProjectId ?? (workspaceSessionId && `${workspaceSessionId}:${agent?.projectId ?? agent?.provider}`)}
-        scope={scope} savedFilesPane={savedPane} tab={utilityTab} onTabChange={(tab) => void updateUtility({ tab })}
+        scope={scope} savedFilesPane={savedPane} tabs={utilityTabs} tab={utilityTab} onPaneChange={(patch) => void updateUtility(patch)}
         onActivityHandled={onActivityHandled} activityFile={agent && activityFile?.request.sessionId === agent.id ? activityFile : undefined}
         onClose={async () => {
           await updateUtility({ open: false });
@@ -184,7 +189,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
             request: { sessionId: agent.id, turnId, toolCallId, path, ...(diffLine === undefined ? {} : { diffLine }) },
             revision: ++activityRevision.current,
           });
-          void updateUtility({ open: true, tab: 'files' });
+          void updateUtility({ open: true, tab: 'files', tabs: utilityTabs.includes('files') ? utilityTabs : [...utilityTabs, 'files'] });
         }} />
       : <div className="page-content">
           {agents.isPending ? <p role="status" className="text-ui text-muted">Loading session…</p>

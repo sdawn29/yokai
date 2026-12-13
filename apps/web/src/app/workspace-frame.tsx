@@ -138,7 +138,7 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
           {workbenchClient.mode === 'preview' && <span className="workspace-caption mr-1 text-xs text-muted">Web preview</span>}
           {actions}
           {rightPane?.open && !resize.rightDocked && <Button className="text-muted"
-            aria-controls="home-utility" aria-label="Jump to Files"
+            aria-controls="home-utility" aria-label="Jump to side pane"
             onClick={() => document.getElementById('home-utility')?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"], button')?.focus()}>
             <PanelRightOpenIcon size={16} aria-hidden="true" />
           </Button>}

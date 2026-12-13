@@ -16,7 +16,8 @@ export { Select } from './select/select';
 export { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
 export { Textarea, TextareaField, TextField } from './fields/fields';
 export { trackInputTabFocus } from './fields/tab-focus';
-export { PanelTabs } from './tabs/tabs';
+export { PaneTabs } from './tabs/pane-tabs';
+export type { PaneTab } from './tabs/pane-tabs';
 export { Resizable, ResizableHandle, ResizablePanel } from '@ui-sdk/react/resizable';
 export { Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel } from '@ui-sdk/react/tree';
 export { Tooltip } from './tooltip/tooltip';
@@ -25,7 +26,6 @@ export { SlashMenu, SlashMenuInput } from './slash-menu/slash-menu';
 export type { SlashMenuGroup, SlashMenuItem } from './slash-menu/slash-menu';
 export { PickerChoices, PickerSlider, TabbedPicker } from './tabbed-picker/tabbed-picker';
 export type { PickerGroup, PickerItem } from './tabbed-picker/tabbed-picker';
-export type { PanelTab } from './tabs/tabs';
 export { Switch, SwitchRow } from './switch/switch';
 export { EmptyState, PageGroup, PageHeading, StatusLabel } from './workbench/workbench';
 

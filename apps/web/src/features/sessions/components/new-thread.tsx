@@ -4,6 +4,8 @@ import { FolderIcon, Select } from '@yokai/ui';
 import { agentLimits } from '@yokai/workbench-contract';
 import type { AgentModelSettings, AgentProvider, NativeModels, Project } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
+import { useLayout } from '../../../app/layout-state';
+import { workbenchClient } from '../../../platform/client';
 import { YokaiMark } from '../../../app/yokai-mark';
 import { useCreateAgentSession } from '../data/agent-mutations';
 import { findModelChoice, useModelChoices } from '../data/model-choices';
@@ -52,6 +54,9 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
       onSuccess: (id) => {
         if (!id) return;
         clearDraft('new', firstPrompt);
+        // Tabs opened beside the draft stay open in the thread it became.
+        const tabs = useLayout.getState().utilityTabs;
+        if (tabs.length) void workbenchClient.agents.setWorkspaceFilesState({ sessionId: id, tabs }).catch(() => undefined);
         void navigate({ to: paths.home, search: { session: id }, replace: true });
       },
     });

@@ -1,9 +1,11 @@
-import { Button, FileCodeIcon, FileTextIcon, FolderIcon, GhostIcon, GlobeIcon, PanelRightCloseIcon, PanelTabs, StatusLabel, Toggle } from '@yokai/ui';
+import { Button, FileCodeIcon, FileTextIcon, FolderIcon, GhostIcon, GlobeIcon, PanelRightCloseIcon, PaneTabs, StatusLabel, Toggle } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import { workspace } from '../../../config/constants';
 import { workbenchClient } from '../../../platform/client';
 import { sampleFiles, samplePreviewUrl } from '../session-preview';
-import type { WorkspaceFilesState, WorkspaceScope } from '@yokai/workbench-contract';
+import { useState } from 'react';
+import type { ReactNode } from 'react';
+import type { WorkspaceFilesState, WorkspacePaneTab, WorkspaceScope } from '@yokai/workbench-contract';
 import { WorkspaceFiles } from './workspace-files';
 import type { ActivitySelection } from './workspace-files';
 
@@ -46,37 +48,54 @@ function FilesPreview() {
   </section>;
 }
 
-export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, onActivityHandled, tab, onTabChange }: {
+const kinds = {
+  browser: { label: 'Browser', icon: <GlobeIcon size={13} /> },
+  files: { label: 'Files', icon: <FolderIcon size={13} /> },
+} satisfies Record<WorkspacePaneTab, unknown>;
+
+export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, onActivityHandled, tabs, tab, onPaneChange }: {
   onClose(): void;
   activityFile?: ActivitySelection;
   scope?: WorkspaceScope;
   savedFilesPane?: WorkspaceFilesState;
   onActivityHandled(revision: number): void;
-  tab: 'browser' | 'files';
-  onTabChange(tab: 'browser' | 'files'): void;
+  tabs: readonly WorkspacePaneTab[];
+  tab: WorkspacePaneTab;
+  onPaneChange(patch: { tab?: WorkspacePaneTab; tabs?: WorkspacePaneTab[] }): void;
 }) {
-  const close = <Button id="home-utility-close" aria-label="Collapse right sidebar" aria-expanded="true"
-    aria-controls="home-utility" className="shrink-0 px-1 text-muted" onClick={onClose}>
-    <PanelRightCloseIcon size={16} aria-hidden="true" />
-  </Button>;
-  const files = scope
-    ? <WorkspaceFiles scope={scope} activity={activityFile} savedPane={savedFilesPane} onActivityHandled={onActivityHandled} />
-    : undefined;
-
+  const [file, setFile] = useState(savedFilesPane?.file?.path);
   // The browser and sample files exist only to show the web preview what the desktop does.
-  if (workbenchClient.mode === 'preview') {
-    return <PanelTabs label="Additional windows" value={tab} onChange={onTabChange} headerAction={close} tabs={[
-      { value: 'browser', label: 'Browser', content: <BrowserPreview /> },
-      { value: 'files', label: 'Files', content: files ?? <FilesPreview /> },
-    ]} />;
-  }
-  return <section aria-label="Files" className="flex h-full min-w-0 flex-col">
-    <div className="rule-b flex min-h-toolbar shrink-0 items-center justify-between gap-2 px-3">
-      <h2 className="text-ui font-semibold">Files</h2>
-      {close}
-    </div>
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain p-2">
-      {files ?? <p className="px-1.5 py-1 text-xs text-muted">Choose a project to browse its files.</p>}
-    </div>
-  </section>;
+  const preview = workbenchClient.mode === 'preview';
+  const offered: readonly WorkspacePaneTab[] = preview ? ['browser', 'files'] : ['files'];
+  const open = tabs.filter((value) => offered.includes(value));
+  const active = open.includes(tab) ? tab : open[0];
+  const fileName = file?.slice(Math.max(file.lastIndexOf('/'), file.lastIndexOf('\\')) + 1);
+
+  const files = scope
+    ? <WorkspaceFiles scope={scope} activity={activityFile} savedPane={savedFilesPane} onActivityHandled={onActivityHandled} onFileChange={setFile} />
+    : preview ? <FilesPreview /> : <p className="px-1.5 py-1 text-xs text-muted">Choose a project to browse its files.</p>;
+  const content = {
+    browser: <div className="h-full overflow-y-auto overscroll-contain p-2.5"><BrowserPreview /></div>,
+    files: <section aria-label="Files" className="flex h-full min-w-0 flex-col overflow-y-auto overscroll-contain p-2">{files}</section>,
+  } satisfies Record<WorkspacePaneTab, ReactNode>;
+
+  return <PaneTabs label="Open tabs" value={active}
+    tabs={open.map((value) => ({
+      value, content: content[value],
+      // The Files tab is named for the file it is showing.
+      ...kinds[value], ...(value === 'files' && fileName ? { label: fileName, icon: <FileTextIcon size={13} /> } : {}),
+    }))}
+    onChange={(tab) => onPaneChange({ tab })}
+    onClose={(closed) => {
+      const at = open.indexOf(closed);
+      const rest = open.filter((value) => value !== closed);
+      const next = closed === active ? rest[Math.max(0, at - 1)] : active;
+      onPaneChange({ tabs: rest, ...(next ? { tab: next } : {}) });
+    }}
+    additions={offered.map((value) => ({ value, ...kinds[value] }))}
+    onAdd={(added) => onPaneChange({ tab: added, tabs: open.includes(added) ? open : [...open, added] })}
+    actions={<Button id="home-utility-close" aria-label="Collapse right sidebar" aria-expanded="true"
+      aria-controls="home-utility" className="size-7 shrink-0 justify-center rounded-full! p-0 text-muted" onClick={onClose}>
+      <PanelRightCloseIcon size={16} aria-hidden="true" />
+    </Button>} />;
 }

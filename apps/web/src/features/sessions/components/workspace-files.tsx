@@ -42,11 +42,13 @@ function FileItems({ items, directories }: { items: WorkspaceEntry[]; directorie
 type Selection = { kind: 'activity'; activity: ActivitySelection }
   | { kind: 'workspace'; path: string; line?: number; scroll?: WorkspaceScroll; restored?: true };
 
-export function WorkspaceFiles({ scope, activity, savedPane, onActivityHandled }: {
+export function WorkspaceFiles({ scope, activity, savedPane, onActivityHandled, onFileChange }: {
   scope: WorkspaceScope;
   activity?: ActivitySelection;
   savedPane?: WorkspaceFilesState;
   onActivityHandled(revision: number): void;
+  /** Told which file is showing, so the pane can name its tab. */
+  onFileChange(path: string | undefined): void;
 }) {
   const initialFolders = useRef(savedPane?.expanded ?? []);
   const initialTreeWidth = useRef(savedPane?.treeWidthPercent ?? workspaceTreeWidth.initial).current;
@@ -69,6 +71,8 @@ export function WorkspaceFiles({ scope, activity, savedPane, onActivityHandled }
   const seenActivity = useRef(activity?.revision);
   const request = selection?.kind === 'activity' ? selection.activity.request : undefined;
   const previewPath = request?.path ?? (selection?.kind === 'workspace' ? selection.path : undefined);
+
+  useEffect(() => onFileChange(previewPath), [previewPath, onFileChange]);
 
   const remember = useCallback(async (patch: PaneUpdate) => {
     if (scope.kind !== 'thread') return;

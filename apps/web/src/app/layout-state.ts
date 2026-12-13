@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { z } from 'zod';
+import type { WorkspacePaneTab } from '@yokai/workbench-contract';
 import { agentSessionId } from '@yokai/workbench-contract';
 import { layoutStorageKey, sidebarLayout } from '../config/constants';
 import type { SidebarSide } from './sidebar-layout';
@@ -11,6 +12,8 @@ interface LayoutState {
   sidebarWidths: Partial<Record<SidebarSide, number>>;
   utilityTab: 'browser' | 'files';
   utilityFile: 'readme' | 'manifest';
+  /** The tabs open beside a draft, a project overview or a sample. Threads save their own. */
+  utilityTabs: WorkspacePaneTab[];
   diffView: 'unified' | 'split';
   commandOpen: boolean;
   openViews: string[];
@@ -23,6 +26,7 @@ interface LayoutState {
   resetSidebarWidths(): void;
   setUtilityTab(tab: LayoutState['utilityTab']): void;
   setUtilityFile(file: LayoutState['utilityFile']): void;
+  setUtilityTabs(tabs: LayoutState['utilityTabs']): void;
   setDiffView(view: LayoutState['diffView']): void;
   setCommandOpen(open: boolean): void;
   openView(id: string): void;
@@ -47,6 +51,7 @@ export const useLayout = create<LayoutState>()(persist((set) => ({
   sidebarWidths: {},
   utilityTab: 'browser',
   utilityFile: 'readme',
+  utilityTabs: [],
   diffView: 'unified',
   commandOpen: false,
   openViews: [],
@@ -58,6 +63,7 @@ export const useLayout = create<LayoutState>()(persist((set) => ({
   resetSidebarWidths: () => set({ sidebarWidths: {} }),
   setUtilityTab: (utilityTab) => set({ utilityTab }),
   setUtilityFile: (utilityFile) => set({ utilityFile }),
+  setUtilityTabs: (utilityTabs) => set({ utilityTabs }),
   setDiffView: (diffView) => set({ diffView }),
   setCommandOpen: (commandOpen) => set({ commandOpen }),
   openView: (id) => set(({ openViews }) => openViews.includes(id) ? {} : { openViews: [...openViews, id] }),
