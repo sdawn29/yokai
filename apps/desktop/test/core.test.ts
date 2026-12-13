@@ -18,7 +18,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { startAgentMcp } from '../src/agents/agent-mcp';
 import type { ExtensionManifest } from '@yokai/sdk';
-import { agentActivityLimits, agentLimits, agentSessionSchema, agentSnapshotSchema, projectSkillLimits } from '@yokai/workbench-contract';
+import { agentActivityLimits, agentLimits, agentSessionSchema, agentSnapshotSchema, changedFiles, projectSkillLimits } from '@yokai/workbench-contract';
 import { modelSettingsFromCatalog, readAcpModelCatalog } from '../src/agents/acp-models';
 import { acpThread } from '../src/agents/acp-thread';
 import { AgentHistory, readLegacyThreads, storedThread } from '../src/agents/history';
@@ -425,6 +425,18 @@ test('native provider changes apply between turns and preserve the original mode
   assert.throws(() => sessions.send(input), /Start a new thread/);
   sessions.setNativeProvider('ollama', replacement);
   assert.equal(sessions.snapshot().sessions[0]?.historyOnly, undefined);
+});
+
+test('changed files sum edits and drop counts for truncated diffs', () => {
+  const edit = (id: string, file: string, extra: { status?: 'failed'; truncated?: true } = {}) => ({
+    id, title: 'Edit', kind: 'edit' as const, status: extra.status ?? 'completed' as const,
+    diffs: [{ path: file, before: 'a', after: 'b', ...(extra.truncated && { truncated: true as const }) }],
+  });
+  const calls = [edit('1', 'a.ts'), edit('2', 'a.ts'), edit('3', 'b.ts', { truncated: true }), edit('4', 'c.ts', { status: 'failed' })];
+  assert.deepEqual(changedFiles(calls, () => ({ added: 2, removed: 1 })), [
+    { path: 'a.ts', toolCallId: '2', added: 4, removed: 2 },
+    { path: 'b.ts', toolCallId: '3' },
+  ]);
 });
 
 test('a closed call detail is remembered as a choice', () => {

@@ -183,6 +183,23 @@ export function continuesToolGroup(previous: AgentToolCall | undefined, call: Ag
   return Boolean(previous && !call.startsGroup && previous.kind === call.kind &&
     (previous.name ?? previous.title) === (call.name ?? call.title));
 }
+/** Files a turn's completed edits touched. Counts add up every edit, and are left out if any diff was truncated. */
+export function changedFiles(calls: AgentToolCall[],
+  count: (diff: NonNullable<AgentToolCall['diffs']>[number]) => { added: number; removed: number }) {
+  const files = new Map<string, { path: string; toolCallId: string; added?: number; removed?: number }>();
+  for (const call of calls) {
+    if (call.kind !== 'edit' || call.status !== 'completed') continue;
+    for (const diff of call.diffs ?? []) {
+      const previous = files.get(diff.path);
+      const counts = diff.truncated || (previous && previous.added === undefined) ? undefined : count(diff);
+      files.set(diff.path, {
+        path: diff.path, toolCallId: call.id,
+        ...(counts && { added: (previous?.added ?? 0) + counts.added, removed: (previous?.removed ?? 0) + counts.removed }),
+      });
+    }
+  }
+  return [...files.values()];
+}
 export type AgentPlanStep = z.infer<typeof planStep>;
 
 const turnTarget = { sessionId: agentSessionId, turnId: z.uuid() };

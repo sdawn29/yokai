@@ -1711,6 +1711,8 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
   await filePaths.getByRole('button', { name: outsidePath, exact: true }).press('Enter');
   await pane.getByRole('alert').getByText('This file is outside the thread workspace.').waitFor();
   assert.equal(await pane.getByText('Out-of-scope file contents').count(), 0);
+  await log.getByRole('region', { name: 'Changed files' }).getByRole('button', { name: /sample\.txt/ }).press('Enter');
+  await tree.getByRole('treeitem', { name: 'sample.txt', exact: true }).and(page.locator('[aria-selected="true"]')).waitFor();
   await edit.press('Enter');
   const diff = tools.getByLabel(`Changes to ${samplePath}`, { exact: true });
   await diff.waitFor();
@@ -2846,6 +2848,8 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   assert.equal(await card.evaluate((element) => element.contains(document.activeElement)), false);
   await log.press('ControlOrMeta+Enter');
   assert.equal(await card.count(), 1);
+  const changed = log.getByRole('region', { name: 'Changed files' });
+  assert.equal(await changed.count(), 0);
   await log.getByText('Waiting for you').waitFor();
   const timeline = log.getByRole('region', { name: 'Tool calls' });
   const fold = timeline.getByRole('button', { name: '2 earlier steps · read 1 file, edited 1', exact: true });
@@ -2869,6 +2873,8 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   await card.waitFor({ state: 'detached' });
   await timeline.getByLabel('Shell details').waitFor();
   await log.getByText(/Mock activity complete/).waitFor();
+  await changed.getByText('1 file changed').waitFor();
+  assert.match(await changed.getByRole('button').innerText(), /sample\.test\.ts\s*\+2\s*−1/);
   const activity = log.getByRole('button', { name: /^Worked for / }).last();
   assert.equal(await activity.getAttribute('aria-expanded'), 'false');
   await activity.press('Enter');

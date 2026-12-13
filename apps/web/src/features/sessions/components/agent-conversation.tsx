@@ -14,6 +14,7 @@ import { SessionComposer } from './session-composer';
 import { AgentReply, UserMessage } from './conversation-bubbles';
 import { MarkdownReply } from './markdown-reply';
 import { PendingApproval } from './approval-card';
+import { ChangedFiles } from './changed-files';
 import { PlanDock } from './plan-dock';
 import { TurnActivity } from './turn-activity';
 
@@ -136,6 +137,8 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
               {turn.status === 'stopped' && <p className="text-xs text-muted">Response stopped.</p>}
               {turn.status === 'interrupted' && <p className="text-xs text-muted">Response interrupted when Yokai closed.</p>}
               {turn.error && <p className="text-ui wrap-anywhere text-danger">{turn.error}</p>}
+              {turn.status !== 'running' && <ChangedFiles calls={turn.toolCalls ?? []}
+                onOpen={(toolCallId, path) => openFile(turn.id, toolCallId, path)} />}
             </AgentReply>}
           </article>;
         })}
