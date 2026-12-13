@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { workspaceExpandedLimit, workspaceTreeWidth } from '@yokai/workbench-contract';
 import type { Actions, WorkspaceEntry, WorkspaceFilesState, WorkspaceScope, WorkspaceScroll } from '@yokai/workbench-contract';
-import { ChevronDownIcon, FileTextIcon, FolderIcon, Resizable, ResizableHandle, ResizablePanel,
-  Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel } from '@yokai/ui';
+import { Button, ChevronDownIcon, CopyButton, FileTextIcon, FolderIcon, Resizable, ResizableHandle, ResizablePanel,
+  Tooltip, TreeViewIcon, Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { ActivityFilePreview } from './activity-file-preview';
 import type { ActivityFileRequest } from './activity-file-preview';
@@ -11,6 +11,9 @@ export type ActivitySelection = { request: ActivityFileRequest; revision: number
 type Directory = Actions['listWorkspaceDirectory']['result'];
 type Preview = { file?: Actions['readWorkspaceFile']['result'] & { line?: number }; error?: string };
 type PaneUpdate = Omit<Actions['setWorkspaceFilesState']['args'], 'sessionId'>;
+
+/** Below this the two columns would squeeze each other, so the file sits above the tree. */
+const twoColumnsFrom = 440;
 
 function scrollPosition(element: HTMLElement): WorkspaceScroll {
   return { top: Math.max(0, Math.round(element.scrollTop)), left: Math.max(0, Math.round(element.scrollLeft)) };
@@ -51,7 +54,15 @@ export function WorkspaceFiles({ scope, activity, savedPane, onActivityHandled, 
   onFileChange(path: string | undefined): void;
 }) {
   const initialFolders = useRef(savedPane?.expanded ?? []);
-  const initialTreeWidth = useRef(savedPane?.treeWidthPercent ?? workspaceTreeWidth.initial).current;
+  const [treeShare, setTreeShare] = useState(savedPane?.treeWidthPercent ?? workspaceTreeWidth.initial);
+  const [treeHidden, setTreeHidden] = useState(savedPane?.treeHidden ?? false);
+  const [narrow, setNarrow] = useState(true);
+  const measure = useCallback((element: HTMLElement | null) => {
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => setNarrow(entry!.contentRect.width < twoColumnsFrom));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   const [roots, setRoots] = useState<WorkspaceEntry[]>();
   const [directories, setDirectories] = useState<Record<string, Directory>>({});
   const [expanded, setExpanded] = useState(initialFolders.current);
@@ -190,7 +201,8 @@ export function WorkspaceFiles({ scope, activity, savedPane, onActivityHandled, 
 
   useLayoutEffect(() => {
     const viewport = tree.current;
-    if (!viewport) return;
+    // A hidden tree stacked under the file has no height to scroll within.
+    if (!viewport?.clientHeight) return;
     if (!treeReady.current) {
       treeReady.current = true;
       if (initialTreeScroll.current) {
@@ -209,20 +221,60 @@ export function WorkspaceFiles({ scope, activity, savedPane, onActivityHandled, 
 
   const files = new Set(Object.values(directories).flatMap(({ entries }) =>
     entries.filter(({ kind }) => kind === 'file').map(({ path }) => path)));
-  // The saved treeWidthPercent is the tree's share of the pane, which now stacks it above the preview.
-  return <section aria-label="Workspace files" className="h-full min-h-72 min-w-0">
-    <Resizable orientation="vertical" className="h-full min-w-0 border-0" onLayoutCommit={(layout) => {
-      const width = layout[0];
-      if (width === undefined) return;
-      const treeWidthPercent = Math.max(workspaceTreeWidth.min, Math.min(workspaceTreeWidth.max, Math.round(width * 100) / 100));
-      void remember({ treeWidthPercent });
-    }}>
-    <ResizablePanel defaultSize={initialTreeWidth} minSize={workspaceTreeWidth.min}
-      className="flex min-h-0 min-w-0 flex-col gap-1.5 overflow-hidden">
-    {treeError && <p role="alert" className="text-xs wrap-anywhere">{treeError}</p>}
-    {!roots ? !treeError && <p role="status" className="text-xs text-muted">Loading workspace…</p>
-        : !roots.length ? <p className="text-xs text-muted">This thread has no workspace folder.</p>
-          : <div ref={tree} className="min-h-0 flex-1 overflow-auto overscroll-contain [overflow-anchor:none]" onScroll={(event) => {
+  function showTree(shown: boolean) {
+    setTreeHidden(!shown);
+    void remember({ treeHidden: !shown });
+  }
+  const treeToggle = <Tooltip text={treeHidden ? 'Show file tree' : 'Hide file tree'} side="bottom">
+    <Button aria-label={treeHidden ? 'Show file tree' : 'Hide file tree'} aria-pressed={!treeHidden} onClick={() => showTree(treeHidden)}
+      className="size-7 min-h-7! shrink-0 justify-center rounded-full! p-0 text-muted aria-pressed:bg-selected aria-pressed:text-ink">
+      <TreeViewIcon size={14} />
+    </Button>
+  </Tooltip>;
+  const root = previewPath ? roots?.find(({ path }) => previewPath.startsWith(path + '/') || previewPath.startsWith(path + '\\')) : undefined;
+
+  return <section ref={measure} aria-label="Workspace files" className="flex h-full min-h-72 min-w-0 flex-col">
+    {treeError && <p role="alert" className="rule-b shrink-0 px-3 py-1.5 text-xs wrap-anywhere">{treeError}</p>}
+    <Resizable orientation={narrow ? 'vertical' : 'horizontal'} className="min-h-0 min-w-0 flex-1 rounded-none! border-0"
+      layout={treeHidden ? [100, 0] : [100 - treeShare, treeShare]}
+      onLayoutChange={([, share], details) => {
+        if (details.reason === 'resize' || share === undefined) return;
+        setTreeHidden(share === 0);
+        if (share) setTreeShare(share);
+      }}
+      onLayoutCommit={([, share]) => {
+        if (share === undefined) return;
+        const treeWidthPercent = Math.max(workspaceTreeWidth.min, Math.min(workspaceTreeWidth.max, Math.round(share * 100) / 100));
+        void remember(share ? { treeHidden: false, treeWidthPercent } : { treeHidden: true });
+      }}>
+    <ResizablePanel minSize={100 - workspaceTreeWidth.max} className="flex min-h-0 min-w-0 flex-col overflow-hidden p-0!">
+      {previewPath ? <ActivityFilePreview path={previewPath} display={root ? previewPath.slice(root.path.length + 1) : previewPath}
+        actions={<>
+          <CopyButton label="Copy path" onCopy={() => navigator.clipboard.writeText(preview?.file?.path ?? previewPath)} />
+          {treeToggle}
+        </>}
+        file={preview?.file} error={preview?.error} focusPreview={Boolean(request)}
+        scroll={selection?.kind === 'workspace' ? selection.scroll : undefined} onScroll={(element) => {
+          const path = preview?.file?.path;
+          if (!path) return;
+          const scroll = scrollPosition(element);
+          const previous = lastPreviewScroll.current;
+          if (previous?.path === path && previous.scroll?.top === scroll.top && previous.scroll.left === scroll.left) return;
+          lastPreviewScroll.current = { path, scroll };
+          queueScroll({ previewScroll: { path, scroll } });
+        }} /> : <>
+          <div className="rule-b flex h-10 shrink-0 items-center justify-end px-3">{treeToggle}</div>
+          <p className="m-auto p-3 text-center text-xs text-muted">{treeHidden ? 'Show the file tree to pick a file.' : 'Select a file to preview.'}</p>
+        </>}
+    </ResizablePanel>
+    <ResizableHandle aria-label="Resize file preview and tree" className={narrow
+      ? 'relative h-px shrink-0 cursor-row-resize bg-line hover:bg-edge data-dragging:bg-edge before:absolute before:inset-x-0 before:-inset-y-1'
+      : 'relative z-10 w-px shrink-0 cursor-col-resize bg-line hover:bg-edge data-dragging:bg-edge before:absolute before:inset-y-0 before:-inset-x-1'} />
+    <ResizablePanel minSize={workspaceTreeWidth.min} maxSize={workspaceTreeWidth.max} collapsible
+      className="flex min-h-0 min-w-0 flex-col gap-1.5 overflow-hidden p-0!">
+    {!roots ? !treeError && <p role="status" className="p-2 text-xs text-muted">Loading workspace…</p>
+        : !roots.length ? <p className="p-2 text-xs text-muted">This thread has no workspace folder.</p>
+          : <div ref={tree} className="min-h-0 flex-1 overflow-auto p-2 overscroll-contain [overflow-anchor:none]" onScroll={(event) => {
             const scroll = scrollPosition(event.currentTarget);
             const previous = lastTreeScroll.current;
             if (previous?.top === scroll.top && previous.left === scroll.left) return;
@@ -256,23 +308,7 @@ export function WorkspaceFiles({ scope, activity, savedPane, onActivityHandled, 
             </Tree>
           </div>}
     {Object.values(directories).some(({ limited }) => limited) &&
-      <p className="text-xs text-muted">Some folders show a limited set of entries.</p>}
-    </ResizablePanel>
-    <ResizableHandle aria-label="Resize file preview and tree" className="relative h-2 shrink-0 cursor-row-resize
-      rounded-control bg-transparent hover:bg-selected data-dragging:bg-edge
-      before:absolute before:inset-x-0 before:top-1/2 before:h-px before:bg-line" />
-    <ResizablePanel defaultSize={100 - initialTreeWidth} minSize={100 - workspaceTreeWidth.max}
-      className="flex min-h-0 min-w-0 flex-col overflow-hidden">
-      {previewPath ? <ActivityFilePreview path={previewPath} file={preview?.file} error={preview?.error} focusPreview={Boolean(request)}
-        scroll={selection?.kind === 'workspace' ? selection.scroll : undefined} onScroll={(element) => {
-          const path = preview?.file?.path;
-          if (!path) return;
-          const scroll = scrollPosition(element);
-          const previous = lastPreviewScroll.current;
-          if (previous?.path === path && previous.scroll?.top === scroll.top && previous.scroll.left === scroll.left) return;
-          lastPreviewScroll.current = { path, scroll };
-          queueScroll({ previewScroll: { path, scroll } });
-        }} /> : <p className="p-2 text-xs text-muted">Select a file to preview.</p>}
+      <p className="px-2 pb-1.5 text-xs text-muted">Some folders show a limited set of entries.</p>}
     </ResizablePanel>
     </Resizable>
   </section>;

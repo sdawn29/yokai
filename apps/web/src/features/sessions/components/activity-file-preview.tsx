@@ -1,13 +1,18 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
+import type { ReactNode } from 'react';
 import type { Actions, WorkspaceScroll } from '@yokai/workbench-contract';
-import { FileTextIcon } from '@yokai/ui';
+import { Tooltip } from '@yokai/ui';
 import { fileSyntax } from './file-syntax';
 
 export type ActivityFileRequest = Omit<Actions['readActivityFile']['args'], 'requestId'>;
 type FilePreview = Actions['readWorkspaceFile']['result'] & { line?: number };
 
-export function ActivityFilePreview({ path, file, error, focusPreview, scroll, onScroll }: {
+export function ActivityFilePreview({ path, display, actions, file, error, focusPreview, scroll, onScroll }: {
   path: string;
+  /** The path relative to its workspace folder. */
+  display: string;
+  /** Sits at the right end of the header. */
+  actions: ReactNode;
   file?: FilePreview;
   error?: string;
   focusPreview: boolean;
@@ -42,11 +47,18 @@ export function ActivityFilePreview({ path, file, error, focusPreview, scroll, o
     });
   }
 
-  return <section aria-label="Activity file" className="ui-inset flex min-h-0 min-w-0 flex-col overflow-hidden">
-    <h2 className="ui-row rule-b shrink-0 items-start text-xs font-semibold">
-      <FileTextIcon size={14} className="mt-0.5 shrink-0 text-muted" />
-      <span className="min-w-0 wrap-anywhere">{filename}</span>
-    </h2>
+  const split = Math.max(display.lastIndexOf('/'), display.lastIndexOf('\\'));
+
+  return <section aria-label="Activity file" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+    <div className="rule-b flex h-10 shrink-0 items-center gap-1 px-3">
+      <Tooltip text={filename} side="bottom">
+        <h2 className="flex min-w-0 flex-1 items-center gap-2 text-xs">
+          <span className="min-w-0 shrink truncate font-semibold">{display.slice(split + 1)}</span>
+          <span className="min-w-0 flex-1 truncate text-subtle">{display.slice(0, Math.max(0, split))}</span>
+        </h2>
+      </Tooltip>
+      {actions}
+    </div>
     {selected && <p className="rule-b shrink-0 bg-raised px-2.5 py-1 text-xs font-medium text-muted">Line {selected}</p>}
     {error ? <p role="alert" className="p-2.5 text-xs wrap-anywhere">{error}</p>
       : file ? <pre ref={preview} aria-label="Selected file preview" tabIndex={0}

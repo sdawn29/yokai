@@ -1534,7 +1534,8 @@ test('Files restores each conversation’s visibility and workspace state after 
   await preview.getByText('The last file I opened').waitFor();
   const previewBounds = await preview.boundingBox();
   const treeBounds = await tree.boundingBox();
-  assert.ok(previewBounds && treeBounds && treeBounds.y < previewBounds.y);
+  // A narrow pane stacks the file above its tree.
+  assert.ok(previewBounds && treeBounds && previewBounds.y < treeBounds.y);
   const divider = page.getByRole('separator', { name: 'Resize file preview and tree', exact: true });
   const initialWidth = Number(await divider.getAttribute('aria-valuenow'));
   const handle = await divider.boundingBox();
@@ -1567,7 +1568,7 @@ test('Files restores each conversation’s visibility and workspace state after 
   assert.deepEqual(saved.expanded.map((folder) => path.basename(folder)), ['source', 'src', 'nested']);
   assert.deepEqual(saved.treeScroll, { top: 120, left: 0 });
   assert.deepEqual(saved.file.scroll, { top: 180, left: 45 });
-  assert.ok(saved.treeWidthPercent && Math.abs(saved.treeWidthPercent - previewWidth) <= 1);
+  assert.ok(saved.treeWidthPercent && Math.abs(saved.treeWidthPercent - (100 - previewWidth)) <= 1);
   assert.equal(saved.open, true);
   assert.equal(saved.width, firstPaneWidth);
   await openThread(page, 'Another conversation', 'independent workspace');
@@ -1642,6 +1643,61 @@ test('the side pane opens tabs on request and keeps them per thread', { timeout:
   await tab.locator('[data-close]').click();
   await sidePane(restored).getByRole('button', { name: 'Files', exact: true }).waitFor();
   assert.equal(await sidePane(restored).getByRole('tab').count(), 0);
+});
+
+test('Files shows the file beside a tree that can be hidden', { timeout: 40_000 }, async (context) => {
+  const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
+  const { application, page, relaunch } = await launchWorkbench(context, false, false, false, {
+    prepareProfile: filesProfile(projectId, sessionId, secondId),
+  });
+  await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800));
+  const widen = async (target: Page) => {
+    await sidePane(target).getByRole('button', { name: 'Full view' }).click();
+    await sidePane(target).getByRole('button', { name: 'Exit full view' }).waitFor();
+  };
+  await openThread(page, 'Files conversation', 'saved draft');
+  await openFiles(page);
+  await widen(page);
+  const pane = sidePane(page);
+  const tree = pane.getByRole('tree', { name: 'Workspace file tree' });
+  for (const folder of ['source', 'notes']) await tree.getByRole('treeitem', { name: folder, exact: true }).press('ArrowRight');
+  await tree.getByRole('treeitem', { name: 'note.txt', exact: true }).press('Enter');
+  const preview = pane.getByLabel('Selected file preview');
+  await preview.getByText('Another folder').waitFor();
+  const [previewBounds, treeBounds] = [await preview.boundingBox(), await tree.boundingBox()];
+  assert.ok(previewBounds && treeBounds);
+  assert.ok(previewBounds.x < treeBounds.x && Math.abs(previewBounds.y - treeBounds.y) < 60);
+  const header = pane.getByRole('heading', { level: 2 });
+  assert.match(await header.innerText(), /note\.txt\s+notes/);
+  await pane.getByRole('button', { name: 'Copy path' }).waitFor();
+
+  await pane.getByRole('button', { name: 'Hide file tree' }).press('Enter');
+  // A hidden tree is collapsed to nothing and takes no focus; it stays mounted to keep its place.
+  const collapsed = (target: Page) => sidePane(target).locator('[data-slot="resizable-panel"][data-collapsed][inert] [role="tree"]');
+  await collapsed(page).waitFor({ state: 'attached' });
+  const wide = await preview.boundingBox();
+  assert.ok(wide && wide.width > previewBounds.width);
+  const hidden = (target: Page, id: string) => target.evaluate(async (threadId) => {
+    const snapshot = await (window as unknown as { yokai: DesktopApi }).yokai.agentSnapshot(undefined);
+    return snapshot.ok ? snapshot.value.sessions.find((entry) => entry.id === threadId)?.filesPane?.treeHidden : undefined;
+  }, id);
+  await pane.getByRole('button', { name: 'Exit full view' }).click();
+  await openThread(page, 'Another conversation', 'independent workspace');
+  await openFiles(page);
+  await pane.getByRole('button', { name: 'Hide file tree' }).click();
+  for (let attempt = 0; attempt < 50 && !await hidden(page, secondId); attempt++) await delay(20);
+
+  const restored = await relaunch();
+  const restoredPane = sidePane(restored);
+  await openThread(restored, 'Another conversation', 'independent workspace');
+  await restoredPane.getByRole('button', { name: 'Show file tree' }).waitFor();
+  await openThread(restored, 'Files conversation', 'saved draft');
+  await restoredPane.getByLabel('Selected file preview').getByText('Another folder').waitFor();
+  const restoredTree = restoredPane.getByRole('tree', { name: 'Workspace file tree' });
+  await collapsed(restored).waitFor({ state: 'attached' });
+  await restoredPane.getByRole('button', { name: 'Show file tree' }).press('Enter');
+  await collapsed(restored).waitFor({ state: 'detached' });
+  assert.equal(await restoredTree.getByRole('treeitem', { name: 'notes', exact: true }).getAttribute('aria-expanded'), 'true');
 });
 
 test('Codex tool calls read as short rows with their output and formatted reasoning', { timeout: 40_000 }, async (context) => {

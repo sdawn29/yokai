@@ -78,7 +78,7 @@ export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, onAc
     : preview ? <FilesPreview /> : <p className="px-1.5 py-1 text-xs text-muted">Choose a project to browse its files.</p>;
   const content = {
     browser: <div className="h-full overflow-y-auto overscroll-contain p-2.5"><BrowserPreview /></div>,
-    files: <section aria-label="Files" className="flex h-full min-w-0 flex-col overflow-y-auto overscroll-contain p-2">{files}</section>,
+    files: <section aria-label="Files" className={`flex h-full min-w-0 flex-col overflow-y-auto overscroll-contain ${scope ? '' : 'p-2'}`}>{files}</section>,
   } satisfies Record<WorkspacePaneTab, ReactNode>;
 
   return <PaneTabs label="Open tabs" value={active}

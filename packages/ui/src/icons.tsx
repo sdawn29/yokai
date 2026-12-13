@@ -4,7 +4,7 @@ import {
   CommandIcon as Command, CopyIcon as Copy, DotsThreeIcon as DotsThree, FileCodeIcon as FileCode, FileTextIcon as FileText, FolderIcon as Folder,
   FolderPlusIcon as FolderPlus, GearIcon as Gear, GhostIcon as Ghost, GlobeIcon as Globe, HouseIcon as House,
   MagnifyingGlassIcon as MagnifyingGlass, NotePencilIcon as NotePencil, PlusIcon as Plus, SidebarSimpleIcon as SidebarSimple, SlidersHorizontalIcon as SlidersHorizontal,
-  SquaresFourIcon as SquaresFour, StopIcon as Stop, TerminalWindowIcon as TerminalWindow, WarningIcon as Warning, WrenchIcon as Wrench,
+  SquaresFourIcon as SquaresFour, StopIcon as Stop, TerminalWindowIcon as TerminalWindow, TreeStructureIcon as TreeStructure, WarningIcon as Warning, WrenchIcon as Wrench,
   XIcon as X, XCircleIcon as XCircle,
 } from '@phosphor-icons/react';
 import type { Icon as Glyph, IconProps } from '@phosphor-icons/react';
@@ -53,6 +53,7 @@ export const SettingsIcon = decorate(Gear);
 export const SlidersIcon = decorate(SlidersHorizontal);
 export const StopIcon = decorate(Stop);
 export const TerminalIcon = decorate(TerminalWindow);
+export const TreeViewIcon = decorate(TreeStructure);
 export const TriangleAlertIcon = decorate(Warning);
 export const WrenchIcon = decorate(Wrench);
 export const XIcon = decorate(X);
