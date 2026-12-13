@@ -81,7 +81,7 @@ export function Timeline({ calls, thoughts, scope, openFile, setDisclosure, comp
   }
   const reasoning = (items: typeof thoughts) => items.map((thought) => <Step key={`thought:${thought.after ?? ''}`}>
     <div className="px-2 py-1 text-ui text-muted">
-      <span className="sr-only">Reasoning: </span><MarkdownReply text={thought.text} />
+      <span className="sr-only">Reasoning: </span><MarkdownReply text={thought.text} streaming={compact && thought === latestThought} />
     </div>
   </Step>);
 

@@ -93,6 +93,21 @@
       animation: activity-shimmer 1.8s linear infinite;
     }
   }
+  @media (prefers-reduced-motion: no-preference) {
+    /* Long enough that neighbouring words overlap into one wave. */
+    .stream-word { animation: stream-in 320ms ease-out both; }
+    .activity-step, [data-live] { animation: stream-in 200ms ease-out both; }
+    .after-reply { transition: opacity 200ms ease-out; }
+    .spirit-look { animation: spirit-look 2.4s cubic-bezier(0.77, 0, 0.175, 1) infinite; }
+    .spirit-blink {
+      animation: spirit-blink 2.4s cubic-bezier(0.77, 0, 0.175, 1) infinite;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+    [data-working] .spirit-look { animation-name: spirit-scan; animation-duration: 1.2s; }
+  }
+  .after-reply:empty { display: none; }
+  article:has(.stream-word) .after-reply { opacity: 0; }
   .conversation-message {
     @apply ui-squircle min-w-0 max-w-full rounded-overlay bg-raised px-3.5 py-2 text-ui leading-6 whitespace-pre-wrap wrap-anywhere;
   }
@@ -192,6 +207,26 @@
     grid-column: auto;
   }
 
+}
+
+@keyframes spirit-look {
+  0%, 18%, 90%, 100% { transform: translateX(0); }
+  28%, 48% { transform: translateX(-2.2px); }
+  60%, 80% { transform: translateX(2.2px); }
+}
+
+@keyframes spirit-scan {
+  0%, 100% { transform: translateX(-2.2px); }
+  40%, 60% { transform: translateX(2.2px); }
+}
+
+@keyframes spirit-blink {
+  0%, 90%, 98%, 100% { transform: scaleY(1); }
+  94% { transform: scaleY(0.12); }
+}
+
+@keyframes stream-in {
+  from { opacity: 0; }
 }
 
 @keyframes activity-shimmer {

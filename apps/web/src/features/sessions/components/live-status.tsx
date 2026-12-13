@@ -1,0 +1,62 @@
+import { useEffect, useId, useState } from 'react';
+import type { AgentTurn } from '@yokai/workbench-contract';
+import { StatusLabel } from '@yokai/ui';
+
+/** How long after new text the writing still counts as the status. */
+const writingMs = 1500;
+/** Short waits pass without a clock. */
+const clockAfterMs = 5000;
+
+export function formatDuration(ms: number) {
+  const seconds = Math.floor(Math.max(0, ms) / 1000);
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  return `${hours ? `${hours}h ` : ''}${hours || minutes ? `${minutes}m ` : ''}${seconds % 60}s`;
+}
+
+/** The Yokai mark with eyes that move: looking around while it thinks, scanning while it works. */
+function Spirit({ working }: { working: boolean }) {
+  const mask = useId();
+  return <svg aria-hidden="true" focusable="false" data-working={working || undefined} width={16} height={16} viewBox="0 0 24 24" className="shrink-0 text-ink">
+    <mask id={mask}>
+      <rect width="24" height="24" fill="white" />
+      <g className="spirit-look"><g className="spirit-blink" fill="black">
+        <ellipse cx="9" cy="11.5" rx="1.6" ry="3" /><ellipse cx="15" cy="11.5" rx="1.6" ry="3" />
+      </g></g>
+    </mask>
+    <path mask={`url(#${mask})`} fill="currentColor" d="M12 2C20 2 22 4 22 12S20 22 12 22 2 20 2 12 4 2 12 2Z" />
+  </svg>;
+}
+
+/** The one live status of a running turn, placed where the next thing will appear. */
+export function LiveStatus({ turn }: { turn: AgentTurn }) {
+  const [now, setNow] = useState(Date.now);
+  const [seen, setSeen] = useState(turn.response.length);
+  const [writing, setWriting] = useState(false);
+  if (turn.response.length !== seen) {
+    setSeen(turn.response.length);
+    setWriting(true);
+  }
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    if (!writing) return;
+    const timer = window.setTimeout(() => setWriting(false), writingMs);
+    return () => window.clearTimeout(timer);
+  }, [writing, seen]);
+
+  const waiting = turn.approval?.status === 'pending';
+  const working = Boolean(turn.toolCalls?.some(({ status }) => status === 'in_progress'));
+  // Text that is arriving says more than a label beside it would.
+  if (writing && !waiting && !working) return null;
+  const elapsed = turn.startedAt === undefined ? 0 : now - turn.startedAt;
+  return <p data-live className="flex min-h-control items-center gap-2 text-xs">
+    {waiting ? <StatusLabel indicator="attention">Waiting for you</StatusLabel> : <>
+      <Spirit working={working} />
+      <span className="activity-shimmer">{working ? 'Working' : 'Thinking'}</span>
+    </>}
+    {elapsed >= clockAfterMs && <span className="tabular-nums text-subtle">{formatDuration(elapsed)}</span>}
+  </p>;
+}

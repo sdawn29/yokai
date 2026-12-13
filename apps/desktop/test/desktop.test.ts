@@ -14,6 +14,13 @@ import { macWindowChrome } from '@yokai/workbench-contract';
 import type { DesktopApi } from '@yokai/workbench-contract';
 import { claudeAcp, codexAcp, cursorAcp, lmStudioConfig, ollamaConfig } from '../src/config/constants';
 
+/** Waits for a log to reach its end, which it glides to. */
+const reachedEnd = (log: Locator) => log.evaluate((element) => new Promise<void>((resolve) => {
+  const check = () => element.scrollHeight - element.clientHeight - element.scrollTop <= 1
+    ? resolve() : void requestAnimationFrame(check);
+  check();
+}));
+
 async function launchWorkbench(context: TestContext, useCursorFixture: boolean | 'mcp' = false, useCodexFixture = false, useClaudeFixture = false, localModels: {
   ollamaPort?: number; lmStudioPort?: number; settingsMode?: boolean; editableLmStudio?: boolean; editableCodex?: boolean; toolsOnly?: boolean; prepareProfile?: (profile: string) => Promise<void>;
 } = {},
@@ -1027,7 +1034,6 @@ test('project threads and interrupted approvals survive a desktop restart', { ti
   await page.getByRole('textbox', { name: 'Message' }).fill('Persist this reply');
   await page.getByRole('button', { name: 'Send message' }).click();
   await page.getByText('Response complete.', { exact: true }).waitFor();
-  const savedDuration = await page.getByRole('log', { name: 'Agent conversation' }).getByText(/^Worked for /).textContent();
   await page.getByRole('combobox', { name: 'Scenario', exact: true }).click();
   await page.getByRole('option', { name: 'Request approval', exact: true }).click();
   await page.getByRole('textbox', { name: 'Message' }).fill('Interrupt this approval');
@@ -1039,8 +1045,8 @@ test('project threads and interrupted approvals survive a desktop restart', { ti
   const log = restored.getByRole('log', { name: 'Agent conversation' });
   await project.getByRole('link', { name: 'Persist this reply', exact: true }).click();
   await log.getByText(/Prompt: Persist this reply/).waitFor();
-  assert.equal(await log.getByText(/^Worked for /).textContent(), savedDuration);
-  await log.getByRole('button', { name: 'Activity Response interrupted', exact: true }).click();
+  assert.equal(await log.getByText(/Work(ed|ing) for/).count(), 0);
+  await log.locator('[data-turn-summary]').click();
   await log.getByRole('region', { name: 'Approval decisions' }).getByText('Expired', { exact: true }).waitFor();
   await log.getByText('Response interrupted when Yokai closed.', { exact: true }).waitFor();
   assert.equal(await restored.getByRole('button', { name: 'Allow once' }).count(), 0);
@@ -1594,7 +1600,7 @@ test('Codex tool calls read as short rows with their output and formatted reason
   await page.getByRole('textbox', { name: 'Message' }).fill('codex tools');
   await page.getByRole('button', { name: 'Send message' }).click();
   const log = page.getByRole('log', { name: 'Agent conversation' });
-  await log.getByRole('button', { name: /^Worked for / }).click();
+  await log.locator('[data-turn-summary]').click();
   const tools = log.getByRole('region', { name: 'Tool calls' });
 
   await tools.getByRole('button', { name: /^List files in src/ }).or(tools.getByText('List files in src', { exact: true })).first().waitFor();
@@ -1654,12 +1660,11 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
   const approval = page.getByRole('region', { name: 'Approval required' });
   await approval.getByLabel('Operation details').filter({ hasText: 'sample.txt' }).waitFor();
   const plan = log.getByRole('region', { name: 'Agent plan' });
-  await log.getByText(/^Working for [1-9]\d*s/).waitFor();
-  assert.equal(await log.getByRole('button', { name: /^Working for/ }).count(), 0);
+  await log.locator('[data-live]').getByText('Waiting for you').waitFor();
   await page.getByRole('button', { name: 'Allow once' }).click();
   const reply = log.getByText(/Cursor turn 1. Permission outcome: once/);
   await reply.waitFor();
-  const activity = log.getByRole('button', { name: /^Worked for [1-9]\d*s/ });
+  const activity = log.locator('[data-turn-summary]');
   await activity.waitFor();
   assert.equal(await activity.getAttribute('aria-expanded'), 'false');
   await plan.waitFor({ state: 'hidden' });
@@ -1874,7 +1879,7 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
   const savedTools = restoredLog.getByRole('region', { name: 'Tool calls' });
   const savedDiff = savedTools.getByLabel(`Changes to ${samplePath}`, { exact: true });
   await savedDiff.getByRole('button', { name: 'Hide 5 unchanged lines', exact: true }).waitFor();
-  assert.equal(await restoredLog.getByRole('button', { name: /^Worked for / }).getAttribute('aria-expanded'), 'true');
+  assert.equal(await restoredLog.locator('[data-turn-summary]').getAttribute('aria-expanded'), 'true');
   assert.equal(await savedTools.getByRole('button', { name: /^Edit sample\b(?! again).*Completed$/ }).getAttribute('aria-expanded'), 'true');
   assert.equal(await savedTools.getByRole('button', { name: /^Edit sample again\b.*Completed$/ }).getAttribute('aria-expanded'), 'false');
   await savedDiff.getByRole('button', { name: 'Show 11 unchanged lines', exact: true }).waitFor();
@@ -2250,7 +2255,7 @@ test('overflowing conversations keep space above the composer at the bottom', { 
   assert.equal(await log.evaluate((element) => element.scrollTop), 0);
   await jump.press('Enter');
   await jump.waitFor({ state: 'detached' });
-  assert.ok(await log.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop <= 1));
+  await reachedEnd(log);
 
   // A reply that arrives while older text is being read leaves the view where it is.
   await page.getByRole('combobox', { name: 'Scenario' }).click();
@@ -2267,10 +2272,11 @@ test('overflowing conversations keep space above the composer at the bottom', { 
 
   async function checkGap(name: string) {
     const log = page.getByRole('log', { name });
+    await reachedEnd(log);
     const latest = await log.getByRole('group').last().boundingBox();
     const input = await composer.boundingBox();
     assert.ok(latest && input);
-    assert.ok(await log.evaluate((element) => element.scrollTop > 0 && element.scrollHeight - element.clientHeight - element.scrollTop <= 1));
+    assert.ok(await log.evaluate((element) => element.scrollTop > 0));
     const gap = input.y - latest.y - latest.height;
     assert.ok(gap >= 24, `Expected at least 24 px above the composer in ${name}, measured ${gap} px`);
   }
@@ -2891,7 +2897,8 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   await page.setViewportSize({ width: 1280, height: 800 });
   const changed = log.getByRole('region', { name: 'Changed files' });
   assert.equal(await changed.count(), 0);
-  await log.getByText('Waiting for you').waitFor();
+  await log.locator('[data-live]').getByText('Waiting for you').waitFor();
+  await log.locator('[data-live]').getByText(/^1\ds$/).waitFor({ timeout: 15_000 });
   const timeline = log.getByRole('region', { name: 'Tool calls' });
   const fold = timeline.getByRole('button', { name: '2 earlier steps · read 1 file, edited 1', exact: true });
   assert.equal(await fold.getAttribute('aria-expanded'), 'false');
@@ -2924,7 +2931,9 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   await log.getByText(/Mock activity complete/).waitFor();
   await changed.getByText('1 file changed').waitFor();
   assert.match(await changed.getByRole('button').innerText(), /sample\.test\.ts\s*\+2\s*−1/);
-  const activity = log.getByRole('button', { name: /^Worked for / }).last();
+  const activity = log.locator('[data-turn-summary]').last();
+  assert.match(await activity.innerText(), /^Read 1 file, edited 1, ran 1 command\s+1\ds$/);
+  assert.equal(await log.locator('[data-live]').count(), 0);
   assert.equal(await activity.getAttribute('aria-expanded'), 'false');
   await activity.press('Enter');
   const runRow = timeline.getByRole('button', { name: /^Run tests.*Completed$/ });
@@ -2963,6 +2972,122 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   await card.getByRole('button', { name: 'Allow once' }).focus();
   await page.keyboard.press('Escape');
   await log.getByText(/The simulated tests were not run/).waitFor();
+});
+
+test('streamed replies reveal word by word and fade in', { timeout: 40_000 }, async (context) => {
+  const { page } = await launchWorkbench(context);
+  const message = page.getByRole('textbox', { name: 'Message' });
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  const complete = page.getByRole('status').filter({ hasText: 'Response complete.' });
+  // Collects every state the newest reply passes through.
+  const watch = () => page.evaluate(() => {
+    const seen = { texts: [] as string[], animations: [] as string[] };
+    (window as unknown as { seen: typeof seen }).seen = seen;
+    new MutationObserver(() => {
+      const replies = document.querySelectorAll('[aria-label="Agent conversation"] .markdown-reply');
+      const reply = replies[replies.length - 1];
+      if (reply?.textContent) seen.texts.push(reply.textContent);
+      const word = reply?.querySelector('.stream-word');
+      if (word) seen.animations.push(getComputedStyle(word).animationName);
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  const seen = () => page.evaluate(() => (window as unknown as { seen: { texts: string[]; animations: string[] } }).seen);
+  const partial = (text: string) => text.startsWith('Mock') && text.length < 'Mock agent received your prompt.'.length;
+
+  await watch();
+  await message.fill('Stream this');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await complete.waitFor();
+  await log.getByText('Mock response complete.', { exact: true }).waitFor();
+  const moving = await seen();
+  assert.ok(moving.texts.some(partial), 'the first chunk arrives a few words at a time');
+  assert.ok(moving.animations.includes('stream-in'));
+  // A settled reply is plain text again.
+  await log.locator('.stream-word').first().waitFor({ state: 'detached' });
+
+  // The view stays at the end while a tall reply is still being revealed.
+  await message.fill('Long line\n'.repeat(45).trim());
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await log.getByText('Mock response complete.', { exact: true }).nth(1).waitFor();
+  await log.locator('.stream-word').first().waitFor({ state: 'detached' });
+  await reachedEnd(log);
+  assert.equal(await page.getByRole('button', { name: 'Jump to latest' }).count(), 0);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await watch();
+  await message.fill('Stream calmly');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await log.getByText('Mock response complete.', { exact: true }).nth(2).waitFor();
+  const still = await seen();
+  assert.equal(still.texts.some(partial), false);
+  assert.deepEqual(still.animations, []);
+});
+
+test('a running turn has one live status, with the mark, and no duration on a plain reply', { timeout: 30_000 }, async (context) => {
+  const { page } = await launchWorkbench(context);
+  const message = page.getByRole('textbox', { name: 'Message' });
+  const send = page.getByRole('button', { name: 'Send message' });
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  const composer = page.getByRole('region', { name: 'Message composer' });
+  const live = log.locator('[data-live]');
+  const eyes = () => live.locator('.spirit-look').evaluate((element) => getComputedStyle(element).animationName);
+
+  await message.fill('One status');
+  await send.click();
+  await live.getByText('Thinking', { exact: true }).waitFor();
+  assert.equal(await eyes(), 'spirit-look');
+  assert.equal(await composer.getByText(/Responding|Awaiting approval/).count(), 0);
+  // The writing itself is the status once text arrives.
+  await log.getByText(/Mock agent received your prompt/).waitFor();
+  assert.equal(await live.count(), 0);
+  await page.getByRole('status').filter({ hasText: 'Response complete.' }).waitFor();
+  assert.equal(await log.getByText(/Work(ed|ing) for/).count(), 0);
+  assert.equal(await live.count(), 0);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await message.fill('Stay still');
+  await send.click();
+  await live.getByText('Thinking', { exact: true }).waitFor();
+  assert.equal(await eyes(), 'none');
+});
+
+test('the view glides to the end while a reply grows, and stays put once you scroll up', { timeout: 30_000 }, async (context) => {
+  const { page } = await launchWorkbench(context);
+  const message = page.getByRole('textbox', { name: 'Message' });
+  const send = page.getByRole('button', { name: 'Send message' });
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  const words = log.locator('.stream-word');
+  await message.fill('Long line\n'.repeat(45).trim());
+  await send.click();
+  await page.getByRole('status').filter({ hasText: 'Response complete.' }).waitFor();
+  await words.first().waitFor({ state: 'detached' });
+  await reachedEnd(log);
+
+  await message.fill('Streaming should feel calm and steady, a few words at a time. '.repeat(14).trim());
+  await send.click();
+  await words.first().waitFor();
+  // The largest move between two frames while the reply is revealed.
+  const largest = await log.evaluate((element) => new Promise<number>((resolve) => {
+    let top = element.scrollTop;
+    let most = 0;
+    const sample = () => {
+      most = Math.max(most, element.scrollTop - top);
+      top = element.scrollTop;
+      if (element.querySelector('.stream-word')) requestAnimationFrame(sample);
+      else resolve(most);
+    };
+    requestAnimationFrame(sample);
+  }));
+  assert.ok(largest < 16, `the view jumped ${largest}px in one frame`);
+  await reachedEnd(log);
+  assert.equal(await page.getByRole('button', { name: 'Jump to latest' }).count(), 0);
+
+  // Even a small scroll up lets go of the end.
+  await log.hover();
+  await page.mouse.wheel(0, -30);
+  await delay(300);
+  const gap = await log.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop);
+  assert.ok(gap >= 20, `the view pulled back to ${gap}px from the end`);
 });
 
 test('control icon masks load under the content security policy', { timeout: 30_000 }, async (context) => {

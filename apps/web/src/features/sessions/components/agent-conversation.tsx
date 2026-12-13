@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario } from '@yokai/workbench-contract';
 import type { AgentModelSettings, AgentSession, MockScenario, NativeModels } from '@yokai/workbench-contract';
@@ -16,8 +16,10 @@ import { MarkdownReply } from './markdown-reply';
 import { PromptActions, ReplyActions } from './message-actions';
 import { PendingApproval } from './approval-card';
 import { ChangedFiles } from './changed-files';
+import { LiveStatus } from './live-status';
 import { PlanDock } from './plan-dock';
 import { TurnActivity } from './turn-activity';
+import { useFollowEnd } from './use-follow-end';
 
 const scenarios = [
   { value: 'reply', label: 'Reply' },
@@ -43,8 +45,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
   const { isIdle, mutate } = actions;
   const log = useRef<HTMLDivElement>(null);
   const composerInput = useRef<HTMLTextAreaElement>(null);
-  const following = useRef(true);
-  const [away, setAway] = useState(false);
+  const { away, follow, onScroll, onClickCapture } = useFollowEnd(log);
   const latest = session.turns.at(-1);
   const active = latest?.status === 'running' ? latest : undefined;
   const approval = active?.approval?.status === 'pending' ? active.approval : undefined;
@@ -67,21 +68,9 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
     if (canReconnect && !providerUnavailable && isIdle) mutate({ type: 'resume', args: { sessionId: session.id } });
   }, [canReconnect, providerUnavailable, isIdle, mutate, session.id]);
 
-  useLayoutEffect(() => {
-    const element = log.current;
-    if (element && following.current) element.scrollTop = element.scrollHeight;
-  }, [session.turns, actions.error]);
-
-  function follow(value: boolean) {
-    following.current = value;
-    setAway(!value);
-  }
-
   function jumpToLatest() {
     follow(true);
-    const element = log.current;
-    if (element) element.scrollTop = element.scrollHeight;
-    element?.focus();
+    log.current?.focus();
   }
 
   const composerDisabled = busy || providerUnavailable || Boolean(session.historyOnly && !usingTranscript);
@@ -126,9 +115,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
   return <>
     <div ref={log} className="conversation-scroll flex flex-1 flex-col"
       role="log" aria-label="Agent conversation" aria-live="off" tabIndex={0}
-      onScroll={({ currentTarget: element }) => {
-        follow(element.scrollHeight - element.clientHeight - element.scrollTop < 64);
-      }}>
+      onScroll={onScroll} onClickCapture={onClickCapture}>
       <div className="mx-auto flex min-h-40 w-full max-w-2xl shrink-0 grow flex-col gap-5 px-4 pt-3 pb-6 sm:px-5 md:px-8">
         {session.turns.length === 0 && <div className="m-auto max-w-sm text-center">
           <span className="mb-2 flex justify-center"><YokaiMark size={40} /></span>
@@ -138,26 +125,30 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
             : 'Send a message to test streaming. Use the Scenario menu to try tool activity, an approval or a failure.'}</p>
         </div>}
         {session.turns.map((turn) => {
-          const hasReply = Boolean(turn.response || turn.responseTruncated || turn.approval || turn.plan?.length || turn.toolCalls?.length || turn.error
+          const hasReply = Boolean(turn.status === 'running' || turn.response || turn.responseTruncated || turn.approval || turn.plan?.length || turn.toolCalls?.length || turn.error
             || turn.startedAt !== undefined || turn.elapsedMs !== undefined || turn.status === 'stopped' || turn.status === 'interrupted');
           return <article key={turn.id} className="flex min-w-0 flex-col gap-3" aria-label="Conversation turn">
             <UserMessage>{turn.prompt}</UserMessage>
             <PromptActions prompt={turn.prompt} onEdit={() => editPrompt(turn.prompt)} />
             {hasReply && <AgentReply provider={turn.provider ?? session.provider} model={turn.model?.name}>
               <TurnActivity sessionId={session.id} turn={turn} openFile={(toolCallId, path, diffLine) => openFile(turn.id, toolCallId, path, diffLine)} />
-              {turn.response && <MarkdownReply text={turn.response} />}
+              {(turn.response || turn.status === 'running') && <MarkdownReply text={turn.response} streaming={turn.status === 'running'} />}
+              {turn.status === 'running' && <LiveStatus turn={turn} />}
               {turn.responseTruncated && <p className="text-xs text-muted">The response exceeded the transcript display limit.</p>}
               {turn.status === 'stopped' && <p className="text-xs text-muted">Response stopped.</p>}
               {turn.status === 'interrupted' && <p className="text-xs text-muted">Response interrupted when Yokai closed.</p>}
               {turn.error && <p className="text-ui wrap-anywhere text-danger">{turn.error}</p>}
-              {turn.status !== 'running' && <ChangedFiles calls={turn.toolCalls ?? []}
-                onOpen={(toolCallId, path) => openFile(turn.id, toolCallId, path)} />}
-              {turn.status !== 'running' && <ReplyActions response={turn.response}
-                onRetry={turn === latest && !composerDisabled && !configuringModel ? () => {
-                  // The button leaves with this turn, so focus moves to the conversation.
-                  log.current?.focus();
-                  sendPrompt(turn.prompt);
-                } : undefined} />}
+              {/* Arrives once the text above has finished appearing. */}
+              {turn.status !== 'running' && <div className="after-reply grid min-w-0 gap-2.5">
+                <ChangedFiles calls={turn.toolCalls ?? []}
+                  onOpen={(toolCallId, path) => openFile(turn.id, toolCallId, path)} />
+                <ReplyActions response={turn.response}
+                  onRetry={turn === latest && !composerDisabled && !configuringModel ? () => {
+                    // The button leaves with this turn, so focus moves to the conversation.
+                    log.current?.focus();
+                    sendPrompt(turn.prompt);
+                  } : undefined} />
+              </div>}
             </AgentReply>}
           </article>;
         })}
@@ -240,14 +231,9 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
         agents={groups} settings={session.modelSettings} scope={{ kind: 'thread', sessionId: session.id }}
         switchNotice={session.turns.length ? 'Switching agent starts a fresh session.' : undefined}
         onConfigureChange={setConfiguringModel} onValueChange={chooseModel} /> : undefined}
-      activeControl={active && <>
-        <span aria-hidden="true" className="hidden text-xs whitespace-nowrap text-muted @sm:inline">
-          {active.approval?.status === 'pending' ? 'Awaiting approval' : 'Responding'}
-        </span>
-        <Button type="button" variant="action" disabled={actions.isPending} aria-label="Stop response"
-          onClick={() => actions.mutate({ type: 'stop', args: { sessionId: session.id, turnId: active.id } })}>
-          <StopIcon size={15} />
-        </Button>
-      </>} />
+      activeControl={active && <Button type="button" variant="action" disabled={actions.isPending} aria-label="Stop response"
+        onClick={() => actions.mutate({ type: 'stop', args: { sessionId: session.id, turnId: active.id } })}>
+        <StopIcon size={15} />
+      </Button>} />
   </>;
 }

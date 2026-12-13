@@ -6,6 +6,8 @@ import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
 import { CopyButton } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
+import { fadeWords } from './fade-words';
+import { useStreamedText } from './streamed-text';
 
 function CodeBlock({ children }: { children: ReactNode }) {
   const pre = useRef<HTMLPreElement>(null);
@@ -48,8 +50,12 @@ const components: Components = {
   table: ({ children }) => <section className="overflow-x-auto" tabIndex={0} aria-label="Scrollable table"><table>{children}</table></section>,
 };
 
-export const MarkdownReply = memo(function MarkdownReply({ text }: { text: string }) {
+export const MarkdownReply = memo(function MarkdownReply({ text, streaming = false }: { text: string; streaming?: boolean }) {
+  const { visible, from } = useStreamedText(text, streaming);
+  if (!visible) return null;
   return <div className="markdown-reply min-w-0 wrap-anywhere">
-    <Markdown skipHtml remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]} components={components}>{text}</Markdown>
+    <Markdown skipHtml remarkPlugins={[remarkGfm]}
+      rehypePlugins={from === undefined ? [rehypeHighlight] : [rehypeHighlight, [fadeWords, { from }]]}
+      components={components}>{visible}</Markdown>
   </div>;
 });

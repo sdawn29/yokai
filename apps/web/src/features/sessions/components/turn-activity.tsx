@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { AgentTurn } from '@yokai/workbench-contract';
-import { ChevronDownIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, FileTextIcon, StatusLabel, WrenchIcon } from '@yokai/ui';
+import { ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, FileTextIcon, WrenchIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { CallOutcome, summarizeCalls, Timeline } from './activity-timeline';
+import { formatDuration } from './live-status';
 import { planLabels } from './plan-dock';
 import { DetailsBlock, Disclosure } from './tool-row';
 import type { DisclosureTarget, OpenToolFile } from './tool-row';
@@ -15,41 +16,15 @@ const approvalLabels = {
   cancelled: 'Cancelled',
 };
 
-const responseLabels = {
-  running: 'Responding',
-  completed: 'Response complete',
-  stopped: 'Response stopped',
-  failed: 'Response failed',
-  interrupted: 'Response interrupted',
-};
-
-function formatDuration(ms: number) {
-  const seconds = Math.floor(Math.max(0, ms) / 1000);
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor(seconds / 60) % 60;
-  return `${hours ? `${hours}h ` : ''}${hours || minutes ? `${minutes}m ` : ''}${seconds % 60}s`;
-}
-
-function WorkingTime({ startedAt }: { startedAt: number }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-  return <span className="tabular-nums">Working for {formatDuration(now - startedAt)}</span>;
-}
+/** Shorter turns finish without a duration. */
+const timedTurnMs = 10_000;
 
 export function TurnActivity({ sessionId, turn, openFile }: { sessionId: string; turn: AgentTurn; openFile: OpenToolFile }) {
   const [disclosureError, setDisclosureError] = useState<string>();
   const running = turn.status === 'running';
   const approvals = [...(turn.earlierApprovals ?? []), ...(turn.approval ? [turn.approval] : [])]
     .filter(({ status }) => status !== 'pending');
-  const time = running && turn.startedAt !== undefined ? <WorkingTime startedAt={turn.startedAt} />
-    : turn.elapsedMs !== undefined ? <span className="tabular-nums">Worked for {formatDuration(turn.elapsedMs)}</span> : null;
-  if (!turn.plan?.length && !turn.toolCalls?.length && !turn.thoughts?.length && !approvals.length) {
-    return time && <p className="flex min-h-control items-center text-xs text-muted">{time}</p>;
-  }
-  const summary = turn.approval?.status === 'pending' ? approvalLabels.pending : responseLabels[turn.status];
+  if (!turn.plan?.length && !turn.toolCalls?.length && !turn.thoughts?.length && !approvals.length) return null;
   const scope = { sessionId, turnId: turn.id };
   function setDisclosure(target: DisclosureTarget, open: boolean) {
     setDisclosureError(undefined);
@@ -57,11 +32,6 @@ export function TurnActivity({ sessionId, turn, openFile }: { sessionId: string;
       setDisclosureError(error instanceof Error ? error.message : 'Could not save the Activity panel state.');
     });
   }
-  const waiting = turn.approval?.status === 'pending';
-  const current = turn.toolCalls?.some(({ status }) => status === 'in_progress');
-  const lastThought = turn.thoughts?.at(-1);
-  const thinking = running && !waiting && !current && !turn.response && Boolean(lastThought) &&
-    lastThought?.after === turn.toolCalls?.at(-1)?.id;
   const body = <div className="grid grid-cols-[minmax(0,1fr)] gap-2 pb-1 text-xs">
         {!running && Boolean(turn.plan?.length) && <section aria-label="Agent plan">
           <h3 className="flex items-center gap-2 px-2 py-1 text-muted"><FileTextIcon size={14} />Agent plan</h3>
@@ -88,25 +58,19 @@ export function TurnActivity({ sessionId, turn, openFile }: { sessionId: string;
           </li>)}</ul>
         </section>}
       </div>;
-  const heading = time ?? <><span>Activity</span> <span aria-hidden="true">·</span> <span>{summary}</span></>;
+  const calls = turn.toolCalls ?? [];
   return <>
-  {running ? <div className="-mx-2 min-w-0">
-    <p className="flex min-h-control flex-wrap items-center gap-x-2.5 gap-y-0.5 px-2 py-1 text-xs text-muted">
-      <span className="text-ink">{heading}</span>
-      {waiting ? <StatusLabel indicator="attention">Waiting for you</StatusLabel>
-        : thinking && <span className="activity-shimmer">Thinking</span>}
-    </p>
-    {body}
-  </div> : <Collapsible className="-mx-2 min-w-0" open={Boolean(turn.activityOpen)}
+  {running ? <div className="-mx-2 min-w-0">{body}</div> : <Collapsible className="-mx-2 min-w-0" open={Boolean(turn.activityOpen)}
     onOpenChange={(open) => setDisclosure({ kind: 'activity' }, open)}>
-    <CollapsibleTrigger className="group ui-focus-inside after:hidden flex min-h-control w-full min-w-0 flex-wrap items-center
-      gap-x-2.5 gap-y-0.5 rounded-control px-2 py-1 text-start text-xs text-muted hover:bg-white/4">
-      <span className="text-ink">{heading}</span>
-      {Boolean(turn.toolCalls?.length) && <span>{summarizeCalls(turn.toolCalls ?? [])}</span>}
-      <CallOutcome calls={turn.toolCalls ?? []} />
-      <span aria-hidden="true" className="shrink-0 transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none">
-        <ChevronDownIcon size={13} />
+    <CollapsibleTrigger data-turn-summary className="group ui-focus-inside after:hidden flex min-h-control w-full min-w-0 flex-wrap
+      items-center gap-x-2 gap-y-0.5 rounded-control px-2 py-1 text-start text-xs text-muted hover:bg-white/4">
+      <span aria-hidden="true" className="shrink-0 text-subtle transition-transform group-aria-expanded:rotate-90 motion-reduce:transition-none">
+        <ChevronRightIcon size={14} />
       </span>
+      <span>{calls.length ? summarizeCalls(calls) : 'Activity'}</span>
+      <CallOutcome calls={calls} />
+      {turn.elapsedMs !== undefined && turn.elapsedMs >= timedTurnMs &&
+        <span className="ms-auto tabular-nums text-subtle">{formatDuration(turn.elapsedMs)}</span>}
     </CollapsibleTrigger>
     <CollapsiblePanel>{body}</CollapsiblePanel>
   </Collapsible>}

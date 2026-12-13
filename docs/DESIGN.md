@@ -171,7 +171,7 @@ An inline notice is a soft-tinted block with 14 px radius: a tone shape, a semib
 
 ### Activity and tool calls
 
-A turn's activity collapses to one summary row, such as *Worked for 48s · read 6 files, edited 2, ran 3 commands*. It shows a status only when calls failed, ended unconfirmed or are still running. Each call is a 30 px row: kind icon, action (**Read**, **Edit**, **Run**), the file or command in monospace, line counts for edits (+ in positive, − in danger), a bare status and a chevron. A call that completed shows no status; screen readers still hear **Completed**. A failed call also turns its icon to danger. A listing or search has its own folder or magnifier icon and its title. A group is named for what it did (**Ran 2 commands**, **Read 3 files**, **Explored files**). An open row uses the `panel` fill; its details span the text column beneath it. Rows, reasoning and details all start at the reply's left edge: a row's fill extends 8 px past the column, and an open group sits on the `panel` fill instead of being indented. A failed or running command starts open until you close it. There is no timeline line or dot.
+A turn's activity collapses to one summary row, such as *Read 6 files, edited 2, ran 3 commands*, with the duration at its end from 10 s up. A running turn has one live status under its newest output, led by the Yokai mark: its eyes look around while thinking and scan while working, and hold still with reduced motion. It shows a status only when calls failed, ended unconfirmed or are still running. Each call is a 30 px row: kind icon, action (**Read**, **Edit**, **Run**), the file or command in monospace, line counts for edits (+ in positive, − in danger), a bare status and a chevron. A call that completed shows no status; screen readers still hear **Completed**. A failed call also turns its icon to danger. A listing or search has its own folder or magnifier icon and its title. A group is named for what it did (**Ran 2 commands**, **Read 3 files**, **Explored files**). An open row uses the `panel` fill; its details span the text column beneath it. Rows, reasoning and details all start at the reply's left edge: a row's fill extends 8 px past the column, and an open group sits on the `panel` fill instead of being indented. A failed or running command starts open until you close it. There is no timeline line or dot.
 
 Details are flat `inset` blocks with a 14 px radius, never an overlay surface:
 
@@ -223,7 +223,8 @@ Search opens as a level 2 overlay with the field on top (search icon, placeholde
 - Keyboard focus is a 2 px ink ring, drawn inside rows in lists, pickers and trees; it strengthens with increased contrast and uses the system highlight in forced colors.
 - Every icon-only control has an accessible name. Status is never conveyed by color alone.
 - Real buttons, links and inputs only; no click handlers on generic elements.
-- Respect reduced motion: no scale-in, no shimmer.
+- Streaming text fades in word by word over 320 ms at an even pace, and the view glides after it instead of jumping a line.
+- Respect reduced motion: no scale-in, no shimmer, no streaming fade or pacing.
 - Check new surfaces at full width and below 960 px, with both sidebars open and closed, with long labels and in empty and error states.
 
 ## Changes from today
