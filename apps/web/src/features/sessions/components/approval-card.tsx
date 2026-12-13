@@ -5,16 +5,13 @@ import { DetailsBlock } from './tool-row';
 
 type Approval = NonNullable<AgentTurn['approval']>;
 
-// The hints keep their space, so focusing a button cannot move it out from under the pointer.
-const hint = 'invisible ms-1 inline-flex items-center gap-0.5 border-0 bg-transparent font-sans text-caption opacity-60 group-focus-within:visible';
-
 export function PendingApproval({ approval, provider, disabled, onAnswer }: {
   approval: Approval;
   provider: string;
   disabled: boolean;
   onAnswer(approve: boolean): void;
 }) {
-  return <section aria-label="Approval required" className="group grid min-w-0 gap-2.5 rounded-field bg-caution-soft p-3"
+  return <section aria-label="Approval required" className="group flex min-h-0 min-w-0 flex-col gap-2.5 rounded-field bg-caution-soft p-3"
     onKeyDown={(event) => {
       const allow = event.key === 'Enter' && (event.metaKey || event.ctrlKey);
       if (!allow && event.key !== 'Escape') return;
@@ -29,16 +26,17 @@ export function PendingApproval({ approval, provider, disabled, onAnswer }: {
         <p className="max-h-24 overflow-auto text-xs leading-5 text-muted wrap-anywhere">{approval.description}</p>
       </div>
     </div>
-    {approval.details && <DetailsBlock label="Operation details" text={approval.details} />}
-    <div className="flex flex-wrap justify-end gap-2">
-      <Button variant="secondary" aria-keyshortcuts="Escape" disabled={disabled} onClick={() => onAnswer(false)}>
-        Deny<kbd aria-hidden="true" className={hint}>Esc</kbd>
-      </Button>
+    {/* The one part that gives up height in a short window, so the buttons never leave the card. */}
+    {approval.details && <div className="flex min-h-10 flex-col"><DetailsBlock label="Operation details" text={approval.details} /></div>}
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      {/* Shown only while the keys work, in space that is always reserved so no button moves. */}
+      <p aria-hidden="true" className="invisible me-auto flex items-center gap-1 text-caption text-muted group-focus-within:visible">
+        {nativeTrafficLights ? <CommandIcon size={11} /> : 'Ctrl'}<CornerDownLeftIcon size={11} /> allow · Esc deny
+      </p>
+      <Button variant="secondary" aria-keyshortcuts="Escape" disabled={disabled} onClick={() => onAnswer(false)}>Deny</Button>
       <Button variant="primary" aria-keyshortcuts="Meta+Enter Control+Enter" data-agent-confirm={approval.description}
         disabled={disabled} onClick={() => onAnswer(true)}>
-        Allow once<kbd aria-hidden="true" className={hint}>
-          {nativeTrafficLights ? <CommandIcon size={11} /> : 'Ctrl'}<CornerDownLeftIcon size={11} />
-        </kbd>
+        Allow once
       </Button>
     </div>
   </section>;

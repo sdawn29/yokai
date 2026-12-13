@@ -200,7 +200,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
         <Link to={paths.home} search={{ session: 'new', project: session.projectId, agent: session.provider }} className="action-link">Start a new thread</Link>
       </div>
     </div>}
-    {(approval || plan) && <div className="mx-auto w-full max-w-2xl shrink-0 px-4 pt-1.5 sm:px-5 md:px-8">
+    {(approval || plan) && <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-col px-4 pt-1.5 sm:px-5 md:px-8">
       {approval && active ? <PendingApproval key={approval.id} approval={approval} disabled={actions.isPending}
         provider={agentProviderNames[active.provider ?? session.provider]}
         onAnswer={(approve) => {

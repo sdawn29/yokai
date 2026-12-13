@@ -2871,6 +2871,24 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   assert.equal(await card.evaluate((element) => element.contains(document.activeElement)), false);
   await log.press('ControlOrMeta+Enter');
   assert.equal(await card.count(), 1);
+  // Button labels sit in the middle, with or without their key hints.
+  for (const name of ['Deny', 'Allow once']) {
+    const offset = await card.getByRole('button', { name }).evaluate((button) => {
+      const range = document.createRange();
+      range.selectNodeContents(document.createTreeWalker(button, NodeFilter.SHOW_TEXT).nextNode()!);
+      const [label, box] = [range.getBoundingClientRect(), button.getBoundingClientRect()];
+      return (label.left - box.left) - (box.right - label.right);
+    });
+    assert.ok(Math.abs(offset) <= 1, `${name} is ${offset}px off center`);
+  }
+  // A short window shrinks the operation details, never the decision.
+  await page.setViewportSize({ width: 720, height: 520 });
+  const bottom = async (target: Locator) => { const box = (await target.boundingBox())!; return box.y + box.height; };
+  const composer = page.getByRole('region', { name: 'Message composer' });
+  const files = page.getByRole('region', { name: 'Files', exact: true });
+  assert.ok(await bottom(card.getByRole('button', { name: 'Allow once' })) <= (await composer.boundingBox())!.y);
+  assert.ok(await bottom(composer) <= (await files.boundingBox())!.y, 'the composer stays above Files');
+  await page.setViewportSize({ width: 1280, height: 800 });
   const changed = log.getByRole('region', { name: 'Changed files' });
   assert.equal(await changed.count(), 0);
   await log.getByText('Waiting for you').waitFor();
