@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark">
+<title>Yokai summary panel mock</title>
+<style>
+:root{--canvas:#141414;--sidebar:#1b1b1b;--panel:#202020;--raised:#2a2a2a;--selected:#333;--inset:#171717;--line:#2e2e2e;--edge:#3d3d3d;
+  --ink:#f2f2f2;--muted:#b4b4b4;--subtle:#949494;--positive:#9abd9e;--caution:#d4b483;--danger:#ee9a93;--mono:ui-monospace,'SF Mono',Consolas,monospace;
+  --ease-out:cubic-bezier(.23,1,.32,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--canvas);color:var(--ink);font:13px/18px -apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+ul{list-style:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.num{font-variant-numeric:tabular-nums}
+
+/* Mock controls */
+.demo{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:6px 12px;border-bottom:1px dashed var(--edge);font-size:11px;color:var(--subtle)}
+.demo button{padding:2px 8px;border-radius:99px;color:var(--muted)}
+.demo button[aria-pressed=true]{background:var(--selected);color:var(--ink)}
+
+/* The app around it */
+.app{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(0,1fr)}
+.app[data-pane]{grid-template-columns:240px minmax(0,1fr) 340px}
+.app:not([data-pane]) .pane{display:none}
+.col{display:flex;flex-direction:column;min-height:0;min-width:0}
+.side{background:var(--sidebar);border-right:1px solid var(--line)}
+.head{height:44px;flex:none;display:flex;align-items:center;gap:4px;padding:0 8px;border-bottom:1px solid var(--line)}
+.side .item{display:block;padding:6px 12px;color:var(--muted)}
+.side .item.on{background:var(--selected);color:var(--ink);border-radius:10px;margin:0 6px;padding:6px}
+main{position:relative;container-type:inline-size}
+.chat{flex:1;overflow:auto;padding:16px 24px;color:var(--muted);display:flex;flex-direction:column;gap:12px}
+.chat .me{align-self:flex-end;background:var(--raised);color:var(--ink);padding:8px 12px;border-radius:14px;max-width:80%}
+.composer{margin:0 16px 16px;border:1px solid var(--edge);border-radius:14px;padding:12px;color:var(--subtle)}
+.pane{border-left:1px solid var(--line)}
+.tab{display:flex;align-items:center;height:28px;padding:0 10px;border-radius:99px;font-size:12px;font-weight:500;color:var(--muted)}
+.tab.on{background:var(--selected);color:var(--ink)}
+.grow{flex:1}
+.icon{width:28px;height:28px;border-radius:99px;display:grid;place-items:center;position:relative;color:var(--muted);flex:none;text-align:center}
+.icon:hover{background:var(--raised);color:var(--ink)}
+.icon[aria-expanded=true]{background:var(--selected);color:var(--ink)}
+.icon svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.dot{position:absolute;top:5px;right:5px;width:6px;height:6px;border-radius:99px;background:var(--caution);box-shadow:0 0 0 2px var(--canvas)}
+
+/* With room to spare and the sidebar shut, the chat moves over and the card covers nothing. */
+@container (min-width:760px){
+  .app:not([data-pane]) main[data-open] :is(.chat,.composer){margin-right:344px}
+  .app:not([data-pane]) main[data-open][data-side-left] :is(.chat,.composer){margin-right:16px;margin-left:344px}
+  .app:not([data-pane]) main[data-open][data-side-left] .card{left:8px;right:auto;transform-origin:top left}
+}
+
+/* The card */
+.card{position:absolute;top:52px;right:8px;background:#1a1a1ab8!important;-webkit-backdrop-filter:blur(20px) saturate(140%);backdrop-filter:blur(20px) saturate(140%);width:min(328px,calc(100% - 16px));max-height:calc(100% - 60px);display:flex;flex-direction:column;
+  background:var(--panel);border:1px solid var(--edge);border-radius:12px;box-shadow:none;overflow:hidden;z-index:5;
+  transform-origin:top right;transition:opacity 180ms var(--ease-out),transform 180ms var(--ease-out),visibility 180ms}
+.card[data-closed]{opacity:0;transform:scale(.97) translateY(-4px);visibility:hidden}
+/* Without blur, or when asked for less transparency, the card stays solid so text keeps its contrast. */
+@supports not (backdrop-filter:blur(1px)){.card{background:var(--panel)!important}}
+@media (prefers-reduced-transparency:reduce){.card{background:var(--panel)!important;backdrop-filter:none;-webkit-backdrop-filter:none}}
+@media (prefers-reduced-motion:reduce){.card{transition:opacity 150ms}.card[data-closed]{transform:none}}
+.card-head{display:flex;align-items:center;gap:8px;height:40px;border-bottom:1px solid var(--line);flex:none;padding:0 6px 0 14px}
+.card-head h2{font-size:13px;font-weight:600}
+.card-head .sub{color:var(--subtle);font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card-head .icon{width:26px;height:26px;margin-left:auto}
+.card-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 0 4px}
+
+/* Sections: a quiet label, then rows that share one inset so hovers line up. */
+.sec{padding:6px 0 8px;border-top:1px solid var(--line)}
+.sec:first-child{border-top:0;padding-top:6px}
+.label{display:flex;align-items:center;gap:8px;height:24px;padding:0 14px;font-size:11px;font-weight:600;color:var(--subtle)}
+.label .aside{margin-left:auto;font-weight:500;display:flex;align-items:center;gap:8px}
+.rows{padding:0 6px}
+.row{display:flex;align-items:center;gap:8px;width:100%;min-height:28px;padding:4px 8px;border-radius:8px;min-width:0}
+button.row:hover,summary.row:hover{background:var(--raised)}
+.row .name{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .end{flex:none;font-size:12px;color:var(--subtle);display:flex;align-items:center;gap:6px;max-width:55%;min-width:0}
+.row .end span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fi,.li{width:14px;height:14px;flex:none}
+.li{fill:none;stroke:var(--subtle);stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+.add{color:var(--positive)} .del{color:var(--danger)}
+
+/* Environment */
+.agent{display:flex;align-items:center;gap:8px;margin:0 6px 2px;padding:4px 8px;min-height:28px;font-size:12px}
+.agent>*{white-space:nowrap}
+.agent b{font-weight:500;font-size:13px}
+.agent .model{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.agent .model{color:var(--muted)}
+.agent .where{margin-left:auto;display:flex;align-items:center;gap:5px;color:var(--subtle)}
+.pill{font:11px/18px var(--mono);color:var(--muted)}
+.pill.none{font-family:inherit;background:none;color:var(--subtle);padding:0}
+
+/* Progress */
+details.sec>summary{list-style:none;cursor:pointer}
+details.sec>summary::-webkit-details-marker{display:none}
+.segs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:3px;margin:2px 14px 4px}
+.segs i{height:3px;border-radius:99px;background:var(--raised)}
+.segs i.done{background:var(--muted)}
+.segs i.now{background:linear-gradient(90deg,var(--ink) 50%,var(--raised) 50%)}
+.chev{width:12px;height:12px;flex:none;fill:none;stroke:var(--subtle);stroke-width:1.5;transition:transform 150ms var(--ease-out)}
+details[open] .chev{transform:rotate(90deg)}
+.now-step{font-weight:500}
+details.sec>summary:hover .now-step{background:var(--raised)}
+details[open] .now-step{display:none}
+.steps{padding:2px 6px 0}
+.steps li{display:flex;gap:8px;align-items:center;padding:3px 8px;font-size:12px;color:var(--subtle)}
+.steps li.now{color:var(--ink)}
+.steps li.done{text-decoration:line-through;text-decoration-color:var(--edge)}
+.tick{width:14px;height:14px;flex:none;display:grid;place-items:center}
+.tick::before{content:'';width:7px;height:7px;border-radius:99px;border:1.5px solid var(--edge)}
+.done .tick::before{border:0;width:auto;height:auto;content:'✓';color:var(--positive);font-size:11px}
+.now .tick::before{border-color:var(--ink);background:var(--ink)}
+
+/* Changes */
+.blocks{display:flex;gap:2px}
+.blocks i{width:6px;height:6px;border-radius:1.5px;background:var(--raised)}
+.blocks .a{background:var(--positive)} .blocks .d{background:var(--danger)}
+.tag{font-size:11px;color:var(--positive);flex:none}
+.more{color:var(--subtle);font-size:12px;padding-left:30px}
+.commit{display:flex;align-items:center;gap:8px;margin:2px 6px 0;padding:2px 2px 2px 8px;font-size:12px;color:var(--muted)}
+.commit .ring{width:8px;height:8px;border-radius:99px;border:1.5px solid var(--caution);flex:none}
+.btn{height:24px;padding:0 8px;border-radius:6px;font-size:12px;font-weight:500;background:none;color:var(--ink);margin-left:auto;display:inline-flex;align-items:center;gap:4px}
+.btn:hover{background:var(--raised)}
+
+/* Context, pinned to the foot of the card */
+.foot{flex:none;display:flex;align-items:center;gap:10px;height:36px;padding:0 14px;border-top:1px solid var(--line);font-size:12px;color:var(--subtle)}
+.meter{flex:1;height:3px;border-radius:99px;background:var(--raised);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:inherit;background:var(--muted)}
+.foot[data-high] .meter i{background:var(--caution)}
+.foot b{font-weight:500;color:var(--muted)}
+.empty{margin:0;padding:8px 14px;font-size:12px;color:var(--subtle)}
+@media (max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.app[data-pane]{grid-template-columns:minmax(0,1fr) 300px}.side{display:none}}
+</style></head><body>
+<div class="demo" role="group" aria-label="Mock controls">
+  <span>State</span>
+  <button data-state="working" aria-pressed="true">Working</button>
+  <button data-state="needs">Needs you</button>
+  <button data-state="done">Finished</button>
+  <button data-state="empty">No activity</button>
+  <span>Also try</span>
+  <button data-side aria-pressed="false">Right sidebar open</button>
+  <button data-left aria-pressed="false">Panel left of chat</button>
+  <button data-full aria-pressed="false">Context nearly full</button>
+</div>
+<div class="app">
+  <nav class="col side" aria-label="Sidebar"><div class="head"><b>yokai</b></div>
+    <span class="item">New thread</span><span class="item">Search</span><span class="item" style="color:var(--subtle)">Projects</span><span class="item">yokai</span><span class="item on">Fix flaky session test</span><span class="item">Sidebar tabs</span></nav>
+  <main class="col" id="main" data-open><div class="head"><b style="padding-left:8px">Fix flaky session test</b><span class="grow"></span>
+      <button class="icon" id="toggle" aria-label="Summary" aria-expanded="true" aria-controls="card"><svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"/></svg><span class="dot" id="dot" hidden></span></button>
+      <button class="icon" id="sidebar" aria-label="Expand right sidebar" aria-expanded="false"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M10 3v10"/></svg></button></div>
+    <div class="chat"><p class="me">The session test fails one run in five. Find out why and fix it.</p>
+      <p>Two tests share one database file, so whichever runs second can see the first one’s rows. I’ll give each test its own temporary folder.</p><p id="chatline" style="color:var(--subtle)"></p></div>
+    <div class="composer">Reply to Claude Code…</div>
+    <section class="card" id="card" aria-labelledby="card-title">
+      <div class="card-head"><h2 id="card-title">Summary</h2><span class="sub">yokai</span>
+        <button class="icon" id="close" aria-label="Close summary"><svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button></div>
+      <div class="card-body" id="body"></div>
+      <div class="foot" id="foot"></div>
+    </section></main>
+  <aside class="col pane" aria-label="Additional windows">
+    <div class="head"><button class="tab on">Changes</button><button class="tab">sample.test.ts</button></div>
+  </aside>
+</div>
+<script>
+const I = {"ts":"<svg class=\"fi\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><g fill=\"none\" stroke=\"#8aadf4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 1.5h8A2.5 2.5 0 0 1 14.5 4v8a2.5 2.5 0 0 1-2.5 2.5H4A2.5 2.5 0 0 1 1.5 12V4A2.5 2.5 0 0 1 4 1.5\"/><path d=\"M12.5 8.75c0-.69-.54-1.25-1.2-1.25h-.6c-.66 0-1.2.56-1.2 1.25S10.04 10 10.7 10h.6c.66 0 1.2.56 1.2 1.25s-.54 1.25-1.2 1.25h-.6c-.66 0-1.2-.56-1.2-1.25m-3-3.75v5M5 7.5h3\"/></g></svg>","test":"<svg class=\"fi\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path fill=\"none\" stroke=\"#8aadf4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M15.5 12c-.33-.33-.83-.5-1.5-.5c-1 0-1.5.5-1.5 1s.5 1 1.5 1s1.5.5 1.5 1s-.5 1-1.5 1c-.67 0-1.17-.17-1.5-.5m-3-3.5v4m-1.5-4h3m-.28-9.75l-8.49 8.48a2.5 2.5 0 1 0 3.54 3.54l.77-.77m3.59-3.59l.59-.59l1.17-1.18l2.36-2.36M9.5.5l6 6m-3.5 1H4.98\"/></svg>","css":"<svg class=\"fi\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><g fill=\"none\" stroke=\"#c6a0f6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 1.5h8A2.5 2.5 0 0 1 14.5 4v8a2.5 2.5 0 0 1-2.5 2.5H4A2.5 2.5 0 0 1 1.5 12V4A2.5 2.5 0 0 1 4 1.5\"/><path stroke-width=\".814\" d=\"M10.24 11.53c0 .58.438 1.038.96 1.035l.453-.004c.522-.003.949-.451.949-1.033c0-.58-.427-1.065-.95-1.065h-.451c-.523 0-.95-.486-.95-1.066s.427-1.038.95-1.038h.452c.522 0 .951.458.951 1.039M6.8 11.529c0 .58.438 1.04.96 1.036l.465-.004c.523-.003.936-.451.936-1.031s-.409-1.066-.931-1.066h-.47c-.522 0-.949-.485-.949-1.066c0-.58.427-1.037.95-1.037h.451c.523 0 .964.457.964 1.037M3.407 11.53c0 .58.438 1.052.96 1.052h.452c.522 0 .95-.457.95-1.038m.01-2.131c0-.58-.437-1.038-.96-1.038h-.451c-.523 0-.96.468-.96 1.05v2.118\"/></g></svg>","md":"<svg class=\"fi\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path fill=\"none\" stroke=\"#7dc4e4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"m9.25 8.25l2.25 2.25l2.25-2.25M3.5 11V5.5l2.04 3l1.96-3V11m4-.5V5M1.65 2.5h12.7c.59 0 1.15.49 1.15 1v9c0 .51-.56 1-1.15 1H1.65c-.59 0-1.15-.49-1.15-1V3.58c0-.5.56-1.08 1.15-1.08\"/></svg>","folder":"<svg class=\"fi\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path fill=\"none\" stroke=\"#cad3f5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M4.5 4.5H12c.83 0 1.5.67 1.5 1.5v6c0 .83-.67 1.5-1.5 1.5H2A1.5 1.5 0 0 1 .5 12V3.5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v1\"/></svg>"};
+let state = 'working', full = false, planOpen = false;
+const plan = ['Reproduce the failure', 'Find the shared state', 'Give each test its own folder', 'Run the suite ten times'];
+const line = (d) => '<svg class="li" viewBox="0 0 16 16" aria-hidden="true">' + d + '</svg>';
+const G = {
+  branch: '<circle cx="4.5" cy="3.8" r="1.6"/><circle cx="4.5" cy="12.2" r="1.6"/><circle cx="11.5" cy="5" r="1.6"/><path d="M4.5 5.4v5.2M11.5 6.6c0 2.6-3.5 2.4-6.2 4.2"/>',
+  agent: '<rect x="2.5" y="4.5" width="11" height="8.5" rx="2.5"/><path d="M8 4.5V2.2M6 8.2v1.2M10 8.2v1.2"/>',
+  computer: '<rect x="3" y="3" width="10" height="7.5" rx="1.2"/><path d="M1.5 13h13"/>',
+};
+const label = (text, aside = '') => '<div class="label"><span>' + text + '</span>' + (aside ? '<span class="aside num">' + aside + '</span>' : '') + '</div>';
+const counts = (add, del) => '<span class="add">+' + add + '</span>' + (del ? '<span class="del">−' + del + '</span>' : '');
+
+function environment() {
+  const folder = (name, path, branch) => '<li><button class="row" title="' + path + '">' + I.folder + '<span class="name">' + name + '</span>'
+    + '<span class="end">' + (branch ? line(G.branch) + '<span class="sr">Branch </span><span class="pill">' + branch + '</span>' : '<span class="pill none">Not in Git</span>') + '</span></button></li>';
+  return '<div class="sec">'
+    + '<div class="agent">' + line(G.agent) + '<b>Claude Code</b><span class="model">Sonnet 5.5</span><span class="where">' + line(G.computer) + 'Local</span></div>'
+    + label('Folders', '3') + '<ul class="rows">'
+    + folder('yokai', '~/Repositories/yokai', 'main')
+    + folder('yokai-docs', '~/Repositories/yokai-docs', 'release-notes')
+    + folder('design-notes', '~/Documents/design-notes', '')
+    + '</ul></div>';
+}
+
+function progress(at) {
+  const segs = plan.map((_, i) => '<i class="' + (i < at ? 'done' : i === at ? 'now' : '') + '"></i>').join('');
+  const now = at >= plan.length ? 'All steps done' : plan[at];
+  return '<details class="sec" id="plan"' + (planOpen ? ' open' : '') + '><summary><div class="label"><span>Progress</span><span class="aside num">' + Math.min(at, plan.length) + ' of ' + plan.length + '<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3l3 3-3 3"/></svg></span></div>'
+    + '<div class="segs" aria-hidden="true">' + segs + '</div>'
+    + '<div class="rows"><div class="row now-step"><span class="name">' + now + '</span></div></div></summary>'
+    + '<ol class="steps">' + plan.map((t, i) => '<li class="' + (i < at ? 'done' : i === at ? 'now' : '') + '"><span class="tick"></span>' + t + '</li>').join('') + '</ol></details>';
+}
+
+function changes(files, uncommitted) {
+  const add = files.reduce((n, f) => n + f[3], 0), del = files.reduce((n, f) => n + f[4], 0);
+  const filled = Math.round(5 * add / Math.max(1, add + del));
+  const blocks = '<span class="blocks" aria-hidden="true">' + [0, 1, 2, 3, 4].map((n) => '<i class="' + (n < filled ? 'a' : 'd') + '"></i>').join('') + '</span>';
+  const row = ([icon, name, where, a, d, added]) => '<li><button class="row" title="' + where + '/' + name + '">' + icon + '<span class="name">' + name + '</span>'
+    + (added ? '<span class="tag">New</span>' : '') + '<span class="end num">' + counts(a, d) + '</span></button></li>';
+  return '<div class="sec">' + label('Changes · ' + files.length + ' files', counts(add, del) + blocks)
+    + '<ul class="rows">' + files.slice(0, 3).map(row).join('')
+    + (files.length > 3 ? '<li><button class="row more">' + (files.length - 3) + ' more</button></li>' : '') + '</ul>'
+    + '<div class="commit"><span class="ring" aria-hidden="true"></span><span class="num">' + uncommitted + ' files not committed</span><button class="btn">Review<span aria-hidden="true">→</span></button></div></div>';
+}
+
+function sources(list) {
+  return '<div class="sec">' + label('Sources', list.length + ' read') + '<ul class="rows">'
+    + list.slice(0, 3).map(([icon, name, where]) => '<li><button class="row" title="' + where + '/' + name + '">' + icon + '<span class="name">' + name + '</span><span class="end"><span>' + where + '</span></span></button></li>').join('')
+    + (list.length > 3 ? '<li><button class="row more">' + (list.length - 3) + ' more</button></li>' : '') + '</ul></div>';
+}
+
+function render() {
+  const done = state === 'done', needs = state === 'needs', empty = state === 'empty';
+  document.getElementById('dot').hidden = !needs;
+  document.getElementById('chatline').textContent = { working: 'Working…', needs: 'Waiting for your approval.', done: 'Done. Ten runs in a row passed.', empty: '' }[state];
+  const at = done ? 4 : needs ? 3 : 2;
+  const two = at > 2;
+  let out = environment();
+  if (empty) out += '<div class="sec"><p class="empty">Progress, changes and sources appear once the agent starts.</p></div>';
+  else {
+    out += progress(at);
+    out += changes([[I.test, 'sample.test.ts', 'yokai/test', 2, 1, false]].concat(two ? [[I.test, 'store.test.ts', 'yokai/test', 3, 2, false]] : [],
+      [[I.ts, 'temp-folder.ts', 'yokai/test', 2, 0, true]], done ? [[I.md, 'flaky-test-notes.md', 'yokai-docs', 9, 0, true]] : []), done ? 9 : two ? 8 : 7);
+    out += sources([[I.md, 'AGENTS.md', 'yokai'], [I.ts, 'store.ts', 'yokai/src/sessions']].concat(two ? [[I.md, 'sessions.md', 'yokai-docs']] : [], done ? [[I.css, 'tokens.css', 'design-notes']] : []));
+  }
+  document.getElementById('body').innerHTML = out;
+  document.getElementById('plan')?.addEventListener('toggle', (event) => { planOpen = event.target.open; });
+  const used = full ? 87 : empty ? 4 : done ? 46 : 38;
+  const foot = document.getElementById('foot');
+  foot.toggleAttribute('data-high', used >= 80);
+  foot.innerHTML = '<span>Context</span><span class="meter" role="meter" aria-label="Context window used" aria-valuenow="' + used + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + used + '%"></i></span><b class="num">' + used + '%</b>';
+}
+
+const card = document.getElementById('card'), toggle = document.getElementById('toggle'), sidebar = document.getElementById('sidebar'), app = document.querySelector('.app'), main = document.getElementById('main');
+function show(on) { main.toggleAttribute('data-open', on); card.toggleAttribute('data-closed', !on); toggle.setAttribute('aria-expanded', on); }
+function side(on) {
+  app.toggleAttribute('data-pane', on);
+  sidebar.setAttribute('aria-expanded', on); sidebar.setAttribute('aria-label', (on ? 'Collapse' : 'Expand') + ' right sidebar');
+  document.querySelector('[data-side]').setAttribute('aria-pressed', on);
+}
+toggle.addEventListener('click', () => show(card.hasAttribute('data-closed')));
+document.getElementById('close').addEventListener('click', () => { show(false); toggle.focus(); });
+sidebar.addEventListener('click', () => side(!app.hasAttribute('data-pane')));
+addEventListener('keydown', (event) => { if (event.key === 'Escape' && !card.hasAttribute('data-closed')) { show(false); toggle.focus(); } });
+document.querySelector('.demo').addEventListener('click', (event) => {
+  const button = event.target.closest('button'); if (!button) return;
+  if (button.dataset.state) { state = button.dataset.state; document.querySelectorAll('[data-state]').forEach((b) => b.setAttribute('aria-pressed', b === button)); }
+  if (button.hasAttribute('data-side')) side(!app.hasAttribute('data-pane'));
+  if (button.hasAttribute('data-left')) button.setAttribute('aria-pressed', main.toggleAttribute('data-side-left'));
+  if (button.hasAttribute('data-full')) { full = !full; button.setAttribute('aria-pressed', full); }
+  render();
+});
+render();
+</script></body></html>
