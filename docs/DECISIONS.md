@@ -90,6 +90,12 @@ Use the existing Ollama chat and LM Studio Chat Completions requests for rolling
 
 Offer one-click installs only where a pinned package or a local API exists: `@agentclientprotocol/codex-acp` 2.13.0 and `@agentclientprotocol/claude-agent-acp` 0.116.0 (the versions Yokai was verified against; 0.117.0 of the latter is newer and untested), `@openai/codex` 0.177.1 (npm's latest on December 11, 2026) and the `qwen3:4b` Ollama model. Install with `npm install --global --prefix ~/.local`, so executables land in `~/.local/bin`. Claude Code CLI keeps Anthropic's shell installer as a copyable command. Cursor gets no install: on December 11, 2026 its CLI page said Cursor is now Grok Build and installed a `grok` command, which the Cursor adapter does not support. Whether to add a Grok Build adapter is open. [npm folders](https://docs.npmjs.com/cli/v11/configuring-npm/folders) · [Ollama pull](https://docs.ollama.com/api/pull) · [Ollama tags](https://docs.ollama.com/api/tags) · [Claude Code setup](https://code.claude.com/docs/en/setup) · [Codex](https://github.com/openai/codex) · [Cursor CLI](https://cursor.com/cli)
 
+## Terminal
+
+The terminal is a right pane tab rather than a bottom panel, chosen by the project owner. It is for the user only; agent access is a later decision with its own permission rule.
+
+Use `node-pty` 1.1.0, `@xterm/xterm` 6.0.0 and `@xterm/addon-fit` 0.11.0, checked against their shipped typings under Electron 45.6.1 on macOS arm64. `node-pty` ships prebuilt binaries for macOS and Windows and builds from source elsewhere; its macOS `spawn-helper` lacks the execute bit, which `apps/desktop/scripts/fix-pty.mjs` sets after install. xterm.js styles itself with `<style>` elements and `style` attributes, which the content security policy blocks. The elements are replaced with constructed stylesheets; the attributes, used for 24-bit color, stay blocked, so shells get `TERM=xterm-256color` without `COLORTERM`. Windows and Linux are unverified.
+
 ## Open decisions
 
 SQLite, outbound MCP client integration, cross-platform extension credentials, and later daemon extraction still need validation in their respective milestones. OS support beyond the tested macOS arm64 development setup, package distribution, SDK compatibility policy beyond v1, enforceable extension isolation and the connector authentication model remain open. Effect, a custom archive, a marketplace, a workflow DSL, Monaco and terminal integration are deferred.

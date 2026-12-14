@@ -34,7 +34,7 @@ export function ProjectOverview({ project, threads }: { project: Project; thread
     <PageGroup label="Project threads" id="project-threads">
       {threads.length ? <ul role="list" className="ui-list">
         {threads.map(({ id, title }) => <li key={id}>
-          <Link to={paths.home} search={{ session: id }} className="ui-list-link justify-between px-3.5 py-2.5 text-ui">
+          <Link to={paths.home} search={{ session: id }} className="ui-list-link justify-between py-2.5 text-ui">
             <span className="min-w-0 wrap-break-word">{title}</span>
             <ChevronRightIcon size={14} className="shrink-0 text-subtle" aria-hidden="true" />
           </Link>
@@ -43,7 +43,7 @@ export function ProjectOverview({ project, threads }: { project: Project; thread
     </PageGroup>
     <PageGroup label="Source folders" id="project-folders">
       <ul role="list" className="ui-list text-ui text-muted">
-        {project.folders.map((folder) => <li key={folder.id} className="ui-row px-3.5 py-2.5">
+        {project.folders.map((folder) => <li key={folder.id} className="ui-row py-2.5">
           <FolderIcon size={14} className="shrink-0" aria-hidden="true" />
           <span className="min-w-0 wrap-break-word">{projectFolderLabel(folder)}</span>
         </li>)}

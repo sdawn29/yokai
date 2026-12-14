@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario } from '@yokai/workbench-contract';
 import type { AgentModelSettings, AgentSession, MockScenario, NativeModels } from '@yokai/workbench-contract';
-import { ArrowDownIcon, Button, Select, SlidersIcon, StopIcon } from '@yokai/ui';
+import { ArrowDownIcon, Button, Select, SlidersIcon, StopIcon, Tooltip } from '@yokai/ui';
 import { paths } from '../../../config/constants';
+import { useHint, useShortcut } from '../../shortcuts';
 import { YokaiMark } from '../../../app/yokai-mark';
 import { useAgentAction } from '../data/agent-mutations';
 import { findModelChoice, modelChoiceValue, useModelChoices } from '../data/model-choices';
@@ -68,6 +69,11 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
     if (canReconnect && !providerUnavailable && isIdle) mutate({ type: 'resume', args: { sessionId: session.id } });
   }, [canReconnect, providerUnavailable, isIdle, mutate, session.id]);
 
+  const stop = active && !actions.isPending
+    ? () => actions.mutate({ type: 'stop', args: { sessionId: session.id, turnId: active.id } }) : undefined;
+  useShortcut('composer.stop', stop);
+  const stopHint = useHint('composer.stop');
+
   function jumpToLatest() {
     follow(true);
     log.current?.focus();
@@ -120,7 +126,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
         {session.turns.length === 0 && <div className="m-auto max-w-sm text-center">
           <span className="mb-2 flex justify-center"><YokaiMark size={40} /></span>
           <h2 className="ui-section-title">{!isMock ? `Start a ${providerName} conversation` : 'Try the mock agent'}</h2>
-          <p className="mt-2 text-ui leading-relaxed text-muted">{!isMock
+          <p className="mt-2 text-ui text-muted">{!isMock
             ? isNativeAgent(session.provider) ? `Yokai sends prompts to your configured ${providerName} model.` : `${providerName} handles prompts using its CLI account and permissions.`
             : 'Send a message to test streaming. Use the Scenario menu to try tool activity, an approval or a failure.'}</p>
         </div>}
@@ -231,9 +237,9 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
         agents={groups} settings={session.modelSettings} scope={{ kind: 'thread', sessionId: session.id }}
         switchNotice={session.turns.length ? 'Switching agent starts a fresh session.' : undefined}
         onConfigureChange={setConfiguringModel} onValueChange={chooseModel} /> : undefined}
-      activeControl={active && <Button type="button" variant="action" disabled={actions.isPending} aria-label="Stop response"
-        onClick={() => actions.mutate({ type: 'stop', args: { sessionId: session.id, turnId: active.id } })}>
+      activeControl={active && <Tooltip text="Stop response" shortcut={stopHint.text}><Button type="button" variant="action" disabled={actions.isPending}
+        aria-label="Stop response" aria-keyshortcuts={stopHint.aria} onClick={stop}>
         <StopIcon size={15} />
-      </Button>} />
+      </Button></Tooltip>} />
   </>;
 }

@@ -1,0 +1,149 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import { FitAddon } from '@xterm/addon-fit';
+import { Terminal } from '@xterm/xterm';
+import type { ITheme } from '@xterm/xterm';
+import { terminalLimits } from '@yokai/workbench-contract';
+import type { TerminalOutput, WorkspaceTerminalTab } from '@yokai/workbench-contract';
+import { Button } from '@yokai/ui';
+import { workbenchClient } from '../../platform/client';
+import { isShortcut, mac, runAction, useHint } from '../shortcuts';
+import { takeFocusRequest } from './focus';
+import { openWithStyles } from './open-with-styles';
+
+/** The canvas, with the Catppuccin Mocha colors used for code. */
+const theme: ITheme = {
+  background: '#141414', foreground: '#f2f2f2', cursor: '#f5e0dc', cursorAccent: '#141414', selectionBackground: '#585b7080',
+  black: '#45475a', red: '#f38ba8', green: '#a6e3a1', yellow: '#f9e2af', blue: '#89b4fa', magenta: '#f5c2e7', cyan: '#94e2d5', white: '#bac2de',
+  brightBlack: '#6c7086', brightRed: '#f38ba8', brightGreen: '#a6e3a1', brightYellow: '#f9e2af', brightBlue: '#89b4fa', brightMagenta: '#f5c2e7',
+  brightCyan: '#94e2d5', brightWhite: '#cdd6f4',
+};
+
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+const size = ({ cols, rows }: { cols: number; rows: number }) => ({
+  cols: clamp(cols, 2, terminalLimits.maxColumns), rows: clamp(rows, 1, terminalLimits.maxRows),
+});
+
+/** A long paste goes in pieces, without splitting a character in two. */
+function pieces(data: string) {
+  const result: string[] = [];
+  for (let start = 0; start < data.length;) {
+    let end = Math.min(data.length, start + terminalLimits.input);
+    if (end < data.length && /[\uD800-\uDBFF]/.test(data[end - 1]!)) end--;
+    result.push(data.slice(start, end));
+    start = end;
+  }
+  return result;
+}
+
+/** One shell of a thread. The shell lives in the desktop process, so leaving this view does not end it. */
+export function TerminalView({ sessionId, slot }: { sessionId: string; slot: WorkspaceTerminalTab }) {
+  const host = useRef<HTMLDivElement>(null);
+  const restart = useRef(false);
+  const [run, setRun] = useState(0);
+  const [exit, setExit] = useState<number>();
+  const [error, setError] = useState<string>();
+  const hint = useHint('side.terminal').text;
+  const describedBy = useId();
+
+  useEffect(() => {
+    const element = host.current!;
+    const target = { sessionId, slot };
+    const terminals = workbenchClient.terminals;
+    const terminal = new Terminal({
+      theme, fontSize: 12, lineHeight: 1.25, scrollback: 5000, cursorBlink: true,
+      fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--font-mono') || 'monospace',
+      // Output must not open links.
+      linkHandler: { activate: () => {} },
+    });
+    const fit = new FitAddon();
+    terminal.loadAddon(fit);
+    const removeStyles = openWithStyles(terminal, element);
+    fit.fit();
+    setExit(undefined);
+    setError(undefined);
+
+    terminal.attachCustomKeyEventHandler((event) => {
+      // The terminal's own key leaves the terminal, so the keyboard is never held here.
+      if (isShortcut('side.terminal', event)) return false;
+      if (mac) return !event.metaKey;
+      if (!event.ctrlKey) return true;
+      // Elsewhere, Ctrl belongs to the shell. Shift with it copies and pastes.
+      event.stopPropagation();
+      if (event.shiftKey && (event.code === 'KeyC' || event.code === 'KeyV')) {
+        if (event.code === 'KeyC') {
+          event.preventDefault();
+          if (event.type === 'keydown') document.execCommand('copy');
+        }
+        return false;
+      }
+      return true;
+    });
+
+    let live = true;
+    let last: number | undefined;
+    let replaying = false;
+    const early: TerminalOutput[] = [];
+    const show = (event: TerminalOutput) => {
+      if (event.sequence <= last!) return;
+      last = event.sequence;
+      if (event.data) terminal.write(event.data);
+      if (event.exit) setExit(event.exit.code);
+    };
+    const unsubscribe = terminals.subscribe((event) => {
+      if (event.sessionId !== sessionId || event.slot !== slot) return;
+      if (last === undefined) early.push(event);
+      else show(event);
+    });
+    const restarting = restart.current;
+    restart.current = false;
+    void terminals.open({ ...target, ...size(terminal), ...(restarting ? { restart: true } : {}) }).then((state) => {
+      if (!live) return;
+      // Old output can hold questions for the terminal; answering them again would type into the shell.
+      replaying = true;
+      terminal.write(state.data, () => { replaying = false; });
+      last = state.sequence;
+      if (state.exit) setExit(state.exit.code);
+      early.forEach(show);
+      if (takeFocusRequest()) terminal.focus();
+    }, (cause: unknown) => {
+      if (live) setError(cause instanceof Error ? cause.message : 'Could not open the terminal.');
+    });
+
+    const input = terminal.onData((data) => {
+      if (replaying) return;
+      for (const piece of pieces(data)) void terminals.write({ ...target, data: piece }).catch(() => {});
+    });
+    const resized = terminal.onResize((next) => { void terminals.resize({ ...target, ...size(next) }).catch(() => {}); });
+    const observer = new ResizeObserver(() => fit.fit());
+    observer.observe(element);
+
+    return () => {
+      live = false;
+      unsubscribe();
+      observer.disconnect();
+      input.dispose();
+      resized.dispose();
+      terminal.dispose();
+      removeStyles();
+    };
+  }, [sessionId, slot, run]);
+
+  return <section aria-label="Terminal" aria-describedby={describedBy} data-terminal={slot} className="flex h-full min-w-0 flex-col bg-canvas"
+    onKeyDown={(event) => {
+      // Pressed inside the terminal, its key goes back to the message box.
+      if (!isShortcut('side.terminal', event.nativeEvent)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      runAction('composer.focus');
+    }}>
+    <p id={describedBy} className="sr-only">{hint ? `${hint} returns to the message box.` : ''}</p>
+    {error && <p role="alert" className="px-3 py-2 text-ui text-muted">{error}</p>}
+    <div className={`min-h-0 flex-1 overflow-hidden py-1 ps-2 ${error ? 'hidden' : ''}`}>
+      <div ref={host} className="size-full" />
+    </div>
+    {exit !== undefined && <div className="rule-t flex shrink-0 items-center justify-between gap-2 px-3 py-1.5">
+      <p role="status" className="text-xs text-muted">The shell exited{exit ? ` with code ${exit}` : ''}.</p>
+      <Button className="h-7 min-h-7! px-2.5 text-xs" onClick={() => { restart.current = true; setRun((value) => value + 1); }}>Restart</Button>
+    </div>}
+  </section>;
+}

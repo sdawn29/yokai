@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { isFilesTab, openPaneTabs } from '@yokai/workbench-contract';
-import type { AgentProvider, WorkspaceFilesState, WorkspaceScope } from '@yokai/workbench-contract';
-import { CheckIcon, ChevronRightIcon, EmptyState, TerminalIcon, Disclosure } from '@yokai/ui';
+import { isFilesTab, isTerminalTab, openPaneTabs, workspaceFilesTabs } from '@yokai/workbench-contract';
+import type { AgentProvider, WorkspaceFilesState, WorkspacePaneTab, WorkspaceScope, WorkspaceTerminalTab } from '@yokai/workbench-contract';
+import { Button, CheckIcon, ChevronRightIcon, EmptyState, Modal, TerminalIcon, Disclosure } from '@yokai/ui';
 import { useLayout } from '../../app/layout-state';
 import { WorkspaceFrame } from '../../app/workspace-frame';
 import { inputLimits, paths, sampleExtension } from '../../config/constants';
 import { workbenchClient } from '../../platform/client';
 import { useWorkbench } from '../workbench';
 import { useProjects } from '../projects';
+import { useShortcut } from '../shortcuts';
+import { focusTerminal } from '../terminal';
 import { AgentConversation } from './components/agent-conversation';
 import { ThreadActions } from './components/thread-actions';
 import { AgentReply, UserMessage } from './components/conversation-bubbles';
@@ -115,6 +117,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   const unsavedTabs = useLayout((state) => state.utilityTabs);
   const setUnsavedTabs = useLayout((state) => state.setUtilityTabs);
   const [paneError, setPaneError] = useState<{ sessionId: string; message: string }>();
+  const [busyTerminal, setBusyTerminal] = useState<{ sessionId: string; slot: WorkspaceTerminalTab }>();
   const [activityFile, setActivityFile] = useState<{ request: ActivityFileRequest; revision: number }>();
   const activityRevision = useRef(0);
   const onActivityHandled = useCallback((revision: number) => {
@@ -175,18 +178,77 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       setPaneError({ sessionId: workspaceSessionId, message: error instanceof Error ? error.message : 'Could not open Changes.' });
     }
   }
+  function showTab(tab: 'changes' | 'files') {
+    // Files goes back to whichever Files tab is already open.
+    const target = tab === 'files' ? utilityTabs.find(isFilesTab) ?? tab : tab;
+    addTab(target);
+  }
+  function addTab(target: WorkspacePaneTab) {
+    void updateUtility({ open: true, tab: target, tabs: utilityTabs.includes(target) ? utilityTabs : [...utilityTabs, target] });
+  }
   function closeSummary() {
     setSummaryOpen(false);
     requestAnimationFrame(() => document.getElementById('thread-summary-toggle')?.focus());
   }
   const summary = workspaceSessionId && agent && scope ? agent : undefined;
 
+  async function closeUtility() {
+    // Focus moves to the button that reopens the pane only when it would otherwise be lost with it.
+    const held = document.getElementById('home-utility')?.contains(document.activeElement);
+    await updateUtility({ open: false });
+    if (held) requestAnimationFrame(() => document.getElementById('home-utility-open')?.focus());
+  }
+
+  const terminalSessionId = desktop ? workspaceSessionId : undefined;
+  // The same tabs the pane lists, so a key and a click agree.
+  const openTabs = utilityTabs.filter((value) => isFilesTab(value)
+    || (isTerminalTab(value) ? Boolean(terminalSessionId) : value === (desktop ? 'changes' : 'browser')));
+  const activeTab = openTabs.includes(utilityTab) ? utilityTab : openTabs[0];
+  function stepTab(by: 1 | -1) {
+    const next = openTabs[(openTabs.indexOf(activeTab!) + by + openTabs.length) % openTabs.length];
+    if (next) void updateUtility({ tab: next });
+  }
+  function removeTab(closed: WorkspacePaneTab) {
+    const at = openTabs.indexOf(closed);
+    const rest = openTabs.filter((value) => value !== closed);
+    const next = closed === activeTab ? rest[Math.max(0, at - 1)] : activeTab;
+    void updateUtility({ tabs: rest, ...(next ? { tab: next } : {}) });
+  }
+  /** A terminal tab takes its shell with it, so a running program is asked about first. */
+  async function closeTab(closed: WorkspacePaneTab, force = false) {
+    if (!terminalSessionId || !isTerminalTab(closed)) return removeTab(closed);
+    setPaneError(undefined);
+    try {
+      const { busy } = await workbenchClient.terminals.close({ sessionId: terminalSessionId, slot: closed, force });
+      setBusyTerminal(busy ? { sessionId: terminalSessionId, slot: closed } : undefined);
+      if (!busy) removeTab(closed);
+    } catch (error) {
+      setPaneError({ sessionId: terminalSessionId, message: error instanceof Error ? error.message : 'Could not close the terminal.' });
+    }
+  }
+  function showTerminal() {
+    const target = isTerminalTab(activeTab) ? activeTab : openTabs.find(isTerminalTab) ?? 'terminal';
+    focusTerminal(target);
+    addTab(target);
+  }
+  const severalTabs = sidebarOpen && openTabs.length > 1;
+  useShortcut('view.summary', summary ? () => setSummaryOpen(!summaryOpen) : undefined);
+  useShortcut('side.changes', desktop ? () => showTab('changes') : undefined);
+  useShortcut('side.files', () => showTab('files'));
+  useShortcut('side.newFiles', () => addTab(workspaceFilesTabs.find((id) => !openTabs.includes(id)) ?? workspaceFilesTabs.at(-1)!));
+  useShortcut('side.browser', desktop ? undefined : () => addTab('browser'));
+  useShortcut('side.previousTab', severalTabs ? () => stepTab(-1) : undefined);
+  useShortcut('side.nextTab', severalTabs ? () => stepTab(1) : undefined);
+  useShortcut('side.closeTab', sidebarOpen && activeTab ? () => void closeTab(activeTab) : undefined);
+  useShortcut('side.terminal', terminalSessionId ? showTerminal : undefined);
+
   const parent = overview ? project && 'Projects' : draft ? project?.name
     : sessionProject?.name ?? (sample ? 'Sample session' : undefined);
   return <WorkspaceFrame section="Home" title={title} parent={parent} heading={!(overview && project)}
     actions={workspaceSessionId && agent && <>
+      <ThreadActions key={agent.id} session={agent} onShow={showTab}
+        onError={(message) => setPaneError({ sessionId: agent.id, message })} />
       <SummaryButton open={summaryOpen} waiting={agent.turns.at(-1)?.approval?.status === 'pending'} onToggle={() => setSummaryOpen(!summaryOpen)} />
-      <ThreadActions key={agent.id} session={agent} />
     </>}
     ownScroll={!overview && Boolean(draft || sample || agent)}
     sidebar={<SessionNavigation sessionId={overview ? undefined : sessionId} sessions={agents.data?.sessions ?? []}
@@ -194,9 +256,10 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     rightPane={{
       open: sidebarOpen,
       onOpen: () => updateUtility({ open: true }),
+      onClose: closeUtility,
       size: workspaceSessionId ? { sessionId: workspaceSessionId, width: savedPane?.width, onCommit: (width) => updateUtility({ width }) } : undefined,
       content: (view) => sidebarOpen && <HomeUtility view={view} key={workspaceProjectId ?? (workspaceSessionId && `${workspaceSessionId}:${agent?.projectId ?? agent?.provider}`)}
-        scope={scope} savedFilesPane={savedPane} turn={workspaceSessionId ? agent?.turns.at(-1) : undefined} onOpenActivity={openActivityFile} tabs={utilityTabs} tab={utilityTab} onPaneChange={(patch) => void updateUtility(patch)}
+        scope={scope} savedFilesPane={savedPane} turn={workspaceSessionId ? agent?.turns.at(-1) : undefined} onOpenActivity={openActivityFile} tabs={utilityTabs} tab={utilityTab} onPaneChange={(patch) => void updateUtility(patch)} onCloseTab={(closed) => void closeTab(closed)}
         onActivityHandled={onActivityHandled} activityFile={agent && activityFile?.request.sessionId === agent.id ? activityFile : undefined}
         onClose={async () => {
           await updateUtility({ open: false });
@@ -207,6 +270,14 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       onClose={closeSummary} onOpenActivity={openActivityFile} onReview={() => void reviewUncommitted()} />}
     {paneError && paneError.sessionId === workspaceSessionId &&
       <p role="alert" className="rule-b shrink-0 px-4 py-2 text-ui">{paneError.message}</p>}
+    <Modal title="Close terminal?" open={Boolean(busyTerminal) && busyTerminal?.sessionId === terminalSessionId} initialFocus="#terminal-keep"
+      onOpenChange={(next) => { if (!next) setBusyTerminal(undefined); }}>
+      <p className="mt-3 text-ui text-muted">A program is still running in this terminal. Closing it ends the program.</p>
+      <div className="mt-4 flex justify-end gap-2">
+        <Button id="terminal-keep" variant="secondary" onClick={() => setBusyTerminal(undefined)}>Cancel</Button>
+        <Button variant="danger" onClick={() => { if (busyTerminal) void closeTab(busyTerminal.slot, true); }}>Close terminal</Button>
+      </div>
+    </Modal>
     {agents.data?.historyError && <p role="alert" className="rule-b shrink-0 px-4 py-2 text-ui">{agents.data.historyError}</p>}
     {draft && desktop ? <NewThread projects={projects.data ?? []} projectId={projectId}
       draftAgent={draftAgent} cursorAvailable={cursorAvailable} codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}

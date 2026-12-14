@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { projectId } from './projects';
+import { workspaceTerminalTabs } from './terminal';
 
 export const agentLimits = { sessions: 12, prompt: 8192, response: 8192, approvalDetails: 4096 } as const;
 export const agentActivityLimits = { tools: 12, approvals: 8, planSteps: 12, label: 256, toolDetails: 1024, files: 4, thoughts: 12, thought: 2048 } as const;
@@ -14,7 +15,7 @@ export const workspacePaneWidth = { min: 214, max: 1600 } as const;
 /** The side pane can hold several Files tabs, each showing its own file. */
 export const workspaceFilesTabs = ['files', 'files-2', 'files-3', 'files-4', 'files-5', 'files-6', 'files-7', 'files-8'] as const;
 export type WorkspaceFilesTab = (typeof workspaceFilesTabs)[number];
-export const workspacePaneTabs = ['browser', 'changes', ...workspaceFilesTabs] as const;
+export const workspacePaneTabs = ['browser', 'changes', ...workspaceFilesTabs, ...workspaceTerminalTabs] as const;
 export const viewedChangesLimit = 200;
 export function isFilesTab(tab: string | undefined): tab is WorkspaceFilesTab {
   return (workspaceFilesTabs as readonly (string | undefined)[]).includes(tab);

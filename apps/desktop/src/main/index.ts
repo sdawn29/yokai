@@ -25,6 +25,8 @@ import { readActivityFile, workspaceAncestors, workspacePath } from '../projects
 import { listWorkspaceDirectory } from '../projects/workspace-directory';
 import { readWorkspaceChanges } from '../projects/workspace-changes';
 import { searchWorkspaceFiles } from '../projects/workspace-search';
+import { spawn as spawnPty } from 'node-pty';
+import { shellEnv, Terminals, userShell } from '../terminal/terminals';
 import type { WorkspaceScope } from '@yokai/workbench-contract';
 import { ProjectStore } from '../projects/project-store';
 import { actionSchemas, agentProviderNames, externalAgentProvider, isExternalAgent, macWindowChrome, YokaiError } from '@yokai/workbench-contract';
@@ -34,7 +36,7 @@ import { ProviderSetup } from '../setup/provider-setup';
 import { WorkbenchDatabase } from '../storage/workbench-database';
 import { receive } from './ipc';
 import { desktopLimits, isWorkbenchDocument, settingsStorage, setupConfig, setupGuides, workbenchHost, workbenchOrigin, workbenchScheme, workbenchUrl } from '../config/constants';
-import { agentChanged, fullscreenChanged, workbenchChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
+import { agentChanged, fullscreenChanged, terminalOutput, workbenchChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
 import type { IpcHandlers } from './ipc';
 
 const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
@@ -423,6 +425,27 @@ async function updateExtensionCredential({ id, action }: Actions['updateExtensio
   }
 }
 
+const terminals = new Terminals({
+  spawn: (file, args, options) => spawnPty(file, args, options),
+  publish: (event) => {
+    if (window && !window.isDestroyed() && isWorkbenchDocument(window.webContents.getURL())) window.webContents.send(terminalOutput, event);
+  },
+  shell: userShell(process.platform, process.env),
+  env: shellEnv(process.env, process.platform),
+  platform: process.platform,
+});
+
+/** The folder a thread's shell starts in, from the app's own records. */
+async function terminalFolder(sessionId: string) {
+  const [folder] = await withWorkspace({ kind: 'thread', sessionId }, async (roots) => roots);
+  // The thread may have been deleted while its folder was read.
+  agents.workspace(sessionId);
+  if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+  if (!folder) throw new YokaiError('NOT_FOUND', 'This thread has no folder to open a terminal in.');
+  if (!await stat(folder).then((entry) => entry.isDirectory(), () => false)) throw new YokaiError('NOT_FOUND', 'The thread\'s folder is no longer there.');
+  return folder;
+}
+
 function withWorkspace<T>(scope: WorkspaceScope, inspect: (roots: string[]) => Promise<T>) {
   const workspace = scope.kind === 'project' ? { projectId: scope.projectId, standaloneRoot: undefined } : agents.workspace(scope.sessionId);
   return workspace.projectId
@@ -631,9 +654,23 @@ const handlers: IpcHandlers = {
     });
     return null;
   },
+  openTerminal: async (args) => {
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    return terminals.open(args, await terminalFolder(args.sessionId));
+  },
+  writeTerminal: async (args) => {
+    terminals.write(args);
+    return null;
+  },
+  resizeTerminal: async (args) => {
+    terminals.resize(args);
+    return null;
+  },
+  closeTerminal: async (args) => terminals.close(args),
   deleteAgentSession: async ({ sessionId }) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
     await agents.delete(sessionId, () => history.remove(sessionId));
+    terminals.closeSession(sessionId);
     return null;
   },
   sendAgentPrompt: async (args) => {
@@ -799,6 +836,7 @@ app.on('before-quit', (event) => {
   event.preventDefault();
   quitting = true;
   credentialPrompts.abort();
+  terminals.dispose();
   void Promise.allSettled([cancelOperations(true), manager.shutdown(), setup.dispose().then(() => settings.flush()), credentialWrite])
     .then(() => history.flush()).finally(() => { storage.close(); app.quit(); });
 });

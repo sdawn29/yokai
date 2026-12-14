@@ -53,9 +53,14 @@ export const workbenchChannels = {
   view: 'yokai:view',
   tool: 'yokai:tool',
   cancel: 'yokai:cancel',
+  openTerminal: 'yokai:openTerminal',
+  writeTerminal: 'yokai:writeTerminal',
+  resizeTerminal: 'yokai:resizeTerminal',
+  closeTerminal: 'yokai:closeTerminal',
 } as const satisfies Record<keyof Actions, string>;
 
 export const workbenchChanged = 'yokai:changed';
 export const fullscreenChanged = 'yokai:fullscreenChanged';
 export const agentChanged = 'yokai:agentChanged';
+export const terminalOutput = 'yokai:terminalOutput';
 export const workbenchBridge = 'yokai';

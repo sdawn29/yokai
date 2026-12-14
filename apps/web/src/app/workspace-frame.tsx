@@ -5,6 +5,7 @@ import { macWindowChrome } from '@yokai/workbench-contract';
 import { BlocksIcon, Button, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightOpenIcon, SettingsIcon, Tooltip, WrenchIcon, ChevronRightIcon } from '@yokai/ui';
 import { paths, sidebarLayout } from '../config/constants';
 import { useSessionPreview } from '../features/sessions/preview-state';
+import { useHint, useShortcut } from '../features/shortcuts';
 import { nativeTrafficLights, subscribeToFullscreen, workbenchClient } from '../platform/client';
 import { YokaiMark } from './yokai-mark';
 import { HistoryControls } from './history-controls';
@@ -25,10 +26,18 @@ interface SidebarStyles extends CSSProperties {
 }
 
 const sections = [
-  { name: 'Home', to: paths.home, icon: HouseIcon },
-  { name: 'Extensions', to: paths.extensions, icon: BlocksIcon },
-  { name: 'Tools', to: paths.tools, icon: WrenchIcon },
+  { name: 'Home', to: paths.home, icon: HouseIcon, action: 'nav.home' },
+  { name: 'Extensions', to: paths.extensions, icon: BlocksIcon, action: 'nav.extensions' },
+  { name: 'Tools', to: paths.tools, icon: WrenchIcon, action: 'nav.tools' },
 ] as const;
+
+function SectionLink({ name, to, icon: Icon, action, current, search }: typeof sections[number] & { current: boolean; search?: object }) {
+  const hint = useHint(action);
+  return <Tooltip text={name} shortcut={hint.text} side="right"><Link to={to} search={search}
+    aria-label={name} aria-keyshortcuts={hint.aria} aria-current={current ? 'page' : undefined} className="section-nav-link">
+    <Icon size={16} />
+  </Link></Tooltip>;
+}
 
 /** Whether the right pane fills the window. `setFull` is absent when the pane is not docked. */
 export interface PaneView { full: boolean; setFull?(full: boolean, animate?: boolean): void }
@@ -37,6 +46,7 @@ export interface RightPane {
   content: ReactNode | ((view: PaneView) => ReactNode);
   open: boolean;
   onOpen: () => void | Promise<void>;
+  onClose: () => void | Promise<void>;
   size?: { sessionId: string; width?: number; onCommit(width: number): Promise<void> };
 }
 
@@ -150,6 +160,13 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
   };
   const lastHome = useSessionPreview((state) => state.lastHome);
 
+  useShortcut('view.leftSidebar', () => setLeftOpen(!leftOpen));
+  useShortcut('view.rightSidebar', rightPane && (() => { void (rightPane.open ? rightPane.onClose() : rightPane.onOpen()); }));
+  useShortcut('view.fullView', canFull ? () => changeFull(!full, true) : undefined);
+  const leftHint = useHint('view.leftSidebar');
+  const rightHint = useHint('view.rightSidebar');
+  const settingsHint = useHint('app.settings');
+
   return <div className="workspace-shell" ref={resize.shellRef} style={style}
     data-native-traffic-lights={nativeTrafficLights} data-fullscreen={fullscreen} data-left-open={leftOpen}
     data-has-utility={Boolean(rightPane?.open)} data-pane-full={full}
@@ -159,10 +176,10 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
       <header className="sidebar-header">
         <div className="sidebar-toolbar">
           <div className="flex shrink-0 items-center gap-1">
-            <Button className="size-control shrink-0 px-0! text-muted" aria-expanded={leftOpen} aria-controls="section-sidebar"
+            <Tooltip text={leftOpen ? 'Collapse left sidebar' : 'Expand left sidebar'} shortcut={leftHint.text} side="bottom"><Button className="size-control shrink-0 px-0! text-muted" aria-expanded={leftOpen} aria-controls="section-sidebar" aria-keyshortcuts={leftHint.aria}
               aria-label={leftOpen ? 'Collapse left sidebar' : 'Expand left sidebar'} onClick={() => setLeftOpen(!leftOpen)}>
               {leftOpen ? <PanelLeftCloseIcon size={16} aria-hidden="true" /> : <PanelLeftOpenIcon size={16} aria-hidden="true" />}
-            </Button>
+            </Button></Tooltip>
             <span role="img" aria-label="Yokai" className="sidebar-brand">
               <YokaiMark />
               yokai
@@ -174,15 +191,11 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
       <div className="sidebar-panes">
         <div className="activity-rail">
           <nav className="section-nav" aria-label="App sections">
-            {sections.map(({ name, to, icon: Icon }) => <Tooltip key={name} text={name} side="right"><Link to={to}
-              search={name === 'Home' ? lastHome : undefined}
-              aria-label={name} aria-current={name === section ? 'page' : undefined}
-              className="section-nav-link">
-              <Icon size={16} />
-            </Link></Tooltip>)}
+            {sections.map((item) => <SectionLink key={item.name} {...item} current={item.name === section}
+              search={item.name === 'Home' ? lastHome : undefined} />)}
           </nav>
           <footer className="activity-footer">
-            <Tooltip text="Settings" side="right"><Link to={paths.settings} className="section-nav-link" aria-label="Settings"
+            <Tooltip text="Settings" shortcut={settingsHint.text} side="right"><Link to={paths.settings} className="section-nav-link" aria-label="Settings" aria-keyshortcuts={settingsHint.aria}
               aria-current={section === 'Settings' ? 'page' : undefined}>
               <SettingsIcon size={16} />
             </Link></Tooltip>
@@ -206,14 +219,14 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
         <div className="flex shrink-0 items-center gap-1">
           {workbenchClient.mode === 'preview' && <span className="workspace-caption mr-1 text-xs text-muted">Web preview</span>}
           {actions}
-          {rightPane && !rightPane.open && <Button id="home-utility-open" className="size-7 shrink-0 justify-center rounded-full! p-0 text-muted"
-            aria-label="Expand right sidebar" aria-expanded={false} aria-controls="home-utility"
+          {rightPane && !rightPane.open && <Tooltip text="Expand right sidebar" shortcut={rightHint.text} side="bottom"><Button id="home-utility-open" className="size-7 shrink-0 justify-center rounded-full! p-0 text-muted"
+            aria-label="Expand right sidebar" aria-expanded={false} aria-controls="home-utility" aria-keyshortcuts={rightHint.aria}
             onClick={async () => {
               await rightPane.onOpen();
               requestAnimationFrame(() => document.getElementById('home-utility-close')?.focus());
             }}>
             <PanelRightOpenIcon size={16} aria-hidden="true" />
-          </Button>}
+          </Button></Tooltip>}
         </div>
       </header>
       <div className="workspace-body" data-own-scroll={ownScroll}>{children}</div>

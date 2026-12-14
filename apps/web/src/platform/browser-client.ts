@@ -32,6 +32,13 @@ export const browserClient: WorkbenchClient = {
     setExternalEnabled: desktopOnly, saveLocal: desktopOnly, getSetup: desktopOnly, installSetupStep: desktopOnly,
     cancelSetupInstall: desktopOnly, copySetupCommand: desktopOnly, openSetupGuide: desktopOnly },
   projects: { list: async () => [], pickFolders: desktopOnly, add: desktopOnly, remove: desktopOnly, listSkills: desktopOnly, readSkill: desktopOnly },
+  terminals: {
+    open: desktopOnly,
+    write: desktopOnly,
+    resize: desktopOnly,
+    close: desktopOnly,
+    subscribe: () => () => {},
+  },
   agents: {
     getSnapshot: async () => ({ revision: 0, sessions: [], cursorAvailable: false, codexAvailable: false, claudeAvailable: false }),
     searchConversations: desktopOnly,

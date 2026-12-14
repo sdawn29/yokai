@@ -119,7 +119,7 @@ export function ToolRunner({ tool }: { tool: Workbench['tools'][number] }) {
             className="max-h-64 min-h-28 font-mono text-xs [field-sizing:content]" />}
         </div>
         <section className="tool-result min-w-0 p-3" aria-labelledby="tool-result-title" aria-busy={isPending}>
-          <div className="mb-1.5 flex items-center justify-between gap-2">
+          <div className="mb-2 flex min-h-control items-center justify-between gap-2">
             <h2 id="tool-result-title" className="ui-group-label">Result</h2>
             {data !== undefined && <span className="text-xs text-subtle">JSON</span>}
           </div>
@@ -147,7 +147,7 @@ export function ToolRunner({ tool }: { tool: Workbench['tools'][number] }) {
         <Button type="submit" variant="primary" disabled={!canRun || isPending}>{isPending ? 'Running…' : 'Run tool'}</Button>
       </div>
     </form>
-    <Disclosure summary="Input schema" className="-mt-4 text-xs" triggerClassName="text-muted hover:text-ink">
+    <Disclosure summary="Input schema" className="-mt-4 text-xs" triggerClassName="px-3 text-muted hover:text-ink">
       <pre className="ui-inset mt-1.5 whitespace-pre-wrap break-words p-2.5 text-xs leading-5">{JSON.stringify(tool.inputSchema, null, 2)}</pre>
     </Disclosure>
   </>;

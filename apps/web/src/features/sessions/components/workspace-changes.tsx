@@ -13,6 +13,8 @@ import { contextSections, countChanges, diffLines, diffSyntax, DiffTable, DiffVi
 
 /** Longer files are cut here; their diff says so. */
 const lineLimit = 2000;
+/** Below this many pixels the file list goes under the diff, which then has the pane's full width. */
+const stackBelow = 480;
 
 type Source = NonNullable<ChangesState['source']>;
 type FileDiff = { before?: string | null; after: string; truncated?: boolean };
@@ -117,7 +119,7 @@ export function WorkspaceChanges({ scope, saved, turn, onOpenFile, onOpenActivit
   const askedSource = saved?.source;
   useEffect(() => { if (askedSource) setSource(askedSource); }, [askedSource]);
   const [listHidden, setListHidden] = useState(saved?.listHidden ?? false);
-  const [measure, minShare] = useListMinShare();
+  const [measure, minShare, stacked] = useListMinShare(stackBelow);
   const [listShare, setListShare] = useState(saved?.listWidthPercent ?? workspaceTreeWidth.initial);
   const shownShare = Math.max(listShare, minShare);
   const [viewed, setViewed] = useState(() => new Map(saved?.viewed?.map(({ path, mark }) => [path, mark])));
@@ -182,7 +184,24 @@ export function WorkspaceChanges({ scope, saved, turn, onOpenFile, onOpenActivit
 
   return <section ref={measure} aria-label="Changes" className="flex h-full min-h-72 min-w-0 flex-col">
     {saveError && <p role="alert" className="rule-b shrink-0 px-3 py-1.5 text-xs wrap-anywhere">{saveError}</p>}
-    <Resizable orientation="horizontal" className="min-h-0 min-w-0 flex-1 rounded-none! border-0"
+    <div className="rule-b flex h-10 shrink-0 items-center gap-1 px-2">
+      <SegmentedControl aria-label="Changes from" value={source} onValueChange={(value) => {
+        if (value !== 'turn' && value !== 'uncommitted') return;
+        setSource(value);
+        setSelected(undefined);
+        void remember({ source: value });
+      }} className="inline-flex min-w-0 gap-0.5">
+        {(['turn', 'uncommitted'] as const).map((value) => <SegmentedControlItem key={value} value={value}
+          className="ui-control h-6 min-h-6 rounded-md px-2 text-caption text-subtle hover:text-ink aria-checked:bg-selected aria-checked:text-ink">
+          {value === 'turn' ? 'Last turn' : 'Uncommitted'}</SegmentedControlItem>)}
+      </SegmentedControl>
+      <span className="flex-1" />
+      {source === 'uncommitted' && <IconButton label="Refresh changes" disabled={uncommitted.isFetching} onClick={() => void uncommitted.refetch()}>
+        <RetryIcon size={14} />
+      </IconButton>}
+      {listToggle}
+    </div>
+    <Resizable orientation={stacked ? 'vertical' : 'horizontal'} className="min-h-0 min-w-0 flex-1 rounded-none! border-0"
       layout={listHidden ? [100, 0] : [100 - shownShare, shownShare]}
       onLayoutChange={([, share], details) => {
         if (details.reason === 'resize' || share === undefined) return;
@@ -206,9 +225,8 @@ export function WorkspaceChanges({ scope, saved, turn, onOpenFile, onOpenActivit
             if (file.toolCallId && turn) onOpenActivity(turn.id, file.toolCallId, file.path);
             else onOpenFile(file.path);
           }}><FileTextIcon size={14} /></IconButton>}
-          {listToggle}
         </div>
-        {file && <div className="rule-b flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 py-1 ps-3 pe-2 text-xs">
+        {file && <div className="rule-b flex shrink-0 flex-wrap items-center gap-x-1 gap-y-1 py-1 ps-2 pe-1 text-xs">
           <DiffViewSwitch />
           <span className="flex items-center">
             <IconButton label="Previous file" disabled={at === 0} onClick={() => setSelected(files[at - 1]!.path)}><ChevronLeftIcon size={14} /></IconButton>
@@ -216,7 +234,7 @@ export function WorkspaceChanges({ scope, saved, turn, onOpenFile, onOpenActivit
             <IconButton label="Next file" disabled={at === files.length - 1} onClick={() => setSelected(files[at + 1]!.path)}><ChevronRightIcon size={14} /></IconButton>
           </span>
           <Button aria-pressed={viewed.get(file.path) === file.mark} onClick={toggleViewed}
-            className="ms-auto h-7 min-h-7! gap-1.5 rounded-full! px-2.5 text-xs text-muted aria-pressed:bg-selected aria-pressed:text-ink">
+            className="ms-auto h-7 min-h-7! gap-1 rounded-full! px-1.5 text-xs text-muted aria-pressed:bg-selected aria-pressed:text-ink">
             <CheckIcon size={13} />Viewed
           </Button>
         </div>}
@@ -229,24 +247,10 @@ export function WorkspaceChanges({ scope, saved, turn, onOpenFile, onOpenActivit
             </div>)}
         </div> : <p role="status" className="m-auto p-3 text-center text-xs text-muted">{state}</p>}
       </ResizablePanel>
-      <ResizableHandle aria-label="Resize diff and file list" className="relative z-10 w-px shrink-0 cursor-col-resize bg-line hover:bg-edge data-dragging:bg-edge before:absolute before:inset-y-0 before:-inset-x-1" />
+      <ResizableHandle aria-label="Resize diff and file list" className={['relative z-10 shrink-0 bg-line before:absolute hover:bg-edge data-dragging:bg-edge',
+        stacked ? 'h-px cursor-row-resize before:inset-x-0 before:-inset-y-1' : 'w-px cursor-col-resize before:inset-y-0 before:-inset-x-1'].join(' ')} />
       <ResizablePanel minSize={minShare} maxSize={workspaceTreeWidth.max} collapsible
         className="@container flex min-h-0 min-w-0 flex-col overflow-hidden p-0!">
-        <div className="rule-b flex min-h-10 shrink-0 flex-wrap items-center gap-1 px-2 py-1">
-          <SegmentedControl aria-label="Changes from" value={source} onValueChange={(value) => {
-            if (value !== 'turn' && value !== 'uncommitted') return;
-            setSource(value);
-            setSelected(undefined);
-            void remember({ source: value });
-          }} className="inline-flex min-w-0 flex-col gap-0.5 @min-[12rem]:flex-row">
-            {(['turn', 'uncommitted'] as const).map((value) => <SegmentedControlItem key={value} value={value}
-              className="ui-control h-6 min-h-6 rounded-md px-2 text-caption text-subtle hover:text-ink aria-checked:bg-selected aria-checked:text-ink">
-              {value === 'turn' ? 'Last turn' : 'Uncommitted'}</SegmentedControlItem>)}
-          </SegmentedControl>
-          {source === 'uncommitted' && <span className="ms-auto">
-            <IconButton label="Refresh changes" disabled={uncommitted.isFetching} onClick={() => void uncommitted.refetch()}><RetryIcon size={14} /></IconButton>
-          </span>}
-        </div>
         {files.length > 0 && <p className="flex shrink-0 flex-wrap items-center gap-x-2 px-3 pt-2 text-caption text-subtle">
           <span>{files.length === 1 ? '1 file' : `${files.length} files`}</span>
           {counted.length > 0 && <Counts added={counted.reduce((total, entry) => total + entry.added!, 0)}

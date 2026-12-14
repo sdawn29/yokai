@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { agentProvider, agentProviderNames, externalAgentProvider, isExternalAgent, nativeAgentProvider } from '@yokai/workbench-contract';
+import { agentProviderNames, isExternalAgent } from '@yokai/workbench-contract';
 import type { AgentModelConfiguration, AgentModelSettings, AgentProvider, WorkspaceScope } from '@yokai/workbench-contract';
-import { Button, GhostIcon, PickerChoices, PickerSlider, TabbedPicker } from '@yokai/ui';
+import { Button, GhostIcon, PickerChoices, PickerSlider, PlusIcon, TabbedPicker } from '@yokai/ui';
 import type { Actions } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
 import { useModelSettings } from '../data/agent-queries';
@@ -10,6 +10,7 @@ import { groupCursorVariants } from '../data/cursor-model-variants';
 import type { CursorVariant } from '../data/cursor-model-variants';
 import type { AgentChoices } from '../data/model-choices';
 import { AgentLogo } from './agent-logo';
+import { useHint } from '../../shortcuts';
 
 const settingLabels = { effort: 'Effort', contextLength: 'Context length', variant: 'Variant' } as const;
 const settingKeys = ['effort', 'contextLength'] as const;
@@ -72,24 +73,18 @@ export function ModelPicker({ agents, value, settings, scope, switchNotice, onVa
   const effort = selectionDetails.find(({ key }) => key === 'effort');
   const adjustable = selectedFamily ? selectedFamily.variants.length > 1
     : availableSteps(confirmed ?? discovered ?? applied ?? catalog).length > 0;
-  const providers = [...agentProvider.options.filter((provider) => provider !== 'mock'), 'mock' as const];
-  const listed = providers.map((provider) => groups.find(({ id }) => id === provider)
-    ?? { id: provider, label: agentProviderNames[provider], icon: providerIcon(provider), items: [] });
-
+  const hint = useHint('composer.model').text;
   return <div className="inline-flex min-w-0 max-w-full items-center">
-    <TabbedPicker label="Model" groupLabel="Agents" searchLabel="Search agents or models"
+    <TabbedPicker label="Model" hint={{ text: 'Choose model', shortcut: hint }} groupLabel="Agents" searchLabel="Search agents or models"
       value={selectedFamily?.item.value ?? value} disabled={disabled}
-      onValueChange={onValueChange} groups={listed} selectionDetails={selectionDetails} triggerDetail={effort?.value}
+      onValueChange={onValueChange} groups={groups} selectionDetails={selectionDetails} triggerDetail={effort?.value}
       groupChangeNotice={switchNotice}
-      emptyGroup={(group, close) => {
-        const external = externalAgentProvider.safeParse(group.id);
-        return <div className="grid justify-items-start gap-2 px-2 py-2.5 text-ui">
-          <p>{group.label} has no model yet.</p>
-          <Link to={paths.settings} search={external.success ? { panel: 'external', provider: external.data }
-            : { panel: 'local', provider: nativeAgentProvider.safeParse(group.id).data }}
-            className="action-link" onClick={close}>Set up in Settings</Link>
-        </div>;
-      }}
+      // Only what can answer is listed, so this is the way to the rest.
+      footer={(close) => <Link to={paths.settings} search={{ panel: 'providers' }} onClick={close}
+        className="ui-focus-inside flex min-h-control items-center gap-2 rounded-control px-2 text-ui text-muted no-underline hover:bg-raised hover:text-ink">
+        <span aria-hidden="true" className="grid w-3.5 shrink-0 place-items-center"><PlusIcon size={14} /></span>
+        Add providers
+      </Link>}
       settings={{
         showForSelection: adjustable,
         required(next) {

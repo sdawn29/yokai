@@ -67,7 +67,7 @@ const settings = createRoute({
   validateSearch: (search: Record<string, unknown>): { panel?: SettingsPanel; provider?: ExternalAgentProvider | NativeAgentProvider } => {
     const panel = settingsPanel.safeParse(search.panel);
     if (!panel.success) return {};
-    const providers = { external: externalAgentProvider, local: nativeAgentProvider, layout: undefined, providers: undefined }[panel.data];
+    const providers = { external: externalAgentProvider, local: nativeAgentProvider, layout: undefined, shortcuts: undefined, providers: undefined }[panel.data];
     const provider = providers?.safeParse(search.provider);
     return provider?.success ? { panel: panel.data, provider: provider.data } : { panel: panel.data };
   },

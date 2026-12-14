@@ -7,6 +7,7 @@ import { Slider, SliderControl, SliderThumb, SliderTrack } from '@ui-sdk/react/s
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
 import { CheckIcon, SearchIcon } from '../icons';
 import { Tooltip } from '../tooltip/tooltip';
+import { Hinted } from '../tooltip/tooltip';
 
 export interface PickerItem {
   value: string;
@@ -75,8 +76,10 @@ export function PickerSlider({ label, value, items, onValueChange, disabled }: {
   </div>;
 }
 
-export function TabbedPicker({ label, groupLabel, searchLabel, groups, value, onValueChange, disabled, triggerDetail, selectionDetails, groupChangeNotice, emptyGroup, settings }: {
+export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, value, onValueChange, disabled, triggerDetail, selectionDetails, groupChangeNotice, emptyGroup, footer, settings }: {
   label: string;
+  /** Shown on hovering the trigger, with the key that opens it. */
+  hint?: { text: string; shortcut?: string };
   groupLabel: string;
   searchLabel: string;
   groups: readonly PickerGroup[];
@@ -88,6 +91,8 @@ export function TabbedPicker({ label, groupLabel, searchLabel, groups, value, on
   /** Shown while browsing a group other than the selected one. */
   groupChangeNotice?: string;
   emptyGroup?(group: PickerGroup, close: () => void): ReactNode;
+  /** An action under everything else, such as one that adds to the groups. */
+  footer?(close: () => void): ReactNode;
   settings?: {
     /** Whether choosing this value opens its settings instead of applying it. */
     required(value: string): boolean;
@@ -131,7 +136,7 @@ export function TabbedPicker({ label, groupLabel, searchLabel, groups, value, on
   const close = () => changeOpen(false);
 
   return <Popover open={open} onOpenChange={changeOpen}>
-    <PopoverTrigger type="button" aria-label={label}
+    <Hinted hint={hint}><PopoverTrigger type="button" aria-label={label}
       // The highlight ring is for keyboard use, so it follows how the picker was opened.
       onPointerDown={() => setPointer(true)} onKeyDown={() => setPointer(false)} aria-description={description} disabled={disabled || !activeGroup}
       className="ui-press ui-chip max-w-full text-ink enabled:hover:bg-raised data-open:bg-selected disabled:opacity-60">
@@ -139,7 +144,7 @@ export function TabbedPicker({ label, groupLabel, searchLabel, groups, value, on
       {selectedGroup && <span aria-hidden="true" className="hidden shrink-0 whitespace-nowrap @lg:inline">{selectedGroup.label} <span className="text-subtle">·</span></span>}
       <span className="min-w-0 truncate">{selected?.label ?? label}</span>
       {triggerDetail && <span className="max-w-20 shrink-0 truncate text-muted">{triggerDetail}</span>}
-    </PopoverTrigger>
+    </PopoverTrigger></Hinted>
     <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12} initialFocus={'#' + inputId}
       className="ui-overlay-surface ui-popup-motion ui-edge z-50 flex h-[min(18.75rem,var(--available-height,18.75rem))] w-[25rem] max-w-[min(var(--available-width,100vw),calc(100vw-1.5rem))] flex-col overflow-hidden rounded-overlay p-0 shadow-overlay">
       <PopoverTitle className="sr-only">{label}</PopoverTitle>
@@ -174,7 +179,7 @@ export function TabbedPicker({ label, groupLabel, searchLabel, groups, value, on
           </TabsList>
           {groups.map((group) => <TabsPanel key={group.id} value={group.id} className="m-0 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain bg-transparent p-1.5">
             {activeGroup?.id === group.id && <>
-              {!searching && <p aria-hidden="true" className="m-0 px-2 pt-0.5 pb-1 text-caption font-semibold text-subtle">{group.label}</p>}
+              {!searching && <p aria-hidden="true" className="m-0 px-3 pt-0.5 pb-1 text-caption font-semibold text-subtle">{group.label}</p>}
               {!searching && !group.items.length ? emptyGroup?.(group, close)
                 : <CommandEmpty className="hidden px-2 py-1.5 text-xs text-muted data-empty:block">
                   No matches. Try another search.
@@ -196,7 +201,7 @@ export function TabbedPicker({ label, groupLabel, searchLabel, groups, value, on
                   }}>
                   <span aria-hidden="true" className="grid w-3.5 shrink-0 place-items-center">{item.value === value && <CheckIcon size={12} />}</span>
                   <span className="min-w-0 flex-1 wrap-anywhere">{item.label}
-                    {item.detail && <small className="block text-caption text-subtle">{item.detail}</small>}
+                    {item.detail && <small className="block text-xs text-subtle">{item.detail}</small>}
                   </span>
                   {searching && resultGroup.icon && <span aria-hidden="true" className="grid shrink-0 place-items-center text-muted">{resultGroup.icon}</span>}
                   {searching ? <span aria-hidden="true" className="shrink-0 text-xs text-muted">{resultGroup.label}</span>
@@ -211,6 +216,7 @@ export function TabbedPicker({ label, groupLabel, searchLabel, groups, value, on
       {showSettings && configuring && <div key={configuring} className="min-h-0 shrink overflow-y-auto overscroll-contain">
         {settings?.render(configuring, { close, selected: configuring === value })}
       </div>}
+      {footer && <div className="rule-t shrink-0 p-1.5">{footer(close)}</div>}
     </PopoverContent>
   </Popover>;
 }

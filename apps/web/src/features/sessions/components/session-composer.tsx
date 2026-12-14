@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import { ArrowUpIcon, Button, SlashMenu, SlashMenuInput, CommandIcon, CornerDownLeftIcon } from '@yokai/ui';
-import { nativeTrafficLights } from '../../../platform/client';
+import { ArrowUpIcon, Button, SlashMenu, SlashMenuInput } from '@yokai/ui';
+import { isShortcut, useHint, useShortcut } from '../../shortcuts';
 import { useSlashCommands } from './use-slash-commands';
 import type { SlashContext } from './use-slash-commands';
 
@@ -29,8 +29,12 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   const press = (slot: RefObject<HTMLDivElement | null>) => { requestAnimationFrame(() => slot.current?.querySelector('button')?.click()); };
   const commands = useSlashCommands({ ...slash, draft, limit, onDraft, openModel: () => press(optionsSlot), openProject: () => press(contextSlot) });
   const canSend = !disabled && draft.length <= limit && Boolean(draft.trim());
-  const hint = canSend && !activeControl && <kbd aria-hidden="true" className="hidden items-center gap-1 border-0 bg-transparent font-sans text-caption whitespace-nowrap text-subtle @lg:inline-flex">
-    {nativeTrafficLights ? <CommandIcon size={11} /> : 'Ctrl'}<CornerDownLeftIcon size={11} /> to send
+  useShortcut('composer.focus', () => input.current?.focus());
+  useShortcut('composer.model', slash?.canChooseModel ? () => press(optionsSlot) : undefined);
+  useShortcut('composer.project', slash?.canChooseProject ? () => press(contextSlot) : undefined);
+  const sendHint = useHint('composer.send');
+  const hint = canSend && !activeControl && sendHint.text && <kbd aria-hidden="true" className="hidden border-0 bg-transparent font-sans text-caption whitespace-nowrap text-subtle @lg:inline">
+    {sendHint.text} to send
   </kbd>;
   // The box holds only the message and Send; the project and model choices sit as chips under it.
   return <div className="mx-auto w-full max-w-2xl shrink-0 px-4 pt-1.5 pb-3 sm:px-5 md:px-8">
@@ -47,7 +51,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
         <SlashMenuInput ref={input} aria-label="Message" placeholder={placeholder} autoFocus={focusOnMount}
           rows={1} maxLength={limit} value={draft} onChange={(event) => onDraft(event.currentTarget.value)}
           onKeyDown={(event) => {
-            if (!event.nativeEvent.isComposing && event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+            if (!event.nativeEvent.isComposing && isShortcut('composer.send', event.nativeEvent)) {
               event.preventDefault();
               if (canSend) event.currentTarget.form?.requestSubmit();
             }
@@ -55,7 +59,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
         <div className="flex h-8 shrink-0 items-center gap-1.5">
           {draft.length >= limit * 0.9 && <span aria-label={`${draft.length} of ${limit} characters`}
             className="text-xs tabular-nums text-muted">{draft.length}/{limit}</span>}
-          {activeControl ?? <Button type="submit" aria-label="Send message" aria-keyshortcuts="Meta+Enter Control+Enter"
+          {activeControl ?? <Button type="submit" aria-label="Send message" aria-keyshortcuts={sendHint.aria}
             variant="action" disabled={!canSend}>
             <ArrowUpIcon size={16} weight="bold" />
           </Button>}

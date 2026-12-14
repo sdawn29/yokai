@@ -26,10 +26,10 @@ export function ProviderOverview({ settings, setup, busy, onChange }: {
     const status = providerStatus(settings, provider);
     const external = externalAgentProvider.safeParse(provider);
     const enabled = external.success ? settings.external[external.data].enabled : settings.local[provider as NativeAgentProvider].enabled;
-    return <li key={provider} className="ui-row gap-3 py-0 ps-0 pe-3.5">
+    return <li key={provider} className="ui-row gap-3 py-0 ps-0">
       <Link to={paths.settings} search={{ panel: external.success ? 'external' : 'local', provider }}
         aria-label={agentProviderNames[provider]} aria-describedby={'provider-kind-' + provider}
-        className="ui-focus-inside flex min-w-0 flex-1 items-center gap-3 rounded-control px-3.5 py-2.5 text-ink no-underline hover:bg-raised">
+        className="ui-focus-inside flex min-w-0 flex-1 items-center gap-3 rounded-control px-3 py-2.5 text-ink no-underline hover:bg-raised">
         <span className="ui-emblem shrink-0"><AgentLogo provider={provider} /></span>
         <span className="grid min-w-0 gap-0.5">
           <span className="truncate text-ui font-medium">{agentProviderNames[provider]}</span>

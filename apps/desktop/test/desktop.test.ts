@@ -23,7 +23,7 @@ const reachedEnd = (log: Locator) => log.evaluate((element) => new Promise<void>
 }));
 
 async function launchWorkbench(context: TestContext, useCursorFixture: boolean | 'mcp' = false, useCodexFixture = false, useClaudeFixture = false, localModels: {
-  ollamaPort?: number; lmStudioPort?: number; settingsMode?: boolean; editableLmStudio?: boolean; editableCodex?: boolean; toolsOnly?: boolean; prepareProfile?: (profile: string) => Promise<void>;
+  ollamaPort?: number; lmStudioPort?: number; settingsMode?: boolean; editableLmStudio?: boolean; editableCodex?: boolean; toolsOnly?: boolean; terminal?: boolean; prepareProfile?: (profile: string) => Promise<void>;
 } = {},
 ) {
   const { ollamaPort, lmStudioPort, settingsMode, prepareProfile } = localModels;
@@ -65,6 +65,8 @@ async function launchWorkbench(context: TestContext, useCursorFixture: boolean |
     delete launchEnv[lmStudioConfig.portEnv];
   }
   if (localModels.editableCodex) delete launchEnv[codexAcp.executableEnv];
+  // A plain shell with an empty home, so no startup files or secrets of the person running the tests reach it.
+  if (localModels.terminal) Object.assign(launchEnv, { SHELL: '/bin/sh', HOME: profile });
   // Keeps a real npm off PATH, so install tests only ever reach their fake.
   if (localModels.toolsOnly) launchEnv.PATH = [path.join(profile, 'tools'), '/usr/bin', '/bin'].join(path.delimiter);
   await prepareProfile?.(profile);
@@ -195,7 +197,7 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   const allProviders = main.getByRole('region', { name: 'All providers' });
   await allProviders.getByRole('link', { name: 'Cursor', exact: true }).waitFor();
   await allProviders.getByRole('link', { name: 'Ollama', exact: true }).waitFor();
-  assert.equal(await nav.getByRole('link').count(), 2);
+  assert.equal(await nav.getByRole('link').count(), 3);
   await allProviders.getByRole('link', { name: 'Codex', exact: true }).press('Enter');
   await main.getByRole('heading', { name: 'Codex', exact: true }).waitFor();
   assert.equal(await nav.getByRole('link', { name: 'Providers' }).getAttribute('aria-current'), 'true');
@@ -255,10 +257,7 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   await restored.getByRole('button', { name: 'Model', exact: true }).click();
   const ollamaTab = restored.getByRole('tab', { name: 'Ollama', exact: true });
   await ollamaTab.waitFor();
-  await restored.getByRole('tab', { name: 'Cursor', exact: true }).click();
-  await restored.getByText('Cursor has no model yet.', { exact: true }).waitFor();
-  await restored.getByRole('dialog', { name: 'Model' }).getByRole('link', { name: 'Set up in Settings' }).waitFor();
-  assert.equal(await restored.getByRole('dialog', { name: 'Model' }).getByRole('option').count(), 0);
+  assert.equal(await restored.getByRole('tab', { name: 'Cursor', exact: true }).count(), 0);
   await ollamaTab.click();
   await restored.getByRole('option', { name: /^settings-test\b/ }).click();
   await restored.getByRole('textbox', { name: 'Message' }).fill('Check provider settings');
@@ -286,8 +285,7 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   await restored.getByRole('button', { name: 'New thread', exact: true }).click();
   await restored.getByRole('button', { name: 'Model', exact: true }).click();
   await ollamaTab.waitFor();
-  await restored.getByRole('tab', { name: 'Cursor', exact: true }).click();
-  await restored.getByText('Cursor has no model yet.', { exact: true }).waitFor();
+  assert.equal(await restored.getByRole('tab', { name: 'Cursor', exact: true }).count(), 0);
   await restored.keyboard.press('Escape');
 
   await restored.getByRole('link', { name: 'Settings', exact: true }).click();
@@ -382,7 +380,10 @@ test('Local models saves and uses Ollama and LM Studio endpoints immediately', {
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
   const picker = page.getByRole('button', { name: 'Model', exact: true });
   await picker.getByText('Mock agent', { exact: true }).waitFor();
-  assert.equal(await picker.isDisabled(), true);
+  // Both are off, so neither is listed; the picker still opens, for adding one.
+  await picker.click();
+  assert.equal(await page.getByRole('tablist', { name: 'Agents' }).getByRole('tab').count(), 1);
+  await page.keyboard.press('Escape');
 
   const restored = await relaunch();
   await openLocalSettings(restored);
@@ -1648,6 +1649,93 @@ test('the side pane opens tabs on request and keeps them per thread', { timeout:
   assert.equal(await sidePane(restored).getByRole('tab').count(), 0);
 });
 
+test('a thread has a terminal that runs its shell in the project folder', { timeout: 60_000, skip: process.platform === 'win32' }, async (context) => {
+  const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
+  const { page, relaunch } = await launchWorkbench(context, false, false, false, {
+    terminal: true, prepareProfile: filesProfile(projectId, sessionId, secondId),
+  });
+  const blocked: string[] = [];
+  page.on('console', (message) => { if (message.text().includes('Content Security Policy')) blocked.push(message.text()); });
+  const toggle = process.platform === 'darwin' ? 'Meta+j' : 'Control+j';
+  const inTerminal = () => page.evaluate(() => Boolean(document.activeElement?.closest('[data-terminal]')));
+  const shows = (text: string, within: Page = page) => sidePane(within).locator('.xterm-rows').filter({ hasText: text }).waitFor();
+  async function type(command: string) {
+    await page.keyboard.type(command);
+    await page.keyboard.press('Enter');
+  }
+
+  await openThread(page, 'Files conversation', 'saved draft');
+  const pane = sidePane(page);
+  await pane.getByRole('button', { name: 'Terminal', exact: true }).waitFor();
+  // The app's own load already reports blocked inline styles; the terminal must add none.
+  await page.waitForTimeout(500);
+  blocked.length = 0;
+  await page.keyboard.press(toggle);
+  await pane.getByRole('tab', { name: 'Terminal', exact: true }).waitFor();
+  await shows('$');
+  assert.equal(await inTerminal(), true);
+  await type('echo yokai-$((6*7)); basename "$PWD"');
+  await shows('yokai-42');
+  await shows('source');
+  await type("printf '\\033[32mGREEN\\033[0m\\n'");
+  const green = pane.locator('.xterm-rows span', { hasText: /^GREEN$/ });
+  await green.waitFor();
+  assert.equal(await green.evaluate((element) => getComputedStyle(element).color), 'rgb(166, 227, 161)');
+  assert.deepEqual(blocked, []);
+
+  await page.keyboard.press(toggle);
+  assert.equal(await inTerminal(), false);
+  assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA');
+  await page.keyboard.press(toggle);
+  assert.equal(await inTerminal(), true);
+
+  // The shell goes on while another thread is read.
+  await type('sleep 0.6; echo later-$((1+1))');
+  await openThread(page, 'Another conversation', 'independent workspace');
+  await pane.getByRole('button', { name: 'Terminal', exact: true }).waitFor();
+  assert.equal(await pane.getByRole('tab').count(), 0);
+  await page.waitForTimeout(900);
+  await openThread(page, 'Files conversation', 'saved draft');
+  await shows('later-2');
+  await shows('yokai-42');
+
+  await pane.getByRole('button', { name: 'Add to the side pane' }).click();
+  await page.getByRole('menuitem', { name: 'Terminal' }).click();
+  const second = pane.getByRole('tab', { name: 'Terminal 2' });
+  await second.waitFor();
+  // The number stays in view when a narrow pane cuts the name short.
+  const number = second.getByText('2', { exact: true });
+  assert.equal(await number.evaluate((element) => element.scrollWidth <= element.clientWidth && element.getBoundingClientRect().width > 0), true);
+  await shows('$');
+  await page.waitForFunction(() => Boolean(document.activeElement?.closest('[data-terminal="terminal-2"]')));
+  await type('exit 3');
+  await pane.getByText('The shell exited with code 3.').waitFor();
+  await pane.getByRole('button', { name: 'Restart' }).click();
+  await pane.getByText('The shell exited').waitFor({ state: 'detached' });
+  await shows('$');
+
+  // A running program is not ended without asking.
+  await pane.getByRole('textbox').focus();
+  await type('sleep 30');
+  await page.waitForTimeout(400);
+  await second.locator('[data-close]').click();
+  const confirm = page.getByRole('dialog', { name: 'Close terminal?' });
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await second.waitFor();
+  await second.locator('[data-close]').click();
+  await confirm.getByRole('button', { name: 'Close terminal' }).click();
+  await second.waitFor({ state: 'detached' });
+
+  // After a restart of the app the tab is back with a new shell.
+  const restored = await relaunch();
+  await openThread(restored, 'Files conversation', 'saved draft');
+  await sidePane(restored).getByRole('tab', { name: 'Terminal', exact: true }).waitFor();
+  await shows('$', restored);
+  assert.equal(await sidePane(restored).locator('.xterm-rows').filter({ hasText: 'yokai-42' }).count(), 0);
+  await sidePane(restored).getByRole('tab', { name: 'Terminal', exact: true }).locator('[data-close]').click();
+  await sidePane(restored).getByRole('button', { name: 'Terminal', exact: true }).waitFor();
+});
+
 test('the + button opens another Files tab, each with its own file', { timeout: 40_000 }, async (context) => {
   const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
   const { page, relaunch } = await launchWorkbench(context, false, false, false, {
@@ -1858,7 +1946,8 @@ test('Changes reviews what the last turn edited and what is not committed', { ti
 
   const [docked, listed] = [await after.getByRole('region', { name: 'Changes to notes/new.txt' }).boundingBox(),
     await after.getByRole('navigation', { name: 'Files changed' }).boundingBox()];
-  assert.ok(docked && listed && docked.x < listed.x && Math.abs(docked.y - listed.y) < 90);
+  // The docked pane is too narrow for two columns, so the list goes under a diff as wide as the pane.
+  assert.ok(docked && listed && listed.y >= docked.y + docked.height && Math.abs(docked.width - listed.width) < 2);
   await after.getByRole('radio', { name: 'Last turn' }).click();
   await restored.getByRole('combobox', { name: 'Scenario' }).click();
   await restored.getByRole('option', { name: 'Tool activity', exact: true }).click();
@@ -3211,6 +3300,105 @@ test('a thread is deleted only after confirmation and stays deleted after restar
   assert.equal(await restored.getByRole('link', { name: 'Disposable prompt' }).count(), 0);
 });
 
+test('the thread menu sits before the header panels and reaches the thread from one place', { timeout: 40_000 }, async (context) => {
+  // Ctrl stands where Command does outside macOS.
+  const keys = (mac: string) => process.platform === 'darwin' ? mac : 'Ctrl+' + (mac.startsWith('⇧') ? 'Shift+' : '') + mac.slice(-1);
+  const { application, page } = await launchWorkbench(context);
+  await application.evaluate(({ clipboard }) => {
+    clipboard.writeText = async (value) => { Reflect.set(clipboard, 'testCopy', value); };
+  });
+  const copied = () => application.evaluate(({ clipboard }) => Reflect.get(clipboard, 'testCopy') as string);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const choose = async (name: string) => {
+    await button('Thread actions').click();
+    await page.getByRole('menuitem', { name, exact: true }).click();
+  };
+  await button('New thread').click();
+  await page.getByRole('textbox', { name: 'Message' }).fill('Menu prompt');
+  await button('Send message').click();
+  await page.getByRole('status').filter({ hasText: 'Response complete.' }).waitFor();
+
+  // The right sidebar starts open; shut it so that its button joins the header.
+  await button('Collapse right sidebar').click();
+  const left = async (name: string) => (await button(name).boundingBox())!.x;
+  assert.ok(await left('Thread actions') < await left('Summary'));
+  assert.ok(await left('Summary') < await left('Expand right sidebar'));
+
+  await button('Thread actions').click();
+  assert.deepEqual(await page.getByRole('menuitem').allInnerTexts(),
+    ['New thread\n' + keys('⌘N'), 'Review changes\n' + keys('⇧⌘D'), 'Browse files\n' + keys('⇧⌘E'), 'Copy last reply\n' + keys('⇧⌘C'), 'Copy title', 'Delete thread']);
+  assert.equal(await page.getByRole('menu').getByRole('separator').count(), 3);
+  await page.keyboard.press('Escape');
+
+  // The header drags the window, and Playwright's clicks do not feel that: a menu drawn inside it has to
+  // give its pixels back, or a real pointer moves the window instead of choosing anything.
+  const dragging = (selector: string) => page.locator(selector).evaluateAll((nodes) =>
+    nodes.filter((node) => getComputedStyle(node).getPropertyValue('-webkit-app-region') === 'drag').length);
+  await button('Thread actions').click();
+  await page.getByRole('menu').waitFor();
+  assert.equal(await dragging('[role="menu"], [role="menuitem"]'), 0);
+  await page.keyboard.press('Escape');
+  await choose('Delete thread');
+  await page.getByRole('dialog', { name: 'Delete thread?' }).waitFor();
+  assert.equal(await dragging('[role="dialog"], [role="dialog"] *'), 0);
+  await page.keyboard.press('Escape');
+
+  await choose('Copy title');
+  assert.equal(await copied(), 'Menu prompt');
+  await choose('Copy last reply');
+  assert.match(await copied(), /Mock response complete/);
+
+  await choose('Review changes');
+  await page.getByRole('tab', { name: 'Changes', selected: true }).waitFor();
+  await choose('Browse files');
+  await page.getByRole('tab', { name: 'Files', selected: true }).waitFor();
+
+  await choose('New thread');
+  await page.getByRole('heading', { name: 'Start a conversation' }).waitFor();
+});
+
+test('the eyes on a new conversation follow the pointer and blink', { timeout: 40_000 }, async (context) => {
+  const { page } = await launchWorkbench(context);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.getByRole('button', { name: 'New thread', exact: true }).click();
+  await page.getByRole('heading', { name: 'Start a conversation' }).waitFor();
+  const eyes = page.locator('[data-gaze]');
+  const mark = (await page.locator('svg:has([data-gaze])').boundingBox())!;
+  const middle = { x: mark.x + mark.width / 2, y: mark.y + mark.height / 2 };
+  // Where the eyes are sent for a pointer at this spot. The event is sent and read in one step, so that the
+  // real cursor, wherever it happens to be over the window, cannot move them in between.
+  const gaze = (x: number, y: number) => eyes.evaluate((node: SVGGElement, at) => {
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: at.x, clientY: at.y }));
+    const [, horizontal = '0', vertical = '0'] = /translate\((-?[\d.e-]+)px, (-?[\d.e-]+)px\)/.exec(node.style.transform) ?? [];
+    return { x: Number(horizontal), y: Number(vertical) };
+  }, { x, y });
+  const right = await gaze(middle.x + 300, middle.y);
+  assert.ok(right.x > 1 && Math.abs(right.y) < 0.5, JSON.stringify(right));
+  const left = await gaze(middle.x - 300, middle.y);
+  assert.ok(left.x < -1, JSON.stringify(left));
+  const up = await gaze(middle.x, middle.y - 300);
+  assert.ok(up.y < -1 && Math.abs(up.x) < 0.5, JSON.stringify(up));
+  const blink = () => eyes.locator('g').evaluate((node) => getComputedStyle(node).animationName);
+  assert.equal(await blink(), 'spirit-idle-blink');
+
+  // With motion turned down the eyes rest and stay open.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.deepEqual(await gaze(middle.x + 300, middle.y), { x: 0, y: 0 });
+  assert.equal(await blink(), 'none');
+});
+
+test('the model picker lists only providers that can answer and leads to adding more', { timeout: 40_000 }, async (context) => {
+  const { page } = await launchWorkbench(context);
+  await page.getByRole('button', { name: 'New thread', exact: true }).click();
+  const model = page.getByRole('button', { name: 'Model', exact: true });
+  // With nothing set up there is still a way in, to where more are added.
+  await model.click();
+  const agents = page.getByRole('tablist', { name: 'Agents' }).getByRole('tab');
+  assert.deepEqual(await agents.evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute('aria-label'))), ['Mock']);
+  await page.getByRole('dialog', { name: 'Model' }).getByRole('link', { name: 'Add providers' }).click();
+  await page.getByRole('heading', { name: 'Providers', level: 1 }).waitFor();
+});
+
 test('the side pane fills the window up to the left sidebar and comes back', { timeout: 40_000 }, async (context) => {
   const { application, page } = await launchWorkbench(context);
   const resize = async (width: number, height: number) => {
@@ -3674,4 +3862,89 @@ test('control icon masks load under the content security policy', { timeout: 30_
   });
   assert.deepEqual(unloaded, []);
   assert.deepEqual(blocked, []);
+});
+
+test('shortcuts run actions, show as hints and can be changed in Settings', { timeout: 60_000 }, async (context) => {
+  const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
+  const { application, page, relaunch } = await launchWorkbench(context, false, false, false, { prepareProfile: filesProfile(projectId, sessionId, secondId) });
+  await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800));
+  await openThread(page, 'Files conversation', 'saved draft');
+  const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
+  const press = (keys: string, on: Page = page) => on.keyboard.press(mod + '+' + keys);
+  const pane = sidePane(page);
+
+  await press('b');
+  await page.getByRole('button', { name: 'Expand left sidebar' }).waitFor();
+  await press('b');
+  await page.getByRole('button', { name: 'Collapse left sidebar' }).waitFor();
+
+  await press('Alt+b');
+  await page.getByRole('button', { name: 'Expand right sidebar' }).waitFor();
+  await press('Shift+d');
+  await pane.getByRole('tab', { name: 'Changes', exact: true, selected: true }).waitFor();
+  await press('Shift+e');
+  await pane.getByRole('tab', { selected: true }).filter({ hasNotText: 'Changes' }).waitFor();
+  const count = await pane.getByRole('tab').count();
+  await press('Alt+t');
+  await page.waitForFunction((expected) => document.querySelectorAll('#home-utility [role="tab"]').length === expected, count + 1);
+  await press('Alt+w');
+  await page.waitForFunction((expected) => document.querySelectorAll('#home-utility [role="tab"]').length === expected, count);
+  await pane.getByRole('button', { name: 'Add to the side pane' }).click();
+  await page.getByRole('menuitem', { name: 'Files' }).waitFor();
+  await page.keyboard.press('Escape');
+
+  await press('Shift+s');
+  await page.getByRole('button', { name: 'Summary', exact: true, expanded: true }).waitFor();
+  await press('Shift+s');
+  await page.getByRole('button', { name: 'Thread actions' }).click();
+  await page.getByRole('menuitem', { name: 'Review changes' }).waitFor();
+  await page.keyboard.press('Escape');
+
+  await press('k');
+  const search = page.getByRole('dialog', { name: 'Search' });
+  await search.getByRole('combobox').fill('focus message');
+  await search.getByRole('option', { name: 'Focus message box' }).waitFor();
+  await page.keyboard.press('Enter');
+  const message = page.getByRole('textbox', { name: 'Message' });
+  await search.waitFor({ state: 'hidden' });
+  await message.and(page.locator(':focus')).waitFor();
+  await press('n');
+  await page.getByRole('heading', { name: 'Start a conversation' }).waitFor();
+  await press('Shift+m');
+  await page.getByRole('combobox', { name: 'Search agents or models' }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('combobox', { name: 'Search agents or models' }).waitFor({ state: 'hidden' });
+  await press('Shift+o');
+  await page.getByRole('option', { name: 'No project', exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await press('Shift+BracketRight');
+  await message.waitFor();
+  await press('BracketLeft');
+  await page.getByRole('heading', { name: 'Start a conversation' }).waitFor();
+
+  await press('Slash');
+  await page.getByRole('heading', { name: 'Shortcuts', exact: true }).waitFor();
+  const change = (label: string) => page.getByRole('button', { name: new RegExp('^Change shortcut for ' + label + ',') });
+  await change('Toggle left sidebar').click();
+  await press('c');
+  await page.getByRole('alert').filter({ hasText: 'kept for the system' }).waitFor();
+  await change('Toggle left sidebar').click();
+  await press('k');
+  await page.getByRole('alert').filter({ hasText: 'is used by Search' }).waitFor();
+  await page.getByRole('button', { name: 'Move it here' }).click();
+  await page.getByRole('button', { name: /^Change shortcut for Search, not set/ }).waitFor();
+  await press('k');
+  await page.getByRole('button', { name: 'Expand left sidebar' }).waitFor();
+  assert.equal(await page.getByRole('dialog', { name: 'Search' }).count(), 0);
+  await press('k');
+
+  const after = await relaunch();
+  await after.getByRole('link', { name: 'Settings', exact: true }).click();
+  await after.getByRole('navigation', { name: 'Settings pages' }).getByRole('link', { name: 'Shortcuts' }).click();
+  await after.getByRole('button', { name: /^Change shortcut for Search, not set/ }).waitFor();
+  await after.getByRole('button', { name: 'Reset shortcut for Search' }).click();
+  await after.getByRole('button', { name: /^Change shortcut for Toggle left sidebar, not set/ }).waitFor();
+  await after.getByRole('button', { name: 'Reset all' }).click();
+  await press('b', after);
+  await after.getByRole('button', { name: 'Expand left sidebar' }).waitFor();
 });

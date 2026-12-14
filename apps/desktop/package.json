@@ -6,9 +6,10 @@
   "main": "dist/compiled/src/main/index.js",
   "scripts": {
     "build": "tsc && vite build --config vite.preload.config.mts",
+    "postinstall": "node scripts/fix-pty.mjs",
     "start": "electron .",
     "typecheck": "tsc --noEmit",
-    "test": "node --test dist/compiled/test/core.test.js dist/compiled/test/ipc.test.js dist/compiled/test/setup.test.js",
+    "test": "node --test dist/compiled/test/core.test.js dist/compiled/test/ipc.test.js dist/compiled/test/setup.test.js dist/compiled/test/terminal.test.js",
     "test:desktop": "node --test dist/compiled/test/desktop.test.js"
   },
   "dependencies": {
@@ -18,6 +19,7 @@
     "@yokai/sdk": "workspace:*",
     "@yokai/workbench-contract": "workspace:*",
     "ajv": "^8.18.0",
+    "node-pty": "1.1.0",
     "semver": "^7.7.0",
     "zod": "^4.3.0"
   },

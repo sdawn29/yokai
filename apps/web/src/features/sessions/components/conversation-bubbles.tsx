@@ -12,7 +12,7 @@ export function UserMessage({ children }: { children: string }) {
 
 export function AgentReply({ provider, model, children }: { provider?: AgentProvider; model?: string; children: ReactNode }) {
   const author = provider ? agentProviderNames[provider] : 'Yokai';
-  return <div role="group" aria-label={author} className="grid w-full min-w-0 gap-2.5 self-start text-ui leading-6">
+  return <div role="group" aria-label={author} className="grid w-full min-w-0 gap-2.5 self-start text-ui">
     <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-subtle">
       {provider && provider !== 'mock' ? <AgentLogo provider={provider} /> : <GhostIcon size={14} />}
       <span aria-hidden="true" className="font-semibold text-ink">{author}</span>

@@ -24,7 +24,7 @@ The window is a row of four regions on the canvas color:
 
 - Toolbars and headers are 44 px tall. The breadcrumb names the section and the page, such as **Settings / Providers / Codex**, with the last part in ink and semibold.
 - Page content starts 32 px from the workspace edges (24 px from the header) and is capped at a readable width: 720 px for a thread, 760 px for detail and settings pages, 960 px for the tool runner.
-- Below 960 px the utility pane stays on the right and opens over the workspace, up to 22rem wide; it never moves under the composer. A section sidebar with no room to dock opens over the workspace too. Columns inside the pane, such as a file and its tree, stay side by side at every width.
+- Below 960 px the utility pane stays on the right and opens over the workspace, up to 22rem wide; it never moves under the composer. A section sidebar with no room to dock opens over the workspace too. Columns inside the pane, such as a file and its tree, stay side by side at every width, except in Changes: below 480 px its file list goes under the diff.
 
 ## Color
 
@@ -63,7 +63,7 @@ Rules:
 - Use the strong value for text and shapes only. Use the soft tint behind a status label or a notice, never as a page or panel fill.
 - The primary button is light gray, not a tone. Danger actions use the danger tint, not a solid red block.
 - Provider marks keep their own colors, such as Claude Code's terracotta.
-- Diffs use positive and danger for added and removed lines; code uses syntax colors only in code blocks, file previews and diff lines, from the Catppuccin Mocha palette.
+- Diffs use positive and danger for added and removed lines; code uses syntax colors only in code blocks, file previews and diff lines, from the Catppuccin Mocha palette. The terminal is the other place: its 16 colors are the same palette, on the canvas, in 12 px monospace with no frame or padding box around it.
 
 ## Typography
 

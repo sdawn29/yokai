@@ -68,7 +68,7 @@ function Details({ provider, config, busy, onChange }: {
   onChange(change: SettingsChange): void;
 }) {
   const name = agentProviderNames[provider];
-  const row = 'ui-row flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2 text-xs';
+  const row = 'ui-row flex-wrap items-center gap-x-3 gap-y-1 py-2 text-xs';
   return <PageGroup label="Details" id="provider-details">
     <dl className="ui-list">
       <div className={row}>

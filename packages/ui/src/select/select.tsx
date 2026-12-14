@@ -4,9 +4,12 @@ import {
   SelectLabel, SelectTrigger, SelectValue,
 } from '@ui-sdk/react/select';
 import { CheckIcon } from '../icons';
+import { Hinted } from '../tooltip/tooltip';
 
-export function Select({ label, value, items, onValueChange, disabled, icon, side = 'bottom', align = 'start', variant = 'quiet' }: {
+export function Select({ label, hint, value, items, onValueChange, disabled, icon, side = 'bottom', align = 'start', variant = 'quiet' }: {
   label: string;
+  /** Shown on hovering the trigger, with the key that opens it. */
+  hint?: { text: string; shortcut?: string };
   value: string;
   items: { value: string; label: string; detail?: string }[];
   onValueChange(value: string): void;
@@ -20,7 +23,7 @@ export function Select({ label, value, items, onValueChange, disabled, icon, sid
   return <SdkSelect items={items} value={value} disabled={disabled}
     onValueChange={(next) => { if (typeof next === 'string') onValueChange(next); }}>
     <SelectLabel className="sr-only">{label}</SelectLabel>
-    <SelectTrigger
+    <Hinted hint={hint}><SelectTrigger
       className={[
         'ui-press min-w-0 max-w-48 justify-start font-medium after:content-none enabled:hover:bg-raised enabled:hover:text-ink data-open:bg-selected data-open:text-ink disabled:opacity-60',
         variant === 'outline' ? 'ui-chip'
@@ -28,7 +31,7 @@ export function Select({ label, value, items, onValueChange, disabled, icon, sid
       ].join(' ')}>
       {icon && <span className="grid shrink-0 place-items-center text-muted" aria-hidden="true">{icon}</span>}
       <SelectValue className="min-w-0 truncate" />
-    </SelectTrigger>
+    </SelectTrigger></Hinted>
     <SelectContent side={side} align={align} sideOffset={5} collisionPadding={12}
       className={[
         'ui-overlay-surface ui-popup-motion ui-edge group/select z-50 h-auto max-h-[min(21rem,var(--available-height,21rem))] w-max max-w-[min(24rem,var(--available-width,100vw))] overflow-auto overscroll-contain rounded-surface p-1.5 shadow-overlay',

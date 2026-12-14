@@ -33,8 +33,8 @@ export {
   ArrowDownIcon, ArrowUpIcon, BlocksIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon,
   CircleDashedIcon, CircleIcon, CircleXIcon, CollapseIcon, CommandIcon, ComposeIcon, CopyIcon, CornerDownLeftIcon, DiffIcon, EllipsisIcon, ExpandIcon, FileTextIcon,
   FolderAddIcon, FolderIcon, GhostIcon, GlobeIcon, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon,
-  PanelRightOpenIcon, PlusIcon, RetryIcon, SearchIcon, SettingsIcon, SlidersIcon, StopIcon, TerminalIcon, TreeViewIcon, TriangleAlertIcon,
+  PanelRightOpenIcon, PlusIcon, RetryIcon, SearchIcon, SettingsIcon, SlidersIcon, StopIcon, TerminalIcon, TitleIcon, TrashIcon, TreeViewIcon, TriangleAlertIcon,
   WrenchIcon, XIcon,
-  AgentIcon, ArrowRightIcon, BranchIcon, LaptopIcon, SummaryIcon,
+  ArrowRightIcon, BranchIcon, LaptopIcon, SummaryIcon,
 } from './icons';
 export { FileTypeIcon, FolderTypeIcon } from './file-icons';

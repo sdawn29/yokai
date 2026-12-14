@@ -6,11 +6,12 @@ import type { AgentModelSettings, AgentProvider, NativeModels, Project } from '@
 import { paths } from '../../../config/constants';
 import { useLayout } from '../../../app/layout-state';
 import { workbenchClient } from '../../../platform/client';
-import { YokaiMark } from '../../../app/yokai-mark';
+import { WatchingYokaiMark } from '../../../app/yokai-mark';
 import { useCreateAgentSession } from '../data/agent-mutations';
 import { findModelChoice, useModelChoices } from '../data/model-choices';
 import { useSessionPreview } from '../preview-state';
 import { ModelPicker } from './model-picker';
+import { useHint } from '../../shortcuts';
 import { ModelCatalogFeedback } from './model-catalog-feedback';
 import { SessionComposer } from './session-composer';
 
@@ -33,6 +34,7 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
   const clearDraft = useSessionPreview((state) => state.clearSentDraft);
   const [selectedModel, setSelectedModel] = useState<{ value: string; settings?: AgentModelSettings }>();
   const [configuringModel, setConfiguringModel] = useState(false);
+  const projectHint = useHint('composer.project').text;
   const project = projects.find(({ id }) => id === projectId);
   const { groups, catalogs } = useModelChoices({ cursorAvailable, codexAvailable, claudeAvailable, nativeModels, projectId, enabled: !projectId || Boolean(project) });
   const defaultChoice = groups.find(({ provider }) => provider === draftAgent)?.provider ?? groups[0]?.provider ?? 'mock';
@@ -64,11 +66,11 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
 
   return <>
     <div className="conversation-scroll flex min-h-28 flex-1 flex-col items-center justify-center gap-2.5 px-5 text-center">
-      <YokaiMark size={40} />
+      <WatchingYokaiMark />
       <h2 className="ui-page-title">Start a conversation</h2>
     </div>
     <SessionComposer slash={{ projectId: project?.id, agent: disabled ? undefined : selection?.provider, canChooseProject: !loading && !create.isPending,
-        canChooseModel: !loading && !create.isPending && groups.length > 1 }}
+        canChooseModel: !loading && !create.isPending }}
       draft={draft} onDraft={(value) => setDraft('new', value)} onSend={send}
       disabled={disabled || configuringModel} limit={agentLimits.prompt} placeholder="Describe a task…" focusOnMount
       feedback={<>
@@ -78,7 +80,7 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
         {!loading && projectId && !project &&
           <p role="status" className="px-2 pb-1.5 text-xs text-muted">Choose an available project or No project.</p>}
       </>}
-      context={<Select label="Project" variant="outline" value={projectId ?? noProject} disabled={loading || create.isPending}
+      context={<Select label="Project" hint={{ text: 'Choose project', shortcut: projectHint }} variant="outline" value={projectId ?? noProject} disabled={loading || create.isPending}
           icon={<FolderIcon size={14} />} side="top"
           items={[
             { value: noProject, label: 'No project' },
@@ -86,7 +88,7 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
             ...(projectId && !project ? [{ value: projectId, label: 'Unavailable project' }] : []),
           ]}
           onValueChange={(value) => setProject(value === noProject ? undefined : value)} />}
-      options={<ModelPicker key={projectId ?? noProject} scope={projectId ? { kind: 'project', projectId } : undefined} disabled={loading || create.isPending || groups.length < 2}
+      options={<ModelPicker key={projectId ?? noProject} scope={projectId ? { kind: 'project', projectId } : undefined} disabled={loading || create.isPending}
           value={choice} agents={groups} settings={selectedModel?.settings} onConfigureChange={setConfiguringModel}
           onValueChange={(value, settings) => setSelectedModel({ value, settings })} />} />
   </>;

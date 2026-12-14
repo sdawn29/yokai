@@ -10,7 +10,7 @@
     "start": "pnpm --filter @yokai/desktop start",
     "typecheck": "pnpm --filter @yokai/sdk --filter @yokai/workbench-contract... -r build && pnpm -r typecheck",
     "lint": "eslint . --max-warnings 0",
-    "test": "pnpm build && pnpm --filter @yokai/desktop test",
+    "test": "pnpm build && pnpm --filter @yokai/web test && pnpm --filter @yokai/desktop test",
     "test:desktop": "pnpm build && pnpm --filter @yokai/desktop test:desktop",
     "dev:web": "pnpm --filter @yokai/workbench-contract... -r build && pnpm --filter @yokai/web dev",
     "storybook": "pnpm --filter @yokai/ui storybook",

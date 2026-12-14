@@ -11,6 +11,7 @@ export interface SlashMenuItem {
   description?: string;
   source?: string;
   icon: ReactNode;
+  shortcut?: string;
   /** Takes the typed command out of the draft and runs this. Without it, `/name ` is inserted. */
   run?(): void;
 }
@@ -49,8 +50,9 @@ export function SlashMenu({ groups, anchor, status, onOpenChange, children }: {
             <TriggerMenuItemIcon>{item.icon}</TriggerMenuItemIcon>
             <span className="flex min-w-0 flex-1 items-baseline gap-2">
               <span className="shrink-0">/{item.name}</span>
-              {item.description && <span className="truncate text-caption text-subtle">{item.description}</span>}
-              {item.source && <span className="ms-auto truncate ps-2 text-caption text-subtle">{item.source}</span>}
+              {item.description && <span className="truncate text-xs text-subtle">{item.description}</span>}
+              {item.source && <span className="ms-auto truncate ps-2 text-xs text-subtle">{item.source}</span>}
+              {item.shortcut && <kbd aria-hidden="true" className="ms-auto shrink-0 border-0 bg-transparent p-0 ps-2 font-sans text-caption text-subtle">{item.shortcut}</kbd>}
             </span>
           </TriggerMenuItem>)}
         </TriggerMenuGroup>)}

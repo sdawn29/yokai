@@ -23,6 +23,10 @@ function handler(tool: IpcHandlers['tool']): IpcHandlers {
     openSetupGuide: async () => assert.fail('Unexpected external link'),
     agentSnapshot: async () => ({ revision: 0, sessions: [], cursorAvailable: false, codexAvailable: false, claudeAvailable: false }),
     deleteAgentSession: async () => assert.fail('Unexpected thread deletion'),
+    openTerminal: async () => assert.fail('Unexpected terminal start'),
+    writeTerminal: async () => assert.fail('Unexpected terminal input'),
+    resizeTerminal: async () => assert.fail('Unexpected terminal resize'),
+    closeTerminal: async () => assert.fail('Unexpected terminal close'),
     searchConversations: async () => assert.fail('Unexpected conversation search'),
     copyReplyCode: async () => assert.fail('Unexpected clipboard write'),
     openReplyLink: async () => assert.fail('Unexpected external link'),
@@ -287,4 +291,20 @@ test('thread deletion IPC accepts a thread ID alone', async () => {
   }
   assert.ok((await receive(handlers, 'deleteAgentSession', validSender, { sessionId })).ok);
   assert.deepEqual(received, [{ sessionId }]);
+});
+
+test('terminal operations take only a thread, a slot and bounded values', async () => {
+  const handlers = handler(async () => assert.fail('Unexpected tool'));
+  const at = { sessionId: randomUUID(), slot: 'terminal' };
+  const open = { ...at, cols: 80, rows: 24 };
+  for (const [action, args] of [
+    ['openTerminal', { ...open, cwd: '/' }], ['openTerminal', { ...open, slot: 'terminal-9' }], ['openTerminal', { ...open, cols: 100_000 }],
+    ['openTerminal', { ...open, sessionId: '../x' }], ['writeTerminal', { ...at, data: 'x'.repeat(16 * 1024 + 1) }],
+    ['resizeTerminal', { ...open, rows: 0 }], ['closeTerminal', { ...at, signal: 'SIGKILL' }],
+  ] as const) {
+    const result = await receive(handlers, action, validSender, args);
+    assert.equal(result.ok ? 'ok' : result.error.code, 'INVALID_REQUEST', `${action} ${Object.keys(args).join()}`);
+  }
+  const elsewhere = await receive(handlers, 'writeTerminal', { ...validSender, isMainFrame: false }, { ...at, data: 'ls' });
+  assert.equal(elsewhere.ok ? 'ok' : elsewhere.error.code, 'FORBIDDEN');
 });

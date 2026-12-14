@@ -2,6 +2,7 @@
 @import "tailwindcss";
 @import "@ui-sdk/core/web.css" layer(components);
 @import "@yokai/ui/theme.css";
+@import "@xterm/xterm/css/xterm.css" layer(components);
 @source "../../../../packages/ui/src";
 
 @font-face {
@@ -27,7 +28,9 @@
     -webkit-app-region: drag;
     user-select: none;
   }
-  .workspace-shell[data-native-traffic-lights="true"] :is(.sidebar-toolbar button, .workspace-header button, .sidebar-resize) {
+  /* Menus and dialogs opened from a header are drawn inside it, so they give their pixels back too. */
+  .workspace-shell[data-native-traffic-lights="true"] :is(.sidebar-toolbar, .workspace-header) :is(button, [role="menu"], [role="dialog"]),
+  .workspace-shell[data-native-traffic-lights="true"] .sidebar-resize {
     -webkit-app-region: no-drag;
   }
   .workspace-shell[data-native-traffic-lights="true"][data-fullscreen="false"] .sidebar-toolbar {
@@ -107,11 +110,17 @@
       transform-origin: center;
     }
     [data-working] .spirit-look { animation-name: spirit-scan; animation-duration: 1.2s; }
+    .spirit-gaze { transition: transform 120ms var(--ease-out); }
+    .spirit-idle-blink {
+      animation: spirit-idle-blink 4.2s cubic-bezier(0.77, 0, 0.175, 1) infinite;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
   }
   .after-reply:empty { display: none; }
   article:has(.stream-word) .after-reply { opacity: 0; }
   .conversation-message {
-    @apply ui-squircle min-w-0 max-w-full rounded-overlay bg-raised px-3.5 py-2 text-ui leading-6 whitespace-pre-wrap wrap-anywhere;
+    @apply ui-squircle min-w-0 max-w-full rounded-overlay bg-raised px-3.5 py-2 text-ui whitespace-pre-wrap wrap-anywhere;
   }
 
   .markdown-reply > * + * { @apply mt-3; }
@@ -123,7 +132,7 @@
   .markdown-reply li + li { @apply mt-1; }
   .markdown-reply blockquote { @apply border-s-2 border-edge ps-3 text-muted; }
   .markdown-reply a { @apply underline decoration-muted underline-offset-2 hover:decoration-ink; }
-  .markdown-reply :not(pre) > code { @apply rounded-control bg-raised px-1 py-0.5 font-mono text-[0.9em]; }
+  .markdown-reply :not(pre) > code { @apply rounded-control bg-raised px-1 py-0.5 font-mono text-xs; }
   .markdown-reply pre > code {
     @apply rounded-none bg-transparent p-0;
     font-size: inherit;
@@ -162,7 +171,7 @@
   /* The Summary card floats over the thread. Its background lets the chat show through, blurred, unless
      the system asks for less transparency. */
   .summary-card {
-    @apply absolute end-2 top-2 z-[4] flex max-h-[calc(100%-1rem)] w-[min(20rem,calc(100%-1rem))] flex-col overflow-hidden rounded-overlay border border-edge;
+    @apply absolute end-2 top-2 z-[4] flex max-h-[calc(100%-1rem)] w-[min(17.5rem,calc(100%-1rem))] flex-col overflow-hidden rounded-overlay border border-edge;
     /* Gray, one step up from the chat's background. */
     background: color-mix(in srgb, var(--color-raised) 82%, transparent);
     -webkit-backdrop-filter: blur(20px) saturate(140%);
@@ -183,7 +192,7 @@
   .summary-section + .summary-section { border-top: var(--ui-rule-width) solid var(--color-edge); }
   /* With the right sidebar shut and room to spare, the chat moves over so the card covers nothing. */
   @container (min-width: 46rem) {
-    .workspace-shell[data-has-utility="false"] .workspace-body:has(> .summary-card) { padding-inline-end: 21rem; }
+    .workspace-shell[data-has-utility="false"] .workspace-body:has(> .summary-card) { padding-inline-end: 18.5rem; }
   }
 
   /* Too narrow to dock: the pane keeps to the right, over the workspace, as the left sidebar does. */
@@ -303,6 +312,12 @@
 @keyframes spirit-blink {
   0%, 90%, 98%, 100% { transform: scaleY(1); }
   94% { transform: scaleY(0.12); }
+}
+
+/* Shorter and further apart than the blink of a working spirit. */
+@keyframes spirit-idle-blink {
+  0%, 93%, 99%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.12); }
 }
 
 @keyframes stream-in {

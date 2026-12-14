@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { z } from 'zod';
 import { agentProviderNames, externalAgentProvider, nativeAgentProvider } from '@yokai/workbench-contract';
 import type { ExternalAgentProvider, NativeAgentProvider } from '@yokai/workbench-contract';
-import { Button, EmptyState, PageHeading, PanelLeftOpenIcon, TerminalIcon } from '@yokai/ui';
+import { Button, EmptyState, CommandIcon, PageHeading, PanelLeftOpenIcon, TerminalIcon } from '@yokai/ui';
 import { WorkspaceFrame } from '../../app/workspace-frame';
 import { SidebarGroupHeading } from '../../app/sidebar';
 import { paths } from '../../config/constants';
@@ -12,9 +12,10 @@ import { SearchLauncher } from '../command-palette';
 import { LayoutSettings } from './components/layout-settings';
 import { ProviderDetail } from './components/provider-detail';
 import { ProviderOverview } from './components/provider-overview';
+import { ShortcutSettings } from './components/shortcut-settings';
 import { useChangeProviderSettings, useProviderSettings, useSetup } from './data/settings-queries';
 
-export const settingsPanel = z.enum(['layout', 'providers', 'external', 'local']);
+export const settingsPanel = z.enum(['layout', 'shortcuts', 'providers', 'external', 'local']);
 export type SettingsPanel = z.infer<typeof settingsPanel>;
 type Provider = ExternalAgentProvider | NativeAgentProvider;
 
@@ -22,7 +23,7 @@ export function SettingsPage({ panel, provider }: { panel: SettingsPanel; provid
   const selected: Provider | undefined = panel === 'external' ? externalAgentProvider.safeParse(provider).data ?? 'cursor'
     : panel === 'local' ? nativeAgentProvider.safeParse(provider).data ?? 'ollama'
     : undefined;
-  const title = selected ? agentProviderNames[selected] : panel === 'providers' ? 'Providers' : 'Layout';
+  const title = selected ? agentProviderNames[selected] : panel === 'providers' ? 'Providers' : panel === 'shortcuts' ? 'Shortcuts' : 'Layout';
 
   return <WorkspaceFrame section="Settings" title={title} parent={selected ? ['Settings', 'Providers'] : 'Settings'} heading={false}
     sidebar={<SettingsNavigation panel={panel} selected={selected} />}>
@@ -30,15 +31,19 @@ export function SettingsPage({ panel, provider }: { panel: SettingsPanel; provid
       {panel === 'layout' ? <>
         <PageHeading title={title} id="settings-panel" description="Choose which sidebars appear and reset their widths." />
         <LayoutSettings />
+      </> : panel === 'shortcuts' ? <>
+        <PageHeading title={title} id="settings-panel" description="Change the keys that run actions on this device." />
+        <ShortcutSettings />
       </> : <ProviderPanel key={selected ?? panel} title={title} selected={selected} />}
     </section>
   </WorkspaceFrame>;
 }
 
-/** Layout and Providers. Every agent and local model lives in the Providers list, so a provider page keeps Providers marked. */
+/** Layout, Shortcuts and Providers. Every agent and local model lives in the Providers list, so a provider page keeps Providers marked. */
 function SettingsNavigation({ panel, selected }: { panel: SettingsPanel; selected?: Provider }) {
   const general = [
     { id: 'layout', label: 'Layout', icon: PanelLeftOpenIcon },
+    { id: 'shortcuts', label: 'Shortcuts', icon: CommandIcon },
     { id: 'providers', label: 'Providers', icon: TerminalIcon },
   ] as const;
   const current = (id: typeof general[number]['id']) => panel === id ? 'page' : id === 'providers' && selected ? 'true' : undefined;

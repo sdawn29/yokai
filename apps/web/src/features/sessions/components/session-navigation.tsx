@@ -11,6 +11,7 @@ import { workbenchClient } from '../../../platform/client';
 import { SearchLauncher } from '../../command-palette';
 import { ContributionNav } from '../../extension-views';
 import { NewProjectDialog, projectFolderLabel, useProjects } from '../../projects';
+import { Keys, useHint, useShortcut } from '../../shortcuts';
 import { useAgentSnapshot } from '../data/agent-queries';
 import { useSessionPreview } from '../preview-state';
 import { sampleSessions, sessionThreads } from '../session-preview';
@@ -134,12 +135,30 @@ export function SessionNavigation({ sessionId, sessions, projects, projectId, pr
   const setProjectExpansion = useSessionPreview((state) => state.setProjectExpansion);
   const openProjects = projects.filter(({ id }) => projectExpansion[id] ?? id === activeProjectId).map(({ id }) => id);
 
+  const newThread = () => { void navigate({
+    to: paths.home, search: (current) => current.session === 'new' ? current
+      : { session: 'new', project: activeProjectId, agent: selectedSession?.provider },
+  }); };
+  // The order the sidebar lists them in.
+  const ordered: HomeSessionId[] = [
+    ...(desktop ? projects.flatMap((project) => sessions.filter((item) => item.projectId === project.id)) : []).map(({ id }) => id),
+    ...standalone.map(({ id }) => id),
+    ...(desktop ? [] : sessionThreads),
+  ];
+  function step(by: 1 | -1) {
+    const at = sessionId ? ordered.indexOf(sessionId) : -1;
+    const next = ordered[at < 0 ? (by > 0 ? 0 : ordered.length - 1) : (at + by + ordered.length) % ordered.length];
+    if (next) void navigate({ to: paths.home, search: { session: next } });
+  }
+  useShortcut('thread.new', newThread);
+  useShortcut('thread.previous', ordered.length ? () => step(-1) : undefined);
+  useShortcut('thread.next', ordered.length ? () => step(1) : undefined);
+  const newHint = useHint('thread.new');
+
   return <>
-    <SidebarAction icon={<ComposeIcon size={16} />}
-      onClick={() => { void navigate({
-        to: paths.home, search: (current) => current.session === 'new' ? current
-          : { session: 'new', project: activeProjectId, agent: selectedSession?.provider },
-      }); }}>New thread</SidebarAction>
+    <SidebarAction icon={<ComposeIcon size={16} />} aria-label="New thread" aria-keyshortcuts={newHint.aria} onClick={newThread}>
+      <span className="flex items-center justify-between gap-2">New thread<Keys id="thread.new" /></span>
+    </SidebarAction>
     <SearchLauncher />
     {desktop && <section aria-label="Projects">
       <SidebarGroupHeading action={

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { useCanGoBack, useRouter } from '@tanstack/react-router';
-import { Button, ChevronLeftIcon, ChevronRightIcon } from '@yokai/ui';
+import { Button, ChevronLeftIcon, ChevronRightIcon, Tooltip } from '@yokai/ui';
+import { useHint, useShortcut } from '../features/shortcuts';
 
 interface HistoryEntry {
   index: number;
@@ -34,10 +35,15 @@ export function HistoryControls() {
   const canGoBack = entry ? isWorkbenchEntry(entries[entry.index - 1]) : routerCanGoBack;
   const canGoForward = entry ? isWorkbenchEntry(entries[entry.index + 1]) : false;
 
+  useShortcut('nav.back', canGoBack ? () => router.history.back() : undefined);
+  useShortcut('nav.forward', canGoForward ? () => router.history.forward() : undefined);
+  const back = useHint('nav.back');
+  const forward = useHint('nav.forward');
+
   return <div className="sidebar-history" role="group" aria-label="Navigation history">
-    <Button className="size-control shrink-0 px-0! text-muted" aria-label="Back"
-      disabled={!canGoBack} onClick={() => router.history.back()}><ChevronLeftIcon size={16} /></Button>
-    <Button className="size-control shrink-0 px-0! text-muted" aria-label="Forward"
-      disabled={!canGoForward} onClick={() => router.history.forward()}><ChevronRightIcon size={16} /></Button>
+    <Tooltip text="Back" shortcut={back.text} side="bottom"><Button className="size-control shrink-0 px-0! text-muted" aria-label="Back"
+      aria-keyshortcuts={back.aria} disabled={!canGoBack} onClick={() => router.history.back()}><ChevronLeftIcon size={16} /></Button></Tooltip>
+    <Tooltip text="Forward" shortcut={forward.text} side="bottom"><Button className="size-control shrink-0 px-0! text-muted" aria-label="Forward"
+      aria-keyshortcuts={forward.aria} disabled={!canGoForward} onClick={() => router.history.forward()}><ChevronRightIcon size={16} /></Button></Tooltip>
   </div>;
 }

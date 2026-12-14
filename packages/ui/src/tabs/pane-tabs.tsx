@@ -8,6 +8,8 @@ import { PlusIcon, XIcon } from '../icons';
 export interface PaneTab<Value extends string> {
   value: Value;
   label: string;
+  /** Follows the label and stays readable when the label is cut short. */
+  suffix?: string;
   icon: ReactNode;
   content: ReactNode;
   /** Tabs sharing a name share one panel, so what they show stays mounted as the reader switches between them. */
@@ -22,7 +24,7 @@ export function PaneTabs<Value extends string>({ label, tabs, value, onChange, o
   value: Value | undefined;
   onChange(value: Value): void;
   onClose(value: Value): void;
-  additions: readonly { value: Value; label: string; icon: ReactNode }[];
+  additions: readonly { value: Value; label: string; icon: ReactNode; shortcut?: string }[];
   /** Also selects the tab when it is already open. */
   onAdd(value: Value): void;
   /** Sits at the right end of the header. */
@@ -69,14 +71,15 @@ export function PaneTabs<Value extends string>({ label, tabs, value, onChange, o
           {tabs.map((tab) => <TabsTab key={tab.value} value={tab.value} aria-keyshortcuts="Delete Backspace"
             data-current={tab.value === value ? '' : undefined}
             onKeyDown={(event) => { if (event.key === 'Delete' || event.key === 'Backspace') close(tab.value); }}
-            className="ui-control ui-focus-inside group/pill mb-0 flex h-7 min-w-18 max-w-44 shrink items-center gap-1.5 rounded-full border-0 ps-2.5 pe-1 text-xs font-medium text-muted hover:bg-raised hover:text-ink aria-selected:bg-selected aria-selected:text-ink">
+            className="ui-control ui-focus-inside group/pill relative mb-0 flex h-7 min-w-14 max-w-44 shrink items-center gap-1 rounded-full border-0 px-2 text-xs aria-selected:pe-1 font-medium text-muted hover:bg-raised hover:text-ink aria-selected:bg-selected aria-selected:text-ink">
             <span aria-hidden="true" className="shrink-0">{tab.icon}</span>
             <span className="truncate">{tab.label}</span>
+            {tab.suffix && <span className="shrink-0">{tab.suffix}</span>}
             {/* A tab list may hold only tabs, so the cross is a pointer target inside one. Delete or Backspace closes it from the keyboard. */}
             <span aria-hidden="true" data-close
               onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
               onClick={(event) => { event.stopPropagation(); close(tab.value); }}
-              className="grid size-5 shrink-0 place-items-center rounded-full text-subtle opacity-0 hover:bg-raised hover:text-ink group-hover/pill:opacity-100 group-data-current/pill:opacity-100">
+              className="grid size-4 shrink-0 place-items-center rounded-full text-subtle opacity-0 hover:text-ink group-hover/pill:opacity-100 group-data-current/pill:opacity-100 group-not-data-current/pill:absolute group-not-data-current/pill:end-1 group-not-data-current/pill:bg-raised group-data-current/pill:hover:bg-raised">
               <XIcon size={11} />
             </span>
           </TabsTab>)}
@@ -90,18 +93,19 @@ export function PaneTabs<Value extends string>({ label, tabs, value, onChange, o
         <MenuContent side="bottom" align="start" sideOffset={4} collisionPadding={12}
           className="ui-overlay-surface ui-popup-motion ui-edge z-50 grid min-w-44 gap-0.5 rounded-field p-1 shadow-overlay">
           {additions.map((item) => <MenuItem key={item.value} value={item.value}
-            className="flex h-7 cursor-pointer items-center justify-start gap-2 rounded-control px-2 text-xs data-highlighted:bg-selected">
+            className="flex h-7 cursor-pointer items-center justify-start gap-2 rounded-control px-2 text-ui data-highlighted:bg-selected">
             <span aria-hidden="true" className="shrink-0 text-muted">{item.icon}</span>{item.label}
+            {item.shortcut && <kbd aria-hidden="true" className="ms-auto border-0 bg-transparent p-0 ps-4 font-sans text-caption text-subtle">{item.shortcut}</kbd>}
           </MenuItem>)}
         </MenuContent>
       </Menu>
-      <span className="flex-1" />
-      {actions}
+      {actions && <div className="ms-auto flex shrink-0 items-center gap-1">{actions}</div>}
     </div>
     {!tabs.length && <div className="grid min-h-0 flex-1 content-center gap-0.5 overflow-y-auto p-2">
       {additions.map((item) => <Button key={item.value} data-choice onClick={() => onAdd(item.value)}
-        className="h-7 min-h-7! w-full justify-start gap-2 px-2 text-start text-xs font-normal">
+        className="h-7 min-h-7! w-full justify-start gap-2 px-2 text-start text-ui font-normal">
         <span aria-hidden="true" className="shrink-0 text-muted">{item.icon}</span>{item.label}
+        {item.shortcut && <kbd aria-hidden="true" className="ms-auto border-0 bg-transparent p-0 font-sans text-caption text-subtle">{item.shortcut}</kbd>}
       </Button>)}
     </div>}
     {[...panels].map(([name, tab]) => <TabsPanel key={name} value={tab.value}

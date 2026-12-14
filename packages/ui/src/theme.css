@@ -264,6 +264,11 @@
     @apply rounded-field bg-inset;
   }
 
+  /* The SDK shrinks every code element to 0.9em on a filled chip. Code is 12 px and bare; a chip asks for itself. */
+  code {
+    @apply bg-transparent p-0 text-xs;
+  }
+
   .ui-emblem {
     @apply grid size-8 shrink-0 place-items-center rounded-control bg-selected text-ink;
   }

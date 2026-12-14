@@ -14,7 +14,7 @@ export const workspace = { name: 'Yokai workspace', initialSession: 'release' } 
 export const sampleExtension = { id: 'example.hello', viewId: 'example.hello.panel' } as const;
 export const previewHttp = { timeoutMs: 5000, snapshotPath: 'fixtures/workbench.json', viewPath: 'fixtures/hello-view.json' } as const;
 export const inputLimits = { sampleMessage: 500, toolJson: 32768 } as const;
-export const shortcuts = { command: 'k', alternateCommand: 'p' } as const;
+export const shortcutStorageKey = 'yokai:shortcuts';
 export const agentModelCacheMs = 5 * 60_000;
 
 export const layoutStorageKey = 'yokai:layout';

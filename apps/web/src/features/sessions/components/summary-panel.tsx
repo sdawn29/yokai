@@ -3,9 +3,11 @@ import type { ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { agentProviderNames, changedFiles } from '@yokai/workbench-contract';
 import type { AgentSession, AgentTurn, WorkspaceEntry, WorkspaceScope } from '@yokai/workbench-contract';
-import { AgentIcon, ArrowRightIcon, BranchIcon, Button, CheckIcon, ChevronRightIcon, FileTypeIcon, FolderTypeIcon, LaptopIcon, SummaryIcon, Tooltip, XIcon } from '@yokai/ui';
+import { ArrowRightIcon, BranchIcon, Button, CheckIcon, ChevronRightIcon, FileTypeIcon, FolderTypeIcon, GhostIcon, LaptopIcon, SummaryIcon, Tooltip, XIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { countChanges } from './tool-diff';
+import { AgentLogo } from './agent-logo';
+import { useHint } from '../../shortcuts';
 import { nameIn, splitName } from './workspace-names';
 
 /** Rows past this many are counted, not listed, so the card stays short. */
@@ -17,7 +19,7 @@ type OpenActivity = (turnId: string, toolCallId: string, path: string) => void;
 
 function Section({ label, aside, children }: { label: string; aside?: ReactNode; children: ReactNode }) {
   return <section aria-label={label} className="summary-section">
-    <h3 className="flex h-6 items-center gap-2 px-3.5 text-caption font-semibold tracking-wide text-subtle uppercase">
+    <h3 className="flex h-6 items-center gap-2 px-3.5 text-caption font-semibold text-subtle">
       <span>{label}</span>
       {aside !== undefined && <span className="ms-auto flex items-center gap-2 text-caption font-medium tracking-normal normal-case tabular-nums">{aside}</span>}
     </h3>
@@ -122,7 +124,7 @@ export function SummaryPanel({ session, projectName, scope, onClose, onOpenActiv
       <Section label="Environment">
         <ul className="px-1.5">
           <li data-row="" className={rowClass}>
-            <RowIcon><AgentIcon size={14} /></RowIcon>
+            <RowIcon>{session.provider === 'mock' ? <GhostIcon size={14} /> : <AgentLogo provider={session.provider} />}</RowIcon>
             <span data-row-text="" className="shrink-0 font-medium">{agentProviderNames[session.provider]}</span>
             {session.model && <span className="min-w-0 truncate text-xs text-muted">{session.model.name}</span>}
             <span className="ms-auto flex shrink-0 items-center gap-1.5 text-xs text-subtle"><LaptopIcon size={12} />Local</span>
@@ -213,8 +215,9 @@ export function SummaryPanel({ session, projectName, scope, onClose, onOpenActiv
 
 /** Opens and closes the Summary card. A dot says the agent is waiting on an answer in the chat. */
 export function SummaryButton({ open, waiting, onToggle }: { open: boolean; waiting: boolean; onToggle(): void }) {
-  return <Tooltip text="Summary" side="bottom">
-    <Button id="thread-summary-toggle" aria-label={waiting ? 'Summary, waiting for you' : 'Summary'} aria-expanded={open} aria-controls="thread-summary"
+  const hint = useHint('view.summary');
+  return <Tooltip text="Summary" shortcut={hint.text} side="bottom">
+    <Button id="thread-summary-toggle" aria-keyshortcuts={hint.aria} aria-label={waiting ? 'Summary, waiting for you' : 'Summary'} aria-expanded={open} aria-controls="thread-summary"
       className="relative size-7 shrink-0 justify-center rounded-full! p-0 text-muted aria-expanded:bg-selected aria-expanded:text-ink" onClick={onToggle}>
       <SummaryIcon size={16} />
       {waiting && <span aria-hidden="true" className="absolute end-1 top-1 size-1.5 rounded-full bg-caution" />}

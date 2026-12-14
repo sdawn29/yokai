@@ -12,6 +12,7 @@ import { workbenchClient } from '../../../platform/client';
 import { useRunCommand } from '../../command-palette';
 import { projectFolderLabel } from '../../projects/project-folder-label';
 import { useWorkbench } from '../../workbench';
+import { useHint } from '../../shortcuts';
 import { useAgentCommands } from '../data/agent-queries';
 import { useSessionPreview } from '../preview-state';
 
@@ -51,6 +52,10 @@ export function useSlashCommands({ projectId, agent, agentCommands: reported, de
     queryFn: ({ signal }) => workbenchClient.projects.listSkills(projectId!, { signal }),
   });
 
+  const keys = {
+    new: useHint('thread.new').text, model: useHint('composer.model').text,
+    project: useHint('composer.project').text, delete: useHint('thread.delete').text,
+  };
   const external = agent && isExternalAgent(agent) ? agent : undefined;
   // Without a thread's own list, ask the agent once the menu is wanted.
   const offered = useAgentCommands(external, projectId, desktop && open && !reported);
@@ -85,11 +90,11 @@ export function useSlashCommands({ projectId, agent, agentCommands: reported, de
       id: 'agent:' + name, name, description, icon: <TerminalIcon size={14} />,
     })) },
     { label: 'Thread', items: [
-      { id: 'new', name: 'new', description: 'Start a new thread', icon: <ComposeIcon size={14} />,
+      { id: 'new', name: 'new', shortcut: keys.new, description: 'Start a new thread', icon: <ComposeIcon size={14} />,
         run: () => { void navigate({ to: paths.home, search: { session: 'new', project: projectId } }); } },
-      ...(canChooseModel ? [{ id: 'model', name: 'model', description: 'Choose agent and model', icon: <WrenchIcon size={14} />, run: openModel }] : []),
-      ...(canChooseProject ? [{ id: 'project', name: 'project', description: 'Choose a project', icon: <FolderIcon size={14} />, run: openProject }] : []),
-      ...(deletableSessionId ? [{ id: 'delete', name: 'delete', description: 'Delete this thread', icon: <CircleXIcon size={14} />,
+      ...(canChooseModel ? [{ id: 'model', name: 'model', shortcut: keys.model, description: 'Choose agent and model', icon: <WrenchIcon size={14} />, run: openModel }] : []),
+      ...(canChooseProject ? [{ id: 'project', name: 'project', shortcut: keys.project, description: 'Choose a project', icon: <FolderIcon size={14} />, run: openProject }] : []),
+      ...(deletableSessionId ? [{ id: 'delete', name: 'delete', shortcut: keys.delete, description: 'Delete this thread', icon: <CircleXIcon size={14} />,
         run: () => setDeleteRequest(deletableSessionId) }] : []),
     ] },
     { label: 'Extensions', items: (desktop ? data?.commands ?? [] : []).map((item) => ({

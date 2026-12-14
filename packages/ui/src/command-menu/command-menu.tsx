@@ -1,13 +1,15 @@
 import { useId, useState } from 'react';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandItemIcon, CommandList } from '@ui-sdk/react/command';
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog';
-import { FileTextIcon, SearchIcon, TerminalIcon, ArrowDownIcon, ArrowUpIcon, CornerDownLeftIcon } from '../icons';
+import { CommandIcon, FileTextIcon, SearchIcon, TerminalIcon, ArrowDownIcon, ArrowUpIcon, CornerDownLeftIcon } from '../icons';
 
 export interface CommandMenuItem {
   id: string;
   title: string;
   source?: string;
-  kind?: 'conversation';
+  kind?: 'conversation' | 'action';
+  /** The key that runs it, shown at the end of the row. */
+  shortcut?: string;
   keywords?: readonly string[];
 }
 
@@ -65,12 +67,14 @@ export function CommandMenu({ open, onOpenChange, items, onSelect, conversationS
             className="ui-control group flex min-h-11 min-w-0 cursor-pointer items-center gap-2.5 rounded-field px-2 py-1.5 text-ink hover:bg-raised data-highlighted:bg-selected group-data-[modality=keyboard]/command:data-highlighted:ui-focus-ring"
             onSelect={() => { changeOpen(false); onSelect(item.id); }}>
             <CommandItemIcon className="grid size-control shrink-0 place-items-center rounded-control bg-raised text-muted group-data-highlighted:bg-edge group-data-highlighted:text-ink">
-              {item.kind === 'conversation' ? <FileTextIcon size={14} /> : <TerminalIcon size={14} />}
+              {item.kind === 'conversation' ? <FileTextIcon size={14} />
+                : item.kind === 'action' ? <CommandIcon size={14} /> : <TerminalIcon size={14} />}
             </CommandItemIcon>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-ui leading-5 font-medium">{item.title}</span>
               <span className="block truncate text-xs text-muted">{item.source ?? item.id}</span>
             </span>
+            {item.shortcut && <kbd aria-hidden="true" className="shrink-0 border-0 bg-transparent p-0 font-sans text-caption text-subtle">{item.shortcut}</kbd>}
           </CommandItem>)}
         </CommandList>
       </Command>

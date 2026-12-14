@@ -1,4 +1,6 @@
 import { settingsActions } from './settings';
+import { terminalActions } from './terminal';
+import type { TerminalOutput } from './terminal';
 import { z } from 'zod';
 import { agentActions } from './agents';
 import type { AgentSnapshot } from './agents';
@@ -87,11 +89,14 @@ export const viewContent = z.strictObject({
 const operation = { id: contributionId, requestId: z.uuid() };
 export { configuredModelName, executablePath, localModelPort, localProviderSettings, settingsLimits } from './settings';
 export type { SettingsSnapshot, SetupSnapshot, SetupStep, SetupStepId } from './settings';
+export { isTerminalTab, terminalLimits, terminalOutputSchema, workspaceTerminalTabs } from './terminal';
+export type { TerminalOutput, WorkspaceTerminalTab } from './terminal';
 
 const actions = {
   ...agentActions,
   ...projectActions,
   ...settingsActions,
+  ...terminalActions,
   snapshot: { args: z.undefined(), result: workbenchSnapshotSchema },
   addFolder: { args: z.undefined(), result: z.null() },
   addExample: { args: z.undefined(), result: z.null() },
@@ -124,4 +129,5 @@ export type DesktopApi = {
   onFullscreenChanged: (listener: (fullscreen: boolean) => void) => () => void;
   onChanged: (listener: (workbench: Workbench) => void) => () => void;
   onAgentChanged: (listener: (snapshot: AgentSnapshot) => void) => () => void;
+  onTerminalOutput: (listener: (event: TerminalOutput) => void) => () => void;
 };

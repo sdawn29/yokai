@@ -88,6 +88,10 @@ The first integration lives in `extensions/github` and uses the public SDK. The 
 
 The composer lists direct `.agents/skills/<name>/SKILL.md` entries from the selected project's registered source folders. Electron main resolves the project and folder UUIDs and reads only the selected skill file. The renderer previews the returned text and inserts it into the existing draft on request. The normal send path carries the edited text to the current agent and stores it as a regular turn.
 
+## Terminal
+
+`Terminals` in the main process owns the shells, one per thread and slot, started through `node-pty`. The contract has `openTerminal`, `writeTerminal`, `resizeTerminal` and `closeTerminal` and one output event. Each event carries a sequence number, and opening a running terminal returns its buffered output with the latest number, so a view that subscribes before it opens misses and repeats nothing. Output is batched every 12 ms, and the shell is paused while more than 64 KiB waits. The renderer draws with xterm.js and keeps no shell state. The shells live in the main process; if the native module proves unstable, moving them to a utility process keeps the same contract.
+
 ## Later milestones
 
 Browser and Files display fixture content. Live browsing and file access require separately scoped capabilities. SQLite and outbound MCP client integrations remain later additions. A separate daemon remains an extraction option.

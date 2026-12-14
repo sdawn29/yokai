@@ -105,3 +105,16 @@ The uncommitted-changes read also asks Git which branch each folder is on, with 
 ## Project skills
 
 The workbench sends project and folder IDs plus a single skill directory name. Main looks only in registered source folders at `.agents/skills/<name>/SKILL.md`, rejects symlink paths, and bounds directory scanning and file size. It verifies the file identity and its resolved directory around the read. Companion files and scripts are outside this lookup. Yokai displays skill files as plain text and adds them to the editable draft only when requested. The usual Send action transfers the draft to the chosen agent and records it in local history. Treat the text in project skills as untrusted before deciding to send it.
+
+## Terminal
+
+The Terminal tab is the one place where the renderer sends text that runs: keystrokes go to a shell with the user's own account and environment. Code that took over the workbench window could therefore run commands as the user. It is limited as follows.
+
+- Only the workbench window's main frame can call the operations, under the same checks and size limits as other calls.
+- The renderer names a thread and one of four slots. Main chooses the program from the launch environment and the folder from its own records; no path, program, argument or variable is accepted.
+- Output is drawn as text by xterm.js. Links in output do not open, and escape sequences cannot write the clipboard.
+- Output stays in memory, at most 256 KB per shell. It is not saved, logged or sent to a model. Agents have no access to terminals.
+- The shell receives the launch environment without `ELECTRON_*`, `YOKAI_*`, `npm_*` and `NODE_OPTIONS`.
+- The content security policy is unchanged. xterm.js's own style elements are applied as constructed stylesheets while it opens.
+
+A shell is not sandboxed, and a program it leaves running in the background can outlive Yokai.

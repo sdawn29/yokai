@@ -33,7 +33,7 @@ export function SetupChecklist({ settings, setup, steps }: {
         const open = toggled[step.id] ?? (Boolean(installing || failure) || step.id === (primary ?? next));
         return <li key={step.id} className="ui-row block p-0">
           <Collapsible open={open} onOpenChange={(value) => setToggled((current) => ({ ...current, [step.id]: value }))}>
-            <CollapsibleTrigger className="group ui-focus-inside flex min-h-11 w-full items-center gap-3 px-3.5 py-2
+            <CollapsibleTrigger className="group ui-focus-inside flex min-h-11 w-full items-center gap-3 px-3 py-2
               text-start hover:bg-raised/50 after:hidden">
               <span aria-hidden="true" className="grid size-4.5 shrink-0 place-items-center">
                 {done ? <CircleCheckIcon size={18} className="text-positive" />

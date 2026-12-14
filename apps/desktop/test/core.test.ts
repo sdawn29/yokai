@@ -1653,11 +1653,11 @@ test('a closed Files tab forgets its file, unless it was the last one', () => {
 test('the pane action accepts tabs and tree visibility within limits', () => {
   const { args } = actionSchemas.setWorkspaceFilesState;
   const sessionId = randomUUID();
-  for (const patch of [{ tabs: [] }, { treeHidden: true }, { width: 1600 }, { tabs: ['files', 'files-2', 'files-8'] },
+  for (const patch of [{ tabs: [] }, { treeHidden: true }, { width: 1600 }, { tabs: ['files', 'files-2', 'files-8'] }, { tabs: ['terminal', 'terminal-4'] },
     { file: { path: '/a/b.ts' }, fileTab: 'files-2' }]) {
     assert.equal(args.safeParse({ sessionId, ...patch }).success, true, JSON.stringify(patch));
   }
-  for (const patch of [{ tabs: ['files', 'files'] }, { tabs: ['terminal'] }, { width: 1601 }, { tabs: ['files-9'] },
+  for (const patch of [{ tabs: ['files', 'files'] }, { tabs: ['shell'] }, { width: 1601 }, { tabs: ['terminal-5'] }, { tabs: ['files-9'] },
     { file: { path: '/a/b.ts' }, fileTab: 'browser' }]) {
     assert.equal(args.safeParse({ sessionId, ...patch }).success, false, JSON.stringify(patch));
   }

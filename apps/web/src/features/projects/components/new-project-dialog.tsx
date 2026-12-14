@@ -4,6 +4,7 @@ import { projectFolderLimit, projectNameLimit } from '@yokai/workbench-contract'
 import type { Project, ProjectFolder } from '@yokai/workbench-contract';
 import { useAddProject, usePickProjectFolders } from '../data/project-queries';
 import { projectFolderLabel } from '../project-folder-label';
+import { useHint, useShortcut } from '../../shortcuts';
 
 export function NewProjectDialog({ onCreated }: { onCreated(project: Project): void }) {
   const [open, setOpen] = useState(false);
@@ -18,6 +19,9 @@ export function NewProjectDialog({ onCreated }: { onCreated(project: Project): v
   const ready = Boolean(name.trim()) && folders.length > 0 && !pending;
   const error = add.error ?? pick.error;
 
+  useShortcut('project.new', () => setOpen(true));
+  const hint = useHint('project.new');
+
   function close() {
     setOpen(false);
     setName('');
@@ -27,9 +31,9 @@ export function NewProjectDialog({ onCreated }: { onCreated(project: Project): v
   }
 
   return <>
-    <Tooltip text="Add project" side="right">
+    <Tooltip text="Add project" shortcut={hint.text} side="right">
       <BaseButton type="button" className="grid size-6 shrink-0 place-items-center rounded-control border-0 bg-transparent p-0 text-muted hover:text-ink motion-safe:transition-colors"
-        aria-label="Add project" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        aria-label="Add project" aria-haspopup="dialog" aria-keyshortcuts={hint.aria} onClick={() => setOpen(true)}>
         <FolderAddIcon size={14} className="size-3.5" />
       </BaseButton>
     </Tooltip>

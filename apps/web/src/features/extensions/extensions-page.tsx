@@ -62,16 +62,16 @@ function ExtensionContributions({ extensionId, data }: { extensionId: string; da
     {commands.length + views.length + tools.length === 0
       ? <p className="text-ui text-muted">No contributions are currently available.</p>
       : <ul role="list" className="ui-list text-ui">
-          {commands.map(({ id, title }) => <li key={id} className="ui-row px-3.5 py-2.5">
+          {commands.map(({ id, title }) => <li key={id} className="ui-row py-2.5">
             <ContributionRow title={title} kind="Command" />
           </li>)}
           {views.map(({ id, title }) => <li key={id}>
-            <Link to={paths.view} params={{ viewId: id }} className="ui-list-link px-3.5 py-2.5">
+            <Link to={paths.view} params={{ viewId: id }} className="ui-list-link py-2.5">
               <ContributionRow title={title} kind="View" /><ChevronRightIcon size={14} className="shrink-0 text-subtle" />
             </Link>
           </li>)}
           {tools.map(({ id, title, sideEffects }) => <li key={id}>
-            <Link to={paths.tool} params={{ toolId: id }} className="ui-list-link px-3.5 py-2.5">
+            <Link to={paths.tool} params={{ toolId: id }} className="ui-list-link py-2.5">
               <ContributionRow title={title} kind={'Tool · ' + effectLabels[sideEffects]} /><ChevronRightIcon size={14} className="shrink-0 text-subtle" />
             </Link>
           </li>)}
@@ -84,7 +84,7 @@ function ExtensionCredential({ id, endpoint }: { id: string; endpoint: string })
   return <section className="grid gap-2" aria-label="Extension credential">
     <h2 className="ui-group-label">Access</h2>
     <div className="ui-list text-ui">
-      <div className="ui-row flex-wrap justify-between gap-x-3 px-3.5 py-3">
+      <div className="ui-row flex-wrap justify-between gap-x-3 py-3">
         <div className="min-w-0 flex-1 basis-48">
           <div>Bearer token</div>
           <div className="text-xs text-subtle">Stored in macOS Keychain. Sent to <code className="wrap-break-word">{endpoint}</code></div>
@@ -147,13 +147,13 @@ export function ExtensionsPage({ extensionId }: { extensionId?: string }) {
               <FolderIcon size={15} aria-hidden="true" />Add folder
             </Button>}
           </>} />
-        {data?.extensions.length === 0 && <EmptyState title="No extensions added."
+        {data?.extensions.length === 0 && <EmptyState title="No extensions added." icon={<BlocksIcon size={17} />}
           description={desktop ? 'Start with Hello Yokai to try an extension command, view, and tool.' : 'The desktop app includes Hello Yokai to help you get started.'}
           action={desktop && <Button variant="primary" disabled={actions.isPending} onClick={() => actions.mutate({ kind: 'add-example' })}>Add Hello Yokai</Button>} />}
         {Boolean(data?.extensions.length) && <ul role="list" className="ui-list">
           {data?.extensions.map((item) => <li key={item.id}>
             <Link to={paths.extension} params={{ extensionId: item.id }}
-              className="ui-list-link px-3.5 py-2.5">
+              className="ui-list-link py-2.5">
               <span className="min-w-0 flex-1 break-words"><strong className="block text-ui font-medium">{item.name}</strong>
                 <code className="block text-xs text-subtle">{item.id} · {item.version}</code></span>
               <ExtensionStatus status={item.status} />

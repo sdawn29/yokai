@@ -1,4 +1,4 @@
-import type { Actions, AgentSnapshot, Json, Project, Workbench } from '@yokai/workbench-contract';
+import type { Actions, AgentSnapshot, Json, Project, TerminalOutput, Workbench } from '@yokai/workbench-contract';
 
 export interface RequestOptions {
   signal?: AbortSignal;
@@ -26,6 +26,13 @@ export interface WorkbenchClient {
     remove(id: string): Promise<null>;
     listSkills(projectId: string, options?: RequestOptions): Promise<Actions['listProjectSkills']['result']>;
     readSkill(args: Omit<Actions['readProjectSkill']['args'], 'requestId'>, options?: RequestOptions): Promise<string>;
+  };
+  terminals: {
+    open(args: Actions['openTerminal']['args']): Promise<Actions['openTerminal']['result']>;
+    write(args: Actions['writeTerminal']['args']): Promise<null>;
+    resize(args: Actions['resizeTerminal']['args']): Promise<null>;
+    close(args: Actions['closeTerminal']['args']): Promise<Actions['closeTerminal']['result']>;
+    subscribe(listener: (event: TerminalOutput) => void): () => void;
   };
   agents: {
     getSnapshot(): Promise<AgentSnapshot>;

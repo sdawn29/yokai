@@ -24,7 +24,7 @@ export function SetupStepRow({ step, setup, installable, primary, busy, onAction
   const verb = download ? 'Download' : 'Install';
   const name = download ? step.title.replace('Recommended model: ', '') : step.title;
 
-  return <li className="ui-row flex-wrap items-start gap-x-3 gap-y-2 px-3.5 py-3">
+  return <li className="ui-row flex-wrap items-start gap-x-3 gap-y-2 py-3">
     <span className={'grid h-5 w-3.5 shrink-0 place-items-center text-xs ' + marker.tone}>
       <marker.icon size={14} />
       <span className="sr-only">{marker.label}</span>

@@ -6,6 +6,7 @@ import { viewKeys } from '../features/extension-views';
 import { useAgentUpdates } from '../features/sessions';
 import { workbenchOptions } from '../features/workbench';
 import { workbenchClient } from '../platform/client';
+import { AppShortcuts } from './app-shortcuts';
 
 export function WorkbenchRoot() {
   const cache = useQueryClient();
@@ -19,5 +20,5 @@ export function WorkbenchRoot() {
     }
     cache.setQueryData(key, snapshot);
   }), [cache]);
-  return <><Outlet /><CommandPalette /></>;
+  return <><Outlet /><CommandPalette /><AppShortcuts /></>;
 }

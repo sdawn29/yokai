@@ -1,4 +1,4 @@
-import { actionSchemas, agentSnapshotSchema, problemSchema, YokaiError, workbenchSnapshotSchema } from '@yokai/workbench-contract';
+import { actionSchemas, agentSnapshotSchema, problemSchema, terminalOutputSchema, YokaiError, workbenchSnapshotSchema } from '@yokai/workbench-contract';
 import type { Actions, DesktopApi } from '@yokai/workbench-contract';
 import { z } from 'zod';
 import type { RequestOptions, WorkbenchClient } from './contracts';
@@ -53,6 +53,16 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       remove: (id) => call('removeProject', { id }),
       listSkills: (projectId, options) => run((requestId) => call('listProjectSkills', { projectId, requestId }), options),
       readSkill: (args, options) => run((requestId) => call('readProjectSkill', { ...args, requestId }), options),
+    },
+    terminals: {
+      open: (args) => call('openTerminal', args),
+      write: (args) => call('writeTerminal', args),
+      resize: (args) => call('resizeTerminal', args),
+      close: (args) => call('closeTerminal', args),
+      subscribe: (listener) => api.onTerminalOutput((value) => {
+        const parsed = terminalOutputSchema.safeParse(value);
+        if (parsed.success) listener(parsed.data);
+      }),
     },
     agents: {
       getSnapshot: () => call('agentSnapshot', undefined),

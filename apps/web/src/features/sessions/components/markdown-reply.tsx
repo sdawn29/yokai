@@ -21,7 +21,7 @@ function CodeBlock({ children }: { children: ReactNode }) {
       <CopyButton label="Copy code" onCopy={() => workbenchClient.agents.copyReplyCode(pre.current?.textContent ?? '')} />
     </div>
     <pre ref={pre} tabIndex={0} aria-label={`${language ?? 'Plain text'} code block`}
-      className="max-w-full overflow-x-auto overscroll-x-contain px-3 py-2.5 font-mono text-ui leading-6 whitespace-pre">{children}</pre>
+      className="max-w-full overflow-x-auto overscroll-x-contain px-3 py-2.5 font-mono text-xs leading-4.5 whitespace-pre">{children}</pre>
   </div>;
 }
 

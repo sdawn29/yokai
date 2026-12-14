@@ -14,7 +14,7 @@ pnpm start
 
 Electron downloads its platform binary on first launch. You can fetch it ahead of time with `pnpm --filter @yokai/desktop exec install-electron`. The GUI needs a desktop session.
 
-The desktop shell serves the React and Vite bundle. Home is the session workspace with collapsible sidebars and a Files pane. Sample content appears only in the web preview.
+The desktop shell serves the React and Vite bundle. Home is the session workspace with collapsible sidebars and a right pane with Changes, Files and a Terminal. Sample content appears only in the web preview.
 
 ### Configure Yokai in Settings
 
