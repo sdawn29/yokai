@@ -1,5 +1,5 @@
 import { agentActivityLimits } from '@yokai/workbench-contract';
-import type { AgentAnswer, AgentCommand, AgentQuestion, AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, AgentUsage, MockScenario } from '@yokai/workbench-contract';
+import type { AgentAnswer, AgentAttachment, AgentCommand, AgentQuestion, AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, AgentUsage, MockScenario } from '@yokai/workbench-contract';
 
 export type ExternalTextTask = 'title' | 'summary';
 
@@ -28,7 +28,7 @@ export interface AgentThread {
   watchUsage?(listener: (usage: AgentUsage) => void): void;
   resume?(sessionId: string): Promise<void>;
   resumableSession?(): string | undefined;
-  run(input: { prompt: string; scenario: MockScenario }, context: TurnContext): Promise<void>;
+  run(input: { prompt: string; scenario: MockScenario; attachments?: AgentAttachment[] }, context: TurnContext): Promise<void>;
   setModel?(modelId: string, settings?: AgentModelSettings): Promise<void>;
   close(): void | Promise<void>;
 }

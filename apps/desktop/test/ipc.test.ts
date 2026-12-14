@@ -309,3 +309,20 @@ test('terminal operations take only a thread, a slot and bounded values', async 
   const elsewhere = await receive(handlers, 'writeTerminal', { ...validSender, isMainFrame: false }, { ...at, data: 'ls' });
   assert.equal(elsewhere.ok ? 'ok' : elsewhere.error.code, 'FORBIDDEN');
 });
+
+test('only a message may be large, and only with attachments of the right shape', async () => {
+  const handlers = handler(async () => assert.fail('Unexpected execution'));
+  handlers.sendAgentPrompt = async () => null;
+  const send = (attachments: unknown, extra = {}) =>
+    receive(handlers, 'sendAgentPrompt', validSender, { sessionId: randomUUID(), prompt: '', scenario: 'reply', attachments, ...extra });
+  const image = (data: string) => ({ kind: 'image', name: 'a.png', mimeType: 'image/png', data });
+  assert.ok((await send([image('A'.repeat(1024 * 1024))])).ok);
+  assert.ok((await send([{ kind: 'text', name: 'a.md', text: 'x' }])).ok);
+  for (const bad of [
+    [], [image('not base64!')], [image('A'.repeat(4 * 1024 * 1024))], [{ ...image('AAAA'), mimeType: 'image/svg+xml' }],
+    Array.from({ length: 9 }, () => image('AAAA')), Array.from({ length: 4 }, () => image('A'.repeat(3 * 1024 * 1024))),
+    [{ kind: 'text', name: 'a.md', text: 'x'.repeat(256 * 1024 + 1) }], [{ ...image('AAAA'), thumbnail: 'https://example.com/a.png' }],
+  ]) assert.equal((await send(bad)).ok, false);
+  handlers.switchAgent = async () => assert.fail('Unexpected execution');
+  assert.equal((await receive(handlers, 'switchAgent', validSender, { sessionId: randomUUID(), provider: 'mock', pad: 'x'.repeat(70_000) })).ok, false);
+});

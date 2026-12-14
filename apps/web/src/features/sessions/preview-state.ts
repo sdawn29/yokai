@@ -1,9 +1,12 @@
 import { create } from 'zustand';
+import type { AgentAttachment } from '@yokai/workbench-contract';
 import type { HomeSearch, HomeSessionId, SampleSessionId } from './session-preview';
 
 interface SessionPreviewState {
   lastHome: HomeSearch;
   drafts: Partial<Record<HomeSessionId, string>>;
+  /** Files waiting to go with each draft. */
+  attachments: Partial<Record<HomeSessionId, AgentAttachment[]>>;
   messages: Partial<Record<SampleSessionId, string[]>>;
   projectExpansion: Partial<Record<string, boolean>>;
   /** The thread whose deletion was asked for outside its header menu. */
@@ -12,6 +15,7 @@ interface SessionPreviewState {
   setLastHome(selection: HomeSearch): void;
   setDraft(id: HomeSessionId, draft: string): void;
   clearSentDraft(id: HomeSessionId, draft: string): void;
+  setAttachments(id: HomeSessionId, change: (items: AgentAttachment[]) => AgentAttachment[]): void;
   addMessage(id: SampleSessionId, message: string): void;
   setProjectExpansion(changes: Record<string, boolean>): void;
 }
@@ -20,6 +24,7 @@ interface SessionPreviewState {
 export const useSessionPreview = create<SessionPreviewState>()((set) => ({
   lastHome: {},
   drafts: {},
+  attachments: {},
   messages: {},
   projectExpansion: {},
   setDeleteRequest: (deleteRequest) => set({ deleteRequest }),
@@ -28,6 +33,7 @@ export const useSessionPreview = create<SessionPreviewState>()((set) => ({
   setDraft: (id, draft) => set(({ drafts }) => ({ drafts: { ...drafts, [id]: draft } })),
   clearSentDraft: (id, draft) => set((state) => state.drafts[id]?.trim() === draft
     ? { drafts: { ...state.drafts, [id]: '' } } : state),
+  setAttachments: (id, change) => set(({ attachments }) => ({ attachments: { ...attachments, [id]: change(attachments[id] ?? []) } })),
   addMessage: (id, message) => set(({ drafts, messages }) => ({
     drafts: { ...drafts, [id]: '' },
     messages: { ...messages, [id]: [...(messages[id] ?? []), message] },

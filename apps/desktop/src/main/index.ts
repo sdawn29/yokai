@@ -39,7 +39,7 @@ import { desktopLimits, isWorkbenchDocument, settingsStorage, setupConfig, setup
 import { agentChanged, fullscreenChanged, terminalOutput, workbenchChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
 import type { IpcHandlers } from './ipc';
 
-const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
+const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 protocol.registerSchemesAsPrivileged([{ scheme: workbenchScheme, privileges: { standard: true, secure: true } }]);
 app.setName('Yokai');
 const primary = app.requestSingleInstanceLock();
@@ -633,7 +633,7 @@ const handlers: IpcHandlers = {
     agents.detachProject(id);
     return null;
   },
-  createAgentSession: async ({ provider, projectId, firstPrompt, modelId, modelSettings }) => {
+  createAgentSession: async ({ provider, projectId, firstPrompt, attachments, modelId, modelSettings }) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
     const external = isExternalAgent(provider) ? requireExternalProvider(provider) : undefined;
     const model = requestedModel(provider, modelId, projectId);
@@ -641,7 +641,7 @@ const handlers: IpcHandlers = {
     if (!roots || quitting) return null;
     external?.controller.signal.throwIfAborted();
     const sessionId = agents.create(provider, roots, projectId, model, modelSettings);
-    if (firstPrompt) agents.send({ sessionId, prompt: firstPrompt, scenario: 'reply' });
+    if (firstPrompt || attachments) agents.send({ sessionId, prompt: firstPrompt ?? '', scenario: 'reply', ...(attachments && { attachments }) });
     return sessionId;
   },
   resumeAgentSession: async ({ sessionId }) => {

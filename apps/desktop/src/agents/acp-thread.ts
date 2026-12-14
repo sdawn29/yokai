@@ -2,8 +2,8 @@ import path from 'node:path';
 import type { ChildProcessByStdio } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
 import { agentActivityLimits, agentCommandLimits, agentCommandSchema, agentLimits, agentModelsSchema, agentProviderNames, agentUsageSchema, YokaiError } from '@yokai/workbench-contract';
-import type { AgentCommand, AgentModels, AgentModelSettings, AgentUsage, ExternalAgentProvider } from '@yokai/workbench-contract';
-import type { AvailableCommand, ClientConnection, CreateElicitationRequest, CreateElicitationResponse, NewSessionRequest, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, ToolCallUpdate } from '@agentclientprotocol/sdk' with { "resolution-mode": "import" };
+import type { AgentAttachment, AgentCommand, AgentModels, AgentModelSettings, AgentUsage, ExternalAgentProvider } from '@yokai/workbench-contract';
+import type { AvailableCommand, ClientConnection, ContentBlock, CreateElicitationRequest, CreateElicitationResponse, NewSessionRequest, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, ToolCallUpdate } from '@agentclientprotocol/sdk' with { "resolution-mode": "import" };
 import { acpLimits } from '../config/constants';
 import { toolPreview } from './adapter';
 import { formContent, questionsFromForm } from './agent-questions';
@@ -224,6 +224,22 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
   let child: AgentProcess | undefined;
   let sessionId: string | undefined;
   let supportsResume = false;
+  let takes: { image?: boolean; embeddedContext?: boolean } = {};
+
+  function promptBlocks(prompt: string, attachments: AgentAttachment[] = []): ContentBlock[] {
+    const blocks: ContentBlock[] = prompt ? [{ type: 'text', text: prompt }] : [];
+    for (const file of attachments) {
+      if (file.kind === 'image') {
+        if (!takes.image) throw new YokaiError('FORBIDDEN', `${name} does not take images. Remove them and send again.`);
+        blocks.push({ type: 'image', mimeType: file.mimeType, data: file.data });
+      } else if (takes.embeddedContext) {
+        blocks.push({ type: 'resource', resource: { uri: `attachment:///${encodeURIComponent(file.name)}`, mimeType: 'text/plain', text: file.text } });
+      } else {
+        blocks.push({ type: 'text', text: `Attached file ${file.name}:\n\n${file.text}` });
+      }
+    }
+    return blocks;
+  }
   let active: TurnContext | undefined;
   let contextOverflow = false;
   let closed = false;
@@ -389,6 +405,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     }
     const canResume = Boolean(initialized.agentCapabilities?.sessionCapabilities?.resume);
     supportsResume = canResume || initialized.agentCapabilities?.loadSession === true;
+    takes = initialized.agentCapabilities?.promptCapabilities ?? {};
     if (tools && initialized.agentCapabilities?.mcpCapabilities?.http === true) {
       try {
         mcp = await startAgentMcp(tools, lifetime.signal);
@@ -487,7 +504,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         clearTimeout(timer);
       }
     },
-    async run({ prompt }, context) {
+    async run({ prompt, attachments }, context) {
       if (closed) throw new YokaiError('HOST_EXITED', `${name} disconnected. Start a new thread.`);
       const { signal } = context;
       contextOverflow = false;
@@ -539,7 +556,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         endToolTurn = mcp?.beginTurn(turn);
         const result = await connection.agent.request(acp.methods.agent.session.prompt, {
           sessionId,
-          prompt: [{ type: 'text', text: prompt }],
+          prompt: promptBlocks(prompt, attachments),
         });
         if (result.stopReason === 'cancelled') throw new YokaiError('CANCELLED', `${name} cancelled the response.`);
         if (contextOverflow) throw new ContextWindowError();

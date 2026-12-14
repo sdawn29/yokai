@@ -18,11 +18,12 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { startAgentMcp } from '../src/agents/agent-mcp';
 import type { ExtensionManifest } from '@yokai/sdk';
-import type { AgentAnswer, AgentModels, AgentQuestion, AgentUsage } from '@yokai/workbench-contract';
+import type { AgentAnswer, AgentAttachment, AgentModels, AgentQuestion, AgentUsage } from '@yokai/workbench-contract';
 import { actionSchemas, agentActivityLimits, agentLimits, agentSessionSchema, openPaneTabs, retainTabFiles, agentSnapshotSchema, changedFiles, projectSkillLimits, YokaiError } from '@yokai/workbench-contract';
 import { modelSettingsFromCatalog, readAcpModelCatalog } from '../src/agents/acp-models';
 import { acpThread } from '../src/agents/acp-thread';
 import { questionsFromForm } from '../src/agents/agent-questions';
+import { promptWithTranscript } from '../src/agents/transcript-context';
 import { approvalDetails } from '../src/agents/approval-details';
 import { AgentHistory, readLegacyThreads, parseStoredThreads, storedThread } from '../src/agents/history';
 import { AgentSessions } from '../src/agents/sessions';
@@ -1163,6 +1164,54 @@ test('a thread keeps its last usage and cost, saves them, and drops them with it
   await waitFor(() => sessions.snapshot().sessions[0]!.turns[0]!.status === 'completed');
   await sessions.switchAgent({ sessionId, provider: 'codex' }, async () => ({ roots: [tmpdir()] }));
   assert.equal(usage(), undefined);
+});
+
+const pixel = { kind: 'image', name: 'shot.png', mimeType: 'image/png', data: 'aGVsbG8=' } as const;
+const notes = { kind: 'text', name: 'my notes.md', text: '# Notes' } as const;
+
+test('attachments go to an ACP agent in the blocks it accepts', { timeout: 15_000 }, async (context) => {
+  const send = async (provider: 'claude' | 'cursor', attachments: AgentAttachment[], prompt = 'Look') => {
+    const thread = claudeThread(context, { provider }, provider === 'claude' ? ['images'] : []);
+    let text = '';
+    await thread.run({ prompt, scenario: 'reply', attachments }, {
+      signal: new AbortController().signal, emitText: (chunk) => { text += chunk; }, requestApproval: async () => 'denied',
+    });
+    return JSON.parse(text.slice(text.indexOf('Blocks: ') + 8)) as unknown;
+  };
+  assert.deepEqual(await send('claude', [pixel, notes]), [
+    { type: 'text', text: 'Look' },
+    { type: 'image', mimeType: 'image/png', data: 'aGVsbG8=' },
+    { type: 'resource', uri: 'attachment:///my%20notes.md', text: '# Notes' },
+  ]);
+  assert.deepEqual(await send('claude', [pixel], ''), [{ type: 'image', mimeType: 'image/png', data: 'aGVsbG8=' }]);
+  assert.deepEqual(await send('cursor', [notes]), [
+    { type: 'text', text: 'Look' }, { type: 'text', text: 'Attached file my notes.md:\n\n# Notes' },
+  ]);
+  await assert.rejects(send('cursor', [pixel]), /does not take images/);
+});
+
+test('a thread keeps what was attached, not the files', async (context) => {
+  const inputs: { prompt: string; attachments?: AgentAttachment[] }[] = [];
+  const fake = () => ({ async run(input: { prompt: string; attachments?: AgentAttachment[] }) { inputs.push(input); }, close() {} });
+  const sessions = new AgentSessions(fake, (snapshot) => { agentSnapshotSchema.parse(snapshot); }, { claude: fake });
+  context.after(() => sessions.stopAll());
+  const sessionId = sessions.create('claude', [tmpdir()]);
+  const thumbnail = 'data:image/jpeg;base64,aGVsbG8=';
+  sessions.send({ sessionId, prompt: '', scenario: 'reply', attachments: [{ ...pixel, thumbnail }, notes] });
+  const session = () => sessions.snapshot().sessions[0]!;
+  assert.equal(session().title, 'shot.png');
+  assert.deepEqual(session().turns[0]!.attachments, [
+    { kind: 'image', name: 'shot.png', size: 5, thumbnail }, { kind: 'text', name: 'my notes.md', size: 7 },
+  ]);
+  await waitFor(() => session().turns[0]!.status === 'completed');
+  assert.deepEqual(inputs[0]!.attachments, [pixel, notes]);
+  const [saved] = parseStoredThreads([storedThread(session())]);
+  assert.deepEqual(saved!.turns[0]!.attachments, [
+    { kind: 'image', name: 'shot.png', size: 5 }, { kind: 'text', name: 'my notes.md', size: 7 },
+  ]);
+  assert.match(promptWithTranscript(saved!.turns, 'Again'), /\[Attached: shot\.png, my notes\.md\]/);
+  const mock = sessions.create();
+  assert.throws(() => sessions.send({ sessionId: mock, prompt: 'No', scenario: 'reply', attachments: [notes] }), { code: 'INVALID_INPUT' });
 });
 
 test('a fresh agent session starts without the old reading', async (context) => {

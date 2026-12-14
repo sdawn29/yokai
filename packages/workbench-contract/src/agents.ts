@@ -136,11 +136,40 @@ const questionRequest = z.strictObject({
   status: z.enum(['pending', 'answered', 'skipped', 'expired', 'cancelled']),
 });
 export type AgentQuestionRequest = z.infer<typeof questionRequest>;
+/** One ACP message cannot pass `maxMessageBytes` (4 MiB), so an image is smaller than that once encoded. */
+export const attachmentLimits = {
+  count: 8, image: 2_621_440, text: 262_144, total: 8_388_608, source: 20_971_520, name: 255, thumbnail: 32_768,
+} as const;
+const attachmentName = z.string().min(1).max(attachmentLimits.name).regex(/^\P{Cc}+$/u);
+const thumbnail = z.string().max(attachmentLimits.thumbnail).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/).optional();
+export const imageTypes = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const;
+const agentAttachment = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('image'), name: attachmentName, mimeType: z.enum(imageTypes), thumbnail,
+    data: z.string().min(1).max(Math.ceil(attachmentLimits.image / 3) * 4).regex(/^[A-Za-z0-9+/]*={0,2}$/),
+  }),
+  z.strictObject({
+    kind: z.literal('text'), name: attachmentName,
+    text: z.string().refine((text) => new TextEncoder().encode(text).length <= attachmentLimits.text),
+  }),
+]);
+export type AgentAttachment = z.infer<typeof agentAttachment>;
+export function attachmentBytes(attachment: AgentAttachment) {
+  if (attachment.kind === 'text') return new TextEncoder().encode(attachment.text).length;
+  return Math.floor(attachment.data.length * 3 / 4) - (attachment.data.endsWith('==') ? 2 : attachment.data.endsWith('=') ? 1 : 0);
+}
+const agentAttachments = z.array(agentAttachment).min(1).max(attachmentLimits.count)
+  .refine((items) => items.reduce((total, item) => total + attachmentBytes(item), 0) <= attachmentLimits.total);
+/** What a thread keeps of an attachment. The thumbnail is never saved. */
+const attached = z.strictObject({ kind: z.enum(['image', 'text']), name: attachmentName, size: z.number().int().nonnegative(), thumbnail });
+export type AttachedFile = z.infer<typeof attached>;
 const turn = z.strictObject({
   id: z.uuid(),
   provider: agentProvider.optional(),
   model: agentModel.optional(),
-  prompt: z.string().min(1).max(agentLimits.prompt),
+  /** Empty when the message was attachments alone. */
+  prompt: z.string().max(agentLimits.prompt),
+  attachments: z.array(attached).min(1).max(attachmentLimits.count).optional(),
   response: z.string().max(agentLimits.response),
   startsContext: z.literal(true).optional(),
   responseTruncated: z.boolean().optional(),
@@ -332,7 +361,7 @@ export type WorkspaceScope = z.infer<typeof workspaceScope>;
 const workspaceEntry = z.strictObject({ path: workspacePath, name: z.string().min(1).max(4096), kind: z.enum(['directory', 'file']) });
 export type WorkspaceEntry = z.infer<typeof workspaceEntry>;
 const workspaceFile = { path: workspacePath, text: z.string().max(activityFileBytes) };
-const prompt = z.string().trim().min(1).max(agentLimits.prompt);
+const message = z.string().trim().max(agentLimits.prompt);
 export const agentActions = {
   agentSnapshot: { args: z.undefined(), result: agentSnapshotSchema },
   deleteAgentSession: { args: z.strictObject({ sessionId: agentSessionId }), result: z.null() },
@@ -438,13 +467,19 @@ export const agentActions = {
   createAgentSession: {
     args: z.strictObject({
       provider: agentProvider, projectId: projectId.optional(),
-      firstPrompt: prompt.optional(), modelId: modelId.optional(), modelSettings: agentModelSettings.optional(),
-    }).refine((args) => !(args.modelId || args.modelSettings) || (isExternalAgent(args.provider) && Boolean(args.firstPrompt))),
+      firstPrompt: message.optional(), attachments: agentAttachments.optional(),
+      modelId: modelId.optional(), modelSettings: agentModelSettings.optional(),
+    }).refine((args) => !(args.modelId || args.modelSettings) || (isExternalAgent(args.provider) && Boolean(args.firstPrompt || args.attachments)))
+      .refine((args) => args.firstPrompt !== '' || Boolean(args.attachments))
+      .refine((args) => !args.attachments || isExternalAgent(args.provider)),
     result: agentSessionId.nullable(),
   },
   resumeAgentSession: { args: z.strictObject({ sessionId: agentSessionId }), result: z.null() },
   sendAgentPrompt: {
-    args: z.strictObject({ sessionId: agentSessionId, prompt, scenario: mockScenario, fromTranscript: z.literal(true).optional() }),
+    args: z.strictObject({
+      sessionId: agentSessionId, prompt: message, attachments: agentAttachments.optional(),
+      scenario: mockScenario, fromTranscript: z.literal(true).optional(),
+    }).refine((args) => Boolean(args.prompt || args.attachments)),
     result: z.null(),
   },
   setAgentModel: { args: z.strictObject({ sessionId: agentSessionId, modelId, modelSettings: agentModelSettings.optional() }), result: agentModelsSchema.nullable() },

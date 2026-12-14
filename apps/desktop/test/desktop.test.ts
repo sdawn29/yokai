@@ -1525,6 +1525,80 @@ test('Claude permission mode, plan approval and the size notice work in a thread
   await mode.getByText('Accept edits', { exact: true }).waitFor();
 });
 
+test('images and text files go with a message, from the picker, a paste or a drop', { timeout: 40_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, false, false, true);
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const composer = page.getByRole('region', { name: 'Message composer' });
+  const waiting = composer.getByRole('list', { name: 'Attachments' });
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  const pixel = await page.screenshot({ clip: { x: 60, y: 0, width: 220, height: 140 } });
+
+  await button('Add project').click();
+  await page.getByRole('textbox', { name: 'Project name' }).fill('Attachment workspace');
+  await button('Add folders').click();
+  await button('Create project').click();
+  await page.getByRole('heading', { name: 'Attachment workspace', level: 1 }).waitFor();
+  await button('New thread').click();
+  await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
+
+  // A message may be a file alone, from the new thread screen too.
+  await composer.locator('input[type="file"]').setInputFiles({ name: 'shot.png', mimeType: 'image/png', buffer: pixel });
+  await waiting.getByRole('img', { name: 'shot.png' }).waitFor();
+  await button('Send message').click();
+  await log.getByText(/Blocks: .*"type":"image","mimeType":"image\/png"/).waitFor();
+  await log.getByRole('img', { name: 'shot.png' }).waitFor();
+  assert.equal(await log.getByRole('img', { name: 'shot.png' }).evaluate((image: HTMLImageElement) => image.naturalWidth > 0), true);
+  assert.equal(await button('Retry').count(), 0);
+  assert.equal(await waiting.count(), 0);
+
+  const offer = (event: 'paste' | 'drop', name: string, type: string, content: string) => page.getByRole('textbox', { name: 'Message' })
+    .evaluate((node, file) => {
+      const data = new DataTransfer();
+      data.items.add(new File([file.content], file.name, { type: file.type }));
+      node.dispatchEvent(file.event === 'paste'
+        ? new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+        : new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+    }, { event, name, type, content });
+  await offer('drop', 'notes.md', 'text/markdown', '# Notes');
+  await waiting.getByText('notes.md', { exact: true }).waitFor();
+  // The remove button sits on the corner, clear of the name.
+  assert.equal((await button('Remove notes.md').boundingBox())!.width, 20);
+  await offer('paste', 'clip.mov', 'video/quicktime', 'x');
+  await composer.getByRole('alert').getByText('clip.mov not attached', { exact: true }).waitFor();
+  await offer('paste', 'extra.txt', 'text/plain', 'x');
+  await button('Remove extra.txt').click();
+  assert.equal(await waiting.getByRole('listitem').count(), 1);
+
+  await page.getByRole('textbox', { name: 'Message' }).fill('Read this');
+  await page.getByRole('textbox', { name: 'Message' }).press('ControlOrMeta+Enter');
+  await log.getByText(/"type":"resource".*notes\.md.*"text":"# Notes"/).waitFor();
+  await log.getByRole('list', { name: 'Attachments' }).last().getByText('notes.md', { exact: true }).waitFor();
+
+  // A picture too large for one agent message is redrawn smaller, not refused.
+  const large = await page.getByRole('textbox', { name: 'Message' }).evaluate(async (node) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1600;
+    const paint = canvas.getContext('2d')!;
+    const pixels = paint.createImageData(1600, 1600);
+    for (let at = 0; at < pixels.data.length; at += 65536) crypto.getRandomValues(pixels.data.subarray(at, at + 65536));
+    paint.putImageData(pixels, 0, 0);
+    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((made) => resolve(made!), 'image/png'));
+    const data = new DataTransfer();
+    data.items.add(new File([blob], 'large.png', { type: 'image/png' }));
+    node.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    return blob.size;
+  });
+  assert.ok(large > 2_621_440);
+  await waiting.getByRole('img', { name: 'large.png' }).waitFor();
+  assert.match((await waiting.getByRole('listitem').getAttribute('title'))!, /large\.png · (\d+ KB|[12]\.\d MB)$/);
+  await button('Send message').click();
+  await log.getByRole('img', { name: 'large.png' }).waitFor();
+  await log.getByText(/Blocks: .*"mimeType":"image\/jpeg"/).waitFor();
+});
+
 test('the meter shows the context and cost the agent reports', { timeout: 40_000 }, async (context) => {
   const { application, page, workspace } = await launchWorkbench(context, false, false, true);
   await application.evaluate(({ dialog }, folder) => {

@@ -44,7 +44,12 @@ export function useAgentAction() {
       }
     },
     onSuccess: (_, action) => {
-      if (action.type === 'send') useSessionPreview.getState().clearSentDraft(action.args.sessionId, action.args.prompt);
+      if (action.type !== 'send') return;
+      const { clearSentDraft, setAttachments } = useSessionPreview.getState();
+      const { sessionId, prompt, attachments } = action.args;
+      clearSentDraft(sessionId, prompt);
+      // Anything added while the message was on its way stays.
+      if (attachments) setAttachments(sessionId, (items) => items.filter((item) => !attachments.includes(item)));
     },
   });
 }

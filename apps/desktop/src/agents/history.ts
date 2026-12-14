@@ -116,6 +116,7 @@ export function storedThread({ id, title, provider, projectId, model, turns, res
   nativeSummary, externalSummary, contextLimitReached, usage }: SavedAgentSession): SavedAgentSession {
   const savedTurns = turns.map((turn) => ({
     ...turn, toolCalls: storedCalls(turn.toolCalls),
+    attachments: turn.attachments?.map(({ kind, name, size }) => ({ kind, name, size })),
     approval: turn.approval && { ...turn.approval, details: undefined },
     earlierApprovals: turn.earlierApprovals?.map((approval) => ({ ...approval, details: undefined })),
   }));

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario } from '@yokai/workbench-contract';
-import type { AgentModelSettings, AgentSession, MockScenario, NativeModels } from '@yokai/workbench-contract';
+import type { AgentModelSettings, AgentSession, MockScenario, NativeModels, AgentAttachment } from '@yokai/workbench-contract';
 import { ArrowDownIcon, Button, CircleXIcon, Select, SlidersIcon, StopIcon, Tooltip } from '@yokai/ui';
 import { paths } from '../../../config/constants';
 import { useHint, useShortcut } from '../../shortcuts';
@@ -18,6 +18,7 @@ import { MarkdownReply } from './markdown-reply';
 import { PromptActions, ReplyActions } from './message-actions';
 import { PendingApproval } from './approval-card';
 import { UsageMeter } from './usage-meter';
+import { AttachmentList } from './attachment-list';
 import { PendingQuestion, QuestionRecord } from './question-card';
 import { ChangedFiles } from './changed-files';
 import { LiveStatus } from './live-status';
@@ -41,6 +42,8 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
   openFile(turnId: string, toolCallId: string, path: string, diffLine?: number): void;
 }) {
   const draft = useSessionPreview((state) => state.drafts[session.id] ?? '');
+  const attachments = useSessionPreview((state) => state.attachments[session.id]);
+  const setAttachments = useSessionPreview((state) => state.setAttachments);
   const write = useSessionPreview((state) => state.setDraft);
   const [configuringModel, setConfiguringModel] = useState(false);
   const [connectionView, setConnectionView] = useState<'options' | 'transcript' | 'returning'>('options');
@@ -87,15 +90,16 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
 
   const composerDisabled = busy || providerUnavailable || Boolean(session.historyOnly && !usingTranscript);
 
-  function sendPrompt(prompt: string) {
+  function sendPrompt(prompt: string, files?: AgentAttachment[]) {
     follow(true);
     actions.mutate({ type: 'send', args: {
       sessionId: session.id, prompt, scenario, ...(usingTranscript && { fromTranscript: true }),
+      ...(files?.length && { attachments: files }),
     } });
   }
 
   function send() {
-    if (!configuringModel) sendPrompt(draft.trim());
+    if (!configuringModel) sendPrompt(draft.trim(), attachments);
   }
 
   // Keeps whatever is already in the box.
@@ -157,8 +161,11 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
           const hasReply = Boolean(turn.status === 'running' || turn.response || turn.responseTruncated || turn.approval || turn.plan?.length || turn.toolCalls?.length || turn.notices?.length || turn.questions?.length || turn.error
             || turn.startedAt !== undefined || turn.elapsedMs !== undefined || turn.status === 'stopped' || turn.status === 'interrupted');
           return <article key={turn.id} className="flex min-w-0 flex-col gap-3" aria-label="Conversation turn">
-            <UserMessage>{turn.prompt}</UserMessage>
-            <PromptActions prompt={turn.prompt} onEdit={() => editPrompt(turn.prompt)} />
+            {turn.attachments && <AttachmentList items={turn.attachments} className="max-w-[80%] justify-end self-end" />}
+            {turn.prompt && <>
+              <UserMessage>{turn.prompt}</UserMessage>
+              <PromptActions prompt={turn.prompt} onEdit={() => editPrompt(turn.prompt)} />
+            </>}
             {hasReply && <AgentReply provider={turn.provider ?? session.provider} model={turn.model?.name}>
               <TurnActivity sessionId={session.id} turn={turn} openFile={(toolCallId, path, diffLine) => openFile(turn.id, toolCallId, path, diffLine)} />
               {turn.questions?.map((request) => request.status !== 'pending' &&
@@ -181,7 +188,8 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
                 <ChangedFiles calls={turn.toolCalls ?? []}
                   onOpen={(toolCallId, path) => openFile(turn.id, toolCallId, path)} />
                 <ReplyActions response={turn.response}
-                  onRetry={turn === latest && !composerDisabled && !configuringModel ? () => {
+                  // The files are gone once sent, so the message cannot be sent again as it was.
+                  onRetry={turn === latest && !turn.attachments && !composerDisabled && !configuringModel ? () => {
                     // The button leaves with this turn, so focus moves to the conversation.
                     log.current?.focus();
                     sendPrompt(turn.prompt);
@@ -244,7 +252,10 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
           }} />
         : plan && <PlanDock key={active?.id} plan={plan} />}
     </div>}
-    <SessionComposer slash={{
+    <SessionComposer attachments={{
+        items: attachments ?? [], onChange: (change) => setAttachments(session.id, change),
+        ...(!isExternalAgent(session.provider) && { refusedBy: providerName }),
+      }} slash={{
         projectId: session.projectId, agent: providerUnavailable ? undefined : session.provider, agentCommands: session.commands,
         deletableSessionId: active ? undefined : session.id,
         canChooseModel: !busy && !session.historyOnly && (!isMock || groups.length > 1),

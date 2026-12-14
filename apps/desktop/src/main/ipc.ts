@@ -10,6 +10,9 @@ interface Sender {
   url: string | undefined;
 }
 
+/** Only a message carries attachments, so only its two actions may be larger than the default budget. */
+const budgets: Partial<Record<keyof Actions, number>> = { sendAgentPrompt: 12 * 1024 * 1024, createAgentSession: 12 * 1024 * 1024 };
+
 export type IpcHandlers = { [K in keyof Actions]: (args: Actions[K]['args']) => Promise<Actions[K]['result']> };
 
 export function receive<K extends keyof Actions>(
@@ -24,7 +27,7 @@ export function receive<K extends keyof Actions>(
       if (!sender.matchesWindow || !sender.isMainFrame || sender.origin !== workbenchOrigin || !isWorkbenchDocument(sender.url)) {
         throw new YokaiError('FORBIDDEN', 'IPC sender is not the Yokai workbench');
       }
-      const parsed = (args === undefined || fitsJsonBudget(args)) && validate.safeParse(args);
+      const parsed = (args === undefined || fitsJsonBudget(args, budgets[action])) && validate.safeParse(args);
       if (!parsed || !parsed.success) throw new YokaiError('INVALID_REQUEST', 'Invalid workbench request');
       return { ok: true, value: await run(parsed.data) };
     } catch (error) {

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { viewedChangesLimit, agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, openPaneTabs, problem, retainTabFiles, YokaiError } from '@yokai/workbench-contract';
-import type { AgentAnswer, AgentQuestion, AgentQuestionRequest, ChangesState, Actions, AgentModel, AgentModelSettings, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels } from '@yokai/workbench-contract';
+import { viewedChangesLimit, agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, openPaneTabs, problem, retainTabFiles, YokaiError, attachmentBytes } from '@yokai/workbench-contract';
+import type { AgentAnswer, AgentAttachment, AgentQuestion, AgentQuestionRequest, ChangesState, Actions, AgentModel, AgentModelSettings, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels } from '@yokai/workbench-contract';
 import { agentApprovalConfig } from '../config/constants';
 import type { AgentThread, ExternalAgentFactory } from './adapter';
 import { interruptTurn } from './history';
@@ -366,11 +366,14 @@ export class AgentSessions {
     }
   }
 
-  send({ sessionId, prompt, scenario }: Actions['sendAgentPrompt']['args']) {
+  send({ sessionId, prompt, scenario, attachments }: Actions['sendAgentPrompt']['args']) {
     const session = this.state.sessions.find(({ id }) => id === sessionId);
     if (!session) throw new YokaiError('NOT_FOUND', 'Session is unavailable.');
     if (session.historyOnly) throw new YokaiError('FORBIDDEN', 'Start a new thread to send a message.');
     this.requireExternalProvider(session.provider);
+    if (attachments && !isExternalAgent(session.provider)) {
+      throw new YokaiError('INVALID_INPUT', `${agentProviderNames[session.provider]} does not take attachments.`);
+    }
     if (this.running.has(sessionId) || this.configuring.has(sessionId)) throw new YokaiError('BUSY', 'The thread is busy.');
     const native = isNativeAgent(session.provider) ? this.requireNativeProvider(session.provider) : undefined;
     let thread = this.threads.get(sessionId);
@@ -379,10 +382,10 @@ export class AgentSessions {
       this.threads.set(sessionId, thread);
     }
     if (!thread) throw new YokaiError('NOT_FOUND', 'Session is unavailable.');
-    this.startTurn(session, thread, prompt, scenario, native);
+    this.startTurn(session, thread, prompt, scenario, native, undefined, attachments);
   }
 
-  async continueFromTranscript({ sessionId, prompt }: Actions['sendAgentPrompt']['args'], prepare: (
+  async continueFromTranscript({ sessionId, prompt, attachments }: Actions['sendAgentPrompt']['args'], prepare: (
     provider: ExternalAgentProvider, projectId?: string, standaloneRoot?: string,
   ) => Promise<string[]>, validate?: (roots: string[], projectId?: string) => Promise<void>) {
     const session = this.state.sessions.find(({ id }) => id === sessionId);
@@ -419,14 +422,14 @@ export class AgentSessions {
           throw new YokaiError('CANCELLED', 'The thread workspace or provider changed. Try again.');
         }
         return nextPrompt;
-      });
+      }, attachments);
     } finally {
       this.configuring.delete(sessionId);
     }
   }
 
   private startTurn(session: AgentSession, thread: AgentThread, prompt: string, scenario: Actions['sendAgentPrompt']['args']['scenario'],
-    native?: NativeProvider, transcriptPrompt?: (signal: AbortSignal) => Promise<string>) {
+    native?: NativeProvider, transcriptPrompt?: (signal: AbortSignal) => Promise<string>, attachments?: AgentAttachment[]) {
     const sessionId = session.id;
     const startedAt = Date.now();
     const run: Run = { id: randomUUID(), controller: new AbortController(), startedTime: performance.now() };
@@ -434,14 +437,22 @@ export class AgentSessions {
     this.update(sessionId, (current) => ({
       ...current, newAgentSession: undefined, modelSettings: undefined,
       ...(transcriptPrompt && { historyOnly: undefined, canResume: undefined, model: current.contextLimitReached ? current.model : undefined, models: undefined }),
-      title: current.turns.length === 0 ? shortThreadTitle(prompt) || current.title : current.title,
+      title: current.turns.length === 0 ? shortThreadTitle(prompt || attachments?.[0]?.name || '') || current.title : current.title,
       turns: [...current.turns, {
         id: run.id, provider: current.provider, model: transcriptPrompt && !current.contextLimitReached ? undefined : current.model,
         prompt, response: '', status: 'running', startedAt,
+        // The thread records what was attached; the files themselves only pass through.
+        ...(attachments && { attachments: attachments.map((file) => ({
+          kind: file.kind, name: file.name, size: attachmentBytes(file), ...(file.kind === 'image' && file.thumbnail && { thumbnail: file.thumbnail }),
+        })) }),
         ...(isNativeAgent(current.provider) && current.newAgentSession ? { startsContext: true } : {}),
       }],
     }));
-    void this.execute(sessionId, thread, run, { prompt, scenario }, native, transcriptPrompt);
+    void this.execute(sessionId, thread, run, {
+      prompt, scenario,
+      ...(attachments && { attachments: attachments.map((file) => file.kind === 'image'
+        ? { kind: file.kind, name: file.name, mimeType: file.mimeType, data: file.data } : file) }),
+    }, native, transcriptPrompt);
   }
 
   async setModel({ sessionId, modelId, modelSettings }: Actions['setAgentModel']['args']) {

@@ -1,11 +1,16 @@
 import { useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import { ArrowUpIcon, Button, SlashMenu, SlashMenuInput } from '@yokai/ui';
+import { ArrowUpIcon, Button, PaperclipIcon, SlashMenu, SlashMenuInput, Tooltip } from '@yokai/ui';
+import { attachmentBytes } from '@yokai/workbench-contract';
+import type { AgentAttachment } from '@yokai/workbench-contract';
+import { addAttachments, readAttachments } from '../data/read-attachments';
+import type { AttachmentProblem } from '../data/read-attachments';
+import { AttachmentList } from './attachment-list';
 import { isShortcut, useHint, useShortcut } from '../../shortcuts';
 import { useSlashCommands } from './use-slash-commands';
 import type { SlashContext } from './use-slash-commands';
 
-export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, context, mode, options, feedback, activeControl, focusOnMount, inputRef, slash }: {
+export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, context, mode, options, feedback, activeControl, focusOnMount, inputRef, slash, attachments }: {
   draft: string;
   onDraft(value: string): void;
   onSend(): void;
@@ -21,6 +26,12 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   focusOnMount?: boolean;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
   slash?: SlashContext;
+  attachments?: {
+    items: AgentAttachment[];
+    onChange(change: (items: AgentAttachment[]) => AgentAttachment[]): void;
+    /** The name of a chosen agent that takes none. */
+    refusedBy?: string;
+  };
 }) {
   const localInput = useRef<HTMLTextAreaElement>(null);
   const input = inputRef ?? localInput;
@@ -30,7 +41,30 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   // `/model` and `/project` press the same chip the pointer would, once the menu has given focus back.
   const press = (slot: RefObject<HTMLDivElement | null>) => { requestAnimationFrame(() => slot.current?.querySelector('button')?.click()); };
   const commands = useSlashCommands({ ...slash, draft, limit, onDraft, openModel: () => press(optionsSlot), openProject: () => press(contextSlot) });
-  const canSend = !disabled && draft.length <= limit && Boolean(draft.trim());
+  const picker = useRef<HTMLInputElement>(null);
+  const [problem, setProblem] = useState<AttachmentProblem>();
+  const [reading, setReading] = useState(0);
+  const [over, setOver] = useState(false);
+  const items = attachments?.items ?? [];
+  const blocked = items.length > 0 && Boolean(attachments?.refusedBy);
+  const attachable = attachments && !attachments.refusedBy;
+  const canSend = !disabled && !blocked && !reading && draft.length <= limit && Boolean(draft.trim() || items.length);
+  async function attach(files: File[]) {
+    if (!attachments || !files.length) return;
+    if (attachments.refusedBy) {
+      setProblem({ title: `${files[0]!.name} not attached`, text: `${attachments.refusedBy} does not take attachments.` });
+      return;
+    }
+    setReading((count) => count + 1);
+    const read = await readAttachments(files);
+    setReading((count) => count - 1);
+    attachments.onChange((current) => {
+      const next = addAttachments(current, read);
+      setProblem(next.problem);
+      return next.items;
+    });
+    input.current?.focus();
+  }
   useShortcut('composer.focus', () => input.current?.focus());
   useShortcut('composer.model', slash?.canChooseModel ? () => press(optionsSlot) : undefined);
   useShortcut('composer.project', slash?.canChooseProject ? () => press(contextSlot) : undefined);
@@ -44,20 +78,58 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
     {commands.feedback}
     <section aria-label="Message composer" className="@container grid gap-2">
       <SlashMenu groups={commands.groups} status={commands.status} anchor={surface} onOpenChange={commands.onOpenChange}>
-      <form ref={setSurface} className="ui-input-shell ui-focus-proxy flex min-w-0 items-end gap-2 border border-solid border-line bg-sidebar p-2 ps-0" onSubmit={(event) => {
+      <form ref={setSurface} className="ui-input-shell ui-focus-proxy relative min-w-0 border border-solid border-line bg-sidebar" onSubmit={(event) => {
         event.preventDefault();
         if (!canSend) return;
         input.current?.focus();
+        setProblem(undefined);
         onSend();
-      }}>
+      }}
+        onDragOver={(event) => {
+          if (!event.dataTransfer.types.includes('Files')) return;
+          event.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false); }}
+        onDrop={(event) => {
+          setOver(false);
+          if (!event.dataTransfer.files.length) return;
+          event.preventDefault();
+          void attach(Array.from(event.dataTransfer.files));
+        }}>
+        {items.length > 0 && <div className="border-b border-line p-2.5">
+          <AttachmentList items={items.map((item) => ({ kind: item.kind, name: item.name, size: attachmentBytes(item), ...(item.kind === 'image' && { thumbnail: item.thumbnail }) }))}
+            onRemove={(index) => {
+              setProblem(undefined);
+              attachments!.onChange((current) => current.filter((_, at) => at !== index));
+              input.current?.focus();
+            }} />
+        </div>}
+        <div className={`flex min-w-0 items-end gap-2 p-2 ${attachable ? '' : 'ps-0'}`}>
+        {attachable && <>
+          <Tooltip text="Attach files"><Button type="button" variant="ghost" aria-label="Attach files" className="size-8 shrink-0 p-0 text-muted"
+            onClick={() => picker.current?.click()}><PaperclipIcon size={16} /></Button></Tooltip>
+          <input ref={picker} type="file" multiple hidden onChange={(event) => {
+            void attach(Array.from(event.currentTarget.files ?? []));
+            event.currentTarget.value = '';
+          }} />
+        </>}
         <SlashMenuInput ref={input} aria-label="Message" placeholder={placeholder} autoFocus={focusOnMount}
           rows={1} maxLength={limit} value={draft} onChange={(event) => onDraft(event.currentTarget.value)}
+          onPaste={(event) => {
+            const files = Array.from(event.clipboardData.files);
+            const words = event.clipboardData.getData('text/plain');
+            // Some apps put a picture of the copied text beside it. A copied file only brings its own name.
+            if (!attachments || !files.length || (words && !files.some(({ name }) => words.includes(name)))) return;
+            event.preventDefault();
+            void attach(files);
+          }}
           onKeyDown={(event) => {
             if (!event.nativeEvent.isComposing && isShortcut('composer.send', event.nativeEvent)) {
               event.preventDefault();
               if (canSend) event.currentTarget.form?.requestSubmit();
             }
-          }} className="max-h-40 min-h-8 min-w-0 flex-1 px-4 py-1.5 text-ui leading-5 placeholder:text-subtle [field-sizing:content]" />
+          }} className={`${attachable ? 'px-1' : 'px-4'} max-h-40 min-h-8 min-w-0 flex-1 py-1.5 text-ui leading-5 placeholder:text-subtle [field-sizing:content]`} />
         <div className="flex h-8 shrink-0 items-center gap-1.5">
           {draft.length >= limit * 0.9 && <span aria-label={`${draft.length} of ${limit} characters`}
             className="text-xs tabular-nums text-muted">{draft.length}/{limit}</span>}
@@ -66,8 +138,17 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
             <ArrowUpIcon size={16} weight="bold" />
           </Button>}
         </div>
+        </div>
+        {over && attachable && <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 border border-dashed border-ink bg-sidebar/95 text-ui font-medium">
+          <PaperclipIcon size={16} /> Drop to attach
+        </div>}
       </form>
       </SlashMenu>
+      {blocked ? <p role="alert" className="px-2 text-xs text-muted">{attachments!.refusedBy} does not take attachments. Remove them to send.</p>
+        : problem && <div role="alert" className="px-2">
+          <p className="text-xs text-danger">{problem.title}</p>
+          <p className="text-xs text-muted">{problem.text}</p>
+        </div>}
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 px-1">
         {context && <div ref={contextSlot} className="flex min-w-0 max-w-full items-center">{context}</div>}
         <span className="flex-1" />

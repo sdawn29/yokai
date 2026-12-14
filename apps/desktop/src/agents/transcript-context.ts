@@ -18,6 +18,10 @@ function excerpt(text: string, limit = maxMessageLength) {
   return text.slice(0, limit).replace(/[\uD800-\uDBFF]$/u, '') + '… [excerpt]';
 }
 
+/** A fresh session does not get the files again, only their names. */
+const asked = ({ prompt, attachments }: AgentTurn) => attachments
+  ? `${prompt}${prompt && '\n'}[Attached: ${attachments.map(({ name }) => name).join(', ')}]` : prompt;
+
 function recentTranscript(turns: readonly AgentTurn[], compact = false) {
   const entries: string[] = [];
   const recent = compact ? 3 : turns.length;
@@ -26,7 +30,7 @@ function recentTranscript(turns: readonly AgentTurn[], compact = false) {
   for (let index = turns.length - 1; index >= 0 && entries.length < recent; index--) {
     const turn = turns[index]!;
     const entry = JSON.stringify({
-      user: excerpt(turn.prompt, limit),
+      user: excerpt(asked(turn), limit),
       assistant: excerpt(turn.response, limit),
       status: turn.status,
       ...(turn.responseTruncated && { responseTruncated: true }),
@@ -61,7 +65,7 @@ function* summaryBatches(turns: readonly AgentTurn[], start: number, end: number
   let through: string | undefined;
   for (let index = start; index < end; index++) {
     const turn = turns[index]!;
-    const messages = ([['user', turn.prompt], ['assistant', turn.response]] as const).flatMap(([role, message]) =>
+    const messages = ([['user', asked(turn)], ['assistant', turn.response]] as const).flatMap(([role, message]) =>
       (message.match(/.{1,1600}/gsu) ?? []).map((text) => JSON.stringify({ turn: index + 1, status: turn.status, role, text })));
     const bytes = messages.reduce((total, entry) => total + Buffer.byteLength(entry) + 1, 0);
     if (bytes > remaining && entries.length) {

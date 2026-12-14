@@ -149,7 +149,7 @@ lines.on('line', (line) => {
         break;
       }
       reply(id, { protocolVersion: 1, agentCapabilities: {
-        loadSession: true, ...(supportsMcp && { mcpCapabilities: { http: true } }),
+        loadSession: true, ...((claude || process.argv[2] === 'images') && { promptCapabilities: { image: true, embeddedContext: true } }), ...(supportsMcp && { mcpCapabilities: { http: true } }),
         ...(acpCatalog && { sessionCapabilities: { additionalDirectories: {}, options: {}, resume: {} } }),
         ...(!acpCatalog && cursorParameters && model === 'configurable' && { sessionCapabilities: { options: {} } }),
       }, authMethods: [] });
@@ -223,7 +223,7 @@ lines.on('line', (line) => {
     }
     case 'session/prompt': {
       if (settingsWorkspace) process.exit(4);
-      const text = params.prompt[0].text;
+      const text = params.prompt[0].text ?? '';
       if (params.sessionId !== remote) {
         send({ id, error: { code: -32602, message: 'Unexpected session' } });
         break;
@@ -318,6 +318,12 @@ lines.on('line', (line) => {
             ],
           } });
         }
+        break;
+      }
+      if (params.prompt.length > 1 || text === '') {
+        update('Blocks: ' + JSON.stringify(params.prompt.map(({ type, mimeType, data, resource, text: words }) =>
+          ({ type, mimeType, data, uri: resource?.uri, text: words ?? resource?.text }))));
+        reply(id, { stopReason: 'end_turn' });
         break;
       }
       if (text === 'usage') {

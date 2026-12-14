@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { FolderIcon, Select } from '@yokai/ui';
-import { agentLimits } from '@yokai/workbench-contract';
+import { agentLimits, isExternalAgent, agentProviderNames } from '@yokai/workbench-contract';
 import type { AgentModelSettings, AgentProvider, NativeModels, Project } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
 import { useLayout } from '../../../app/layout-state';
@@ -33,6 +33,8 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
   const draft = useSessionPreview((state) => state.drafts.new ?? '');
   const setDraft = useSessionPreview((state) => state.setDraft);
   const clearDraft = useSessionPreview((state) => state.clearSentDraft);
+  const attachments = useSessionPreview((state) => state.attachments.new);
+  const setAttachments = useSessionPreview((state) => state.setAttachments);
   const [selectedModel, setSelectedModel] = useState<{ value: string; settings?: AgentModelSettings }>();
   const [configuringModel, setConfiguringModel] = useState(false);
   const [mode, setMode] = useState<string>();
@@ -55,12 +57,14 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
     const firstPrompt = draft.trim();
     // The mode is picked apart from the model, so a later model choice keeps it. Only Claude has one.
     const settings = { ...selectedModel?.settings, ...(modes && mode && { mode }) };
+    const files = attachments?.length ? attachments : undefined;
     create.mutate({
-      ...selection, firstPrompt, ...(Object.keys(settings).length && { modelSettings: settings }), ...(project ? { projectId: project.id } : {}),
+      ...selection, firstPrompt: firstPrompt || (files ? '' : undefined), ...(files && { attachments: files }), ...(Object.keys(settings).length && { modelSettings: settings }), ...(project ? { projectId: project.id } : {}),
     }, {
       onSuccess: (id) => {
         if (!id) return;
         clearDraft('new', firstPrompt);
+        if (files) setAttachments('new', (items) => items.filter((item) => !files.includes(item)));
         // Tabs opened beside the draft stay open in the thread it became.
         const tabs = useLayout.getState().utilityTabs;
         if (tabs.length) void workbenchClient.agents.setWorkspaceFilesState({ sessionId: id, tabs }).catch(() => undefined);
@@ -74,7 +78,10 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
       <WatchingYokaiMark />
       <h2 className="ui-page-title">Start a conversation</h2>
     </div>
-    <SessionComposer slash={{ projectId: project?.id, agent: disabled ? undefined : selection?.provider, canChooseProject: !loading && !create.isPending,
+    <SessionComposer attachments={{
+        items: attachments ?? [], onChange: (change) => setAttachments('new', change),
+        ...(selection && !isExternalAgent(selection.provider) && { refusedBy: agentProviderNames[selection.provider] }),
+      }} slash={{ projectId: project?.id, agent: disabled ? undefined : selection?.provider, canChooseProject: !loading && !create.isPending,
         canChooseModel: !loading && !create.isPending }}
       draft={draft} onDraft={(value) => setDraft('new', value)} onSend={send}
       disabled={disabled || configuringModel} limit={agentLimits.prompt} placeholder="Describe a task…" focusOnMount
