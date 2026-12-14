@@ -40,14 +40,15 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
   const [mode, setMode] = useState<string>();
   const projectHint = useHint('composer.project').text;
   const project = projects.find(({ id }) => id === projectId);
-  const { groups, catalogs, claudeMode } = useModelChoices({ cursorAvailable, codexAvailable, claudeAvailable, nativeModels, projectId, enabled: !projectId || Boolean(project) });
+  const { groups, catalogs, permissionModes } = useModelChoices({ cursorAvailable, codexAvailable, claudeAvailable, nativeModels, projectId, enabled: !projectId || Boolean(project) });
   const defaultChoice = groups.find(({ provider }) => provider === draftAgent)?.provider ?? groups[0]?.provider ?? 'mock';
   const choice = selectedModel?.value ?? defaultChoice;
   const selection = findModelChoice(groups, choice);
   const disabled = loading || create.isPending || !selection || Boolean(projectId && !project);
-  const modes = selection?.provider === 'claude' ? claudeMode : undefined;
+  const modes = selection?.provider === 'claude' || selection?.provider === 'codex' ? permissionModes[selection.provider] : undefined;
 
   function setProject(project?: string) {
+    setMode(undefined);
     if (selectedModel?.settings) setSelectedModel({ value: selectedModel.value });
     void navigate({ to: paths.home, search: { session: 'new', project, agent: draftAgent }, replace: true });
   }
@@ -55,7 +56,6 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
   function send() {
     if (!selection || configuringModel) return;
     const firstPrompt = draft.trim();
-    // The mode is picked apart from the model, so a later model choice keeps it. Only Claude has one.
     const settings = { ...selectedModel?.settings, ...(modes && mode && { mode }) };
     const files = attachments?.length ? attachments : undefined;
     create.mutate({
@@ -103,6 +103,9 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
       mode={modes && <ModeSelect mode={modes} value={mode ?? modes.current} disabled={loading || create.isPending} onChange={setMode} />}
       options={<ModelPicker key={projectId ?? noProject} scope={projectId ? { kind: 'project', projectId } : undefined} disabled={loading || create.isPending}
           value={choice} agents={groups} settings={selectedModel?.settings} onConfigureChange={setConfiguringModel}
-          onValueChange={(value, settings) => setSelectedModel({ value, settings })} />} />
+          onValueChange={(value, settings) => {
+            if (findModelChoice(groups, value)?.provider !== selection?.provider) setMode(undefined);
+            setSelectedModel({ value, settings });
+          }} />} />
   </>;
 }

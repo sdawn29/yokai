@@ -8,6 +8,7 @@ type AgentAction =
   | { type: 'send'; args: Actions['sendAgentPrompt']['args'] }
   | { type: 'model'; args: Actions['setAgentModel']['args'] }
   | { type: 'switch'; args: Actions['switchAgent']['args'] }
+  | { type: 'steer'; args: Actions['steerAgentTurn']['args'] }
   | { type: 'stop'; args: Actions['stopAgentTurn']['args'] }
   | { type: 'answer'; args: Actions['answerAgentApproval']['args'] }
   | { type: 'question'; args: Actions['answerAgentQuestion']['args'] };
@@ -38,15 +39,17 @@ export function useAgentAction() {
         case 'send': return workbenchClient.agents.send(action.args);
         case 'model': return workbenchClient.agents.setModel(action.args);
         case 'switch': return workbenchClient.agents.switchAgent(action.args);
+        case 'steer': return workbenchClient.agents.steer(action.args);
         case 'stop': return workbenchClient.agents.stop(action.args);
         case 'answer': return workbenchClient.agents.answer(action.args);
         case 'question': return workbenchClient.agents.answerQuestion(action.args);
       }
     },
     onSuccess: (_, action) => {
-      if (action.type !== 'send') return;
+      if (action.type !== 'send' && action.type !== 'steer') return;
       const { clearSentDraft, setAttachments } = useSessionPreview.getState();
-      const { sessionId, prompt, attachments } = action.args;
+      const { sessionId, prompt } = action.args;
+      const attachments = action.type === 'send' ? action.args.attachments : undefined;
       clearSentDraft(sessionId, prompt);
       // Anything added while the message was on its way stays.
       if (attachments) setAttachments(sessionId, (items) => items.filter((item) => !attachments.includes(item)));

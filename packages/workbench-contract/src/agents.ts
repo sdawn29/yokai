@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { projectId } from './projects';
 import { workspaceTerminalTabs } from './terminal';
 
-export const agentLimits = { sessions: 12, prompt: 8192, response: 8192, approvalDetails: 4096, agentApprovalDetails: 65536 } as const;
-export const agentActivityLimits = { tools: 12, approvals: 8, planSteps: 12, label: 256, toolDetails: 1024, files: 4, thoughts: 12, thought: 2048, notices: 4, notice: 512, questions: 4 } as const;
+export const agentLimits = { sessions: 12, steers: 16, prompt: 8192, response: 8192, approvalDetails: 4096, agentApprovalDetails: 65536 } as const;
+export const agentActivityLimits = { work: 32, workText: 4096, tools: 12, approvals: 8, planSteps: 12, label: 256, toolDetails: 1024, files: 4, thoughts: 12, thought: 2048, notices: 4, notice: 512, questions: 4 } as const;
 /** A form past any of these is declined: a question is never shown in part. */
 export const questionLimits = { fields: 8, options: 16, title: 64, prompt: 2000, label: 256, description: 1024, answer: 2000 } as const;
 /** Slash commands an agent offers. A name is typed as one word after `/`. */
@@ -169,6 +169,8 @@ const turn = z.strictObject({
   model: agentModel.optional(),
   /** Empty when the message was attachments alone. */
   prompt: z.string().max(agentLimits.prompt),
+  steers: z.array(z.string().min(1).max(agentLimits.prompt)).max(agentLimits.steers).optional(),
+  canSteer: z.literal(true).optional(),
   attachments: z.array(attached).min(1).max(attachmentLimits.count).optional(),
   response: z.string().max(agentLimits.response),
   startsContext: z.literal(true).optional(),
@@ -206,7 +208,7 @@ export const agentModelsSchema = z.strictObject({
   ...modelChoices,
   effort: z.strictObject(modelChoices).optional(),
   contextLength: z.strictObject(modelChoices).optional(),
-  /** The agent's permission modes. Only Claude Code's are offered. */
+  /** The agent's permission modes. */
   mode: z.strictObject(modelChoices).optional(),
 });
 export type AgentModels = z.infer<typeof agentModelsSchema>;
@@ -296,6 +298,19 @@ export const agentUsageSchema = z.strictObject({
 });
 export type AgentUsage = z.infer<typeof agentUsageSchema>;
 
+const agentWork = z.strictObject({
+  id: z.uuid(),
+  kind: z.enum(['subagent', 'shell']),
+  name: z.string().min(1).max(agentActivityLimits.label),
+  owner: z.string().max(agentActivityLimits.label).optional(),
+  status: z.enum(['running', 'paused', 'stopping', 'completed', 'failed', 'stopped', 'disconnected']),
+  canStop: z.boolean(),
+  task: z.string().max(agentActivityLimits.workText).optional(),
+  progress: z.string().max(agentActivityLimits.label).optional(),
+  output: z.string().max(agentActivityLimits.workText).optional(),
+});
+export type AgentWork = z.infer<typeof agentWork>;
+
 export const agentSessionSchema = z.strictObject({
   id: agentSessionId,
   title: z.string().min(1).max(120),
@@ -304,6 +319,7 @@ export const agentSessionSchema = z.strictObject({
   model: agentModel.optional(),
   models: agentModelsSchema.optional(),
   commands: z.array(agentCommand).max(agentCommandLimits.commands).optional(),
+  work: z.array(agentWork).max(agentActivityLimits.work).optional(),
   modelSettings: agentModelSettings.optional(),
   newAgentSession: z.literal(true).optional(),
   historyOnly: z.literal(true).optional(),
@@ -459,7 +475,7 @@ export const agentActions = {
     args: z.strictObject({ provider: externalAgentProvider, requestId: z.uuid(), projectId: projectId.optional() }),
     result: z.array(agentCommand).max(agentCommandLimits.commands),
   },
-  listAcpModels: { args: z.strictObject({ provider: z.enum(['codex', 'claude']), requestId: z.uuid(), projectId: projectId.optional() }), result: agentModelPreviewSchema },
+  listAgentModels: { args: z.strictObject({ provider: z.enum(['codex', 'claude']), requestId: z.uuid(), projectId: projectId.optional() }), result: agentModelPreviewSchema },
   previewAgentModel: {
     args: z.strictObject({ provider: externalAgentProvider, modelId: modelId.optional(), scope: workspaceScope.optional(), requestId: z.uuid() }),
     result: agentModelConfigurationSchema.nullable(),
@@ -488,6 +504,8 @@ export const agentActions = {
       .refine((args) => !(args.modelId || args.modelSettings) || isExternalAgent(args.provider)),
     result: z.null(),
   },
+  stopAgentWork: { args: z.strictObject({ sessionId: agentSessionId, workId: z.uuid() }), result: z.null() },
+  steerAgentTurn: { args: z.strictObject({ ...turnTarget, prompt: message.min(1) }), result: z.null() },
   stopAgentTurn: { args: z.strictObject(turnTarget), result: z.null() },
   answerAgentQuestion: {
     /** `null` answers skips the questions. */

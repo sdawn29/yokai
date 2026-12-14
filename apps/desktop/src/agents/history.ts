@@ -9,7 +9,7 @@ import type { NativeContextSummary } from './native-thread';
 import { externalSummaryChars } from './transcript-context';
 import type { ExternalContextSummary } from './transcript-context';
 
-const storedSession = agentSessionSchema.omit({ models: true, commands: true, newAgentSession: true, historyOnly: true, canResume: true });
+const storedSession = agentSessionSchema.omit({ work: true, models: true, commands: true, newAgentSession: true, historyOnly: true, canResume: true });
 const resumeRecord = z.strictObject({
   sessionId: z.string().min(1).max(256),
   roots: z.array(z.string().min(1).max(4096)).min(1).max(projectFolderLimit),
@@ -115,7 +115,7 @@ function storedCalls(calls?: AgentToolCall[]) {
 export function storedThread({ id, title, provider, projectId, model, turns, resume, newAgentSession, standaloneRoot, filesPane,
   nativeSummary, externalSummary, contextLimitReached, usage }: SavedAgentSession): SavedAgentSession {
   const savedTurns = turns.map((turn) => ({
-    ...turn, toolCalls: storedCalls(turn.toolCalls),
+    ...turn, canSteer: undefined, toolCalls: storedCalls(turn.toolCalls),
     attachments: turn.attachments?.map(({ kind, name, size }) => ({ kind, name, size })),
     approval: turn.approval && { ...turn.approval, details: undefined },
     earlierApprovals: turn.earlierApprovals?.map((approval) => ({ ...approval, details: undefined })),

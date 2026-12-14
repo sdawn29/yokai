@@ -13,36 +13,6 @@ const solVariants = [
   { value: 'gpt-5.6-sol-high-fast', name: 'GPT-5.6 Sol 1M High Fast' },
 ];
 const fixtureDirectory = path.dirname(process.argv[1]);
-// The shapes @agentclientprotocol/codex-acp 2.13.0 sends to a client that declares no terminal capability.
-function codexTools() {
-  const call = (toolCallId, kind, title, extra = {}) =>
-    notify({ sessionUpdate: 'tool_call', toolCallId, kind, title, name: 'exec_command', status: 'in_progress', ...extra });
-  const output = (toolCallId, data) => notify({ sessionUpdate: 'tool_call_update', toolCallId,
-    _meta: { terminal_output_delta: { data, terminal_id: toolCallId } } });
-  const done = (toolCallId, extra = {}) =>
-    notify({ sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', ...extra });
-  const file = path.join(process.cwd(), 'sample.txt');
-  const folder = path.join(process.cwd(), 'src');
-  call('codex-read', 'read', `Read file '${file}'`, { locations: [{ path: file }] });
-  done('codex-read');
-  call('codex-list', 'read', `List files in '${folder}'`, { locations: [{ path: folder }] });
-  done('codex-list');
-  for (const word of ['alpha', 'beta']) {
-    call('codex-search-' + word, 'search', `Search for '${word}' in src`);
-    output('codex-search-' + word, `src/a.ts:1:${word}\n`);
-    done('codex-search-' + word, { rawOutput: { exit_code: 0 } });
-  }
-  notify({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: '**Checking hidden symlinks**' } });
-  for (const command of ['pnpm lint', 'pnpm test']) {
-    const toolCallId = 'codex-' + command.replace(' ', '-');
-    call(toolCallId, 'execute', command, { rawInput: { command, cwd: process.cwd() },
-      content: [{ type: 'terminal', terminalId: toolCallId }] });
-    output(toolCallId, 'line 1 of ' + command + '\n');
-    output(toolCallId, 'line 2 of ' + command + '\n');
-    done(toolCallId, { _meta: { terminal_exit: { exit_code: 0, signal: null, terminal_id: toolCallId } } });
-  }
-}
-
 function afterFixtureGate(name, action) {
   if (existsSync(path.join(fixtureDirectory, name))) setTimeout(() => afterFixtureGate(name, action), 20);
   else action();
@@ -57,15 +27,14 @@ if (process.argv.includes('--list-models')) {
 }
 
 // A fake ACP v1 process. The executable name selects a provider's launch contract.
-const codex = path.basename(process.argv[1]) === 'codex-fixture.mjs';
 const claude = path.basename(process.argv[1]) === 'claude-fixture.mjs';
-const acpCatalog = codex || claude;
+const acpCatalog = claude;
 const supportsMcp = path.basename(process.argv[1]) === 'cursor-mcp-fixture.mjs';
 const titleWorkspace = path.basename(process.cwd()).startsWith('yokai-acp-title-');
 const summaryWorkspace = path.basename(process.cwd()).startsWith('yokai-acp-summary-');
 const settingsWorkspace = path.basename(process.cwd()).startsWith('yokai-model-settings-');
 let mcp;
-const provider = claude ? 'Claude Code' : codex ? 'Codex' : 'Cursor';
+const provider = claude ? 'Claude Code' : 'Cursor';
 const lines = createInterface({ input: process.stdin });
 const remote = existsSync(path.join(process.cwd(), '.forget-session')) ? 'replacement-thread' : 'server-thread';
 const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
@@ -77,8 +46,7 @@ let prompt;
 let count = 0;
 let forms = false;
 let resumed = false;
-const previewModel = codex && process.env.CODEX_CONFIG ? JSON.parse(process.env.CODEX_CONFIG).model : undefined;
-let model = previewModel ?? process.argv.find((argument) => argument.startsWith('--model='))?.slice('--model='.length) ?? 'standard';
+let model = process.argv.find((argument) => argument.startsWith('--model='))?.slice('--model='.length) ?? 'standard';
 let roots = process.argv.flatMap((arg, index) => arg === '--add-dir' ? [process.argv[index + 1]] : []);
 let previewEfforts = false;
 let cursorParameters = false;
@@ -95,13 +63,14 @@ const effortOptions = () => model === 'fast' ? [{ value: 'low', name: 'Low' }, {
 const models = () => model === 'catalog-only' ? [] : [...(modes ? [modeOption()] : []), {
   id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: model,
   options: [
+    ...(model === 'unsupported' ? [{ value: 'unsupported', name: 'Unavailable model' }] : []),
     { value: 'standard', name: claude ? 'Sonnet' : standardName() },
     ...(!acpCatalog && cursorParameters ? [{ value: 'configurable', name: 'Configurable' }, ...solVariants] : []),
     { value: 'fast', name: claude ? 'Haiku' : 'Fast', ...(acpCatalog && previewEfforts && {
       _meta: { jetbrains: { air: { version: 1, reasoningEfforts: { values: ['low', 'medium'], recommended: 'medium' } } } },
     }) },
   ],
-}, ...(codex || claude && model === 'fast' || cursorParameters && model === 'configurable' ? [{
+}, ...(claude && model === 'fast' || cursorParameters && model === 'configurable' ? [{
   id: 'reasoning_effort', name: 'Reasoning effort', category: 'thought_level', type: 'select',
   currentValue: effort, options: effortOptions(),
 }, ...(model === 'standard' || model === 'configurable' ? [{
@@ -128,18 +97,13 @@ async function callMcp(method, params) {
 lines.on('line', (line) => {
   const { id, method, params, result } = JSON.parse(line);
   switch (method) {
-    case 'initialize':
+    case 'initialize': {
       forms = Boolean(params.clientCapabilities.elicitation?.form);
-      previewEfforts = params.clientCapabilities._meta?.jetbrains?.air?.version === 1 &&
-        params.clientCapabilities._meta.jetbrains.air.capabilities?.length === 0;
+      const air = params.clientCapabilities._meta?.jetbrains?.air;
+      previewEfforts = air?.version === 1 && air.capabilities?.length === 0;
       cursorParameters = !acpCatalog && params.clientCapabilities._meta?.parameterizedModelPicker === true;
       if (params.protocolVersion !== 1 || (Object.keys(params.clientCapabilities).length && !previewEfforts && !cursorParameters && JSON.stringify(params.clientCapabilities) !== '{"elicitation":{"form":{}}}')) {
         send({ id, error: { code: -32602, message: 'Unexpected capabilities' } });
-        break;
-      }
-      if (codex && (process.env.INITIAL_AGENT_MODE !== 'read-only' || 'CODEX_API_KEY' in process.env ||
-        'OPENAI_API_KEY' in process.env || process.argv.length !== 2)) {
-        send({ id, error: { code: -32602, message: 'Unexpected Codex launch configuration' } });
         break;
       }
       if (claude && (process.env.CLAUDE_AGENT_ACP_PROTOCOL !== 'v1' || process.env.USER !== userInfo().username ||
@@ -148,12 +112,14 @@ lines.on('line', (line) => {
         send({ id, error: { code: -32602, message: 'Unexpected Claude ACP launch configuration' } });
         break;
       }
-      reply(id, { protocolVersion: 1, agentCapabilities: {
+      reply(id, { protocolVersion: 1,
+        agentCapabilities: {
         loadSession: true, ...((claude || process.argv[2] === 'images') && { promptCapabilities: { image: true, embeddedContext: true } }), ...(supportsMcp && { mcpCapabilities: { http: true } }),
         ...(acpCatalog && { sessionCapabilities: { additionalDirectories: {}, options: {}, resume: {} } }),
         ...(!acpCatalog && cursorParameters && model === 'configurable' && { sessionCapabilities: { options: {} } }),
       }, authMethods: [] });
       break;
+    }
     case 'session/options':
       if (!previewEfforts || (!acpCatalog && !cursorParameters) || params.cwd !== process.cwd() || 'mcpServers' in params ||
         params.additionalDirectories?.some((root) => !path.isAbsolute(root))) {
@@ -161,14 +127,8 @@ lines.on('line', (line) => {
         break;
       }
       {
-        const replyWithOptions = () => {
-          if (previewModel && existsSync(path.join(process.cwd(), '.defer-model-settings'))) {
-            setTimeout(replyWithOptions, 20);
-          } else {
-            afterFixtureGate('.defer-catalogs', () => reply(id, { configOptions: models() }));
-          }
-        };
-        replyWithOptions();
+        previewEfforts = true;
+        afterFixtureGate('.defer-catalogs', () => reply(id, { configOptions: models() }));
       }
       break;
     case 'session/new':
@@ -206,7 +166,7 @@ lines.on('line', (line) => {
     case 'session/set_config_option': {
       const { configId, value } = params;
       const config = models().find(({ id }) => id === configId);
-      if (params.sessionId !== remote || !config?.options.some((option) => option.value === value)) {
+      if (params.sessionId !== remote || !config?.options.flatMap((item) => item.options ?? [item]).some((option) => option.value === value)) {
         send({ id, error: { code: -32602, message: 'Unexpected config option' } });
         break;
       }
@@ -256,6 +216,11 @@ lines.on('line', (line) => {
       prompt = { id };
       update('Foreign content', 'another-session');
       update(provider + ' turn ' + ++count + '. ');
+      if (text === 'show mode') {
+        update('Active mode is ' + mode);
+        reply(id, { stopReason: 'end_turn' });
+        break;
+      }
       if (text === 'stop' || text === 'ignore stop') {
         prompt.ignore = text === 'ignore stop';
         break;
@@ -369,11 +334,6 @@ lines.on('line', (line) => {
         } });
         break;
       }
-      if (text === 'codex tools') {
-        codexTools();
-        reply(id, { stopReason: 'end_turn' });
-        break;
-      }
       update(text.includes('Summary of older messages:\n"The user asked the agent to remember a violet key."') &&
         !text.includes('Remember the violet key') &&
         text.endsWith('Current user message:\nContinue with a shorter context') && !resumed
@@ -382,8 +342,8 @@ lines.on('line', (line) => {
         text.includes('"user":"Remember the violet key"') && text.includes('"assistant":"Cursor turn 1. Reply received."') &&
         text.endsWith('Current user message:\nWhat should you remember?') && !resumed
         ? 'I remember the violet key from the transcript.'
-        : text === 'workspace' ? 'Workspace: ' + [process.cwd(), ...roots].map((item) => path.basename(item)).join(', ') + (acpCatalog ? '. Model: ' + model : '') + (codex || model === 'configurable' ? '. Effort: ' + effort + '. Context: ' + contextLength : claude && effort !== 'low' ? '. Effort: ' + effort : '')
-        : text === 'model' ? 'Model: ' + model + (codex || model === 'configurable' ? '. Effort: ' + effort + '. Context: ' + contextLength : claude && effort !== 'low' ? '. Effort: ' + effort : '')
+        : text === 'workspace' ? 'Workspace: ' + [process.cwd(), ...roots].map((item) => path.basename(item)).join(', ') + (acpCatalog ? '. Model: ' + model : '') + (model === 'configurable' ? '. Effort: ' + effort + '. Context: ' + contextLength : claude && effort !== 'low' ? '. Effort: ' + effort : '')
+        : text === 'model' ? 'Model: ' + model + (model === 'configurable' ? '. Effort: ' + effort + '. Context: ' + contextLength : claude && effort !== 'low' ? '. Effort: ' + effort : '')
           : text === 'check resumed context' ? 'Resumed: ' + resumed + '. Roots: ' + roots.map((item) => path.basename(item)).join(', ')
             : 'Reply received.');
       reply(id, { stopReason: 'end_turn' });

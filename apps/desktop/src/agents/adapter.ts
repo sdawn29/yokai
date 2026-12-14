@@ -1,5 +1,5 @@
 import { agentActivityLimits } from '@yokai/workbench-contract';
-import type { AgentAnswer, AgentAttachment, AgentCommand, AgentQuestion, AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, AgentUsage, MockScenario } from '@yokai/workbench-contract';
+import type { AgentAnswer, AgentAttachment, AgentCommand, AgentQuestion, AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, AgentUsage, AgentWork, MockScenario } from '@yokai/workbench-contract';
 
 export type ExternalTextTask = 'title' | 'summary';
 
@@ -9,6 +9,7 @@ export type ExternalAgentFactory = (workspace: string, additionalRoots: string[]
 export type ApprovalOutcome = 'approved' | 'denied' | 'expired';
 export interface TurnContext {
   signal: AbortSignal;
+  enableSteering?(steer: (prompt: string) => Promise<void>): void;
   emitText(chunk: string): void;
   emitThought?(chunk: string): void;
   emitPlan?(steps: AgentPlanStep[]): void;
@@ -24,6 +25,8 @@ export interface AgentThread {
   /** Reports the slash commands the agent offers, now and whenever they change. */
   watchCommands?(listener: (commands: AgentCommand[]) => void): void;
   discoverCommands?(): Promise<AgentCommand[]>;
+  watchWork?(listener: (work: AgentWork[]) => void): void;
+  stopWork?(workId: string): Promise<void>;
   /** Reports context use and cost whenever the agent does, in or out of a turn. */
   watchUsage?(listener: (usage: AgentUsage) => void): void;
   resume?(sessionId: string): Promise<void>;

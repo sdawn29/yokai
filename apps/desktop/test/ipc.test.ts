@@ -42,7 +42,7 @@ function handler(tool: IpcHandlers['tool']): IpcHandlers {
     listCursorModels: async () => assert.fail('Unexpected model catalog request'),
     cachedAgentModels: async () => assert.fail('Unexpected cached model catalog request'),
     listAgentCommands: async () => assert.fail('Unexpected command request'),
-    listAcpModels: async () => assert.fail('Unexpected model catalog request'),
+    listAgentModels: async () => assert.fail('Unexpected model catalog request'),
     previewAgentModel: async () => assert.fail('Unexpected model settings preview'),
     listProjects: async () => [],
     listProjectSkills: async () => ({ skills: [], limited: false }),
@@ -55,6 +55,8 @@ function handler(tool: IpcHandlers['tool']): IpcHandlers {
     sendAgentPrompt: async () => null,
     setAgentModel: async () => null,
     switchAgent: async () => assert.fail('Unexpected agent switch'),
+    stopAgentWork: async () => null,
+    steerAgentTurn: async () => null,
     stopAgentTurn: async () => null,
     answerAgentApproval: async () => null,
     answerAgentQuestion: async () => null,
@@ -161,6 +163,10 @@ test('project and scoped session IPC accepts IDs rather than renderer-supplied f
     await receive(handlers, 'createAgentSession', validSender, { provider: 'cursor', folderId }),
     await receive(handlers, 'createAgentSession', validSender, { provider: 'mock', firstPrompt: 'hello', modelId: 'fast' }),
     await receive(handlers, 'createAgentSession', validSender, { provider: 'mock', firstPrompt: 'hello', modelSettings: { effort: 'high' } }),
+    await receive(handlers, 'steerAgentTurn', validSender, { sessionId: randomUUID(), turnId: randomUUID(), prompt: '  ' }),
+    await receive(handlers, 'steerAgentTurn', validSender, { sessionId: randomUUID(), prompt: 'missing turn' }),
+    await receive(handlers, 'stopAgentWork', validSender, { sessionId: randomUUID(), workId: 'raw-provider-id' }),
+    await receive(handlers, 'stopAgentWork', validSender, { sessionId: randomUUID(), workId: randomUUID(), pid: 42 }),
     await receive(handlers, 'setAgentModel', validSender, { sessionId: randomUUID(), modelId: 'fast', modelSettings: { configId: 'mode', effort: 'high' } }),
     await receive(handlers, 'setAgentModel', validSender, { sessionId: randomUUID(), modelId: 'fast', modelSettings: { contextLength: 200_000 } }),
     await receive(handlers, 'previewAgentModel', validSender, { provider: 'mock', requestId: randomUUID() }),
@@ -169,10 +175,10 @@ test('project and scoped session IPC accepts IDs rather than renderer-supplied f
     await receive(handlers, 'listCursorModels', validSender, { requestId: randomUUID(), executable: '/override' }),
     await receive(handlers, 'cachedAgentModels', validSender, { projectId: '/unregistered' }),
     await receive(handlers, 'cachedAgentModels', validSender, { executable: '/override' }),
-    await receive(handlers, 'listAcpModels', validSender, { provider: 'claude', requestId: randomUUID(), cwd: '/unregistered' }),
-    await receive(handlers, 'listAcpModels', validSender, { provider: 'mock', requestId: randomUUID() }),
+    await receive(handlers, 'listAgentModels', validSender, { provider: 'claude', requestId: randomUUID(), cwd: '/unregistered' }),
+    await receive(handlers, 'listAgentModels', validSender, { provider: 'mock', requestId: randomUUID() }),
     await receive(handlers, 'listAgentCommands', validSender, { provider: 'claude', requestId: randomUUID(), cwd: '/unregistered' }),
-    await receive(handlers, 'listAcpModels', validSender, { provider: 'claude', requestId: randomUUID(), projectId: '/unregistered' }),
+    await receive(handlers, 'listAgentModels', validSender, { provider: 'claude', requestId: randomUUID(), projectId: '/unregistered' }),
     await receive(handlers, 'switchAgent', validSender, { sessionId: randomUUID(), provider: 'codex', cwd: '/unregistered' }),
     await receive(handlers, 'resumeAgentSession', validSender, { sessionId: randomUUID(), providerSessionId: 'external-session' }),
     await receive(handlers, 'sendAgentPrompt', validSender, {
@@ -255,9 +261,9 @@ test('settings IPC rejects renderer-supplied executable paths and invalid local 
 test('setup IPC accepts a known step ID alone', async () => {
   const handlers = handler(async () => null);
   for (const reply of [
-    await receive(handlers, 'installSetupStep', validSender, { id: 'codexAcp', command: 'rm -rf /' }),
+    await receive(handlers, 'installSetupStep', validSender, { id: 'codexCli', command: 'rm -rf /' }),
     await receive(handlers, 'installSetupStep', validSender, { id: 'left-pad' }),
-    await receive(handlers, 'copySetupCommand', validSender, { id: 'codexAcp', text: 'anything' }),
+    await receive(handlers, 'copySetupCommand', validSender, { id: 'codexCli', text: 'anything' }),
     await receive(handlers, 'openSetupGuide', validSender, { id: 'ollamaApp', url: 'https://example.invalid/' }),
   ]) {
     assert.ok(!reply.ok);

@@ -195,8 +195,8 @@ Details are flat `inset` blocks with a 14 px radius, never an overlay surface:
 
 ### Composer
 
-- The box holds only the message field and the 32 px **Send** button, at the end of its last line. It uses the `sidebar` fill, a `line` hairline and an 18 px radius, and grows with its text to a height limit.
-- Under the box sits one row of chips, 24 px tall with a 10 px squircle radius, a `line` hairline and no fill change. The **project** chip sits at the leading end. The **model** chip sits at the trailing end, under Send, and shows the agent's mark, the model and the effort in brighter text. A short send hint (⌘ ↵) sits just before the model chip.
+- The box holds the message field, a shortcut hint and the 32 px **Send** or danger-toned **Stop** button. Align controls with the last line and move the hint below the field in narrow panes. It uses the `sidebar` fill, a `line` hairline and an 18 px radius, and grows with its text to a height limit.
+- Under the box sits one row of chips, 24 px tall with a 10 px squircle radius, a `line` hairline and no fill change. The **project** chip sits at the leading end. The **model** chip sits at the trailing end, under Send, and shows the agent's mark, the model and the effort in brighter text.
 - The model chip opens the model picker described in [WORKBENCH.md](WORKBENCH.md).
 
 ### Files
@@ -215,7 +215,7 @@ The sidebar groups tools by their extension. The runner page has the title, a me
 
 - The sidebar holds only **Layout** and **Providers**.
 - **Layout** is a group of `SwitchRow`s and a reset action.
-- **Providers** is one combined list of every agent and local model: provider tile, name, a description that names its kind (*Agent · Codex ACP bridge*, *Local model · llama3.2 on 127.0.0.1:11434*), status, its switch and a chevron. A filter field and an **All / Agents / Local models** segmented choice sit above it, **Check again** in the page actions, and a caution notice points to any provider with setup left.
+- **Providers** is one combined list of every agent and local model: provider tile, name, a description that names its kind (*Agent · Codex CLI*, *Local model · llama3.2 on 127.0.0.1:11434*), status, its switch and a chevron. A filter field and an **All / Agents / Local models** segmented choice sit above it, **Check again** in the page actions, and a caution notice points to any provider with setup left.
 - A **provider page** opens from that list with **All providers** above the title and **Settings / Providers / Codex** in the breadcrumb. Its header holds the provider tile, title and status, with the switch at the end of the row. **Setup** follows as one numbered checklist that counts the steps done; only the next step is open, holding its description, its command in an `inset` block with a copy icon button, and **Install** or **Guide** where they apply. A done step shows a green check. An agent then has **Details** rows for its executable and how it runs; a local model has its connection form.
 
 ### Search

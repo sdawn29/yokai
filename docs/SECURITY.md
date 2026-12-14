@@ -34,9 +34,11 @@ Electron launches the selected CLI executable with a structured argument array u
 
 Yokai offers approval when Cursor supplies concrete input or a diff, unique one-time option IDs and details within the display limit of 65,536 characters. Text an agent repeats as a diff is shown once. It rejects unsupported, oversized and ambiguous requests and never selects an always-allow option; a request refused for its size is reported in the thread. An open approval does not count against the prompt deadline. Decisions bind to the pending session and tool request. Cursor's own permission policy governs operations that run without an ACP request. On Stop, Yokai sends `session/cancel` and terminates the CLI process if it does not settle in time. Already-performed actions and child processes independently spawned by the CLI are outside that guarantee.
 
-## Codex ACP
+## Codex App Server
 
-Codex ACP starts with `INITIAL_AGENT_MODE=read-only`. Yokai passes validated project roots after capability negotiation and applies the same one-time approval rules as Cursor. Codex and its bridge enforce their own permissions. The bridge receives a short environment allowlist and manages its own account. Yokai provides no API keys, client filesystem capabilities or terminal capabilities to the bridge. It applies the shared tool policy below.
+Main launches the selected Codex CLI with an allowlisted environment and private stdio. Start and resume require read-only sandboxing, on-request approvals and the user as reviewer. Only a validated choice can enable workspace writes or select a named profile for a turn. Codex enforces that policy. Yokai only accepts one-time approvals with reviewable commands or matching file changes. Unknown requests, missing details, persistent grants and oversized requests receive no approval.
+
+Codex child approvals require a known, active child and a running parent turn. They use the same one-time decisions and detail limits as root approvals. Queued requests expire with their assignment. Background Stop uses a local identifier mapped to a provider task in that thread. The renderer receives no process handle, terminal access or arbitrary RPC method. Task output is displayed as plain text. Yokai ignores provider-supplied output file paths.
 
 ## Claude Code ACP
 
@@ -44,7 +46,7 @@ Yokai pins the protocol to ACP v1 for this bridge. Claude Code receives register
 
 ## Model settings lookup
 
-The model picker can launch a short-lived ACP process to query the read-only `session/options` method. Main resolves the registered project or thread workspace, or uses a temporary directory for a standalone draft. The lookup creates no agent session and submits no prompt or Yokai tool definitions. The agent process runs with its normal OS access.
+Codex previews use `model/list` and `permissionProfile/list`. The model picker can launch a short-lived ACP process to query the read-only `session/options` method. Main resolves the registered project or thread workspace, or uses a temporary directory for a standalone draft. The lookup creates no agent session and submits no prompt or Yokai tool definitions. The agent process runs with its normal OS access.
 
 ## Provider session resumption
 
@@ -70,9 +72,9 @@ Yokai installs only on request, after a native dialog that shows the command and
 
 The native adapter sends chat only to an explicitly configured IPv4 loopback port and does not follow HTTP redirects or use API keys. Ollama and LM Studio run independently of Yokai and control how they serve their configured models. Enable Ollama's local-only mode if prompts must stay on the machine. The model receives recent conversation text and schemas for enabled tools declared side-effect-free. Tool approval lists exact validated arguments and targets one invocation. The extension registry checks that the contribution is still available before dispatch. The extension host enforces its existing restrictions and input and output schemas. The model receives tool results only after approved execution. Project association grants no filesystem or terminal capabilities. [Ollama local-only mode](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)
 
-## Shared tools over ACP
+## Shared external tools
 
-Each eligible ACP connection gets an ephemeral IPv4 loopback listener and a random bearer token sent in the ACP MCP configuration. The endpoint checks the token, expected Host and absence of an Origin header. Yokai keeps the token in memory. The bridge limits request size, catalog size, result size, and attempts per active turn. It permits only one call in flight per turn. A call requires input validation and one-time approval before the registry rechecks tool availability and the worker validates input and output. Requests during setup, reconnection or idle time cannot execute tools. Ending a turn or losing the request connection cancels pending approvals. Closing the ACP connection closes its listener.
+Each eligible external agent session gets an ephemeral IPv4 loopback listener and a random bearer token sent in the session MCP configuration. The endpoint checks the token, expected Host and absence of an Origin header. Yokai keeps the token in memory. The bridge limits request size, catalog size, result size, and attempts per active turn. It permits only one call in flight per turn. A call requires input validation and one-time approval before the registry rechecks tool availability and the worker validates input and output. Requests during setup, reconnection or idle time cannot execute tools. Ending a turn or losing the request connection cancels pending approvals. Closing the adapter closes its listener.
 
 The bridge controls only calls into Yokai's registry. External agents manage their own tools and provider permissions. Extension side-effect declarations depend on the code the user trusted. Connected agents may include approved tool results in their provider context.
 

@@ -21,13 +21,13 @@ const spec = args.at(-1);
 fs.mkdirSync(prefix, { recursive: true });
 fs.appendFileSync(path.join(prefix, 'npm.log'), JSON.stringify({ args, cwd: process.cwd(), keys: Object.keys(process.env) }) + '\\n');
 if (spec.includes('claude-agent-acp')) setInterval(() => {}, 1000);
-else if (spec.startsWith('@openai/codex@')) {
+else if (fs.existsSync(path.join(prefix, '..', 'fail-install'))) {
   process.stderr.write('npm error code EACCES\\nnpm error token=do-not-show\\n');
   process.exit(243);
 } else {
   const bin = path.join(prefix, 'bin');
   fs.mkdirSync(bin, { recursive: true });
-  fs.writeFileSync(path.join(bin, 'codex-acp'), '#!/bin/sh\\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'codex'), '#!/bin/sh\\n', { mode: 0o755 });
 }
 `;
 
@@ -64,7 +64,7 @@ async function prepare(context: TestContext, options: { npm?: boolean; ollama?: 
     fallbackDirectories: [],
     executables: () => ({
       cursor: Boolean(findAgentExecutable(bin('cursor-agent'))),
-      codex: Boolean(findAgentExecutable(bin('codex-acp'))),
+      codex: Boolean(findAgentExecutable(bin('codex'))),
       claude: Boolean(findAgentExecutable(bin('claude-agent-acp'))),
     }),
     ports: () => ({ ollama, lmstudio: unused }),
@@ -77,23 +77,23 @@ async function prepare(context: TestContext, options: { npm?: boolean; ollama?: 
   return { home, setup, installed, step, calls };
 }
 
-test('provider setup installs a pinned bridge into the user folder', async (context) => {
+test('provider setup installs a pinned CLI into the user folder', async (context) => {
   const { home, setup, installed, step, calls } = await prepare(context);
-  assert.equal((await step('codexAcp'))?.state, 'missing');
-  assert.equal((await step('codexAcp'))?.install, true);
+  assert.equal((await step('codexCli'))?.state, 'missing');
+  assert.equal((await step('codexCli'))?.install, true);
   assert.equal((await step('cursorCli'))?.install, false);
   assert.equal((await step('codexLogin'))?.state, 'unchecked');
 
-  assert.equal((await setup.install('codexAcp')).installing?.id, 'codexAcp');
+  assert.equal((await setup.install('codexCli')).installing?.id, 'codexCli');
   await setup.idle();
 
   const [call] = await calls();
   assert.deepEqual(call?.args, ['install', '--global', '--prefix', path.join(home, '.local'), '--no-audit', '--no-fund',
-    '@agentclientprotocol/codex-acp@2.13.0']);
+    '@openai/codex@0.177.1']);
   assert.equal(call?.cwd, home);
   assert.equal(call?.keys.includes('OPENAI_API_KEY'), false);
-  assert.equal((await step('codexAcp'))?.state, 'done');
-  assert.deepEqual(installed, ['codexAcp']);
+  assert.equal((await step('codexCli'))?.state, 'done');
+  assert.deepEqual(installed, ['codexCli']);
   assert.equal((await setup.snapshot()).installing, undefined);
 });
 
@@ -101,7 +101,7 @@ test('provider setup runs one install at a time and cancels it', async (context)
   const { home, setup, installed, calls } = await prepare(context);
   await setup.install('claudeAcp');
   while ((await calls()).length === 0) await setTimeout(20);
-  await assert.rejects(setup.install('codexAcp'), { code: 'BUSY' });
+  await assert.rejects(setup.install('codexCli'), { code: 'BUSY' });
 
   const cancelled = await setup.cancel();
 
@@ -112,7 +112,8 @@ test('provider setup runs one install at a time and cancels it', async (context)
 });
 
 test('provider setup reports the installer error code without its output', async (context) => {
-  const { setup } = await prepare(context);
+  const { setup, home } = await prepare(context);
+  await writeFile(path.join(home, 'fail-install'), '');
   await setup.install('codexCli');
   await setup.idle();
   const { failure } = await setup.snapshot();
@@ -123,8 +124,8 @@ test('provider setup reports the installer error code without its output', async
 
 test('provider setup requires npm and refuses steps it cannot install', async (context) => {
   const { setup, step } = await prepare(context, { npm: false });
-  assert.equal((await step('codexAcp'))?.install, false);
-  await assert.rejects(setup.install('codexAcp'), { code: 'NOT_FOUND' });
+  assert.equal((await step('codexCli'))?.install, false);
+  await assert.rejects(setup.install('codexCli'), { code: 'NOT_FOUND' });
   await assert.rejects(setup.install('cursorCli'), { code: 'FORBIDDEN' });
 });
 

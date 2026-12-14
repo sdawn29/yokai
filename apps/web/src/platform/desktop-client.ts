@@ -81,8 +81,8 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       listCursorModels: (options) => run((requestId) => call('listCursorModels', { requestId }), options),
       cachedModels: (projectId) => call('cachedAgentModels', projectId ? { projectId } : {}),
       listCommands: (args, options) => run((requestId) => call('listAgentCommands', { ...args, requestId }), options),
-      listAcpModels: (provider, projectId, options) => run(
-        (requestId) => call('listAcpModels', { requestId, provider, ...(projectId ? { projectId } : {}) }), options,
+      listAgentModels: (provider, projectId, options) => run(
+        (requestId) => call('listAgentModels', { requestId, provider, ...(projectId ? { projectId } : {}) }), options,
       ),
       previewModel: (args, options) => run((requestId) => call('previewAgentModel', { ...args, requestId }), options),
       subscribe: (listener) => api.onAgentChanged((value) => {
@@ -94,6 +94,8 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       send: (args) => call('sendAgentPrompt', args),
       setModel: (args) => call('setAgentModel', args),
       switchAgent: (args) => call('switchAgent', args),
+      stopWork: (args) => call('stopAgentWork', args),
+      steer: (args) => call('steerAgentTurn', args),
       stop: (args) => call('stopAgentTurn', args),
       answer: (args) => call('answerAgentApproval', args),
       answerQuestion: (args) => call('answerAgentQuestion', args),

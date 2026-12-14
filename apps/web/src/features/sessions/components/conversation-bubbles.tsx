@@ -1,12 +1,15 @@
 import type { ReactNode } from 'react';
 import { agentProviderNames } from '@yokai/workbench-contract';
 import type { AgentProvider } from '@yokai/workbench-contract';
-import { GhostIcon } from '@yokai/ui';
+import { CheckIcon, GhostIcon } from '@yokai/ui';
 import { AgentLogo } from './agent-logo';
 
-export function UserMessage({ children }: { children: string }) {
+export function UserMessage({ children, steered }: { children: string; steered?: boolean }) {
   return <div role="group" aria-label="You" className="flex min-w-0 max-w-[80%] flex-col items-end self-end">
     <p className="conversation-message">{children}</p>
+    {steered && <span className="mt-1 flex items-center gap-1 pe-2 text-xs text-muted">
+      <CheckIcon size={13} className="text-positive" />Steered
+    </span>}
   </div>;
 }
 

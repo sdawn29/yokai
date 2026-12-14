@@ -1,25 +1,254 @@
-import { spawn } from 'node:child_process';
-import type { AgentModels, AgentModelSettings } from '@yokai/workbench-contract';
-import { codexAcp } from '../config/constants';
-import { acpThread } from './acp-thread';
+import { z } from 'zod';
+import { YokaiError } from '@yokai/workbench-contract';
+import type { AgentModels, AgentModelSettings, AgentUsage } from '@yokai/workbench-contract';
+import { acpLimits } from '../config/constants';
+import type { AgentThread, TurnContext } from './adapter';
 import type { ToolRegistry } from './agent-tools';
-import { agentEnvironment } from './executable';
+import { startAgentMcp } from './agent-mcp';
+import { codexRpc } from './codex-rpc';
+import type { CodexRpc } from './codex-rpc';
+import { codexModels } from './codex-models';
+import { codexEvents } from './codex-events';
+import { CodexWork, terminal } from './codex-work';
+import { ContextWindowError, reportsContextOverflow } from './context-window';
 
-export function launchCodex(executable: string, workspace: string, previewModel?: string) {
-  return spawn(executable, [], {
-    cwd: workspace,
-    env: {
-      ...agentEnvironment(), INITIAL_AGENT_MODE: codexAcp.initialMode,
-      ...(previewModel && { CODEX_CONFIG: JSON.stringify({ model: previewModel }) }),
-    },
-    stdio: ['pipe', 'pipe', 'ignore'],
-  });
+const id = z.string().min(1).max(256);
+const record = z.record(z.string(), z.unknown());
+const threadResponse = z.object({
+  thread: z.object({ id }), cwd: z.string(), model: id, reasoningEffort: id.nullish(),
+  runtimeWorkspaceRoots: z.array(z.string()).optional(),
+  sandbox: z.object({ type: z.literal('readOnly') }),
+  approvalPolicy: z.literal('on-request'), approvalsReviewer: z.literal('user'),
+});
+const completed = z.object({ id, status: z.enum(['completed', 'failed', 'interrupted']),
+  error: z.object({ message: z.string(), codexErrorInfo: z.unknown() }).nullish() });
+const childThread = z.object({ id, parentThreadId: id, agentNickname: z.string().nullish(), preview: z.string() });
+const textInput = (text: string) => ({ type: 'text', text, text_elements: [] });
+
+function permissions(mode: string, roots: string[]) {
+  if (mode.startsWith('permission-profile:')) return { permissions: mode.slice('permission-profile:'.length) };
+  return { sandboxPolicy: mode === 'workspace-write'
+    ? { type: 'workspaceWrite', writableRoots: roots, networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true }
+    : { type: 'readOnly', networkAccess: false } };
 }
 
 export function codexAgent(executable: string, workspace: string, additionalDirectories: string[],
-  modelsChanged: (models?: AgentModels) => void, initialModel?: string, tools?: ToolRegistry, initialSettings?: AgentModelSettings) {
-  return acpThread({
-    provider: 'codex', workspace, additionalDirectories, modelsChanged, initialModel, initialSettings, tools,
-    launch: () => launchCodex(executable, workspace),
-  });
+  modelsChanged: (models?: AgentModels) => void, initialModel?: string, tools?: ToolRegistry,
+  initialSettings?: AgentModelSettings, ephemeral = false): AgentThread {
+  const lifetime = new AbortController();
+  const roots = [workspace, ...additionalDirectories];
+  const work = new CodexWork();
+  let usage: ((usage: AgentUsage) => void) | undefined;
+  let mcp: Awaited<ReturnType<typeof startAgentMcp>>;
+  let catalog: Awaited<ReturnType<typeof codexModels>>;
+  let selection: AgentModels;
+  let rpc: CodexRpc | undefined;
+  let remote: string | undefined;
+  let active: { id?: string; events: ReturnType<typeof codexEvents>; finish(error?: YokaiError): void;
+    signal: AbortSignal; queue: Promise<void> } | undefined;
+  const children = new Map<string, string>();
+
+  function disconnect(error: YokaiError) {
+    rpc = undefined;
+    work.disconnect();
+    children.clear();
+    active?.finish(error);
+  }
+
+  async function terminals(threadId: string) {
+    const server = rpc;
+    if (!server || !remote) return;
+    const list = await server.list('thread/backgroundTerminals/list', { threadId }, terminal);
+    if (server !== rpc) return;
+    work.terminals(remote, threadId, list);
+  }
+
+  function notify(method: string, data: unknown) {
+    if (!remote || !data) return;
+    const params = record.parse(data);
+    const { threadId, turnId } = params;
+    const run = active;
+    if (!run) {
+      if (typeof threadId === 'string' && work.activeChild(threadId) && method === 'turn/completed') {
+        const turn = completed.parse(params.turn);
+        if (turn.id === children.get(threadId)) {
+          children.delete(threadId);
+          work.finishChild(threadId, turn.status);
+          void terminals(threadId).catch(() => {});
+        }
+      }
+      return;
+    }
+    if (method === 'thread/started') {
+      const child = childThread.safeParse(params.thread).data;
+      if (child?.parentThreadId === remote && !run.signal.aborted) {
+        work.startChild(remote, child.id, child.agentNickname ?? 'Subagent', child.preview);
+      }
+      return;
+    }
+    if (typeof threadId !== 'string') return;
+    const main = threadId === remote;
+    if (!main && !work.activeChild(threadId)) return;
+    if (method === 'turn/started') {
+      const turn = z.object({ id }).parse(params.turn);
+      if (!main) children.set(threadId, turn.id);
+      return;
+    }
+    const expected = main ? run.id : children.get(threadId);
+    if (!expected) return;
+    if (method === 'turn/completed') {
+      const turn = completed.parse(params.turn);
+      if (turn.id !== expected) return;
+      void terminals(threadId).catch(() => {});
+      if (!main) {
+        children.delete(threadId);
+        work.finishChild(threadId, turn.status);
+      } else if (turn.status === 'completed') run.finish();
+      else if (turn.status === 'interrupted') run.finish(new YokaiError('CANCELLED', 'Codex stopped.'));
+      else if (reportsContextOverflow(turn.error?.message) || reportsContextOverflow(turn.error?.codexErrorInfo)) run.finish(new ContextWindowError());
+      else run.finish(new YokaiError('INTERNAL', 'Codex could not finish the turn. Check CLI sign-in and model access.'));
+    } else if (turnId === expected && !run.signal.aborted) run.events.notify(method, params, remote, threadId);
+  }
+
+  async function request(method: string, data: unknown) {
+    const params = record.parse(data);
+    const { threadId, turnId } = params;
+    const run = active;
+    const deny = method.endsWith('/requestApproval') ? { decision: 'decline' } : undefined;
+    if (!run || !remote || typeof threadId !== 'string' || typeof turnId !== 'string') return deny;
+    const child = work.activeChild(threadId);
+    if (threadId === remote ? turnId !== run.id : !child || children.get(threadId) !== turnId) return deny;
+    const answer = run.queue.then(async () => {
+      const valid = () => active === run && !run.signal.aborted && !child?.signal.aborted;
+      if (!valid()) return deny;
+      const response = await run.events.request(method, params, child);
+      return valid() ? response : deny;
+    });
+    run.queue = answer.then(() => {}, () => {});
+    return answer;
+  }
+
+  async function connect(resumeId?: string) {
+    const server = codexRpc(executable, workspace, lifetime.signal, { notify, request, disconnected: disconnect });
+    rpc = server;
+    try {
+      await server.initialize();
+      catalog = await codexModels(server, workspace);
+      if (!resumeId) selection = catalog.select(initialModel, initialSettings);
+      if (tools && !mcp) mcp = await startAgentMcp(tools, lifetime.signal);
+      const endpoint = mcp?.configuration;
+      const config = endpoint?.type === 'http' ? { mcp_servers: { yokai: { url: endpoint.url,
+        http_headers: { Authorization: endpoint.headers[0]!.value } } } } : undefined;
+      const response = await server.request(resumeId ? 'thread/resume' : 'thread/start', {
+        ...(resumeId ? { threadId: resumeId, excludeTurns: true } : { model: selection.current, ephemeral }),
+        cwd: workspace, runtimeWorkspaceRoots: roots, sandbox: 'read-only', approvalPolicy: 'on-request', approvalsReviewer: 'user', config,
+      }, threadResponse);
+      const confirmed = response.runtimeWorkspaceRoots ?? [response.cwd];
+      if (resumeId && response.thread.id !== resumeId || response.cwd !== workspace ||
+        confirmed.length !== roots.length || !roots.every((root) => confirmed.includes(root))) {
+        throw new YokaiError('FORBIDDEN', 'Codex did not confirm the original thread and workspace folders.');
+      }
+      if (resumeId) selection = catalog.select(response.model, { effort: response.reasoningEffort ?? undefined });
+      if (selection.current !== response.model) throw new YokaiError('INVALID_OUTPUT', 'Codex did not confirm the selected model.');
+      remote = response.thread.id;
+      modelsChanged(selection);
+      return server;
+    } catch (error) {
+      server.close();
+      throw error;
+    }
+  }
+
+  return {
+    watchUsage(listener) { usage = listener; },
+    watchWork(listener) { work.watch(listener); },
+    async stopWork(id) {
+      if (!rpc || !remote) throw new YokaiError('NOT_FOUND', 'No connected task.');
+      const server = rpc;
+      await work.stop(id, (threadId, processId) =>
+        server.request('thread/backgroundTerminals/terminate', { threadId, processId }, z.object({ terminated: z.boolean() })));
+    },
+    resumableSession: () => remote,
+    async resume(threadId) { await connect(threadId); },
+    async setModel(modelId, settings) {
+      if (!rpc || active) throw new YokaiError('BUSY', 'Reconnect or finish the Codex turn before changing models.');
+      selection = catalog.select(modelId, { mode: selection.mode?.current,
+        effort: modelId === selection.current ? selection.effort?.current : undefined, ...settings });
+      modelsChanged(selection);
+    },
+    async run({ prompt, attachments }, context) {
+      const { signal } = context;
+      signal.throwIfAborted();
+      let deadline: NodeJS.Timeout | undefined;
+      let endTools: (() => void) | undefined;
+      const abort = () => {
+        const turnId = active?.id;
+        const error = new YokaiError('CANCELLED', 'Codex stopped.');
+        if (!turnId) return rpc?.close(error);
+        clearTimeout(deadline);
+        deadline = setTimeout(() => rpc?.close(error), acpLimits.cancelGraceMs);
+        const server = rpc;
+        const interrupted = active;
+        void server?.request('turn/interrupt', { threadId: remote, turnId }, z.object({})).catch(() => {
+          if (active === interrupted) server.close(error);
+        });
+      };
+      signal.addEventListener('abort', abort, { once: true });
+      try {
+        const server = rpc ?? await connect(remote);
+        signal.throwIfAborted();
+        const input: object[] = prompt ? [textInput(prompt)] : [];
+        for (const file of attachments ?? []) {
+          if (file.kind === 'text') input.push(textInput('Attached text file ' + JSON.stringify(file.name) + ':\n' + file.text));
+          else if (catalog.images(selection.current)) input.push({ type: 'image', url: 'data:' + file.mimeType + ';base64,' + file.data });
+          else throw new YokaiError('FORBIDDEN', 'Choose a Codex model with image input.');
+        }
+        // A person answering a question or approval is outside the agent's response deadline.
+        const expire = () => server.close(new YokaiError('TIMEOUT', 'Codex turn timed out.'));
+        let waiting = 0;
+        const wait = async <T>(ask: () => Promise<T>) => {
+          waiting++;
+          clearTimeout(deadline);
+          try { return await ask(); }
+          finally {
+            if (!--waiting && active === run && !signal.aborted) deadline = setTimeout(expire, acpLimits.promptMs);
+          }
+        };
+        const turn: TurnContext = {
+          ...context,
+          requestApproval: (...args) => wait(() => context.requestApproval(...args)),
+          requestAnswers: context.requestAnswers && ((...args) => wait(() => context.requestAnswers!(...args))),
+        };
+        endTools = mcp?.beginTurn(turn);
+        const done = new Promise<YokaiError | undefined>((finish) => {
+          active = { events: codexEvents(turn, work, usage), finish, signal, queue: Promise.resolve() };
+        });
+        const run = active!;
+        const result = await server.request('turn/start', { threadId: remote, input, model: selection.current,
+          effort: selection.effort?.current, ...permissions(selection.mode!.current, roots),
+          approvalPolicy: 'on-request', approvalsReviewer: 'user' }, z.object({ turn: z.object({ id }) }));
+        const expectedTurnId = run.id = result.turn.id;
+        if (!waiting) deadline = setTimeout(expire, acpLimits.promptMs);
+        context.enableSteering?.(async (text) => {
+          if (active !== run || signal.aborted) throw new YokaiError('CANCELLED', 'This turn has ended.');
+          await server.request('turn/steer', { threadId: remote, expectedTurnId, input: [textInput(text)] },
+            z.object({ turnId: z.literal(expectedTurnId) }), signal).catch(() => {
+            throw new YokaiError('BUSY', 'Codex cannot take instructions now. Check the response before retrying.');
+          });
+        });
+        const error = await done;
+        if (error) throw error;
+      } catch (error) {
+        // Never submit another prompt on a connection with an unconfirmed start.
+        if (active && !active.id) rpc?.close();
+        throw error;
+      } finally {
+        clearTimeout(deadline);
+        signal.removeEventListener('abort', abort);
+        active = undefined;
+        endTools?.();
+      }
+    },
+    close() { lifetime.abort(); },
+  };
 }

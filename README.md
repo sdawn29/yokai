@@ -1,6 +1,6 @@
 # Yokai
 
-A desktop-first, extension-first AI agent harness. Yokai includes a desktop workbench, a local extension runtime, mock sessions, native chat through Ollama and LM Studio, and Cursor, Codex and Claude Code sessions over ACP. The Hello Yokai extension adds a command, a view and an echo tool.
+A desktop-first, extension-first AI agent harness. Yokai includes a desktop workbench, a local extension runtime, mock sessions, native chat through Ollama and LM Studio, Codex through App Server, and Cursor and Claude Code over ACP. The Hello Yokai extension adds a command, a view and an echo tool.
 
 ## Run locally
 
@@ -19,7 +19,7 @@ The desktop shell serves the React and Vite bundle. Home is the session workspac
 ### Configure Yokai in Settings
 
 - **Layout** changes sidebar visibility and resets divider widths. Layout changes apply immediately and survive restart.
-- **Providers** lists all five providers with their status and a switch for each. **Recommended** offers the installs Yokai can run for you: the Codex ACP bridge, Codex CLI, Claude Code ACP bridge and the `qwen3:4b` Ollama model. Yokai asks before each one, shows progress and lets you cancel.
+- **Providers** lists all five providers with their status and a switch for each. **Recommended** offers the installs Yokai can run for you: Codex CLI, Claude Code ACP bridge and the `qwen3:4b` Ollama model. Yokai asks before each one, shows progress and lets you cancel.
 - Each agent has its own page under **Agents** with setup steps and its executable. Copy a command to run it in a terminal, open its guide, then choose **Check again**. Choose a trusted local executable or restore the default path. Changes apply immediately to new connections. Responses already in progress can finish. Signing in stays in each agent's CLI.
 - Ollama and LM Studio have their own pages under **Local models** with the server check and the model identifier and loopback port. Start the provider's local server separately. Turning a provider off keeps its saved model and port. The default Ollama port is 11434 and the default LM Studio port is 1234.
 
@@ -27,7 +27,7 @@ Local model and port changes apply when saved and persist across launches. Launc
 
 ### Use projects
 
-In **Home**, choose **Add project**, enter a project name and use **Add folders** to select one or more local source folders. You can use the picker again to add folders from different locations. Choose **Create project** to save it. Open the project from the sidebar and choose **New thread**, or pick a project directly in the new thread composer. External agents use the first source folder as their working directory. Cursor receives the remaining folders as additional workspace roots. Codex and Claude Code require bridges that advertise additional directory support.
+In **Home**, choose **Add project**, enter a project name and use **Add folders** to select one or more local source folders. You can use the picker again to add folders from different locations. Choose **Create project** to save it. Open the project from the sidebar and choose **New thread**, or pick a project directly in the new thread composer. External agents use the first source folder as their working directory. Cursor receives the remaining folders as additional workspace roots. Codex uses runtime workspace roots. Claude Code requires a bridge that advertises additional directory support.
 
 Project names, source folders, and agent threads are remembered across launches. **Remove project** forgets the registration and moves its threads to **Standalone threads**. Project files stay on disk.
 
@@ -66,15 +66,21 @@ Yokai shows the last successful Cursor model catalog from the local cache and re
 
 Cursor uses its own account, configured tools and permissions. After restarting Yokai, reopen a saved Cursor thread to resume it when the CLI still has the original session. The browser preview uses sample sessions.
 
-### Connect Codex ACP
+### Connect Codex App Server
 
-1. Choose **Install** on **Settings → Codex**, or run `npm install --global --prefix ~/.local @agentclientprotocol/codex-acp@2.13.0`. Sign in with the Codex CLI using `codex login`. The bridge manages its authentication through Codex. [Codex ACP installation](https://github.com/agentclientprotocol/codex-acp/tree/v2.13.0#installation) · [Codex authentication](https://developers.openai.com/codex/auth)
-2. Build and launch Yokai with `pnpm build && pnpm start`. Yokai checks `~/.local/bin/codex-acp` on launch. Select another executable under **Settings → Codex** or launch with `YOKAI_CODEX_ACP="$(command -v codex-acp)" pnpm start`.
-3. In **Home**, open **New thread** and choose the **Codex** tab in the **Model** picker. Yokai loads the models the bridge reports for the selected project before you send a prompt. **Codex default** uses the provider's configured default. Codex starts in read-only mode. The bridge must advertise additional directory support for multi-folder projects.
+1. Choose **Install** in **Settings → Codex**, or run `npm install --global --prefix ~/.local @openai/codex@0.177.1`. Sign in with `codex login`. [Codex authentication](https://developers.openai.com/codex/auth)
+2. Build and launch with `pnpm build && pnpm start`. Yokai starts `~/.local/bin/codex app-server` over stdio. For another CLI location, select the `codex` executable under **Settings → Codex** or use `YOKAI_CODEX="$(command -v codex)" pnpm start`.
+3. In **Home**, open **New thread** and select **Codex** in the **Model** picker. Yokai selects the default from the visible model list and offers each model’s supported reasoning efforts. Context length is managed by Codex.
 
-Yokai uses the installed bridge and does not forward API-key environment variables. After restart, reopen a saved Codex thread to resume it when the bridge still has the original session.
+New connections start read-only. Use **Mode** to allow workspace writes or select an allowed custom profile before the first message or between replies. Choose broader access only for projects you trust.
 
-For a standalone draft, Yokai previews the catalog in an empty temporary folder. The model is checked again in the chosen workspace when the session starts. If the preview fails, you can retry or use **Codex default**.
+While Codex is working, type a follow-up and press the send shortcut (⌘ Enter on macOS, Ctrl Enter elsewhere). Confirmed instructions appear in the same turn. Steering takes text only. If the turn has finished, your draft stays in the composer.
+
+When Codex delegates work or leaves a command running, expand the activity summary above the composer. Open a subagent to see its assignment, latest progress and reply. Open a background task to see recent command output. **Stop** beside a command targets that command alone. A command can continue after Codex finishes replying.
+
+Upgrading from ACP? Yokai ignores saved paths named `codex-acp` and the old `YOKAI_CODEX_ACP` override. Check any custom executable path. Local transcripts stay in place. Yokai tries to resume the original provider thread by ID. If Codex no longer recognizes it, use transcript continuation. Yokai leaves authentication to the CLI and does not forward API-key environment variables.
+
+For a standalone draft, Yokai previews the catalog in an empty temporary folder. The model is checked again in the chosen workspace when the session starts. If the preview fails, retry or use **Codex default** to resolve the model when connecting.
 
 ### Connect Claude Code ACP
 
@@ -86,7 +92,7 @@ Claude Code manages its account, configured tools and permissions. Yokai forward
 
 ### Use Yokai tools with an external agent
 
-Trust and enable **Hello Yokai** before starting or resuming an external-agent thread. If the ACP agent advertises HTTP MCP support, Yokai supplies its eligible tool catalog for that session. Ask the agent to call **Echo** with specific text. When the agent requests the tool, review the exact arguments in the conversation and choose **Allow once** or **Deny**. Use **Stop response** to cancel a pending call. Start a new thread to include tools from extensions enabled after the original session connected.
+Trust and enable **Hello Yokai** before starting or resuming an external-agent thread. For Codex and ACP agents advertising HTTP MCP support, Yokai supplies its eligible tool catalog for that session. Ask the agent to call **Echo** with specific text. When the agent requests the tool, review the exact arguments in the conversation and choose **Allow once** or **Deny**. Use **Stop response** to cancel a pending call. Start a new thread to include tools from extensions enabled after the original session connected.
 
 ### Use a local Ollama model
 
@@ -163,8 +169,8 @@ pnpm test:storybook
 
 `pnpm test` builds the application and runs the core and IPC suite using real Node child processes for the worker integration tests. `pnpm test:desktop` launches the built Electron app and uses a temporary profile. The test supplies deterministic responses to the native trust dialog and exercises the actual renderer, preload, main process and extension worker.
 
-The Electron smoke tests require a desktop session. The Cursor, Codex and Claude Code integration tests use local fake ACP processes. The native model tests use fake Ollama and LM Studio endpoints and invoke the real Hello Yokai extension worker. The Storybook interaction and accessibility checks require Google Chrome.
+The Electron smoke tests require a desktop session. External agent tests use local fake ACP and Codex App Server processes. The native model tests use fake Ollama and LM Studio endpoints and invoke the real Hello Yokai extension worker. The Storybook interaction and accessibility checks require Google Chrome.
 
-Verified on macOS arm64 with Node.js 24.14.1 and pnpm 12.9.1. Type checking and linting passed along with 30 core and IPC tests and 13 Electron tests. The Settings test verifies that the layout, an executable path chosen through the native dialog, and a local model configuration survive restart. On December 9, 2026, a signed-in smoke test with Cursor CLI `2026.10.01-e373342` loaded the model catalog, completed a plain-text ACP turn from a disposable project, and restored the transcript and project membership after restarting Yokai. The workspace remained empty. Automated tests use fake ACP processes for approval, cancellation, disconnect, model selection, and switching agents within a thread. A signed-in Codex ACP 2.13.0 smoke test on the same date loaded eight named models, streamed a reply and restored the project and transcript after restarting. Its disposable workspace stayed empty. Claude Code was verified with a local ACP fixture. A signed-in smoke test with Claude Code ACP 0.116.0 discovered 14 named models and streamed a reply. Claude Code, Codex and Cursor resumed after an Electron restart and recalled a token from the original conversation. Their disposable workspaces stayed empty. Ollama 0.33.3 with the installed `llama3:latest` model streamed a native reply in a disposable Electron profile. A fake tool-capable Ollama endpoint verified approval, denial, cancellation, and continuation with the real Echo extension. LM Studio 0.4.18+1 streamed a live native reply with the existing llama3 model. The fake LM Studio endpoint verified fragmented tool calls, matched tool results, provider switching, and continuation after restart.
+Verified on macOS arm64 with Node.js 24.14.1 and pnpm 12.9.1. Type checking and linting passed along with 30 core and IPC tests and 13 Electron tests. The Settings test verifies that the layout, an executable path chosen through the native dialog, and a local model configuration survive restart. On December 9, 2026, a signed-in smoke test with Cursor CLI `2026.10.01-e373342` loaded the model catalog, completed a plain-text ACP turn from a disposable project, and restored the transcript and project membership after restarting Yokai. The workspace remained empty. Automated tests use fake ACP processes for approval, cancellation, disconnect, model selection, and switching agents within a thread. Before the App Server migration, a signed-in Codex ACP 2.13.0 smoke test on the same date loaded eight named models, streamed a reply and restored the project and transcript after restarting. Its disposable workspace stayed empty. Claude Code was verified with a local ACP fixture. A signed-in smoke test with Claude Code ACP 0.116.0 discovered 14 named models and streamed a reply. Claude Code, Codex and Cursor resumed after an Electron restart and recalled a token from the original conversation. Their disposable workspaces stayed empty. Ollama 0.33.3 with the installed `llama3:latest` model streamed a native reply in a disposable Electron profile. A fake tool-capable Ollama endpoint verified approval, denial, cancellation, and continuation with the real Echo extension. LM Studio 0.4.18+1 streamed a live native reply with the existing llama3 model. The fake LM Studio endpoint verified fragmented tool calls, matched tool results, provider switching, and continuation after restart.
 
 See the [architecture](docs/ARCHITECTURE.md), [decision log](docs/DECISIONS.md), and [roadmap](docs/ROADMAP.md) for the current implementation and Milestone 2 scope.

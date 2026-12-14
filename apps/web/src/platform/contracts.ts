@@ -51,7 +51,7 @@ export interface WorkbenchClient {
     listCursorModels(options?: RequestOptions): Promise<Actions['listCursorModels']['result']>;
     cachedModels(projectId?: string): Promise<Actions['cachedAgentModels']['result']>;
     listCommands(args: Omit<Actions['listAgentCommands']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['listAgentCommands']['result']>;
-    listAcpModels(provider: Actions['listAcpModels']['args']['provider'], projectId?: string, options?: RequestOptions): Promise<Actions['listAcpModels']['result']>;
+    listAgentModels(provider: Actions['listAgentModels']['args']['provider'], projectId?: string, options?: RequestOptions): Promise<Actions['listAgentModels']['result']>;
     previewModel(args: Omit<Actions['previewAgentModel']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['previewAgentModel']['result']>;
     subscribe(listener: (snapshot: AgentSnapshot) => void): () => void;
     create(args: Actions['createAgentSession']['args']): Promise<string | null>;
@@ -59,6 +59,8 @@ export interface WorkbenchClient {
     send(args: Actions['sendAgentPrompt']['args']): Promise<null>;
     setModel(args: Actions['setAgentModel']['args']): Promise<Actions['setAgentModel']['result']>;
     switchAgent(args: Actions['switchAgent']['args']): Promise<null>;
+    stopWork(args: Actions['stopAgentWork']['args']): Promise<null>;
+    steer(args: Actions['steerAgentTurn']['args']): Promise<null>;
     stop(args: Actions['stopAgentTurn']['args']): Promise<null>;
     answer(args: Actions['answerAgentApproval']['args']): Promise<null>;
     answerQuestion(args: Actions['answerAgentQuestion']['args']): Promise<null>;

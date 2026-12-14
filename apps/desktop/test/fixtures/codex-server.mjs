@@ -1,0 +1,137 @@
+#!/usr/bin/env node
+import process from 'node:process';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { createInterface } from 'node:readline';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+assert.deepEqual(process.argv.slice(2), ['app-server']);
+for (const key of ['CODEX_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'INITIAL_AGENT_MODE']) assert.ok(!(key in process.env));
+const marker = (name) => existsSync(path.join(path.dirname(process.argv[1]), '.' + name));
+const send = (message) => process.stdout.write(JSON.stringify(message) + '\n');
+const notify = (method, params) => send({ method, params });
+const threadId = 'server-thread';
+let initialized = false, resumed = false, count = 0, mode, scope, roots, delegated;
+const text = (delta, target = scope) => notify('item/agentMessage/delta', { ...target, itemId: 'answer', delta });
+const finish = (target = scope, status = 'completed') =>
+  notify('turn/completed', { threadId: target.threadId, turn: { id: target.turnId, status } });
+const child = { threadId: 'child', turnId: 'child-turn' };
+const approval = (target) => send({ id: 'permission', method: 'item/commandExecution/requestApproval',
+  params: { ...target, itemId: 'cmd', command: 'cat notes', cwd: process.cwd(), kind: 'command' } });
+
+function tools() {
+  function command(id, command, action, lines = []) {
+    const item = { id, command, commandActions: [action], type: 'commandExecution' };
+    notify('item/started', { ...scope, item: { ...item, status: 'inProgress' } });
+    for (const delta of lines) notify('item/commandExecution/outputDelta', { ...scope, itemId: id, delta });
+    notify('item/completed', { ...scope, item: { ...item, status: 'completed' } });
+  }
+  command('codex-read', 'cat sample.txt', { type: 'read', path: path.resolve('sample.txt') });
+  command('codex-list', 'ls src', { type: 'listFiles', path: path.resolve('src') });
+  for (const query of ['alpha', 'beta']) command('codex-search-' + query, 'rg ' + query,
+    { type: 'search', query, path: 'src' }, ['src/a.ts:1:' + query + '\n']);
+  notify('item/reasoning/summaryTextDelta', { ...scope, itemId: 'reason', delta: '**Checking hidden symlinks**' });
+  for (const name of ['pnpm lint', 'pnpm test']) command('codex-' + name.replace(' ', '-'), name,
+    { type: 'unknown' }, ['line 1 of ' + name + '\n', 'line 2 of ' + name + '\n']);
+}
+
+for await (const line of createInterface({ input: process.stdin })) {
+  const { id, method, params, result } = JSON.parse(line);
+  const reply = (result) => send({ id, result });
+  if (method === 'initialize') {
+    assert.ok(params.capabilities.experimentalApi);
+    reply({ userAgent: 'fixture' });
+  } else if (method === 'initialized') initialized = true;
+  else {
+    assert.ok(initialized);
+    if (method === 'model/list') {
+      while (marker('defer-catalogs') || existsSync('.defer-model-settings')) await sleep(15);
+      const entry = (model, name, efforts, isDefault = false) => ({ model, displayName: name, isDefault,
+        defaultReasoningEffort: efforts[0], supportedReasoningEfforts: efforts.map(reasoningEffort => ({ reasoningEffort })),
+        hidden: false, inputModalities: ['text', 'image'] });
+      reply(params.cursor ? { data: [entry('fast', 'Fast', ['low', 'medium'])], nextCursor: null }
+        : { data: [entry('standard', marker('updated-catalogs') ? 'Updated Standard' : 'Standard', ['low', 'medium', 'high'], true),
+          { ...entry('unsupported', 'Unavailable model', ['low']), hidden: true }], nextCursor: 'next' });
+    } else if (method === 'permissionProfile/list') {
+      reply({ data: [{ id: 'docs', allowed: true }, { id: 'denied', allowed: false }] });
+    } else if (method === 'thread/start' || method === 'thread/resume') {
+      resumed = method === 'thread/resume';
+      assert.equal(params.sandbox, 'read-only');
+      assert.equal(params.approvalPolicy, 'on-request');
+      assert.equal(params.approvalsReviewer, 'user');
+      assert.equal(params.cwd, process.cwd());
+      if (resumed) assert.equal(params.threadId, threadId);
+      roots = params.runtimeWorkspaceRoots;
+      assert.equal(roots[0], process.cwd());
+      reply({ ...params, thread: { id: threadId }, model: resumed ? 'fast' : params.model,
+        reasoningEffort: resumed ? 'medium' : 'low', sandbox: { type: 'readOnly' } });
+    } else if (method === 'turn/start') {
+      assert.equal(params.threadId, threadId);
+      scope = { threadId, turnId: String(++count) };
+      const prompt = params.input[0].text;
+      mode = params.permissions ? 'permission-profile:' + params.permissions :
+        params.sandboxPolicy.type === 'workspaceWrite' ? 'workspace-write' : 'read-only';
+      const turn = { id: scope.turnId };
+      reply({ turn });
+      notify('turn/started', { threadId, turn });
+      if (prompt === 'codex tools') tools();
+      if (prompt === 'inspect') {
+        assert.match(params.input[1].text, /example.txt.*\nhello/);
+        assert.equal(params.input[2].url, 'data:image/png;base64,YQ==');
+        text('foreign', { ...scope, turnId: 'stale' });
+        notify('thread/tokenUsage/updated', { ...scope, tokenUsage: { last: { totalTokens: 80 }, modelContextWindow: 200 } });
+        notify('turn/plan/updated', { ...scope, plan: [{ step: 'Look around', status: 'inProgress' }] });
+        notify('item/started', { ...scope, item: { id: 'edit', type: 'fileChange', status: 'inProgress',
+          changes: [{ path: 'file', kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-before\n+after' }] } });
+        send({ id: 'stale', method: 'item/commandExecution/requestApproval', params: { ...scope, turnId: 'stale', command: 'ls' } });
+      } else if (prompt === 'delegate') {
+        delegated = true;
+        notify('thread/started', { thread: { id: child.threadId, parentThreadId: threadId, agentNickname: 'Explorer', preview: 'Check the docs' } });
+        notify('turn/started', { threadId: child.threadId, turn: { id: child.turnId } });
+        text('Reading notes', child);
+        notify('item/commandExecution/outputDelta', { ...child, itemId: 'preview', delta: 'ready on localhost' });
+        approval(child);
+      } else if (prompt === 'approve') approval(scope);
+      else if (prompt === 'disconnect') process.exit(0);
+      else {
+        const model = 'Model: ' + params.model + '. Effort: ' + params.effort;
+        const folders = roots.map((root) => path.basename(root));
+        const body = prompt === 'workspace' ? 'Workspace: ' + folders.join(', ') + '. ' + model :
+          prompt === 'model' ? model : prompt === 'show mode' ? 'Active mode is ' + mode :
+          resumed ? 'Resumed: true. Roots: ' + folders.slice(1).join(', ') : '';
+        text('Codex turn ' + count + '.' + (body ? ' ' + body : ''));
+        if (prompt !== 'stop') finish();
+      }
+    } else if (id === 'stale') {
+      assert.equal(result.decision, 'decline');
+      send({ id: 'permission', method: 'item/fileChange/requestApproval', params: { ...scope, itemId: 'edit' } });
+    } else if (id === 'permission') {
+      const choice = result.decision === 'accept' ? 'allow' : 'deny';
+      if (delegated) {
+        text('Child result ' + choice, child);
+        finish(child);
+        text('Delegation done');
+      } else text('Codex turn ' + count + '. Permission outcome: ' + choice);
+      finish();
+    } else if (method === 'turn/steer') {
+      assert.equal(params.expectedTurnId, scope.turnId);
+      if (params.input[0].text === 'hold') continue;
+      if (params.input[0].text === 'too late') send({ id, error: { code: -32602, message: 'turn ended' } });
+      else {
+        reply({ turnId: scope.turnId });
+        text('Adjusted in ' + mode + ' mode');
+        finish();
+      }
+    } else if (method === 'turn/interrupt') {
+      assert.deepEqual(params, scope);
+      reply({});
+      finish(scope, 'interrupted');
+    } else if (method === 'thread/backgroundTerminals/list') {
+      reply({ data: params.threadId === 'child' ? [{ itemId: 'preview', processId: 'job', command: 'preview server' }] : [] });
+    } else if (method === 'thread/backgroundTerminals/terminate') {
+      assert.deepEqual(params, { threadId: 'child', processId: 'job' });
+      reply({ terminated: true });
+    } else assert.fail(method);
+  }
+}

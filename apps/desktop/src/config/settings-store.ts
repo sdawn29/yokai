@@ -29,7 +29,9 @@ function resolveSettings(saved: StoredSettings, env: NodeJS.ProcessEnv): Provide
     const config = externalProviderConfig[provider];
     const override = env[config.executableEnv] || undefined;
     const defaultPath = path.join(homedir(), ...config.defaultExecutable);
-    const selected = saved.external[provider];
+    const savedPath = saved.external[provider];
+    const selected = provider === 'codex' && savedPath && /^codex-acp(?:\.exe)?$/i.test(path.basename(savedPath))
+      ? undefined : savedPath;
     const input = override ?? selected ?? defaultPath;
     const parsed = executablePath.safeParse(input);
     const effective = parsed.success ? parsed.data : defaultPath;

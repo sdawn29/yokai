@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, fork, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import type { ChildProcess } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout } from 'node:timers/promises';
@@ -18,9 +18,12 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { startAgentMcp } from '../src/agents/agent-mcp';
 import type { ExtensionManifest } from '@yokai/sdk';
-import type { AgentAnswer, AgentAttachment, AgentModels, AgentQuestion, AgentUsage } from '@yokai/workbench-contract';
+import type { AgentWork, AgentAnswer, AgentAttachment, AgentModels, AgentQuestion, AgentUsage } from '@yokai/workbench-contract';
 import { actionSchemas, agentActivityLimits, agentLimits, agentSessionSchema, openPaneTabs, retainTabFiles, agentSnapshotSchema, changedFiles, projectSkillLimits, YokaiError } from '@yokai/workbench-contract';
 import { modelSettingsFromCatalog, readAcpModelCatalog } from '../src/agents/acp-models';
+import { codexAgent } from '../src/agents/codex-adapter';
+import { previewCodex } from '../src/agents/codex-models';
+import { CodexWork, terminal } from '../src/agents/codex-work';
 import { acpThread } from '../src/agents/acp-thread';
 import { questionsFromForm } from '../src/agents/agent-questions';
 import { promptWithTranscript } from '../src/agents/transcript-context';
@@ -911,14 +914,92 @@ test('an agent lists every command it offers before any prompt', async (context)
   assert.deepEqual(names.slice(0, 3), ['compact', 'review', 'plugin:' + 'long-skill-name-'.repeat(6)]);
 });
 
-test('Codex tool calls keep their output, short names and separate rows', async (context) => {
-  const workspace = process.cwd();
-  const adapter = acpThread({ provider: 'codex', workspace,
-    launch: () => spawn(process.execPath, [path.join(workspace, 'test/fixtures/cursor-acp.mjs')], {
-      cwd: workspace, stdio: ['pipe', 'pipe', 'ignore'],
-    }) });
-  context.after(() => adapter.close());
+test('Codex scopes background output and stop requests to known sessions and live commands', async () => {
+  const work = new CodexWork();
+  let rows: AgentWork[] = [];
+  work.watch((next) => { rows = next; });
+  const task = { processId: 'job', itemId: 'cmd', command: 'server' };
+  assert.equal(terminal.safeParse({ ...task, processId: 1 }).success, false);
+  work.terminals('root', 'unknown', [task]);
+  assert.equal(rows.length, 0);
+  work.terminals('root', 'root', [task]);
+  work.startChild('root', 'child', 'Reader', 'Look around');
+  const child = work.activeChild('child')!;
+  work.terminals('root', 'child', [task]);
+  work.commandOutput('child', 'cmd', 'listening', true);
+  work.commandOutput('root', 'cmd', 'x'.repeat(5000) + 'done');
+  assert.equal(rows[0]?.output?.length, agentActivityLimits.workText);
+  assert.ok(rows[0]?.output?.endsWith('done'));
+  assert.equal(rows[2]?.output, 'listening');
+  work.progress('child', 'Working');
+  assert.equal(rows[1]?.progress, 'Working');
+  work.finishChild('child', 'completed');
+  assert.ok(child.signal.aborted);
+  assert.equal(work.activeChild('child'), undefined);
+  const id = rows[2]!.id;
+  await assert.rejects(work.stop(id, async () => ({ terminated: false })), { code: 'INTERNAL' });
+  assert.ok(rows[2]?.canStop);
+  await work.stop(id, async (session, remote) => {
+    assert.deepEqual([session, remote], ['child', 'job']);
+    return { terminated: true };
+  });
+  await assert.rejects(work.stop(id, async () => assert.fail()), { code: 'NOT_FOUND' });
+  assert.equal(rows[2]?.status, 'stopped');
+  assert.equal(rows[0]?.status, 'running');
+  work.disconnect();
+  assert.equal(rows[0]?.status, 'disconnected');
+  assert.equal(rows[0]?.canStop, false);
+  assert.equal(rows[2]?.status, 'stopped');
+});
 
+async function codexFixture(context: TestContext) {
+  const workspace = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-codex-')));
+  context.after(() => rm(workspace, { recursive: true, force: true }));
+  const executable = path.join(workspace, 'codex.mjs');
+  await copyFile('test/fixtures/codex-server.mjs', executable);
+  await chmod(executable, 0o700);
+  const adapter = codexAgent(executable, workspace, [], () => {});
+  context.after(() => adapter.close());
+  return { adapter, executable, workspace };
+}
+
+test('Codex validates native model pages, scopes approvals and streams usage, plans and edits', async (context) => {
+  const { adapter, workspace, executable } = await codexFixture(context);
+  const signal = new AbortController().signal;
+  const catalog = await previewCodex(executable, workspace, signal);
+  assert.deepEqual(catalog.options.map((m) => m.id), ['standard', 'fast']);
+  assert.equal(catalog.mode?.options.some((m) => m.id.includes('denied')), false);
+  let text = '';
+  let approvals = 0;
+  let usage, plan, edits;
+  adapter.watchUsage?.((report) => { usage = report; });
+  await adapter.run({ scenario: 'reply', prompt: 'inspect', attachments: [
+    { kind: 'text', name: 'example.txt', text: 'hello' },
+    { kind: 'image', name: 'example.png', mimeType: 'image/png', data: 'YQ==' },
+  ] }, {
+    signal, emitText(chunk) { text += chunk; }, emitPlan(steps) { plan = steps; },
+    emitTool(call) { edits = call.diffs; },
+    async requestApproval(label, details) {
+      approvals++;
+      assert.equal(label, 'Edit files');
+      assert.match(details ?? '', /before.*after/);
+      return 'approved';
+    },
+  });
+  assert.equal(approvals, 1);
+  assert.equal(text, 'Codex turn 1. Permission outcome: allow');
+  assert.deepEqual(usage, { used: 80, size: 200 });
+  assert.deepEqual(plan, [{ content: 'Look around', status: 'in_progress' }]);
+  assert.deepEqual(edits, [{ path: 'file', before: 'before\n', after: 'after\n' }]);
+  await assert.rejects(adapter.setModel!('fast', { effort: 'high' }), { code: 'INVALID_INPUT' });
+  await assert.rejects(adapter.setModel!('standard', { mode: 'permission-profile:denied' }), { code: 'INVALID_INPUT' });
+  await assert.rejects(adapter.run({ prompt: 'disconnect', scenario: 'reply' }, {
+    signal, emitText() {}, requestApproval: async () => 'denied',
+  }), { code: 'HOST_EXITED' });
+});
+
+test('Codex tool calls keep their output, short names and separate rows', async (context) => {
+  const { adapter } = await codexFixture(context);
   const calls = new Map<string, Record<string, unknown>>();
   await adapter.run({ prompt: 'codex tools', scenario: 'reply' }, {
     signal: new AbortController().signal,
@@ -1108,6 +1189,38 @@ test('a pending approval expires after ten minutes', async (context) => {
   context.mock.timers.tick(1);
   await settled;
   assert.equal(status(), 'expired');
+});
+
+test('steering rejects stale or overlapping requests and keeps only confirmed instructions', async (context) => {
+  let accept!: () => void;
+  const pending = new Promise<void>((resolve) => { accept = resolve; });
+  const sessions = new AgentSessions(mockAgent, (snapshot) => { agentSnapshotSchema.parse(snapshot); }, {
+    codex: () => ({
+      async run(_, turn) {
+        turn.enableSteering?.(() => pending);
+        await pending;
+      },
+      close() { accept(); },
+    }),
+  });
+  context.after(() => sessions.stopAll());
+  const sessionId = sessions.create('codex', [tmpdir()]);
+  sessions.send({ sessionId, prompt: 'Start', scenario: 'reply' });
+  const session = () => sessions.snapshot().sessions[0]!;
+  const turn = () => session().turns[0]!;
+  const request = { sessionId, turnId: turn().id, prompt: 'Use TypeScript' };
+  await assert.rejects(sessions.steer({ ...request, turnId: randomUUID() }), { code: 'CANCELLED' });
+  const sent = sessions.steer(request);
+  await assert.rejects(sessions.steer(request), { code: 'BUSY' });
+  assert.equal(turn().steers, undefined);
+  assert.equal(storedThread(session()).turns[0]?.canSteer, undefined);
+  accept();
+  await sent;
+  await waitFor(() => turn().status === 'completed');
+  assert.equal(turn().canSteer, undefined);
+  assert.deepEqual(storedThread(session()).turns[0]?.steers, [request.prompt]);
+  assert.match(promptWithTranscript(session().turns, 'Continue'), /Use TypeScript/);
+  await assert.rejects(sessions.steer(request), { code: 'CANCELLED' });
 });
 
 test('Claude modes can be chosen, never include bypass, and fail when unavailable', async (context) => {
@@ -1375,7 +1488,7 @@ test('Cursor ACP retires a child that ignores cancellation', { timeout: 10_000 }
 
 test('ACP rejects multi-folder setup when the agent does not advertise support', async (context) => {
   const workspace = process.cwd();
-  const adapter = acpThread({ provider: 'codex', workspace, additionalDirectories: [path.dirname(workspace)],
+  const adapter = acpThread({ provider: 'cursor', workspace, additionalDirectories: [path.dirname(workspace)],
     launch: () => spawn(process.execPath, [path.join(workspace, 'test/fixtures/cursor-acp.mjs')], {
       cwd: workspace, stdio: ['pipe', 'pipe', 'ignore'],
     }) });

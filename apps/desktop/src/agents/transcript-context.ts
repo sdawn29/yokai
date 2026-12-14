@@ -19,8 +19,8 @@ function excerpt(text: string, limit = maxMessageLength) {
 }
 
 /** A fresh session does not get the files again, only their names. */
-const asked = ({ prompt, attachments }: AgentTurn) => attachments
-  ? `${prompt}${prompt && '\n'}[Attached: ${attachments.map(({ name }) => name).join(', ')}]` : prompt;
+const asked = ({ prompt, attachments, steers }: AgentTurn) => [attachments
+  ? `${prompt}${prompt && '\n'}[Attached: ${attachments.map(({ name }) => name).join(', ')}]` : prompt, ...(steers ?? [])].join('\n');
 
 function recentTranscript(turns: readonly AgentTurn[], compact = false) {
   const entries: string[] = [];

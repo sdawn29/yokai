@@ -20,6 +20,8 @@ interface Run {
   controller: AbortController;
   startedTime: number;
   preparing?: Promise<string>;
+  steer?: (prompt: string) => Promise<void>;
+  steering?: Promise<void>;
   approval?: { id: string; finish(decision: ApprovalDecision): void };
   question?: { id: string; questions: AgentQuestion[]; finish(answers: AgentAnswer[] | null): void };
 }
@@ -292,7 +294,7 @@ export class AgentSessions {
       if (!thread.resume) throw new YokaiError('FORBIDDEN', 'This provider does not support resumption.');
       this.threads.set(sessionId, thread);
       this.watchCommands(sessionId, thread);
-      this.watchUsage(sessionId, thread);
+      this.watchThread(sessionId, thread);
       await thread.resume(record.sessionId);
       await validate(record.roots, session.projectId);
       if (this.resumable.get(sessionId) !== record) throw new YokaiError('CANCELLED', 'The thread workspace changed.');
@@ -326,7 +328,7 @@ export class AgentSessions {
     const title = prefix + number;
     this.publish([...this.state.sessions, { id, title, provider, projectId, model, turns: [] }]);
     this.watchCommands(id, this.threads.get(id));
-    this.watchUsage(id, this.threads.get(id));
+    this.watchThread(id, this.threads.get(id));
     return id;
   }
 
@@ -355,11 +357,11 @@ export class AgentSessions {
       this.externalSummaries.delete(sessionId);
       if (!session.projectId && setup.roots[0]) this.standaloneRoots.set(sessionId, setup.roots[0]);
       this.update(sessionId, (current) => ({
-        ...current, provider, model, models: undefined, commands: undefined, modelSettings, newAgentSession: true, contextLimitReached: undefined, usage: undefined,
+        ...current, provider, model, models: undefined, work: undefined, commands: undefined, modelSettings, newAgentSession: true, contextLimitReached: undefined, usage: undefined,
         turns: current.turns.map((turn) => turn.provider ? turn : { ...turn, provider: current.provider }),
       }));
       this.watchCommands(sessionId, this.threads.get(sessionId));
-      this.watchUsage(sessionId, this.threads.get(sessionId));
+      this.watchThread(sessionId, this.threads.get(sessionId));
       await previous?.close();
     } finally {
       this.configuring.delete(sessionId);
@@ -405,10 +407,10 @@ export class AgentSessions {
       if (!create) throw new YokaiError('NOT_FOUND', `${agentProviderNames[provider]} is unavailable.`);
       const thread = this.makeThread(sessionId, provider, roots, projectId, current.contextLimitReached ? current.model : undefined);
       this.threads.set(sessionId, thread);
-      this.watchUsage(sessionId, thread);
+      this.watchThread(sessionId, thread);
       this.resumable.delete(sessionId);
       // The new session counts its context and cost from the start.
-      this.update(sessionId, (session) => ({ ...session, usage: undefined }));
+      this.update(sessionId, (session) => ({ ...session, usage: undefined, work: undefined }));
       if (!projectId && roots[0]) this.standaloneRoots.set(sessionId, roots[0]);
       this.startTurn(current, thread, prompt, 'reply', undefined, async (signal) => {
         if (!current.contextLimitReached) return promptWithTranscript(current.turns, prompt);
@@ -496,6 +498,32 @@ export class AgentSessions {
       this.resumable.delete(session.id);
       return { ...session, projectId: undefined, canResume: undefined, filesPane: clearWorkspacePaths(session.filesPane) };
     }));
+  }
+
+  async stopWork({ sessionId, workId }: Actions['stopAgentWork']['args']) {
+    const thread = this.threads.get(sessionId);
+    if (!thread?.stopWork) throw new YokaiError('NOT_FOUND', 'This task is no longer available.');
+    await thread.stopWork(workId);
+  }
+
+  async steer({ sessionId, turnId, prompt }: Actions['steerAgentTurn']['args']) {
+    const run = this.running.get(sessionId);
+    const session = this.state.sessions.find(({ id }) => id === sessionId);
+    if (session) this.requireExternalProvider(session.provider);
+    const turn = session?.turns.at(-1);
+    if (!run?.steer || run.id !== turnId || run.controller.signal.aborted || !turn?.canSteer) {
+      throw new YokaiError('CANCELLED', 'This turn cannot take instructions.');
+    }
+    if (run.steering || run.approval || run.question) throw new YokaiError('BUSY', 'Finish the pending request first.');
+    if ((turn.steers?.length ?? 0) >= agentLimits.steers) throw new YokaiError('INVALID_INPUT', 'This turn has reached its instruction limit.');
+    run.steering = run.steer(prompt).then(() => {
+      this.updateTurn(sessionId, run, (current) => ({ ...current, steers: [...(current.steers ?? []), prompt] }));
+    });
+    try {
+      await run.steering;
+    } finally {
+      delete run.steering;
+    }
   }
 
   stop({ sessionId, turnId }: Actions['stopAgentTurn']['args']) {
@@ -591,7 +619,11 @@ export class AgentSessions {
     });
   }
 
-  private watchUsage(sessionId: string, thread?: AgentThread) {
+  private watchThread(sessionId: string, thread?: AgentThread) {
+    thread?.watchWork?.((work) => {
+      if (this.threads.get(sessionId) !== thread) return;
+      this.update(sessionId, (session) => ({ ...session, work }));
+    });
     thread?.watchUsage?.((usage) => {
       if (this.threads.get(sessionId) !== thread) return;
       // Reports sent while a reply streams carry no cost.
@@ -624,6 +656,10 @@ export class AgentSessions {
       }
       await thread.run(input, {
         signal,
+        enableSteering: (steer) => {
+          run.steer = steer;
+          this.updateTurn(sessionId, run, (turn) => ({ ...turn, canSteer: true }));
+        },
         requestApproval: (description, details, approvalSignal, kind) => this.requestApproval(sessionId, run, description, details, approvalSignal, kind),
         requestAnswers: (questions, intro, questionSignal) => this.requestAnswers(sessionId, run, questions, intro, questionSignal),
         emitNotice: (text, title) => {
@@ -679,6 +715,10 @@ export class AgentSessions {
             ...turn, response: turn.response + text, responseTruncated: truncated,
           }));
         },
+      }).finally(async () => {
+        delete run.steer;
+        // A steer acknowledgement may follow the last update of the original prompt.
+        await run.steering?.catch(() => {});
       });
       signal.throwIfAborted();
       const remoteId = thread.resumableSession?.();
@@ -690,7 +730,7 @@ export class AgentSessions {
       if (current?.contextLimitReached) this.update(sessionId, (session) => ({ ...session, contextLimitReached: undefined }));
       run.approval?.finish('cancelled');
       this.updateTurn(sessionId, run, (turn) => ({
-        ...turn, status: 'completed', elapsedMs: Math.round(performance.now() - run.startedTime), toolCalls: settleTools(turn.toolCalls),
+        ...turn, canSteer: undefined, status: 'completed', elapsedMs: Math.round(performance.now() - run.startedTime), toolCalls: settleTools(turn.toolCalls),
       }));
       const firstReply = current?.turns.find((turn) => turn.response.trim() && (turn.status === 'completed' || turn.id === run.id));
       if (!transcriptPrompt && current && firstReply?.id === run.id && (!isNativeAgent(current.provider) || this.native[current.provider] === native)) {
@@ -706,11 +746,11 @@ export class AgentSessions {
         this.update(sessionId, (current) => {
           const contextLimitReached = contextOverflow ? true as const : current.contextLimitReached;
           return { ...current, contextLimitReached, historyOnly: contextLimitReached ? undefined : true,
-            canResume: undefined, models: undefined, commands: undefined };
+            canResume: undefined, models: undefined, work: undefined, commands: undefined };
         });
       }
       this.updateTurn(sessionId, run, (turn) => {
-        const settled = { ...turn, toolCalls: settleTools(turn.toolCalls), elapsedMs: Math.round(performance.now() - run.startedTime) };
+        const settled = { ...turn, canSteer: undefined, toolCalls: settleTools(turn.toolCalls), elapsedMs: Math.round(performance.now() - run.startedTime) };
         return signal.aborted || (error instanceof YokaiError && error.code === 'CANCELLED')
           ? { ...settled, status: 'stopped' }
           : { ...settled, status: 'failed', error: problem(error, { code: 'INTERNAL', message: 'Agent response failed.' }).message.slice(0, 256) };

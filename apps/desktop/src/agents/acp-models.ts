@@ -1,24 +1,13 @@
 import type { ChildProcessByStdio } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
-import { z } from 'zod';
 import { agentProviderNames, YokaiError } from '@yokai/workbench-contract';
-import type { ExternalAgentProvider } from '@yokai/workbench-contract';
+import type { Actions, ExternalAgentProvider } from '@yokai/workbench-contract';
 import { acpLimits } from '../config/constants';
-import { modelConfiguration, terminateAcpProcess } from './acp-thread';
+import { airModelMetadata, modelConfiguration, terminateAcpProcess } from './acp-thread';
 
-const airModelMetadata = z.object({
-  jetbrains: z.object({
-    air: z.object({
-      version: z.literal(1),
-      reasoningEfforts: z.object({
-        values: z.array(z.string().max(256).refine((value) => Boolean(value.trim()))).min(1).max(32),
-        recommended: z.string().optional(),
-      }),
-    }),
-  }),
-});
+type Launch = () => ChildProcessByStdio<Writable, Readable, null>;
 
-export async function readAcpModelCatalog(provider: ExternalAgentProvider, launch: () => ChildProcessByStdio<Writable, Readable, null>,
+export async function readAcpModelCatalog(provider: Exclude<ExternalAgentProvider, 'codex'>, launch: Launch,
   cwd: string, additionalDirectories: string[], signal: AbortSignal) {
   const name = agentProviderNames[provider];
   const sdk = await import('@agentclientprotocol/sdk/unstable');
@@ -53,7 +42,7 @@ export async function readAcpModelCatalog(provider: ExternalAgentProvider, launc
     const response = await agent.request(sdk.methods.agent.session.options, {
       cwd, ...(additionalDirectories.length ? { additionalDirectories } : {}),
     });
-    const configuration = modelConfiguration(response.configOptions ?? [], { modes: provider === 'claude' });
+    const configuration = modelConfiguration(response.configOptions ?? [], provider);
     if (!configuration) return null;
     const { model, models } = configuration;
     const labels = new Map(models.effort?.options.map(({ id, name }) => [id, name]));
@@ -84,7 +73,7 @@ export async function readAcpModelCatalog(provider: ExternalAgentProvider, launc
   }
 }
 
-export function modelSettingsFromCatalog(catalog: Awaited<ReturnType<typeof readAcpModelCatalog>>, modelId?: string) {
+export function modelSettingsFromCatalog(catalog: Actions['listAgentModels']['result'] | null, modelId?: string) {
   if (!catalog) return null;
   const selectedModel = modelId ?? catalog.current;
   const current = catalog.current === selectedModel;

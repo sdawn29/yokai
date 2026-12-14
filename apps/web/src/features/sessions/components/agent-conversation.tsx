@@ -22,6 +22,7 @@ import { AttachmentList } from './attachment-list';
 import { PendingQuestion, QuestionRecord } from './question-card';
 import { ChangedFiles } from './changed-files';
 import { LiveStatus } from './live-status';
+import { AgentWorkDock } from './agent-work';
 import { PlanDock } from './plan-dock';
 import { TurnActivity } from './turn-activity';
 import { useFollowEnd } from './use-follow-end';
@@ -49,6 +50,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
   const [connectionView, setConnectionView] = useState<'options' | 'transcript' | 'returning'>('options');
   const [scenario, setScenario] = useState<MockScenario>('reply');
   const actions = useAgentAction();
+  const steering = useAgentAction();
   const { isIdle, mutate } = actions;
   const log = useRef<HTMLDivElement>(null);
   const composerInput = useRef<HTMLTextAreaElement>(null);
@@ -69,11 +71,11 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
   const showConnectionOptions = session.historyOnly && !usingTranscript &&
     (providerUnavailable || (!actions.isPending && (!canReconnect || connectionError)));
   const busy = Boolean(active) || actions.isPending;
-  const { groups, catalogs, claudeMode } = useModelChoices({ cursorAvailable, codexAvailable, claudeAvailable, nativeModels, projectId: session.projectId,
+  const { groups, catalogs, permissionModes } = useModelChoices({ cursorAvailable, codexAvailable, claudeAvailable, nativeModels, projectId: session.projectId,
     enabled: !session.historyOnly, session });
   const modelValue = modelChoiceValue(session.provider, isNativeAgent(session.provider) ? undefined : session.models?.current ?? session.model?.id);
-  const modes = session.provider === 'claude' && !session.historyOnly && !providerUnavailable
-    ? session.models?.mode ?? (session.newAgentSession ? claudeMode : undefined) : undefined;
+  const modes = (session.provider === 'claude' || session.provider === 'codex') && !session.historyOnly && !providerUnavailable
+    ? session.models?.mode ?? (session.newAgentSession ? permissionModes[session.provider] : undefined) : undefined;
   useEffect(() => {
     if (canReconnect && !providerUnavailable && isIdle) mutate({ type: 'resume', args: { sessionId: session.id } });
   }, [canReconnect, providerUnavailable, isIdle, mutate, session.id]);
@@ -88,7 +90,9 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
     log.current?.focus();
   }
 
-  const composerDisabled = busy || providerUnavailable || Boolean(session.historyOnly && !usingTranscript);
+  const canSteer = Boolean(active?.canSteer && !approval && !question && (active.steers?.length ?? 0) < agentLimits.steers);
+  const composerDisabled = steering.isPending || actions.isPending || providerUnavailable ||
+    Boolean(active && (!canSteer || attachments?.length)) || Boolean(session.historyOnly && !usingTranscript);
 
   function sendPrompt(prompt: string, files?: AgentAttachment[]) {
     follow(true);
@@ -99,7 +103,13 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
   }
 
   function send() {
-    if (!configuringModel) sendPrompt(draft.trim(), attachments);
+    if (configuringModel || composerDisabled) return;
+    if (!active) {
+      steering.reset();
+      return sendPrompt(draft.trim(), attachments);
+    }
+    follow(true);
+    steering.mutate({ type: 'steer', args: { sessionId: session.id, turnId: active.id, prompt: draft.trim() } });
   }
 
   // Keeps whatever is already in the box.
@@ -123,8 +133,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
     } else {
       const selection = findModelChoice(groups, value);
       if (!selection) return;
-      // Another model is another agent session. A Claude one starts in the mode this thread is in.
-      const mode = selection.provider === 'claude' && session.provider === 'claude'
+      const mode = selection.provider === session.provider
         ? session.modelSettings?.mode ?? session.models?.mode?.current : undefined;
       const settings = { ...modelSettings, ...(mode && { mode }) };
       actions.mutate({
@@ -139,7 +148,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
       actions.mutate({ type: 'model', args: { sessionId: session.id, modelId, modelSettings: { mode } } });
     } else {
       actions.mutate({ type: 'switch', args: {
-        sessionId: session.id, provider: 'claude', ...(session.model && { modelId: session.model.id }),
+        sessionId: session.id, provider: session.provider, ...(session.model && { modelId: session.model.id }),
         modelSettings: { ...session.modelSettings, mode },
       } });
     }
@@ -166,6 +175,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
               <UserMessage>{turn.prompt}</UserMessage>
               <PromptActions prompt={turn.prompt} onEdit={() => editPrompt(turn.prompt)} />
             </>}
+            {turn.steers?.map((text, index) => <UserMessage key={index} steered>{text}</UserMessage>)}
             {hasReply && <AgentReply provider={turn.provider ?? session.provider} model={turn.model?.name}>
               <TurnActivity sessionId={session.id} turn={turn} openFile={(toolCallId, path, diffLine) => openFile(turn.id, toolCallId, path, diffLine)} />
               {turn.questions?.map((request) => request.status !== 'pending' &&
@@ -189,7 +199,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
                   onOpen={(toolCallId, path) => openFile(turn.id, toolCallId, path)} />
                 <ReplyActions response={turn.response}
                   // The files are gone once sent, so the message cannot be sent again as it was.
-                  onRetry={turn === latest && !turn.attachments && !composerDisabled && !configuringModel ? () => {
+                  onRetry={turn === latest && !turn.steers?.length && !turn.attachments && !composerDisabled && !configuringModel ? () => {
                     // The button leaves with this turn, so focus moves to the conversation.
                     log.current?.focus();
                     sendPrompt(turn.prompt);
@@ -237,6 +247,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
         <Link to={paths.home} search={{ session: 'new', project: session.projectId, agent: session.provider }} className="action-link">Start a new thread</Link>
       </div>
     </div>}
+    {session.work?.length ? <AgentWorkDock sessionId={session.id} work={session.work} /> : null}
     {(approval || question || plan) && <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-col px-4 pt-1.5 sm:px-5 md:px-8">
       {approval && active ? <PendingApproval key={approval.id} approval={approval} disabled={actions.isPending}
         provider={agentProviderNames[active.provider ?? session.provider]}
@@ -261,10 +272,12 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
         canChooseModel: !busy && !session.historyOnly && (!isMock || groups.length > 1),
       }}
       draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput}
-      limit={agentLimits.prompt} disabled={composerDisabled}
+      limit={agentLimits.prompt} disabled={composerDisabled} steering={canSteer ? steering.isPending ? 'pending' : 'ready' : undefined}
       placeholder={approval ? 'Waiting for your approval above…' : question ? 'Waiting for your answer above…'
-        : !isMock ? `Message ${providerName}…` : 'Message the mock agent…'}
+        : canSteer ? 'Guide the current response…' : !isMock ? `Message ${providerName}…` : 'Message the mock agent…'}
       feedback={<>
+        {steering.error && steering.variables?.type === 'steer' && steering.variables.args.prompt === draft.trim() && <p role="alert" className="px-2 pb-1.5 text-xs text-danger">{steering.error.message}</p>}
+        {canSteer && Boolean(attachments?.length) && <p className="px-2 pb-1.5 text-xs text-muted">Remove files to steer or send them after this response.</p>}
         <ModelCatalogFeedback catalogs={catalogs} />
         {session.contextLimitReached && !active && <p role="status" className="px-2 pb-1.5 text-xs text-muted">
           Your next message will start a fresh {providerName} session with a shorter version of the saved context.
@@ -290,7 +303,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
         agents={groups} settings={session.modelSettings} scope={{ kind: 'thread', sessionId: session.id }}
         switchNotice={session.turns.length ? 'Switching agent starts a fresh session.' : undefined}
         onConfigureChange={setConfiguringModel} onValueChange={chooseModel} /> : undefined}
-      activeControl={active && <Tooltip text="Stop response" shortcut={stopHint.text}><Button type="button" variant="action" disabled={actions.isPending}
+      activeControl={active && <Tooltip text="Stop response" shortcut={stopHint.text}><Button type="button" variant="danger" className="size-main! shrink-0 p-0!" disabled={actions.isPending}
         aria-label="Stop response" aria-keyshortcuts={stopHint.aria} onClick={stop}>
         <StopIcon size={15} />
       </Button></Tooltip>} />

@@ -12,7 +12,8 @@ import { AgentSessions } from '../agents/sessions';
 import type { ExternalAgentFactory } from '../agents/adapter';
 import { AgentHistory } from '../agents/history';
 import { cursorAgent, launchCursor, listCursorModels } from '../agents/cursor-adapter';
-import { codexAgent, launchCodex } from '../agents/codex-adapter';
+import { previewCodex } from '../agents/codex-models';
+import { codexAgent } from '../agents/codex-adapter';
 import { claudeAgent, launchClaude } from '../agents/claude-adapter';
 import { modelSettingsFromCatalog, readAcpModelCatalog } from '../agents/acp-models';
 import { discover } from '../extension/discovery';
@@ -74,11 +75,11 @@ const externalAdapters = { cursor: cursorAgent, codex: codexAgent, claude: claud
 const activeProviders: Partial<Record<ExternalAgentProvider, {
   executable: string; controller: AbortController; factory: ExternalAgentFactory;
 }>> = {};
-type CatalogProvider = Actions['listAcpModels']['args']['provider'];
-type ModelPreview = Actions['listAcpModels']['result'];
+type CatalogProvider = Actions['listAgentModels']['args']['provider'];
+type ModelPreview = Actions['listAgentModels']['result'];
 const catalogs = {
-  codex: { launch: launchCodex, models: new Map<string | undefined, ModelPreview>() },
-  claude: { launch: launchClaude, models: new Map<string | undefined, ModelPreview>() },
+  codex: { models: new Map<string | undefined, ModelPreview>() },
+  claude: { models: new Map<string | undefined, ModelPreview>() },
 } satisfies Record<CatalogProvider, unknown>;
 let cursorModels: AgentModel[] = [];
 let savedHistoryError: string | undefined;
@@ -102,7 +103,7 @@ function configureExternalProvider(provider: ExternalAgentProvider, { enabled, a
     return undefined;
   }
   const factory: ExternalAgentFactory = (workspace, roots, modelsChanged, model, purpose, settings) => Object.assign(
-    externalAdapters[provider](executable, workspace, roots, modelsChanged, model, purpose ? undefined : agentTools, settings),
+    externalAdapters[provider](executable, workspace, roots, modelsChanged, model, purpose ? undefined : agentTools, settings, Boolean(purpose)),
     { executable },
   );
   activeProviders[provider] = { executable, controller: new AbortController(), factory };
@@ -209,7 +210,7 @@ function requestedModel(provider: AgentProvider, modelId?: string, projectId?: s
   if (!modelId || !isExternalAgent(provider)) return;
   const catalog = provider === 'cursor' ? undefined : catalogs[provider].models.get(projectId);
   const models = provider === 'cursor' ? (cursorModels.length ? cursorModels : cachedCursorModels())
-    : (catalog ?? cachedAcpModels(provider, projectId))?.options;
+    : (catalog ?? cachedAgentCatalog(provider, projectId))?.options;
   const model = models?.find(({ id }) => id === modelId);
   if (!model) throw new YokaiError('INVALID_INPUT', `Choose a model from the current ${agentProviderNames[provider]} model list.`);
   return model;
@@ -229,8 +230,10 @@ function cachedCursorModels() {
   return actionSchemas.listCursorModels.result.safeParse(readCachedCatalog('cursor')).data;
 }
 
-function cachedAcpModels(provider: CatalogProvider, projectId?: string) {
-  return actionSchemas.listAcpModels.result.safeParse(readCachedCatalog(provider, projectId)).data;
+function cachedAgentCatalog(provider: CatalogProvider, projectId?: string) {
+  // The persisted cache is scoped to the executable and project, not the signed-in account.
+  if (provider === 'codex') return;
+  return actionSchemas.listAgentModels.result.safeParse(readCachedCatalog(provider, projectId)).data;
 }
 
 function saveCatalog(provider: ExternalAgentProvider, executable: string, catalog: AgentModel[] | ModelPreview, projectId?: string) {
@@ -344,8 +347,8 @@ const setup = new ProviderSetup({
 /** Starts using what was just installed without a restart. */
 async function setupInstalled(id: SetupStepId) {
   if (quitting) return;
-  if (id === 'codexAcp' || id === 'claudeAcp') {
-    const provider = id === 'codexAcp' ? 'codex' : 'claude';
+  if (id === 'codexCli' || id === 'claudeAcp') {
+    const provider = id === 'codexCli' ? 'codex' : 'claude';
     const { external, loadError } = settings.snapshot();
     const stale = external[provider].custom && !external[provider].available && !loadError;
     await applyExternalSettings(provider, stale ? settings.setExecutable(provider) : Promise.resolve(settings.snapshot()));
@@ -365,7 +368,7 @@ async function installSetupStep(id: SetupStepId) {
   try {
     const step = (await setup.snapshot()).steps.find((entry) => entry.id === id);
     const { external } = settings.snapshot();
-    const overridden = (id === 'codexAcp' && external.codex.overridden) || (id === 'claudeAcp' && external.claude.overridden);
+    const overridden = (id === 'codexCli' && external.codex.overridden) || (id === 'claudeAcp' && external.claude.overridden);
     if (!step?.install || overridden) throw new YokaiError('FORBIDDEN', 'Yokai cannot install this step.');
     const model = id === 'ollamaModel';
     const { response } = await dialog.showMessageBox(owner, {
@@ -542,8 +545,8 @@ const handlers: IpcHandlers = {
   },
   cachedAgentModels: async ({ projectId }) => ({
     cursor: cursorModels.length ? cursorModels : cachedCursorModels(),
-    codex: catalogs.codex.models.get(projectId) ?? cachedAcpModels('codex', projectId),
-    claude: catalogs.claude.models.get(projectId) ?? cachedAcpModels('claude', projectId),
+    codex: catalogs.codex.models.get(projectId) ?? cachedAgentCatalog('codex', projectId),
+    claude: catalogs.claude.models.get(projectId) ?? cachedAgentCatalog('claude', projectId),
   }),
   listCursorModels: ({ requestId }) => runExternal(requestId, 'cursor', async (executable, signal) => {
     const models = await listCursorModels(executable, signal);
@@ -562,20 +565,21 @@ const handlers: IpcHandlers = {
       if (temporary) await rm(temporary, { recursive: true, force: true }).catch(() => {});
     }
   }),
-  listAcpModels: ({ requestId, provider, projectId }) => runExternal(requestId, provider, async (executable, signal) => {
-    const { launch, models: cachedModels } = catalogs[provider];
+  listAgentModels: ({ requestId, provider, projectId }) => runExternal(requestId, provider, async (executable, signal) => {
+    const { models: cachedModels } = catalogs[provider];
     const name = agentProviderNames[provider];
-    const temporary = projectId ? undefined : await mkdtemp(path.join(tmpdir(), 'yokai-acp-models-'));
+    const temporary = projectId ? undefined : await mkdtemp(path.join(tmpdir(), 'yokai-agent-models-'));
     try {
       const [workspace, ...additionalRoots] = projectId ? await projects.workspaces(projectId) : [await realpath(temporary!)];
       if (!workspace) throw new YokaiError('NOT_FOUND', 'This project is unavailable.');
       signal.throwIfAborted();
-      const models = await readAcpModelCatalog(provider, () => launch(executable, workspace), workspace, additionalRoots, signal);
+      const models = provider === 'codex' ? await previewCodex(executable, workspace, signal)
+        : await readAcpModelCatalog(provider, () => launchClaude(executable, workspace), workspace, additionalRoots, signal);
       signal.throwIfAborted();
       if (!models) throw new YokaiError('FORBIDDEN', `This ${name} ACP version did not report a pre-session model list.`);
-      const catalog = actionSchemas.listAcpModels.result.parse(models);
+      const catalog = actionSchemas.listAgentModels.result.parse(models);
       cachedModels.set(projectId, catalog);
-      saveCatalog(provider, executable, catalog, projectId);
+      if (provider !== 'codex') saveCatalog(provider, executable, catalog, projectId);
       return catalog;
     } finally {
       if (temporary) await rm(temporary, { recursive: true, force: true }).catch(() => {});
@@ -601,9 +605,11 @@ const handlers: IpcHandlers = {
       signal.throwIfAborted();
       const threadExecutable = thread?.provider === provider ? agents.threadExecutable(thread.id) : undefined;
       const previewExecutable = threadExecutable ?? executable;
+      if (provider === 'codex') {
+        return modelSettingsFromCatalog(await previewCodex(previewExecutable, workspace, signal, modelId), modelId);
+      }
       const launch = {
         cursor: () => launchCursor(previewExecutable, workspace, additionalRoots, modelId),
-        codex: () => launchCodex(previewExecutable, workspace, modelId),
         claude: () => launchClaude(previewExecutable, workspace),
       }[provider];
       const catalog = await readAcpModelCatalog(provider, launch, workspace,
@@ -708,6 +714,8 @@ const handlers: IpcHandlers = {
     });
     return null;
   },
+  stopAgentWork: async (args) => { await agents.stopWork(args); return null; },
+  steerAgentTurn: async (args) => { await agents.steer(args); return null; },
   stopAgentTurn: async (args) => { agents.stop(args); return null; },
   answerAgentApproval: async (args) => { agents.answer(args); return null; },
   answerAgentQuestion: async (args) => { agents.answerQuestion(args); return null; },

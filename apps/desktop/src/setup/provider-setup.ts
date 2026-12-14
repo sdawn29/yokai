@@ -69,7 +69,6 @@ export class ProviderSetup {
         id, provider, title: 'Sign in', state: 'unchecked', command: `${this.invocation(name)} ${args}`,
         detail: 'Run this in a terminal. Yokai does not read your account.',
       });
-    const codexCli = this.find('codex') !== undefined;
     const claudeCli = this.find('claude') !== undefined;
     const pulled = models?.some(({ name }) => name === model) ?? false;
 
@@ -81,8 +80,7 @@ export class ProviderSetup {
             : 'Cursor’s download page now installs Grok Build, which Yokai cannot run. If you have cursor-agent, choose its file below.',
         }),
         signIn('cursorLogin', 'cursor', 'cursor-agent', 'login'),
-        packageStep('codexAcp', 'codex', 'Codex ACP bridge', available.codex, 'Connects Yokai to Codex.'),
-        packageStep('codexCli', 'codex', 'Codex CLI', codexCli, 'Used to sign in.'),
+        packageStep('codexCli', 'codex', 'Codex CLI', available.codex, 'Runs Codex App Server and handles sign-in.'),
         signIn('codexLogin', 'codex', 'codex', 'login'),
         packageStep('claudeAcp', 'claude', 'Claude Code ACP bridge', available.claude, 'Connects Yokai to Claude Code.'),
         step({

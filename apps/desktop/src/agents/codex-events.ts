@@ -1,0 +1,137 @@
+import path from 'node:path';
+import { z } from 'zod';
+import { agentActivityLimits as limits, agentLimits, agentQuestionsSchema, agentUsageSchema } from '@yokai/workbench-contract';
+import type { AgentUsage } from '@yokai/workbench-contract';
+import { toolPreview } from './adapter';
+import type { TurnContext } from './adapter';
+import type { CodexWork } from './codex-work';
+
+const id = z.string().min(1).max(limits.label);
+const file = z.object({ path: z.string().min(1).max(limits.toolDetails).regex(/^[^\0]+$/),
+  kind: z.object({ type: z.enum(['add', 'delete', 'update']) }), diff: z.string() });
+const changes = z.array(file).min(1);
+const activity = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('agentMessage'), id, text: z.string() }),
+  z.object({ type: z.literal('commandExecution'), id, command: z.string(), aggregatedOutput: z.string().nullish(),
+    status: z.string(), commandActions: z.array(z.object({ type: z.string(), path: z.string().nullish(), query: z.string().nullish() })) }),
+  z.object({ type: z.literal('fileChange'), id, changes, status: z.string() }),
+  z.object({ type: z.literal('mcpToolCall'), id, server: id, tool: id, status: z.string() }),
+  z.object({ type: z.literal('webSearch'), id, query: z.string() }),
+]);
+
+// App Server sends patch hunks for updates and the full contents for adds/deletes.
+function diff({ path, kind, diff }: z.infer<typeof file>) {
+  let before = kind.type === 'delete' ? diff : '';
+  let after = kind.type === 'add' ? diff : '';
+  if (kind.type === 'update') {
+    for (const line of diff.split('\n')) {
+      if (line.startsWith('-') || line.startsWith(' ')) before += line.slice(1) + '\n';
+      if (line.startsWith('+') || line.startsWith(' ')) after += line.slice(1) + '\n';
+    }
+  }
+  return { path, before: kind.type === 'add' ? null : toolPreview(before), after: toolPreview(after),
+    ...(Math.max(before.length, after.length) > limits.toolDetails && { truncated: true as const }) };
+}
+
+const questions = z.array(z.object({ id, header: z.string(), question: z.string(), isSecret: z.literal(false),
+  isOther: z.boolean(), options: z.array(z.object({ label: id, description: z.string() })).nullable() }));
+
+export function codexEvents(context: TurnContext, work: CodexWork, usage?: (usage: AgentUsage) => void) {
+  const messages = new Set<string>();
+  const output = new Map<string, string>();
+  const patches = new Map<string, z.infer<typeof changes>>();
+  function notify(method: string, params: Record<string, unknown>, root: string, thread: string) {
+    const main = thread === root;
+    const { itemId, delta } = params;
+    if (typeof itemId === 'string' && typeof delta === 'string') {
+      if (method === 'item/agentMessage/delta') {
+        messages.add(itemId);
+        if (main) context.emitText(delta);
+        else work.message(thread, delta);
+      }
+      if (method === 'item/reasoning/summaryTextDelta' && main) context.emitThought?.(delta);
+      if (method === 'item/commandExecution/outputDelta' && id.safeParse(itemId).success) {
+        work.commandOutput(thread, itemId, delta);
+        if (!main) return;
+        const terminalOutput = ((output.get(itemId) ?? '') + delta).slice(-limits.toolDetails);
+        output.set(itemId, terminalOutput);
+        context.emitTool?.({ id: itemId, terminalOutput });
+      }
+    }
+    if (method === 'thread/tokenUsage/updated' && main) {
+      const data = z.object({ last: z.object({ totalTokens: z.number() }), modelContextWindow: z.number() }).safeParse(params.tokenUsage);
+      if (data.success) {
+        const value = agentUsageSchema.safeParse({ used: data.data.last.totalTokens, size: data.data.modelContextWindow });
+        if (value.success) usage?.(value.data);
+      }
+    }
+    if (method === 'turn/plan/updated') {
+      const steps = z.array(z.object({ step: z.string(), status: z.enum(['pending', 'inProgress', 'completed']) })).parse(params.plan);
+      if (main) context.emitPlan?.(steps.slice(0, limits.planSteps).filter(({ step }) => step.trim()).map(({ step, status }) =>
+        ({ content: step.slice(0, limits.label), status: status === 'inProgress' ? 'in_progress' : status })));
+      else work.progress(thread, steps.find((s) => s.status === 'inProgress')?.step);
+    }
+    if (method !== 'item/started' && method !== 'item/completed') return;
+    const item = activity.safeParse(params.item).data;
+    if (!item) return;
+    const done = method === 'item/completed';
+    if (item.type === 'agentMessage') {
+      if (done && !messages.has(item.id)) {
+        if (main) context.emitText(item.text);
+        else work.message(thread, item.text);
+      }
+      return;
+    }
+    const status = !done ? 'in_progress' : 'status' in item && ['failed', 'declined'].includes(item.status) ? 'failed' : 'completed';
+    if (item.type === 'fileChange') {
+      if (done) patches.delete(item.id);
+      else if (patches.size < limits.tools) patches.set(item.id, item.changes);
+      if (main) context.emitTool?.({ id: item.id, status, title: 'Edit files', kind: 'edit',
+        diffs: item.changes.slice(0, limits.files).map(diff) });
+    } else if (item.type === 'commandExecution') {
+      const action = item.commandActions.length === 1 ? item.commandActions[0] : undefined;
+      const target = action?.path && path.basename(action.path);
+      const read = action?.type === 'read' && target;
+      const title = read ? 'Read ' + target : action?.type === 'listFiles' ? 'List files in ' + (target || '.')
+        : action?.type === 'search' ? "Search for '" + action.query + "'" : item.command;
+      if (item.aggregatedOutput) work.commandOutput(thread, item.id, item.aggregatedOutput, true);
+      if (!main) return work.progress(thread, title);
+      const command = title === item.command;
+      context.emitTool?.({ id: item.id, status, title: title.slice(0, limits.label) || 'Command',
+        ...(command ? { kind: 'execute', name: 'exec_command', command: toolPreview(item.command) } as const
+          : read && action?.path && !action.path.includes('\0') && action.path.length <= limits.toolDetails
+            ? { kind: 'read', paths: [{ path: action.path }] } as const : {}),
+        terminalOutput: item.aggregatedOutput?.slice(-limits.toolDetails) || output.get(item.id) });
+      if (done) output.delete(item.id);
+    } else if (main) {
+      const title = item.type === 'webSearch' ? 'Search ' + item.query : item.server + ' · ' + item.tool;
+      context.emitTool?.({ id: item.id, title: title.slice(0, limits.label), status });
+    }
+  }
+
+  async function request(method: string, params: Record<string, unknown>, child?: { name: string; signal: AbortSignal }) {
+    if (method === 'item/tool/requestUserInput' && !child && context.requestAnswers) {
+      const fields = questions.parse(params.questions);
+      const form = agentQuestionsSchema.parse(fields.map((q) => ({ key: q.id, title: q.header || undefined, prompt: q.question,
+        options: q.options?.map((o) => ({ value: o.label, label: o.label, description: o.description || undefined })),
+        otherKey: q.isOther ? q.id + '_other' : undefined })));
+      const answers = await context.requestAnswers(form);
+      return { answers: Array.isArray(answers) ? Object.fromEntries(answers.map((answer, i) =>
+        [fields[i]!.id, { answers: [...answer.picks, ...(answer.text ? [answer.text] : [])] }])) : {} };
+    }
+    const command = method === 'item/commandExecution/requestApproval';
+    if (!command && method !== 'item/fileChange/requestApproval') return undefined;
+    const deny = { decision: 'decline' };
+    const changes = !child && typeof params.itemId === 'string' && patches.get(params.itemId);
+    if (command ? typeof params.command !== 'string' || !params.command.trim() || params.kind === 'writeStdin'
+      : !changes || params.grantRoot) return deny;
+    const details = JSON.stringify(command ? { command: params.command, cwd: params.cwd, reason: params.reason,
+      network: params.networkApprovalContext } : { changes }, null, 2);
+    if (details.length > agentLimits.agentApprovalDetails) return deny;
+    const label = command ? 'Run command' : 'Edit files';
+    const outcome = await context.requestApproval((child ? 'Subagent ' + child.name + ' · ' + label : label).slice(0, 256),
+      details, child?.signal);
+    return outcome === 'approved' && !context.signal.aborted && !child?.signal.aborted ? { decision: 'accept' } : deny;
+  }
+  return { notify, request };
+}

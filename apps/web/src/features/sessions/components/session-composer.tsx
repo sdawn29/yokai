@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import { ArrowUpIcon, Button, PaperclipIcon, SlashMenu, SlashMenuInput, Tooltip } from '@yokai/ui';
+import { ArrowUpIcon, Button, CornerDownLeftIcon, PaperclipIcon, SlashMenu, SlashMenuInput, Tooltip } from '@yokai/ui';
 import { attachmentBytes } from '@yokai/workbench-contract';
 import type { AgentAttachment } from '@yokai/workbench-contract';
 import { addAttachments, readAttachments } from '../data/read-attachments';
@@ -10,7 +10,7 @@ import { isShortcut, useHint, useShortcut } from '../../shortcuts';
 import { useSlashCommands } from './use-slash-commands';
 import type { SlashContext } from './use-slash-commands';
 
-export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, context, mode, options, feedback, activeControl, focusOnMount, inputRef, slash, attachments }: {
+export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, context, mode, options, feedback, activeControl, steering, focusOnMount, inputRef, slash, attachments }: {
   draft: string;
   onDraft(value: string): void;
   onSend(): void;
@@ -23,6 +23,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   options?: ReactNode;
   feedback?: ReactNode;
   activeControl?: ReactNode;
+  steering?: 'ready' | 'pending';
   focusOnMount?: boolean;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
   slash?: SlashContext;
@@ -69,10 +70,10 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   useShortcut('composer.model', slash?.canChooseModel ? () => press(optionsSlot) : undefined);
   useShortcut('composer.project', slash?.canChooseProject ? () => press(contextSlot) : undefined);
   const sendHint = useHint('composer.send');
-  const hint = canSend && !activeControl && sendHint.text && <kbd aria-hidden="true" className="hidden border-0 bg-transparent font-sans text-caption whitespace-nowrap text-subtle @lg:inline">
-    {sendHint.text} to send
-  </kbd>;
-  // The box holds only the message and Send; the project and model choices sit as chips under it.
+  const hintId = useId();
+  const pending = steering === 'pending';
+  const showHint = pending || (steering ? !reading && !disabled && !blocked : !activeControl && canSend && sendHint.text);
+  const shortcut = sendHint.text;
   return <div className="mx-auto w-full max-w-2xl shrink-0 px-4 pt-1.5 pb-3 sm:px-5 md:px-8">
     {feedback}
     {commands.feedback}
@@ -105,9 +106,9 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
               input.current?.focus();
             }} />
         </div>}
-        <div className={`flex min-w-0 items-end gap-2 p-2 ${attachable ? '' : 'ps-0'}`}>
+        <div className={`flex min-w-0 flex-wrap items-end gap-x-2 gap-y-1 p-2 ${attachable ? '' : 'ps-0'}`}>
         {attachable && <>
-          <Tooltip text="Attach files"><Button type="button" variant="ghost" aria-label="Attach files" className="size-8 shrink-0 p-0 text-muted"
+          <Tooltip text="Attach files"><Button type="button" variant="ghost" aria-label="Attach files" className="size-main! shrink-0 p-0! text-muted"
             onClick={() => picker.current?.click()}><PaperclipIcon size={16} /></Button></Tooltip>
           <input ref={picker} type="file" multiple hidden onChange={(event) => {
             void attach(Array.from(event.currentTarget.files ?? []));
@@ -115,6 +116,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
           }} />
         </>}
         <SlashMenuInput ref={input} aria-label="Message" placeholder={placeholder} autoFocus={focusOnMount}
+          aria-describedby={showHint ? hintId : undefined} aria-keyshortcuts={showHint && !pending ? sendHint.aria : undefined}
           rows={1} maxLength={limit} value={draft} onChange={(event) => onDraft(event.currentTarget.value)}
           onPaste={(event) => {
             const files = Array.from(event.clipboardData.files);
@@ -127,9 +129,18 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
           onKeyDown={(event) => {
             if (!event.nativeEvent.isComposing && isShortcut('composer.send', event.nativeEvent)) {
               event.preventDefault();
-              if (canSend) event.currentTarget.form?.requestSubmit();
+              if (canSend && !event.repeat) event.currentTarget.form?.requestSubmit();
             }
           }} className={`${attachable ? 'px-1' : 'px-4'} max-h-40 min-h-8 min-w-0 flex-1 py-1.5 text-ui leading-5 placeholder:text-subtle [field-sizing:content]`} />
+        {showHint && <span id={hintId} className={`order-last flex basis-full items-center gap-1.5 text-caption text-muted ${attachable ? 'ps-11' : 'ps-4'} @lg:order-none @lg:h-8 @lg:basis-auto @lg:ps-0`}>
+          {pending ? <span role="status">Steering…</span> : shortcut ? <>
+            <kbd aria-hidden="true" className="inline-flex items-center gap-1 font-sans leading-4 whitespace-nowrap text-ink">
+              {shortcut.endsWith('↵') ? <>{shortcut.slice(0, -1)}<CornerDownLeftIcon size={13} /></> : shortcut}
+            </kbd>
+            <span className="sr-only">{sendHint.aria}</span>
+            {steering ? 'to steer' : 'to send'}
+          </> : 'Set a Send message shortcut in Settings to steer.'}
+        </span>}
         <div className="flex h-8 shrink-0 items-center gap-1.5">
           {draft.length >= limit * 0.9 && <span aria-label={`${draft.length} of ${limit} characters`}
             className="text-xs tabular-nums text-muted">{draft.length}/{limit}</span>}
@@ -152,7 +163,6 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 px-1">
         {context && <div ref={contextSlot} className="flex min-w-0 max-w-full items-center">{context}</div>}
         <span className="flex-1" />
-        {hint}
         {mode}
         <div ref={optionsSlot} className="contents">{options}</div>
       </div>

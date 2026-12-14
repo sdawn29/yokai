@@ -4,6 +4,10 @@ import type { AgentModels } from '@yokai/workbench-contract';
 
 /** How each mode looks and what it does, in the words that fit under its name. */
 const looks: Record<string, { detail: string; tone: SelectTone; Icon: typeof HandIcon }> = {
+  'read-only': { detail: 'Inspect files without editing', tone: 'neutral', Icon: HandIcon },
+  'workspace-write': { detail: 'Allow edits in the workspace', tone: 'violet', Icon: PencilIcon },
+  agent: { detail: 'Codex reviews permission requests', tone: 'caution', Icon: LightningIcon },
+  'agent-full-access': { detail: 'Unrestricted access without approval', tone: 'danger', Icon: ShieldWarningIcon },
   default: { detail: 'Asks before acting', tone: 'neutral', Icon: HandIcon },
   acceptEdits: { detail: 'Edits files without asking', tone: 'violet', Icon: PencilIcon },
   plan: { detail: 'Plans first, changes nothing', tone: 'info', Icon: ListChecksIcon },
@@ -19,7 +23,9 @@ export function ModeSelect({ mode, value, disabled, onChange }: {
 }) {
   return <Select label="Mode" variant="outline" side="top" align="end" value={value} disabled={disabled}
     items={mode.options.map(({ id, name }) => {
-      const look = looks[id];
+      const look = id.startsWith('permission-profile:')
+        ? { detail: 'Custom Codex permission profile', tone: 'caution' as const, Icon: ShieldWarningIcon }
+        : Object.hasOwn(looks, id) ? looks[id] : undefined;
       return { value: id, label: name, ...(look && { detail: look.detail, tone: look.tone, icon: <look.Icon size={14} /> }) };
     })} onValueChange={onChange} />;
 }

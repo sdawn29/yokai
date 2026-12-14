@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { z } from 'zod';
 import type { ChildProcessByStdio } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
 import { agentActivityLimits, agentCommandLimits, agentCommandSchema, agentLimits, agentModelsSchema, agentProviderNames, agentUsageSchema, YokaiError } from '@yokai/workbench-contract';
@@ -15,6 +16,18 @@ import type { ToolRegistry } from './agent-tools';
 
 type Acp = typeof import('@agentclientprotocol/sdk', { with: { "resolution-mode": "import" } });
 type AgentProcess = ChildProcessByStdio<Writable, Readable, null>;
+
+export const airModelMetadata = z.object({
+  jetbrains: z.object({
+    air: z.object({
+      version: z.literal(1),
+      reasoningEfforts: z.object({
+        values: z.array(z.string().max(256).refine((value) => Boolean(value.trim()))).min(1).max(32),
+        recommended: z.string().optional(),
+      }),
+    }),
+  }),
+});
 
 const selectChoices = agentModelsSchema.pick({ current: true, options: true });
 
@@ -39,8 +52,9 @@ function permissionModes(config: ReturnType<typeof readSelect>) {
   return { ...config, choices: { current, options: options.filter(({ id }) => id !== 'bypassPermissions' || id === current) } };
 }
 
-export function modelConfiguration(configOptions: readonly SessionConfigOption[] = [], { modes = false } = {}) {
-  const model = readSelect(configOptions.find((option) => option.type === 'select' && option.category === 'model'));
+export function modelConfiguration(configOptions: readonly SessionConfigOption[], provider: Exclude<ExternalAgentProvider, 'codex'>) {
+  const selector = configOptions.find((option) => option.type === 'select' && option.category === 'model');
+  const model = readSelect(selector);
   if (!model) return;
   const effort = readSelect(configOptions.find((option) => option.type === 'select' &&
     (option.category === 'thought_level' || ['effort', 'reasoning', 'reasoning_effort', 'thinking_effort'].includes(option.id))));
@@ -48,7 +62,7 @@ export function modelConfiguration(configOptions: readonly SessionConfigOption[]
     (option.category == null || option.category === 'model_config') &&
     (/^(?:model[-_])?context(?:[-_](?:size|length|window(?:[-_](?:size|length))?))?$/.test(option.id) ||
       /^context (?:size|length|window(?: size| length)?)$/i.test(option.name.trim()))));
-  const mode = modes ? permissionModes(readSelect(configOptions.find((option) => option.type === 'select' && option.category === 'mode'))) : undefined;
+  const mode = provider === 'claude' ? permissionModes(readSelect(configOptions.find((option) => option.category === 'mode'))) : undefined;
   return {
     model, effort, contextLength, mode,
     models: { ...model.choices, effort: effort?.choices, contextLength: contextLength?.choices, ...(mode && { mode: mode.choices }) },
@@ -85,7 +99,7 @@ export function terminateAcpProcess(process: AgentProcess) {
 }
 
 async function permission(
-  params: RequestPermissionRequest, active: TurnContext | undefined, sessionId: string | undefined, providerName: string,
+  params: RequestPermissionRequest, active: TurnContext | undefined, sessionId: string | undefined, providerName: string, requestSignal?: AbortSignal,
 ): Promise<RequestPermissionResponse> {
   const cancelled = { outcome: { outcome: 'cancelled' } } as const;
   if (!active || active.signal.aborted || params.sessionId !== sessionId) return cancelled;
@@ -105,8 +119,9 @@ async function permission(
     return reject;
   }
   try {
-    const choice = await active.requestApproval(title?.trim().slice(0, 256) || `${providerName} requests permission`, details, undefined, kind);
-    if (active.signal.aborted) return cancelled;
+    const description = title?.trim() || `${providerName} requests permission`;
+    const choice = await active.requestApproval(description.slice(0, 256), details, requestSignal, kind);
+    if (active.signal.aborted || requestSignal?.aborted) return cancelled;
     return choice === 'approved' ? { outcome: { outcome: 'selected', optionId: allow[0]!.optionId } } : reject;
   } catch {
     return active.signal.aborted ? cancelled : reject;
@@ -152,7 +167,7 @@ function activityToolDetails({ rawInput, rawOutput, kind, locations, content }: 
   };
 }
 
-/** A chunk of command output in `_meta`, the form the Codex bridge uses for a client without terminals. */
+/** A chunk of command output in `_meta` for clients without terminals. */
 function outputChunk(meta: Record<string, unknown> | null | undefined) {
   const chunk = meta?.terminal_output_delta ?? meta?.terminal_output;
   return chunk && typeof chunk === 'object' && 'data' in chunk && typeof chunk.data === 'string' ? chunk.data : undefined;
@@ -164,10 +179,6 @@ function outputTail(text: string) {
   return text.length > limit ? `…\n${text.slice(2 - limit)}` : text;
 }
 
-/**
- * The Codex bridge names every shell tool `exec_command` and titles reads and listings with a quoted absolute path.
- * A listing or search is not a file read, and unrelated ones must not group under that shared name.
- */
 async function elicitation(
   params: CreateElicitationRequest,
   active: TurnContext | undefined,
@@ -206,7 +217,7 @@ function toolIdentity({ title, name, kind }: ToolCallUpdate) {
 
 /** One child and one remote session per Yokai thread. Context is lost if the child exits. */
 export function acpThread({ provider, workspace, additionalDirectories = [], launch, modelsChanged = () => {}, initialModel, initialSettings, tools, promptMs = acpLimits.promptMs }: {
-  provider: ExternalAgentProvider;
+  provider: Exclude<ExternalAgentProvider, 'codex'>;
   workspace: string;
   additionalDirectories?: string[];
   launch: () => AgentProcess;
@@ -241,7 +252,6 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     return blocks;
   }
   let active: TurnContext | undefined;
-  let contextOverflow = false;
   let closed = false;
   let shutdown: Promise<void> | undefined;
   let modelConfig: ReturnType<typeof modelConfiguration>;
@@ -259,7 +269,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
   }
 
   function publishModels(configOptions: SessionConfigOption[] = []) {
-    modelConfig = modelConfiguration(configOptions, { modes: provider === 'claude' });
+    modelConfig = modelConfiguration(configOptions, provider);
     modelsChanged(modelConfig?.models);
   }
 
@@ -322,6 +332,9 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     process.on('error', () => close(new YokaiError('HOST_EXITED', `Could not launch ${name}.`)));
     process.once('exit', () => close());
     acp = sdk;
+    const stream = sdk.ndJsonStream(Writable.toWeb(process.stdin), Readable.toWeb(process.stdout) as unknown as ReadableStream<Uint8Array>, {
+      maxMessageBytes: acpLimits.maxMessageBytes,
+    });
     connection = sdk.client({ name: 'yokai' })
       .onNotification(sdk.methods.client.session.update, ({ params }) => {
         const { update } = params;
@@ -334,14 +347,6 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
           const { used, size, cost } = update;
           const usage = agentUsageSchema.safeParse({ used, size, ...(cost && { cost: { amount: cost.amount, currency: cost.currency } }) });
           if (usage.success) reportUsage?.(usage.data);
-        }
-        if (active && provider === 'codex' && update.sessionUpdate === 'session_info_update') {
-          const codex = update._meta?.codex;
-          if (codex && typeof codex === 'object' && 'error' in codex) {
-            const error = codex.error;
-            if (reportsContextOverflow(error) || (error && typeof error === 'object' && 'message' in error &&
-                (!('willRetry' in error) || error.willRetry !== true) && reportsContextOverflow(error.message))) contextOverflow = true;
-          }
         }
         if (update.sessionUpdate === 'config_option_update') publishModels(update.configOptions);
         if (update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text') {
@@ -382,19 +387,18 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
           });
         }
       })
-      .onRequest(sdk.methods.client.session.requestPermission, ({ params }) => permission(params, active, sessionId, name))
+      .onRequest(sdk.methods.client.session.requestPermission, ({ params, signal }) => {
+        return permission(params, active, sessionId, name, signal);
+      })
       .onRequest(sdk.methods.client.elicitation.create, ({ params, signal }) => elicitation(params, active, sessionId, name, signal))
-      // Node's stdout emits Buffers. Its Web Stream type also includes Node-only iterator members.
-      .connect(sdk.ndJsonStream(Writable.toWeb(process.stdin), Readable.toWeb(process.stdout) as unknown as ReadableStream<Uint8Array>, {
-        maxMessageBytes: acpLimits.maxMessageBytes,
-      }));
+      .connect(stream);
     void connection.closed.then(() => close());
     const { agent } = connection;
     const initialized = await agent.request(sdk.methods.agent.initialize, {
       protocolVersion: sdk.PROTOCOL_VERSION,
       // Claude Code only asks questions of a client that says it can show forms.
       clientCapabilities: provider === 'cursor' ? { _meta: { parameterizedModelPicker: true } }
-        : provider === 'claude' ? { elicitation: { form: {} } } : {},
+        : { elicitation: { form: {} } },
       clientInfo: { name: 'yokai', title: 'Yokai', version: '0.1.0' },
     });
     if (initialized.protocolVersion !== sdk.PROTOCOL_VERSION) {
@@ -437,9 +441,9 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
       throw new YokaiError('PROTOCOL', `${name} returned an invalid session ID.`);
     }
     sessionId = created.sessionId;
-    publishModels(created.configOptions ?? []);
     publishCommands();
     try {
+      publishModels(created.configOptions ?? []);
       if (initialModel && (provider !== 'cursor' || modelConfig?.models.options.some(({ id }) => id === initialModel))) {
         await setOption('model', initialModel, 'model');
       }
@@ -507,7 +511,6 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     async run({ prompt, attachments }, context) {
       if (closed) throw new YokaiError('HOST_EXITED', `${name} disconnected. Start a new thread.`);
       const { signal } = context;
-      contextOverflow = false;
       let cancelTimer: ReturnType<typeof setTimeout> | undefined;
       let deadline: ReturnType<typeof setTimeout> | undefined;
       let timeoutError: YokaiError | undefined;
@@ -554,12 +557,12 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         if (!connection || !acp || !sessionId) throw new YokaiError('PROTOCOL', `${name} session setup is incomplete.`);
         deadline = setTimeout(expire, promptMs);
         endToolTurn = mcp?.beginTurn(turn);
-        const result = await connection.agent.request(acp.methods.agent.session.prompt, {
+        const pending = connection.agent.request(acp.methods.agent.session.prompt, {
           sessionId,
           prompt: promptBlocks(prompt, attachments),
         });
+        const result = await pending;
         if (result.stopReason === 'cancelled') throw new YokaiError('CANCELLED', `${name} cancelled the response.`);
-        if (contextOverflow) throw new ContextWindowError();
         if (result.stopReason !== 'end_turn') throw new YokaiError('INTERNAL', `${name} ended the response: ` + result.stopReason + '.');
       } catch (error) {
         if (timeoutError) throw timeoutError;

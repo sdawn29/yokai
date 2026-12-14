@@ -13,7 +13,7 @@ import { _electron as electron } from 'playwright-core';
 import type { Locator, Page } from 'playwright-core';
 import { macWindowChrome } from '@yokai/workbench-contract';
 import type { DesktopApi } from '@yokai/workbench-contract';
-import { claudeAcp, codexAcp, cursorAcp, lmStudioConfig, ollamaConfig } from '../src/config/constants';
+import { claudeAcp, codexCli, cursorAcp, lmStudioConfig, ollamaConfig } from '../src/config/constants';
 
 /** Waits for a log to reach its end, which it glides to. */
 const reachedEnd = (log: Locator) => log.evaluate((element) => new Promise<void>((resolve) => {
@@ -31,7 +31,7 @@ async function launchWorkbench(context: TestContext, useCursorFixture: boolean |
   const workspace = path.join(profile, 'workspace');
   const fixtures = [
     { config: cursorAcp, provider: 'cursor', enabled: useCursorFixture },
-    { config: codexAcp, provider: 'codex', enabled: useCodexFixture },
+    { config: codexCli, provider: 'codex', enabled: useCodexFixture },
     { config: claudeAcp, provider: 'claude', enabled: useClaudeFixture },
   ];
   const executables: Record<string, string> = {};
@@ -41,7 +41,7 @@ async function launchWorkbench(context: TestContext, useCursorFixture: boolean |
     const executable = path.join(profile, `${name}-fixture.mjs`);
     executables[config.executableEnv] = executable;
     if (enabled) {
-      await copyFile(path.resolve('test/fixtures/cursor-acp.mjs'), executable);
+      await copyFile(path.resolve(provider === 'codex' ? 'test/fixtures/codex-server.mjs' : 'test/fixtures/cursor-acp.mjs'), executable);
       await chmod(executable, 0o700);
     }
   }
@@ -64,7 +64,7 @@ async function launchWorkbench(context: TestContext, useCursorFixture: boolean |
     delete launchEnv[lmStudioConfig.modelEnv];
     delete launchEnv[lmStudioConfig.portEnv];
   }
-  if (localModels.editableCodex) delete launchEnv[codexAcp.executableEnv];
+  if (localModels.editableCodex) delete launchEnv[codexCli.executableEnv];
   // A plain shell with an empty home, so no startup files or secrets of the person running the tests reach it.
   if (localModels.terminal) Object.assign(launchEnv, { SHELL: '/bin/sh', HOME: profile });
   // Keeps a real npm off PATH, so install tests only ever reach their fake.
@@ -416,8 +416,8 @@ const path = require('node:path');
 const args = process.argv.slice(2);
 const bin = path.join(args[args.indexOf('--prefix') + 1], 'bin');
 fs.mkdirSync(bin, { recursive: true });
-fs.copyFileSync(${JSON.stringify(path.resolve('test/fixtures/cursor-acp.mjs'))}, path.join(bin, 'codex-acp'));
-fs.chmodSync(path.join(bin, 'codex-acp'), 0o755);
+fs.copyFileSync(${JSON.stringify(path.resolve('test/fixtures/codex-server.mjs'))}, path.join(bin, 'codex'));
+fs.chmodSync(path.join(bin, 'codex'), 0o755);
 `, { mode: 0o755 });
     },
   });
@@ -440,14 +440,14 @@ fs.chmodSync(path.join(bin, 'codex-acp'), 0o755);
   const nav = page.getByRole('navigation', { name: 'Settings pages' });
   const main = page.getByRole('main');
   await nav.getByRole('link', { name: 'Providers' }).click();
-  await main.getByRole('region', { name: 'Recommended' }).getByRole('button', { name: 'Install Codex ACP bridge' }).waitFor();
+  await main.getByRole('region', { name: 'Recommended' }).getByRole('button', { name: 'Install Codex CLI' }).waitFor();
   assert.equal(await main.getByRole('button', { name: 'Install Claude Code ACP bridge' }).count(), 0);
 
   await main.getByRole('region', { name: 'All providers' }).getByRole('link', { name: 'Codex', exact: true }).click();
   const setup = main.getByRole('region', { name: 'Setup' });
-  const install = setup.getByRole('button', { name: 'Install Codex ACP bridge' });
+  const install = setup.getByRole('button', { name: 'Install Codex CLI' });
   // Only the step to do next is open.
-  const bridge = setup.getByRole('button', { name: /Codex ACP bridge$/ }).first();
+  const bridge = setup.getByRole('button', { name: /Codex CLI$/ }).first();
   const signIn = setup.getByRole('button', { name: /Sign in$/ }).first();
   assert.equal(await bridge.getAttribute('aria-expanded'), 'true');
   assert.equal(await signIn.getAttribute('aria-expanded'), 'false');
@@ -456,11 +456,11 @@ fs.chmodSync(path.join(bin, 'codex-acp'), 0o755);
   assert.equal((await copy.textContent())?.trim(), '');
   await copy.click();
   await setup.getByRole('status').filter({ hasText: 'Copied' }).waitFor({ state: 'attached' });
-  await setup.getByRole('button', { name: 'Open Codex ACP bridge guide' }).click();
+  await setup.getByRole('button', { name: 'Open Codex CLI guide' }).click();
   await install.click();
   await page.waitForTimeout(300);
   assert.equal(await install.isVisible(), true);
-  await assert.rejects(readFile(path.join(profile, ...codexAcp.defaultExecutable)));
+  await assert.rejects(readFile(path.join(profile, ...codexCli.defaultExecutable)));
 
   await install.click();
   await main.getByText('Installed', { exact: true }).waitFor();
@@ -469,9 +469,9 @@ fs.chmodSync(path.join(bin, 'codex-acp'), 0o755);
   assert.equal(snapshot.ok && snapshot.value.codexAvailable, true);
   const { prompts, copied, opened } = await recorded();
   assert.equal(prompts.length, 2);
-  assert.match(prompts[1] ?? '', /npm install --global --prefix ~\/\.local @agentclientprotocol\/codex-acp@2\.13\.0/);
+  assert.match(prompts[1] ?? '', /npm install --global --prefix ~\/\.local @openai\/codex@0\.177\.1/);
   assert.deepEqual(copied, ['codex login']);
-  assert.deepEqual(opened, ['https://github.com/agentclientprotocol/codex-acp/tree/v2.13.0#installation']);
+  assert.deepEqual(opened, ['https://github.com/openai/codex']);
 });
 
 test('choosing and resetting a provider executable refreshes its models without a restart', { timeout: 25_000 }, async (context) => {
@@ -1197,7 +1197,7 @@ test('a saved thread can continue past 24 turns when the provider loses its sess
   assert.equal(recovered.url(), original);
 });
 
-test('cached Cursor and Codex models appear after restart while live discovery is pending', { timeout: 30_000 }, async (context) => {
+test('only Cursor reuses cached models while Codex checks the signed-in account after restart', { timeout: 30_000 }, async (context) => {
   const { page, profile, relaunch } = await launchWorkbench(context, true, true);
   async function openModels(target: typeof page) {
     await target.getByRole('button', { name: 'New thread', exact: true }).click();
@@ -1218,11 +1218,139 @@ test('cached Cursor and Codex models appear after restart while live discovery i
   const restored = await relaunch();
   await openModels(restored);
   await expectModel(restored, 'Cursor', 'Standard');
-  await expectModel(restored, 'Codex', 'Standard');
-  assert.equal(await restored.getByText(/Loading (Codex|Cursor) models/).count(), 0);
+  await restored.getByRole('tab', { name: 'Codex', exact: true }).click();
+  assert.equal(await restored.getByRole('option', { name: 'Standard', exact: true }).count(), 0);
   await rm(gate);
   await expectModel(restored, 'Codex', 'Updated Standard');
   await expectModel(restored, 'Cursor', 'Updated Standard');
+});
+
+test('Codex excludes hidden models and uses the account default before the first prompt', { timeout: 30_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, false, true);
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Add project').click();
+  await page.getByRole('textbox', { name: 'Project name' }).fill('Model workspace');
+  await button('Add folders').click();
+  await button('Create project').click();
+  await page.getByRole('heading', { name: 'Model workspace', level: 1 }).waitFor();
+  await button('New thread').click();
+  const checkModels = async () => {
+    await button('Model').getByText('Standard', { exact: true }).waitFor();
+    await button('Model').click();
+    await page.getByRole('option', { name: 'Fast', exact: true }).waitFor();
+    assert.equal(await page.getByRole('option', { name: 'Unavailable model' }).count(), 0);
+    await page.keyboard.press('Escape');
+  };
+  await checkModels();
+  await page.getByRole('textbox', { name: 'Message' }).fill('model');
+  await button('Send message').click();
+  await page.getByRole('log').getByText(/Codex turn 1. Model: standard/).waitFor();
+  await checkModels();
+});
+
+test('Codex child approvals and background command controls stay scoped after the reply', { timeout: 30_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, false, true);
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('New thread').click();
+  await page.getByRole('textbox', { name: 'Message' }).fill('delegate');
+  await button('Send message').click();
+  await page.getByText(/Subagent Explorer · Run command/).waitFor();
+  const dock = page.getByRole('region', { name: 'Agent activity' });
+  await dock.getByText('1 subagent', { exact: true }).click();
+  await dock.getByText('Explorer', { exact: true }).click();
+  await dock.getByText('Check the docs').waitFor();
+  await dock.getByText('Reading notes').waitFor();
+  await button('Deny').click();
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  await log.getByText(/Delegation done/).waitFor();
+  await dock.getByText('Child result deny').waitFor();
+  await dock.getByText('Completed', { exact: true }).waitFor();
+  assert.equal(await log.getByText(/Child result/).count(), 0);
+  assert.equal(await dock.getByText('Unrelated task').count(), 0);
+  await dock.getByText('preview server', { exact: true }).click();
+  await dock.getByText('ready on localhost').waitFor();
+  await dock.getByText('Started by Explorer').waitFor();
+  await button('Stop preview server').click();
+  await dock.getByText('Stopped', { exact: true }).waitFor();
+  assert.equal(await button('Stop preview server').count(), 0);
+  assert.equal(await button('Stop response').count(), 0);
+});
+
+test('Codex applies advertised modes and steers only the running turn', { timeout: 30_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, false, true);
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  const input = page.getByRole('textbox', { name: 'Message' });
+  const mode = page.getByRole('combobox', { name: 'Mode', exact: true });
+  await button('Add project').click();
+  await page.getByRole('textbox', { name: 'Project name' }).fill('Steering workspace');
+  await button('Add folders').click();
+  await button('Create project').click();
+  await page.getByRole('heading', { name: 'Steering workspace', level: 1 }).waitFor();
+  await button('New thread').click();
+  await mode.getByText('Read only', { exact: true }).waitFor();
+  await mode.click();
+  await page.getByRole('option', { name: /^Workspace write/ }).click();
+  await input.fill('show mode');
+  await button('Send message').click();
+  await log.getByText(/Active mode is workspace-write/).waitFor();
+  await mode.click();
+  await page.getByRole('option', { name: /^Docs/ }).click();
+  await mode.getByText('Docs', { exact: true }).waitFor();
+  await input.fill('stop');
+  await button('Send message').click();
+  await log.getByText(/Codex turn 2/).waitFor();
+  assert.ok(await mode.isDisabled());
+  const hint = page.getByText(/to steer$/);
+  await hint.waitFor();
+  assert.equal(await button('Steer').count(), 0);
+  const stop = button('Stop response');
+  const stopBox = await stop.boundingBox();
+  assert.ok(stopBox && stopBox.width === 32 && stopBox.height === 32);
+  for (const item of [input, hint, button('Attach files')]) {
+    const box = await item.boundingBox();
+    assert.ok(box && Math.abs(box.y + box.height / 2 - stopBox.y - 16) <= 1);
+  }
+  await input.fill('First line\nSecond line');
+  const multiline = await input.boundingBox();
+  const alignedStop = await stop.boundingBox();
+  assert.ok(multiline && alignedStop && multiline.height > 32 &&
+    Math.abs(multiline.y + multiline.height - alignedStop.y - alignedStop.height) <= 1);
+  await page.setViewportSize({ width: 460, height: 640 });
+  const narrowHint = await hint.boundingBox();
+  const narrowInput = await input.boundingBox();
+  const narrowStop = await stop.boundingBox();
+  assert.ok(narrowHint && narrowInput && narrowStop && narrowHint.y >= narrowInput.y + narrowInput.height &&
+    narrowStop.x + narrowStop.width <= 460 && narrowInput.width >= 120);
+  await page.setViewportSize({ width: 1180, height: 770 });
+  await input.fill('too late');
+  await input.press('ControlOrMeta+Enter');
+  await page.getByText(/Codex cannot take instructions now/).waitFor();
+  assert.equal(await input.inputValue(), 'too late');
+  await input.fill('Focus on the README');
+  await input.press('ControlOrMeta+Enter');
+  await log.getByText(/Adjusted in permission-profile:docs mode/).waitFor();
+  await log.getByText('Steered', { exact: true }).waitFor();
+  await log.getByText('Focus on the README', { exact: true }).waitFor();
+  assert.equal(await log.getByRole('article').count(), 2);
+  assert.equal(await input.inputValue(), '');
+  await input.fill('stop');
+  await button('Send message').click();
+  await hint.waitFor();
+  await input.fill('hold');
+  await input.press('ControlOrMeta+Enter');
+  await button('Stop response').click();
+  await log.getByText('Response stopped.').waitFor();
+  assert.equal(await input.inputValue(), 'hold');
 });
 
 test('Codex resumes a multi-folder project after restart and supports turn controls', { timeout: 45_000 }, async (context) => {
@@ -1268,13 +1396,13 @@ test('Codex resumes a multi-folder project after restart and supports turn contr
   assert.equal(await modelDialog.locator('[aria-busy="true"]').count(), 1);
   assert.doesNotMatch(await modelDialog.innerText(), /loading|checking/i);
   await chooseEffort(effort, 'High');
-  await contextLength.getByRole('radio', { name: '1M', exact: true }).press('Space');
-  await button('Use model').press('Enter');
-  await model.and(page.locator(':focus')).waitFor();
+  assert.equal(await contextLength.count(), 0);
   await rm(deferSettings);
+  await button('Use model').and(page.locator(':enabled')).press('Enter');
+  await model.and(page.locator(':focus')).waitFor();
   await model.locator('img[src*="codex"]').evaluate((image: HTMLImageElement) => image.decode());
   await prompt('workspace');
-  await log.getByText(/Codex turn 1\. Workspace: workspace, shared\. Model: standard\. Effort: high\. Context: 1m/).waitFor();
+  await log.getByText(/Codex turn 1\. Workspace: workspace, shared\. Model: standard\. Effort: high/).waitFor();
 
   await model.and(page.locator(':enabled')).click();
   await page.getByRole('option', { name: 'Fast', exact: true }).click();
@@ -1301,6 +1429,7 @@ test('Codex resumes a multi-folder project after restart and supports turn contr
   await log.getByText(/Codex turn 3\. Permission outcome: deny/).waitFor();
   await prompt('stop');
   await log.getByText('Codex turn 4.', { exact: true }).waitFor();
+  await page.getByText(/to steer$/).waitFor();
   await button('Stop response').click();
   await log.getByText('Response stopped.', { exact: true }).waitFor();
 
@@ -1316,6 +1445,9 @@ test('Codex resumes a multi-folder project after restart and supports turn contr
   await restored.getByRole('button', { name: 'Retry connection', exact: true }).press('Enter');
   await message.and(restored.locator(':focus')).waitFor();
   assert.equal(await message.inputValue(), 'check resumed context');
+  const restoredModel = restored.getByRole('button', { name: 'Model', exact: true });
+  await restoredModel.getByText('Fast', { exact: true }).waitFor();
+  await restoredModel.getByText('Medium', { exact: true }).waitFor();
   await restored.getByRole('button', { name: 'Send message', exact: true }).click();
   const history = restored.getByRole('log', { name: 'Agent conversation' });
   await history.getByText(/Resumed: true\. Roots: shared/).waitFor();
@@ -1543,6 +1675,11 @@ test('images and text files go with a message, from the picker, a paste or a dro
   await page.getByRole('heading', { name: 'Attachment workspace', level: 1 }).waitFor();
   await button('New thread').click();
   await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
+
+  const clip = (await button('Attach files').locator('svg').boundingBox())!;
+  const sendButton = (await button('Send message').boundingBox())!;
+  assert.equal(clip.width, 16);
+  assert.equal(clip.y + clip.height / 2, sendButton.y + sendButton.height / 2);
 
   // A message may be a file alone, from the new thread screen too.
   await composer.locator('input[type="file"]').setInputFiles({ name: 'shot.png', mimeType: 'image/png', buffer: pixel });
@@ -2256,7 +2393,7 @@ test('Summary shows where the thread works and what its last turn did', { timeou
 });
 
 test('Codex tool calls read as short rows with their output and formatted reasoning', { timeout: 40_000 }, async (context) => {
-  const { application, page, workspace } = await launchWorkbench(context, true);
+  const { application, page, workspace } = await launchWorkbench(context, false, true);
   await application.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
   }, workspace);
