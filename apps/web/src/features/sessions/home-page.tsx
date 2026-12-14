@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { openPaneTabs } from '@yokai/workbench-contract';
+import { isFilesTab, openPaneTabs } from '@yokai/workbench-contract';
 import type { AgentProvider, WorkspaceFilesState, WorkspaceScope } from '@yokai/workbench-contract';
 import { CheckIcon, ChevronRightIcon, EmptyState, TerminalIcon, Disclosure } from '@yokai/ui';
 import { useLayout } from '../../app/layout-state';
@@ -189,7 +189,9 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
             request: { sessionId: agent.id, turnId, toolCallId, path, ...(diffLine === undefined ? {} : { diffLine }) },
             revision: ++activityRevision.current,
           });
-          void updateUtility({ open: true, tab: 'files', tabs: utilityTabs.includes('files') ? utilityTabs : [...utilityTabs, 'files'] });
+          // The file opens in the Files tab being read, else the first one.
+          const target = isFilesTab(utilityTab) && utilityTabs.includes(utilityTab) ? utilityTab : utilityTabs.find(isFilesTab) ?? 'files';
+          void updateUtility({ open: true, tab: target, tabs: utilityTabs.includes(target) ? utilityTabs : [...utilityTabs, target] });
         }} />
       : <div className="page-content">
           {agents.isPending ? <p role="status" className="text-ui text-muted">Loading session…</p>

@@ -18,7 +18,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { startAgentMcp } from '../src/agents/agent-mcp';
 import type { ExtensionManifest } from '@yokai/sdk';
-import { actionSchemas, agentActivityLimits, agentLimits, agentSessionSchema, openPaneTabs, agentSnapshotSchema, changedFiles, projectSkillLimits } from '@yokai/workbench-contract';
+import { actionSchemas, agentActivityLimits, agentLimits, agentSessionSchema, openPaneTabs, retainTabFiles, agentSnapshotSchema, changedFiles, projectSkillLimits } from '@yokai/workbench-contract';
 import { modelSettingsFromCatalog, readAcpModelCatalog } from '../src/agents/acp-models';
 import { acpThread } from '../src/agents/acp-thread';
 import { AgentHistory, readLegacyThreads, storedThread } from '../src/agents/history';
@@ -1639,13 +1639,24 @@ test('open pane tabs come from saved tabs, or from what an older save shows', ()
   assert.deepEqual(openPaneTabs({ tabs: [], tab: 'files', file: { path: '/a/b.ts' } }), []);
 });
 
+test('a closed Files tab forgets its file, unless it was the last one', () => {
+  const [one, two] = [{ path: '/a/one.ts' }, { path: '/a/two.ts' }];
+  const files = { files: one, 'files-2': two };
+  assert.deepEqual(retainTabFiles(files, ['files', 'files-2'], ['files', 'files-2']), files);
+  assert.deepEqual(retainTabFiles(files, ['files', 'files-2'], ['files-2']), { 'files-2': two });
+  // With no Files tab left, the next one to open shows what the last one did.
+  assert.deepEqual(retainTabFiles({ 'files-2': two }, ['browser', 'files-2'], ['browser']), { files: two });
+});
+
 test('the pane action accepts tabs and tree visibility within limits', () => {
   const { args } = actionSchemas.setWorkspaceFilesState;
   const sessionId = randomUUID();
-  for (const patch of [{ tabs: [] }, { treeHidden: true }, { width: 1600 }]) {
+  for (const patch of [{ tabs: [] }, { treeHidden: true }, { width: 1600 }, { tabs: ['files', 'files-2', 'files-8'] },
+    { file: { path: '/a/b.ts' }, fileTab: 'files-2' }]) {
     assert.equal(args.safeParse({ sessionId, ...patch }).success, true, JSON.stringify(patch));
   }
-  for (const patch of [{ tabs: ['files', 'files'] }, { tabs: ['terminal'] }, { width: 1601 }]) {
+  for (const patch of [{ tabs: ['files', 'files'] }, { tabs: ['terminal'] }, { width: 1601 }, { tabs: ['files-9'] },
+    { file: { path: '/a/b.ts' }, fileTab: 'browser' }]) {
     assert.equal(args.safeParse({ sessionId, ...patch }).success, false, JSON.stringify(patch));
   }
 });

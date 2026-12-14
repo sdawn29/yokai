@@ -11,8 +11,25 @@ export const workspaceDirectoryLimit = 512;
 export const workspaceExpandedLimit = 128;
 export const workspaceTreeWidth = { min: 30, max: 60, initial: 35 } as const;
 export const workspacePaneWidth = { min: 214, max: 1600 } as const;
-/** The kinds of tab the side pane can hold open. */
-export const workspacePaneTabs = ['browser', 'files'] as const;
+/** The side pane can hold several Files tabs, each showing its own file. */
+export const workspaceFilesTabs = ['files', 'files-2', 'files-3', 'files-4', 'files-5', 'files-6', 'files-7', 'files-8'] as const;
+export type WorkspaceFilesTab = (typeof workspaceFilesTabs)[number];
+export const workspacePaneTabs = ['browser', ...workspaceFilesTabs] as const;
+export function isFilesTab(tab: string | undefined): tab is WorkspaceFilesTab {
+  return (workspaceFilesTabs as readonly (string | undefined)[]).includes(tab);
+}
+
+/**
+ * The files the open tabs still show. A closed tab forgets its file, except the last Files tab:
+ * its file is what the next one opens with.
+ */
+export function retainTabFiles<File>(files: Partial<Record<WorkspaceFilesTab, File>>,
+  previous: readonly string[], next: readonly string[]): Partial<Record<WorkspaceFilesTab, File>> {
+  const open = next.filter(isFilesTab);
+  const last = open.length ? undefined : files[previous.find(isFilesTab) ?? 'files'];
+  if (!open.length) return last === undefined ? {} : { files: last };
+  return Object.fromEntries(open.flatMap((tab) => files[tab] === undefined ? [] : [[tab, files[tab]]]));
+}
 export const conversationSearchLimits = { query: 160, results: 12, snippet: 240 } as const;
 export const agentSessionId = z.uuid();
 export const nativeAgentProvider = z.enum(['ollama', 'lmstudio']);
@@ -141,6 +158,8 @@ const workspaceFilesState = z.strictObject({
   tabs: z.array(workspacePaneTab).max(workspacePaneTabs.length)
     .refine((tabs) => new Set(tabs).size === tabs.length).optional(),
   treeHidden: z.boolean().optional(),
+  /** The files of the further Files tabs. The first tab's is `file`. */
+  tabFiles: z.partialRecord(z.enum(workspaceFilesTabs), workspaceSelection).optional(),
   width: z.int().min(workspacePaneWidth.min).max(workspacePaneWidth.max).optional(),
   expanded: z.array(workspacePath).max(workspaceExpandedLimit),
   file: workspaceSelection.optional(),
@@ -286,6 +305,8 @@ export const agentActions = {
       width: workspaceFilesState.shape.width,
       expanded: workspaceFilesState.shape.expanded.optional(),
       file: workspaceSelection.optional(),
+      /** The Files tab that `file` and `previewScroll` belong to. The first, when absent. */
+      fileTab: z.enum(workspaceFilesTabs).optional(),
       treeScroll: workspaceScroll.optional(),
       treeWidthPercent: workspaceFilesState.shape.treeWidthPercent,
       previewScroll: z.strictObject({ path: workspacePath, scroll: workspaceScroll }).optional(),

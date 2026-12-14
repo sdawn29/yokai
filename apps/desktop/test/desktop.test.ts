@@ -1645,6 +1645,55 @@ test('the side pane opens tabs on request and keeps them per thread', { timeout:
   assert.equal(await sidePane(restored).getByRole('tab').count(), 0);
 });
 
+test('the + button opens another Files tab, each with its own file', { timeout: 40_000 }, async (context) => {
+  const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
+  const { page, relaunch } = await launchWorkbench(context, false, false, false, {
+    prepareProfile: filesProfile(projectId, sessionId, secondId),
+  });
+  const pane = sidePane(page);
+  const addFiles = async (target: Page) => {
+    await sidePane(target).getByRole('button', { name: 'Add to the side pane' }).click();
+    await target.getByRole('menuitem', { name: 'Files' }).click();
+  };
+  await openThread(page, 'Files conversation', 'saved draft');
+  await openFiles(page);
+  const tree = pane.getByRole('tree', { name: 'Workspace file tree' });
+  for (const folder of ['source', 'src', 'nested', 'notes']) await tree.getByRole('treeitem', { name: folder, exact: true }).press('ArrowRight');
+  await tree.getByRole('treeitem', { name: 'draft.txt', exact: true }).press('Enter');
+  await pane.getByRole('tab', { name: 'draft.txt' }).waitFor();
+
+  await addFiles(page);
+  await pane.getByRole('tab', { name: 'Files', exact: true }).and(page.locator('[aria-selected="true"]')).waitFor();
+  await pane.getByText('Select a file to preview.').waitFor();
+  // The tree is shared, so it stays as it was.
+  await tree.getByRole('treeitem', { name: 'note.txt', exact: true }).press('Enter');
+  const preview = pane.getByLabel('Selected file preview');
+  await preview.getByText('Another folder').waitFor();
+  assert.equal(await pane.getByRole('tab').count(), 2);
+  // Tabs give up width before any of them leaves the header.
+  const [paneBounds, firstBounds] = [await pane.boundingBox(), await pane.getByRole('tab', { name: 'draft.txt' }).boundingBox()];
+  assert.ok(paneBounds && firstBounds && firstBounds.x >= paneBounds.x);
+  await pane.getByRole('tab', { name: 'draft.txt' }).click();
+  await preview.getByText('The last file I opened').waitFor();
+  await pane.getByRole('tab', { name: 'note.txt' }).click();
+  await preview.getByText('Another folder').waitFor();
+
+  const restored = await relaunch();
+  const after = sidePane(restored);
+  await openThread(restored, 'Files conversation', 'saved draft');
+  await after.getByRole('tab', { name: 'note.txt' }).waitFor();
+  await after.getByLabel('Selected file preview').getByText('Another folder').waitFor();
+  await after.getByRole('tab', { name: 'draft.txt' }).click();
+  await after.getByLabel('Selected file preview').getByText('The last file I opened').waitFor();
+  // Closing one of two forgets its file, so the next new tab starts empty.
+  await after.getByRole('tab', { name: 'draft.txt' }).press('Backspace');
+  await after.getByLabel('Selected file preview').getByText('Another folder').waitFor();
+  await addFiles(restored);
+  await after.getByText('Select a file to preview.').waitFor();
+  assert.equal(await after.getByRole('tab', { name: 'draft.txt' }).count(), 0);
+  assert.equal(await after.getByRole('tab').count(), 2);
+});
+
 test('Files shows the file beside a tree that can be hidden', { timeout: 40_000 }, async (context) => {
   const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
   const { application, page, relaunch } = await launchWorkbench(context, false, false, false, {

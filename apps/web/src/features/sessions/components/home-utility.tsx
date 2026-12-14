@@ -5,8 +5,8 @@ import { workspace } from '../../../config/constants';
 import { workbenchClient } from '../../../platform/client';
 import { sampleFiles, samplePreviewUrl } from '../session-preview';
 import { useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
-import type { WorkspaceFilesState, WorkspacePaneTab, WorkspaceScope } from '@yokai/workbench-contract';
+import { isFilesTab, workspaceFilesTabs } from '@yokai/workbench-contract';
+import type { WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope } from '@yokai/workbench-contract';
 import { WorkspaceFiles } from './workspace-files';
 import type { ActivitySelection } from './workspace-files';
 
@@ -52,7 +52,9 @@ function FilesPreview() {
 const kinds = {
   browser: { label: 'Browser', icon: <GlobeIcon size={13} /> },
   files: { label: 'Files', icon: <FolderIcon size={13} /> },
-} satisfies Record<WorkspacePaneTab, unknown>;
+} satisfies Record<'browser' | 'files', unknown>;
+
+const nameOf = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
 
 export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, onActivityHandled, tabs, tab, onPaneChange, view: { full, setFull } }: {
   view: PaneView;
@@ -65,7 +67,8 @@ export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, onAc
   tab: WorkspacePaneTab;
   onPaneChange(patch: { tab?: WorkspacePaneTab; tabs?: WorkspacePaneTab[] }): void;
 }) {
-  const [file, setFile] = useState(savedFilesPane?.file?.path);
+  const [paths, setPaths] = useState<Partial<Record<WorkspaceFilesTab, string>>>(() => Object.fromEntries(
+    Object.entries({ files: savedFilesPane?.file, ...savedFilesPane?.tabFiles }).flatMap(([id, file]) => file ? [[id, file.path]] : [])));
   const wasFull = useRef(full);
   // Full view swaps the button that was used for its counterpart, which would drop focus to the page.
   useEffect(() => {
@@ -75,25 +78,25 @@ export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, onAc
   }, [full]);
   // The browser and sample files exist only to show the web preview what the desktop does.
   const preview = workbenchClient.mode === 'preview';
-  const offered: readonly WorkspacePaneTab[] = preview ? ['browser', 'files'] : ['files'];
-  const open = tabs.filter((value) => offered.includes(value));
+  const offered = preview ? ['browser', 'files'] as const : ['files'] as const;
+  const open = tabs.filter((value) => preview || isFilesTab(value));
   const active = open.includes(tab) ? tab : open[0];
-  const fileName = file?.slice(Math.max(file.lastIndexOf('/'), file.lastIndexOf('\\')) + 1);
+  // Every Files tab shows through one view, so the tree stays as it is from tab to tab.
+  const filesTab = isFilesTab(active) ? active : open.find(isFilesTab) ?? 'files';
 
   const files = scope
-    ? <WorkspaceFiles scope={scope} activity={activityFile} savedPane={savedFilesPane} onActivityHandled={onActivityHandled} onFileChange={setFile} />
+    ? <WorkspaceFiles scope={scope} tab={filesTab} openTabs={open} activity={activityFile} savedPane={savedFilesPane} onActivityHandled={onActivityHandled} onPathsChange={setPaths} />
     : preview ? <FilesPreview /> : <p className="px-1.5 py-1 text-xs text-muted">Choose a project to browse its files.</p>;
-  const content = {
-    browser: <div className="h-full overflow-y-auto overscroll-contain p-2.5"><BrowserPreview /></div>,
-    files: <section aria-label="Files" className={`flex h-full min-w-0 flex-col overflow-y-auto overscroll-contain ${scope ? '' : 'p-2'}`}>{files}</section>,
-  } satisfies Record<WorkspacePaneTab, ReactNode>;
+  const browser = <div className="h-full overflow-y-auto overscroll-contain p-2.5"><BrowserPreview /></div>;
+  const filesView = <section aria-label="Files" className={`flex h-full min-w-0 flex-col overflow-y-auto overscroll-contain ${scope ? '' : 'p-2'}`}>{files}</section>;
 
   return <PaneTabs label="Open tabs" value={active}
-    tabs={open.map((value) => ({
-      value, content: content[value],
-      // The Files tab is named for the file it is showing.
-      ...kinds[value], ...(value === 'files' && fileName ? { label: fileName, icon: <FileTextIcon size={13} /> } : {}),
-    }))}
+    tabs={open.map((value) => {
+      if (!isFilesTab(value)) return { value, content: browser, ...kinds.browser };
+      const path = paths[value];
+      // A Files tab is named for the file it is showing.
+      return { value, content: filesView, panel: 'files', ...kinds.files, ...(path ? { label: nameOf(path), icon: <FileTextIcon size={13} /> } : {}) };
+    })}
     onChange={(tab) => onPaneChange({ tab })}
     onClose={(closed) => {
       const at = open.indexOf(closed);
@@ -102,7 +105,11 @@ export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, onAc
       onPaneChange({ tabs: rest, ...(next ? { tab: next } : {}) });
     }}
     additions={offered.map((value) => ({ value, ...kinds[value] }))}
-    onAdd={(added) => onPaneChange({ tab: added, tabs: open.includes(added) ? open : [...open, added] })}
+    onAdd={(added) => {
+      // Files opens another tab each time, up to the limit; then it shows the last one.
+      const next = added === 'files' ? workspaceFilesTabs.find((id) => !open.includes(id)) ?? workspaceFilesTabs.at(-1)! : added;
+      onPaneChange({ tab: next, tabs: open.includes(next) ? open : [...open, next] });
+    }}
     actions={full ? <Button id="home-utility-full" onClick={() => setFull?.(false)} aria-keyshortcuts="Escape"
       className="h-7 min-h-7! shrink-0 gap-1.5 rounded-full! bg-raised px-2.5 text-xs">
       <CollapseIcon size={13} />Exit full view<kbd aria-hidden="true" className="border-0 bg-transparent p-0 font-sans text-caption text-subtle">Esc</kbd>

@@ -10,6 +10,8 @@ export interface PaneTab<Value extends string> {
   label: string;
   icon: ReactNode;
   content: ReactNode;
+  /** Tabs sharing a name share one panel, so what they show stays mounted as the reader switches between them. */
+  panel?: string;
 }
 
 /** Closable pill tabs with a menu that opens more. With none open, the menu's choices fill the body. */
@@ -46,6 +48,12 @@ export function PaneTabs<Value extends string>({ label, tabs, value, onChange, o
     onClose(tab);
   }
 
+  const panels = new Map<string, PaneTab<Value>>();
+  for (const tab of tabs) {
+    const name = tab.panel ?? tab.value;
+    if (!panels.has(name) || tab.value === value) panels.set(name, tab);
+  }
+
   const add = (next: string) => {
     const choice = additions.find((item) => item.value === next);
     if (choice) onAdd(choice.value);
@@ -57,11 +65,11 @@ export function PaneTabs<Value extends string>({ label, tabs, value, onChange, o
   }} className="flex h-full min-w-0 flex-col">
     <div data-slot="pane-header" className="rule-b flex h-toolbar shrink-0 items-center gap-1 px-2">
       <div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
-        {tabs.length > 0 && <TabsList aria-label={label} className="flex gap-1 border-0 p-0">
+        {tabs.length > 0 && <TabsList aria-label={label} className="flex min-w-0 gap-1 border-0 p-0">
           {tabs.map((tab) => <TabsTab key={tab.value} value={tab.value} aria-keyshortcuts="Delete Backspace"
             data-current={tab.value === value ? '' : undefined}
             onKeyDown={(event) => { if (event.key === 'Delete' || event.key === 'Backspace') close(tab.value); }}
-            className="ui-control ui-focus-inside group/pill mb-0 flex h-7 max-w-44 shrink-0 items-center gap-1.5 rounded-full border-0 ps-2.5 pe-1 text-xs font-medium text-muted hover:bg-raised hover:text-ink aria-selected:bg-selected aria-selected:text-ink">
+            className="ui-control ui-focus-inside group/pill mb-0 flex h-7 min-w-18 max-w-44 shrink items-center gap-1.5 rounded-full border-0 ps-2.5 pe-1 text-xs font-medium text-muted hover:bg-raised hover:text-ink aria-selected:bg-selected aria-selected:text-ink">
             <span aria-hidden="true" className="shrink-0">{tab.icon}</span>
             <span className="truncate">{tab.label}</span>
             {/* A tab list may hold only tabs, so the cross is a pointer target inside one. Delete or Backspace closes it from the keyboard. */}
@@ -96,7 +104,7 @@ export function PaneTabs<Value extends string>({ label, tabs, value, onChange, o
         <span aria-hidden="true" className="shrink-0 text-muted">{item.icon}</span>{item.label}
       </Button>)}
     </div>}
-    {tabs.map((tab) => <TabsPanel key={tab.value} value={tab.value}
+    {[...panels].map(([name, tab]) => <TabsPanel key={name} value={tab.value}
       className="min-h-0 min-w-0 flex-1 overflow-hidden p-0">{tab.content}</TabsPanel>)}
   </Tabs>;
 }

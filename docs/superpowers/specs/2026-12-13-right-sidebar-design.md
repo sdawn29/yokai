@@ -51,13 +51,13 @@ Workspace file search and "changed" marks in the tree are not in these three. Th
 - Kinds in plan 1: `files`. The web preview also offers `browser`. Plan 2 adds `changes`, plan 3 adds terminals.
 - Header: pill tabs, then a **+** button that opens a menu of kinds, then full view and collapse.
 - Each pill has a close cross for the pointer; Delete or Backspace closes the focused tab from the keyboard. The cross is not a separate button, because a tab list may hold only tabs. Closing a tab selects its neighbour.
-- Changes and Files open once each. Choosing one that is open selects it. Terminals open as often as asked.
+- Changes opens once; choosing it again selects it. Files and terminals open as often as asked (Files up to eight). The tree is shared between Files tabs; each tab has its own file.
 - With no tabs, the pane shows one row per kind.
 - The Files pill shows the selected file's name, or **Files** when none is selected.
 - Open tabs and the active tab are saved per thread. A draft or a project overview keeps its tabs for the session only.
 - A thread saved before this change opens the Files tab if it had a file or tab saved, and nothing otherwise.
-- Pressing a file in the conversation opens the Files tab, adding it if needed.
-- Reopening Files returns to the file you left.
+- Pressing a file in the conversation opens it in the Files tab being read, else the first, adding one if needed.
+- A closed Files tab forgets its file, except the last one: reopening Files returns to it.
 - The "Show Files on Home" setting is unchanged: it decides whether the pane is shown.
 
 ## Width and full view

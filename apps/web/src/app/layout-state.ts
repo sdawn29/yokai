@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { z } from 'zod';
 import type { WorkspacePaneTab } from '@yokai/workbench-contract';
-import { agentSessionId } from '@yokai/workbench-contract';
+import { agentSessionId, workspacePaneTabs } from '@yokai/workbench-contract';
 import { layoutStorageKey, sidebarLayout } from '../config/constants';
 import type { SidebarSide } from './sidebar-layout';
 
@@ -10,7 +10,7 @@ interface LayoutState {
   leftOpen: boolean;
   homeRightOpen: boolean;
   sidebarWidths: Partial<Record<SidebarSide, number>>;
-  utilityTab: 'browser' | 'files';
+  utilityTab: WorkspacePaneTab;
   utilityFile: 'readme' | 'manifest';
   /** The tabs open beside a draft, a project overview or a sample. Threads save their own. */
   utilityTabs: WorkspacePaneTab[];
@@ -36,7 +36,7 @@ interface LayoutState {
 const savedLayout = z.object({
   leftOpen: z.boolean(),
   homeRightOpen: z.boolean(),
-  utilityTab: z.enum(['browser', 'files']).optional(),
+  utilityTab: z.enum(workspacePaneTabs).optional(),
   sidebarWidths: z.object({
     left: z.number().min(sidebarLayout.left.min).max(sidebarLayout.left.max).optional(),
     right: z.number().min(sidebarLayout.right.min).max(sidebarLayout.right.max).optional(),

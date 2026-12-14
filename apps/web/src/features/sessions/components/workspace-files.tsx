@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { workspaceExpandedLimit, workspaceTreeWidth } from '@yokai/workbench-contract';
-import type { Actions, WorkspaceEntry, WorkspaceFilesState, WorkspaceScope, WorkspaceScroll } from '@yokai/workbench-contract';
+import { retainTabFiles, workspaceExpandedLimit, workspaceTreeWidth } from '@yokai/workbench-contract';
+import type { Actions, WorkspaceEntry, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope, WorkspaceScroll } from '@yokai/workbench-contract';
 import { Button, ChevronDownIcon, CopyButton, FileTextIcon, FolderIcon, Resizable, ResizableHandle, ResizablePanel,
   Tooltip, TreeViewIcon, Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
@@ -45,13 +45,16 @@ function FileItems({ items, directories }: { items: WorkspaceEntry[]; directorie
 type Selection = { kind: 'activity'; activity: ActivitySelection }
   | { kind: 'workspace'; path: string; line?: number; scroll?: WorkspaceScroll; restored?: true };
 
-export function WorkspaceFiles({ scope, activity, savedPane, onActivityHandled, onFileChange }: {
+export function WorkspaceFiles({ scope, tab, openTabs, activity, savedPane, onActivityHandled, onPathsChange }: {
   scope: WorkspaceScope;
+  /** The Files tab being shown. Each has its own file; the tree is shared. */
+  tab: WorkspaceFilesTab;
+  openTabs: readonly WorkspacePaneTab[];
   activity?: ActivitySelection;
   savedPane?: WorkspaceFilesState;
   onActivityHandled(revision: number): void;
-  /** Told which file is showing, so the pane can name its tab. */
-  onFileChange(path: string | undefined): void;
+  /** Told which file each tab shows, so the pane can name them. */
+  onPathsChange(paths: Partial<Record<WorkspaceFilesTab, string>>): void;
 }) {
   const initialFolders = useRef(savedPane?.expanded ?? []);
   const [treeShare, setTreeShare] = useState(savedPane?.treeWidthPercent ?? workspaceTreeWidth.initial);
@@ -67,23 +70,41 @@ export function WorkspaceFiles({ scope, activity, savedPane, onActivityHandled, 
   const [directories, setDirectories] = useState<Record<string, Directory>>({});
   const [expanded, setExpanded] = useState(initialFolders.current);
   const expandedRef = useRef(initialFolders.current);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [selection, setSelection] = useState<Selection | undefined>(() =>
-    activity ? { kind: 'activity', activity } : savedPane?.file ? { kind: 'workspace', ...savedPane.file, restored: true } : undefined);
-  const [preview, setPreview] = useState<Preview>();
+  const [selections, setSelections] = useState<Partial<Record<WorkspaceFilesTab, Selection>>>(() => ({
+    ...Object.fromEntries(Object.entries({ ...(savedPane?.file ? { files: savedPane.file } : {}), ...savedPane?.tabFiles })
+      .map(([id, file]) => [id, { kind: 'workspace', ...file, restored: true }])),
+    ...(activity ? { [tab]: { kind: 'activity', activity } } : {}),
+  }));
+  const selection = selections[tab];
+  const [preview, setPreview] = useState<Preview & { of: Selection }>();
+  // A preview read for another tab or file is never shown, even for one frame.
+  const shown = preview && preview.of === selection ? preview : undefined;
   const [treeError, setTreeError] = useState<string>();
   const tree = useRef<HTMLDivElement>(null);
   const initialTreeScroll = useRef(savedPane?.treeScroll);
   const treeReady = useRef(false);
   const lastTreeScroll = useRef(savedPane?.treeScroll);
-  const lastPreviewScroll = useRef(savedPane?.file);
+  const lastPreviewScroll = useRef<Partial<Record<WorkspaceFilesTab, { path: string; scroll?: WorkspaceScroll }>>>(
+    { ...(savedPane?.file ? { files: savedPane.file } : {}), ...savedPane?.tabFiles });
   const pendingScroll = useRef<PaneUpdate>(undefined);
   const scrollTimer = useRef<number>(undefined);
   const seenActivity = useRef(activity?.revision);
   const request = selection?.kind === 'activity' ? selection.activity.request : undefined;
   const previewPath = request?.path ?? (selection?.kind === 'workspace' ? selection.path : undefined);
+  const selected = shown?.file?.path ?? (selection?.kind === 'workspace' ? selection.path : null);
 
-  useEffect(() => onFileChange(previewPath), [previewPath, onFileChange]);
+  useEffect(() => onPathsChange(Object.fromEntries(Object.entries(selections).map(([id, entry]) =>
+    [id, entry.kind === 'activity' ? entry.activity.request.path : entry.path]))), [selections, onPathsChange]);
+
+  const previousTabs = useRef(openTabs);
+  const openKey = openTabs.join(' ');
+  useEffect(() => {
+    const before = previousTabs.current;
+    const next = openKey.split(' ') as WorkspacePaneTab[];
+    previousTabs.current = next;
+    setSelections((current) => retainTabFiles(current, before, next));
+    lastPreviewScroll.current = retainTabFiles(lastPreviewScroll.current, before, next);
+  }, [openKey]);
 
   const remember = useCallback(async (patch: PaneUpdate) => {
     if (scope.kind !== 'thread') return;
@@ -121,11 +142,22 @@ export function WorkspaceFiles({ scope, activity, savedPane, onActivityHandled, 
     };
   }, [flushScroll]);
 
+  // Leaving a tab keeps its place, so coming back to it restores rather than saves afresh.
+  useEffect(() => () => {
+    flushScroll();
+    const place = lastPreviewScroll.current[tab];
+    setSelections((current) => {
+      const left = current[tab];
+      return left?.kind === 'workspace' && place?.path === left.path
+        ? { ...current, [tab]: { ...left, scroll: place.scroll, restored: true } } : current;
+    });
+  }, [tab, flushScroll]);
+
   useEffect(() => {
     if (!activity || activity.revision === seenActivity.current) return;
     seenActivity.current = activity.revision;
-    setSelection({ kind: 'activity', activity });
-  }, [activity]);
+    setSelections((current) => ({ ...current, [tab]: { kind: 'activity', activity } }));
+  }, [activity, tab]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -156,7 +188,6 @@ export function WorkspaceFiles({ scope, activity, savedPane, onActivityHandled, 
     if (!selection || !roots) return;
     const controller = new AbortController();
     const { signal } = controller;
-    setPreview(undefined);
 
     async function open() {
       if (!selection) return;
@@ -179,12 +210,12 @@ export function WorkspaceFiles({ scope, activity, savedPane, onActivityHandled, 
         expandedRef.current = folders;
         setExpanded(folders);
       }
-      setSelected(file.path);
-      setPreview({ file });
+      setPreview({ of: selection, file });
       if (fromActivity || !selection.restored) {
         flushScroll();
-        lastPreviewScroll.current = { path: file.path };
+        lastPreviewScroll.current[tab] = { path: file.path };
         await remember({
+          fileTab: tab,
           file: { path: file.path, ...(file.line === undefined ? {} : { line: file.line }) },
           ...(folders ? { expanded: folders.slice(0, workspaceExpandedLimit) } : {}),
         });
@@ -192,12 +223,12 @@ export function WorkspaceFiles({ scope, activity, savedPane, onActivityHandled, 
     }
 
     void open().catch((error: unknown) => {
-      if (!signal.aborted) setPreview({ error: error instanceof Error ? error.message : 'Could not open this file.' });
+      if (!signal.aborted) setPreview({ of: selection, error: error instanceof Error ? error.message : 'Could not open this file.' });
     }).finally(() => {
       if (!signal.aborted && selection.kind === 'activity') onActivityHandled(selection.activity.revision);
     });
     return () => controller.abort();
-  }, [scope, selection, roots, remember, onActivityHandled, flushScroll]);
+  }, [scope, tab, selection, roots, remember, onActivityHandled, flushScroll]);
 
   useLayoutEffect(() => {
     const viewport = tree.current;
@@ -248,20 +279,20 @@ export function WorkspaceFiles({ scope, activity, savedPane, onActivityHandled, 
         void remember(share ? { treeHidden: false, treeWidthPercent } : { treeHidden: true });
       }}>
     <ResizablePanel minSize={100 - workspaceTreeWidth.max} className="flex min-h-0 min-w-0 flex-col overflow-hidden p-0!">
-      {previewPath ? <ActivityFilePreview path={previewPath} display={root ? previewPath.slice(root.path.length + 1) : previewPath}
+      {previewPath ? <ActivityFilePreview key={tab} path={previewPath} display={root ? previewPath.slice(root.path.length + 1) : previewPath}
         actions={<>
-          <CopyButton label="Copy path" onCopy={() => navigator.clipboard.writeText(preview?.file?.path ?? previewPath)} />
+          <CopyButton label="Copy path" onCopy={() => navigator.clipboard.writeText(shown?.file?.path ?? previewPath)} />
           {treeToggle}
         </>}
-        file={preview?.file} error={preview?.error} focusPreview={Boolean(request)}
+        file={shown?.file} error={shown?.error} focusPreview={Boolean(request)}
         scroll={selection?.kind === 'workspace' ? selection.scroll : undefined} onScroll={(element) => {
-          const path = preview?.file?.path;
+          const path = shown?.file?.path;
           if (!path) return;
           const scroll = scrollPosition(element);
-          const previous = lastPreviewScroll.current;
+          const previous = lastPreviewScroll.current[tab];
           if (previous?.path === path && previous.scroll?.top === scroll.top && previous.scroll.left === scroll.left) return;
-          lastPreviewScroll.current = { path, scroll };
-          queueScroll({ previewScroll: { path, scroll } });
+          lastPreviewScroll.current[tab] = { path, scroll };
+          queueScroll({ fileTab: tab, previewScroll: { path, scroll } });
         }} /> : <>
           <div className="rule-b flex h-10 shrink-0 items-center justify-end px-3">{treeToggle}</div>
           <p className="m-auto p-3 text-center text-xs text-muted">{treeHidden ? 'Show the file tree to pick a file.' : 'Select a file to preview.'}</p>
@@ -288,9 +319,8 @@ export function WorkspaceFiles({ scope, activity, savedPane, onActivityHandled, 
                 void remember({ expanded: folders.slice(0, workspaceExpandedLimit) });
               }} onValueChange={(value) => {
                 if (value && files.has(value)) {
-                  setSelected(value);
                   if (selection?.kind === 'activity') onActivityHandled(selection.activity.revision);
-                  setSelection({ kind: 'workspace', path: value });
+                  setSelections((current) => ({ ...current, [tab]: { kind: 'workspace', path: value } }));
                 }
               }} loadChildren={async (directory, { signal }) => {
                 try {

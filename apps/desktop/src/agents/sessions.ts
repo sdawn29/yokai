@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, problem, YokaiError } from '@yokai/workbench-contract';
+import { agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, openPaneTabs, problem, retainTabFiles, YokaiError } from '@yokai/workbench-contract';
 import type { Actions, AgentModel, AgentModelSettings, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels } from '@yokai/workbench-contract';
 import { mockAgentConfig } from '../config/constants';
 import type { AgentThread, ExternalAgentFactory } from './adapter';
@@ -200,9 +200,17 @@ export class AgentSessions {
     return { projectId: session.projectId, standaloneRoot: this.standaloneRoots.get(sessionId) ?? this.resumable.get(sessionId)?.roots[0] };
   }
 
-  setWorkspaceFilesState({ sessionId, open, tab, tabs, treeHidden, width, expanded, file, treeScroll, previewScroll, treeWidthPercent }: Actions['setWorkspaceFilesState']['args']) {
+  setWorkspaceFilesState({ sessionId, open, tab, tabs, treeHidden, width, expanded, file, fileTab = 'files', treeScroll, previewScroll, treeWidthPercent }: Actions['setWorkspaceFilesState']['args']) {
     this.update(sessionId, (session) => {
-      const selectedFile = file ?? session.filesPane?.file;
+      const pane = session.filesPane;
+      let files: NonNullable<typeof pane>['tabFiles'] = { ...pane?.tabFiles, ...(pane?.file ? { files: pane.file } : {}) };
+      if (tabs) files = retainTabFiles(files, openPaneTabs(pane), tabs);
+      const nextTabs = tabs ?? pane?.tabs;
+      // A save can arrive after its tab closed; the next tab to take the name must not inherit it.
+      if (file && (fileTab === 'files' || nextTabs?.includes(fileTab))) files[fileTab] = file;
+      const shown = files[fileTab];
+      if (shown && previewScroll?.path === shown.path) files[fileTab] = { ...shown, scroll: previewScroll.scroll };
+      const { files: first, ...further } = files;
       return {
         ...session, filesPane: {
           open: open ?? session.filesPane?.open,
@@ -211,8 +219,8 @@ export class AgentSessions {
           treeHidden: treeHidden ?? session.filesPane?.treeHidden,
           width: width ?? session.filesPane?.width,
           expanded: expanded ?? session.filesPane?.expanded ?? [],
-          file: selectedFile && previewScroll?.path === selectedFile.path
-            ? { ...selectedFile, scroll: previewScroll.scroll } : selectedFile,
+          file: first,
+          tabFiles: Object.keys(further).length ? further : undefined,
           treeScroll: treeScroll ?? session.filesPane?.treeScroll,
           treeWidthPercent: treeWidthPercent ?? session.filesPane?.treeWidthPercent,
         },
