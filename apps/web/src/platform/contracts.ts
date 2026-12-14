@@ -61,6 +61,7 @@ export interface WorkbenchClient {
     switchAgent(args: Actions['switchAgent']['args']): Promise<null>;
     stop(args: Actions['stopAgentTurn']['args']): Promise<null>;
     answer(args: Actions['answerAgentApproval']['args']): Promise<null>;
+    answerQuestion(args: Actions['answerAgentQuestion']['args']): Promise<null>;
     delete(args: Actions['deleteAgentSession']['args']): Promise<null>;
   };
   workbench: {

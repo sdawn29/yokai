@@ -5,7 +5,7 @@ import { isShortcut, useHint, useShortcut } from '../../shortcuts';
 import { useSlashCommands } from './use-slash-commands';
 import type { SlashContext } from './use-slash-commands';
 
-export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, context, options, feedback, activeControl, focusOnMount, inputRef, slash }: {
+export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, context, mode, options, feedback, activeControl, focusOnMount, inputRef, slash }: {
   draft: string;
   onDraft(value: string): void;
   onSend(): void;
@@ -13,6 +13,8 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   limit: number;
   placeholder: string;
   context?: ReactNode;
+  /** The permission mode chip. It stays outside the options slot, whose first button `/model` presses. */
+  mode?: ReactNode;
   options?: ReactNode;
   feedback?: ReactNode;
   activeControl?: ReactNode;
@@ -70,6 +72,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
         {context && <div ref={contextSlot} className="flex min-w-0 max-w-full items-center">{context}</div>}
         <span className="flex-1" />
         {hint}
+        {mode}
         <div ref={optionsSlot} className="contents">{options}</div>
       </div>
     </section>

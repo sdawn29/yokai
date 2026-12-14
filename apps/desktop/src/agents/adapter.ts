@@ -1,5 +1,5 @@
 import { agentActivityLimits } from '@yokai/workbench-contract';
-import type { AgentCommand, AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, MockScenario } from '@yokai/workbench-contract';
+import type { AgentAnswer, AgentCommand, AgentQuestion, AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, AgentUsage, MockScenario } from '@yokai/workbench-contract';
 
 export type ExternalTextTask = 'title' | 'summary';
 
@@ -13,7 +13,10 @@ export interface TurnContext {
   emitThought?(chunk: string): void;
   emitPlan?(steps: AgentPlanStep[]): void;
   emitTool?(update: Pick<AgentToolCall, 'id'> & Partial<AgentToolCall>): void;
-  requestApproval(description: string, details?: string, signal?: AbortSignal): Promise<ApprovalOutcome>;
+  emitNotice?(text: string, title?: string): void;
+  /** Waits for the person to answer. `cancelled` covers Stop and a question left too long. */
+  requestAnswers?(questions: AgentQuestion[], intro?: string, signal?: AbortSignal): Promise<AgentAnswer[] | 'skipped' | 'cancelled'>;
+  requestApproval(description: string, details?: string, signal?: AbortSignal, kind?: 'plan'): Promise<ApprovalOutcome>;
 }
 
 export interface AgentThread {
@@ -21,6 +24,8 @@ export interface AgentThread {
   /** Reports the slash commands the agent offers, now and whenever they change. */
   watchCommands?(listener: (commands: AgentCommand[]) => void): void;
   discoverCommands?(): Promise<AgentCommand[]>;
+  /** Reports context use and cost whenever the agent does, in or out of a turn. */
+  watchUsage?(listener: (usage: AgentUsage) => void): void;
   resume?(sessionId: string): Promise<void>;
   resumableSession?(): string | undefined;
   run(input: { prompt: string; scenario: MockScenario }, context: TurnContext): Promise<void>;

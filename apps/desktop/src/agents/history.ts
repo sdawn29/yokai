@@ -36,11 +36,13 @@ export function parseStoredThreads(sessions: unknown): SavedAgentSession[] {
 }
 
 export function interruptTurn(turn: AgentTurn): AgentTurn {
-  if (turn.status !== 'running' && turn.approval?.status !== 'pending') return turn;
+  const asking = turn.questions?.some(({ status }) => status === 'pending');
+  if (turn.status !== 'running' && turn.approval?.status !== 'pending' && !asking) return turn;
   return {
     ...turn,
     status: turn.status === 'running' ? 'interrupted' : turn.status,
     approval: turn.approval?.status === 'pending' ? { ...turn.approval, status: 'expired' } : turn.approval,
+    questions: turn.questions?.map((request) => request.status === 'pending' ? { ...request, status: 'expired' } : request),
   };
 }
 
@@ -111,7 +113,7 @@ function storedCalls(calls?: AgentToolCall[]) {
 }
 
 export function storedThread({ id, title, provider, projectId, model, turns, resume, newAgentSession, standaloneRoot, filesPane,
-  nativeSummary, externalSummary, contextLimitReached }: SavedAgentSession): SavedAgentSession {
+  nativeSummary, externalSummary, contextLimitReached, usage }: SavedAgentSession): SavedAgentSession {
   const savedTurns = turns.map((turn) => ({
     ...turn, toolCalls: storedCalls(turn.toolCalls),
     approval: turn.approval && { ...turn.approval, details: undefined },
@@ -119,7 +121,7 @@ export function storedThread({ id, title, provider, projectId, model, turns, res
   }));
   return {
     id, title, provider, projectId, model, resume, filesPane,
-    contextLimitReached,
+    contextLimitReached, usage,
     nativeSummary: isNativeAgent(provider) ? nativeSummary : undefined,
     externalSummary: isExternalAgent(provider) ? externalSummary : undefined,
     standaloneRoot: !projectId && (isExternalAgent(provider) || filesPane || savedTurns.some(({ toolCalls }) => toolCalls?.length)) ? standaloneRoot : undefined,

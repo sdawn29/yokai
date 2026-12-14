@@ -3,6 +3,8 @@ export { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react
 export { Progress, ProgressIndicator, ProgressTrack } from '@ui-sdk/react/progress';
 export { Button as BaseButton } from '@ui-sdk/react/button';
 export { Toggle } from '@ui-sdk/react/toggle';
+export { Checkbox, CheckboxGroup, CheckboxIndicator } from '@ui-sdk/react/checkbox';
+export { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
 export { Button } from './button/button';
 export { CopyButton } from './copy-button/copy-button';
 export { Disclosure } from './disclosure/disclosure';
@@ -13,6 +15,7 @@ export { ActionMenu } from './menu/menu';
 export type { ActionMenuItem } from './menu/menu';
 export { Modal } from './modal/modal';
 export { Select } from './select/select';
+export type { SelectTone } from './select/select';
 export { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
 export { SearchField, Textarea, TextareaField, TextField } from './fields/fields';
 export { trackInputTabFocus } from './fields/tab-focus';
@@ -36,5 +39,6 @@ export {
   PanelRightOpenIcon, PlusIcon, RetryIcon, SearchIcon, SettingsIcon, SlidersIcon, StopIcon, TerminalIcon, TitleIcon, TrashIcon, TreeViewIcon, TriangleAlertIcon,
   WrenchIcon, XIcon,
   ArrowRightIcon, BranchIcon, LaptopIcon, SummaryIcon,
+  HandIcon, LightningIcon, ListChecksIcon, PencilIcon, QuestionIcon, ShieldWarningIcon,
 } from './icons';
 export { FileTypeIcon, FolderTypeIcon } from './file-icons';

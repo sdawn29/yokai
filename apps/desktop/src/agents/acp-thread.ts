@@ -1,11 +1,13 @@
 import path from 'node:path';
 import type { ChildProcessByStdio } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
-import { agentActivityLimits, agentCommandLimits, agentCommandSchema, agentLimits, agentModelsSchema, agentProviderNames, YokaiError } from '@yokai/workbench-contract';
-import type { AgentCommand, AgentModels, AgentModelSettings, ExternalAgentProvider } from '@yokai/workbench-contract';
-import type { AvailableCommand, ClientConnection, NewSessionRequest, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, ToolCallUpdate } from '@agentclientprotocol/sdk' with { "resolution-mode": "import" };
+import { agentActivityLimits, agentCommandLimits, agentCommandSchema, agentLimits, agentModelsSchema, agentProviderNames, agentUsageSchema, YokaiError } from '@yokai/workbench-contract';
+import type { AgentCommand, AgentModels, AgentModelSettings, AgentUsage, ExternalAgentProvider } from '@yokai/workbench-contract';
+import type { AvailableCommand, ClientConnection, CreateElicitationRequest, CreateElicitationResponse, NewSessionRequest, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, ToolCallUpdate } from '@agentclientprotocol/sdk' with { "resolution-mode": "import" };
 import { acpLimits } from '../config/constants';
 import { toolPreview } from './adapter';
+import { formContent, questionsFromForm } from './agent-questions';
+import { approvalDetails } from './approval-details';
 import type { AgentThread, TurnContext } from './adapter';
 import { ContextWindowError, reportsContextOverflow } from './context-window';
 import { startAgentMcp } from './agent-mcp';
@@ -30,7 +32,14 @@ function readSelect(config: SessionConfigOption | undefined) {
   return undefined;
 }
 
-export function modelConfiguration(configOptions: readonly SessionConfigOption[] = []) {
+/** Bypass is never offered. It shows only while the agent is already in it. */
+function permissionModes(config: ReturnType<typeof readSelect>) {
+  if (!config) return;
+  const { current, options } = config.choices;
+  return { ...config, choices: { current, options: options.filter(({ id }) => id !== 'bypassPermissions' || id === current) } };
+}
+
+export function modelConfiguration(configOptions: readonly SessionConfigOption[] = [], { modes = false } = {}) {
   const model = readSelect(configOptions.find((option) => option.type === 'select' && option.category === 'model'));
   if (!model) return;
   const effort = readSelect(configOptions.find((option) => option.type === 'select' &&
@@ -39,9 +48,10 @@ export function modelConfiguration(configOptions: readonly SessionConfigOption[]
     (option.category == null || option.category === 'model_config') &&
     (/^(?:model[-_])?context(?:[-_](?:size|length|window(?:[-_](?:size|length))?))?$/.test(option.id) ||
       /^context (?:size|length|window(?: size| length)?)$/i.test(option.name.trim()))));
+  const mode = modes ? permissionModes(readSelect(configOptions.find((option) => option.type === 'select' && option.category === 'mode'))) : undefined;
   return {
-    model, effort, contextLength,
-    models: { ...model.choices, effort: effort?.choices, contextLength: contextLength?.choices },
+    model, effort, contextLength, mode,
+    models: { ...model.choices, effort: effort?.choices, contextLength: contextLength?.choices, ...(mode && { mode: mode.choices }) },
   };
 }
 
@@ -83,15 +93,19 @@ async function permission(
   const allow = params.options.filter(({ kind }) => kind === 'allow_once');
   const deny = params.options.find(({ kind }) => kind === 'reject_once');
   const reject = deny ? { outcome: { outcome: 'selected', optionId: deny.optionId } } as const : cancelled;
-  const { title, name, kind, rawInput, content, locations } = params.toolCall;
+  const { title, rawInput, content } = params.toolCall;
   const hasDetails = rawInput != null || content?.some((item) => item.type === 'diff');
   const uniqueOptionIds = new Set(params.options.map(({ optionId }) => optionId)).size === params.options.length;
   if (!hasDetails || allow.length !== 1 || !deny || !uniqueOptionIds) return reject;
 
-  const details = JSON.stringify({ title, name, kind, input: rawInput, locations, content }, null, 2);
-  if (details.length > agentLimits.approvalDetails) return reject;
+  const { details, kind } = approvalDetails(params.toolCall);
+  if (details.length > agentLimits.agentApprovalDetails) {
+    active.emitNotice?.(`${providerName} asked for “${title?.trim().slice(0, 200) || 'a tool call'}” (${Math.ceil(details.length / 1024)} KB). ` +
+      `Yokai can show up to ${agentLimits.agentApprovalDetails / 1024} KB, so it denied the request. Nothing was run.`);
+    return reject;
+  }
   try {
-    const choice = await active.requestApproval(title?.trim().slice(0, 256) || `${providerName} requests permission`, details);
+    const choice = await active.requestApproval(title?.trim().slice(0, 256) || `${providerName} requests permission`, details, undefined, kind);
     if (active.signal.aborted) return cancelled;
     return choice === 'approved' ? { outcome: { outcome: 'selected', optionId: allow[0]!.optionId } } : reject;
   } catch {
@@ -154,6 +168,30 @@ function outputTail(text: string) {
  * The Codex bridge names every shell tool `exec_command` and titles reads and listings with a quoted absolute path.
  * A listing or search is not a file read, and unrelated ones must not group under that shared name.
  */
+async function elicitation(
+  params: CreateElicitationRequest,
+  active: TurnContext | undefined,
+  sessionId: string | undefined,
+  providerName: string,
+  signal?: AbortSignal,
+): Promise<CreateElicitationResponse> {
+  const cancelled = { action: 'cancel' } as const;
+  if (!active?.requestAnswers || active.signal.aborted || !('sessionId' in params) || params.sessionId !== sessionId) return cancelled;
+  const form = params.mode === 'form' ? questionsFromForm(params) : undefined;
+  if (!form) {
+    active.emitNotice?.(`${providerName} passed on a form with more than choices and text fields, or too much to show in full, ` +
+      'so Yokai declined it.', 'Form declined: Yokai can’t show it');
+    return { action: 'decline' };
+  }
+  try {
+    const answers = await active.requestAnswers(form.questions, form.intro, signal);
+    if (active.signal.aborted || answers === 'cancelled') return cancelled;
+    return answers === 'skipped' ? { action: 'decline' } : { action: 'accept', content: formContent(form.questions, answers) };
+  } catch {
+    return cancelled;
+  }
+}
+
 function toolIdentity({ title, name, kind }: ToolCallUpdate) {
   if (name !== 'exec_command') return { title, name, kind };
   const [, action, target] = title?.match(/^(Read file|List files in) '(.+)'$/s) ?? [];
@@ -167,7 +205,7 @@ function toolIdentity({ title, name, kind }: ToolCallUpdate) {
 }
 
 /** One child and one remote session per Yokai thread. Context is lost if the child exits. */
-export function acpThread({ provider, workspace, additionalDirectories = [], launch, modelsChanged = () => {}, initialModel, initialSettings, tools }: {
+export function acpThread({ provider, workspace, additionalDirectories = [], launch, modelsChanged = () => {}, initialModel, initialSettings, tools, promptMs = acpLimits.promptMs }: {
   provider: ExternalAgentProvider;
   workspace: string;
   additionalDirectories?: string[];
@@ -176,6 +214,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
   initialModel?: string;
   initialSettings?: AgentModelSettings;
   tools?: ToolRegistry;
+  promptMs?: number;
 }): AgentThread {
   const name = agentProviderNames[provider];
   const lifetime = new AbortController();
@@ -195,6 +234,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
   let advertised: { sessionId: string; commands: AgentCommand[] } | undefined;
 
   let commandsArrived: (() => void) | undefined;
+  let reportUsage: ((usage: AgentUsage) => void) | undefined;
   const streamedOutput = new Map<string, string>();
 
   function publishCommands() {
@@ -203,7 +243,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
   }
 
   function publishModels(configOptions: SessionConfigOption[] = []) {
-    modelConfig = modelConfiguration(configOptions);
+    modelConfig = modelConfiguration(configOptions, { modes: provider === 'claude' });
     modelsChanged(modelConfig?.models);
   }
 
@@ -240,6 +280,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     if (settings?.effort && modelConfig?.effort?.choices.current !== settings.effort) {
       throw new YokaiError('INVALID_OUTPUT', `${name} did not keep the selected effort after changing the context length.`);
     }
+    if (settings?.mode) await setOption('mode', settings.mode, 'permission mode');
   }
 
   async function setModel(modelId: string, settings?: AgentModelSettings) {
@@ -273,6 +314,11 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
           publishCommands();
         }
         if (params.sessionId !== sessionId) return;
+        if (update.sessionUpdate === 'usage_update') {
+          const { used, size, cost } = update;
+          const usage = agentUsageSchema.safeParse({ used, size, ...(cost && { cost: { amount: cost.amount, currency: cost.currency } }) });
+          if (usage.success) reportUsage?.(usage.data);
+        }
         if (active && provider === 'codex' && update.sessionUpdate === 'session_info_update') {
           const codex = update._meta?.codex;
           if (codex && typeof codex === 'object' && 'error' in codex) {
@@ -321,6 +367,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         }
       })
       .onRequest(sdk.methods.client.session.requestPermission, ({ params }) => permission(params, active, sessionId, name))
+      .onRequest(sdk.methods.client.elicitation.create, ({ params, signal }) => elicitation(params, active, sessionId, name, signal))
       // Node's stdout emits Buffers. Its Web Stream type also includes Node-only iterator members.
       .connect(sdk.ndJsonStream(Writable.toWeb(process.stdin), Readable.toWeb(process.stdout) as unknown as ReadableStream<Uint8Array>, {
         maxMessageBytes: acpLimits.maxMessageBytes,
@@ -329,7 +376,9 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     const { agent } = connection;
     const initialized = await agent.request(sdk.methods.agent.initialize, {
       protocolVersion: sdk.PROTOCOL_VERSION,
-      clientCapabilities: provider === 'cursor' ? { _meta: { parameterizedModelPicker: true } } : {},
+      // Claude Code only asks questions of a client that says it can show forms.
+      clientCapabilities: provider === 'cursor' ? { _meta: { parameterizedModelPicker: true } }
+        : provider === 'claude' ? { elicitation: { form: {} } } : {},
       clientInfo: { name: 'yokai', title: 'Yokai', version: '0.1.0' },
     });
     if (initialized.protocolVersion !== sdk.PROTOCOL_VERSION) {
@@ -390,6 +439,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
       commandsChanged = listener;
       publishCommands();
     },
+    watchUsage(listener) { reportUsage = listener; },
     resumableSession: () => supportsResume ? sessionId : undefined,
     /** Opens a session only to hear which commands the agent offers. The caller closes the thread. */
     async discoverCommands() {
@@ -440,7 +490,6 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     async run({ prompt }, context) {
       if (closed) throw new YokaiError('HOST_EXITED', `${name} disconnected. Start a new thread.`);
       const { signal } = context;
-      active = context;
       contextOverflow = false;
       let cancelTimer: ReturnType<typeof setTimeout> | undefined;
       let deadline: ReturnType<typeof setTimeout> | undefined;
@@ -450,6 +499,24 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         timeoutError = new YokaiError('TIMEOUT', `${name} did not respond in time. Start a new thread.`);
         close(timeoutError);
       };
+      // The deadline is for the agent. Time a person takes to answer an approval does not count against it.
+      let waiting = 0;
+      const wait = async <T>(ask: () => Promise<T>) => {
+        waiting++;
+        clearTimeout(deadline);
+        try {
+          return await ask();
+        } finally {
+          // An agent can ask again while a card is open; only the last answer restarts the deadline.
+          if (!--waiting && active === turn && !signal.aborted) deadline = setTimeout(expire, promptMs);
+        }
+      };
+      const turn: TurnContext = {
+        ...context,
+        requestApproval: (...request) => wait(() => context.requestApproval(...request)),
+        requestAnswers: context.requestAnswers && ((...request) => wait(() => context.requestAnswers!(...request))),
+      };
+      active = turn;
       const cancel = () => {
         if (!acp || !connection || !sessionId) {
           close();
@@ -468,8 +535,8 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         }
         signal.throwIfAborted();
         if (!connection || !acp || !sessionId) throw new YokaiError('PROTOCOL', `${name} session setup is incomplete.`);
-        deadline = setTimeout(expire, acpLimits.promptMs);
-        endToolTurn = mcp?.beginTurn(context);
+        deadline = setTimeout(expire, promptMs);
+        endToolTurn = mcp?.beginTurn(turn);
         const result = await connection.agent.request(acp.methods.agent.session.prompt, {
           sessionId,
           prompt: [{ type: 'text', text: prompt }],

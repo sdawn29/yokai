@@ -6,12 +6,23 @@ import {
 import { CheckIcon } from '../icons';
 import { Hinted } from '../tooltip/tooltip';
 
+/** Text and selected-row classes for an item whose color says what state choosing it means. */
+const tones = {
+  neutral: { text: 'text-ink', selected: 'data-selected:bg-raised' },
+  info: { text: 'text-info', selected: 'data-selected:bg-info-soft' },
+  violet: { text: 'text-violet', selected: 'data-selected:bg-violet-soft' },
+  caution: { text: 'text-caution', selected: 'data-selected:bg-caution-soft' },
+  danger: { text: 'text-danger', selected: 'data-selected:bg-danger-soft' },
+};
+export type SelectTone = keyof typeof tones;
+
 export function Select({ label, hint, value, items, onValueChange, disabled, icon, side = 'bottom', align = 'start', variant = 'quiet' }: {
   label: string;
   /** Shown on hovering the trigger, with the key that opens it. */
   hint?: { text: string; shortcut?: string };
   value: string;
-  items: { value: string; label: string; detail?: string }[];
+  /** An item with an icon reads as two lines, and its tone marks it when chosen instead of a tick. */
+  items: { value: string; label: string; detail?: string; icon?: ReactNode; tone?: SelectTone }[];
   onValueChange(value: string): void;
   disabled?: boolean;
   icon?: ReactNode;
@@ -20,17 +31,21 @@ export function Select({ label, hint, value, items, onValueChange, disabled, ico
   /** quiet: text only; filled: a selected fill; outline: the composer's outlined chip. */
   variant?: 'quiet' | 'filled' | 'outline';
 }) {
+  const chosen = items.find((item) => item.value === value);
+  const tone = chosen?.tone && tones[chosen.tone].text;
+  const triggerIcon = chosen?.icon ?? icon;
   return <SdkSelect items={items} value={value} disabled={disabled}
     onValueChange={(next) => { if (typeof next === 'string') onValueChange(next); }}>
     <SelectLabel className="sr-only">{label}</SelectLabel>
     <Hinted hint={hint}><SelectTrigger
+      data-tone={chosen?.tone}
       className={[
         'ui-press min-w-0 max-w-48 justify-start font-medium after:content-none enabled:hover:bg-raised enabled:hover:text-ink data-open:bg-selected data-open:text-ink disabled:opacity-60',
         variant === 'outline' ? 'ui-chip'
           : 'inline-flex h-control items-center gap-1.5 rounded-control border-0 px-2.5 text-xs ' + (variant === 'filled' ? 'bg-selected text-ink' : 'bg-transparent text-muted'),
       ].join(' ')}>
-      {icon && <span className="grid shrink-0 place-items-center text-muted" aria-hidden="true">{icon}</span>}
-      <SelectValue className="min-w-0 truncate" />
+      {triggerIcon && <span className={'grid shrink-0 place-items-center ' + (tone ?? 'text-muted')} aria-hidden="true">{triggerIcon}</span>}
+      <SelectValue className={'min-w-0 truncate ' + (tone ?? '')} />
     </SelectTrigger></Hinted>
     <SelectContent side={side} align={align} sideOffset={5} collisionPadding={12}
       className={[
@@ -40,10 +55,17 @@ export function Select({ label, hint, value, items, onValueChange, disabled, ico
       ].join(' ')}>
       <SelectGroup>
         <SelectGroupLabel className="block px-2.5 py-1 text-xs font-medium text-muted">{label}</SelectGroupLabel>
-        {items.map((item) => <SelectItem value={item.value} label={item.label} key={item.value}
-          className="flex min-h-control items-center gap-2 rounded-control px-2.5 py-1.5 text-ui leading-4 data-highlighted:bg-selected data-selected:font-medium group-data-[modality=keyboard]/select:data-highlighted:ui-focus-ring">
+        {items.map((item) => item.icon ? <SelectItem value={item.value} label={item.label} key={item.value} data-tone={item.tone}
+          className={'flex items-start gap-2.5 rounded-control px-2.5 py-1.5 data-highlighted:bg-selected group-data-[modality=keyboard]/select:data-highlighted:ui-focus-ring ' + tones[item.tone ?? 'neutral'].selected}>
+          <span aria-hidden="true" className={'mt-0.5 grid shrink-0 place-items-center ' + tones[item.tone ?? 'neutral'].text}>{item.icon}</span>
+          <span className="grid min-w-0 flex-1">
+            <span className={'text-ui font-medium wrap-break-word ' + (item.value === value ? tones[item.tone ?? 'neutral'].text : '')}>{item.label}</span>
+            {item.detail && <span className="text-caption text-muted wrap-anywhere">{item.detail}</span>}
+          </span>
+        </SelectItem> : <SelectItem value={item.value} label={item.label} key={item.value}
+          className="flex min-h-control items-center gap-2 rounded-control px-2.5 py-1 text-ui data-highlighted:bg-selected data-selected:font-medium group-data-[modality=keyboard]/select:data-highlighted:ui-focus-ring">
           <span className="min-w-0 flex-1 whitespace-normal wrap-break-word">{item.label}</span>
-          {item.detail && <span className="min-w-0 max-w-28 wrap-anywhere font-mono text-caption leading-3 text-muted">{item.detail}</span>}
+          {item.detail && <span className="min-w-0 max-w-28 wrap-anywhere font-mono text-caption text-muted">{item.detail}</span>}
           <span className="grid size-3.5 shrink-0 place-items-center">
             <SelectItemIndicator><CheckIcon size={12} /></SelectItemIndicator>
           </span>

@@ -57,6 +57,7 @@ function handler(tool: IpcHandlers['tool']): IpcHandlers {
     switchAgent: async () => assert.fail('Unexpected agent switch'),
     stopAgentTurn: async () => null,
     answerAgentApproval: async () => null,
+    answerAgentQuestion: async () => null,
     snapshot: async () => ({ revision: 0, extensions: [], commands: [], views: [], tools: [] }),
     addFolder: async () => null,
     addExample: async () => null,

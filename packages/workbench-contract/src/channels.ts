@@ -44,6 +44,7 @@ export const workbenchChannels = {
   switchAgent: 'yokai:switchAgent',
   stopAgentTurn: 'yokai:stopAgentTurn',
   answerAgentApproval: 'yokai:answerAgentApproval',
+  answerAgentQuestion: 'yokai:answerAgentQuestion',
   snapshot: 'yokai:snapshot',
   addFolder: 'yokai:addFolder',
   addExample: 'yokai:addExample',

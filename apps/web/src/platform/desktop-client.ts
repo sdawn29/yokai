@@ -96,6 +96,7 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       switchAgent: (args) => call('switchAgent', args),
       stop: (args) => call('stopAgentTurn', args),
       answer: (args) => call('answerAgentApproval', args),
+      answerQuestion: (args) => call('answerAgentQuestion', args),
       delete: (args) => call('deleteAgentSession', args),
     },
     workbench: {

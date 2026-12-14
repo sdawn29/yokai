@@ -64,6 +64,7 @@ const api: DesktopApi = {
   switchAgent: (args) => call('switchAgent', args),
   stopAgentTurn: (args) => call('stopAgentTurn', args),
   answerAgentApproval: (args) => call('answerAgentApproval', args),
+  answerAgentQuestion: (args) => call('answerAgentQuestion', args),
   snapshot: () => call('snapshot', undefined),
   addFolder: () => call('addFolder', undefined),
   addExample: () => call('addExample', undefined),

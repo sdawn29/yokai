@@ -234,7 +234,7 @@ export function WorkspaceChanges({ scope, saved, turn, onOpenFile, onOpenActivit
             <IconButton label="Next file" disabled={at === files.length - 1} onClick={() => setSelected(files[at + 1]!.path)}><ChevronRightIcon size={14} /></IconButton>
           </span>
           <Button aria-pressed={viewed.get(file.path) === file.mark} onClick={toggleViewed}
-            className="ms-auto h-7 min-h-7! gap-1 rounded-full! px-1.5 text-xs text-muted aria-pressed:bg-selected aria-pressed:text-ink">
+            className="ms-auto h-7 min-h-7! gap-1 rounded-full! px-1.5! text-xs text-muted aria-pressed:bg-selected aria-pressed:text-ink">
             <CheckIcon size={13} />Viewed
           </Button>
         </div>}

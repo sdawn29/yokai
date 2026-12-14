@@ -50,7 +50,7 @@ export function TerminalView({ sessionId, slot }: { sessionId: string; slot: Wor
     const target = { sessionId, slot };
     const terminals = workbenchClient.terminals;
     const terminal = new Terminal({
-      theme, fontSize: 12, lineHeight: 1.25, scrollback: 5000, cursorBlink: true,
+      theme, fontSize: 13, lineHeight: 1.25, scrollback: 5000, cursorBlink: true,
       fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--font-mono') || 'monospace',
       // Output must not open links.
       linkHandler: { activate: () => {} },

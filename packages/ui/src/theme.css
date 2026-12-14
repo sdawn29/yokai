@@ -25,13 +25,22 @@
   --color-on-danger: #1f0c0a;
   --color-info: #93b4dc;
   --color-info-soft: #8fb3d924;
+  --color-violet: #bfaee6;
+  --color-violet-soft: #bfaee624;
   --shadow-overlay: 0 12px 32px #00000080;
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Consolas, monospace;
-  --text-caption: 0.6875rem;
+  --text-caption: 0.75rem;
   --text-caption--line-height: 1rem;
-  --text-ui: 0.8125rem;
-  --text-ui--line-height: 1.125rem;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-ui: 0.875rem;
+  --text-ui--line-height: 1.25rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.375rem;
+  /* Messages are read at length, so their lines are more open than the controls'. */
+  --text-chat: 0.875rem;
+  --text-chat--line-height: 1.375rem;
   --text-title: 1.25rem;
   --text-title--line-height: 1.75rem;
   --spacing-control: 1.75rem;
@@ -232,7 +241,7 @@
 }
 
 @utility ui-section-title {
-  @apply text-sm leading-5 font-semibold;
+  @apply text-sm font-semibold;
 }
 
 @utility ui-page-title {

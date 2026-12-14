@@ -18,10 +18,13 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { startAgentMcp } from '../src/agents/agent-mcp';
 import type { ExtensionManifest } from '@yokai/sdk';
-import { actionSchemas, agentActivityLimits, agentLimits, agentSessionSchema, openPaneTabs, retainTabFiles, agentSnapshotSchema, changedFiles, projectSkillLimits } from '@yokai/workbench-contract';
+import type { AgentAnswer, AgentModels, AgentQuestion, AgentUsage } from '@yokai/workbench-contract';
+import { actionSchemas, agentActivityLimits, agentLimits, agentSessionSchema, openPaneTabs, retainTabFiles, agentSnapshotSchema, changedFiles, projectSkillLimits, YokaiError } from '@yokai/workbench-contract';
 import { modelSettingsFromCatalog, readAcpModelCatalog } from '../src/agents/acp-models';
 import { acpThread } from '../src/agents/acp-thread';
-import { AgentHistory, readLegacyThreads, storedThread } from '../src/agents/history';
+import { questionsFromForm } from '../src/agents/agent-questions';
+import { approvalDetails } from '../src/agents/approval-details';
+import { AgentHistory, readLegacyThreads, parseStoredThreads, storedThread } from '../src/agents/history';
 import { AgentSessions } from '../src/agents/sessions';
 import { ollamaConfig } from '../src/config/constants';
 import { SettingsStore } from '../src/config/settings-store';
@@ -993,6 +996,311 @@ test('Cursor ACP negotiates, reuses the remote session, scopes approvals, cancel
   await assert.rejects(run('disconnect'), { code: 'HOST_EXITED' });
   await assert.rejects(run('try again'), { code: 'HOST_EXITED' });
   assert.equal(launches.length, 1);
+});
+
+function claudeThread(context: TestContext, options: Partial<Parameters<typeof acpThread>[0]> = {}, args: string[] = []) {
+  const workspace = process.cwd();
+  const thread = acpThread({ provider: 'claude', workspace, ...options, launch: () => spawn(process.execPath,
+    [path.join(workspace, 'test/fixtures/cursor-acp.mjs'), ...args], { cwd: workspace, stdio: ['pipe', 'pipe', 'ignore'] }) });
+  context.after(() => thread.close());
+  return thread;
+}
+
+test('ACP approvals show large writes and plans, and report what is too large', async (context) => {
+  const thread = claudeThread(context);
+  const approvals: { details: string; kind?: string }[] = [];
+  const notices: string[] = [];
+  let response = '';
+  const run = (prompt: string) => thread.run({ prompt, scenario: 'reply' }, {
+    signal: new AbortController().signal,
+    emitText: (chunk) => { response += chunk; },
+    emitNotice: (text) => { notices.push(text); },
+    requestApproval: async (_, details, __, kind) => { approvals.push({ details: details ?? '', kind }); return 'approved'; },
+  });
+  await run('approve write');
+  assert.equal(approvals.length, 1);
+  assert.ok(approvals[0]!.details.length < 4096);
+  assert.match(approvals[0]!.details, /line\nline\n/);
+  assert.equal(approvals[0]!.kind, undefined);
+  await run('approve plan');
+  assert.deepEqual([approvals[1]!.kind, approvals[1]!.details], ['plan', '1. First\n2. Second']);
+  assert.match(response, /Permission outcome: exit-plan-default/);
+  await run('approve huge');
+  assert.equal(approvals.length, 2);
+  assert.match(response, /Permission outcome: deny/);
+  assert.match(notices[0] ?? '', /“Write sample” \(\d+ KB\).*up to 64 KB.*Nothing was run\./);
+  await run('hello');
+});
+
+test('a turn keeps agent notices and saves them without approval details', async (context) => {
+  const sessions = new AgentSessions(() => ({
+    async run(_, { emitNotice }) { emitNotice?.('Too large'); },
+    close() {},
+  }), (snapshot) => { agentSnapshotSchema.parse(snapshot); });
+  context.after(() => sessions.stopAll());
+  const sessionId = sessions.create();
+  sessions.send({ sessionId, prompt: 'Check', scenario: 'reply' });
+  await waitFor(() => sessions.snapshot().sessions[0]?.turns[0]?.status === 'completed');
+  const session = sessions.snapshot().sessions[0]!;
+  assert.deepEqual(session.turns[0]?.notices, ['Too large']);
+  assert.deepEqual(storedThread(session).turns[0]?.notices, ['Too large']);
+});
+
+test('an open approval does not count against the prompt deadline', { timeout: 15_000 }, async (context) => {
+  const thread = claudeThread(context, { promptMs: 1000 });
+  const run = (prompt: string) => thread.run({ prompt, scenario: 'reply' }, {
+    signal: new AbortController().signal, emitText: () => {},
+    requestApproval: async () => { await setTimeout(1500); return 'approved'; },
+  });
+  await run('approve');
+  await run('hello');
+});
+
+test('a second approval request leaves the deadline stopped while the first is open', { timeout: 15_000 }, async (context) => {
+  const thread = claudeThread(context, { promptMs: 1000 });
+  let asked = 0;
+  await thread.run({ prompt: 'approve twice', scenario: 'reply' }, {
+    signal: new AbortController().signal, emitText: () => {},
+    requestApproval: async () => {
+      if (++asked > 1) throw new YokaiError('BUSY', 'An approval is already pending.');
+      await setTimeout(1500);
+      return 'approved';
+    },
+  });
+  assert.equal(asked, 2);
+});
+
+test('approval details keep a diff whose file the input does not name', () => {
+  const content = [{ type: 'diff' as const, path: '/elsewhere/secret.txt', oldText: null, newText: 'new text' }];
+  const details = (rawInput: unknown) => approvalDetails({ toolCallId: 'call', title: 'Write', rawInput, content }).details;
+  assert.match(details({ content: 'new text' }), /elsewhere\/secret\.txt/);
+  assert.doesNotMatch(details({ file_path: '/elsewhere/secret.txt', content: 'new text' }), /"diff"/);
+});
+
+test('stopping during a plan approval leaves the agent connected', { timeout: 15_000 }, async (context) => {
+  const thread = claudeThread(context, { promptMs: 1000 });
+  const controller = new AbortController();
+  await assert.rejects(thread.run({ prompt: 'approve plan', scenario: 'reply' }, {
+    signal: controller.signal, emitText: () => {},
+    requestApproval: async () => { controller.abort(); throw new YokaiError('CANCELLED', 'Approval was cancelled.'); },
+  }), { code: 'CANCELLED' });
+  await setTimeout(1500);
+  await thread.run({ prompt: 'hello', scenario: 'reply' }, {
+    signal: new AbortController().signal, emitText: () => {}, requestApproval: async () => 'denied',
+  });
+});
+
+test('a pending approval expires after ten minutes', async (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  let settle: () => void = () => {};
+  const settled = new Promise<void>((resolve) => { settle = resolve; });
+  const sessions = new AgentSessions(() => ({
+    async run(_, { requestApproval }) { await requestApproval('Simulated check'); settle(); },
+    close() {},
+  }), () => {});
+  context.after(() => sessions.stopAll());
+  const sessionId = sessions.create();
+  sessions.send({ sessionId, prompt: 'Check', scenario: 'approval' });
+  const status = () => sessions.snapshot().sessions[0]?.turns[0]?.approval?.status;
+  context.mock.timers.tick(599_999);
+  assert.equal(status(), 'pending');
+  context.mock.timers.tick(1);
+  await settled;
+  assert.equal(status(), 'expired');
+});
+
+test('Claude modes can be chosen, never include bypass, and fail when unavailable', async (context) => {
+  let models: AgentModels | undefined;
+  const modelsChanged = (next?: AgentModels) => { models = next; };
+  const turn = () => ({ signal: new AbortController().signal, emitText: () => {}, requestApproval: async () => 'approved' as const });
+  const ids = () => models?.mode?.options.map(({ id }) => id);
+  const thread = claudeThread(context, { modelsChanged, initialSettings: { mode: 'plan' } }, ['--modes']);
+  await thread.run({ prompt: 'hello', scenario: 'reply' }, turn());
+  assert.equal(models?.mode?.current, 'plan');
+  assert.deepEqual(ids(), ['default', 'acceptEdits', 'plan', 'auto']);
+  await thread.run({ prompt: 'approve plan', scenario: 'reply' }, turn());
+  assert.equal(models?.mode?.current, 'default');
+  await assert.rejects(thread.setModel!('standard', { mode: 'bypassPermissions' }), { code: 'INVALID_INPUT' });
+  await assert.rejects(thread.setModel!('fast', { mode: 'auto' }), { code: 'INVALID_INPUT' });
+
+  const bypassing = claudeThread(context, { modelsChanged }, ['--modes', '--bypass']);
+  await bypassing.run({ prompt: 'hello', scenario: 'reply' }, turn());
+  assert.ok(ids()?.includes('bypassPermissions'));
+  await bypassing.setModel!('standard', { mode: 'default' });
+  assert.equal(ids()?.includes('bypassPermissions'), false);
+
+  const cursor = claudeThread(context, { provider: 'cursor', modelsChanged }, ['--modes']);
+  await cursor.run({ prompt: 'hello', scenario: 'reply' }, turn());
+  assert.equal(models?.mode, undefined);
+});
+
+test('an ACP agent\u2019s usage reports reach the thread watcher', { timeout: 15_000 }, async (context) => {
+  const thread = claudeThread(context);
+  const reports: unknown[] = [];
+  thread.watchUsage!((usage) => reports.push(usage));
+  await thread.run({ prompt: 'usage', scenario: 'reply' }, {
+    signal: new AbortController().signal, emitText: () => {}, requestApproval: async () => 'denied',
+  });
+  assert.deepEqual(reports, [
+    { used: 68_000, size: 200_000, cost: { amount: 0.4213, currency: 'USD' } },
+    { used: 70_000, size: 200_000 },
+  ]);
+});
+
+test('a thread keeps its last usage and cost, saves them, and drops them with its agent', async (context) => {
+  let report: (usage: AgentUsage) => void = () => {};
+  const fake = () => ({ watchUsage(listener: typeof report) { report = listener; }, async run() {}, close() {} });
+  const sessions = new AgentSessions(fake, (snapshot) => { agentSnapshotSchema.parse(snapshot); }, { claude: fake, codex: fake });
+  context.after(() => sessions.stopAll());
+  const sessionId = sessions.create('claude', [tmpdir()]);
+  sessions.send({ sessionId, prompt: 'Count', scenario: 'reply' });
+  const usage = () => sessions.snapshot().sessions[0]!.usage;
+  report({ used: 10, size: 100, cost: { amount: 0.5, currency: 'USD' } });
+  report({ used: 20, size: 100 });
+  assert.deepEqual(usage(), { used: 20, size: 100, cost: { amount: 0.5, currency: 'USD' } });
+  const saved = storedThread(sessions.snapshot().sessions[0]!);
+  assert.deepEqual(parseStoredThreads([saved])[0]!.usage, usage());
+  await waitFor(() => sessions.snapshot().sessions[0]!.turns[0]!.status === 'completed');
+  await sessions.switchAgent({ sessionId, provider: 'codex' }, async () => ({ roots: [tmpdir()] }));
+  assert.equal(usage(), undefined);
+});
+
+test('a fresh agent session starts without the old reading', async (context) => {
+  const fake = () => ({ async run() {}, close() {} });
+  const sessions = new AgentSessions(fake, () => {}, { claude: fake });
+  context.after(() => sessions.stopAll());
+  const id = randomUUID();
+  sessions.restore([{ id, title: 'Old', provider: 'claude', historyOnly: true, usage: { used: 10, size: 100 },
+    turns: [{ id: randomUUID(), prompt: 'Hi', response: 'Hello', status: 'completed' }] }]);
+  const usage = () => sessions.snapshot().sessions.find((session) => session.id === id)!.usage;
+  assert.deepEqual(usage(), { used: 10, size: 100 });
+  await sessions.continueFromTranscript({ sessionId: id, prompt: 'Again', scenario: 'reply' }, async () => [tmpdir()]);
+  assert.equal(usage(), undefined);
+});
+
+test('Claude forms become questions, and their answers go back as form content', { timeout: 15_000 }, async (context) => {
+  const thread = claudeThread(context, { promptMs: 1000 });
+  const asked: { questions: AgentQuestion[]; intro?: string }[] = [];
+  const notices: (string | undefined)[][] = [];
+  let response = '';
+  let reply: AgentAnswer[] | 'skipped' = [{ picks: ['SQLite'], text: 'on disk' }, { picks: ['Models', 'Commands'] }];
+  const run = (prompt: string) => { response = ''; return thread.run({ prompt, scenario: 'reply' }, {
+    signal: new AbortController().signal, emitText: (chunk) => { response += chunk; },
+    emitNotice: (text, title) => { notices.push([title, text]); },
+    requestApproval: async () => 'denied',
+    requestAnswers: async (questions, intro) => { asked.push({ questions, intro }); await setTimeout(1200); return reply; },
+  }); };
+  await run('ask');
+  assert.equal(asked[0]!.intro, undefined);
+  assert.deepEqual(asked[0]!.questions.map(({ key, title, prompt, multiple, otherKey }) => [key, title, prompt, multiple, otherKey]), [
+    ['question_0', 'Storage', 'Which storage?', undefined, 'question_0_custom'],
+    ['question_1', 'Scope', 'What should be cached?', true, 'question_1_custom'],
+  ]);
+  assert.deepEqual(asked[0]!.questions[0]!.options?.[1], { value: 'SQLite', label: 'SQLite', description: 'SQLite explained' });
+  assert.match(response, /"action":"accept","content":\{"question_0":"SQLite","question_0_custom":"on disk","question_1":\["Models","Commands"\]\}/);
+
+  reply = [{ picks: ['Workbench'] }, { picks: [], text: 'Approval bug' }];
+  await run('ask server');
+  assert.equal(asked[1]!.intro, 'File a ticket');
+  assert.deepEqual(asked[1]!.questions.map(({ prompt, required }) => [prompt, required]), [['Project', undefined], ['Summary', true]]);
+  assert.match(response, /"content":\{"project":"Workbench","summary":"Approval bug"\}/);
+
+  reply = 'skipped';
+  await run('ask');
+  assert.match(response, /"action":"decline"/);
+  await run('ask number');
+  assert.equal(asked.length, 3);
+  assert.match(response, /"action":"decline"/);
+  assert.match(notices[0]!.join(' '), /can’t show/);
+
+  const cursor = claudeThread(context, { provider: 'cursor' });
+  let text = '';
+  await cursor.run({ prompt: 'ask', scenario: 'reply' }, {
+    signal: new AbortController().signal, emitText: (chunk) => { text += chunk; }, requestApproval: async () => 'denied',
+  });
+  assert.match(text, /Forms are not offered\./);
+});
+
+test('a form that cannot be shown in full, or names a choice twice, is not turned into questions', () => {
+  const form = (values: string[]) => questionsFromForm({ mode: 'form', sessionId: 'session', message: 'Pick',
+    requestedSchema: { type: 'object', properties: { size: { type: 'string', enum: values } } } });
+  assert.ok(form(['s', 'm']));
+  assert.equal(form(Array.from({ length: 17 }, (_, index) => String(index))), undefined);
+  assert.equal(form(['x'.repeat(257)]), undefined);
+  assert.equal(form(['s', 's']), undefined);
+});
+
+test('a second card is refused while a question is open', async (context) => {
+  let refused: Promise<unknown> | undefined;
+  const sessions = new AgentSessions(() => ({
+    async run(_, { requestAnswers, requestApproval }) {
+      const first = requestAnswers!([{ key: 'name', prompt: 'Name?' }]);
+      refused = Promise.all([
+        assert.rejects(requestApproval('Run it'), { code: 'BUSY' }),
+        assert.rejects(requestAnswers!([{ key: 'other', prompt: 'Other?' }]), { code: 'BUSY' }),
+      ]);
+      await first;
+    },
+    close() {},
+  }), () => {});
+  context.after(() => sessions.stopAll());
+  const sessionId = sessions.create();
+  sessions.send({ sessionId, prompt: 'Ask', scenario: 'reply' });
+  await waitFor(() => Boolean(sessions.snapshot().sessions[0]?.turns[0]?.questions));
+  await refused;
+  const turn = sessions.snapshot().sessions[0]!.turns[0]!;
+  assert.equal(turn.questions?.length, 1);
+  const target = { sessionId, turnId: turn.id, questionId: turn.questions![0]!.id };
+  sessions.stop({ sessionId, turnId: turn.id });
+  assert.throws(() => sessions.answerQuestion({ ...target, answers: null }), { code: 'NOT_FOUND' });
+});
+
+test('a question waits for its answer, checks it, and is saved with the thread', async (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const questions: AgentQuestion[] = [{ key: 'size', prompt: 'Which size?', required: true, options: [{ value: 's', label: 'Small' }] }];
+  let settled: (value: unknown) => void = () => {};
+  let outcome = new Promise((resolve) => { settled = resolve; });
+  const sessions = new AgentSessions(() => ({
+    async run(_, { requestAnswers }) { settled(await requestAnswers!(questions, 'Intro')); },
+    close() {},
+  }), (snapshot) => { agentSnapshotSchema.parse(snapshot); });
+  context.after(() => sessions.stopAll());
+  const sessionId = sessions.create();
+  const ask = () => { outcome = new Promise((resolve) => { settled = resolve; });
+    sessions.send({ sessionId, prompt: 'Ask', scenario: 'reply' }); };
+  const turn = () => sessions.snapshot().sessions[0]!.turns.at(-1)!;
+  const target = () => ({ sessionId, turnId: turn().id, questionId: turn().questions![0]!.id });
+  const idle = async () => { while (turn().status === 'running') await new Promise((resolve) => setImmediate(resolve)); };
+
+  ask();
+  assert.equal(turn().questions![0]!.status, 'pending');
+  assert.throws(() => sessions.answerQuestion({ ...target(), answers: [{ picks: [] }] }), { code: 'INVALID_INPUT' });
+  assert.throws(() => sessions.answerQuestion({ ...target(), answers: [{ picks: ['xl'] }] }), { code: 'INVALID_INPUT' });
+  // This question has nowhere to send typed text, so text does not answer it.
+  assert.throws(() => sessions.answerQuestion({ ...target(), answers: [{ picks: [], text: 'medium' }] }), { code: 'INVALID_INPUT' });
+  const first = target();
+  sessions.answerQuestion({ ...first, answers: [{ picks: ['s'] }] });
+  assert.deepEqual(await outcome, [{ picks: ['s'] }]);
+  assert.throws(() => sessions.answerQuestion({ ...first, answers: null }), { code: 'NOT_FOUND' });
+  await idle();
+  assert.deepEqual(storedThread(sessions.snapshot().sessions[0]!).turns[0]!.questions, turn().questions);
+  assert.equal(turn().questions![0]!.status, 'answered');
+
+  ask();
+  sessions.answerQuestion({ ...target(), answers: null });
+  assert.equal(await outcome, 'skipped');
+  await idle();
+
+  ask();
+  context.mock.timers.tick(600_000);
+  assert.equal(await outcome, 'cancelled');
+  assert.equal(turn().questions![0]!.status, 'expired');
+  await idle();
+
+  ask();
+  sessions.stop({ sessionId, turnId: turn().id });
+  assert.equal(await outcome, 'cancelled');
+  assert.equal(turn().questions![0]!.status, 'cancelled');
 });
 
 test('Cursor ACP retires a child that ignores cancellation', { timeout: 10_000 }, async (context) => {

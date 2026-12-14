@@ -710,6 +710,7 @@ const handlers: IpcHandlers = {
   },
   stopAgentTurn: async (args) => { agents.stop(args); return null; },
   answerAgentApproval: async (args) => { agents.answer(args); return null; },
+  answerAgentQuestion: async (args) => { agents.answerQuestion(args); return null; },
   snapshot: async () => manager.snapshot(),
   addFolder: () => addExtension(false),
   addExample: () => addExtension(true),

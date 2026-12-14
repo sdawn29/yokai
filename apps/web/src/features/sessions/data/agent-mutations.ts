@@ -9,7 +9,8 @@ type AgentAction =
   | { type: 'model'; args: Actions['setAgentModel']['args'] }
   | { type: 'switch'; args: Actions['switchAgent']['args'] }
   | { type: 'stop'; args: Actions['stopAgentTurn']['args'] }
-  | { type: 'answer'; args: Actions['answerAgentApproval']['args'] };
+  | { type: 'answer'; args: Actions['answerAgentApproval']['args'] }
+  | { type: 'question'; args: Actions['answerAgentQuestion']['args'] };
 
 export function useCreateAgentSession() {
   return useMutation({ mutationFn: workbenchClient.agents.create });
@@ -39,6 +40,7 @@ export function useAgentAction() {
         case 'switch': return workbenchClient.agents.switchAgent(action.args);
         case 'stop': return workbenchClient.agents.stop(action.args);
         case 'answer': return workbenchClient.agents.answer(action.args);
+        case 'question': return workbenchClient.agents.answerQuestion(action.args);
       }
     },
     onSuccess: (_, action) => {

@@ -75,6 +75,7 @@ const update = (text, sessionId = remote) =>
   notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }, sessionId);
 let prompt;
 let count = 0;
+let forms = false;
 let resumed = false;
 const previewModel = codex && process.env.CODEX_CONFIG ? JSON.parse(process.env.CODEX_CONFIG).model : undefined;
 let model = previewModel ?? process.argv.find((argument) => argument.startsWith('--model='))?.slice('--model='.length) ?? 'standard';
@@ -83,9 +84,15 @@ let previewEfforts = false;
 let cursorParameters = false;
 let effort = 'low';
 let contextLength = '200k';
+const modes = process.argv.includes('--modes') || existsSync(path.join(fixtureDirectory, '.modes'));
+let mode = process.argv.includes('--bypass') ? 'bypassPermissions' : 'default';
+const modeOption = () => ({ id: 'mode', name: 'Mode', category: 'mode', type: 'select', currentValue: mode, options: [
+  { value: 'default', name: 'Manual' }, { value: 'acceptEdits', name: 'Accept edits' }, { value: 'plan', name: 'Plan' },
+  ...(model === 'fast' ? [] : [{ value: 'auto', name: 'Auto' }]), { value: 'bypassPermissions', name: 'Bypass permissions' },
+] });
 const effortOptions = () => model === 'fast' ? [{ value: 'low', name: 'Low' }, { value: 'medium', name: 'Medium' }]
   : [{ value: 'low', name: 'Low' }, { value: 'high', name: model === 'configurable' ? 'Extended' : 'High' }];
-const models = () => model === 'catalog-only' ? [] : [{
+const models = () => model === 'catalog-only' ? [] : [...(modes ? [modeOption()] : []), {
   id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: model,
   options: [
     { value: 'standard', name: claude ? 'Sonnet' : standardName() },
@@ -122,10 +129,11 @@ lines.on('line', (line) => {
   const { id, method, params, result } = JSON.parse(line);
   switch (method) {
     case 'initialize':
+      forms = Boolean(params.clientCapabilities.elicitation?.form);
       previewEfforts = params.clientCapabilities._meta?.jetbrains?.air?.version === 1 &&
         params.clientCapabilities._meta.jetbrains.air.capabilities?.length === 0;
       cursorParameters = !acpCatalog && params.clientCapabilities._meta?.parameterizedModelPicker === true;
-      if (params.protocolVersion !== 1 || (Object.keys(params.clientCapabilities).length && !previewEfforts && !cursorParameters)) {
+      if (params.protocolVersion !== 1 || (Object.keys(params.clientCapabilities).length && !previewEfforts && !cursorParameters && JSON.stringify(params.clientCapabilities) !== '{"elicitation":{"form":{}}}')) {
         send({ id, error: { code: -32602, message: 'Unexpected capabilities' } });
         break;
       }
@@ -209,6 +217,7 @@ lines.on('line', (line) => {
       }
       if (configId === 'reasoning_effort') effort = value;
       if (configId === 'context_size' || configId === 'context') contextLength = value;
+      if (configId === 'mode') mode = value;
       reply(id, { configOptions: models() });
       break;
     }
@@ -284,6 +293,76 @@ lines.on('line', (line) => {
         } });
         break;
       }
+      const large = { 'approve write': 'line\n'.repeat(600), 'approve huge': 'x'.repeat(200_000) }[text];
+      if (large) {
+        send({ method: 'session/request_permission', id: 500 + ++count, params: {
+          sessionId: remote,
+          toolCall: { toolCallId: 'write-' + count, title: 'Write sample', rawInput: { file_path: 'sample.txt', content: large },
+            content: [{ type: 'diff', path: 'sample.txt', oldText: null, newText: large }] },
+          options: [
+            { optionId: 'once', name: 'Allow once', kind: 'allow_once' },
+            { optionId: 'deny', name: 'Deny', kind: 'reject_once' },
+          ],
+        } });
+        break;
+      }
+      if (text === 'approve twice') {
+        prompt.pending = 2;
+        for (const command of ['first', 'second']) {
+          send({ method: 'session/request_permission', id: 500 + ++count, params: {
+            sessionId: remote,
+            toolCall: { toolCallId: 'twice-' + count, title: 'Run ' + command, rawInput: { command } },
+            options: [
+              { optionId: 'once', name: 'Allow once', kind: 'allow_once' },
+              { optionId: 'deny', name: 'Deny', kind: 'reject_once' },
+            ],
+          } });
+        }
+        break;
+      }
+      if (text === 'usage') {
+        const report = (used, size, cost) => notify({ sessionUpdate: 'usage_update', used, size, ...(cost && { cost }) });
+        report(68_000, 200_000, { amount: 0.4213, currency: 'USD' });
+        report(-1, 0);
+        report(70_000, 200_000);
+        update('Counted.');
+        reply(id, { stopReason: 'end_turn' });
+        break;
+      }
+      if (text.startsWith('ask')) {
+        if (!forms) { update('Forms are not offered.'); reply(id, { stopReason: 'end_turn' }); break; }
+        const choice = (title, description, values) => ({ type: 'string', title, description,
+          oneOf: values.map((value) => ({ const: value, title: value, description: value + ' explained' })) });
+        const custom = { type: 'string', title: 'Other' };
+        const form = text === 'ask number'
+          ? { message: 'How many?', properties: { count: { type: 'integer' } } }
+          : text === 'ask server'
+            ? { message: 'File a ticket', required: ['summary'], properties: {
+              project: { type: 'string', title: 'Project', enum: ['Workbench', 'Extensions'] },
+              summary: { type: 'string', title: 'Summary' } } }
+            : { message: 'Please answer the following questions.', properties: {
+              question_0: choice('Storage', 'Which storage?', ['In memory', 'SQLite']), question_0_custom: custom,
+              question_1: { type: 'array', title: 'Scope', description: 'What should be cached?',
+                items: { anyOf: [{ const: 'Models', title: 'Models' }, { const: 'Commands', title: 'Commands' }] } },
+              question_1_custom: custom } };
+        send({ method: 'elicitation/create', id: 700 + ++count, params: {
+          mode: 'form', sessionId: remote, message: form.message,
+          requestedSchema: { type: 'object', properties: form.properties, required: form.required },
+        } });
+        break;
+      }
+      if (text === 'approve plan') {
+        send({ method: 'session/request_permission', id: 500 + ++count, params: {
+          sessionId: remote,
+          toolCall: { toolCallId: 'plan-' + count, title: 'Ready to code?', kind: 'switch_mode', rawInput: { plan: '1. First\n2. Second' } },
+          options: [
+            { optionId: 'exit-plan-auto', name: 'Yes, and use auto mode', kind: 'allow_always' },
+            { optionId: 'exit-plan-default', name: 'Yes, manually approve edits', kind: 'allow_once' },
+            { optionId: 'reject', name: 'No, keep planning', kind: 'reject_once' },
+          ],
+        } });
+        break;
+      }
       if (text === 'codex tools') {
         codexTools();
         reply(id, { stopReason: 'end_turn' });
@@ -311,7 +390,14 @@ lines.on('line', (line) => {
       }
       break;
     default:
-      if (prompt && result?.outcome) {
+      if (prompt && !prompt.cancelled && result?.action) {
+        update('Form answer: ' + JSON.stringify(result));
+        reply(prompt.id, { stopReason: 'end_turn' });
+        prompt = undefined;
+        break;
+      }
+      if (prompt && !prompt.cancelled && result?.outcome) {
+        if (prompt.pending && --prompt.pending) break;
         if (prompt.toolCallId && result.outcome.optionId === 'once') {
           notify({ sessionUpdate: 'tool_call_update', toolCallId: prompt.toolCallId, status: 'completed',
             content: [{ type: 'content', content: { type: 'text', text: 'Contents read' } }] });
@@ -340,6 +426,10 @@ lines.on('line', (line) => {
               { path: path.join(process.cwd(), '..', 'outside.txt') },
             ] });
           notify({ sessionUpdate: 'plan', entries: [{ content: 'Inspect the sample', priority: 'high', status: 'completed' }] });
+        }
+        if (result.outcome.optionId === 'exit-plan-default') {
+          mode = 'default';
+          notify({ sessionUpdate: 'config_option_update', configOptions: models() });
         }
         update('Permission outcome: ' + (result.outcome.optionId ?? result.outcome.outcome));
         reply(prompt.id, { stopReason: 'end_turn' });

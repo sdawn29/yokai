@@ -2,8 +2,10 @@ import { z } from 'zod';
 import { projectId } from './projects';
 import { workspaceTerminalTabs } from './terminal';
 
-export const agentLimits = { sessions: 12, prompt: 8192, response: 8192, approvalDetails: 4096 } as const;
-export const agentActivityLimits = { tools: 12, approvals: 8, planSteps: 12, label: 256, toolDetails: 1024, files: 4, thoughts: 12, thought: 2048 } as const;
+export const agentLimits = { sessions: 12, prompt: 8192, response: 8192, approvalDetails: 4096, agentApprovalDetails: 65536 } as const;
+export const agentActivityLimits = { tools: 12, approvals: 8, planSteps: 12, label: 256, toolDetails: 1024, files: 4, thoughts: 12, thought: 2048, notices: 4, notice: 512, questions: 4 } as const;
+/** A form past any of these is declined: a question is never shown in part. */
+export const questionLimits = { fields: 8, options: 16, title: 64, prompt: 2000, label: 256, description: 1024, answer: 2000 } as const;
 /** Slash commands an agent offers. A name is typed as one word after `/`. */
 export const agentCommandLimits = { commands: 512, name: 128, description: 256 } as const;
 export const activityFileBytes = 256 * 1024;
@@ -55,7 +57,9 @@ const agentModel = z.strictObject({ id: modelId, name: z.string().trim().min(1).
 const approval = z.strictObject({
   id: z.uuid(),
   description: z.string().min(1).max(256),
-  details: z.string().max(agentLimits.approvalDetails).optional(),
+  details: z.string().max(agentLimits.agentApprovalDetails).optional(),
+  /** The details are a plan in Markdown, answered by approving it or planning further. */
+  kind: z.literal('plan').optional(),
   status: z.enum(['pending', 'approved', 'denied', 'expired', 'cancelled']),
 });
 const toolPath = z.string().min(1).max(agentActivityLimits.toolDetails).refine((path) => !path.includes('\0'));
@@ -100,6 +104,38 @@ const thought = z.strictObject({
   text: z.string().min(1).max(agentActivityLimits.thought),
   after: z.string().min(1).max(agentActivityLimits.label).optional(),
 });
+const questionText = (max: number) => z.string().min(1).max(max);
+const agentQuestion = z.strictObject({
+  key: questionText(questionLimits.label),
+  title: questionText(questionLimits.title).optional(),
+  prompt: questionText(questionLimits.prompt),
+  multiple: z.literal(true).optional(),
+  required: z.literal(true).optional(),
+  /** Without options the answer is typed. */
+  options: z.array(z.strictObject({
+    value: questionText(questionLimits.label), label: questionText(questionLimits.label),
+    description: questionText(questionLimits.description).optional(),
+  })).min(1).max(questionLimits.options).optional(),
+  /** Where a typed answer beside the choices goes. */
+  otherKey: questionText(questionLimits.label).optional(),
+});
+export const agentQuestionsSchema = z.array(agentQuestion).min(1).max(questionLimits.fields);
+export type AgentQuestion = z.infer<typeof agentQuestion>;
+const agentAnswer = z.strictObject({
+  picks: z.array(questionText(questionLimits.label)).max(questionLimits.options),
+  text: z.string().max(questionLimits.answer).optional(),
+});
+export type AgentAnswer = z.infer<typeof agentAnswer>;
+const agentAnswers = z.array(agentAnswer).max(questionLimits.fields);
+const questionRequest = z.strictObject({
+  id: z.uuid(),
+  /** What a server says its form is for. */
+  intro: questionText(questionLimits.prompt).optional(),
+  questions: agentQuestionsSchema,
+  answers: agentAnswers.optional(),
+  status: z.enum(['pending', 'answered', 'skipped', 'expired', 'cancelled']),
+});
+export type AgentQuestionRequest = z.infer<typeof questionRequest>;
 const turn = z.strictObject({
   id: z.uuid(),
   provider: agentProvider.optional(),
@@ -118,6 +154,12 @@ const turn = z.strictObject({
   plan: z.array(planStep).max(agentActivityLimits.planSteps).optional(),
   thoughts: z.array(thought).max(agentActivityLimits.thoughts).optional(),
   error: z.string().max(256).optional(),
+  /** Things Yokai did on the person's behalf that they would not otherwise see, such as a denial. */
+  notices: z.array(z.union([
+    z.string().min(1).max(agentActivityLimits.notice),
+    z.strictObject({ title: z.string().min(1).max(agentActivityLimits.label), text: z.string().min(1).max(agentActivityLimits.notice) }),
+  ])).max(agentActivityLimits.notices).optional(),
+  questions: z.array(questionRequest).max(agentActivityLimits.questions).optional(),
 });
 export const agentModelCatalogSchema = z.array(agentModel).min(1).max(1024);
 export type AgentModel = z.infer<typeof agentModel>;
@@ -127,12 +169,16 @@ const modelChoices = {
   current: modelId,
   options: agentModelCatalogSchema,
 };
-const agentModelSettings = z.strictObject({ effort: modelId.optional(), contextLength: modelId.optional() });
+const agentModelSettings = z.strictObject({
+  effort: modelId.optional(), contextLength: modelId.optional(), mode: modelId.optional(),
+});
 export type AgentModelSettings = z.infer<typeof agentModelSettings>;
 export const agentModelsSchema = z.strictObject({
   ...modelChoices,
   effort: z.strictObject(modelChoices).optional(),
   contextLength: z.strictObject(modelChoices).optional(),
+  /** The agent's permission modes. Only Claude Code's are offered. */
+  mode: z.strictObject(modelChoices).optional(),
 });
 export type AgentModels = z.infer<typeof agentModelsSchema>;
 const previewChoices = z.strictObject({ ...modelChoices, current: modelId.optional() });
@@ -212,6 +258,15 @@ const agentCommand = z.strictObject({
 export type AgentCommand = z.infer<typeof agentCommand>;
 export const agentCommandSchema = agentCommand;
 
+const tokenCount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+/** What the agent last said it holds in context and has cost. Yokai estimates neither. */
+export const agentUsageSchema = z.strictObject({
+  used: tokenCount,
+  size: tokenCount.positive(),
+  cost: z.strictObject({ amount: z.number().nonnegative().max(1e9), currency: z.string().regex(/^[A-Za-z]{1,16}$/) }).optional(),
+});
+export type AgentUsage = z.infer<typeof agentUsageSchema>;
+
 export const agentSessionSchema = z.strictObject({
   id: agentSessionId,
   title: z.string().min(1).max(120),
@@ -225,6 +280,7 @@ export const agentSessionSchema = z.strictObject({
   historyOnly: z.literal(true).optional(),
   canResume: z.literal(true).optional(),
   contextLimitReached: z.literal(true).optional(),
+  usage: agentUsageSchema.optional(),
   filesPane: workspaceFilesState.optional(),
   turns: z.array(turn),
 });
@@ -398,6 +454,11 @@ export const agentActions = {
     result: z.null(),
   },
   stopAgentTurn: { args: z.strictObject(turnTarget), result: z.null() },
+  answerAgentQuestion: {
+    /** `null` answers skips the questions. */
+    args: z.strictObject({ ...turnTarget, questionId: z.uuid(), answers: agentAnswers.nullable() }),
+    result: z.null(),
+  },
   answerAgentApproval: {
     args: z.strictObject({ ...turnTarget, approvalId: z.uuid(), approve: z.boolean() }),
     result: z.null(),

@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario } from '@yokai/workbench-contract';
 import type { AgentModelSettings, AgentSession, MockScenario, NativeModels } from '@yokai/workbench-contract';
-import { ArrowDownIcon, Button, Select, SlidersIcon, StopIcon, Tooltip } from '@yokai/ui';
+import { ArrowDownIcon, Button, CircleXIcon, Select, SlidersIcon, StopIcon, Tooltip } from '@yokai/ui';
 import { paths } from '../../../config/constants';
 import { useHint, useShortcut } from '../../shortcuts';
 import { YokaiMark } from '../../../app/yokai-mark';
 import { useAgentAction } from '../data/agent-mutations';
 import { findModelChoice, modelChoiceValue, useModelChoices } from '../data/model-choices';
 import { useSessionPreview } from '../preview-state';
+import { ModeSelect } from './mode-select';
 import { ModelPicker } from './model-picker';
 import { ModelCatalogFeedback } from './model-catalog-feedback';
 import { SessionComposer } from './session-composer';
@@ -16,6 +17,8 @@ import { AgentReply, UserMessage } from './conversation-bubbles';
 import { MarkdownReply } from './markdown-reply';
 import { PromptActions, ReplyActions } from './message-actions';
 import { PendingApproval } from './approval-card';
+import { UsageMeter } from './usage-meter';
+import { PendingQuestion, QuestionRecord } from './question-card';
 import { ChangedFiles } from './changed-files';
 import { LiveStatus } from './live-status';
 import { PlanDock } from './plan-dock';
@@ -50,7 +53,8 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
   const latest = session.turns.at(-1);
   const active = latest?.status === 'running' ? latest : undefined;
   const approval = active?.approval?.status === 'pending' ? active.approval : undefined;
-  const plan = !approval && active?.plan?.length ? active.plan : undefined;
+  const question = active?.questions?.find(({ status }) => status === 'pending');
+  const plan = !approval && !question && active?.plan?.length ? active.plan : undefined;
   const canReconnect = Boolean(session.historyOnly && session.canResume);
   const connectionError = actions.variables?.type === 'resume' ? actions.error : null;
   const isMock = session.provider === 'mock';
@@ -62,9 +66,11 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
   const showConnectionOptions = session.historyOnly && !usingTranscript &&
     (providerUnavailable || (!actions.isPending && (!canReconnect || connectionError)));
   const busy = Boolean(active) || actions.isPending;
-  const { groups, catalogs } = useModelChoices({ cursorAvailable, codexAvailable, claudeAvailable, nativeModels, projectId: session.projectId,
+  const { groups, catalogs, claudeMode } = useModelChoices({ cursorAvailable, codexAvailable, claudeAvailable, nativeModels, projectId: session.projectId,
     enabled: !session.historyOnly, session });
   const modelValue = modelChoiceValue(session.provider, isNativeAgent(session.provider) ? undefined : session.models?.current ?? session.model?.id);
+  const modes = session.provider === 'claude' && !session.historyOnly && !providerUnavailable
+    ? session.models?.mode ?? (session.newAgentSession ? claudeMode : undefined) : undefined;
   useEffect(() => {
     if (canReconnect && !providerUnavailable && isIdle) mutate({ type: 'resume', args: { sessionId: session.id } });
   }, [canReconnect, providerUnavailable, isIdle, mutate, session.id]);
@@ -112,9 +118,26 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
       actions.mutate({ type: 'model', args: { sessionId: session.id, modelId, ...(modelSettings && { modelSettings }) } });
     } else {
       const selection = findModelChoice(groups, value);
-      if (selection) actions.mutate({
-        type: 'switch', args: { sessionId: session.id, ...selection, ...(modelSettings && { modelSettings }) },
+      if (!selection) return;
+      // Another model is another agent session. A Claude one starts in the mode this thread is in.
+      const mode = selection.provider === 'claude' && session.provider === 'claude'
+        ? session.modelSettings?.mode ?? session.models?.mode?.current : undefined;
+      const settings = { ...modelSettings, ...(mode && { mode }) };
+      actions.mutate({
+        type: 'switch', args: { sessionId: session.id, ...selection, ...(Object.keys(settings).length && { modelSettings: settings }) },
       });
+    }
+  }
+
+  function chooseMode(mode: string) {
+    const modelId = session.models?.mode ? session.models.current : undefined;
+    if (modelId) {
+      actions.mutate({ type: 'model', args: { sessionId: session.id, modelId, modelSettings: { mode } } });
+    } else {
+      actions.mutate({ type: 'switch', args: {
+        sessionId: session.id, provider: 'claude', ...(session.model && { modelId: session.model.id }),
+        modelSettings: { ...session.modelSettings, mode },
+      } });
     }
   }
 
@@ -131,13 +154,22 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
             : 'Send a message to test streaming. Use the Scenario menu to try tool activity, an approval or a failure.'}</p>
         </div>}
         {session.turns.map((turn) => {
-          const hasReply = Boolean(turn.status === 'running' || turn.response || turn.responseTruncated || turn.approval || turn.plan?.length || turn.toolCalls?.length || turn.error
+          const hasReply = Boolean(turn.status === 'running' || turn.response || turn.responseTruncated || turn.approval || turn.plan?.length || turn.toolCalls?.length || turn.notices?.length || turn.questions?.length || turn.error
             || turn.startedAt !== undefined || turn.elapsedMs !== undefined || turn.status === 'stopped' || turn.status === 'interrupted');
           return <article key={turn.id} className="flex min-w-0 flex-col gap-3" aria-label="Conversation turn">
             <UserMessage>{turn.prompt}</UserMessage>
             <PromptActions prompt={turn.prompt} onEdit={() => editPrompt(turn.prompt)} />
             {hasReply && <AgentReply provider={turn.provider ?? session.provider} model={turn.model?.name}>
               <TurnActivity sessionId={session.id} turn={turn} openFile={(toolCallId, path, diffLine) => openFile(turn.id, toolCallId, path, diffLine)} />
+              {turn.questions?.map((request) => request.status !== 'pending' &&
+                <QuestionRecord key={request.id} request={{ ...request, status: request.status }} />)}
+              {turn.notices?.map((notice, index) => <div key={index} role="status" className="flex items-start gap-2 rounded-field bg-danger-soft p-3">
+                <CircleXIcon aria-hidden="true" size={12} className="mt-0.75 shrink-0 text-danger" />
+                <div className="min-w-0">
+                  <p className="text-ui font-semibold text-danger">{typeof notice === 'string' ? 'Request denied: too large to show' : notice.title}</p>
+                  <p className="text-xs leading-5 wrap-anywhere">{typeof notice === 'string' ? notice : notice.text}</p>
+                </div>
+              </div>)}
               {(turn.response || turn.status === 'running') && <MarkdownReply text={turn.response} streaming={turn.status === 'running'} />}
               {turn.status === 'running' && <LiveStatus turn={turn} />}
               {turn.responseTruncated && <p className="text-xs text-muted">The response exceeded the transcript display limit.</p>}
@@ -168,7 +200,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
       </Button>
     </div>}
     <p role="status" className="sr-only">
-      {active ? active.approval?.status === 'pending' ? 'Approval required.' : 'Agent is responding.'
+      {active ? approval ? 'Approval required.' : question ? 'The agent has a question.' : 'Agent is responding.'
         : latest?.status === 'completed' ? 'Response complete.'
         : latest?.status === 'stopped' ? 'Response stopped.' : latest?.error}
     </p>
@@ -197,13 +229,19 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
         <Link to={paths.home} search={{ session: 'new', project: session.projectId, agent: session.provider }} className="action-link">Start a new thread</Link>
       </div>
     </div>}
-    {(approval || plan) && <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-col px-4 pt-1.5 sm:px-5 md:px-8">
+    {(approval || question || plan) && <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-col px-4 pt-1.5 sm:px-5 md:px-8">
       {approval && active ? <PendingApproval key={approval.id} approval={approval} disabled={actions.isPending}
         provider={agentProviderNames[active.provider ?? session.provider]}
         onAnswer={(approve) => {
           log.current?.focus();
           actions.mutate({ type: 'answer', args: { sessionId: session.id, turnId: active.id, approvalId: approval.id, approve } });
         }} />
+        : question && active ? <PendingQuestion key={question.id} request={question} disabled={actions.isPending}
+          provider={agentProviderNames[active.provider ?? session.provider]}
+          onAnswer={(answers) => {
+            log.current?.focus();
+            actions.mutate({ type: 'question', args: { sessionId: session.id, turnId: active.id, questionId: question.id, answers } });
+          }} />
         : plan && <PlanDock key={active?.id} plan={plan} />}
     </div>}
     <SessionComposer slash={{
@@ -213,7 +251,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
       }}
       draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput}
       limit={agentLimits.prompt} disabled={composerDisabled}
-      placeholder={active?.approval?.status === 'pending' ? 'Waiting for your approval above…'
+      placeholder={approval ? 'Waiting for your approval above…' : question ? 'Waiting for your answer above…'
         : !isMock ? `Message ${providerName}…` : 'Message the mock agent…'}
       feedback={<>
         <ModelCatalogFeedback catalogs={catalogs} />
@@ -233,6 +271,10 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
       </>}
       context={isMock && <Select label="Scenario" variant="outline" value={scenario} items={scenarios} disabled={busy}
         icon={<SlidersIcon size={14} />} side="top" onValueChange={(value) => setScenario(mockScenario.parse(value))} />}
+      mode={<>
+        {session.usage && <UsageMeter usage={session.usage} provider={providerName} />}
+        {modes && <ModeSelect mode={modes} value={session.modelSettings?.mode ?? modes.current} disabled={busy} onChange={chooseMode} />}
+      </>}
       options={!usingTranscript && (!isMock || groups.length > 1) ? <ModelPicker value={modelValue} disabled={busy || session.historyOnly}
         agents={groups} settings={session.modelSettings} scope={{ kind: 'thread', sessionId: session.id }}
         switchNotice={session.turns.length ? 'Switching agent starts a fresh session.' : undefined}

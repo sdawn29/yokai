@@ -2,7 +2,8 @@ export const workbenchScheme = 'yokai';
 export const workbenchHost = 'workbench';
 export const workbenchOrigin = `${workbenchScheme}://${workbenchHost}`;
 export const workbenchUrl = `${workbenchOrigin}/index.html`;
-export const mockAgentConfig = { chunkDelayMs: 400, approvalTimeoutMs: 60_000 } as const;
+export const mockAgentConfig = { chunkDelayMs: 400 } as const;
+export const agentApprovalConfig = { timeoutMs: 10 * 60_000 } as const;
 export const projectStorage = {
   legacyFilename: 'projects.json',
   pathLength: 4096,
@@ -30,7 +31,7 @@ export function isWorkbenchDocument(url: string | undefined): boolean {
 
 export const acpLimits = {
   environment: ['PATH', 'HOME', 'USERPROFILE', 'SystemRoot', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL'],
-  maxMessageBytes: 256 * 1024,
+  maxMessageBytes: 4 * 1024 * 1024,
   setupMs: 15_000,
   /** How long a new session has to say which commands it offers. */
   commandsMs: 5_000,

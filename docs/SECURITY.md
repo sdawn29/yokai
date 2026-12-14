@@ -26,13 +26,13 @@ The web workbench uses separate desktop and browser-preview clients. Electron as
 
 ## Mock agent sessions
 
-The mock adapter runs local timers and returns static text with the supplied prompt. Its approval covers only a simulated action. The controller binds a decision to the session, active turn and one-time approval ID. Pending requests expire after 60 seconds or clear when the turn stops. Live operations are bounded in memory and transcript history is saved locally. The mock uses no provider credentials, commands, extension tools or network.
+The mock adapter runs local timers and returns static text with the supplied prompt. Its approval covers only a simulated action. The controller binds a decision to the session, active turn and one-time approval ID. Pending requests expire after 10 minutes or clear when the turn stops. Live operations are bounded in memory and transcript history is saved locally. The mock uses no provider credentials, commands, extension tools or network.
 
 ## Cursor ACP
 
 Electron launches the selected CLI executable with a structured argument array using the validated workspace paths and repeats `--add-dir` for additional project roots. It forwards a short environment allowlist and leaves sign-in to Cursor. The ACP client advertises no filesystem or terminal operations and applies the shared tool policy below. Cursor may still invoke its own tools or read its own configuration under the user's OS account. The registered roots configure Cursor's workspace and provide no OS isolation.
 
-Yokai offers approval when Cursor supplies concrete input or a diff, unique one-time option IDs and details within the display limit. It rejects unsupported, oversized and ambiguous requests and never selects an always-allow option. Decisions bind to the pending session and tool request. Cursor's own permission policy governs operations that run without an ACP request. On Stop, Yokai sends `session/cancel` and terminates the CLI process if it does not settle in time. Already-performed actions and child processes independently spawned by the CLI are outside that guarantee.
+Yokai offers approval when Cursor supplies concrete input or a diff, unique one-time option IDs and details within the display limit of 65,536 characters. Text an agent repeats as a diff is shown once. It rejects unsupported, oversized and ambiguous requests and never selects an always-allow option; a request refused for its size is reported in the thread. An open approval does not count against the prompt deadline. Decisions bind to the pending session and tool request. Cursor's own permission policy governs operations that run without an ACP request. On Stop, Yokai sends `session/cancel` and terminates the CLI process if it does not settle in time. Already-performed actions and child processes independently spawned by the CLI are outside that guarantee.
 
 ## Codex ACP
 
@@ -40,7 +40,7 @@ Codex ACP starts with `INITIAL_AGENT_MODE=read-only`. Yokai passes validated pro
 
 ## Claude Code ACP
 
-Yokai pins the protocol to ACP v1 for this bridge. Claude Code receives registered workspace roots after capability negotiation and uses its own configured permissions. Yokai applies the same one-time approval rules as Cursor and supplies no API-key environment variables, client filesystem capabilities or terminal capabilities. It applies the shared tool policy below. The bridge and its tools run with the user's OS permissions. Its launch environment includes the OS account name so Claude Code can use its normal macOS Keychain lookup.
+Yokai pins the protocol to ACP v1 for this bridge. Claude Code receives registered workspace roots after capability negotiation and uses its own configured permissions. Yokai applies the same one-time approval rules as Cursor and supplies no API-key environment variables, client filesystem capabilities or terminal capabilities. It applies the shared tool policy below. The **Mode** control sets Claude Code's permission mode: in Accept edits and Auto, Claude Code runs some or all operations without asking, so no Yokai approval card appears for them. Bypass permissions cannot be chosen from Yokai. Approving a plan selects manual approval of edits. Yokai also lets the Claude bridge ask forms. A form is untrusted text from the agent or an MCP server, is shown only if it fits the limits in full, and its answers are saved with the thread, so secrets should not be typed into one. URL forms are not offered. The bridge and its tools run with the user's OS permissions. Its launch environment includes the OS account name so Claude Code can use its normal macOS Keychain lookup.
 
 ## Model settings lookup
 

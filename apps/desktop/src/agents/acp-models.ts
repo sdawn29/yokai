@@ -53,7 +53,7 @@ export async function readAcpModelCatalog(provider: ExternalAgentProvider, launc
     const response = await agent.request(sdk.methods.agent.session.options, {
       cwd, ...(additionalDirectories.length ? { additionalDirectories } : {}),
     });
-    const configuration = modelConfiguration(response.configOptions ?? []);
+    const configuration = modelConfiguration(response.configOptions ?? [], { modes: provider === 'claude' });
     if (!configuration) return null;
     const { model, models } = configuration;
     const labels = new Map(models.effort?.options.map(({ id, name }) => [id, name]));

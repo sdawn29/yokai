@@ -47,7 +47,7 @@ export function LiveStatus({ turn }: { turn: AgentTurn }) {
     return () => window.clearTimeout(timer);
   }, [writing, seen]);
 
-  const waiting = turn.approval?.status === 'pending';
+  const waiting = turn.approval?.status === 'pending' || Boolean(turn.questions?.some(({ status }) => status === 'pending'));
   const working = Boolean(turn.toolCalls?.some(({ status }) => status === 'in_progress'));
   // Text that is arriving says more than a label beside it would.
   if (writing && !waiting && !working) return null;

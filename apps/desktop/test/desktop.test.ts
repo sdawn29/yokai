@@ -1463,6 +1463,148 @@ test('Claude Code advertises its models, receives every project root and preserv
   await restored.getByRole('log', { name: 'Agent conversation' }).getByText(/Resumed: true\. Roots: shared/).waitFor();
 });
 
+test('Claude permission mode, plan approval and the size notice work in a thread', { timeout: 40_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, false, false, true, {
+    prepareProfile: (profile) => writeFile(path.join(profile, '.modes'), ''),
+  });
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  const mode = page.getByRole('combobox', { name: 'Mode', exact: true });
+  const chooseMode = async (name: string) => {
+    await mode.and(page.locator(':enabled')).click();
+    await page.getByRole('option', { name: new RegExp('^' + name) }).click();
+    await mode.getByText(name, { exact: true }).waitFor();
+  };
+  const prompt = async (message: string) => {
+    await page.getByRole('textbox', { name: 'Message' }).fill(message);
+    await button('Send message').click();
+  };
+
+  await button('Add project').click();
+  await page.getByRole('textbox', { name: 'Project name' }).fill('Mode workspace');
+  await button('Add folders').click();
+  await button('Create project').click();
+  await page.getByRole('heading', { name: 'Mode workspace', level: 1 }).waitFor();
+  await button('New thread').click();
+  await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
+  await mode.getByText('Manual', { exact: true }).waitFor();
+  await chooseMode('Plan');
+
+  // Each mode has its own icon and color, and the chosen one is marked by its color, not a tick.
+  await mode.and(page.locator('[data-tone="info"]')).waitFor();
+  await mode.click();
+  const rows = page.getByRole('option');
+  assert.deepEqual(await rows.evaluateAll((elements) => elements.map((element) =>
+    [element.getAttribute('data-tone'), element.querySelectorAll('svg').length])),
+  [['neutral', 1], ['violet', 1], ['info', 1], ['caution', 1]]);
+  await page.keyboard.press('Escape');
+
+  // A later model choice must not drop the picked mode.
+  await button('Model').click();
+  await page.getByRole('option', { name: 'Haiku', exact: true }).click();
+  await button('Use model').click();
+  await button('Model').getByText('Haiku', { exact: true }).waitFor();
+  await mode.getByText('Plan', { exact: true }).waitFor();
+
+  await prompt('approve plan');
+  const card = page.getByRole('region', { name: 'Approval required' });
+  await card.getByRole('heading', { name: 'Claude Code has a plan', exact: true }).waitFor();
+  await card.getByLabel('Plan', { exact: true }).getByRole('listitem').filter({ hasText: 'Second' }).waitFor();
+  await card.getByRole('button', { name: 'Keep planning', exact: true }).waitFor();
+  await card.getByRole('button', { name: 'Approve plan', exact: true }).click();
+  await log.getByText(/Permission outcome: exit-plan-default/).waitFor();
+  await mode.getByText('Manual', { exact: true }).waitFor();
+
+  await chooseMode('Accept edits');
+  await prompt('approve huge');
+  await log.getByText('Request denied: too large to show', { exact: true }).waitFor();
+  await log.getByText(/up to 64 KB, so it denied the request\. Nothing was run\./).waitFor();
+  await mode.getByText('Accept edits', { exact: true }).waitFor();
+});
+
+test('the meter shows the context and cost the agent reports', { timeout: 40_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, false, false, true);
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+
+  await button('Add project').click();
+  await page.getByRole('textbox', { name: 'Project name' }).fill('Meter workspace');
+  await button('Add folders').click();
+  await button('Create project').click();
+  await page.getByRole('heading', { name: 'Meter workspace', level: 1 }).waitFor();
+  await button('New thread').click();
+  await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
+  await page.getByRole('textbox', { name: 'Message' }).fill('usage');
+  await button('Send message').click();
+  await page.getByRole('log', { name: 'Agent conversation' }).getByText(/Counted\./).waitFor();
+
+  const meter = page.getByRole('button', { name: /^Context 35% used/ });
+  await meter.getByText('35% · $0.42', { exact: true }).waitFor();
+  // The whole reading stays inside its chip, clear of the next one.
+  assert.equal(await meter.evaluate((node) => node.scrollWidth <= node.clientWidth), true);
+  await meter.hover();
+  await page.getByRole('tooltip').getByText(/70K of 200K tokens in context · \$0\.42 this agent session, by Claude Code’s count/).waitFor();
+  // The keyboard reaches the same detail.
+  await page.mouse.move(0, 0);
+  await page.getByRole('textbox', { name: 'Message' }).click();
+  await page.getByRole('tooltip').waitFor({ state: 'hidden' });
+  for (let step = 0; step < 8 && !await meter.evaluate((node) => node === document.activeElement); step++) await page.keyboard.press('Tab');
+  await page.getByRole('tooltip').getByText(/70K of 200K tokens in context/).waitFor();
+});
+
+test('Claude questions are answered or skipped from the card and kept in the reply', { timeout: 40_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, false, false, true);
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  const card = page.getByRole('region', { name: 'Question' });
+  const prompt = async (message: string) => {
+    await page.getByRole('textbox', { name: 'Message' }).fill(message);
+    await button('Send message').click();
+  };
+
+  await button('Add project').click();
+  await page.getByRole('textbox', { name: 'Project name' }).fill('Question workspace');
+  await button('Add folders').click();
+  await button('Create project').click();
+  await page.getByRole('heading', { name: 'Question workspace', level: 1 }).waitFor();
+  await button('New thread').click();
+  await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
+
+  await prompt('ask');
+  await card.getByRole('heading', { name: 'Claude Code has a question', exact: true }).waitFor();
+  await card.getByText('Storage · 1 of 2', { exact: true }).waitFor();
+  assert.equal(await card.getByRole('button', { name: 'Next', exact: true }).isDisabled(), true);
+  await card.getByRole('radio', { name: /SQLite/ }).click();
+  await card.getByRole('button', { name: 'Next', exact: true }).click();
+  await card.getByRole('checkbox', { name: /Models/ }).click();
+  await card.getByRole('checkbox', { name: /Commands/ }).click();
+  await card.getByRole('button', { name: 'Back', exact: true }).click();
+  assert.equal(await card.getByRole('radio', { name: /SQLite/ }).getAttribute('aria-checked'), 'true');
+  // Typing an answer replaces a single pick.
+  await card.getByRole('textbox', { name: 'Other' }).fill('A flat file');
+  assert.equal(await card.getByRole('radio', { name: /SQLite/ }).getAttribute('aria-checked'), 'false');
+  await card.getByRole('button', { name: 'Next', exact: true }).click();
+  await card.getByRole('button', { name: 'Send answers', exact: true }).click();
+  await log.getByText(/"question_0_custom":"A flat file","question_1":\["Models","Commands"\]/).waitFor();
+  await log.getByText('You answered', { exact: true }).waitFor();
+  await log.getByText('Models, Commands', { exact: true }).waitFor();
+
+  await prompt('ask');
+  await card.getByRole('radio', { name: /SQLite/ }).press('Escape');
+  await log.getByText('You skipped. Claude carries on without an answer.', { exact: true }).waitFor();
+
+  await prompt('ask number');
+  await log.getByText('Form declined: Yokai can’t show it', { exact: true }).waitFor();
+});
+
 test('an HTTP-capable ACP agent runs the shared Echo tool through workbench approval', { timeout: 40_000 }, async (context) => {
   const { application, page, workspace } = await launchWorkbench(context, 'mcp');
   await application.evaluate(({ dialog }, folder) => {

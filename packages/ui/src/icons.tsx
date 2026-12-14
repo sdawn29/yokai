@@ -6,6 +6,8 @@ import {
   MagnifyingGlassIcon as MagnifyingGlass, NotePencilIcon as NotePencil, PlusIcon as Plus, SidebarSimpleIcon as SidebarSimple, SlidersHorizontalIcon as SlidersHorizontal,
   SquaresFourIcon as SquaresFour, StopIcon as Stop, TerminalWindowIcon as TerminalWindow, TreeStructureIcon as TreeStructure, WarningIcon as Warning, WrenchIcon as Wrench,
   XIcon as X, XCircleIcon as XCircle, TextAaIcon as TextAa, TrashIcon as Trash,
+  HandPalmIcon as HandPalm, LightningIcon as Lightning, ListChecksIcon as ListChecks, PencilSimpleIcon as PencilSimple,
+  ShieldWarningIcon as ShieldWarning, QuestionIcon as Question,
 } from '@phosphor-icons/react';
 import type { Icon as Glyph, IconProps } from '@phosphor-icons/react';
 
@@ -55,6 +57,12 @@ export const PlusIcon = decorate(Plus);
 export const SearchIcon = decorate(MagnifyingGlass);
 export const SettingsIcon = decorate(Gear);
 export const SlidersIcon = decorate(SlidersHorizontal);
+export const HandIcon = decorate(HandPalm);
+export const LightningIcon = decorate(Lightning);
+export const ListChecksIcon = decorate(ListChecks);
+export const PencilIcon = decorate(PencilSimple);
+export const ShieldWarningIcon = decorate(ShieldWarning);
+export const QuestionIcon = decorate(Question);
 export const StopIcon = decorate(Stop);
 export const TerminalIcon = decorate(TerminalWindow);
 export const TreeViewIcon = decorate(TreeStructure);

@@ -195,7 +195,7 @@ function ModelSettingsPanel({ configuration, recommendedEffort, settings, previe
       return;
     }
     if (!models) return;
-    const validChoice = (key: keyof AgentModelSettings) => {
+    const validChoice = (key: (typeof settingKeys)[number]) => {
       if (!kinds.includes(key)) return undefined;
       return models[key]?.options.find(({ id }) => id === chosen[key])?.id ?? models[key]?.current;
     };

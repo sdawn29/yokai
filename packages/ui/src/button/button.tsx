@@ -20,7 +20,7 @@ export type ButtonProps = ComponentProps<typeof SdkButton> & {
 /** Styled UI SDK button with native keyboard and disabled behavior. */
 export function Button({ className, variant = 'ghost', ...props }: ButtonProps) {
   return <SdkButton {...props} className={[
-    'ui-press inline-flex min-h-control min-w-control items-center justify-center gap-1.5 rounded-control text-ui leading-4 font-medium disabled:cursor-not-allowed',
+    'ui-press inline-flex min-h-control min-w-control items-center justify-center gap-1.5 rounded-control text-ui font-medium disabled:cursor-not-allowed',
     variant === 'action' ? 'size-main shrink-0 p-0' : 'h-auto px-3 py-1',
     variants[variant], className,
   ].filter(Boolean).join(' ')} />;

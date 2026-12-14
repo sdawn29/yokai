@@ -120,9 +120,10 @@
   .after-reply:empty { display: none; }
   article:has(.stream-word) .after-reply { opacity: 0; }
   .conversation-message {
-    @apply ui-squircle min-w-0 max-w-full rounded-overlay bg-raised px-3.5 py-2 text-ui whitespace-pre-wrap wrap-anywhere;
+    @apply ui-squircle min-w-0 max-w-full rounded-overlay bg-raised px-3.5 py-2 text-chat whitespace-pre-wrap wrap-anywhere;
   }
 
+  .markdown-reply { @apply text-chat; }
   .markdown-reply > * + * { @apply mt-3; }
   .markdown-reply p { @apply whitespace-pre-wrap; }
   .markdown-reply :is(h1, h2) { @apply text-sm font-semibold; }

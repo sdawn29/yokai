@@ -6,7 +6,7 @@ This is the design system for Yokai's renderer (`apps/web`) and shared UI packag
 
 - **Flat.** Structure comes from steps of gray, not from borders and shadows. A group is either a fill step or a hairline list, never both. Only floating overlays cast a shadow.
 - **Translucency only for floating cards.** A card that floats over the chat, such as Summary, may use a blurred see-through background. It turns solid when the system asks for less transparency.
-- **Color means state.** The interface is grayscale. Color appears only to say something: a status, a warning, a failure, an addition or removal in a diff, a provider's own mark, or a file's type: files and folders use the Catppuccin icons (`FileTypeIcon`, `FolderTypeIcon`), in the tree, tabs, diffs, changed files and tool rows.
+- **Color means state.** The interface is grayscale. Color appears only to say something: a status, a warning, a failure, an addition or removal in a diff, an agent's permission mode, a provider's own mark, or a file's type: files and folders use the Catppuccin icons (`FileTypeIcon`, `FolderTypeIcon`), in the tree, tabs, diffs, changed files and tool rows.
 - **One clear hierarchy.** One page title, then headings, then body text, then metadata. Each level differs in size or weight, never both at once without reason.
 - **Shared pieces.** Every surface is built from components in `@yokai/ui`, which wrap UI SDK behaviors. A feature does not restyle a shared component or draw its own copy of one. Every copy action is `CopyButton`: a copy icon with an accessible name, which shows a check, or a warning if copying failed, for two seconds.
 - **Dense, but legible.** Compact rows and controls, a little inset padding everywhere, readable secondary text.
@@ -56,14 +56,17 @@ Each tone has a strong value for text and shapes and a soft tint for the backgro
 | `caution` | `#d4b483` | `#c9aa7924` | Needs you, approvals, setup left, switching warnings |
 | `danger` | `#ee9a93` | `#e8938c24` | Failed, offline, destructive actions, removed lines, field errors |
 | `info` | `#93b4dc` | `#8fb3d924` | Running, connecting, in progress, informational notices |
+| `violet` | `#bfaee6` | `#bfaee624` | The Accept edits permission mode |
 
 Rules:
 
 - Pair every tone with a shape and words: ● ready, ◌ running, ▲ needs you, ✕ failed. Color is never the only signal.
 - Use the strong value for text and shapes only. Use the soft tint behind a status label or a notice, never as a page or panel fill.
 - The primary button is light gray, not a tone. Danger actions use the danger tint, not a solid red block.
+- Permission modes each have an icon and a color, in the menu and on the chip: Manual ink and a hand, Accept edits violet and a pencil, Plan info and a checklist, Auto caution and a bolt, Bypass permissions danger and a shield. The chosen row is filled with its tint; this menu has no tick.
+- Every rounded corner is a squircle except a radio, which stays a circle so one choice never looks like several.
 - Provider marks keep their own colors, such as Claude Code's terracotta.
-- Diffs use positive and danger for added and removed lines; code uses syntax colors only in code blocks, file previews and diff lines, from the Catppuccin Mocha palette. The terminal is the other place: its 16 colors are the same palette, on the canvas, in 12 px monospace with no frame or padding box around it.
+- Diffs use positive and danger for added and removed lines; code uses syntax colors only in code blocks, file previews and diff lines, from the Catppuccin Mocha palette. The terminal is the other place: its 16 colors are the same palette, on the canvas, in 13 px monospace with no frame or padding box around it.
 
 ## Typography
 
@@ -72,13 +75,14 @@ The system font stack throughout, with the system monospace stack for code, path
 | Role | Size / line | Weight | Color | Use |
 |---|---|---|---|---|
 | Title | 20 / 28 | 600 | ink | One per page: the page or entity name |
-| Heading | 14 / 20 | 600 | ink | Sections inside a page, headings inside replies |
-| Body | 13 / 18 | 400 | ink or muted | Rows, controls, descriptions, replies |
-| Meta | 12 / 16 | 400 | muted or subtle | Row descriptions, counts, versions, timestamps |
-| Label | 11 / 16 | 600 | subtle | Group labels in sidebars and pages, in sentence case |
-| Code | 12 / 18 | 400 mono | ink or muted | Paths, IDs, commands, logs, JSON |
+| Heading | 15 / 22 | 600 | ink | Sections inside a page, headings inside replies |
+| Message | 14 / 22 | 400 | ink | Your messages and agent replies |
+| Body | 14 / 20 | 400 | ink or muted | Rows, controls, descriptions |
+| Meta | 13 / 18 | 400 | muted or subtle | Row descriptions, counts, versions, timestamps |
+| Label | 12 / 16 | 600 | subtle | Group labels in sidebars and pages, in sentence case |
+| Code | 13 / 20 | 400 mono | ink or muted | Paths, IDs, commands, logs, JSON, the terminal |
 
-- Body text is 13 px everywhere. 14 px is reserved for headings.
+- Text is 14 px; messages have more open lines because they are read at length. 15 px is reserved for headings.
 - Group labels are sentence case, not uppercase and tracked.
 - Weight carries emphasis within a line; do not enlarge text for emphasis.
 
@@ -132,7 +136,7 @@ Use these from `@yokai/ui`. Each wraps a UI SDK primitive; follow the `ui-sdk` s
 
 ### Fields and choices
 
-- `TextField`, `TextareaField` and `Textarea` use the `inset` fill, 14 px radius and 32 px height. The label sits above in 12 px muted text; a requirement such as *required* or *whole number* follows the label in subtle text.
+- `TextField`, `TextareaField` and `Textarea` use the `inset` fill, 14 px radius and 32 px height. The label sits above in 13 px muted text; a requirement such as *required* or *whole number* follows the label in subtle text.
 - An error draws a danger hairline around the field and a danger message under it.
 - `SegmentedControl` (and `PickerChoices` in the model picker) chooses between two to four options: an `inset` track with the selected segment in `selected` and semibold.
 - `PickerSlider` chooses along an ordered scale, such as effort.
@@ -164,7 +168,7 @@ An inline notice is a soft-tinted block with 14 px radius: a tone shape, a semib
 
 ### Empty state
 
-`EmptyState` shows a 32 px icon tile, a 14 px heading, one line explaining why the area is empty and one recovery action, laid out at the page inset.
+`EmptyState` shows a 32 px icon tile, a 15 px heading, one line explaining why the area is empty and one recovery action, laid out at the page inset.
 
 ### Overlays
 
@@ -220,7 +224,7 @@ Search opens as a level 2 overlay with the field on top (search icon, placeholde
 
 ## Accessibility and interaction
 
-- Text meets 4.5:1 against its background, including 11 px labels and text on soft tints.
+- Text meets 4.5:1 against its background, including 12 px labels and text on soft tints.
 - Keyboard focus is a 2 px ink ring, drawn inside rows in lists, pickers and trees; it strengthens with increased contrast and uses the system highlight in forced colors.
 - Every icon-only control has an accessible name. Status is never conveyed by color alone.
 - Real buttons, links and inputs only; no click handlers on generic elements.
@@ -232,7 +236,7 @@ Search opens as a level 2 overlay with the field on top (search icon, placeholde
 
 The audit's nine changes are all in the code as of December 2026:
 
-1. **Type.** Body text is 13 px `text-ui` throughout; 14 px remains for headings. Group labels are sentence case.
+1. **Type.** Body text is 14 px `text-ui` throughout; 15 px remains for headings. Group labels are sentence case.
 2. **Tokens.** `theme.css` defines `info` and a `-soft` tint for every tone (`bg-positive-soft`, `bg-caution-soft`, `bg-danger-soft`, `bg-info-soft`), with `caution` and `danger` at the strong values above. Each strong value keeps at least 5.8:1 against the canvas, sidebar and panel fills and against its own tint.
 3. **Buttons.** Every variant except `action` is a flat fill with no border, `danger` uses the danger tint with danger text, and a disabled button keeps its fill at half opacity.
 4. **Status.** `StatusLabel` has a `running` indicator and a `tint` option. Extensions, tools and providers use tinted labels; turn activity and tool call rows use bare ones, including **Waiting for you**.

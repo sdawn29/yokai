@@ -86,7 +86,7 @@ export function useModelChoices({ cursorAvailable, codexAvailable, claudeAvailab
     if (model) groups.push({ provider, items: [{ value: provider, label: model.name }] });
   }
   groups.push({ provider: 'mock', items: [{ value: 'mock', label: 'Mock agent' }] });
-  return { groups, catalogs: {
+  return { groups, claudeMode: claudeModels?.mode, catalogs: {
     Cursor: { ...cursor, data: cursorModels },
     Codex: { ...codex, data: codexModels },
     [agentProviderNames.claude]: { ...claude, data: claudeModels },
