@@ -22,6 +22,8 @@ export const workbenchChannels = {
   setActivityDisclosure: 'yokai:setActivityDisclosure',
   listWorkspaceDirectory: 'yokai:listWorkspaceDirectory',
   readWorkspaceFile: 'yokai:readWorkspaceFile',
+  readWorkspaceChanges: 'yokai:readWorkspaceChanges',
+  searchWorkspaceFiles: 'yokai:searchWorkspaceFiles',
   setWorkspaceFilesState: 'yokai:setWorkspaceFilesState',
   searchConversations: 'yokai:searchConversations',
   listCursorModels: 'yokai:listCursorModels',

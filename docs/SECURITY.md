@@ -88,6 +88,20 @@ This grant controls access through the broker. Trusted extension code still runs
 
 Project registration accepts only directory selections made through the native picker. Main holds a bounded draft of canonical paths and gives the renderer opaque IDs and display labels. Saving resolves the IDs against the current draft and checks the paths again. For a project thread, the renderer supplies only the project ID. Main resolves it and rechecks all canonical roots. Removing a project updates the registry and clears thread membership. Existing processes retain their original roots for the current launch. Registering a project enables the narrow project skill lookup below.
 
+## Uncommitted changes
+
+The Changes tab runs the installed `git` in the main process, only in the thread's or project's own folders, and only when **Uncommitted** is shown. The renderer names a thread or project, never a folder or a Git argument. A repository is untrusted data whose config can name programs to run, so Yokai uses `rev-parse`, `config`, `diff-index --name-status`, `ls-files` and `cat-file` only, with fsmonitor, hooks, transports and lazy fetching off, inherited `GIT_*` variables removed, submodules not entered, and every content filter the repository itself configures emptied. Filters from the person's own global or system config still run. No command writes to the repository. Working files are read through the same bounded reader as previews: links are not followed, and only UTF-8 text is returned. A response holds at most 100 files, 256 KiB a file and 2 MiB in all, and each command times out after 10 seconds.
+
+This narrows what reading a repository can do. It is not a sandbox: a flaw in Git itself would run with the desktop app's rights.
+
+## Branch names
+
+The uncommitted-changes read also asks Git which branch each folder is on, with `git symbolic-ref --short HEAD` under the same hardening: no hooks, no fsmonitor, no repository filters and no network. Nothing is written.
+
+## File search
+
+**Search files** walks the thread's or project's own folders in the main process. It reads names only, never contents, does not follow links, stops after 20,000 entries or a cancelled request, and returns at most 100 files. The renderer sends a thread or project and the text to match, never a folder.
+
 ## Project skills
 
 The workbench sends project and folder IDs plus a single skill directory name. Main looks only in registered source folders at `.agents/skills/<name>/SKILL.md`, rejects symlink paths, and bounds directory scanning and file size. It verifies the file identity and its resolved directory around the read. Companion files and scripts are outside this lookup. Yokai displays skill files as plain text and adds them to the editable draft only when requested. The usual Send action transfers the draft to the chosen agent and records it in local history. Treat the text in project skills as untrusted before deciding to send it.

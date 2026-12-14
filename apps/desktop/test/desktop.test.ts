@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile, symlink } from 'node:fs/promises';
 import { once } from 'node:events';
@@ -352,6 +353,8 @@ test('Local models saves and uses Ollama and LM Studio endpoints immediately', {
   }
 
   await page.getByRole('link', { name: 'Home', exact: true }).click();
+  // In a window this narrow the side pane lies over the conversation until it is closed.
+  await page.getByRole('button', { name: 'Collapse right sidebar' }).click();
   for (const { provider, model } of configurations) {
     await page.getByRole('button', { name: 'New thread', exact: true }).click();
     await page.getByRole('button', { name: 'Model', exact: true }).click();
@@ -1534,19 +1537,19 @@ test('Files restores each conversation’s visibility and workspace state after 
   await preview.getByText('The last file I opened').waitFor();
   const previewBounds = await preview.boundingBox();
   const treeBounds = await tree.boundingBox();
-  // A narrow pane stacks the file above its tree.
-  assert.ok(previewBounds && treeBounds && previewBounds.y < treeBounds.y);
+  // Even a narrow pane keeps the tree to the right of the file.
+  assert.ok(previewBounds && treeBounds && previewBounds.x < treeBounds.x && Math.abs(previewBounds.y - treeBounds.y) < 60);
   const divider = page.getByRole('separator', { name: 'Resize file preview and tree', exact: true });
   const initialWidth = Number(await divider.getAttribute('aria-valuenow'));
   const handle = await divider.boundingBox();
   assert.ok(handle);
   await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
   await page.mouse.down();
-  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2 - 30, { steps: 6 });
+  await page.mouse.move(handle.x + handle.width / 2 - 30, handle.y + handle.height / 2, { steps: 6 });
   await page.mouse.up();
   const draggedWidth = Number(await divider.getAttribute('aria-valuenow'));
   assert.ok(draggedWidth < initialWidth);
-  await divider.press('ArrowDown');
+  await divider.press('ArrowRight');
   const previewWidth = Number(await divider.getAttribute('aria-valuenow'));
   assert.ok(previewWidth > draggedWidth && previewWidth < initialWidth);
   await tree.evaluate((element) => { element.parentElement!.scrollTop = 120; });
@@ -1716,7 +1719,38 @@ test('Files shows the file beside a tree that can be hidden', { timeout: 40_000 
   const [previewBounds, treeBounds] = [await preview.boundingBox(), await tree.boundingBox()];
   assert.ok(previewBounds && treeBounds);
   assert.ok(previewBounds.x < treeBounds.x && Math.abs(previewBounds.y - treeBounds.y) < 60);
+  // The box above the tree finds a file anywhere below, and picking it shows it in the tree.
+  const searchBox = pane.getByRole('searchbox', { name: 'Search files' });
+  await searchBox.fill('draft');
+  const results = pane.getByRole('list', { name: 'Matching files' });
+  await results.getByRole('button', { name: 'src/nested/draft.txt' }).waitFor();
+  assert.equal(await tree.isVisible(), false);
+  await searchBox.fill('nothing-like-this');
+  await pane.getByText('No matching files.').waitFor();
+  await searchBox.press('Escape');
+  await tree.waitFor();
+  assert.equal(await searchBox.inputValue(), '');
+  // Escape cleared the search and left the full view as it was.
+  await pane.getByRole('button', { name: 'Exit full view' }).waitFor();
+  await searchBox.fill('draft');
+  await results.getByRole('button', { name: 'src/nested/draft.txt' }).waitFor();
+  await searchBox.press('Enter');
+  await preview.getByText('The last file I opened').waitFor();
+  const found = tree.getByRole('treeitem', { name: 'draft.txt', exact: true });
+  await found.waitFor();
+  assert.equal(await found.getAttribute('aria-selected'), 'true');
+  await tree.getByRole('treeitem', { name: 'note.txt', exact: true }).press('Enter');
+  await preview.getByText('Another folder').waitFor();
+  // Files and folders carry their type's Catppuccin icon in the tree, the tab and the header.
+  const icon = (within: Locator) => within.locator('[data-file-icon]').first().getAttribute('data-file-icon');
+  const row = (name: string) => tree.getByRole('treeitem', { name, exact: true }).locator('[data-slot="tree-label"]').first();
+  assert.equal(await icon(row('source')), 'folder-src-open');
+  // Picking the search result opened the folders down to it.
+  assert.equal(await icon(row('src')), 'folder-src-open');
+  assert.equal(await icon(row('note.txt')), 'text');
   const header = pane.getByRole('heading', { level: 2 });
+  assert.equal(await icon(pane.getByRole('tab', { name: 'note.txt' })), 'text');
+  assert.equal(await icon(header), 'text');
   assert.match(await header.innerText(), /note\.txt\s+notes/);
   await pane.getByRole('button', { name: 'Copy path' }).waitFor();
 
@@ -1747,6 +1781,173 @@ test('Files shows the file beside a tree that can be hidden', { timeout: 40_000 
   await restoredPane.getByRole('button', { name: 'Show file tree' }).press('Enter');
   await collapsed(restored).waitFor({ state: 'detached' });
   assert.equal(await restoredTree.getByRole('treeitem', { name: 'notes', exact: true }).getAttribute('aria-expanded'), 'true');
+});
+
+test('Changes reviews what the last turn edited and what is not committed', { timeout: 60_000 }, async (context) => {
+  const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
+  let root = '';
+  const { application, page, relaunch } = await launchWorkbench(context, false, false, false, {
+    prepareProfile: async (profile) => {
+      await filesProfile(projectId, sessionId, secondId)(profile);
+      root = path.join(profile, 'source');
+      const git = (...args: string[]) => execFileSync('git', ['-C', root, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+        '-c', 'commit.gpgsign=false', ...args], { stdio: 'ignore' });
+      git('init', '--quiet');
+      git('add', '.');
+      git('commit', '--quiet', '-m', 'first');
+      await writeFile(path.join(root, 'notes', 'note.txt'), 'Another folder, changed');
+      await writeFile(path.join(root, 'notes', 'new.txt'), 'A new note');
+    },
+  });
+  await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800));
+  await openThread(page, 'Files conversation', 'saved draft');
+  const pane = sidePane(page);
+  await pane.getByRole('button', { name: 'Changes', exact: true }).click();
+  const tab = pane.getByRole('tab', { name: 'Changes', exact: true });
+  await tab.waitFor();
+  await pane.getByRole('button', { name: 'Full view', exact: true }).click();
+  await pane.getByText('The last turn edited no files.').waitFor();
+
+  await pane.getByRole('radio', { name: 'Uncommitted' }).click();
+  const list = pane.getByRole('navigation', { name: 'Files changed' });
+  await list.getByRole('button', { name: /new\.txt/ }).waitFor();
+  assert.deepEqual(await list.getByRole('button').evaluateAll((rows) => rows.map((row) => row.getAttribute('aria-label'))),
+    ['notes/new.txt, added', 'notes/note.txt, modified']);
+  await pane.getByText('0/2 viewed').waitFor();
+  assert.equal(await list.locator('[data-file-icon="text"]').count(), 2);
+  await pane.getByRole('heading', { level: 2 }).locator('[data-file-icon="text"]').waitFor();
+  await pane.getByRole('region', { name: 'Changes to notes/new.txt' }).getByText('A new note').waitFor();
+  await pane.getByRole('button', { name: 'Previous file' }).and(page.locator('[aria-disabled="true"]')).waitFor();
+  await pane.getByRole('button', { name: 'Next file' }).click();
+  const diff = pane.getByRole('region', { name: 'Changes to notes/note.txt' });
+  await diff.getByText('Another folder, changed').waitFor();
+  await pane.getByText('2/2', { exact: true }).waitFor();
+  // The list sits to the right of the diff.
+  const [diffBounds, listBounds] = [await diff.boundingBox(), await list.boundingBox()];
+  assert.ok(diffBounds && listBounds && diffBounds.x < listBounds.x);
+
+  const viewed = pane.getByRole('button', { name: 'Viewed', exact: true });
+  await viewed.click();
+  await pane.getByText('1/2 viewed').waitFor();
+  assert.equal(await viewed.getAttribute('aria-pressed'), 'true');
+  // A further edit makes the file unviewed again.
+  await writeFile(path.join(root, 'notes', 'note.txt'), 'Another folder, changed twice');
+  await pane.getByRole('button', { name: 'Refresh changes' }).click();
+  await diff.getByText('Another folder, changed twice').waitFor();
+  await pane.getByText('0/2 viewed').waitFor();
+  await viewed.click();
+  await pane.getByText('1/2 viewed').waitFor();
+
+  await pane.getByRole('button', { name: 'Hide file list' }).click();
+  await pane.getByRole('button', { name: 'Show file list' }).waitFor();
+  await pane.getByRole('button', { name: 'Open in Files' }).click();
+  await pane.getByRole('tab', { name: 'note.txt' }).waitFor();
+  await pane.getByLabel('Selected file preview').getByText('Another folder, changed twice').waitFor();
+
+  const restored = await relaunch();
+  await openThread(restored, 'Files conversation', 'saved draft');
+  const after = sidePane(restored);
+  await after.getByRole('tab', { name: 'Changes', exact: true }).click();
+  await after.getByRole('button', { name: 'Show file list' }).click();
+  await after.getByRole('radio', { name: 'Uncommitted' }).and(restored.locator('[aria-checked="true"]')).waitFor();
+  await after.getByText('1/2 viewed').waitFor();
+  // Changes opens once.
+  await after.getByRole('button', { name: 'Add to the side pane' }).click();
+  await restored.getByRole('menuitem', { name: 'Changes' }).click();
+  assert.equal(await after.getByRole('tab', { name: 'Changes', exact: true }).count(), 1);
+
+  const [docked, listed] = [await after.getByRole('region', { name: 'Changes to notes/new.txt' }).boundingBox(),
+    await after.getByRole('navigation', { name: 'Files changed' }).boundingBox()];
+  assert.ok(docked && listed && docked.x < listed.x && Math.abs(docked.y - listed.y) < 90);
+  await after.getByRole('radio', { name: 'Last turn' }).click();
+  await restored.getByRole('combobox', { name: 'Scenario' }).click();
+  await restored.getByRole('option', { name: 'Tool activity', exact: true }).click();
+  await restored.getByRole('textbox', { name: 'Message' }).fill('edit something');
+  await restored.getByRole('button', { name: 'Send message' }).click();
+  await after.getByRole('navigation', { name: 'Files changed' }).getByRole('button', { name: 'sample.test.ts, modified' }).waitFor();
+  await after.getByRole('region', { name: 'Changes to sample.test.ts' }).getByText('const dir = await makeTempDir();').waitFor();
+  // Both sides of a diff are highlighted as the file's language.
+  assert.equal(await after.getByRole('region', { name: 'Changes to sample.test.ts' }).locator('.hljs-keyword').filter({ hasText: 'const' }).count(), 3);
+  await after.getByRole('navigation', { name: 'Files changed' }).locator('[data-file-icon="typescript-test"]').waitFor();
+
+  await rm(path.join(root, '.git'), { recursive: true });
+  await after.getByRole('radio', { name: 'Uncommitted' }).click();
+  await after.getByRole('button', { name: 'Refresh changes' }).click();
+  await after.getByText('This folder is not a Git repository.').waitFor();
+});
+
+test('Summary shows where the thread works and what its last turn did', { timeout: 60_000 }, async (context) => {
+  const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
+  const { application, page } = await launchWorkbench(context, false, false, false, {
+    prepareProfile: async (profile) => {
+      await filesProfile(projectId, sessionId, secondId)(profile);
+      const root = path.join(profile, 'source');
+      const git = (...args: string[]) => execFileSync('git', ['-C', root, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+        '-c', 'commit.gpgsign=false', ...args], { stdio: 'ignore' });
+      git('init', '--quiet');
+      git('add', '.');
+      git('commit', '--quiet', '-m', 'first');
+      git('checkout', '--quiet', '-b', 'summary-work');
+      await writeFile(path.join(root, 'notes', 'new.txt'), 'A new note');
+    },
+  });
+  await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800));
+  await openThread(page, 'Files conversation', 'saved draft');
+  await page.getByRole('button', { name: 'Collapse right sidebar', exact: true }).click();
+  const toggle = page.getByRole('button', { name: 'Summary', exact: true });
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+  await toggle.click();
+  const card = page.getByRole('region', { name: 'Summary', exact: true });
+  const folders = card.getByRole('list', { name: 'Folders' });
+  await folders.getByText('summary-work', { exact: true }).waitFor();
+  assert.equal(await folders.getByRole('listitem').count(), 1);
+  await card.getByText('Mock', { exact: true }).waitFor();
+  await card.getByText('1 file not committed').waitFor();
+  // With the right sidebar shut there is room, so the chat moves over and the card covers none of it.
+  const [composer, bounds] = [await page.getByRole('textbox', { name: 'Message' }).boundingBox(), await card.boundingBox()];
+  assert.ok(composer && bounds && composer.x + composer.width <= bounds.x);
+
+  await page.getByRole('combobox', { name: 'Scenario' }).click();
+  await page.getByRole('option', { name: 'Tool activity', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Message' }).fill('edit something');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  // Waiting on an answer puts a dot on the button; the answer itself stays in the chat.
+  await page.getByRole('button', { name: 'Summary, waiting for you', exact: true }).waitFor();
+  assert.equal(await card.getByRole('button', { name: 'Allow once' }).count(), 0);
+  await page.getByRole('button', { name: 'Allow once' }).click();
+  await card.getByRole('button', { name: 'All steps done' }).waitFor();
+  const progress = card.getByRole('region', { name: 'Progress' });
+  await progress.getByText('2 of 2').waitFor();
+  await progress.getByRole('button', { name: 'All steps done' }).click();
+  await progress.getByRole('list', { name: 'Plan' }).getByText('Check the fix').waitFor();
+  // Every row hangs on one grid: its icon in one column and its text in the next.
+  const columns = await card.locator('[data-row]').evaluateAll((rows) => rows.map((row) => {
+    const [icon, text] = [row.querySelector('[data-row-icon]'), row.querySelector('[data-row-text]')];
+    return [Math.round(icon!.getBoundingClientRect().left), Math.round(text!.getBoundingClientRect().left)].join(':');
+  }));
+  assert.ok(columns.length > 5);
+  assert.deepEqual([...new Set(columns)], [columns[0]]);
+  // Section labels start where the icons do.
+  const labels = await card.getByRole('heading', { level: 3 }).evaluateAll((all) => all.map((label) =>
+    Math.round(label.firstElementChild!.getBoundingClientRect().left)));
+  assert.deepEqual([...new Set(labels)], [Number(columns[0]!.split(':')[0])]);
+  const changes = card.getByRole('region', { name: 'Changes', exact: false });
+  await changes.getByRole('button', { name: /sample\.test\.ts/ }).waitFor();
+  assert.match(await changes.getByRole('heading').textContent() ?? '', /Changes · 1 file\s*\+2\s*−1/);
+  // The file it read is the one it changed, so it is not listed again as a source.
+  assert.equal(await card.getByRole('region', { name: 'Sources' }).count(), 0);
+
+  await changes.getByRole('button', { name: /^Review/ }).click();
+  const pane = sidePane(page);
+  await pane.getByRole('tab', { name: 'Changes', exact: true }).and(page.locator('[aria-selected="true"]')).waitFor();
+  await pane.getByRole('radio', { name: 'Uncommitted' }).and(page.locator('[aria-checked="true"]')).waitFor();
+  await pane.getByRole('navigation', { name: 'Files changed' }).getByRole('button', { name: 'notes/new.txt, added' }).waitFor();
+
+  // Escape closes it and gives focus back to its button.
+  await card.getByRole('button', { name: 'Close summary' }).focus();
+  await page.keyboard.press('Escape');
+  await card.waitFor({ state: 'detached' });
+  await page.waitForFunction(() => document.activeElement?.id === 'thread-summary-toggle');
 });
 
 test('Codex tool calls read as short rows with their output and formatted reasoning', { timeout: 40_000 }, async (context) => {
@@ -1859,7 +2060,11 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
     return text.right <= list.right + 1;
   })), [true, true]);
   const pane = page.getByRole('region', { name: 'Files', exact: true });
+  // The toggle stays put: opening and closing is one spot to click.
+  const corner = (name: string) => page.getByRole('button', { name, exact: true }).boundingBox();
+  const collapseAt = await corner('Collapse right sidebar');
   await page.getByRole('button', { name: 'Collapse right sidebar', exact: true }).click();
+  assert.deepEqual(await corner('Expand right sidebar'), collapseAt);
   await filePaths.getByRole('button', { name: `${resultPath}:60`, exact: true }).press('Enter');
   await pane.getByText('Line 60', { exact: true }).waitFor();
   const tree = pane.getByRole('tree', { name: 'Workspace file tree' });
@@ -2650,8 +2855,8 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   await button('Expand right sidebar').click();
   await openFiles(page);
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(800, 600));
-  await button('Jump to side pane').click();
-  assert.equal(await page.locator('#home-utility').evaluate((element) => element.contains(document.activeElement)), true);
+  const floating = await page.locator('#home-utility').boundingBox();
+  assert.ok(floating && floating.y <= 1 && Math.abs(floating.x + floating.width - 800) <= 1);
   assert.deepEqual(rendererErrors, []);
 });
 
@@ -3006,7 +3211,7 @@ test('a thread is deleted only after confirmation and stays deleted after restar
   assert.equal(await restored.getByRole('link', { name: 'Disposable prompt' }).count(), 0);
 });
 
-test('the side pane fills the window and comes back', { timeout: 40_000 }, async (context) => {
+test('the side pane fills the window up to the left sidebar and comes back', { timeout: 40_000 }, async (context) => {
   const { application, page } = await launchWorkbench(context);
   const resize = async (width: number, height: number) => {
     await application.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]?.setContentSize(size.width, size.height), { width, height });
@@ -3022,7 +3227,7 @@ test('the side pane fills the window and comes back', { timeout: 40_000 }, async
   const pane = sidePane(page);
   const main = page.locator('.workspace-main');
   const divider = page.getByRole('separator', { name: 'Resize right sidebar' });
-  const fullButton = pane.getByRole('button', { name: 'Full view' });
+  const fullButton = pane.getByRole('button', { name: 'Full view', exact: true });
   const exitButton = pane.getByRole('button', { name: 'Exit full view' });
   const width = () => pane.evaluate((element) => element.getBoundingClientRect().width);
   const inert = () => main.evaluate((element) => element.hasAttribute('inert'));
@@ -3033,20 +3238,63 @@ test('the side pane fills the window and comes back', { timeout: 40_000 }, async
   const scrolled = await log.evaluate((element) => element.scrollTop);
   const docked = await width();
 
+  const sidebarEdge = await page.locator('#workbench-sidebar').evaluate((element) => element.getBoundingClientRect().width);
+  const sidebar = page.getByRole('region', { name: 'Home sidebar' });
+  const sidebarInert = () => sidebar.evaluate((element) => element.hasAttribute('inert'));
+  // Records the slides the pane plays, which only a pointer starts.
+  await page.evaluate(() => {
+    const slides = (window as unknown as { slides: number });
+    slides.slides = 0;
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) {
+      if (this.id === 'home-utility' && Array.isArray(frames) && frames.some((frame) => 'clipPath' in frame)) slides.slides++;
+      return animate.call(this, frames, options);
+    };
+  });
+  const slides = () => page.evaluate(() => (window as unknown as { slides: number }).slides);
+  const settled = () => page.waitForFunction(() => !document.getElementById('home-utility')?.getAnimations().length
+    && !document.querySelector('.pane-edge'));
   const focused = (button: Locator) => button.and(page.locator(':focus')).waitFor();
   const leftDivider = page.getByRole('separator', { name: 'Resize left sidebar' });
   await fullButton.press('Enter');
   await focused(exitButton);
-  assert.equal(await width(), 1280 - 48);
+  assert.equal(await width(), 1280 - sidebarEdge);
   assert.equal(await inert(), true);
-  // The section sidebar is covered, so its divider must not lie over the pane or take focus.
+  // The section sidebar stays in view and usable. Its divider would lie on the pane's, so it goes.
+  assert.equal(await sidebarInert(), false);
   assert.equal(await leftDivider.count(), 0);
+  // Shut the sidebar and the pane reaches the rail, leaving the toggle in view to bring it back.
+  await page.getByRole('button', { name: 'Collapse left sidebar' }).click();
+  assert.equal(await width(), 1280 - 48);
+  const toolbarEnd = await page.locator('.sidebar-toolbar').evaluate((element) => element.getBoundingClientRect().right);
+  const tabsStart = await page.locator('#home-utility [data-slot="pane-header"] button').first()
+    .evaluate((element) => element.getBoundingClientRect().left);
+  assert.ok(tabsStart >= toolbarEnd, `pane header starts at ${tabsStart}, under the toolbar ending at ${toolbarEnd}`);
+  await page.getByRole('button', { name: 'Expand left sidebar' }).click({ timeout: 2000 });
+  assert.equal(await width(), 1280 - sidebarEdge);
+  await exitButton.focus();
   await page.keyboard.press('Escape');
   await focused(fullButton);
   await leftDivider.waitFor();
   assert.equal(await width(), docked);
   assert.equal(await inert(), false);
   assert.equal(await log.evaluate((element) => element.scrollTop), scrolled);
+  assert.equal(await slides(), 0);
+
+  await fullButton.click();
+  await exitButton.waitFor();
+  assert.equal(await slides(), 1);
+  await settled();
+  await exitButton.click();
+  await fullButton.waitFor();
+  assert.equal(await slides(), 2);
+  await settled();
+  assert.equal(await width(), docked);
+  // A press during a slide is not lost.
+  await fullButton.click();
+  await exitButton.click();
+  await fullButton.waitFor();
+  await page.waitForFunction((expected) => document.getElementById('home-utility')?.getBoundingClientRect().width === expected, docked);
 
   await divider.press('End');
   await exitButton.waitFor();
@@ -3062,12 +3310,45 @@ test('the side pane fills the window and comes back', { timeout: 40_000 }, async
     await page.mouse.move(x, box.y + 300, { steps: 8 });
     await page.mouse.up();
   };
-  await drag(60);
+  // The pane follows the pointer past its widest docked width, and says when letting go will fill.
+  const hint = page.getByText('Release for full view');
+  const hold = async (x: number) => {
+    const box = await divider.boundingBox();
+    assert.ok(box);
+    await page.mouse.move(box.x + box.width / 2, box.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(x, box.y + 300, { steps: 8 });
+  };
+  const widest = 1280 - sidebarEdge - 360;
+  await hold(sidebarEdge + 250);
+  assert.ok(Math.abs(await width() - (1280 - sidebarEdge - 250)) <= 6);
+  assert.ok(await width() > widest);
+  assert.equal(await hint.count(), 0);
+  await page.mouse.move(sidebarEdge + 100, 300);
+  await hint.waitFor();
+  // Let go short of that and the pane settles back to the widest width.
+  await page.mouse.move(sidebarEdge + 250, 300);
+  await hint.waitFor({ state: 'detached' });
+  await page.mouse.up();
+  await page.waitForFunction((expected) => document.getElementById('home-utility')?.getBoundingClientRect().width === expected, widest);
+  assert.equal(await inert(), false);
+
+  await drag(sidebarEdge + 100);
   await exitButton.waitFor();
-  assert.equal(await width(), 1280 - 48);
+  assert.equal(await width(), 1280 - sidebarEdge);
   await drag(700);
   await fullButton.waitFor();
-  assert.ok(await width() < 1280 - 48);
+  assert.ok(Math.abs(await width() - 580) <= 6);
+
+  // With the sidebar in view another thread can be opened, and full view stays.
+  await fullButton.click();
+  await exitButton.waitFor();
+  await page.getByRole('button', { name: 'New thread', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Message' }).waitFor({ state: 'attached' });
+  await exitButton.waitFor();
+  assert.equal(await width(), 1280 - sidebarEdge);
+  await exitButton.click();
+  await fullButton.waitFor();
 
   // Escape closes an open menu before it leaves full view.
   await fullButton.click();
@@ -3079,7 +3360,6 @@ test('the side pane fills the window and comes back', { timeout: 40_000 }, async
 
   // A window too narrow to dock the pane ends full view, and it does not come back.
   await resize(900, 700);
-  await composer.getByRole('textbox', { name: 'Message' }).click();
   assert.equal(await inert(), false);
   assert.equal(await fullButton.count(), 0);
   await resize(1280, 800);
@@ -3094,6 +3374,7 @@ test('the side pane fills the window and comes back', { timeout: 40_000 }, async
   // The splitter measures itself again before the divider is where it looks.
   await delay(300);
   await drag(500);
+  await settled();
   assert.equal(await width(), 1600);
   assert.equal(await page.evaluate(() => Object.values(localStorage)
     .map((value) => (JSON.parse(value) as { state?: { sidebarWidths?: { right?: number } } }).state?.sidebarWidths?.right)
@@ -3115,9 +3396,18 @@ test('a narrow window keeps the composer and the side pane on screen', { timeout
     const pane = await utility.boundingBox();
     assert.ok(input && pane);
     assert.ok(input.y + input.height <= height, `composer ends at ${input.y + input.height} in a ${width}x${height} window`);
-    assert.ok(pane.height >= 160 && pane.y + pane.height <= height + 1, `side pane ${pane.y}+${pane.height} in a ${width}x${height} window`);
+    // The pane stays on the right: docked in a wide window, over the conversation in a narrow one.
+    assert.ok(pane.y <= 1 && Math.abs(pane.height - height) <= 1 && Math.abs(pane.x + pane.width - width) <= 1 && pane.x > 48,
+      `side pane ${pane.x},${pane.y} ${pane.width}x${pane.height} in a ${width}x${height} window`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), height);
   }
+  await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(760, 560));
+  await page.waitForFunction(() => window.innerWidth === 760);
+  await utility.getByRole('button', { name: 'Collapse right sidebar' }).click();
+  await utility.waitFor({ state: 'hidden' });
+  await composer.getByRole('textbox', { name: 'Message' }).click();
+  await page.getByRole('button', { name: 'Expand right sidebar' }).click();
+  await utility.waitFor();
 });
 
 test('the mock activity scenario shows reasoning between tool calls on one timeline', async (context) => {
@@ -3159,7 +3449,9 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   const composer = page.getByRole('region', { name: 'Message composer' });
   const files = sidePane(page);
   assert.ok(await bottom(card.getByRole('button', { name: 'Allow once' })) <= (await composer.boundingBox())!.y);
-  assert.ok(await bottom(composer) <= (await files.boundingBox())!.y, 'the composer stays above Files');
+  const floating = (await files.boundingBox())!;
+  assert.ok(floating.y <= 1 && Math.abs(floating.x + floating.width - 720) <= 1, 'Files stays on the right');
+  assert.ok(await bottom(composer) <= 520);
   await page.setViewportSize({ width: 1280, height: 800 });
   const changed = log.getByRole('region', { name: 'Changed files' });
   assert.equal(await changed.count(), 0);
@@ -3182,6 +3474,7 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   assert.match(steps[2]!, /same file/);
   assert.match(steps[3]!, /Edited\s+sample\.test\.ts[\s\S]*\+2 −1/);
   assert.match(steps[4]!, /Run\s+pnpm[\s\S]*Queued/);
+  await timeline.getByRole('button', { name: /^Edit sample test/ }).locator('[data-file-icon="typescript-test"]').waitFor();
   // A call you opened does not fold away from under you.
   const readRow = timeline.getByRole('button', { name: /Read\s*sample\.test\.ts/ });
   await readRow.press('Enter');
@@ -3233,6 +3526,7 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
     nodes.map((node) => node.getBoundingClientRect().right))) assert.ok(box <= right + 1, 'timeline stays inside the conversation column');
   await page.setViewportSize({ width: 640, height: 800 });
   assert.ok(await log.evaluate((element) => element.scrollWidth <= element.clientWidth), 'long commands do not scroll the conversation');
+  await files.getByRole('button', { name: 'Collapse right sidebar' }).click();
   await page.getByRole('textbox', { name: 'Message' }).fill('Fix it again');
   await page.getByRole('button', { name: 'Send message' }).click();
   await card.getByRole('button', { name: 'Allow once' }).focus();

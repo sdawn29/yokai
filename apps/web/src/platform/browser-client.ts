@@ -43,6 +43,8 @@ export const browserClient: WorkbenchClient = {
     setActivityDisclosure: desktopOnly,
     listWorkspaceDirectory: desktopOnly,
     readWorkspaceFile: desktopOnly,
+    readWorkspaceChanges: desktopOnly,
+    searchWorkspaceFiles: desktopOnly,
     setWorkspaceFilesState: desktopOnly,
     listCursorModels: desktopOnly,
     cachedModels: desktopOnly,

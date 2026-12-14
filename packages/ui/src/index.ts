@@ -14,7 +14,7 @@ export type { ActionMenuItem } from './menu/menu';
 export { Modal } from './modal/modal';
 export { Select } from './select/select';
 export { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
-export { Textarea, TextareaField, TextField } from './fields/fields';
+export { SearchField, Textarea, TextareaField, TextField } from './fields/fields';
 export { trackInputTabFocus } from './fields/tab-focus';
 export { PaneTabs } from './tabs/pane-tabs';
 export type { PaneTab } from './tabs/pane-tabs';
@@ -31,8 +31,10 @@ export { EmptyState, PageGroup, PageHeading, StatusLabel } from './workbench/wor
 
 export {
   ArrowDownIcon, ArrowUpIcon, BlocksIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon,
-  CircleDashedIcon, CircleIcon, CircleXIcon, CollapseIcon, CommandIcon, ComposeIcon, CopyIcon, CornerDownLeftIcon, EllipsisIcon, ExpandIcon, FileCodeIcon, FileTextIcon,
+  CircleDashedIcon, CircleIcon, CircleXIcon, CollapseIcon, CommandIcon, ComposeIcon, CopyIcon, CornerDownLeftIcon, DiffIcon, EllipsisIcon, ExpandIcon, FileTextIcon,
   FolderAddIcon, FolderIcon, GhostIcon, GlobeIcon, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon,
   PanelRightOpenIcon, PlusIcon, RetryIcon, SearchIcon, SettingsIcon, SlidersIcon, StopIcon, TerminalIcon, TreeViewIcon, TriangleAlertIcon,
   WrenchIcon, XIcon,
+  AgentIcon, ArrowRightIcon, BranchIcon, LaptopIcon, SummaryIcon,
 } from './icons';
+export { FileTypeIcon, FolderTypeIcon } from './file-icons';

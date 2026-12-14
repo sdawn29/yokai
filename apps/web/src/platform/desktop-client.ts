@@ -64,6 +64,8 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       setActivityDisclosure: (args) => call('setActivityDisclosure', args),
       listWorkspaceDirectory: (args, options) => run((requestId) => call('listWorkspaceDirectory', { ...args, requestId }), options),
       readWorkspaceFile: (args, options) => run((requestId) => call('readWorkspaceFile', { ...args, requestId }), options),
+      readWorkspaceChanges: (args, options) => run((requestId) => call('readWorkspaceChanges', { ...args, requestId }), options),
+      searchWorkspaceFiles: (args, options) => run((requestId) => call('searchWorkspaceFiles', { ...args, requestId }), options),
       setWorkspaceFilesState: (args) => call('setWorkspaceFilesState', args),
       searchConversations: (query) => call('searchConversations', { query }),
       listCursorModels: (options) => run((requestId) => call('listCursorModels', { requestId }), options),

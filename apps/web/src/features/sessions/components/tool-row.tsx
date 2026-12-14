@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Actions, AgentToolCall } from '@yokai/workbench-contract';
-import { Button, ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, ComposeIcon, CopyButton, FileTextIcon, FolderIcon, SearchIcon, StatusLabel, TerminalIcon, WrenchIcon } from '@yokai/ui';
+import { Button, ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, ComposeIcon, CopyButton,
+  FileTextIcon, FolderIcon, SearchIcon, StatusLabel, TerminalIcon, WrenchIcon, FileTypeIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { countChanges, ToolDiff } from './tool-diff';
 
@@ -76,6 +77,7 @@ export function ToolLabel({ call, title = '', kind, failed = false }: {
     <span className={`shrink-0 ${active ? 'activity-shimmer' : 'text-ink'}`}>
       {active ? verbs.active : call.status === 'completed' ? verbs.done : verbs.other}
     </span>
+    {call.kind !== 'execute' && <FileTypeIcon path={target} />}
     <code className="min-w-0 truncate bg-transparent p-0 font-mono" title={call.kind === 'execute' ? call.command : path}>{target}</code>
     {call.kind !== 'execute' && files > 1 && <span className="shrink-0 text-subtle">+{files - 1} more</span>}
   </span>;
@@ -138,7 +140,7 @@ function ToolDetails({ call, scope, openFile }: ToolDetailsProps) {
       {paths.map(({ path, line }) => <li key={path}>
         <Button className="h-auto! max-w-full justify-start px-0 text-start whitespace-normal! text-muted hover:text-ink hover:underline"
           onClick={() => openFile(call.id, path)}>
-          <FileTextIcon size={13} className="shrink-0 text-subtle" />
+          <FileTypeIcon path={path} size={13} />
           <code className="min-w-0 bg-transparent p-0 font-mono wrap-anywhere">{path}{line ? `:${line}` : ''}</code>
         </Button>
       </li>)}

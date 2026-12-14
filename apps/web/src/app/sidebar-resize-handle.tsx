@@ -1,4 +1,5 @@
 import { Resizable, ResizableHandle, ResizablePanel } from '@yokai/ui';
+import type { PointerEvent } from 'react';
 import { sidebarLayout } from '../config/constants';
 import type { SidebarRange, SidebarSide } from './sidebar-layout';
 
@@ -7,7 +8,7 @@ import type { SidebarRange, SidebarSide } from './sidebar-layout';
  * remount when the window narrows; these two panels are empty and only mirror a sidebar's width.
  * The right-hand group reads right to left, which makes its first panel the right sidebar.
  */
-export function SidebarResizeHandle({ side, range, available, onResize, onResizeCommit, keep, full, onFullChange }: {
+export function SidebarResizeHandle({ side, range, available, onResize, onResizeCommit, keep, full, onFullChange, onDragStart }: {
   side: SidebarSide;
   range: SidebarRange;
   /** The width of the whole workbench, which the splitter covers. */
@@ -18,6 +19,8 @@ export function SidebarResizeHandle({ side, range, available, onResize, onResize
   keep?: number;
   full?: boolean;
   onFullChange?: (full: boolean) => void;
+  /** Takes pointer drags over from the splitter, which keeps the keyboard. */
+  onDragStart?: (event: PointerEvent) => void;
 }) {
   const share = range.width / available * 100;
   // Without a maximum on the near panel a drag can pass the widest width that can be saved.
@@ -41,7 +44,13 @@ export function SidebarResizeHandle({ side, range, available, onResize, onResize
     <ResizableHandle className="sidebar-resize" aria-label={'Resize ' + side + ' sidebar'}
       aria-valuetext={range.width + ' pixels'}
       // A pointer drag keeps the handle focused for the arrow keys without drawing the keyboard ring.
-      onPointerDown={(event) => event.currentTarget.focus({ preventScroll: true, focusVisible: false } as FocusOptions)} />
+      onPointerDown={(event) => {
+        event.currentTarget.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
+        if (!onDragStart) return;
+        // The splitter leaves a prevented press alone.
+        event.preventDefault();
+        onDragStart(event);
+      }} />
     <ResizablePanel collapsible={keep !== undefined} minSize={keep === undefined ? undefined : `${keep}px`} />
   </Resizable>;
 }

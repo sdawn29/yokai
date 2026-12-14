@@ -1,6 +1,6 @@
 import { changedFiles } from '@yokai/workbench-contract';
 import type { AgentToolCall } from '@yokai/workbench-contract';
-import { Button, FileCodeIcon } from '@yokai/ui';
+import { Button, FileTypeIcon } from '@yokai/ui';
 import { countChanges } from './tool-diff';
 
 function Counts({ added, removed }: { added: number; removed: number }) {
@@ -25,7 +25,7 @@ export function ChangedFiles({ calls, onOpen }: { calls: AgentToolCall[]; onOpen
       return <li key={path} className="min-w-0">
         <Button title={path} className="w-full min-w-0 justify-start gap-2 px-2 text-start text-xs font-normal"
           onClick={() => onOpen(toolCallId, path)}>
-          <FileCodeIcon size={14} className="shrink-0 text-subtle" />
+          <FileTypeIcon path={path} />
           <code className="min-w-0 truncate bg-transparent p-0 font-mono">
             <span className="text-subtle">{path.slice(0, name)}</span>{path.slice(name)}
           </code>

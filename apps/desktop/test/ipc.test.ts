@@ -32,6 +32,8 @@ function handler(tool: IpcHandlers['tool']): IpcHandlers {
     setActivityDisclosure: async () => assert.fail('Unexpected activity disclosure update'),
     listWorkspaceDirectory: async () => assert.fail('Unexpected workspace directory read'),
     readWorkspaceFile: async () => assert.fail('Unexpected workspace file read'),
+    readWorkspaceChanges: async () => assert.fail('Unexpected workspace changes read'),
+    searchWorkspaceFiles: async () => assert.fail('Unexpected file search'),
     setWorkspaceFilesState: async () => assert.fail('Unexpected Files pane update'),
     listCursorModels: async () => assert.fail('Unexpected model catalog request'),
     cachedAgentModels: async () => assert.fail('Unexpected cached model catalog request'),

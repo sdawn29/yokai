@@ -19,6 +19,7 @@ import { SessionNavigation } from './components/session-navigation';
 import { ProjectOverview } from './components/project-overview';
 import { useAgentSnapshot } from './data/agent-queries';
 import { HomeUtility } from './components/home-utility';
+import { SummaryButton, SummaryPanel } from './components/summary-panel';
 import type { ActivityFileRequest } from './components/activity-file-preview';
 import { useSessionPreview } from './preview-state';
 import { sampleSessionSchema, sampleSessions } from './session-preview';
@@ -109,6 +110,8 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   const defaultUtilityTab = useLayout((state) => state.utilityTab);
   const setDefaultSidebarOpen = useLayout((state) => state.setHomeRightOpen);
   const setDefaultUtilityTab = useLayout((state) => state.setUtilityTab);
+  const summaryOpen = useLayout((state) => state.summaryOpen);
+  const setSummaryOpen = useLayout((state) => state.setSummaryOpen);
   const unsavedTabs = useLayout((state) => state.utilityTabs);
   const setUnsavedTabs = useLayout((state) => state.setUtilityTabs);
   const [paneError, setPaneError] = useState<{ sessionId: string; message: string }>();
@@ -150,10 +153,41 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     }
   }
 
+  function openActivityFile(turnId: string, toolCallId: string, path: string, diffLine?: number) {
+    if (!agent) return;
+    setActivityFile({
+      request: { sessionId: agent.id, turnId, toolCallId, path, ...(diffLine === undefined ? {} : { diffLine }) },
+      revision: ++activityRevision.current,
+    });
+    // The file opens in the Files tab being read, else the first one.
+    const target = isFilesTab(utilityTab) && utilityTabs.includes(utilityTab) ? utilityTab : utilityTabs.find(isFilesTab) ?? 'files';
+    void updateUtility({ open: true, tab: target, tabs: utilityTabs.includes(target) ? utilityTabs : [...utilityTabs, target] });
+  }
+
+  /** Opens Changes on what is not committed. */
+  async function reviewUncommitted() {
+    if (!workspaceSessionId) return;
+    setPaneError(undefined);
+    try {
+      await workbenchClient.agents.setWorkspaceFilesState({ sessionId: workspaceSessionId, open: true, tab: 'changes',
+        tabs: utilityTabs.includes('changes') ? utilityTabs : [...utilityTabs, 'changes'], changes: { source: 'uncommitted' } });
+    } catch (error) {
+      setPaneError({ sessionId: workspaceSessionId, message: error instanceof Error ? error.message : 'Could not open Changes.' });
+    }
+  }
+  function closeSummary() {
+    setSummaryOpen(false);
+    requestAnimationFrame(() => document.getElementById('thread-summary-toggle')?.focus());
+  }
+  const summary = workspaceSessionId && agent && scope ? agent : undefined;
+
   const parent = overview ? project && 'Projects' : draft ? project?.name
     : sessionProject?.name ?? (sample ? 'Sample session' : undefined);
   return <WorkspaceFrame section="Home" title={title} parent={parent} heading={!(overview && project)}
-    actions={workspaceSessionId && agent && <ThreadActions key={agent.id} session={agent} />}
+    actions={workspaceSessionId && agent && <>
+      <SummaryButton open={summaryOpen} waiting={agent.turns.at(-1)?.approval?.status === 'pending'} onToggle={() => setSummaryOpen(!summaryOpen)} />
+      <ThreadActions key={agent.id} session={agent} />
+    </>}
     ownScroll={!overview && Boolean(draft || sample || agent)}
     sidebar={<SessionNavigation sessionId={overview ? undefined : sessionId} sessions={agents.data?.sessions ?? []}
       projects={projects.data ?? []} projectId={projectId} projectsError={projects.error} />}
@@ -162,13 +196,15 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       onOpen: () => updateUtility({ open: true }),
       size: workspaceSessionId ? { sessionId: workspaceSessionId, width: savedPane?.width, onCommit: (width) => updateUtility({ width }) } : undefined,
       content: (view) => sidebarOpen && <HomeUtility view={view} key={workspaceProjectId ?? (workspaceSessionId && `${workspaceSessionId}:${agent?.projectId ?? agent?.provider}`)}
-        scope={scope} savedFilesPane={savedPane} tabs={utilityTabs} tab={utilityTab} onPaneChange={(patch) => void updateUtility(patch)}
+        scope={scope} savedFilesPane={savedPane} turn={workspaceSessionId ? agent?.turns.at(-1) : undefined} onOpenActivity={openActivityFile} tabs={utilityTabs} tab={utilityTab} onPaneChange={(patch) => void updateUtility(patch)}
         onActivityHandled={onActivityHandled} activityFile={agent && activityFile?.request.sessionId === agent.id ? activityFile : undefined}
         onClose={async () => {
           await updateUtility({ open: false });
           requestAnimationFrame(() => document.getElementById('home-utility-open')?.focus());
         }} />,
     }}>
+    {summary && summaryOpen && scope && <SummaryPanel key={`summary:${summary.id}`} session={summary} projectName={sessionProject?.name} scope={scope}
+      onClose={closeSummary} onOpenActivity={openActivityFile} onReview={() => void reviewUncommitted()} />}
     {paneError && paneError.sessionId === workspaceSessionId &&
       <p role="alert" className="rule-b shrink-0 px-4 py-2 text-ui">{paneError.message}</p>}
     {agents.data?.historyError && <p role="alert" className="rule-b shrink-0 px-4 py-2 text-ui">{agents.data.historyError}</p>}
@@ -184,15 +220,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       : sample ? <Conversation sessionId={sample} />
       : agent ? <AgentConversation key={agent.id} session={agent} cursorAvailable={cursorAvailable}
         codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}
-        openFile={(turnId, toolCallId, path, diffLine) => {
-          setActivityFile({
-            request: { sessionId: agent.id, turnId, toolCallId, path, ...(diffLine === undefined ? {} : { diffLine }) },
-            revision: ++activityRevision.current,
-          });
-          // The file opens in the Files tab being read, else the first one.
-          const target = isFilesTab(utilityTab) && utilityTabs.includes(utilityTab) ? utilityTab : utilityTabs.find(isFilesTab) ?? 'files';
-          void updateUtility({ open: true, tab: target, tabs: utilityTabs.includes(target) ? utilityTabs : [...utilityTabs, target] });
-        }} />
+        openFile={openActivityFile} />
       : <div className="page-content">
           {agents.isPending ? <p role="status" className="text-ui text-muted">Loading session…</p>
             : <EmptyState title="Thread unavailable" description={agents.error?.message ?? 'Open a thread from the sidebar.'} />}

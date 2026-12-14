@@ -1,25 +1,28 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { FileSearch } from './file-search';
 import { retainTabFiles, workspaceExpandedLimit, workspaceTreeWidth } from '@yokai/workbench-contract';
 import type { Actions, WorkspaceEntry, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope, WorkspaceScroll } from '@yokai/workbench-contract';
-import { Button, ChevronDownIcon, CopyButton, FileTextIcon, FolderIcon, Resizable, ResizableHandle, ResizablePanel,
-  Tooltip, TreeViewIcon, Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel } from '@yokai/ui';
+import { Button, ChevronDownIcon, CopyButton, Resizable, ResizableHandle, ResizablePanel, Tooltip,
+  TreeViewIcon, Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel, FileTypeIcon, FolderTypeIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { ActivityFilePreview } from './activity-file-preview';
+import { useListMinShare } from './use-list-min-share';
 import type { ActivityFileRequest } from './activity-file-preview';
 
 export type ActivitySelection = { request: ActivityFileRequest; revision: number };
+/** A workspace file to show and point out in the tree. */
+export type OpenedFile = { path: string; revision: number };
 type Directory = Actions['listWorkspaceDirectory']['result'];
 type Preview = { file?: Actions['readWorkspaceFile']['result'] & { line?: number }; error?: string };
 type PaneUpdate = Omit<Actions['setWorkspaceFilesState']['args'], 'sessionId'>;
-
-/** Below this the two columns would squeeze each other, so the file sits above the tree. */
-const twoColumnsFrom = 440;
 
 function scrollPosition(element: HTMLElement): WorkspaceScroll {
   return { top: Math.max(0, Math.round(element.scrollTop)), left: Math.max(0, Math.round(element.scrollLeft)) };
 }
 
-function FileItems({ items, directories }: { items: WorkspaceEntry[]; directories: Record<string, Directory> }) {
+function FileItems({ items, directories, expanded }: {
+  items: WorkspaceEntry[]; directories: Record<string, Directory>; expanded: readonly string[];
+}) {
   return items.map((item) => {
     const folder = item.kind === 'directory';
     const children = directories[item.path];
@@ -31,26 +34,27 @@ function FileItems({ items, directories }: { items: WorkspaceEntry[]; directorie
           <TreeItemIndicator className="shrink-0 text-muted transition-transform motion-reduce:transition-none">
             <ChevronDownIcon size={12} />
           </TreeItemIndicator>
-          <FolderIcon size={14} className="shrink-0 text-muted" />
-        </> : <FileTextIcon size={14} className="ms-3 shrink-0 text-muted" />}
+          <FolderTypeIcon path={item.name} open={expanded.includes(item.path)} />
+        </> : <FileTypeIcon path={item.name} className="ms-3" />}
         <span className="min-w-0 truncate" title={item.name}>{item.name}</span>
       </TreeItemLabel>
       {children && <TreeGroup className="ps-3">
-        <FileItems items={children.entries} directories={directories} />
+        <FileItems items={children.entries} directories={directories} expanded={expanded} />
       </TreeGroup>}
     </TreeItem>;
   });
 }
 
 type Selection = { kind: 'activity'; activity: ActivitySelection }
-  | { kind: 'workspace'; path: string; line?: number; scroll?: WorkspaceScroll; restored?: true };
+  | { kind: 'workspace'; path: string; line?: number; scroll?: WorkspaceScroll; restored?: true; reveal?: true };
 
-export function WorkspaceFiles({ scope, tab, openTabs, activity, savedPane, onActivityHandled, onPathsChange }: {
+export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPane, onActivityHandled, onPathsChange }: {
   scope: WorkspaceScope;
   /** The Files tab being shown. Each has its own file; the tree is shared. */
   tab: WorkspaceFilesTab;
   openTabs: readonly WorkspacePaneTab[];
   activity?: ActivitySelection;
+  opened?: OpenedFile;
   savedPane?: WorkspaceFilesState;
   onActivityHandled(revision: number): void;
   /** Told which file each tab shows, so the pane can name them. */
@@ -59,13 +63,8 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, savedPane, onAc
   const initialFolders = useRef(savedPane?.expanded ?? []);
   const [treeShare, setTreeShare] = useState(savedPane?.treeWidthPercent ?? workspaceTreeWidth.initial);
   const [treeHidden, setTreeHidden] = useState(savedPane?.treeHidden ?? false);
-  const [narrow, setNarrow] = useState(true);
-  const measure = useCallback((element: HTMLElement | null) => {
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) => setNarrow(entry!.contentRect.width < twoColumnsFrom));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
+  const [measure, minShare] = useListMinShare();
+  const shownShare = Math.max(treeShare, minShare);
   const [roots, setRoots] = useState<WorkspaceEntry[]>();
   const [directories, setDirectories] = useState<Record<string, Directory>>({});
   const [expanded, setExpanded] = useState(initialFolders.current);
@@ -74,6 +73,7 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, savedPane, onAc
     ...Object.fromEntries(Object.entries({ ...(savedPane?.file ? { files: savedPane.file } : {}), ...savedPane?.tabFiles })
       .map(([id, file]) => [id, { kind: 'workspace', ...file, restored: true }])),
     ...(activity ? { [tab]: { kind: 'activity', activity } } : {}),
+    ...(opened ? { [tab]: { kind: 'workspace', path: opened.path, reveal: true } } : {}),
   }));
   const selection = selections[tab];
   const [preview, setPreview] = useState<Preview & { of: Selection }>();
@@ -159,6 +159,13 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, savedPane, onAc
     setSelections((current) => ({ ...current, [tab]: { kind: 'activity', activity } }));
   }, [activity, tab]);
 
+  const seenOpened = useRef(opened?.revision);
+  useEffect(() => {
+    if (!opened || opened.revision === seenOpened.current) return;
+    seenOpened.current = opened.revision;
+    setSelections((current) => ({ ...current, [tab]: { kind: 'workspace', path: opened.path, reveal: true } }));
+  }, [opened, tab]);
+
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -196,7 +203,8 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, savedPane, onAc
         ? await workbenchClient.agents.readActivityFile(selection.activity.request, { signal })
         : { ...await workbenchClient.agents.readWorkspaceFile({ scope, path: selection.path }, { signal }), line: selection.line };
       signal.throwIfAborted();
-      if (fromActivity || selection.restored) {
+      const reveal = fromActivity || selection.reveal;
+      if (reveal || selection.restored) {
         const listings: Record<string, Directory> = {};
         for (const [index, directory] of file.ancestors.entries()) {
           const include = file.ancestors[index + 1] ?? file.path;
@@ -205,7 +213,7 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, savedPane, onAc
         signal.throwIfAborted();
         setDirectories((previous) => ({ ...previous, ...listings }));
       }
-      const folders = fromActivity ? [...new Set([...expandedRef.current, ...file.ancestors])] : undefined;
+      const folders = reveal ? [...new Set([...expandedRef.current, ...file.ancestors])] : undefined;
       if (folders) {
         expandedRef.current = folders;
         setExpanded(folders);
@@ -232,7 +240,7 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, savedPane, onAc
 
   useLayoutEffect(() => {
     const viewport = tree.current;
-    // A hidden tree stacked under the file has no height to scroll within.
+    // A hidden tree has no height to scroll within.
     if (!viewport?.clientHeight) return;
     if (!treeReady.current) {
       treeReady.current = true;
@@ -250,6 +258,17 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, savedPane, onAc
     else if (rowBounds.top < viewportBounds.top) viewport.scrollTop -= viewportBounds.top - rowBounds.top;
   }, [selected, directories, roots, selection]);
 
+  const [query, setQuery] = useState('');
+  // Hiding the tree behind the results can lose its place.
+  useLayoutEffect(() => {
+    if (!query && tree.current && lastTreeScroll.current) tree.current.scrollTop = lastTreeScroll.current.top;
+  }, [query]);
+  function openFound(path: string) {
+    if (selection?.kind === 'activity') onActivityHandled(selection.activity.revision);
+    setSelections((current) => ({ ...current, [tab]: { kind: 'workspace', path, reveal: true } }));
+    setQuery('');
+  }
+
   const files = new Set(Object.values(directories).flatMap(({ entries }) =>
     entries.filter(({ kind }) => kind === 'file').map(({ path }) => path)));
   function showTree(shown: boolean) {
@@ -266,8 +285,8 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, savedPane, onAc
 
   return <section ref={measure} aria-label="Workspace files" className="flex h-full min-h-72 min-w-0 flex-col">
     {treeError && <p role="alert" className="rule-b shrink-0 px-3 py-1.5 text-xs wrap-anywhere">{treeError}</p>}
-    <Resizable orientation={narrow ? 'vertical' : 'horizontal'} className="min-h-0 min-w-0 flex-1 rounded-none! border-0"
-      layout={treeHidden ? [100, 0] : [100 - treeShare, treeShare]}
+    <Resizable orientation="horizontal" className="min-h-0 min-w-0 flex-1 rounded-none! border-0"
+      layout={treeHidden ? [100, 0] : [100 - shownShare, shownShare]}
       onLayoutChange={([, share], details) => {
         if (details.reason === 'resize' || share === undefined) return;
         setTreeHidden(share === 0);
@@ -298,14 +317,13 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, savedPane, onAc
           <p className="m-auto p-3 text-center text-xs text-muted">{treeHidden ? 'Show the file tree to pick a file.' : 'Select a file to preview.'}</p>
         </>}
     </ResizablePanel>
-    <ResizableHandle aria-label="Resize file preview and tree" className={narrow
-      ? 'relative h-px shrink-0 cursor-row-resize bg-line hover:bg-edge data-dragging:bg-edge before:absolute before:inset-x-0 before:-inset-y-1'
-      : 'relative z-10 w-px shrink-0 cursor-col-resize bg-line hover:bg-edge data-dragging:bg-edge before:absolute before:inset-y-0 before:-inset-x-1'} />
-    <ResizablePanel minSize={workspaceTreeWidth.min} maxSize={workspaceTreeWidth.max} collapsible
+    <ResizableHandle aria-label="Resize file preview and tree" className="relative z-10 w-px shrink-0 cursor-col-resize bg-line hover:bg-edge data-dragging:bg-edge before:absolute before:inset-y-0 before:-inset-x-1" />
+    <ResizablePanel minSize={minShare} maxSize={workspaceTreeWidth.max} collapsible
       className="flex min-h-0 min-w-0 flex-col gap-1.5 overflow-hidden p-0!">
     {!roots ? !treeError && <p role="status" className="p-2 text-xs text-muted">Loading workspace…</p>
         : !roots.length ? <p className="p-2 text-xs text-muted">This thread has no workspace folder.</p>
-          : <div ref={tree} className="min-h-0 flex-1 overflow-auto p-2 overscroll-contain [overflow-anchor:none]" onScroll={(event) => {
+          : <><FileSearch scope={scope} roots={roots} query={query} onQueryChange={setQuery} onOpen={openFound} />
+          <div ref={tree} hidden={Boolean(query.trim())} className="min-h-0 flex-1 overflow-auto p-2 overscroll-contain [overflow-anchor:none]" onScroll={(event) => {
             const scroll = scrollPosition(event.currentTarget);
             const previous = lastTreeScroll.current;
             if (previous?.top === scroll.top && previous.left === scroll.left) return;
@@ -334,9 +352,9 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, savedPane, onAc
                   throw error;
                 }
               }}>
-              <FileItems items={roots} directories={directories} />
+              <FileItems items={roots} directories={directories} expanded={expanded} />
             </Tree>
-          </div>}
+          </div></>}
     {Object.values(directories).some(({ limited }) => limited) &&
       <p className="px-2 pb-1.5 text-xs text-muted">Some folders show a limited set of entries.</p>}
     </ResizablePanel>

@@ -63,12 +63,13 @@ Workspace file search and "changed" marks in the tree are not in these three. Th
 ## Width and full view
 
 - The docked pane can be up to 1600px, still limited by the workspace's 360px minimum. Its default width is unchanged.
-- Full view covers the conversation and the section sidebar. The section rail stays.
-- Enter it with the header button, or drag the divider past half of the workspace minimum. On the focused divider, Enter and End do the same.
+- Full view covers the conversation, up to the left sidebar, which stays usable. With that sidebar shut it reaches the section rail.
+- Enter it with the header button, or drag the divider to within half of the workspace minimum of the sidebar, where **Release for full view** appears. The pane follows the pointer throughout; letting go short of that docks it. On the focused divider, Enter and End enter full view.
 - Leave it with **Exit full view**, Escape, Enter on the divider, or by dragging it back. The previous width returns.
 - The conversation keeps its layout and scroll position underneath and takes no focus while covered.
 - Escape is left alone when a menu, dialog, text field or terminal has it.
-- Full view is not saved. Changing thread, leaving Home or closing the pane ends it.
+- Full view is not saved. It stays across threads; leaving Home or closing the pane ends it.
+- A pointer press or release slides the pane's edge (240ms growing, 200ms shrinking). Keyboard changes are instant; reduced motion keeps only a fade.
 - Full view exists only when the pane is docked, at 960px and wider.
 
 ## Files
@@ -84,7 +85,7 @@ Workspace file search and "changed" marks in the tree are not in these three. Th
 
 - Two columns like Files: the diff on the left, the file list on the right, grouped by folder. The list can be hidden.
 - **Last turn** lists what the last turn's completed edits touched, from recorded diffs. A file edited twice shows both edits in order. **Uncommitted** reads Git in the main process, bounded in files and bytes, and says so when a folder is not a repository.
-- Each row shows M or A and line counts. Totals and "n/m viewed" sit above the list.
+- Each row shows A, M or D (deleted) and line counts. Totals and "n/m viewed" sit above the list.
 - The diff header has the file's name and folder, Unified or Split, previous and next file, **Viewed** and **Open in Files**. Unchanged lines still fold.
 - Viewed is remembered until that file changes again.
 

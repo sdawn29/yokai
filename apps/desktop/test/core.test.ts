@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { fork, spawn } from 'node:child_process';
+import { execFileSync, fork, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import type { ChildProcess } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
@@ -38,6 +38,8 @@ import { Supervisor } from '../src/extension/supervisor';
 import { listProjectSkills, readProjectSkill } from '../src/projects/project-skills';
 import { readActivityFile } from '../src/projects/activity-file';
 import { listWorkspaceDirectory } from '../src/projects/workspace-directory';
+import { searchWorkspaceFiles } from '../src/projects/workspace-search';
+import { readWorkspaceChanges } from '../src/projects/workspace-changes';
 import { ProjectStore } from '../src/projects/project-store';
 import { WorkbenchDatabase } from '../src/storage/workbench-database';
 
@@ -1659,4 +1661,157 @@ test('the pane action accepts tabs and tree visibility within limits', () => {
     { file: { path: '/a/b.ts' }, fileTab: 'browser' }]) {
     assert.equal(args.safeParse({ sessionId, ...patch }).success, false, JSON.stringify(patch));
   }
+});
+
+async function repository(context: TestContext) {
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-changes-')));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const git = (...args: string[]) => execFileSync('git', ['-C', root, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+    '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
+  git('init', '--quiet');
+  return { root, git, write: (name: string, content: string | Buffer) => writeFile(path.join(root, name), content) };
+}
+
+const signal = new AbortController().signal;
+const summary = ({ files }: Awaited<ReturnType<typeof readWorkspaceChanges>>, root: string) =>
+  files.map(({ path: file, ...rest }) => ({ name: path.relative(root, file), ...rest }));
+
+test('uncommitted changes list what differs from the last commit', async (context) => {
+  const { root, git, write } = await repository(context);
+  await mkdir(path.join(root, 'src'));
+  await Promise.all([write('src/edit.ts', 'one\ntwo\n'), write('gone.txt', 'bye\n'), write('same.txt', 'same\n'),
+    write('staged.txt', 'before\n'), write('.gitignore', 'ignored.txt\n')]);
+  git('add', '.');
+  git('commit', '--quiet', '-m', 'first');
+  await Promise.all([write('src/edit.ts', 'one\nthree\n'), rm(path.join(root, 'gone.txt')), write('new.txt', 'hello\r\n'),
+    write('staged.txt', 'after\n'), write('ignored.txt', 'no\n'), write('blob.bin', Buffer.from([0, 0xff])),
+    write('big.txt', 'x'.repeat(300 * 1024)), symlink('/etc/hosts', path.join(root, 'link'))]);
+  git('add', 'staged.txt');
+  // Rewritten with what it already held: Git sees a new time stamp, not a change.
+  await write('same.txt', 'same\n');
+
+  const changes = await readWorkspaceChanges([root], signal);
+  assert.equal(changes.repository, true);
+  assert.equal(changes.limited, false);
+  assert.deepEqual(summary(changes, root), [
+    { name: 'big.txt', status: 'A', skipped: 'large' },
+    { name: 'blob.bin', status: 'A', skipped: 'binary' },
+    { name: 'gone.txt', status: 'D', before: 'bye\n' },
+    { name: 'link', status: 'A', skipped: 'unreadable' },
+    { name: 'new.txt', status: 'A', after: 'hello\n' },
+    { name: path.join('src', 'edit.ts'), status: 'M', before: 'one\ntwo\n', after: 'one\nthree\n' },
+    { name: 'staged.txt', status: 'M', before: 'before\n', after: 'after\n' },
+  ]);
+});
+
+test('uncommitted changes cover only the folder asked for, and say when it is not a repository', async (context) => {
+  const { root, git, write } = await repository(context);
+  await mkdir(path.join(root, 'inner'));
+  await Promise.all([write('outside.txt', 'a\n'), write('inner/in.txt', 'b\n')]);
+  // Before the first commit everything is new.
+  const inner = path.join(root, 'inner');
+  assert.deepEqual(summary(await readWorkspaceChanges([inner], signal), inner), [{ name: 'in.txt', status: 'A', after: 'b\n' }]);
+  git('add', '.');
+  git('commit', '--quiet', '-m', 'first');
+  await write('outside.txt', 'changed\n');
+  git('checkout', '--quiet', '-b', 'feature/summary');
+  assert.deepEqual(await readWorkspaceChanges([inner], signal), { repository: true, limited: false, files: [], branches: [{ path: inner, branch: 'feature/summary' }] });
+  // A detached head is in Git but on no branch.
+  git('checkout', '--quiet', '--detach');
+  assert.deepEqual((await readWorkspaceChanges([inner], signal)).branches, [{ path: inner }]);
+
+  const plain = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-plain-')));
+  context.after(() => rm(plain, { recursive: true, force: true }));
+  assert.deepEqual(await readWorkspaceChanges([plain], signal), { repository: false, limited: false, files: [], branches: [] });
+});
+
+test('uncommitted changes are bounded in files', async (context) => {
+  const { root, write } = await repository(context);
+  await Promise.all(Array.from({ length: 105 }, (_, index) => write(`file-${index}.txt`, 'x\n')));
+  const changes = await readWorkspaceChanges([root], signal);
+  assert.equal(changes.files.length, 100);
+  assert.equal(changes.limited, true);
+});
+
+test('reading changes runs no program the repository names', async (context) => {
+  const { root, git, write } = await repository(context);
+  await Promise.all([write('tracked.txt', 'one\n'), write('.gitattributes', '*.txt filter=trap diff=trap\n')]);
+  git('add', '.');
+  git('commit', '--quiet', '-m', 'first');
+  const marker = path.join(root, '.git', 'ran');
+  const trap = path.join(root, '.git', 'trap.sh');
+  await writeFile(trap, `#!/bin/sh\ntouch '${marker}'\ncat\n`, { mode: 0o755 });
+  for (const key of ['core.fsmonitor', 'filter.trap.clean', 'filter.trap.smudge', 'filter.trap.process',
+    'diff.trap.textconv', 'diff.trap.command', 'diff.external']) git('config', key, trap);
+  git('config', 'core.hooksPath', path.join(root, '.git'));
+  // A filter name may hold `=`.
+  await write('.gitattributes', '*.txt filter=trap diff=trap\n*.md filter=a=b\n');
+  git('config', 'filter.a=b.clean', trap);
+  // A repository inside this one brings its own config.
+  const inner = path.join(root, 'inner');
+  await mkdir(inner);
+  const nested = (...args: string[]) => execFileSync('git', ['-C', inner, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+    '-c', 'commit.gpgsign=false', ...args], { stdio: 'ignore' });
+  nested('init', '--quiet');
+  await write('inner/file.txt', 'one\n');
+  nested('add', '.');
+  nested('commit', '--quiet', '-m', 'first');
+  execFileSync('git', ['-C', root, '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'filter.trap.clean=', '-c', 'filter.trap.process=', 'add', 'inner'], { stdio: 'ignore' });
+  nested('config', 'core.fsmonitor', trap);
+  await Promise.all([write('inner/file.txt', 'two\n'), write('note.md', 'note\n')]);
+  await rm(marker, { force: true });
+  await write('tracked.txt', 'two\n');
+  const changes = await readWorkspaceChanges([root], signal);
+  assert.ok(changes.files.some((file) => file.path === path.join(root, 'tracked.txt') && file.after === 'two\n'));
+  await assert.rejects(readFile(marker), { code: 'ENOENT' });
+});
+
+test('a thread keeps what its Changes tab shows, and forgets the oldest viewed marks', (context) => {
+  const sessions = new AgentSessions(mockAgent, () => {});
+  context.after(() => sessions.stopAll());
+  const sessionId = sessions.create('mock', [tmpdir()]);
+  const saved = () => sessions.snapshot().sessions.find(({ id }) => id === sessionId)!.filesPane!.changes!;
+  sessions.setWorkspaceFilesState({ sessionId, changes: { source: 'uncommitted', viewed: { path: 'a.ts', mark: 'one' } } });
+  sessions.setWorkspaceFilesState({ sessionId, changes: { listHidden: true, viewed: { path: 'b.ts', mark: 'two' } } });
+  sessions.setWorkspaceFilesState({ sessionId, changes: { viewed: { path: 'a.ts', mark: 'three' } } });
+  assert.deepEqual(saved(), { source: 'uncommitted', listHidden: true,
+    viewed: [{ path: 'b.ts', mark: 'two' }, { path: 'a.ts', mark: 'three' }] });
+  sessions.setWorkspaceFilesState({ sessionId, changes: { viewed: { path: 'b.ts', mark: null } } });
+  assert.deepEqual(saved().viewed, [{ path: 'a.ts', mark: 'three' }]);
+  for (let index = 0; index < 200; index++) sessions.setWorkspaceFilesState({ sessionId, changes: { viewed: { path: `${index}.ts`, mark: 'x' } } });
+  assert.equal(saved().viewed!.length, 200);
+  assert.equal(saved().viewed![0]!.path, '0.ts');
+
+  const { args } = actionSchemas.setWorkspaceFilesState;
+  for (const patch of [{ tabs: ['changes'], tab: 'changes' }, { changes: { source: 'turn', listWidthPercent: 45 } }]) {
+    assert.equal(args.safeParse({ sessionId, ...patch }).success, true, JSON.stringify(patch));
+  }
+  for (const patch of [{ changes: { source: 'branch' } }, { changes: { listWidthPercent: 90 } },
+    { changes: { viewed: { path: 'a', mark: 'x'.repeat(33) } } }]) {
+    assert.equal(args.safeParse({ sessionId, ...patch }).success, false, JSON.stringify(patch));
+  }
+  assert.equal(actionSchemas.readWorkspaceChanges.args.safeParse({ scope: { kind: 'thread', sessionId }, requestId: randomUUID() }).success, true);
+  assert.equal(actionSchemas.readWorkspaceChanges.args.safeParse({ scope: { kind: 'thread', sessionId }, requestId: randomUUID(), folder: '/' }).success, false);
+});
+
+test('file search matches names and paths below the workspace folders', async (context) => {
+  const directory = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-search-')));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const [root, other] = [path.join(directory, 'root'), path.join(directory, 'other')];
+  await Promise.all(['root/src/deep', 'root/node_modules/pkg', 'root/.git', 'other'].map((name) => mkdir(path.join(directory, name), { recursive: true })));
+  await Promise.all(['root/src/deep/Notes.ts', 'root/notes.md', 'root/src/other.ts', 'root/node_modules/pkg/notes.js',
+    'root/.git/notes', 'other/my-notes.txt', 'private-notes'].map((name) => writeFile(path.join(directory, name), '')));
+  await symlink(path.join(directory, 'private-notes'), path.join(root, 'notes-link'));
+  const search = async (query: string, roots = [root, other]) => {
+    const result = await searchWorkspaceFiles(roots, query, signal);
+    return { limited: result.limited, names: result.entries.map((entry) => path.relative(directory, entry.path)) };
+  };
+  // Names that start with the query come first, then other names, then paths that hold it.
+  assert.deepEqual(await search('NOTES'), { limited: false, names: ['root/notes.md', 'root/src/deep/Notes.ts', 'other/my-notes.txt'].map(path.normalize) });
+  assert.deepEqual((await search('src/deep')).names, [path.normalize('root/src/deep/Notes.ts')]);
+  assert.deepEqual((await search('root')).names, [], 'the folder\'s own path does not match');
+  await Promise.all(Array.from({ length: 120 }, (_, index) => writeFile(path.join(other, `many-${index}.txt`), '')));
+  const many = await search('many');
+  assert.deepEqual([many.names.length, many.limited], [100, true]);
+  await assert.rejects(searchWorkspaceFiles([root], 'x', AbortSignal.abort()), { name: 'AbortError' });
 });

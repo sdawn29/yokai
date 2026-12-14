@@ -9,6 +9,8 @@ import type { SidebarSide } from './sidebar-layout';
 interface LayoutState {
   leftOpen: boolean;
   homeRightOpen: boolean;
+  /** The Summary card beside a thread. */
+  summaryOpen: boolean;
   sidebarWidths: Partial<Record<SidebarSide, number>>;
   utilityTab: WorkspacePaneTab;
   utilityFile: 'readme' | 'manifest';
@@ -22,6 +24,7 @@ interface LayoutState {
   setLastThread(id: string): void;
   setLeftOpen(open: boolean): void;
   setHomeRightOpen(open: boolean): void;
+  setSummaryOpen(open: boolean): void;
   setSidebarWidth(side: SidebarSide, width: number): void;
   resetSidebarWidths(): void;
   setUtilityTab(tab: LayoutState['utilityTab']): void;
@@ -36,6 +39,7 @@ interface LayoutState {
 const savedLayout = z.object({
   leftOpen: z.boolean(),
   homeRightOpen: z.boolean(),
+  summaryOpen: z.boolean().optional().catch(undefined),
   utilityTab: z.enum(workspacePaneTabs).optional(),
   sidebarWidths: z.object({
     left: z.number().min(sidebarLayout.left.min).max(sidebarLayout.left.max).optional(),
@@ -48,6 +52,7 @@ const savedLayout = z.object({
 export const useLayout = create<LayoutState>()(persist((set) => ({
   leftOpen: true,
   homeRightOpen: true,
+  summaryOpen: false,
   sidebarWidths: {},
   utilityTab: 'browser',
   utilityFile: 'readme',
@@ -58,6 +63,7 @@ export const useLayout = create<LayoutState>()(persist((set) => ({
   setLastThread: (lastThread) => set({ lastThread }),
   setLeftOpen: (leftOpen) => set({ leftOpen }),
   setHomeRightOpen: (homeRightOpen) => set({ homeRightOpen }),
+  setSummaryOpen: (summaryOpen) => set({ summaryOpen }),
   setSidebarWidth: (side, width) => set(({ sidebarWidths }) =>
     sidebarWidths[side] === width ? {} : { sidebarWidths: { ...sidebarWidths, [side]: width } }),
   resetSidebarWidths: () => set({ sidebarWidths: {} }),
@@ -70,9 +76,9 @@ export const useLayout = create<LayoutState>()(persist((set) => ({
   closeView: (id) => set(({ openViews }) => ({ openViews: openViews.filter((view) => view !== id) })),
 }), {
   name: layoutStorageKey,
-  partialize: ({ leftOpen, homeRightOpen, sidebarWidths, diffView, utilityTab, lastThread }) => ({ leftOpen, homeRightOpen, sidebarWidths, diffView, utilityTab, lastThread }),
+  partialize: ({ leftOpen, homeRightOpen, summaryOpen, sidebarWidths, diffView, utilityTab, lastThread }) => ({ leftOpen, homeRightOpen, summaryOpen, sidebarWidths, diffView, utilityTab, lastThread }),
   merge: (stored, current) => {
     const parsed = savedLayout.safeParse(stored);
-    return parsed.success ? { ...current, ...parsed.data } : current;
+    return parsed.success ? { ...current, ...parsed.data, summaryOpen: parsed.data.summaryOpen ?? current.summaryOpen } : current;
   },
 }));

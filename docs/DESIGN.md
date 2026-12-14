@@ -5,7 +5,8 @@ This is the design system for Yokai's renderer (`apps/web`) and shared UI packag
 ## Principles
 
 - **Flat.** Structure comes from steps of gray, not from borders and shadows. A group is either a fill step or a hairline list, never both. Only floating overlays cast a shadow.
-- **Color means state.** The interface is grayscale. Color appears only to say something: a status, a warning, a failure, an addition or removal in a diff, or a provider's own mark.
+- **Translucency only for floating cards.** A card that floats over the chat, such as Summary, may use a blurred see-through background. It turns solid when the system asks for less transparency.
+- **Color means state.** The interface is grayscale. Color appears only to say something: a status, a warning, a failure, an addition or removal in a diff, a provider's own mark, or a file's type: files and folders use the Catppuccin icons (`FileTypeIcon`, `FolderTypeIcon`), in the tree, tabs, diffs, changed files and tool rows.
 - **One clear hierarchy.** One page title, then headings, then body text, then metadata. Each level differs in size or weight, never both at once without reason.
 - **Shared pieces.** Every surface is built from components in `@yokai/ui`, which wrap UI SDK behaviors. A feature does not restyle a shared component or draw its own copy of one. Every copy action is `CopyButton`: a copy icon with an accessible name, which shows a check, or a warning if copying failed, for two seconds.
 - **Dense, but legible.** Compact rows and controls, a little inset padding everywhere, readable secondary text.
@@ -19,11 +20,11 @@ The window is a row of four regions on the canvas color:
 | Section rail | 48 px | sidebar | Home, Extensions, Tools; Settings at the bottom. 32 px icon buttons, 4 px apart. |
 | Section sidebar | 232 px default, resizable | sidebar | Main action, Search, then labelled groups of rows. |
 | Workspace | Remaining | canvas | 44 px header with the breadcrumb, the page status and page actions; then the page. |
-| Utility pane (Home only) | 288 px default, resizable | sidebar | Browser and Files tabs, the file tree, then the preview. |
+| Utility pane (Home only) | 288 px default, resizable | canvas | Browser and Files tabs, the file tree, then the preview. |
 
 - Toolbars and headers are 44 px tall. The breadcrumb names the section and the page, such as **Settings / Providers / Codex**, with the last part in ink and semibold.
 - Page content starts 32 px from the workspace edges (24 px from the header) and is capped at a readable width: 720 px for a thread, 760 px for detail and settings pages, 960 px for the tool runner.
-- Below 960 px the section sidebar opens over the workspace, and the utility pane moves under the composer with its own tab row, capped at 40% of the window height.
+- Below 960 px the utility pane stays on the right and opens over the workspace, up to 22rem wide; it never moves under the composer. A section sidebar with no room to dock opens over the workspace too. Columns inside the pane, such as a file and its tree, stay side by side at every width.
 
 ## Color
 
@@ -33,8 +34,8 @@ All colors are tokens in `packages/ui/src/theme.css`, available as Tailwind util
 
 | Token | Value | Use |
 |---|---|---|
-| `canvas` | `#141414` | Workspace ground |
-| `sidebar` | `#1b1b1b` | Rail, sidebars, utility pane, composer, grouped panels |
+| `canvas` | `#141414` | Workspace ground, utility pane, the collapsed header |
+| `sidebar` | `#1b1b1b` | Rail, left sidebar, composer, grouped panels |
 | `panel` | `#202020` | Overlays |
 | `inset` | `#171717` | Fields, code, logs, command output |
 | `raised` | `#2a2a2a` | Hover, secondary buttons, the user's message |
@@ -62,7 +63,7 @@ Rules:
 - Use the strong value for text and shapes only. Use the soft tint behind a status label or a notice, never as a page or panel fill.
 - The primary button is light gray, not a tone. Danger actions use the danger tint, not a solid red block.
 - Provider marks keep their own colors, such as Claude Code's terracotta.
-- Diffs use positive and danger for added and removed lines; code uses syntax colors inside code blocks only.
+- Diffs use positive and danger for added and removed lines; code uses syntax colors only in code blocks, file previews and diff lines, from the Catppuccin Mocha palette.
 
 ## Typography
 

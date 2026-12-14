@@ -1,8 +1,8 @@
 import {
-  ArrowDownIcon as ArrowDown, ArrowsInSimpleIcon as ArrowsInSimple, ArrowsOutSimpleIcon as ArrowsOutSimple, ArrowClockwiseIcon as ArrowClockwise, ArrowElbowDownLeftIcon as ArrowElbowDownLeft, ArrowUpIcon as ArrowUp, CaretDownIcon as CaretDown, CaretLeftIcon as CaretLeft,
+  ArrowDownIcon as ArrowDown, ArrowRightIcon as ArrowRight, ArticleIcon as Article, GitBranchIcon as GitBranch, LaptopIcon as Laptop, RobotIcon as Robot, ArrowsInSimpleIcon as ArrowsInSimple, ArrowsOutSimpleIcon as ArrowsOutSimple, ArrowClockwiseIcon as ArrowClockwise, ArrowElbowDownLeftIcon as ArrowElbowDownLeft, ArrowUpIcon as ArrowUp, CaretDownIcon as CaretDown, CaretLeftIcon as CaretLeft,
   CaretRightIcon as CaretRight, CheckIcon as Check, CheckCircleIcon as CheckCircle, CircleIcon as Circle, CircleDashedIcon as CircleDashed,
-  CommandIcon as Command, CopyIcon as Copy, DotsThreeIcon as DotsThree, FileCodeIcon as FileCode, FileTextIcon as FileText, FolderIcon as Folder,
-  FolderPlusIcon as FolderPlus, GearIcon as Gear, GhostIcon as Ghost, GlobeIcon as Globe, HouseIcon as House,
+  CommandIcon as Command, CopyIcon as Copy, DotsThreeIcon as DotsThree, FileTextIcon as FileText, FolderIcon as Folder,
+  FolderPlusIcon as FolderPlus, GearIcon as Gear, GhostIcon as Ghost, GitDiffIcon as GitDiff, GlobeIcon as Globe, HouseIcon as House,
   MagnifyingGlassIcon as MagnifyingGlass, NotePencilIcon as NotePencil, PlusIcon as Plus, SidebarSimpleIcon as SidebarSimple, SlidersHorizontalIcon as SlidersHorizontal,
   SquaresFourIcon as SquaresFour, StopIcon as Stop, TerminalWindowIcon as TerminalWindow, TreeStructureIcon as TreeStructure, WarningIcon as Warning, WrenchIcon as Wrench,
   XIcon as X, XCircleIcon as XCircle,
@@ -19,9 +19,15 @@ function decorate(Phosphor: Glyph, defaults?: IconProps) {
 /* Phosphor has one sidebar glyph, so the right-hand controls mirror it. */
 export const ArrowDownIcon = decorate(ArrowDown);
 export const ArrowUpIcon = decorate(ArrowUp);
+export const ArrowRightIcon = decorate(ArrowRight);
+export const AgentIcon = decorate(Robot);
+export const BranchIcon = decorate(GitBranch);
+export const LaptopIcon = decorate(Laptop);
+export const SummaryIcon = decorate(Article);
 export const CollapseIcon = decorate(ArrowsInSimple);
 export const ExpandIcon = decorate(ArrowsOutSimple);
 export const RetryIcon = decorate(ArrowClockwise);
+export const DiffIcon = decorate(GitDiff);
 export const BlocksIcon = decorate(SquaresFour);
 export const CheckIcon = decorate(Check);
 export const ChevronDownIcon = decorate(CaretDown);
@@ -36,7 +42,6 @@ export const CopyIcon = decorate(Copy);
 export const ComposeIcon = decorate(NotePencil);
 export const CornerDownLeftIcon = decorate(ArrowElbowDownLeft);
 export const EllipsisIcon = decorate(DotsThree);
-export const FileCodeIcon = decorate(FileCode);
 export const FileTextIcon = decorate(FileText);
 export const FolderAddIcon = decorate(FolderPlus);
 export const FolderIcon = decorate(Folder);

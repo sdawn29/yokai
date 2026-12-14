@@ -37,6 +37,8 @@ export interface WorkbenchClient {
     setActivityDisclosure(args: Actions['setActivityDisclosure']['args']): Promise<null>;
     listWorkspaceDirectory(args: Omit<Actions['listWorkspaceDirectory']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['listWorkspaceDirectory']['result']>;
     readWorkspaceFile(args: Omit<Actions['readWorkspaceFile']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readWorkspaceFile']['result']>;
+    readWorkspaceChanges(args: Omit<Actions['readWorkspaceChanges']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readWorkspaceChanges']['result']>;
+    searchWorkspaceFiles(args: Omit<Actions['searchWorkspaceFiles']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['searchWorkspaceFiles']['result']>;
     setWorkspaceFilesState(args: Actions['setWorkspaceFilesState']['args']): Promise<null>;
     searchConversations(query: string): Promise<Actions['searchConversations']['result']>;
     listCursorModels(options?: RequestOptions): Promise<Actions['listCursorModels']['result']>;

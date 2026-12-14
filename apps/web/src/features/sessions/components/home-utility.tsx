@@ -1,4 +1,5 @@
-import { Button, CollapseIcon, ExpandIcon, FileCodeIcon, FileTextIcon, FolderIcon, GhostIcon, GlobeIcon, PanelRightCloseIcon, PaneTabs, StatusLabel, Toggle, Tooltip } from '@yokai/ui';
+import { Button, CollapseIcon, DiffIcon, ExpandIcon, FolderIcon, GhostIcon,
+  GlobeIcon, PanelRightCloseIcon, PaneTabs, StatusLabel, Toggle, Tooltip, FileTypeIcon } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import type { PaneView } from '../../../app/workspace-frame';
 import { workspace } from '../../../config/constants';
@@ -6,9 +7,10 @@ import { workbenchClient } from '../../../platform/client';
 import { sampleFiles, samplePreviewUrl } from '../session-preview';
 import { useEffect, useRef, useState } from 'react';
 import { isFilesTab, workspaceFilesTabs } from '@yokai/workbench-contract';
-import type { WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope } from '@yokai/workbench-contract';
+import type { AgentTurn, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope } from '@yokai/workbench-contract';
+import { WorkspaceChanges } from './workspace-changes';
 import { WorkspaceFiles } from './workspace-files';
-import type { ActivitySelection } from './workspace-files';
+import type { ActivitySelection, OpenedFile } from './workspace-files';
 
 function BrowserPreview() {
   return <div className="ui-inset overflow-hidden">
@@ -35,10 +37,9 @@ function FilesPreview() {
     </h2>
     <ul role="list" className="grid gap-0.5">
       {fileIds.map((id) => {
-        const Icon = id === 'readme' ? FileTextIcon : FileCodeIcon;
         return <li key={id}>
           <Toggle className="h-auto min-h-control w-full justify-start gap-1.5 rounded-control border-0 px-3 text-xs data-pressed:bg-selected" pressed={selected === id}
-            onPressedChange={() => select(id)}><Icon size={14} />{sampleFiles[id].name}</Toggle>
+            onPressedChange={() => select(id)}><FileTypeIcon path={sampleFiles[id].name} />{sampleFiles[id].name}</Toggle>
         </li>;
       })}
     </ul>
@@ -51,17 +52,21 @@ function FilesPreview() {
 
 const kinds = {
   browser: { label: 'Browser', icon: <GlobeIcon size={13} /> },
+  changes: { label: 'Changes', icon: <DiffIcon size={13} /> },
   files: { label: 'Files', icon: <FolderIcon size={13} /> },
-} satisfies Record<'browser' | 'files', unknown>;
+} satisfies Record<'browser' | 'changes' | 'files', unknown>;
 
 const nameOf = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
 
-export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, onActivityHandled, tabs, tab, onPaneChange, view: { full, setFull } }: {
+export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, turn, onOpenActivity, onActivityHandled, tabs, tab, onPaneChange, view: { full, setFull } }: {
   view: PaneView;
   onClose(): void;
   activityFile?: ActivitySelection;
   scope?: WorkspaceScope;
   savedFilesPane?: WorkspaceFilesState;
+  /** The thread's last turn, whose edits the Changes tab lists. */
+  turn?: AgentTurn;
+  onOpenActivity(turnId: string, toolCallId: string, path: string): void;
   onActivityHandled(revision: number): void;
   tabs: readonly WorkspacePaneTab[];
   tab: WorkspacePaneTab;
@@ -69,6 +74,8 @@ export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, onAc
 }) {
   const [paths, setPaths] = useState<Partial<Record<WorkspaceFilesTab, string>>>(() => Object.fromEntries(
     Object.entries({ files: savedFilesPane?.file, ...savedFilesPane?.tabFiles }).flatMap(([id, file]) => file ? [[id, file.path]] : [])));
+  const [opened, setOpened] = useState<OpenedFile>();
+  const openings = useRef(0);
   const wasFull = useRef(full);
   // Full view swaps the button that was used for its counterpart, which would drop focus to the page.
   useEffect(() => {
@@ -78,24 +85,34 @@ export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, onAc
   }, [full]);
   // The browser and sample files exist only to show the web preview what the desktop does.
   const preview = workbenchClient.mode === 'preview';
-  const offered = preview ? ['browser', 'files'] as const : ['files'] as const;
-  const open = tabs.filter((value) => preview || isFilesTab(value));
+  const offered = preview ? ['browser', 'files'] as const : ['changes', 'files'] as const;
+  const open = tabs.filter((value) => isFilesTab(value) || (preview ? value === 'browser' : value === 'changes'));
   const active = open.includes(tab) ? tab : open[0];
   // Every Files tab shows through one view, so the tree stays as it is from tab to tab.
   const filesTab = isFilesTab(active) ? active : open.find(isFilesTab) ?? 'files';
 
   const files = scope
-    ? <WorkspaceFiles scope={scope} tab={filesTab} openTabs={open} activity={activityFile} savedPane={savedFilesPane} onActivityHandled={onActivityHandled} onPathsChange={setPaths} />
+    ? <WorkspaceFiles scope={scope} tab={filesTab} openTabs={open} activity={activityFile} opened={opened} savedPane={savedFilesPane} onActivityHandled={onActivityHandled} onPathsChange={setPaths} />
     : preview ? <FilesPreview /> : <p className="px-1.5 py-1 text-xs text-muted">Choose a project to browse its files.</p>;
   const browser = <div className="h-full overflow-y-auto overscroll-contain p-2.5"><BrowserPreview /></div>;
   const filesView = <section aria-label="Files" className={`flex h-full min-w-0 flex-col overflow-y-auto overscroll-contain ${scope ? '' : 'p-2'}`}>{files}</section>;
 
+  /** Shows a workspace file in the Files tab being read, else the first one. */
+  function openWorkspaceFile(path: string) {
+    setOpened({ path, revision: ++openings.current });
+    onPaneChange({ tab: filesTab, tabs: open.includes(filesTab) ? open : [...open, filesTab] });
+  }
+  const changes = scope
+    ? <WorkspaceChanges scope={scope} saved={savedFilesPane?.changes} turn={turn} onOpenFile={openWorkspaceFile} onOpenActivity={onOpenActivity} />
+    : <p className="px-3 py-2 text-xs text-muted">Choose a project to review its changes.</p>;
+
   return <PaneTabs label="Open tabs" value={active}
     tabs={open.map((value) => {
+      if (value === 'changes') return { value, content: changes, ...kinds.changes };
       if (!isFilesTab(value)) return { value, content: browser, ...kinds.browser };
       const path = paths[value];
       // A Files tab is named for the file it is showing.
-      return { value, content: filesView, panel: 'files', ...kinds.files, ...(path ? { label: nameOf(path), icon: <FileTextIcon size={13} /> } : {}) };
+      return { value, content: filesView, panel: 'files', ...kinds.files, ...(path ? { label: nameOf(path), icon: <FileTypeIcon path={path} size={13} /> } : {}) };
     })}
     onChange={(tab) => onPaneChange({ tab })}
     onClose={(closed) => {
@@ -110,11 +127,11 @@ export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, onAc
       const next = added === 'files' ? workspaceFilesTabs.find((id) => !open.includes(id)) ?? workspaceFilesTabs.at(-1)! : added;
       onPaneChange({ tab: next, tabs: open.includes(next) ? open : [...open, next] });
     }}
-    actions={full ? <Button id="home-utility-full" onClick={() => setFull?.(false)} aria-keyshortcuts="Escape"
+    actions={full ? <Button id="home-utility-full" onClick={(event) => setFull?.(false, event.detail > 0)} aria-keyshortcuts="Escape"
       className="h-7 min-h-7! shrink-0 gap-1.5 rounded-full! bg-raised px-2.5 text-xs">
       <CollapseIcon size={13} />Exit full view<kbd aria-hidden="true" className="border-0 bg-transparent p-0 font-sans text-caption text-subtle">Esc</kbd>
     </Button> : <>{setFull && <Tooltip text="Full view" side="bottom"><Button id="home-utility-full" aria-label="Full view" className="size-7 shrink-0 justify-center rounded-full! p-0 text-muted"
-      onClick={() => setFull(true)}><ExpandIcon size={14} /></Button></Tooltip>}<Button id="home-utility-close" aria-label="Collapse right sidebar" aria-expanded="true"
+      onClick={(event) => setFull(true, event.detail > 0)}><ExpandIcon size={14} /></Button></Tooltip>}<Button id="home-utility-close" aria-label="Collapse right sidebar" aria-expanded="true"
       aria-controls="home-utility" className="size-7 shrink-0 justify-center rounded-full! p-0 text-muted" onClick={onClose}>
       <PanelRightCloseIcon size={16} aria-hidden="true" />
     </Button></>} />;

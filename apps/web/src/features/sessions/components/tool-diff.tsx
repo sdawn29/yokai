@@ -2,12 +2,15 @@ import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useR
 import type { ReactNode } from 'react';
 import type { Actions, AgentToolCall } from '@yokai/workbench-contract';
 import { activityDiffLineLimit } from '@yokai/workbench-contract';
-import { ArrowDownIcon, ArrowUpIcon, Button, FileCodeIcon, SegmentedControl, SegmentedControlItem } from '@yokai/ui';
+import { ArrowDownIcon, ArrowUpIcon, Button, SegmentedControl, SegmentedControlItem, FileTypeIcon } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import { workbenchClient } from '../../../platform/client';
+import { lineSyntax } from './file-syntax';
+import type { Segment } from './file-syntax';
 
 type FileDiff = NonNullable<AgentToolCall['diffs']>[number];
 type OpenDiffLine = (diffLine: number, change?: number) => void;
+type DiffView = ReturnType<typeof useLayout.getState>['diffView'];
 
 const lineStyle = { ' ': '', '-': 'bg-danger/10', '+': 'bg-positive/10' };
 const signStyle = { ' ': 'text-subtle', '-': 'text-danger', '+': 'text-positive' };
@@ -22,14 +25,34 @@ type DiffLine = {
   change?: number;
 };
 
+/** Each side of a diff, coloured by line. */
+export type DiffSyntax = { before: Segment[][]; after: Segment[][] };
+
+export const diffSyntax = (path: string, before: string[], after: string[]): DiffSyntax =>
+  ({ before: lineSyntax(path, before.join('')), after: lineSyntax(path, after.join('')) });
+
 type DiffSection = { key: string; lines: DiffLine[]; fold?: boolean };
 type DiffContext = { sections: DiffSection[]; expanded: ReadonlySet<string>; toggle(key: string): void };
 
-function diffLines(before: string[], after: string[]) {
+export const textLines = (text: string) => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+
+export function diffLines(before: string[], after: string[]) {
   const columns = after.length + 1;
   const common = new Uint16Array((before.length + 1) * columns);
-  for (let oldLine = before.length - 1; oldLine >= 0; oldLine--) {
-    for (let newLine = after.length - 1; newLine >= 0; newLine--) {
+  // Lines shared at the start and end need no table, which keeps a small edit to a long file cheap.
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start++;
+  let tail = 0;
+  while (tail < before.length - start && tail < after.length - start && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
+  for (let index = 0; index <= tail; index++) common[(before.length - index) * columns + after.length - index] = index;
+  for (let oldLine = before.length - tail - 1; oldLine >= start; oldLine--) {
+    common[oldLine * columns + after.length - tail] = tail;
+  }
+  for (let newLine = after.length - tail - 1; newLine >= start; newLine--) {
+    common[(before.length - tail) * columns + newLine] = tail;
+  }
+  for (let oldLine = before.length - tail - 1; oldLine >= start; oldLine--) {
+    for (let newLine = after.length - tail - 1; newLine >= start; newLine--) {
       const cell = oldLine * columns + newLine;
       common[cell] = before[oldLine] === after[newLine] ? 1 + common[cell + columns + 1]!
         : Math.max(common[cell + columns]!, common[cell + 1]!);
@@ -62,7 +85,7 @@ function diffLines(before: string[], after: string[]) {
 }
 
 export function countChanges({ before, after }: Pick<FileDiff, 'before' | 'after'>) {
-  const split = (text: string) => text.match(/[^\n]*\n|[^\n]+$/g)?.slice(0, activityDiffLineLimit) ?? [];
+  const split = (text: string) => textLines(text).slice(0, activityDiffLineLimit);
   const { lines } = diffLines(split(before ?? ''), split(after));
   return { added: lines.filter(({ sign }) => sign === '+').length, removed: lines.filter(({ sign }) => sign === '-').length };
 }
@@ -94,7 +117,7 @@ function splitRows(lines: DiffLine[]) {
   return rows;
 }
 
-function contextSections(lines: DiffLine[], hasChanges: boolean): DiffSection[] {
+export function contextSections(lines: DiffLine[], hasChanges: boolean): DiffSection[] {
   if (!hasChanges) return [{ key: 'all', lines }];
   const context = 3;
   const sections: DiffSection[] = [];
@@ -155,10 +178,12 @@ function LineNumber({ line, value }: { line?: DiffLine; value?: number }) {
   </td>;
 }
 
-function LineContent({ line, onOpen }: { line: DiffLine; onOpen: OpenDiffLine }) {
-  const { text, sign, old, target } = line;
-  const content = text.replace(/\r?\n$/, '') || ' ';
-  if (target === undefined) return <code className="block bg-transparent px-2 py-0">{content}</code>;
+function LineContent({ line, syntax, onOpen }: { line: DiffLine; syntax?: DiffSyntax; onOpen?: OpenDiffLine }) {
+  const { text, sign, old, next, target } = line;
+  const segments = next === undefined ? syntax?.before[old! - 1] : syntax?.after[next - 1];
+  const content = segments?.length ? segments.map((segment, index) => <span key={index} className={segment.className}>{segment.text}</span>)
+    : text.replace(/\r?\n$/, '') || ' ';
+  if (target === undefined || !onOpen) return <code className="block bg-transparent px-2 py-0">{content}</code>;
   return <Button className="min-h-0! w-full justify-start rounded-none px-2 py-0! text-start font-mono
     text-xs! leading-5! font-normal text-inherit! h-auto! whitespace-[inherit]! hover:bg-white/8!"
     onClick={() => onOpen(target, line.change)}>
@@ -169,11 +194,11 @@ function LineContent({ line, onOpen }: { line: DiffLine; onOpen: OpenDiffLine })
 
 const currentChangeStyle = 'data-current-change:[&>td]:bg-raised';
 
-function SplitDiff({ activeChange, onOpen, ...context }: DiffContext & {
-  activeChange: number; onOpen: OpenDiffLine;
+function SplitDiff({ activeChange, syntax, onOpen, ...context }: DiffContext & {
+  activeChange: number; syntax?: DiffSyntax; onOpen?: OpenDiffLine;
 }) {
   const cell = 'p-0 align-top whitespace-pre-wrap wrap-anywhere';
-  return <table className="w-full min-w-[28rem] table-fixed border-collapse font-mono text-xs leading-5 text-ink">
+  return <table className="diff-source w-full min-w-[28rem] table-fixed border-collapse font-mono text-xs leading-5 text-ink">
     <colgroup><col className="w-12" /><col /><col className="w-12" /><col /></colgroup>
     <thead className="sr-only">
       <tr><th scope="col">Old</th><th scope="col">Before</th><th scope="col">New</th><th scope="col">After</th></tr>
@@ -183,14 +208,46 @@ function SplitDiff({ activeChange, onOpen, ...context }: DiffContext & {
         data-current-change={(before?.change ?? after?.change) === activeChange ? '' : undefined}>
         <LineNumber line={before} value={before?.old} />
         <td className={`${cell} ${before ? lineStyle[before.sign] : 'bg-ink/3'}`}>
-          {before && <LineContent line={before} onOpen={onOpen} />}
+          {before && <LineContent line={before} syntax={syntax} onOpen={onOpen} />}
         </td>
         <LineNumber line={after} value={after?.next} />
         <td className={`${cell} ${after ? lineStyle[after.sign] : 'bg-ink/3'}`}>
-          {after && <LineContent line={after} onOpen={onOpen} />}
+          {after && <LineContent line={after} syntax={syntax} onOpen={onOpen} />}
         </td>
       </tr>)} />
   </table>;
+}
+
+/** The lines of one diff, side by side or in one column. Without `onOpen` they are only read. */
+export function DiffTable({ view, sections, expanded, toggle, activeChange, syntax, onOpen }: DiffContext & {
+  view: DiffView; activeChange: number; syntax?: DiffSyntax; onOpen?: OpenDiffLine;
+}) {
+  if (view === 'split') return <SplitDiff sections={sections} expanded={expanded} toggle={toggle} activeChange={activeChange} syntax={syntax} onOpen={onOpen} />;
+  return <table className="diff-source w-max min-w-full border-collapse font-mono text-xs leading-5 whitespace-pre text-ink">
+    <thead className="sr-only">
+      <tr><th scope="col">Line</th><th scope="col">Change</th></tr>
+    </thead>
+    <DiffBody sections={sections} expanded={expanded} toggle={toggle} columns={2} renderRows={(lines) =>
+      lines.map((row) => <tr key={row.key} className={`${lineStyle[row.sign]} ${currentChangeStyle}`}
+        data-current-change={row.change === activeChange ? '' : undefined}>
+        <LineNumber line={row} value={row.next ?? row.old} />
+        <td className="w-full p-0">
+          <LineContent line={row} syntax={syntax} onOpen={onOpen} />
+        </td>
+      </tr>)} />
+  </table>;
+}
+
+export function DiffViewSwitch() {
+  const view = useLayout((state) => state.diffView);
+  const setView = useLayout((state) => state.setDiffView);
+  return <SegmentedControl aria-label="Diff view" value={view}
+    onValueChange={(value) => { if (value === 'unified' || value === 'split') setView(value); }}
+    className="inline-flex shrink-0 gap-0.5">
+    {(['unified', 'split'] as const).map((value) => <SegmentedControlItem key={value} value={value}
+      className="ui-control h-6 min-h-6 rounded-md px-2 text-caption text-subtle capitalize hover:text-ink
+        aria-checked:bg-selected aria-checked:text-ink">{value === 'unified' ? 'Unified' : 'Split'}</SegmentedControlItem>)}
+  </SegmentedControl>;
 }
 
 type ContextAction = Actions['setActivityDiffContext']['args'];
@@ -200,7 +257,6 @@ export function ToolDiff({ scope, path, before, after, truncated, expandedContex
   scope: Omit<ContextAction, 'path' | 'change'>; line?: number; onOpen(diffLine?: number): void;
 }) {
   const view = useLayout((state) => state.diffView);
-  const setView = useLayout((state) => state.setDiffView);
   const [change, setChange] = useState(position?.change ?? -1);
   const [contextError, setContextError] = useState<string>();
   const expanded = new Set(expandedContext);
@@ -219,6 +275,8 @@ export function ToolDiff({ scope, path, before, after, truncated, expandedContex
     };
   }, [before, after]);
   const sections = useMemo(() => contextSections(rows, changeCount > 0), [rows, changeCount]);
+  const syntax = useMemo(() => diffSyntax(path, textLines(before ?? '').slice(0, activityDiffLineLimit),
+    textLines(after).slice(0, activityDiffLineLimit)), [path, before, after]);
   const activeChange = Math.min(change, changeCount - 1);
   const hasPrevious = activeChange > 0;
   const hasNext = activeChange < changeCount - 1;
@@ -303,7 +361,7 @@ export function ToolDiff({ scope, path, before, after, truncated, expandedContex
   const reported = `${path}${line ? `:${line}` : ''}`;
   return <div className="min-w-0 overflow-hidden rounded-field bg-inset">
     <div className="rule-b flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 px-2 py-1 text-xs">
-      <FileCodeIcon size={14} className="shrink-0 text-subtle" />
+      <FileTypeIcon path={path} />
       <Button aria-label={reported} title={reported} onClick={() => onOpen()}
         className="min-w-0 px-0 text-start font-mono text-xs! text-ink hover:underline">
         <span className="min-w-0 wrap-anywhere">{path.slice(nameStart)}{line ? `:${line}` : ''}</span>
@@ -324,32 +382,13 @@ export function ToolDiff({ scope, path, before, after, truncated, expandedContex
           <ArrowDownIcon size={13} />
         </Button>
       </div>}
-      {rows.length > 0 && <SegmentedControl aria-label="Diff view" value={view}
-        onValueChange={(value) => { if (value === 'unified' || value === 'split') setView(value); }}
-        className="inline-flex shrink-0 gap-0.5">
-        {(['unified', 'split'] as const).map((value) => <SegmentedControlItem key={value} value={value}
-          className="ui-control h-6 min-h-6 rounded-md px-2 text-caption text-subtle capitalize hover:text-ink
-            aria-checked:bg-selected aria-checked:text-ink">{value === 'unified' ? 'Unified' : 'Split'}</SegmentedControlItem>)}
-      </SegmentedControl>}
+      {rows.length > 0 && <DiffViewSwitch />}
     </div>
     {contextError && <p role="alert" className="rule-b px-3 py-1 text-muted">{contextError}</p>}
     {rows.length > 0 && <div ref={viewport} role="region" tabIndex={0} aria-label={`Changes to ${path}`}
       onScroll={(event) => recordPosition(event.currentTarget)}
       className="max-h-52 overflow-auto overscroll-x-contain py-1 [overflow-anchor:none]">
-      {view === 'split' ? <SplitDiff sections={sections} expanded={expanded} toggle={toggle} activeChange={activeChange} onOpen={openLine} />
-        : <table className="w-max min-w-full border-collapse font-mono text-xs leading-5 whitespace-pre text-ink">
-        <thead className="sr-only">
-          <tr><th scope="col">Line</th><th scope="col">Change</th></tr>
-        </thead>
-        <DiffBody sections={sections} expanded={expanded} toggle={toggle} columns={2} renderRows={(lines) =>
-          lines.map((row) => <tr key={row.key} className={`${lineStyle[row.sign]} ${currentChangeStyle}`}
-              data-current-change={row.change === activeChange ? '' : undefined}>
-              <LineNumber line={row} value={row.next ?? row.old} />
-              <td className="w-full p-0">
-                <LineContent line={row} onOpen={openLine} />
-              </td>
-            </tr>)} />
-      </table>}
+      <DiffTable view={view} sections={sections} expanded={expanded} toggle={toggle} activeChange={activeChange} syntax={syntax} onOpen={openLine} />
     </div>}
     {(truncated || limited) &&
       <p className="rule-t px-3 py-1 text-muted">Diff preview truncated.</p>}

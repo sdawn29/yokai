@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { Actions, WorkspaceScroll } from '@yokai/workbench-contract';
-import { Tooltip } from '@yokai/ui';
+import { Tooltip, FileTypeIcon } from '@yokai/ui';
 import { fileSyntax } from './file-syntax';
 
 export type ActivityFileRequest = Omit<Actions['readActivityFile']['args'], 'requestId'>;
@@ -54,6 +54,7 @@ export function ActivityFilePreview({ path, display, actions, file, error, focus
       <Tooltip text={filename} side="bottom">
         {/* The tooltip trigger brings a button's border and fill; a heading has neither. */}
         <h2 className="flex min-w-0 flex-1 items-center gap-2 border-0! bg-transparent! p-0! text-xs shadow-none!">
+          <FileTypeIcon path={display} />
           <span className="min-w-0 shrink truncate font-semibold">{display.slice(split + 1)}</span>
           <span className="min-w-0 flex-1 truncate text-subtle">{display.slice(0, Math.max(0, split))}</span>
         </h2>

@@ -76,7 +76,11 @@ Adopt the project-local `.agents/skills/<name>/SKILL.md` convention. The first s
 
 Conversation Activity uses structured tool and plan notifications from the pinned ACP v1 SDK 2.12.1 and execution status reported by Yokai’s shared tool runner. The activity panel uses the UI SDK React 0.1.0-beta.24 Collapsible. SQLite retains bounded approval decisions and edit diffs with their expanded context. Plans, other tool events and approval arguments stay in memory. [ACP tool calls](https://agentclientprotocol.com/protocol/v1/tool-calls) · [ACP agent plan](https://agentclientprotocol.com/protocol/v1/agent-plan)
 
-Use Lowlight 3.3.0, already used by reply Markdown, for Files source previews. Select the language from the filename and render tokens as text. Unknown formats and previews over 64 KiB of text use plain text with line numbers. [Lowlight](https://github.com/wooorm/lowlight)
+Use Lowlight 3.3.0 with every highlight.js grammar for Files previews and diffs. Select the language from the file's name or ending and render tokens as text. A diff highlights each side as a whole file, so a comment or string that spans lines keeps its colour. Unknown formats use plain text. Colours are Catppuccin Mocha, shared with code blocks in replies. [Lowlight](https://github.com/wooorm/lowlight)
+
+Read uncommitted changes with the installed Git's plumbing commands rather than a bundled Git library or `git status` and `git diff`, which can run a repository's configured programs. Verified with Git 2.54.0 on macOS; `diff-index` runs clean filters, so the repository's filters are emptied through `GIT_CONFIG_COUNT`. [diff-index](https://git-scm.com/docs/git-diff-index) · [ls-files](https://git-scm.com/docs/git-ls-files) · [environment config](https://git-scm.com/docs/git-config#Documentation/git-config.txt-GITCONFIGCOUNT)
+
+Draw file and folder icons from `@iconify-json/catppuccin` 1.2.17 (MIT, [Catppuccin for VS Code](https://github.com/catppuccin/vscode-icons) packaged by Iconify), in its own colours. Yokai maps names and endings to icons itself and inlines only markup from that pinned package. [Iconify JSON sets](https://iconify.design/docs/icons/icon-set-basic.html)
 
 ## Conversation context
 

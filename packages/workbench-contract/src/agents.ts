@@ -14,7 +14,8 @@ export const workspacePaneWidth = { min: 214, max: 1600 } as const;
 /** The side pane can hold several Files tabs, each showing its own file. */
 export const workspaceFilesTabs = ['files', 'files-2', 'files-3', 'files-4', 'files-5', 'files-6', 'files-7', 'files-8'] as const;
 export type WorkspaceFilesTab = (typeof workspaceFilesTabs)[number];
-export const workspacePaneTabs = ['browser', ...workspaceFilesTabs] as const;
+export const workspacePaneTabs = ['browser', 'changes', ...workspaceFilesTabs] as const;
+export const viewedChangesLimit = 200;
 export function isFilesTab(tab: string | undefined): tab is WorkspaceFilesTab {
   return (workspaceFilesTabs as readonly (string | undefined)[]).includes(tab);
 }
@@ -147,11 +148,40 @@ const agentModelPreviewSchema = agentModelsSchema.extend({
 
 const workspacePath = z.string().min(1).max(4096).refine((path) => !path.includes('\0'));
 const workspaceAncestors = z.array(workspacePath).max(512);
+export const workspaceSearchLimits = { results: 100, scanned: 20_000 } as const;
+export const workspaceChangeLimits = { files: 100, scanned: 500, bytes: 2 * 1024 * 1024 } as const;
+const workspaceChange = z.strictObject({
+  path: workspacePath,
+  status: z.enum(['A', 'M', 'D']),
+  before: z.string().max(activityFileBytes).optional(),
+  after: z.string().max(activityFileBytes).optional(),
+  /** Why the contents are not here. */
+  skipped: z.enum(['binary', 'large', 'unreadable']).optional(),
+});
+export type WorkspaceChange = z.infer<typeof workspaceChange>;
+const workspaceChanges = z.strictObject({
+  /** False when no folder of the workspace is in a Git repository. */
+  repository: z.boolean(),
+  limited: z.boolean(),
+  files: z.array(workspaceChange).max(workspaceChangeLimits.files),
+  /** The branch each folder in a repository is on. It has none on a detached head. */
+  branches: z.array(z.strictObject({ path: workspacePath, branch: z.string().min(1).max(256).optional() })).max(64),
+});
+export type WorkspaceChanges = z.infer<typeof workspaceChanges>;
 const workspaceScroll = z.strictObject({ top: z.int().min(0).max(10_000_000), left: z.int().min(0).max(10_000_000) });
 export type WorkspaceScroll = z.infer<typeof workspaceScroll>;
 const workspaceSelection = z.strictObject({ path: workspacePath, line: fileLine.optional(), scroll: workspaceScroll.optional() });
 const workspacePaneTab = z.enum(workspacePaneTabs);
 export type WorkspacePaneTab = z.infer<typeof workspacePaneTab>;
+const changesView = {
+  source: z.enum(['turn', 'uncommitted']).optional(),
+  listHidden: z.boolean().optional(),
+  listWidthPercent: z.number().min(workspaceTreeWidth.min).max(workspaceTreeWidth.max).optional(),
+};
+/** `mark` stands for the file's diff as it was when viewed, so a further edit makes it unviewed again. */
+const viewedChange = { path: workspacePath, mark: z.string().min(1).max(32) };
+const changesState = z.strictObject({ ...changesView, viewed: z.array(z.strictObject(viewedChange)).max(viewedChangesLimit).optional() });
+export type ChangesState = z.infer<typeof changesState>;
 const workspaceFilesState = z.strictObject({
   open: z.boolean().optional(),
   tab: workspacePaneTab.optional(),
@@ -165,6 +195,7 @@ const workspaceFilesState = z.strictObject({
   file: workspaceSelection.optional(),
   treeScroll: workspaceScroll.optional(),
   treeWidthPercent: z.number().min(workspaceTreeWidth.min).max(workspaceTreeWidth.max).optional(),
+  changes: changesState.optional(),
 });
 export type WorkspaceFilesState = z.infer<typeof workspaceFilesState>;
 
@@ -295,6 +326,14 @@ export const agentActions = {
     args: z.strictObject({ scope: workspaceScope, path: workspacePath, requestId: z.uuid() }),
     result: z.strictObject({ ...workspaceFile, ancestors: workspaceAncestors }),
   },
+  searchWorkspaceFiles: {
+    args: z.strictObject({ scope: workspaceScope, query: z.string().trim().min(1).max(256), requestId: z.uuid() }),
+    result: z.strictObject({ entries: z.array(workspaceEntry).max(workspaceSearchLimits.results), limited: z.boolean() }),
+  },
+  readWorkspaceChanges: {
+    args: z.strictObject({ scope: workspaceScope, requestId: z.uuid() }),
+    result: workspaceChanges,
+  },
   setWorkspaceFilesState: {
     args: z.strictObject({
       sessionId: agentSessionId,
@@ -310,6 +349,8 @@ export const agentActions = {
       treeScroll: workspaceScroll.optional(),
       treeWidthPercent: workspaceFilesState.shape.treeWidthPercent,
       previewScroll: z.strictObject({ path: workspacePath, scroll: workspaceScroll }).optional(),
+      changes: z.strictObject({ ...changesView,
+        viewed: z.strictObject({ path: viewedChange.path, mark: viewedChange.mark.nullable() }).optional() }).optional(),
     }).refine((args) => Object.entries(args).some(([key, value]) => key !== 'sessionId' && value !== undefined)),
     result: z.null(),
   },

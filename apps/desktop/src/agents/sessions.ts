@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, openPaneTabs, problem, retainTabFiles, YokaiError } from '@yokai/workbench-contract';
-import type { Actions, AgentModel, AgentModelSettings, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels } from '@yokai/workbench-contract';
+import { viewedChangesLimit, agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, openPaneTabs, problem, retainTabFiles, YokaiError } from '@yokai/workbench-contract';
+import type { ChangesState, Actions, AgentModel, AgentModelSettings, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels } from '@yokai/workbench-contract';
 import { mockAgentConfig } from '../config/constants';
 import type { AgentThread, ExternalAgentFactory } from './adapter';
 import { interruptTurn } from './history';
@@ -37,6 +37,17 @@ function settleTools(calls: AgentToolCall[] | undefined): AgentToolCall[] | unde
 function clearWorkspacePaths(pane: AgentSession['filesPane']): AgentSession['filesPane'] {
   return pane && (pane.open !== undefined || pane.tab !== undefined || pane.tabs !== undefined || pane.width !== undefined)
     ? { open: pane.open, tab: pane.tab, tabs: pane.tabs, treeHidden: pane.treeHidden, width: pane.width, expanded: [] } : undefined;
+}
+
+function mergeChanges(saved: ChangesState | undefined,
+  { viewed, ...view }: NonNullable<Actions['setWorkspaceFilesState']['args']['changes']>): ChangesState {
+  const next: ChangesState = { ...saved, ...Object.fromEntries(Object.entries(view).filter(([, value]) => value !== undefined)) };
+  if (viewed) {
+    const rest = (saved?.viewed ?? []).filter(({ path }) => path !== viewed.path);
+    // The newest mark goes last, so the limit drops the oldest.
+    next.viewed = (viewed.mark === null ? rest : [...rest, { path: viewed.path, mark: viewed.mark }]).slice(-viewedChangesLimit);
+  }
+  return next;
 }
 
 /** Owns in-memory sessions and binds controls to the particular active turn and approval. */
@@ -200,7 +211,7 @@ export class AgentSessions {
     return { projectId: session.projectId, standaloneRoot: this.standaloneRoots.get(sessionId) ?? this.resumable.get(sessionId)?.roots[0] };
   }
 
-  setWorkspaceFilesState({ sessionId, open, tab, tabs, treeHidden, width, expanded, file, fileTab = 'files', treeScroll, previewScroll, treeWidthPercent }: Actions['setWorkspaceFilesState']['args']) {
+  setWorkspaceFilesState({ sessionId, open, tab, tabs, treeHidden, width, expanded, file, fileTab = 'files', treeScroll, previewScroll, treeWidthPercent, changes }: Actions['setWorkspaceFilesState']['args']) {
     this.update(sessionId, (session) => {
       const pane = session.filesPane;
       let files: NonNullable<typeof pane>['tabFiles'] = { ...pane?.tabFiles, ...(pane?.file ? { files: pane.file } : {}) };
@@ -223,6 +234,7 @@ export class AgentSessions {
           tabFiles: Object.keys(further).length ? further : undefined,
           treeScroll: treeScroll ?? session.filesPane?.treeScroll,
           treeWidthPercent: treeWidthPercent ?? session.filesPane?.treeWidthPercent,
+          changes: changes ? mergeChanges(pane?.changes, changes) : pane?.changes,
         },
       };
     });

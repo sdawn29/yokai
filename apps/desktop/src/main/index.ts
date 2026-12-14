@@ -23,6 +23,8 @@ import { ExtensionManager } from '../extension/manager';
 import { listProjectSkills, readProjectSkill } from '../projects/project-skills';
 import { readActivityFile, workspaceAncestors, workspacePath } from '../projects/activity-file';
 import { listWorkspaceDirectory } from '../projects/workspace-directory';
+import { readWorkspaceChanges } from '../projects/workspace-changes';
+import { searchWorkspaceFiles } from '../projects/workspace-search';
 import type { WorkspaceScope } from '@yokai/workbench-contract';
 import { ProjectStore } from '../projects/project-store';
 import { actionSchemas, agentProviderNames, externalAgentProvider, isExternalAgent, macWindowChrome, YokaiError } from '@yokai/workbench-contract';
@@ -495,6 +497,10 @@ const handlers: IpcHandlers = {
       const file = await readActivityFile(roots, path, signal);
       return { ...file, ancestors: workspaceAncestors(roots, file.path) };
     })),
+  readWorkspaceChanges: ({ scope, requestId }) => run(requestId, (signal) =>
+    withWorkspace(scope, (roots) => readWorkspaceChanges(roots, signal))),
+  searchWorkspaceFiles: ({ scope, query, requestId }) => run(requestId, (signal) =>
+    withWorkspace(scope, (roots) => searchWorkspaceFiles(roots, query, signal))),
   setWorkspaceFilesState: async ({ sessionId, expanded, file, previewScroll, ...pane }) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
     return withWorkspace({ kind: 'thread', sessionId }, async (roots) => {
