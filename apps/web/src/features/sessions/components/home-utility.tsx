@@ -4,7 +4,7 @@ import type { PaneView } from '../../../app/workspace-frame';
 import { workspace } from '../../../config/constants';
 import { workbenchClient } from '../../../platform/client';
 import { sampleFiles, samplePreviewUrl } from '../session-preview';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { WorkspaceFilesState, WorkspacePaneTab, WorkspaceScope } from '@yokai/workbench-contract';
 import { WorkspaceFiles } from './workspace-files';
@@ -66,6 +66,13 @@ export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, onAc
   onPaneChange(patch: { tab?: WorkspacePaneTab; tabs?: WorkspacePaneTab[] }): void;
 }) {
   const [file, setFile] = useState(savedFilesPane?.file?.path);
+  const wasFull = useRef(full);
+  // Full view swaps the button that was used for its counterpart, which would drop focus to the page.
+  useEffect(() => {
+    if (wasFull.current === full) return;
+    wasFull.current = full;
+    if (document.activeElement === document.body) document.getElementById('home-utility-full')?.focus();
+  }, [full]);
   // The browser and sample files exist only to show the web preview what the desktop does.
   const preview = workbenchClient.mode === 'preview';
   const offered: readonly WorkspacePaneTab[] = preview ? ['browser', 'files'] : ['files'];
@@ -96,10 +103,10 @@ export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, onAc
     }}
     additions={offered.map((value) => ({ value, ...kinds[value] }))}
     onAdd={(added) => onPaneChange({ tab: added, tabs: open.includes(added) ? open : [...open, added] })}
-    actions={full ? <Button onClick={() => setFull?.(false)} aria-keyshortcuts="Escape"
+    actions={full ? <Button id="home-utility-full" onClick={() => setFull?.(false)} aria-keyshortcuts="Escape"
       className="h-7 min-h-7! shrink-0 gap-1.5 rounded-full! bg-raised px-2.5 text-xs">
       <CollapseIcon size={13} />Exit full view<kbd aria-hidden="true" className="border-0 bg-transparent p-0 font-sans text-caption text-subtle">Esc</kbd>
-    </Button> : <>{setFull && <Tooltip text="Full view" side="bottom"><Button aria-label="Full view" className="size-7 shrink-0 justify-center rounded-full! p-0 text-muted"
+    </Button> : <>{setFull && <Tooltip text="Full view" side="bottom"><Button id="home-utility-full" aria-label="Full view" className="size-7 shrink-0 justify-center rounded-full! p-0 text-muted"
       onClick={() => setFull(true)}><ExpandIcon size={14} /></Button></Tooltip>}<Button id="home-utility-close" aria-label="Collapse right sidebar" aria-expanded="true"
       aria-controls="home-utility" className="size-7 shrink-0 justify-center rounded-full! p-0 text-muted" onClick={onClose}>
       <PanelRightCloseIcon size={16} aria-hidden="true" />

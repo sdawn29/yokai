@@ -20,7 +20,8 @@ export function SidebarResizeHandle({ side, range, available, onResize, onResize
   onFullChange?: (full: boolean) => void;
 }) {
   const share = range.width / available * 100;
-  const pixels = (percent: number | undefined) => Math.round((percent ?? share) * available / 100);
+  // Without a maximum on the near panel a drag can pass the widest width that can be saved.
+  const pixels = (percent: number | undefined) => Math.min(range.max, Math.round((percent ?? share) * available / 100));
 
   return <Resizable className="sidebar-splitter" dir={side === 'right' ? 'rtl' : 'ltr'}
     layout={full ? [100, 0] : [share, 100 - share]} step={sidebarLayout.keyboardStep / available * 100}

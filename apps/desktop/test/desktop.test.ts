@@ -1628,7 +1628,7 @@ test('the side pane opens tabs on request and keeps them per thread', { timeout:
   await pane.getByRole('button', { name: 'Files', exact: true }).waitFor();
   assert.equal(await pane.getByRole('tab').count(), 0);
   await openThread(page, 'Files conversation', 'saved draft');
-  await pane.getByRole('tab', { name: 'draft.txt' }).press('Delete');
+  await pane.getByRole('tab', { name: 'draft.txt' }).press('Backspace');
   await pane.getByRole('button', { name: 'Files', exact: true }).waitFor();
   assert.equal(await pane.getByRole('tab').count(), 0);
   await pane.getByRole('button', { name: 'Add to the side pane' }).click();
@@ -2984,12 +2984,17 @@ test('the side pane fills the window and comes back', { timeout: 40_000 }, async
   const scrolled = await log.evaluate((element) => element.scrollTop);
   const docked = await width();
 
-  await fullButton.click();
-  await exitButton.waitFor();
+  const focused = (button: Locator) => button.and(page.locator(':focus')).waitFor();
+  const leftDivider = page.getByRole('separator', { name: 'Resize left sidebar' });
+  await fullButton.press('Enter');
+  await focused(exitButton);
   assert.equal(await width(), 1280 - 48);
   assert.equal(await inert(), true);
+  // The section sidebar is covered, so its divider must not lie over the pane or take focus.
+  assert.equal(await leftDivider.count(), 0);
   await page.keyboard.press('Escape');
-  await fullButton.waitFor();
+  await focused(fullButton);
+  await leftDivider.waitFor();
   assert.equal(await width(), docked);
   assert.equal(await inert(), false);
   assert.equal(await log.evaluate((element) => element.scrollTop), scrolled);
@@ -3031,6 +3036,19 @@ test('the side pane fills the window and comes back', { timeout: 40_000 }, async
   await resize(1280, 800);
   await fullButton.waitFor();
   assert.equal(await inert(), false);
+
+  // A very wide window stops the divider at the widest width that can be saved. A draft keeps
+  // its width in the layout store, which refuses a wider one, and everything with it, next launch.
+  // The emulated viewport outlasts real window resizes, so this stays last.
+  await page.getByRole('button', { name: 'New thread', exact: true }).click();
+  await page.setViewportSize({ width: 2560, height: 800 });
+  // The splitter measures itself again before the divider is where it looks.
+  await delay(300);
+  await drag(500);
+  assert.equal(await width(), 1600);
+  assert.equal(await page.evaluate(() => Object.values(localStorage)
+    .map((value) => (JSON.parse(value) as { state?: { sidebarWidths?: { right?: number } } }).state?.sidebarWidths?.right)
+    .find((right) => right !== undefined)), 1600);
 });
 
 test('a narrow window keeps the composer and the side pane on screen', { timeout: 40_000 }, async (context) => {

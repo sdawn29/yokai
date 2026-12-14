@@ -179,7 +179,7 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
       {typeof rightPane.content === 'function' ? rightPane.content({ full, setFull: canFull ? setFull : undefined }) : rightPane.content}
     </aside>}
 
-    {leftOpen && resize.leftDocked && <SidebarResizeHandle side="left"
+    {leftOpen && resize.leftDocked && !full && <SidebarResizeHandle side="left"
       range={resize.left} available={resize.available} onResize={(width) => setWidth('left', width)} />}
     {rightPane?.open && resize.rightDocked && <SidebarResizeHandle key={paneSize?.sessionId} side="right"
       range={resize.right} available={resize.available} onResize={resizeRight}

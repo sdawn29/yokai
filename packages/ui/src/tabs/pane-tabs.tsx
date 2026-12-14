@@ -58,13 +58,13 @@ export function PaneTabs<Value extends string>({ label, tabs, value, onChange, o
     <div data-slot="pane-header" className="rule-b flex h-toolbar shrink-0 items-center gap-1 px-2">
       <div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
         {tabs.length > 0 && <TabsList aria-label={label} className="flex gap-1 border-0 p-0">
-          {tabs.map((tab) => <TabsTab key={tab.value} value={tab.value} aria-keyshortcuts="Delete"
+          {tabs.map((tab) => <TabsTab key={tab.value} value={tab.value} aria-keyshortcuts="Delete Backspace"
             data-current={tab.value === value ? '' : undefined}
-            onKeyDown={(event) => { if (event.key === 'Delete') close(tab.value); }}
+            onKeyDown={(event) => { if (event.key === 'Delete' || event.key === 'Backspace') close(tab.value); }}
             className="ui-control ui-focus-inside group/pill mb-0 flex h-7 max-w-44 shrink-0 items-center gap-1.5 rounded-full border-0 ps-2.5 pe-1 text-xs font-medium text-muted hover:bg-raised hover:text-ink aria-selected:bg-selected aria-selected:text-ink">
             <span aria-hidden="true" className="shrink-0">{tab.icon}</span>
             <span className="truncate">{tab.label}</span>
-            {/* A tab list may hold only tabs, so the cross is a pointer target inside one. Delete closes it from the keyboard. */}
+            {/* A tab list may hold only tabs, so the cross is a pointer target inside one. Delete or Backspace closes it from the keyboard. */}
             <span aria-hidden="true" data-close
               onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
               onClick={(event) => { event.stopPropagation(); close(tab.value); }}
