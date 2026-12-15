@@ -11,7 +11,7 @@ for (const key of ['CODEX_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'INIT
 const marker = (name) => existsSync(path.join(path.dirname(process.argv[1]), '.' + name));
 const send = (message) => process.stdout.write(JSON.stringify(message) + '\n');
 const notify = (method, params) => send({ method, params });
-const threadId = 'server-thread';
+let threadId = 'server-thread';
 let initialized = false, resumed = false, count = 0, mode, scope, roots, delegated;
 const text = (delta, target = scope) => notify('item/agentMessage/delta', { ...target, itemId: 'answer', delta });
 const finish = (target = scope, status = 'completed') =>
@@ -53,28 +53,95 @@ for await (const line of createInterface({ input: process.stdin })) {
       reply(params.cursor ? { data: [entry('fast', 'Fast', ['low', 'medium'])], nextCursor: null }
         : { data: [entry('standard', marker('updated-catalogs') ? 'Updated Standard' : 'Standard', ['low', 'medium', 'high'], true),
           { ...entry('unsupported', 'Unavailable model', ['low']), hidden: true }], nextCursor: 'next' });
+    } else if (method === 'collaborationMode/list') {
+      if (marker('no-plans')) send({ id, error: { code: -32601, message: 'Unknown method' } });
+      else reply({ data: [{ mode: 'default' }, { mode: 'plan' }] });
+    } else if (method === 'configRequirements/read') {
+      assert.equal(params, undefined);
+      reply({ requirements: marker('restricted') ? { allowedApprovalPolicies: ['on-request'] } : null });
     } else if (method === 'permissionProfile/list') {
       reply({ data: [{ id: 'docs', allowed: true }, { id: 'denied', allowed: false }] });
-    } else if (method === 'thread/start' || method === 'thread/resume') {
+    } else if (method === 'thread/start' || method === 'thread/resume' || method === 'thread/fork') {
       resumed = method === 'thread/resume';
       assert.equal(params.sandbox, 'read-only');
       assert.equal(params.approvalPolicy, 'on-request');
       assert.equal(params.approvalsReviewer, 'user');
       assert.equal(params.cwd, process.cwd());
-      if (resumed) assert.equal(params.threadId, threadId);
+      const fork = method === 'thread/fork';
+      if (fork) {
+        assert.equal(params.threadId, 'server-thread');
+        assert.equal(params.lastTurnId, '1');
+        assert.equal(params.excludeTurns, true);
+        assert.equal(params.deferGoalContinuation, true);
+        threadId = 'fork-thread';
+        count = 1;
+      }
+      if (resumed) {
+        assert.ok(['server-thread', 'fork-thread'].includes(params.threadId));
+        threadId = params.threadId;
+      }
       roots = params.runtimeWorkspaceRoots;
       assert.equal(roots[0], process.cwd());
-      reply({ ...params, thread: { id: threadId }, model: resumed ? 'fast' : params.model,
+      reply({ ...params, thread: { id: threadId, forkedFromId: fork ? params.threadId : null },
+        model: resumed ? 'fast' : fork ? 'standard' : params.model,
         reasoningEffort: resumed ? 'medium' : 'low', sandbox: { type: 'readOnly' } });
+    } else if (method === 'thread/turns/list') {
+      assert.equal(params.threadId, threadId);
+      assert.equal(params.itemsView, 'full');
+      assert.equal(params.sortDirection, 'asc');
+      const i = params.cursor ? 2 : 1;
+      reply({ nextCursor: i === 1 ? 'next' : null, data: [{ id: String(i), status: 'completed', items: [
+        { type: 'userMessage', content: [{ type: 'text', text: i === 1 ? 'first' : 'second' }] },
+        { type: 'agentMessage', text: 'Answer ' + i },
+      ] }] });
     } else if (method === 'turn/start') {
       assert.equal(params.threadId, threadId);
       scope = { threadId, turnId: String(++count) };
       const prompt = params.input[0].text;
-      mode = params.permissions ? 'permission-profile:' + params.permissions :
+      const full = params.sandboxPolicy?.type === 'dangerFullAccess';
+      assert.equal(params.approvalPolicy, full ? 'never' : 'on-request');
+      assert.ok(!params.permissions || !params.sandboxPolicy);
+      mode = full ? 'danger-full-access' : params.permissions ? 'permission-profile:' + params.permissions :
         params.sandboxPolicy.type === 'workspaceWrite' ? 'workspace-write' : 'read-only';
       const turn = { id: scope.turnId };
       reply({ turn });
       notify('turn/started', { threadId, turn });
+      if (marker('no-plans')) assert.equal(params.collaborationMode, undefined);
+      else assert.deepEqual(params.collaborationMode.settings, {
+        model: params.model, reasoning_effort: params.effort, developer_instructions: null,
+      });
+      if (params.collaborationMode?.mode === 'plan') {
+        assert.equal(mode, 'read-only');
+        if (prompt === 'clarify') {
+          send({ id: 'clarify', method: 'item/tool/requestUserInput', params: { ...scope, itemId: 'question',
+            questions: [{ id: 'scope', header: 'Scope', question: 'Which component?', isSecret: false, isOther: true,
+              options: [{ label: 'Storage', description: 'Update persistence' }] }] } });
+          continue;
+        }
+        const itemId = 'proposed';
+        notify('item/plan/delta', { ...scope, itemId, delta: 'Draft' });
+        notify('item/plan/delta', { ...scope, itemId, delta: ' preview' });
+        notify('item/plan/delta', { ...scope, turnId: 'stale', itemId, delta: 'foreign' });
+        const plan = prompt === 'revise' ? 'Revised steps' : 'Review the **schema** first.';
+        notify('item/completed', { ...scope, item: { type: 'plan', id: itemId, text: plan } });
+        finish();
+        continue;
+      }
+      if (prompt === 'Implement the plan.') {
+        assert.equal(params.collaborationMode.mode, 'default');
+        text('Implementation using ' + mode);
+        finish();
+        continue;
+      }
+      if (prompt === 'turn patch' || prompt === 'inspect') {
+        const update = (diff, target = scope) => notify('turn/diff/updated', { ...target, diff });
+        update('x'.repeat(131073));
+        update('--- a/transient\n+++ b/transient\n@@ -0,0 +1 @@\n+temporary');
+        update('');
+        update('diff --git a/demo.ts b/demo.ts\n--- a/demo.ts\n+++ b/demo.ts\n@@ -42 +42,2 @@\n-before\n+final version\n+another line\n');
+        update('stale', { ...scope, turnId: 'stale' });
+        update('foreign', { ...scope, threadId: 'foreign' });
+      }
       if (prompt === 'codex tools') tools();
       if (prompt === 'inspect') {
         assert.match(params.input[1].text, /example.txt.*\nhello/);
@@ -97,12 +164,16 @@ for await (const line of createInterface({ input: process.stdin })) {
       else {
         const model = 'Model: ' + params.model + '. Effort: ' + params.effort;
         const folders = roots.map((root) => path.basename(root));
-        const body = prompt === 'workspace' ? 'Workspace: ' + folders.join(', ') + '. ' + model :
+        const body = prompt === 'identify' ? threadId + ' ' + mode : prompt === 'workspace' ? 'Workspace: ' + folders.join(', ') + '. ' + model :
           prompt === 'model' ? model : prompt === 'show mode' ? 'Active mode is ' + mode :
           resumed ? 'Resumed: true. Roots: ' + folders.slice(1).join(', ') : '';
         text('Codex turn ' + count + '.' + (body ? ' ' + body : ''));
         if (prompt !== 'stop') finish();
       }
+    } else if (id === 'clarify') {
+      assert.deepEqual(result, { answers: { scope: { answers: ['Storage'] } } });
+      notify('item/completed', { ...scope, item: { type: 'plan', id: 'long', text: 'x'.repeat(33000) } });
+      finish();
     } else if (id === 'stale') {
       assert.equal(result.decision, 'decline');
       send({ id: 'permission', method: 'item/fileChange/requestApproval', params: { ...scope, itemId: 'edit' } });

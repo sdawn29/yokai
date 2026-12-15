@@ -23,7 +23,7 @@ The window is a row of four regions on the canvas color:
 | Utility pane (Home only) | 288 px default, resizable | canvas | Browser and Files tabs, the file tree, then the preview. |
 
 - Toolbars and headers are 44 px tall. The breadcrumb names the section and the page, such as **Settings / Providers / Codex**, with the last part in ink and semibold.
-- Page content starts 32 px from the workspace edges (24 px from the header) and is capped at a readable width: 720 px for a thread, 760 px for detail and settings pages, 960 px for the tool runner.
+- Page content starts 32 px from the workspace edges (24 px from the header) and is capped at a readable width: 704 px for thread content inside a shared 768 px column, 760 px for detail and settings pages, 960 px for the tool runner.
 - Below 960 px the utility pane stays on the right and opens over the workspace, up to 22rem wide; it never moves under the composer. A section sidebar with no room to dock opens over the workspace too. Columns inside the pane, such as a file and its tree, stay side by side at every width, except in Changes: below 480 px its file list goes under the diff.
 
 ## Color
@@ -195,7 +195,7 @@ Details are flat `inset` blocks with a 14 px radius, never an overlay surface:
 
 ### Composer
 
-- The box holds the message field, a shortcut hint and the 32 px **Send** or danger-toned **Stop** button. Align controls with the last line and move the hint below the field in narrow panes. It uses the `sidebar` fill, a `line` hairline and an 18 px radius, and grows with its text to a height limit.
+- The box holds the message field and the 32 px **Send** or danger-toned **Stop** button. With the default shortcut, Send keeps the Enter icon muted while empty and turns white when ready. Custom shortcuts and steering use a separate hint. Align controls with the last line and move the hint below the field in narrow panes. It uses the `sidebar` fill, a `line` hairline and an 18 px radius, and grows with its text to a height limit.
 - Under the box sits one row of chips, 24 px tall with a 10 px squircle radius, a `line` hairline and no fill change. The **project** chip sits at the leading end. The **model** chip sits at the trailing end, under Send, and shows the agent's mark, the model and the effort in brighter text.
 - The model chip opens the model picker described in [WORKBENCH.md](WORKBENCH.md).
 

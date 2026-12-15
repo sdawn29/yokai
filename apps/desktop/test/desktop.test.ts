@@ -1297,9 +1297,11 @@ test('Codex applies advertised modes and steers only the running turn', { timeou
   await button('Create project').click();
   await page.getByRole('heading', { name: 'Steering workspace', level: 1 }).waitFor();
   await button('New thread').click();
-  await mode.getByText('Read only', { exact: true }).waitFor();
+  await mode.getByText('Default permissions', { exact: true }).waitFor();
   await mode.click();
-  await page.getByRole('option', { name: /^Workspace write/ }).click();
+  await page.getByRole('option', { name: /^Full access/ }).waitFor();
+  assert.equal(await page.getByRole('option', { name: /Read only|Workspace write|Denied/ }).count(), 0);
+  await page.getByRole('option', { name: /^Default permissions/ }).click();
   await input.fill('show mode');
   await button('Send message').click();
   await log.getByText(/Active mode is workspace-write/).waitFor();
@@ -1320,7 +1322,10 @@ test('Codex applies advertised modes and steers only the running turn', { timeou
     const box = await item.boundingBox();
     assert.ok(box && Math.abs(box.y + box.height / 2 - stopBox.y - 16) <= 1);
   }
-  await input.fill('First line\nSecond line');
+  await input.fill('First line');
+  await input.press('Shift+Enter');
+  await input.pressSequentially('Second line');
+  assert.equal(await input.inputValue(), 'First line\nSecond line');
   const multiline = await input.boundingBox();
   const alignedStop = await stop.boundingBox();
   assert.ok(multiline && alignedStop && multiline.height > 32 &&
@@ -1333,11 +1338,11 @@ test('Codex applies advertised modes and steers only the running turn', { timeou
     narrowStop.x + narrowStop.width <= 460 && narrowInput.width >= 120);
   await page.setViewportSize({ width: 1180, height: 770 });
   await input.fill('too late');
-  await input.press('ControlOrMeta+Enter');
+  await input.press('Enter');
   await page.getByText(/Codex cannot take instructions now/).waitFor();
   assert.equal(await input.inputValue(), 'too late');
   await input.fill('Focus on the README');
-  await input.press('ControlOrMeta+Enter');
+  await input.press('Enter');
   await log.getByText(/Adjusted in permission-profile:docs mode/).waitFor();
   await log.getByText('Steered', { exact: true }).waitFor();
   await log.getByText('Focus on the README', { exact: true }).waitFor();
@@ -1347,10 +1352,117 @@ test('Codex applies advertised modes and steers only the running turn', { timeou
   await button('Send message').click();
   await hint.waitFor();
   await input.fill('hold');
-  await input.press('ControlOrMeta+Enter');
+  await input.press('Enter');
   await button('Stop response').click();
   await log.getByText('Response stopped.').waitFor();
   assert.equal(await input.inputValue(), 'hold');
+});
+
+test('Codex plans read-only, accepts revisions and implements with the chosen permission mode', { timeout: 35_000 }, async (context) => {
+  const { application, page, workspace, relaunch } = await launchWorkbench(context, false, true);
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const input = page.getByRole('textbox', { name: 'Message' });
+  const toggle = button('Plan mode');
+  await button('New thread').click();
+  await page.getByRole('combobox', { name: 'Mode', exact: true }).click();
+  await page.getByRole('option', { name: /^Full access/ }).click();
+  const resting = await toggle.boundingBox();
+  assert.ok(resting && resting.height === 24 && resting.width > 60);
+  await toggle.press('Space');
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(await toggle.boundingBox(), resting);
+  await input.fill('design');
+  await button('Send message').click();
+  await button('Implement plan').waitFor();
+  const plans = page.getByRole('region', { name: 'Proposed plan' });
+  await plans.getByText('schema', { exact: true }).waitFor();
+  assert.doesNotMatch(await plans.innerText(), /Draft preview/);
+  await toggle.click();
+  await button('Request changes').click();
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  assert.ok(await input.evaluate((node) => document.activeElement === node));
+  await input.fill('revise');
+  await input.press('Enter');
+  await plans.getByText('Revised steps').waitFor();
+  await input.fill('Unsent draft');
+  await button('Implement plan').click();
+  await page.getByText('Implementation using danger-full-access').waitFor();
+  assert.equal(await input.inputValue(), 'Unsent draft');
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+  assert.equal(await button('Implement plan').count(), 0);
+  const restored = await relaunch();
+  await restored.getByRole('region', { name: 'Proposed plan' }).getByText('Revised steps').waitFor();
+});
+
+test('Codex shows only the latest turn patch and restores its line numbers after restart', { timeout: 35_000 }, async (context) => {
+  const { application, page, workspace, relaunch } = await launchWorkbench(context, false, true);
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  await page.getByRole('button', { name: 'New thread', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Message' }).fill('turn patch');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  const check = async (window: typeof page) => {
+    const card = window.getByRole('log').getByRole('region', { name: 'Changed files' });
+    await card.getByText('1 file changed').waitFor();
+    assert.doesNotMatch(await card.innerText(), /transient/);
+    await card.getByRole('button', { name: /demo.ts/ }).press('Enter');
+    const patch = card.getByRole('region', { name: 'Turn diff for demo.ts' });
+    await patch.getByText('final version', { exact: true }).waitFor();
+    assert.match(await patch.locator('table').innerText(), /43/);
+    assert.match(await patch.innerText(), /before/);
+  };
+  await check(page);
+  await check(await relaunch());
+});
+
+test('Codex forks at the selected reply, keeps the original draft and resumes the fork', { timeout: 35_000 }, async (context) => {
+  const { application, page, workspace, relaunch } = await launchWorkbench(context, false, true);
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const input = page.getByRole('textbox', { name: 'Message' });
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  const fork = button('Fork conversation');
+  await button('New thread').click();
+  await input.fill('First question');
+  await button('Send message').click();
+  await fork.waitFor();
+  await input.fill('Second question');
+  await button('Send message').click();
+  await fork.nth(1).waitFor();
+  await input.fill('Original draft');
+  const links = page.getByRole('navigation', { name: 'Standalone threads' }).getByRole('link');
+  const original = await links.first().getAttribute('href');
+  assert.ok(original);
+  await page.setViewportSize({ width: 600, height: 750 });
+  await fork.first().press('Enter');
+  await page.getByRole('heading', { name: /^Fork · / }).waitFor();
+  await input.and(page.locator(':focus')).waitFor();
+  assert.equal(await input.inputValue(), '');
+  assert.equal(await log.getByRole('article').count(), 1);
+  await log.getByText('First question').waitFor();
+  await log.getByText('Codex turn 1.').waitFor();
+  assert.equal(await log.getByText('Second question').count(), 0);
+  await input.fill('identify');
+  await input.press('Enter');
+  await log.getByText(/fork-thread workspace-write/).waitFor();
+  await page.setViewportSize({ width: 1180, height: 770 });
+  await page.locator('a[href="' + original + '"]').click();
+  await log.getByText('Second question').waitFor();
+  assert.equal(await input.inputValue(), 'Original draft');
+  assert.equal(await log.getByText(/fork-thread/).count(), 0);
+  await page.getByRole('link', { name: /^Fork · / }).click();
+  await log.getByText(/fork-thread workspace-write/).waitFor();
+  const restored = await relaunch();
+  await restored.getByRole('button', { name: 'Fork conversation' }).nth(1).waitFor();
+  await restored.getByRole('textbox', { name: 'Message' }).fill('identify');
+  await restored.getByRole('button', { name: 'Send message' }).click();
+  await restored.getByRole('log').getByText(/fork-thread workspace-write/).nth(1).waitFor();
 });
 
 test('Codex resumes a multi-folder project after restart and supports turn controls', { timeout: 45_000 }, async (context) => {
@@ -1710,7 +1822,7 @@ test('images and text files go with a message, from the picker, a paste or a dro
   assert.equal(await waiting.getByRole('listitem').count(), 1);
 
   await page.getByRole('textbox', { name: 'Message' }).fill('Read this');
-  await page.getByRole('textbox', { name: 'Message' }).press('ControlOrMeta+Enter');
+  await page.getByRole('textbox', { name: 'Message' }).press('Enter');
   await log.getByText(/"type":"resource".*notes\.md.*"text":"# Notes"/).waitFor();
   await log.getByRole('list', { name: 'Attachments' }).last().getByText('notes.md', { exact: true }).waitFor();
 
@@ -2925,10 +3037,14 @@ test('Home scopes threads to a whole project and supports the unified model pick
   // The composer box uses the sidebar fill, a step above the canvas.
   assert.equal(await background(composerBox), 'rgb(27, 27, 27)');
   assert.equal(await send.isDisabled(), true);
+  assert.equal(await send.evaluate((element) => getComputedStyle(element).color), 'rgb(148, 148, 148)');
+  const idleIcon = await send.locator('svg').innerHTML();
   await message.fill('One line\nTwo lines\nThree lines');
   assert.ok(await composerBox.evaluate((element) => element.getBoundingClientRect().height) > emptyHeight);
   await send.and(page.locator(':enabled')).waitFor();
-  assert.equal(await background(send), 'rgb(42, 42, 42)');
+  assert.equal(await background(send), 'rgb(255, 255, 255)');
+  assert.equal(await send.getAttribute('aria-keyshortcuts'), 'Enter');
+  assert.equal(await send.locator('svg').innerHTML(), idleIcon);
   await message.clear();
   const projectSelect = select('Project');
   assert.equal(await projectSelect.evaluate((element) => getComputedStyle(element, '::after').content), 'none');
@@ -3129,7 +3245,7 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   assert.equal(await message.evaluate((element) => getComputedStyle(element).outlineStyle), 'none');
   assert.ok(await composer.evaluate((element) => element.matches(':focus-within')));
   const log = page.getByRole('log', { name: 'Agent conversation' });
-  const send = (text: string) => message.fill(text).then(() => message.press(process.platform === 'darwin' ? 'Meta+Enter' : 'Control+Enter'));
+  const send = (text: string) => message.fill(text).then(() => message.press('Enter'));
   await send('Review the extension and its registered tools.\n'.repeat(45).trim());
   await page.getByRole('status').filter({ hasText: 'Response complete.' }).waitFor();
   const composerTop = await composer.evaluate((element) => element.getBoundingClientRect().top);
@@ -3949,6 +4065,14 @@ test('a narrow window keeps the composer and the side pane on screen', { timeout
   await composer.getByRole('textbox', { name: 'Message' }).click();
   await page.getByRole('button', { name: 'Expand right sidebar' }).click();
   await utility.waitFor();
+
+  await page.setViewportSize({ width: 1800, height: 900 });
+  const wide = await composer.boundingBox();
+  const turn = await page.getByRole('article', { name: 'Conversation turn' }).boundingBox();
+  assert.ok(wide && turn);
+  assert.equal(wide.width, 704);
+  assert.equal(turn.width, wide.width);
+  assert.equal(turn.x, wide.x);
 });
 
 test('the mock activity scenario shows reasoning between tool calls on one timeline', async (context) => {

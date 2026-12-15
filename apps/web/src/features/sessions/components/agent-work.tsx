@@ -52,7 +52,7 @@ export function AgentWorkDock({ sessionId, work }: { sessionId: string; work: Ag
   const failed = work.filter(({ status }) => status === 'failed').length;
   const label = [agents && `${agents} subagent${agents === 1 ? '' : 's'}`, tasks && `${tasks} background task${tasks === 1 ? '' : 's'}`]
     .filter(Boolean).join(' · ');
-  return <section aria-label="Agent activity" className="mx-auto w-full max-w-2xl shrink-0 px-4 pt-1 sm:px-5 md:px-8">
+  return <section aria-label="Agent activity" className="conversation-column shrink-0 pt-1">
     <Disclosure label={<span className="min-w-0 truncate">{label}</span>}
       summary={<span role="status">{active ? `${active} active` : work.every(({ status }) => status === 'completed') ? 'Completed' : 'Inactive'}{failed > 0 && ` · ${failed} failed`}</span>}>
       <ul className="max-h-[min(28vh,16rem)] overflow-y-auto overscroll-contain text-xs">

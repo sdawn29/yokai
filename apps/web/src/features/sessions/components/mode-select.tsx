@@ -5,9 +5,8 @@ import type { AgentModels } from '@yokai/workbench-contract';
 /** How each mode looks and what it does, in the words that fit under its name. */
 const looks: Record<string, { detail: string; tone: SelectTone; Icon: typeof HandIcon }> = {
   'read-only': { detail: 'Inspect files without editing', tone: 'neutral', Icon: HandIcon },
-  'workspace-write': { detail: 'Allow edits in the workspace', tone: 'violet', Icon: PencilIcon },
-  agent: { detail: 'Codex reviews permission requests', tone: 'caution', Icon: LightningIcon },
-  'agent-full-access': { detail: 'Unrestricted access without approval', tone: 'danger', Icon: ShieldWarningIcon },
+  'workspace-write': { detail: 'Edit workspace files. Ask before accessing the network or writing elsewhere.', tone: 'violet', Icon: PencilIcon },
+  'danger-full-access': { detail: 'Unrestricted file and network access without Codex approval prompts.', tone: 'danger', Icon: ShieldWarningIcon },
   default: { detail: 'Asks before acting', tone: 'neutral', Icon: HandIcon },
   acceptEdits: { detail: 'Edits files without asking', tone: 'violet', Icon: PencilIcon },
   plan: { detail: 'Plans first, changes nothing', tone: 'info', Icon: ListChecksIcon },

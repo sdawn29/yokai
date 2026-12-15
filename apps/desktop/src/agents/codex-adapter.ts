@@ -15,19 +15,27 @@ import { ContextWindowError, reportsContextOverflow } from './context-window';
 const id = z.string().min(1).max(256);
 const record = z.record(z.string(), z.unknown());
 const threadResponse = z.object({
-  thread: z.object({ id }), cwd: z.string(), model: id, reasoningEffort: id.nullish(),
+  thread: z.object({ id, forkedFromId: id.nullish() }), cwd: z.string(), model: id, reasoningEffort: id.nullish(),
   runtimeWorkspaceRoots: z.array(z.string()).optional(),
   sandbox: z.object({ type: z.literal('readOnly') }),
   approvalPolicy: z.literal('on-request'), approvalsReviewer: z.literal('user'),
 });
 const completed = z.object({ id, status: z.enum(['completed', 'failed', 'interrupted']),
   error: z.object({ message: z.string(), codexErrorInfo: z.unknown() }).nullish() });
+const historyPage = z.object({
+  nextCursor: z.string().nullish(),
+  data: z.array(z.object({ id, status: z.string(), items: z.array(z.object({
+    type: z.string(), text: z.string().optional(), content: z.unknown().optional(),
+  })) })),
+});
+const plainPrompt = z.tuple([z.object({ type: z.literal('text'), text: z.string() })]);
 const childThread = z.object({ id, parentThreadId: id, agentNickname: z.string().nullish(), preview: z.string() });
 const textInput = (text: string) => ({ type: 'text', text, text_elements: [] });
 
 function permissions(mode: string, roots: string[]) {
-  if (mode.startsWith('permission-profile:')) return { permissions: mode.slice('permission-profile:'.length) };
-  return { sandboxPolicy: mode === 'workspace-write'
+  if (mode === 'danger-full-access') return { sandboxPolicy: { type: 'dangerFullAccess' }, approvalPolicy: 'never' };
+  if (mode.startsWith('permission-profile:')) return { permissions: mode.slice('permission-profile:'.length), approvalPolicy: 'on-request' };
+  return { approvalPolicy: 'on-request', sandboxPolicy: mode === 'workspace-write'
     ? { type: 'workspaceWrite', writableRoots: roots, networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true }
     : { type: 'readOnly', networkAccess: false } };
 }
@@ -128,7 +136,7 @@ export function codexAgent(executable: string, workspace: string, additionalDire
     return answer;
   }
 
-  async function connect(resumeId?: string) {
+  async function connect(resumeId?: string, lastTurnId?: string) {
     const server = codexRpc(executable, workspace, lifetime.signal, { notify, request, disconnected: disconnect });
     rpc = server;
     try {
@@ -139,12 +147,17 @@ export function codexAgent(executable: string, workspace: string, additionalDire
       const endpoint = mcp?.configuration;
       const config = endpoint?.type === 'http' ? { mcp_servers: { yokai: { url: endpoint.url,
         http_headers: { Authorization: endpoint.headers[0]!.value } } } } : undefined;
-      const response = await server.request(resumeId ? 'thread/resume' : 'thread/start', {
+      const method = lastTurnId ? 'thread/fork' : resumeId ? 'thread/resume' : 'thread/start';
+      const response = await server.request(method, {
         ...(resumeId ? { threadId: resumeId, excludeTurns: true } : { model: selection.current, ephemeral }),
+        ...(lastTurnId && { lastTurnId, deferGoalContinuation: true }),
         cwd: workspace, runtimeWorkspaceRoots: roots, sandbox: 'read-only', approvalPolicy: 'on-request', approvalsReviewer: 'user', config,
       }, threadResponse);
       const confirmed = response.runtimeWorkspaceRoots ?? [response.cwd];
-      if (resumeId && response.thread.id !== resumeId || response.cwd !== workspace ||
+      const wrongThread = lastTurnId
+        ? response.thread.id === resumeId || response.thread.forkedFromId !== resumeId
+        : resumeId && response.thread.id !== resumeId;
+      if (wrongThread || response.cwd !== workspace ||
         confirmed.length !== roots.length || !roots.every((root) => confirmed.includes(root))) {
         throw new YokaiError('FORBIDDEN', 'Codex did not confirm the original thread and workspace folders.');
       }
@@ -169,6 +182,36 @@ export function codexAgent(executable: string, workspace: string, additionalDire
         server.request('thread/backgroundTerminals/terminate', { threadId, processId }, z.object({ terminated: z.boolean() })));
     },
     resumableSession: () => remote,
+    async recoverForkPoints(turns) {
+      // Older Yokai versions saved the thread ID alone. Never infer a fork point by position alone.
+      if (!rpc || !remote || !turns.length || turns.some((turn) => turn.provider !== 'codex')) return {};
+      const timeout = AbortSignal.timeout(3000);
+      const points: Record<string, string> = {};
+      let cursor: string | null | undefined;
+      let index = 0;
+      do {
+        const page = await rpc.request('thread/turns/list', {
+          threadId: remote, sortDirection: 'asc', itemsView: 'full', limit: 8, cursor,
+        }, historyPage, timeout);
+        if (!page.data.length) return {};
+        for (const entry of page.data) {
+          const turn = turns[index++];
+          if (!turn) return {};
+          if (turn.status !== 'completed' || entry.status !== 'completed' || turn.attachments ||
+            turn.steers?.length || turn.responseTruncated || !turn.response) continue;
+          const prompts = entry.items.filter((item) => item.type === 'userMessage');
+          const prompt = plainPrompt.safeParse(prompts[0]?.content).data;
+          const reply = entry.items.filter((item) => item.type === 'agentMessage').map((item) => item.text).join('');
+          if (prompts.length === 1 && prompt?.[0].text === turn.prompt && reply === turn.response) points[turn.id] = entry.id;
+        }
+        cursor = page.nextCursor;
+      } while (cursor);
+      return index === turns.length ? points : {};
+    },
+    async fork(threadId, lastTurnId) {
+      await connect(threadId, lastTurnId);
+      return { sessionId: remote!, models: selection };
+    },
     async resume(threadId) { await connect(threadId); },
     async setModel(modelId, settings) {
       if (!rpc || active) throw new YokaiError('BUSY', 'Reconnect or finish the Codex turn before changing models.');
@@ -176,7 +219,7 @@ export function codexAgent(executable: string, workspace: string, additionalDire
         effort: modelId === selection.current ? selection.effort?.current : undefined, ...settings });
       modelsChanged(selection);
     },
-    async run({ prompt, attachments }, context) {
+    async run({ prompt, attachments, planMode }, context) {
       const { signal } = context;
       signal.throwIfAborted();
       let deadline: NodeJS.Timeout | undefined;
@@ -197,6 +240,9 @@ export function codexAgent(executable: string, workspace: string, additionalDire
       try {
         const server = rpc ?? await connect(remote);
         signal.throwIfAborted();
+        if (planMode && !selection.supportsPlanMode) {
+          throw new YokaiError('INVALID_INPUT', 'This Codex server does not support Plan mode. No prompt was sent.');
+        }
         const input: object[] = prompt ? [textInput(prompt)] : [];
         for (const file of attachments ?? []) {
           if (file.kind === 'text') input.push(textInput('Attached text file ' + JSON.stringify(file.name) + ':\n' + file.text));
@@ -225,8 +271,12 @@ export function codexAgent(executable: string, workspace: string, additionalDire
         });
         const run = active!;
         const result = await server.request('turn/start', { threadId: remote, input, model: selection.current,
-          effort: selection.effort?.current, ...permissions(selection.mode!.current, roots),
-          approvalPolicy: 'on-request', approvalsReviewer: 'user' }, z.object({ turn: z.object({ id }) }));
+          effort: selection.effort?.current, ...permissions(planMode || ephemeral ? 'read-only' : selection.mode!.current, roots),
+          ...(selection.supportsPlanMode && { collaborationMode: {
+            mode: planMode ? 'plan' : 'default',
+            settings: { model: selection.current, reasoning_effort: selection.effort?.current ?? null, developer_instructions: null },
+          } }),
+          approvalsReviewer: 'user' }, z.object({ turn: z.object({ id }) }));
         const expectedTurnId = run.id = result.turn.id;
         if (!waiting) deadline = setTimeout(expire, acpLimits.promptMs);
         context.enableSteering?.(async (text) => {
@@ -238,6 +288,7 @@ export function codexAgent(executable: string, workspace: string, additionalDire
         });
         const error = await done;
         if (error) throw error;
+        context.recordTurnId?.(expectedTurnId);
       } catch (error) {
         // Never submit another prompt on a connection with an unconfirmed start.
         if (active && !active.id) rpc?.close();

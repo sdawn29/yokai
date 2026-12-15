@@ -1,5 +1,5 @@
 import { agentActivityLimits } from '@yokai/workbench-contract';
-import type { AgentAnswer, AgentAttachment, AgentCommand, AgentQuestion, AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, AgentUsage, AgentWork, MockScenario } from '@yokai/workbench-contract';
+import type { AgentTurn, AgentAnswer, AgentAttachment, AgentCommand, AgentQuestion, AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, AgentUsage, AgentWork, MockScenario } from '@yokai/workbench-contract';
 
 export type ExternalTextTask = 'title' | 'summary';
 
@@ -9,9 +9,12 @@ export type ExternalAgentFactory = (workspace: string, additionalRoots: string[]
 export type ApprovalOutcome = 'approved' | 'denied' | 'expired';
 export interface TurnContext {
   signal: AbortSignal;
+  recordTurnId?(id: string): void;
   enableSteering?(steer: (prompt: string) => Promise<void>): void;
   emitText(chunk: string): void;
   emitThought?(chunk: string): void;
+  emitProposedPlan?(plan: NonNullable<AgentTurn['proposedPlan']>): void;
+  emitTurnDiff?(diff: string | null): void;
   emitPlan?(steps: AgentPlanStep[]): void;
   emitTool?(update: Pick<AgentToolCall, 'id'> & Partial<AgentToolCall>): void;
   emitNotice?(text: string, title?: string): void;
@@ -29,9 +32,11 @@ export interface AgentThread {
   stopWork?(workId: string): Promise<void>;
   /** Reports context use and cost whenever the agent does, in or out of a turn. */
   watchUsage?(listener: (usage: AgentUsage) => void): void;
+  recoverForkPoints?(turns: readonly AgentTurn[]): Promise<Record<string, string>>;
+  fork?(sessionId: string, lastTurnId: string): Promise<{ sessionId: string; models: AgentModels }>;
   resume?(sessionId: string): Promise<void>;
   resumableSession?(): string | undefined;
-  run(input: { prompt: string; scenario: MockScenario; attachments?: AgentAttachment[] }, context: TurnContext): Promise<void>;
+  run(input: { planMode?: true; prompt: string; scenario: MockScenario; attachments?: AgentAttachment[] }, context: TurnContext): Promise<void>;
   setModel?(modelId: string, settings?: AgentModelSettings): Promise<void>;
   close(): void | Promise<void>;
 }

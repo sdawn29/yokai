@@ -72,9 +72,10 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   const sendHint = useHint('composer.send');
   const hintId = useId();
   const pending = steering === 'pending';
-  const showHint = pending || (steering ? !reading && !disabled && !blocked : !activeControl && canSend && sendHint.text);
+  const showEnter = sendHint.aria === 'Enter';
+  const showHint = pending || (steering ? !reading && !disabled && !blocked : !activeControl && canSend && !showEnter && sendHint.text);
   const shortcut = sendHint.text;
-  return <div className="mx-auto w-full max-w-2xl shrink-0 px-4 pt-1.5 pb-3 sm:px-5 md:px-8">
+  return <div className="conversation-column shrink-0 pt-1.5 pb-3">
     {feedback}
     {commands.feedback}
     <section aria-label="Message composer" className="@container grid gap-2">
@@ -116,7 +117,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
           }} />
         </>}
         <SlashMenuInput ref={input} aria-label="Message" placeholder={placeholder} autoFocus={focusOnMount}
-          aria-describedby={showHint ? hintId : undefined} aria-keyshortcuts={showHint && !pending ? sendHint.aria : undefined}
+          aria-describedby={showHint ? hintId : undefined} aria-keyshortcuts={(showHint || (canSend && showEnter)) && !pending ? sendHint.aria : undefined}
           rows={1} maxLength={limit} value={draft} onChange={(event) => onDraft(event.currentTarget.value)}
           onPaste={(event) => {
             const files = Array.from(event.clipboardData.files);
@@ -127,7 +128,8 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
             void attach(files);
           }}
           onKeyDown={(event) => {
-            if (!event.nativeEvent.isComposing && isShortcut('composer.send', event.nativeEvent)) {
+            if (event.defaultPrevented || event.nativeEvent.isComposing || (commands.open && event.key === 'Enter')) return;
+            if (isShortcut('composer.send', event.nativeEvent)) {
               event.preventDefault();
               if (canSend && !event.repeat) event.currentTarget.form?.requestSubmit();
             }
@@ -145,8 +147,9 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
           {draft.length >= limit * 0.9 && <span aria-label={`${draft.length} of ${limit} characters`}
             className="text-xs tabular-nums text-muted">{draft.length}/{limit}</span>}
           {activeControl ?? <Button type="submit" aria-label="Send message" aria-keyshortcuts={sendHint.aria}
-            variant="action" disabled={!canSend}>
-            <ArrowUpIcon size={16} weight="bold" />
+            variant="action" disabled={!canSend}
+            className="enabled:border-transparent enabled:bg-white enabled:text-on-primary enabled:hover:bg-primary!">
+            {showEnter ? <CornerDownLeftIcon size={16} weight="bold" /> : <ArrowUpIcon size={16} weight="bold" />}
           </Button>}
         </div>
         </div>

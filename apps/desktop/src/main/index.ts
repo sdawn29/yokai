@@ -639,7 +639,7 @@ const handlers: IpcHandlers = {
     agents.detachProject(id);
     return null;
   },
-  createAgentSession: async ({ provider, projectId, firstPrompt, attachments, modelId, modelSettings }) => {
+  createAgentSession: async ({ provider, projectId, firstPrompt, attachments, modelId, modelSettings, planMode }) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
     const external = isExternalAgent(provider) ? requireExternalProvider(provider) : undefined;
     const model = requestedModel(provider, modelId, projectId);
@@ -647,9 +647,11 @@ const handlers: IpcHandlers = {
     if (!roots || quitting) return null;
     external?.controller.signal.throwIfAborted();
     const sessionId = agents.create(provider, roots, projectId, model, modelSettings);
-    if (firstPrompt || attachments) agents.send({ sessionId, prompt: firstPrompt ?? '', scenario: 'reply', ...(attachments && { attachments }) });
+    if (firstPrompt || attachments) agents.send({ sessionId, prompt: firstPrompt ?? '', scenario: 'reply', planMode, ...(attachments && { attachments }) });
     return sessionId;
   },
+  forkAgentSession: ({ requestId, sessionId, turnId }) => runExternal(requestId, 'codex', (_executable, signal) =>
+    agents.fork(sessionId, turnId, validateAgentRoots, signal)),
   resumeAgentSession: async ({ sessionId }) => {
     const owner = window;
     await agents.resume(sessionId, async (roots, projectId) => {

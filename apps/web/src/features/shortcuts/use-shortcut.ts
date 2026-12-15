@@ -56,7 +56,7 @@ export function useShortcutDispatcher() {
 /** Whether a key press is the one set for an action, for a field that handles it itself. */
 export function isShortcut(id: ActionId, press: KeyPress) {
   const chord = chordOf(id, useShortcuts.getState().overrides);
-  return Boolean(chord) && chordFrom(press, mac) === chord;
+  return Boolean(chord) && chordFrom(press, mac, id) === chord;
 }
 
 /** An action's key as it reads and as `aria-keyshortcuts` spells it, both absent when it has none. */

@@ -31,10 +31,11 @@ function Spirit({ working }: { working: boolean }) {
 /** The one live status of a running turn, placed where the next thing will appear. */
 export function LiveStatus({ turn }: { turn: AgentTurn }) {
   const [now, setNow] = useState(Date.now);
-  const [seen, setSeen] = useState(turn.response.length);
+  const written = turn.response.length + (turn.proposedPlan?.text.length ?? 0);
+  const [seen, setSeen] = useState(written);
   const [writing, setWriting] = useState(false);
-  if (turn.response.length !== seen) {
-    setSeen(turn.response.length);
+  if (written !== seen) {
+    setSeen(written);
     setWriting(true);
   }
   useEffect(() => {

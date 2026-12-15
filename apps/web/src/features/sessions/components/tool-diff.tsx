@@ -15,7 +15,7 @@ type DiffView = ReturnType<typeof useLayout.getState>['diffView'];
 const lineStyle = { ' ': '', '-': 'bg-danger/10', '+': 'bg-positive/10' };
 const signStyle = { ' ': 'text-subtle', '-': 'text-danger', '+': 'text-positive' };
 
-type DiffLine = {
+export type DiffLine = {
   sign: keyof typeof lineStyle;
   text: string;
   key: string;

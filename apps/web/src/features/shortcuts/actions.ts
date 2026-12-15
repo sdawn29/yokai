@@ -38,7 +38,7 @@ export const actions = [
   { id: 'thread.copyTitle', group: 'Threads', label: 'Copy title' },
   { id: 'thread.delete', group: 'Threads', label: 'Delete thread' },
   { id: 'composer.focus', group: 'Composer', label: 'Focus message box', chord: 'mod+l' },
-  { id: 'composer.send', group: 'Composer', label: 'Send message', chord: 'mod+enter' },
+  { id: 'composer.send', group: 'Composer', label: 'Send message', chord: 'enter' },
   { id: 'composer.model', group: 'Composer', label: 'Choose model', chord: 'mod+shift+m' },
   { id: 'composer.project', group: 'Composer', label: 'Choose project', chord: 'mod+shift+o' },
   { id: 'composer.stop', group: 'Composer', label: 'Stop response', chord: 'mod+.' },

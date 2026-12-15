@@ -963,6 +963,144 @@ async function codexFixture(context: TestContext) {
   return { adapter, executable, workspace };
 }
 
+test('Codex exposes allowed permissions and reserves full access for explicit selections', async (context) => {
+  const { adapter, executable, workspace } = await codexFixture(context);
+  const signal = new AbortController().signal;
+  const catalog = await previewCodex(executable, workspace, signal);
+  assert.equal(catalog.mode?.current, 'workspace-write');
+  assert.deepEqual(catalog.mode?.options.map(({ name }) => name), ['Default permissions', 'Full access', 'Docs']);
+  await writeFile(path.join(workspace, '.restricted'), '');
+  const restricted = await previewCodex(executable, workspace, signal);
+  assert.deepEqual(restricted.mode?.options.map(({ name }) => name), ['Default permissions', 'Docs']);
+  await adapter.run({ scenario: 'reply', prompt: 'hello' }, {
+    signal, emitText() {}, requestApproval: async () => 'denied',
+  });
+  await assert.rejects(adapter.setModel!('standard', { mode: 'danger-full-access' }), { code: 'INVALID_INPUT' });
+});
+
+test('Codex negotiates planning, replaces the streamed draft and exits plan mode for implementation', async (context) => {
+  const { adapter, executable, workspace } = await codexFixture(context);
+  const signal = new AbortController().signal;
+  assert.equal((await previewCodex(executable, workspace, signal)).supportsPlanMode, true);
+  const proposals: unknown[] = [];
+  let output = '';
+  await adapter.run({ scenario: 'reply', prompt: 'design', planMode: true }, {
+    signal, emitText: assert.fail, emitProposedPlan: (plan) => proposals.push(plan), requestApproval: async () => 'denied',
+  });
+  assert.deepEqual(proposals, [
+    { text: 'Draft', complete: false }, { text: 'Draft preview', complete: false },
+    { text: 'Review the **schema** first.', complete: true },
+  ]);
+  await adapter.setModel!('fast', { effort: 'medium', mode: 'workspace-write' });
+  await adapter.run({ scenario: 'reply', prompt: 'Implement the plan.' }, {
+    signal, emitText: (text) => { output += text; }, requestApproval: async () => 'denied',
+  });
+  assert.equal(output, 'Implementation using workspace-write');
+});
+
+test('Codex planning routes clarification answers and bounds long final proposals', async (context) => {
+  const { adapter } = await codexFixture(context);
+  let received = false;
+  await adapter.run({ scenario: 'reply', prompt: 'clarify', planMode: true }, {
+    signal: new AbortController().signal, emitText: assert.fail, requestApproval: async () => 'denied',
+    async requestAnswers(questions) {
+      assert.equal(questions[0]?.prompt, 'Which component?');
+      return [{ picks: ['Storage'] }];
+    },
+    emitProposedPlan(plan) {
+      assert.equal(plan.text.length, agentLimits.proposedPlan);
+      assert.ok(plan.complete && plan.truncated);
+      received = true;
+    },
+  });
+  assert.ok(received);
+});
+
+test('Codex without collaboration presets accepts normal turns and never runs a plan as a normal prompt', async (context) => {
+  const { adapter, workspace, executable } = await codexFixture(context);
+  await writeFile(path.join(workspace, '.no-plans'), '');
+  const signal = new AbortController().signal;
+  assert.equal((await previewCodex(executable, workspace, signal)).supportsPlanMode, undefined);
+  const callbacks = { signal, emitText() {}, requestApproval: async () => 'denied' as const };
+  await adapter.run({ scenario: 'reply', prompt: 'hello' }, callbacks);
+  await assert.rejects(adapter.run({ scenario: 'reply', prompt: 'design', planMode: true }, callbacks), { code: 'INVALID_INPUT' });
+});
+
+test('Codex fork points survive SQLite privately and are invalidated on provider changes', async (context) => {
+  const { workspace, executable } = await codexFixture(context);
+  const db = await openWorkbenchDatabase(context, workspace);
+  function controller() {
+    const sessions = new AgentSessions(mockAgent, (s) => { agentSnapshotSchema.parse(s); }, {
+      codex: (cwd, roots, changed) => codexAgent(executable, cwd, roots, changed),
+    });
+    context.after(() => sessions.stopAll());
+    return sessions;
+  }
+  const original = controller();
+  const sessionId = original.create('codex', [workspace]);
+  for (const prompt of ['first', 'second']) {
+    original.send({ sessionId, prompt, scenario: 'reply' });
+    await waitFor(() => original.snapshot().sessions[0]?.turns.at(-1)?.status === 'completed');
+  }
+  const turnId = original.snapshot().sessions[0]!.turns[0]!.id;
+  assert.doesNotMatch(JSON.stringify(original.snapshot()), /server-thread|turnIds/);
+  db.saveThreads(original.savedSessions());
+  await original.stopAll();
+  const sessions = controller();
+  sessions.restore(db.loadThreads().map((s) => ({ ...s, historyOnly: true })));
+  const validate = async (roots: readonly string[]) => { assert.deepEqual(roots, [workspace]); };
+  const signal = new AbortController().signal;
+  await sessions.resume(sessionId, validate);
+  await assert.rejects(sessions.fork(sessionId, randomUUID(), validate, signal), { code: 'FORBIDDEN' });
+  const fork = await sessions.fork(sessionId, turnId, validate, signal);
+  const branch = sessions.snapshot().sessions.find((s) => s.id === fork)!;
+  assert.deepEqual(branch.turns.map((t) => t.prompt), ['first']);
+  assert.equal(sessions.workspace(fork).standaloneRoot, workspace);
+  assert.deepEqual(branch.forkableTurnIds, [turnId]);
+  assert.equal(sessions.snapshot().sessions[0]!.turns.length, 2);
+  assert.doesNotMatch(JSON.stringify(sessions.snapshot()), /server-thread|fork-thread/);
+  db.saveThreads(sessions.savedSessions());
+  assert.deepEqual(db.loadThreads().find((s) => s.id === fork)?.resume,
+    { sessionId: 'fork-thread', roots: [workspace], turnIds: { [turnId]: '1' } });
+  await sessions.switchAgent({ sessionId, provider: 'mock' }, async () => ({ roots: [] }));
+  await assert.rejects(sessions.fork(sessionId, turnId, validate, signal), { code: 'FORBIDDEN' });
+  assert.equal(sessions.snapshot().sessions[0]!.forkableTurnIds, undefined);
+});
+
+test('Codex recovers old fork points only for matching stored exchanges', async (context) => {
+  const { adapter } = await codexFixture(context);
+  await adapter.resume!('server-thread');
+  const turns = ['first', 'second'].map((prompt, i) => ({ provider: 'codex' as const, id: randomUUID(), prompt,
+    status: 'completed' as const, response: 'Answer ' + (i + 1) }));
+  assert.deepEqual(await adapter.recoverForkPoints!(turns), { [turns[0]!.id]: '1', [turns[1]!.id]: '2' });
+  turns[0]!.response = 'Different text';
+  assert.deepEqual(await adapter.recoverForkPoints!(turns), { [turns[1]!.id]: '2' });
+  assert.deepEqual(await adapter.recoverForkPoints!(turns.slice(1)), {});
+});
+
+test('Codex fork rejects concurrent work and cleans up if the project changes during setup', async () => {
+  const sessionId = randomUUID();
+  const turnId = randomUUID();
+  const projectId = randomUUID();
+  let closed = 0;
+  const sessions = new AgentSessions(mockAgent, () => {}, { codex: () => ({
+    async run() {}, close() { closed++; },
+    async fork() { return { sessionId: 'new', models: { current: 'm', options: [{ id: 'm', name: 'Model' }] } }; },
+  }) });
+  sessions.restore([{ id: sessionId, title: 'History', provider: 'codex', projectId, forkableTurnIds: [turnId],
+    turns: [{ id: turnId, prompt: 'hello', status: 'completed', response: 'world', provider: 'codex' }],
+    resume: { sessionId: 'original', turnIds: { [turnId]: 'turn' }, roots: [tmpdir()] } }]);
+  const signal = new AbortController().signal;
+  let checks = 0;
+  const pending = sessions.fork(sessionId, turnId, async () => {
+    if (++checks === 2) sessions.detachProject(projectId);
+  }, signal);
+  await assert.rejects(sessions.fork(sessionId, turnId, async () => {}, signal), { code: 'BUSY' });
+  await assert.rejects(pending, { code: 'CANCELLED' });
+  assert.equal(closed, 1);
+  assert.equal(sessions.snapshot().sessions.length, 1);
+});
+
 test('Codex validates native model pages, scopes approvals and streams usage, plans and edits', async (context) => {
   const { adapter, workspace, executable } = await codexFixture(context);
   const signal = new AbortController().signal;
@@ -972,12 +1110,14 @@ test('Codex validates native model pages, scopes approvals and streams usage, pl
   let text = '';
   let approvals = 0;
   let usage, plan, edits;
+  const snapshots: (string | null)[] = [];
   adapter.watchUsage?.((report) => { usage = report; });
   await adapter.run({ scenario: 'reply', prompt: 'inspect', attachments: [
     { kind: 'text', name: 'example.txt', text: 'hello' },
     { kind: 'image', name: 'example.png', mimeType: 'image/png', data: 'YQ==' },
   ] }, {
     signal, emitText(chunk) { text += chunk; }, emitPlan(steps) { plan = steps; },
+    emitTurnDiff(diff) { snapshots.push(diff); },
     emitTool(call) { edits = call.diffs; },
     async requestApproval(label, details) {
       approvals++;
@@ -990,6 +1130,10 @@ test('Codex validates native model pages, scopes approvals and streams usage, pl
   assert.equal(text, 'Codex turn 1. Permission outcome: allow');
   assert.deepEqual(usage, { used: 80, size: 200 });
   assert.deepEqual(plan, [{ content: 'Look around', status: 'in_progress' }]);
+  assert.equal(snapshots.length, 4);
+  assert.equal(snapshots[0], null);
+  assert.equal(snapshots[2], '');
+  assert.match(snapshots[3] ?? '', /final version/);
   assert.deepEqual(edits, [{ path: 'file', before: 'before\n', after: 'after\n' }]);
   await assert.rejects(adapter.setModel!('fast', { effort: 'high' }), { code: 'INVALID_INPUT' });
   await assert.rejects(adapter.setModel!('standard', { mode: 'permission-profile:denied' }), { code: 'INVALID_INPUT' });

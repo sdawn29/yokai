@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import type { Actions } from '@yokai/workbench-contract';
 import { workbenchClient } from '../../../platform/client';
@@ -15,6 +16,19 @@ type AgentAction =
 
 export function useCreateAgentSession() {
   return useMutation({ mutationFn: workbenchClient.agents.create });
+}
+
+export function useForkAgentSession() {
+  const pending = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => pending.current?.abort(), []);
+  return useMutation({
+    mutationFn: (args: Omit<Actions['forkAgentSession']['args'], 'requestId'>) => {
+      const controller = new AbortController();
+      pending.current = controller;
+      return workbenchClient.agents.fork(args, { signal: controller.signal });
+    },
+    onSettled: () => { pending.current = undefined; },
+  });
 }
 
 export function useDeleteAgentSession() {

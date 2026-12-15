@@ -9,9 +9,10 @@ import type { NativeContextSummary } from './native-thread';
 import { externalSummaryChars } from './transcript-context';
 import type { ExternalContextSummary } from './transcript-context';
 
-const storedSession = agentSessionSchema.omit({ work: true, models: true, commands: true, newAgentSession: true, historyOnly: true, canResume: true });
+const storedSession = agentSessionSchema.omit({ forkableTurnIds: true, work: true, models: true, commands: true, newAgentSession: true, historyOnly: true, canResume: true });
 const resumeRecord = z.strictObject({
   sessionId: z.string().min(1).max(256),
+  turnIds: z.record(z.uuid(), z.string().min(1).max(256)).optional(),
   roots: z.array(z.string().min(1).max(4096)).min(1).max(projectFolderLimit),
 });
 export type AgentResumeRecord = z.infer<typeof resumeRecord>;

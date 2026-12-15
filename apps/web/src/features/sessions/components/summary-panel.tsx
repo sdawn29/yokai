@@ -5,6 +5,8 @@ import { agentProviderNames, changedFiles } from '@yokai/workbench-contract';
 import type { AgentSession, AgentTurn, WorkspaceEntry, WorkspaceScope } from '@yokai/workbench-contract';
 import { ArrowRightIcon, BranchIcon, Button, CheckIcon, ChevronRightIcon, FileTypeIcon, FolderTypeIcon, GhostIcon, LaptopIcon, SummaryIcon, Tooltip, XIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
+import { PatchRow } from './changed-files';
+import { turnPatches } from './turn-diff';
 import { countChanges } from './tool-diff';
 import { AgentLogo } from './agent-logo';
 import { useHint } from '../../shortcuts';
@@ -99,7 +101,9 @@ export function SummaryPanel({ session, projectName, scope, onClose, onOpenActiv
     gcTime: 0, placeholderData: keepPreviousData, retry: false,
   }).data;
 
-  const files = turn ? turnChanges(turn) : [];
+  const patches = turnPatches(turn?.turnDiff);
+  const edits = turn && !patches ? turnChanges(turn) : [];
+  const files = patches ?? edits;
   const sources = turn ? turnSources(turn, new Set(files.map(({ path }) => path))) : [];
   const plan = turn?.plan ?? [];
   const done = plan.filter(({ status }) => status === 'completed').length;
@@ -174,7 +178,8 @@ export function SummaryPanel({ session, projectName, scope, onClose, onOpenActiv
       {turn && (files.length > 0 || uncommitted !== undefined) && <Section label={files.length ? `Changes · ${files.length === 1 ? '1 file' : `${files.length} files`}` : 'Changes'}
         aside={files.length > 0 && <Counts added={files.reduce((total, file) => total + file.added, 0)} removed={files.reduce((total, file) => total + file.removed, 0)} />}>
         {files.length > 0 && <ul className="px-1.5">
-          {files.slice(0, shownRows).map(({ path, toolCallId, added, removed, made }) => <li key={path}>
+          {patches ? patches.slice(0, shownRows).map((patch) => <PatchRow key={patch.path} patch={patch} />)
+            : edits.slice(0, shownRows).map(({ path, toolCallId, added, removed, made }) => <li key={path}>
             <Button data-row="" title={path} className={buttonRowClass} onClick={() => onOpenActivity(turn.id, toolCallId, path)}>
               <RowIcon><FileTypeIcon path={path} /></RowIcon>
               <span data-row-text="" className="min-w-0 flex-1 truncate">{label(path).base}</span>

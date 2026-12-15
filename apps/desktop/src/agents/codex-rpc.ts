@@ -79,7 +79,7 @@ export function codexRpc(executable: string, cwd: string, signal: AbortSignal, h
   }
   void read();
 
-  async function request<T>(method: string, params: object, schema: z.ZodType<T>, cancelSignal?: AbortSignal): Promise<T> {
+  async function request<T>(method: string, params: object | undefined, schema: z.ZodType<T>, cancelSignal?: AbortSignal): Promise<T> {
     cancelSignal?.throwIfAborted();
     if (closed) throw closed;
     const id = ++sequence;

@@ -74,7 +74,13 @@ Cursor uses its own account, configured tools and permissions. After restarting 
 
 New connections start read-only. Use **Mode** to allow workspace writes or select an allowed custom profile before the first message or between replies. Choose broader access only for projects you trust.
 
-While Codex is working, type a follow-up and press the send shortcut (⌘ Enter on macOS, Ctrl Enter elsewhere). Confirmed instructions appear in the same turn. Steering takes text only. If the turn has finished, your draft stays in the composer.
+Choose **Plan** in the Codex composer to explore a task with read-only sandbox settings. Answer any questions and review the proposed plan. **Request changes** focuses the composer for another planning turn. **Implement plan** starts a regular turn using the selected permission mode. Your draft and attachments stay in the composer. Turn **Plan** off to send a regular message yourself. The toggle appears when Codex advertises both planning and default modes.
+
+While Codex is working, type a follow-up and press **Enter**. Confirmed instructions appear in the same turn. Steering takes text only. If the turn has finished, your draft stays in the composer.
+
+Expand a file under a Codex reply to review the net changes for that turn in **Unified** or **Split** view. The **Changes** tab shows the latest turn as Codex reports updates. Use **Uncommitted** for a separate review of the working tree.
+
+To explore a different direction, wait for Codex to finish and choose **Fork conversation** beside **Copy reply**. The new thread includes the selected reply and everything before it. It opens read-only with an empty composer. Later messages and your draft stay in the original. Both threads use the same working files. Resume an older thread first. Forking is available only for replies Yokai can match to Codex history.
 
 When Codex delegates work or leaves a command running, expand the activity summary above the composer. Open a subagent to see its assignment, latest progress and reply. Open a background task to see recent command output. **Stop** beside a command targets that command alone. A command can continue after Codex finishes replying.
 

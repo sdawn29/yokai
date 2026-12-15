@@ -10,6 +10,7 @@ import { WatchingYokaiMark } from '../../../app/yokai-mark';
 import { useCreateAgentSession } from '../data/agent-mutations';
 import { findModelChoice, useModelChoices } from '../data/model-choices';
 import { useSessionPreview } from '../preview-state';
+import { PlanToggle } from './plan-mode';
 import { ModeSelect } from './mode-select';
 import { ModelPicker } from './model-picker';
 import { useHint } from '../../shortcuts';
@@ -37,6 +38,8 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
   const setAttachments = useSessionPreview((state) => state.setAttachments);
   const [selectedModel, setSelectedModel] = useState<{ value: string; settings?: AgentModelSettings }>();
   const [configuringModel, setConfiguringModel] = useState(false);
+  const planning = useSessionPreview((state) => state.planning.new);
+  const setPlanning = useSessionPreview((state) => state.setPlanning);
   const [mode, setMode] = useState<string>();
   const projectHint = useHint('composer.project').text;
   const project = projects.find(({ id }) => id === projectId);
@@ -44,25 +47,29 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
   const defaultChoice = groups.find(({ provider }) => provider === draftAgent)?.provider ?? groups[0]?.provider ?? 'mock';
   const choice = selectedModel?.value ?? defaultChoice;
   const selection = findModelChoice(groups, choice);
-  const disabled = loading || create.isPending || !selection || Boolean(projectId && !project);
+  const canPlan = selection?.provider === 'codex' && catalogs.Codex.data?.supportsPlanMode;
+  const planMode = selection?.provider === 'codex' && planning;
+  const disabled = Boolean(planMode && !canPlan) || loading || create.isPending || !selection || Boolean(projectId && !project);
   const modes = selection?.provider === 'claude' || selection?.provider === 'codex' ? permissionModes[selection.provider] : undefined;
 
   function setProject(project?: string) {
+    setPlanning('new', undefined);
     setMode(undefined);
     if (selectedModel?.settings) setSelectedModel({ value: selectedModel.value });
     void navigate({ to: paths.home, search: { session: 'new', project, agent: draftAgent }, replace: true });
   }
 
   function send() {
-    if (!selection || configuringModel) return;
+    if (disabled || !selection || configuringModel) return;
     const firstPrompt = draft.trim();
     const settings = { ...selectedModel?.settings, ...(modes && mode && { mode }) };
     const files = attachments?.length ? attachments : undefined;
     create.mutate({
-      ...selection, firstPrompt: firstPrompt || (files ? '' : undefined), ...(files && { attachments: files }), ...(Object.keys(settings).length && { modelSettings: settings }), ...(project ? { projectId: project.id } : {}),
+      ...selection, ...(planMode && { planMode: true }), firstPrompt: firstPrompt || (files ? '' : undefined), ...(files && { attachments: files }), ...(Object.keys(settings).length && { modelSettings: settings }), ...(project ? { projectId: project.id } : {}),
     }, {
       onSuccess: (id) => {
         if (!id) return;
+        setPlanning('new', undefined);
         clearDraft('new', firstPrompt);
         if (files) setAttachments('new', (items) => items.filter((item) => !files.includes(item)));
         // Tabs opened beside the draft stay open in the thread it became.
@@ -84,8 +91,11 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
       }} slash={{ projectId: project?.id, agent: disabled ? undefined : selection?.provider, canChooseProject: !loading && !create.isPending,
         canChooseModel: !loading && !create.isPending }}
       draft={draft} onDraft={(value) => setDraft('new', value)} onSend={send}
-      disabled={disabled || configuringModel} limit={agentLimits.prompt} placeholder="Describe a task…" focusOnMount
+      disabled={disabled || configuringModel} limit={agentLimits.prompt} placeholder={planMode ? "Describe what to plan…" : "Describe a task…"} focusOnMount
       feedback={<>
+        {planMode && !canPlan && <p role="status" className="px-2 pb-1.5 text-xs text-muted">
+          Plan mode is unavailable. Turn it off to send a regular message.
+        </p>}
         {create.error && <p role="alert" className="px-2 pb-1.5 text-xs">{create.error.message}</p>}
         <ModelCatalogFeedback catalogs={catalogs} />
         {!selection && <p role="status" className="px-2 pb-1.5 text-xs text-muted">Choose an available model for this project.</p>}
@@ -100,11 +110,17 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
             ...(projectId && !project ? [{ value: projectId, label: 'Unavailable project' }] : []),
           ]}
           onValueChange={(value) => setProject(value === noProject ? undefined : value)} />}
-      mode={modes && <ModeSelect mode={modes} value={mode ?? modes.current} disabled={loading || create.isPending} onChange={setMode} />}
+      mode={<>
+        {(canPlan || planMode) && <PlanToggle active={Boolean(planMode)} disabled={loading || create.isPending || configuringModel} onChange={(value) => setPlanning('new', value)} />}
+        {modes && <ModeSelect mode={modes} value={mode ?? modes.current} disabled={loading || create.isPending} onChange={setMode} />}
+      </>}
       options={<ModelPicker key={projectId ?? noProject} scope={projectId ? { kind: 'project', projectId } : undefined} disabled={loading || create.isPending}
           value={choice} agents={groups} settings={selectedModel?.settings} onConfigureChange={setConfiguringModel}
           onValueChange={(value, settings) => {
-            if (findModelChoice(groups, value)?.provider !== selection?.provider) setMode(undefined);
+            if (findModelChoice(groups, value)?.provider !== selection?.provider) {
+              setMode(undefined);
+              setPlanning('new', undefined);
+            }
             setSelectedModel({ value, settings });
           }} />} />
   </>;

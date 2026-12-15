@@ -1,4 +1,3 @@
-import type { CreateElicitationRequest } from '@agentclientprotocol/sdk' with { "resolution-mode": "import" };
 import { agentQuestionsSchema, questionLimits } from '@yokai/workbench-contract';
 import type { AgentAnswer, AgentQuestion } from '@yokai/workbench-contract';
 
@@ -18,8 +17,8 @@ function options(schema: Fields) {
 }
 
 /** The questions in a form, or nothing when Yokai cannot show all of it. */
-export function questionsFromForm(request: CreateElicitationRequest): { questions: AgentQuestion[]; intro?: string } | undefined {
-  const schema = 'requestedSchema' in request && record(request.requestedSchema) ? request.requestedSchema : undefined;
+export function questionsFromForm(request: { message: string; requestedSchema?: unknown; [key: string]: unknown }): { questions: AgentQuestion[]; intro?: string } | undefined {
+  const schema = record(request.requestedSchema) ? request.requestedSchema : undefined;
   if (!schema || !record(schema.properties)) return;
   const required = Array.isArray(schema.required) ? schema.required : [];
   const fields: (AgentQuestion & { described?: string })[] = [];

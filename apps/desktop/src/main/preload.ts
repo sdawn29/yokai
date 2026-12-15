@@ -58,6 +58,7 @@ const api: DesktopApi = {
   listProjectSkills: (args) => call('listProjectSkills', args),
   readProjectSkill: (args) => call('readProjectSkill', args),
   createAgentSession: (args) => call('createAgentSession', args),
+  forkAgentSession: (args) => call('forkAgentSession', args),
   resumeAgentSession: (args) => call('resumeAgentSession', args),
   sendAgentPrompt: (args) => call('sendAgentPrompt', args),
   setAgentModel: (args) => call('setAgentModel', args),

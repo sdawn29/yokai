@@ -20,6 +20,7 @@ interface Run {
   controller: AbortController;
   startedTime: number;
   preparing?: Promise<string>;
+  remoteTurnId?: string;
   steer?: (prompt: string) => Promise<void>;
   steering?: Promise<void>;
   approval?: { id: string; finish(decision: ApprovalDecision): void };
@@ -296,10 +297,13 @@ export class AgentSessions {
       this.watchCommands(sessionId, thread);
       this.watchThread(sessionId, thread);
       await thread.resume(record.sessionId);
+      const turnIds = record.turnIds ?? await thread.recoverForkPoints?.(session.turns).catch(() => undefined);
       await validate(record.roots, session.projectId);
       if (this.resumable.get(sessionId) !== record) throw new YokaiError('CANCELLED', 'The thread workspace changed.');
       if (!session.projectId && record.roots[0]) this.standaloneRoots.set(sessionId, record.roots[0]);
-      this.update(sessionId, (current) => ({ ...current, historyOnly: undefined, canResume: undefined }));
+      if (turnIds && !record.turnIds) this.resumable.set(sessionId, { ...record, turnIds });
+      this.update(sessionId, (current) => ({ ...current, historyOnly: undefined, canResume: undefined,
+        forkableTurnIds: thread?.fork && turnIds ? Object.keys(turnIds) : undefined }));
     } catch (error) {
       this.threads.delete(sessionId);
       await thread?.close();
@@ -313,6 +317,64 @@ export class AgentSessions {
     if (this.state.historyError === historyError) return;
     this.state = { ...this.state, revision: this.state.revision + 1, historyError };
     this.changed(this.state);
+  }
+
+  async fork(sessionId: string, turnId: string, validate: (roots: readonly string[], projectId?: string) => Promise<void>,
+    signal: AbortSignal) {
+    const source = this.state.sessions.find((session) => session.id === sessionId);
+    const record = this.resumable.get(sessionId);
+    const lastTurnId = record?.turnIds?.[turnId];
+    const index = source?.turns.findIndex((turn) => turn.id === turnId) ?? -1;
+    const target = source?.turns[index];
+    if (!source || source.provider !== 'codex' || source.historyOnly || !record || !lastTurnId ||
+      target?.status !== 'completed' || target.provider !== 'codex' || !source.forkableTurnIds?.includes(turnId)) {
+      throw new YokaiError('FORBIDDEN', 'This reply cannot be forked.');
+    }
+    if (this.running.has(sessionId) || this.configuring.has(sessionId)) throw new YokaiError('BUSY', 'The thread is busy.');
+    const check = () => {
+      signal.throwIfAborted();
+      this.requireExternalProvider('codex');
+      if (this.resumable.get(sessionId) !== record) throw new YokaiError('CANCELLED', 'The source thread or workspace changed.');
+      if (this.state.sessions.length >= agentLimits.sessions) throw new YokaiError('BUSY', 'Delete a thread to make room for a fork.');
+    };
+    check();
+    this.configuring.add(sessionId);
+    const id = randomUUID();
+    let thread: AgentThread | undefined;
+    const cancel = () => { void thread?.close(); };
+    try {
+      await validate(record.roots, source.projectId);
+      check();
+      thread = this.makeThread(id, 'codex', record.roots, source.projectId);
+      if (!thread.fork) throw new YokaiError('FORBIDDEN', 'This provider cannot fork a conversation.');
+      signal.addEventListener('abort', cancel, { once: true });
+      const fork = await thread.fork(record.sessionId, lastTurnId);
+      if (fork.sessionId === record.sessionId) throw new YokaiError('PROTOCOL', 'Codex did not create a separate thread.');
+      await validate(record.roots, source.projectId);
+      check();
+      const turns = source.turns.slice(0, index + 1);
+      const turnIds = Object.fromEntries(turns.flatMap(({ id }) => {
+        const remote = record.turnIds?.[id];
+        return remote ? [[id, remote]] : [];
+      }));
+      const titles = new Set(this.state.sessions.map((session) => session.title));
+      let title = ('Fork · ' + source.title).slice(0, 120);
+      for (let n = 2; titles.has(title); n++) title = ('Fork ' + n + ' · ' + source.title).slice(0, 120);
+      const model = fork.models.options.find((item) => item.id === fork.models.current);
+      this.threads.set(id, thread);
+      this.resumable.set(id, { sessionId: fork.sessionId, roots: record.roots, turnIds });
+      if (!source.projectId) this.standaloneRoots.set(id, record.roots[0]!);
+      this.publish([...this.state.sessions, { id, title, provider: 'codex', projectId: source.projectId, turns,
+        model, models: fork.models, forkableTurnIds: Object.keys(turnIds) }]);
+      this.watchThread(id, thread);
+      return id;
+    } catch (error) {
+      await thread?.close();
+      throw error;
+    } finally {
+      signal.removeEventListener('abort', cancel);
+      this.configuring.delete(sessionId);
+    }
   }
 
   create(provider: AgentProvider = 'mock', roots: string[] = [], projectId?: string, model?: AgentModel, modelSettings?: AgentModelSettings) {
@@ -357,7 +419,7 @@ export class AgentSessions {
       this.externalSummaries.delete(sessionId);
       if (!session.projectId && setup.roots[0]) this.standaloneRoots.set(sessionId, setup.roots[0]);
       this.update(sessionId, (current) => ({
-        ...current, provider, model, models: undefined, work: undefined, commands: undefined, modelSettings, newAgentSession: true, contextLimitReached: undefined, usage: undefined,
+        ...current, provider, model, forkableTurnIds: undefined, models: undefined, work: undefined, commands: undefined, modelSettings, newAgentSession: true, contextLimitReached: undefined, usage: undefined,
         turns: current.turns.map((turn) => turn.provider ? turn : { ...turn, provider: current.provider }),
       }));
       this.watchCommands(sessionId, this.threads.get(sessionId));
@@ -368,7 +430,7 @@ export class AgentSessions {
     }
   }
 
-  send({ sessionId, prompt, scenario, attachments }: Actions['sendAgentPrompt']['args']) {
+  send({ sessionId, prompt, scenario, attachments, planMode }: Actions['sendAgentPrompt']['args']) {
     const session = this.state.sessions.find(({ id }) => id === sessionId);
     if (!session) throw new YokaiError('NOT_FOUND', 'Session is unavailable.');
     if (session.historyOnly) throw new YokaiError('FORBIDDEN', 'Start a new thread to send a message.');
@@ -384,13 +446,14 @@ export class AgentSessions {
       this.threads.set(sessionId, thread);
     }
     if (!thread) throw new YokaiError('NOT_FOUND', 'Session is unavailable.');
-    this.startTurn(session, thread, prompt, scenario, native, undefined, attachments);
+    this.startTurn(session, thread, prompt, scenario, native, undefined, attachments, planMode);
   }
 
-  async continueFromTranscript({ sessionId, prompt, attachments }: Actions['sendAgentPrompt']['args'], prepare: (
+  async continueFromTranscript({ sessionId, prompt, attachments, planMode }: Actions['sendAgentPrompt']['args'], prepare: (
     provider: ExternalAgentProvider, projectId?: string, standaloneRoot?: string,
   ) => Promise<string[]>, validate?: (roots: string[], projectId?: string) => Promise<void>) {
     const session = this.state.sessions.find(({ id }) => id === sessionId);
+    if (planMode && session?.provider !== 'codex') throw new YokaiError('INVALID_INPUT', 'Plan mode requires Codex.');
     if (!session || (!session.historyOnly && !session.contextLimitReached) || !isExternalAgent(session.provider) || !session.turns.length) {
       throw new YokaiError('FORBIDDEN', 'This thread cannot continue from a saved transcript.');
     }
@@ -424,25 +487,26 @@ export class AgentSessions {
           throw new YokaiError('CANCELLED', 'The thread workspace or provider changed. Try again.');
         }
         return nextPrompt;
-      }, attachments);
+      }, attachments, planMode);
     } finally {
       this.configuring.delete(sessionId);
     }
   }
 
   private startTurn(session: AgentSession, thread: AgentThread, prompt: string, scenario: Actions['sendAgentPrompt']['args']['scenario'],
-    native?: NativeProvider, transcriptPrompt?: (signal: AbortSignal) => Promise<string>, attachments?: AgentAttachment[]) {
+    native?: NativeProvider, transcriptPrompt?: (signal: AbortSignal) => Promise<string>, attachments?: AgentAttachment[], planMode?: true) {
+    if (planMode && session.provider !== 'codex') throw new YokaiError('INVALID_INPUT', 'Plan mode requires Codex.');
     const sessionId = session.id;
     const startedAt = Date.now();
     const run: Run = { id: randomUUID(), controller: new AbortController(), startedTime: performance.now() };
     this.running.set(sessionId, run);
     this.update(sessionId, (current) => ({
       ...current, newAgentSession: undefined, modelSettings: undefined,
-      ...(transcriptPrompt && { historyOnly: undefined, canResume: undefined, model: current.contextLimitReached ? current.model : undefined, models: undefined }),
+      ...(transcriptPrompt && { forkableTurnIds: undefined, historyOnly: undefined, canResume: undefined, model: current.contextLimitReached ? current.model : undefined, models: undefined }),
       title: current.turns.length === 0 ? shortThreadTitle(prompt || attachments?.[0]?.name || '') || current.title : current.title,
       turns: [...current.turns, {
         id: run.id, provider: current.provider, model: transcriptPrompt && !current.contextLimitReached ? undefined : current.model,
-        prompt, response: '', status: 'running', startedAt,
+        prompt, response: '', status: 'running', startedAt, ...(planMode && { planMode }),
         // The thread records what was attached; the files themselves only pass through.
         ...(attachments && { attachments: attachments.map((file) => ({
           kind: file.kind, name: file.name, size: attachmentBytes(file), ...(file.kind === 'image' && file.thumbnail && { thumbnail: file.thumbnail }),
@@ -451,7 +515,7 @@ export class AgentSessions {
       }],
     }));
     void this.execute(sessionId, thread, run, {
-      prompt, scenario,
+      prompt, scenario, ...(planMode && { planMode }),
       ...(attachments && { attachments: attachments.map((file) => file.kind === 'image'
         ? { kind: file.kind, name: file.name, mimeType: file.mimeType, data: file.data } : file) }),
     }, native, transcriptPrompt);
@@ -496,7 +560,7 @@ export class AgentSessions {
     this.publish(this.state.sessions.map((session) => {
       if (session.projectId !== projectId) return session;
       this.resumable.delete(session.id);
-      return { ...session, projectId: undefined, canResume: undefined, filesPane: clearWorkspacePaths(session.filesPane) };
+      return { ...session, projectId: undefined, canResume: undefined, forkableTurnIds: undefined, filesPane: clearWorkspacePaths(session.filesPane) };
     }));
   }
 
@@ -656,6 +720,7 @@ export class AgentSessions {
       }
       await thread.run(input, {
         signal,
+        recordTurnId: (id) => { run.remoteTurnId = id; },
         enableSteering: (steer) => {
           run.steer = steer;
           this.updateTurn(sessionId, run, (turn) => ({ ...turn, canSteer: true }));
@@ -679,6 +744,12 @@ export class AgentSessions {
             if (!text.trim() || text === open?.text) return turn;
             return { ...turn, thoughts: [...(open ? thoughts.slice(0, -1) : thoughts), { text, after }].slice(-agentActivityLimits.thoughts) };
           });
+        },
+        emitProposedPlan: (proposedPlan) => {
+          if (!signal.aborted) this.updateTurn(sessionId, run, (turn) => ({ ...turn, proposedPlan }));
+        },
+        emitTurnDiff: (turnDiff) => {
+          if (!signal.aborted) this.updateTurn(sessionId, run, (turn) => ({ ...turn, turnDiff }));
         },
         emitPlan: (plan) => {
           if (!signal.aborted) this.updateTurn(sessionId, run, (turn) => ({ ...turn, plan }));
@@ -725,14 +796,18 @@ export class AgentSessions {
       const binding = this.bindings.get(thread);
       const current = this.state.sessions.find(({ id }) => id === sessionId);
       if (remoteId && binding && current && binding.projectId === current.projectId) {
-        this.resumable.set(sessionId, { sessionId: remoteId, roots: binding.roots });
+        const previous = this.resumable.get(sessionId);
+        const turnIds = current.provider === 'codex' && thread.fork && run.remoteTurnId
+          ? { ...(previous?.sessionId === remoteId && previous.turnIds), [run.id]: run.remoteTurnId } : undefined;
+        this.resumable.set(sessionId, { sessionId: remoteId, roots: binding.roots, ...(turnIds && { turnIds }) });
+        if (turnIds) this.update(sessionId, (session) => ({ ...session, forkableTurnIds: Object.keys(turnIds) }));
       }
       if (current?.contextLimitReached) this.update(sessionId, (session) => ({ ...session, contextLimitReached: undefined }));
       run.approval?.finish('cancelled');
       this.updateTurn(sessionId, run, (turn) => ({
         ...turn, canSteer: undefined, status: 'completed', elapsedMs: Math.round(performance.now() - run.startedTime), toolCalls: settleTools(turn.toolCalls),
       }));
-      const firstReply = current?.turns.find((turn) => turn.response.trim() && (turn.status === 'completed' || turn.id === run.id));
+      const firstReply = current?.turns.find((turn) => (turn.response.trim() || turn.proposedPlan?.text.trim()) && (turn.status === 'completed' || turn.id === run.id));
       if (!transcriptPrompt && current && firstReply?.id === run.id && (!isNativeAgent(current.provider) || this.native[current.provider] === native)) {
         this.generateTitle(current, firstReply);
       }
@@ -746,7 +821,7 @@ export class AgentSessions {
         this.update(sessionId, (current) => {
           const contextLimitReached = contextOverflow ? true as const : current.contextLimitReached;
           return { ...current, contextLimitReached, historyOnly: contextLimitReached ? undefined : true,
-            canResume: undefined, models: undefined, work: undefined, commands: undefined };
+            canResume: undefined, forkableTurnIds: undefined, models: undefined, work: undefined, commands: undefined };
         });
       }
       this.updateTurn(sessionId, run, (turn) => {

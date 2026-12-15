@@ -55,6 +55,7 @@ export interface WorkbenchClient {
     previewModel(args: Omit<Actions['previewAgentModel']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['previewAgentModel']['result']>;
     subscribe(listener: (snapshot: AgentSnapshot) => void): () => void;
     create(args: Actions['createAgentSession']['args']): Promise<string | null>;
+    fork(args: Omit<Actions['forkAgentSession']['args'], 'requestId'>, options?: RequestOptions): Promise<string>;
     resume(args: Actions['resumeAgentSession']['args']): Promise<null>;
     send(args: Actions['sendAgentPrompt']['args']): Promise<null>;
     setModel(args: Actions['setAgentModel']['args']): Promise<Actions['setAgentModel']['result']>;

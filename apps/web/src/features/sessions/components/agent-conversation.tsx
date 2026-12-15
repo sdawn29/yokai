@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario } from '@yokai/workbench-contract';
 import type { AgentModelSettings, AgentSession, MockScenario, NativeModels, AgentAttachment } from '@yokai/workbench-contract';
 import { ArrowDownIcon, Button, CircleXIcon, Select, SlidersIcon, StopIcon, Tooltip } from '@yokai/ui';
 import { paths } from '../../../config/constants';
 import { useHint, useShortcut } from '../../shortcuts';
 import { YokaiMark } from '../../../app/yokai-mark';
-import { useAgentAction } from '../data/agent-mutations';
+import { useAgentAction, useForkAgentSession } from '../data/agent-mutations';
 import { findModelChoice, modelChoiceValue, useModelChoices } from '../data/model-choices';
 import { useSessionPreview } from '../preview-state';
+import { PlanToggle, ProposedPlan } from './plan-mode';
 import { ModeSelect } from './mode-select';
 import { ModelPicker } from './model-picker';
 import { ModelCatalogFeedback } from './model-catalog-feedback';
@@ -46,11 +47,16 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
   const attachments = useSessionPreview((state) => state.attachments[session.id]);
   const setAttachments = useSessionPreview((state) => state.setAttachments);
   const write = useSessionPreview((state) => state.setDraft);
+  const planning = useSessionPreview((state) => state.planning[session.id]);
+  const setPlanning = useSessionPreview((state) => state.setPlanning);
   const [configuringModel, setConfiguringModel] = useState(false);
   const [connectionView, setConnectionView] = useState<'options' | 'transcript' | 'returning'>('options');
   const [scenario, setScenario] = useState<MockScenario>('reply');
   const actions = useAgentAction();
   const steering = useAgentAction();
+  const fork = useForkAgentSession();
+  const navigate = useNavigate();
+  const forkable = new Set(session.forkableTurnIds);
   const { isIdle, mutate } = actions;
   const log = useRef<HTMLDivElement>(null);
   const composerInput = useRef<HTMLTextAreaElement>(null);
@@ -70,7 +76,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
   const usingTranscript = Boolean(canUseTranscript && connectionView === 'transcript');
   const showConnectionOptions = session.historyOnly && !usingTranscript &&
     (providerUnavailable || (!actions.isPending && (!canReconnect || connectionError)));
-  const busy = Boolean(active) || actions.isPending;
+  const busy = Boolean(active) || actions.isPending || fork.isPending;
   const { groups, catalogs, permissionModes } = useModelChoices({ cursorAvailable, codexAvailable, claudeAvailable, nativeModels, projectId: session.projectId,
     enabled: !session.historyOnly, session });
   const modelValue = modelChoiceValue(session.provider, isNativeAgent(session.provider) ? undefined : session.models?.current ?? session.model?.id);
@@ -91,15 +97,18 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
   }
 
   const canSteer = Boolean(active?.canSteer && !approval && !question && (active.steers?.length ?? 0) < agentLimits.steers);
-  const composerDisabled = steering.isPending || actions.isPending || providerUnavailable ||
+  const composerDisabled = fork.isPending || steering.isPending || actions.isPending || providerUnavailable ||
     Boolean(active && (!canSteer || attachments?.length)) || Boolean(session.historyOnly && !usingTranscript);
 
-  function sendPrompt(prompt: string, files?: AgentAttachment[]) {
+  const canPlan = session.provider === 'codex' && !session.historyOnly && !providerUnavailable &&
+    (session.models ?? (session.newAgentSession ? catalogs.Codex.data : undefined))?.supportsPlanMode;
+  const planMode = Boolean(canPlan && (planning ?? latest?.planMode));
+  function sendPrompt(prompt: string, files?: AgentAttachment[], plan = planMode) {
     follow(true);
     actions.mutate({ type: 'send', args: {
-      sessionId: session.id, prompt, scenario, ...(usingTranscript && { fromTranscript: true }),
+      sessionId: session.id, prompt, scenario, ...(plan && { planMode: true }), ...(usingTranscript && { fromTranscript: true }),
       ...(files?.length && { attachments: files }),
-    } });
+    } }, { onSuccess: () => setPlanning(session.id, undefined) });
   }
 
   function send() {
@@ -133,6 +142,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
     } else {
       const selection = findModelChoice(groups, value);
       if (!selection) return;
+      if (selection.provider !== session.provider) setPlanning(session.id, undefined);
       const mode = selection.provider === session.provider
         ? session.modelSettings?.mode ?? session.models?.mode?.current : undefined;
       const settings = { ...modelSettings, ...(mode && { mode }) };
@@ -158,7 +168,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
     <div ref={log} className="conversation-scroll flex flex-1 flex-col"
       role="log" aria-label="Agent conversation" aria-live="off" tabIndex={0}
       onScroll={onScroll} onClickCapture={onClickCapture}>
-      <div className="mx-auto flex min-h-40 w-full max-w-2xl shrink-0 grow flex-col gap-5 px-4 pt-3 pb-6 sm:px-5 md:px-8">
+      <div className="conversation-column flex min-h-40 shrink-0 grow flex-col gap-5 pt-3 pb-6">
         {session.turns.length === 0 && <div className="m-auto max-w-sm text-center">
           <span className="mb-2 flex justify-center"><YokaiMark size={40} /></span>
           <h2 className="ui-section-title">{!isMock ? `Start a ${providerName} conversation` : 'Try the mock agent'}</h2>
@@ -167,8 +177,11 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
             : 'Send a message to test streaming. Use the Scenario menu to try tool activity, an approval or a failure.'}</p>
         </div>}
         {session.turns.map((turn) => {
-          const hasReply = Boolean(turn.status === 'running' || turn.response || turn.responseTruncated || turn.approval || turn.plan?.length || turn.toolCalls?.length || turn.notices?.length || turn.questions?.length || turn.error
+          const hasReply = Boolean(turn.status === 'running' || turn.proposedPlan || turn.response || turn.responseTruncated || turn.approval || turn.plan?.length || turn.toolCalls?.length || turn.notices?.length || turn.questions?.length || turn.error
             || turn.startedAt !== undefined || turn.elapsedMs !== undefined || turn.status === 'stopped' || turn.status === 'interrupted');
+          const forkTarget = fork.variables?.turnId === turn.id;
+          const canFork = session.provider === 'codex' && codexAvailable && !session.historyOnly && !active &&
+            !configuringModel && !actions.isPending && turn.status === 'completed' && forkable.has(turn.id);
           return <article key={turn.id} className="flex min-w-0 flex-col gap-3" aria-label="Conversation turn">
             {turn.attachments && <AttachmentList items={turn.attachments} className="max-w-[80%] justify-end self-end" />}
             {turn.prompt && <>
@@ -188,6 +201,17 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
                 </div>
               </div>)}
               {(turn.response || turn.status === 'running') && <MarkdownReply text={turn.response} streaming={turn.status === 'running'} />}
+              {turn.proposedPlan && <ProposedPlan proposal={turn.proposedPlan} running={turn.status === 'running'}
+                actions={canPlan && canFork && turn === latest && !session.contextLimitReached && !composerDisabled ? {
+                  implement: () => {
+                    composerInput.current?.focus();
+                    sendPrompt('Implement the plan.', undefined, false);
+                  },
+                  revise: () => {
+                    setPlanning(session.id, true);
+                    composerInput.current?.focus();
+                  },
+                } : undefined} />}
               {turn.status === 'running' && <LiveStatus turn={turn} />}
               {turn.responseTruncated && <p className="text-xs text-muted">The response exceeded the transcript display limit.</p>}
               {turn.status === 'stopped' && <p className="text-xs text-muted">Response stopped.</p>}
@@ -195,15 +219,22 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
               {turn.error && <p className="text-ui wrap-anywhere text-danger">{turn.error}</p>}
               {/* Arrives once the text above has finished appearing. */}
               {turn.status !== 'running' && <div className="after-reply grid min-w-0 gap-2.5">
-                <ChangedFiles calls={turn.toolCalls ?? []}
+                <ChangedFiles turn={turn}
                   onOpen={(toolCallId, path) => openFile(turn.id, toolCallId, path)} />
                 <ReplyActions response={turn.response}
+                  forking={forkTarget && fork.isPending}
+                  onFork={canFork && (!fork.isPending || forkTarget) ? () => {
+                    fork.mutate({ sessionId: session.id, turnId: turn.id }, {
+                      onSuccess: (id) => { void navigate({ to: paths.home, search: { session: id } }); },
+                    });
+                  } : undefined}
                   // The files are gone once sent, so the message cannot be sent again as it was.
                   onRetry={turn === latest && !turn.steers?.length && !turn.attachments && !composerDisabled && !configuringModel ? () => {
                     // The button leaves with this turn, so focus moves to the conversation.
                     log.current?.focus();
                     sendPrompt(turn.prompt);
                   } : undefined} />
+                {forkTarget && fork.error && <p role="alert" className="text-xs text-danger">Couldn’t fork this reply. {fork.error.message}</p>}
               </div>}
             </AgentReply>}
           </article>;
@@ -222,7 +253,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
         : latest?.status === 'completed' ? 'Response complete.'
         : latest?.status === 'stopped' ? 'Response stopped.' : latest?.error}
     </p>
-    {showConnectionOptions && <div className="rule-t mx-auto flex w-full max-w-2xl shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5 md:px-8">
+    {showConnectionOptions && <div className="rule-t conversation-column flex shrink-0 flex-wrap items-center justify-between gap-2 py-3">
       <div className="min-w-0 text-xs text-muted">
         {isNativeAgent(session.provider) && <p>To continue, enable this thread’s provider and configure its model in Settings → Local models.</p>}
         {providerUnavailable && <p>{providerName} is unavailable. Check Settings → Providers.</p>}
@@ -248,7 +279,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
       </div>
     </div>}
     {session.work?.length ? <AgentWorkDock sessionId={session.id} work={session.work} /> : null}
-    {(approval || question || plan) && <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-col px-4 pt-1.5 sm:px-5 md:px-8">
+    {(approval || question || plan) && <div className="conversation-column flex min-h-0 flex-col pt-1.5">
       {approval && active ? <PendingApproval key={approval.id} approval={approval} disabled={actions.isPending}
         provider={agentProviderNames[active.provider ?? session.provider]}
         onAnswer={(approve) => {
@@ -263,7 +294,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
           }} />
         : plan && <PlanDock key={active?.id} plan={plan} />}
     </div>}
-    <SessionComposer attachments={{
+    <SessionComposer focusOnMount={Boolean(session.forkableTurnIds?.length && !session.historyOnly)} attachments={{
         items: attachments ?? [], onChange: (change) => setAttachments(session.id, change),
         ...(!isExternalAgent(session.provider) && { refusedBy: providerName }),
       }} slash={{
@@ -274,7 +305,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
       draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput}
       limit={agentLimits.prompt} disabled={composerDisabled} steering={canSteer ? steering.isPending ? 'pending' : 'ready' : undefined}
       placeholder={approval ? 'Waiting for your approval above…' : question ? 'Waiting for your answer above…'
-        : canSteer ? 'Guide the current response…' : !isMock ? `Message ${providerName}…` : 'Message the mock agent…'}
+        : canSteer ? 'Guide the current response…' : planMode ? 'Describe what to plan or revise…' : !isMock ? `Message ${providerName}…` : 'Message the mock agent…'}
       feedback={<>
         {steering.error && steering.variables?.type === 'steer' && steering.variables.args.prompt === draft.trim() && <p role="alert" className="px-2 pb-1.5 text-xs text-danger">{steering.error.message}</p>}
         {canSteer && Boolean(attachments?.length) && <p className="px-2 pb-1.5 text-xs text-muted">Remove files to steer or send them after this response.</p>}
@@ -297,6 +328,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
         icon={<SlidersIcon size={14} />} side="top" onValueChange={(value) => setScenario(mockScenario.parse(value))} />}
       mode={<>
         {session.usage && <UsageMeter usage={session.usage} provider={providerName} />}
+        {canPlan && <PlanToggle active={planMode} disabled={busy || configuringModel} onChange={(value) => setPlanning(session.id, value)} />}
         {modes && <ModeSelect mode={modes} value={session.modelSettings?.mode ?? modes.current} disabled={busy} onChange={chooseMode} />}
       </>}
       options={!usingTranscript && (!isMock || groups.length > 1) ? <ModelPicker value={modelValue} disabled={busy || session.historyOnly}

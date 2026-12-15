@@ -1,4 +1,4 @@
-import { Button, ComposeIcon, CopyButton, RetryIcon } from '@yokai/ui';
+import { BranchIcon, Button, ComposeIcon, CopyButton, RetryIcon, Tooltip } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 
 const action = 'size-6 min-h-6! min-w-6! shrink-0 justify-center rounded-md p-0! text-subtle hover:bg-raised hover:text-ink';
@@ -14,10 +14,18 @@ export function PromptActions({ prompt, onEdit }: { prompt: string; onEdit(): vo
   </div>;
 }
 
-export function ReplyActions({ response, onRetry }: { response: string; onRetry?(): void }) {
-  if (!response && !onRetry) return null;
+export function ReplyActions({ response, onRetry, onFork, forking }: {
+  response: string; onRetry?(): void; onFork?(): void; forking?: boolean;
+}) {
+  if (!response && !onRetry && !onFork) return null;
   return <div className="-ms-[5px] flex items-center gap-0.5">
     {response && <CopyButton label="Copy reply" onCopy={() => copy(response)} />}
+    {onFork && <Tooltip text="Fork conversation from here">
+      <Button type="button" aria-label="Fork conversation" className={action} disabled={forking} onClick={onFork}>
+        <BranchIcon size={14} />
+      </Button>
+    </Tooltip>}
+    {forking && <span role="status" className="text-xs text-muted">Forking…</span>}
     {onRetry && <Button type="button" aria-label="Retry" title="Retry" className={action} onClick={onRetry}>
       <RetryIcon size={14} />
     </Button>}

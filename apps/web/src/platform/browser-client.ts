@@ -59,7 +59,7 @@ export const browserClient: WorkbenchClient = {
     listAgentModels: desktopOnly,
     previewModel: desktopOnly,
     subscribe: () => () => {},
-    create: desktopOnly, resume: desktopOnly, send: desktopOnly, setModel: desktopOnly, switchAgent: desktopOnly, stopWork: desktopOnly, steer: desktopOnly, stop: desktopOnly, answer: desktopOnly, answerQuestion: desktopOnly, delete: desktopOnly,
+    create: desktopOnly, fork: desktopOnly, resume: desktopOnly, send: desktopOnly, setModel: desktopOnly, switchAgent: desktopOnly, stopWork: desktopOnly, steer: desktopOnly, stop: desktopOnly, answer: desktopOnly, answerQuestion: desktopOnly, delete: desktopOnly,
   },
   workbench: { getSnapshot, subscribe: () => () => {} },
   extensions: { addFolder: desktopOnly, addExample: desktopOnly, updateCredential: desktopOnly, setEnabled: desktopOnly },

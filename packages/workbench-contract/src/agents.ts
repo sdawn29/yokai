@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { projectId } from './projects';
 import { workspaceTerminalTabs } from './terminal';
 
-export const agentLimits = { sessions: 12, steers: 16, prompt: 8192, response: 8192, approvalDetails: 4096, agentApprovalDetails: 65536 } as const;
-export const agentActivityLimits = { work: 32, workText: 4096, tools: 12, approvals: 8, planSteps: 12, label: 256, toolDetails: 1024, files: 4, thoughts: 12, thought: 2048, notices: 4, notice: 512, questions: 4 } as const;
+export const agentLimits = { sessions: 12, steers: 16, prompt: 8192, response: 8192, proposedPlan: 32768, approvalDetails: 4096, agentApprovalDetails: 65536 } as const;
+export const agentActivityLimits = { turnDiff: 131072, work: 32, workText: 4096, tools: 12, approvals: 8, planSteps: 12, label: 256, toolDetails: 1024, files: 4, thoughts: 12, thought: 2048, notices: 4, notice: 512, questions: 4 } as const;
 /** A form past any of these is declined: a question is never shown in part. */
 export const questionLimits = { fields: 8, options: 16, title: 64, prompt: 2000, label: 256, description: 1024, answer: 2000 } as const;
 /** Slash commands an agent offers. A name is typed as one word after `/`. */
@@ -182,6 +182,11 @@ const turn = z.strictObject({
   approval: approval.optional(),
   earlierApprovals: z.array(approval).max(agentActivityLimits.approvals - 1).optional(),
   toolCalls: z.array(toolCall).max(agentActivityLimits.tools).optional(),
+  planMode: z.literal(true).optional(),
+  proposedPlan: z.strictObject({
+    text: z.string().max(agentLimits.proposedPlan), complete: z.boolean(), truncated: z.literal(true).optional(),
+  }).optional(),
+  turnDiff: z.string().max(agentActivityLimits.turnDiff).nullable().optional(),
   plan: z.array(planStep).max(agentActivityLimits.planSteps).optional(),
   thoughts: z.array(thought).max(agentActivityLimits.thoughts).optional(),
   error: z.string().max(256).optional(),
@@ -208,6 +213,7 @@ export const agentModelsSchema = z.strictObject({
   ...modelChoices,
   effort: z.strictObject(modelChoices).optional(),
   contextLength: z.strictObject(modelChoices).optional(),
+  supportsPlanMode: z.literal(true).optional(),
   /** The agent's permission modes. */
   mode: z.strictObject(modelChoices).optional(),
 });
@@ -324,6 +330,7 @@ export const agentSessionSchema = z.strictObject({
   newAgentSession: z.literal(true).optional(),
   historyOnly: z.literal(true).optional(),
   canResume: z.literal(true).optional(),
+  forkableTurnIds: z.array(z.uuid()).optional(),
   contextLimitReached: z.literal(true).optional(),
   usage: agentUsageSchema.optional(),
   filesPane: workspaceFilesState.optional(),
@@ -381,7 +388,7 @@ const message = z.string().trim().max(agentLimits.prompt);
 export const agentActions = {
   agentSnapshot: { args: z.undefined(), result: agentSnapshotSchema },
   deleteAgentSession: { args: z.strictObject({ sessionId: agentSessionId }), result: z.null() },
-  copyReplyCode: { args: z.strictObject({ code: z.string().max(agentLimits.response + 1) }), result: z.null() },
+  copyReplyCode: { args: z.strictObject({ code: z.string().max(agentLimits.proposedPlan + 1) }), result: z.null() },
   openReplyLink: {
     args: z.strictObject({ url: z.string().max(2048).refine((value) => {
       const url = URL.parse(value);
@@ -483,18 +490,22 @@ export const agentActions = {
   createAgentSession: {
     args: z.strictObject({
       provider: agentProvider, projectId: projectId.optional(),
-      firstPrompt: message.optional(), attachments: agentAttachments.optional(),
+      planMode: z.literal(true).optional(), firstPrompt: message.optional(), attachments: agentAttachments.optional(),
       modelId: modelId.optional(), modelSettings: agentModelSettings.optional(),
-    }).refine((args) => !(args.modelId || args.modelSettings) || (isExternalAgent(args.provider) && Boolean(args.firstPrompt || args.attachments)))
+    }).refine((args) => !args.planMode || args.provider === 'codex' && Boolean(args.firstPrompt || args.attachments))
+      .refine((args) => !(args.modelId || args.modelSettings) || (isExternalAgent(args.provider) && Boolean(args.firstPrompt || args.attachments)))
       .refine((args) => args.firstPrompt !== '' || Boolean(args.attachments))
       .refine((args) => !args.attachments || isExternalAgent(args.provider)),
     result: agentSessionId.nullable(),
+  },
+  forkAgentSession: {
+    args: z.strictObject({ requestId: z.uuid(), sessionId: agentSessionId, turnId: z.uuid() }), result: agentSessionId,
   },
   resumeAgentSession: { args: z.strictObject({ sessionId: agentSessionId }), result: z.null() },
   sendAgentPrompt: {
     args: z.strictObject({
       sessionId: agentSessionId, prompt: message, attachments: agentAttachments.optional(),
-      scenario: mockScenario, fromTranscript: z.literal(true).optional(),
+      planMode: z.literal(true).optional(), scenario: mockScenario, fromTranscript: z.literal(true).optional(),
     }).refine((args) => Boolean(args.prompt || args.attachments)),
     result: z.null(),
   },

@@ -1,3 +1,5 @@
+import type { ActionId } from './actions';
+
 /** A key combination such as `mod+shift+k`. `mod` is Command on macOS and Ctrl elsewhere. */
 export type Chord = string;
 
@@ -19,11 +21,13 @@ function keyName({ key, code, altKey }: KeyPress): string | undefined {
 }
 
 /** The chord a key press makes, or nothing for a press that would only type or move. */
-export function chordFrom(press: KeyPress, mac: boolean): Chord | undefined {
+export function chordFrom(press: KeyPress, mac: boolean, action?: ActionId): Chord | undefined {
   if (!mac && press.metaKey) return undefined;
   const mod = mac ? press.metaKey : press.ctrlKey;
   const ctrl = mac && press.ctrlKey;
-  if (!mod && !ctrl && !press.altKey) return undefined;
+  if (!mod && !ctrl && !press.altKey) {
+    return action === 'composer.send' && press.key === 'Enter' && !press.shiftKey ? 'enter' : undefined;
+  }
   const key = keyName(press);
   if (!key) return undefined;
   return [mod && 'mod', ctrl && 'ctrl', press.altKey && 'alt', press.shiftKey && 'shift', key].filter(Boolean).join('+');

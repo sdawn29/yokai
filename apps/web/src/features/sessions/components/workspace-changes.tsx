@@ -5,6 +5,9 @@ import type { Actions, AgentTurn, ChangesState, WorkspaceChange, WorkspaceScope 
 import { Button, CheckIcon, ChevronLeftIcon, ChevronRightIcon, FileTextIcon, Resizable, ResizableHandle,
   ResizablePanel, RetryIcon, SegmentedControl, SegmentedControlItem, Tooltip, TreeViewIcon, FileTypeIcon } from '@yokai/ui';
 import type { ReactNode } from 'react';
+import { PatchView } from './changed-files';
+import { turnPatches } from './turn-diff';
+import type { TurnPatch } from './turn-diff';
 import { useLayout } from '../../../app/layout-state';
 import { workbenchClient } from '../../../platform/client';
 import { useListMinShare } from './use-list-min-share';
@@ -22,6 +25,7 @@ type ChangedFile = {
   path: string;
   status: WorkspaceChange['status'];
   diffs: FileDiff[];
+  patch?: TurnPatch;
   added?: number;
   removed?: number;
   skipped?: WorkspaceChange['skipped'];
@@ -34,8 +38,8 @@ const statusStyle = { A: 'text-positive', M: 'text-subtle', D: 'text-danger' };
 const skippedText = { binary: 'Binary file, not shown.', large: 'Too large to show.', unreadable: 'This file could not be read.' };
 
 /** Stands for a file's diff, so a viewed mark lasts until the diff is a different one. */
-function fingerprint({ status, diffs, skipped }: ChangedFile) {
-  const text = JSON.stringify([status, skipped, diffs.map(({ before, after }) => [before, after])]);
+function fingerprint({ status, diffs, patch, skipped }: ChangedFile) {
+  const text = JSON.stringify([status, skipped, patch, diffs.map(({ before, after }) => [before, after])]);
   let hash = 2166136261;
   for (let index = 0; index < text.length; index++) hash = Math.imul(hash ^ text.charCodeAt(index), 16777619);
   return `${(hash >>> 0).toString(36)}-${text.length.toString(36)}`;
@@ -43,7 +47,14 @@ function fingerprint({ status, diffs, skipped }: ChangedFile) {
 
 /** What the turn's completed edits touched, with each file's edits in the order they happened. */
 function turnFiles(turn: AgentTurn | undefined): ChangedFile[] {
+  const patches = turnPatches(turn?.turnDiff);
   const calls = turn?.toolCalls ?? [];
+  if (patches) return patches.map((patch) => {
+    const edit = calls.find((call) => call.kind === 'edit' && call.status === 'completed' &&
+      call.diffs?.some(({ path }) => path === patch.path));
+    return { path: patch.path, added: patch.added, removed: patch.removed, toolCallId: edit?.id,
+      status: patch.status, patch, diffs: [] };
+  });
   const edits = calls.filter((call) => call.kind === 'edit' && call.status === 'completed').flatMap((call) => call.diffs ?? []);
   return changedFiles(calls, countChanges).map((file) => {
     const diffs = edits.filter(({ path }) => path === file.path);
@@ -221,7 +232,7 @@ export function WorkspaceChanges({ scope, saved, turn, onOpenFile, onOpenActivit
             <span className="hidden truncate text-subtle @min-[15rem]:inline">{splitName(file.name).folder}</span>
             <span className="hidden @min-[15rem]:inline"><Counts added={file.added} removed={file.removed} /></span>
           </h2> : <span className="flex-1" />}
-          {file && <IconButton label="Open in Files" disabled={file.status === 'D'} onClick={() => {
+          {file && (!file.patch || file.toolCallId) && <IconButton label="Open in Files" disabled={file.status === 'D'} onClick={() => {
             if (file.toolCallId && turn) onOpenActivity(turn.id, file.toolCallId, file.path);
             else onOpenFile(file.path);
           }}><FileTextIcon size={14} /></IconButton>}
@@ -240,7 +251,7 @@ export function WorkspaceChanges({ scope, saved, turn, onOpenFile, onOpenActivit
         </div>}
         {file ? <div key={`${source}:${file.path}`} role="region" tabIndex={0} aria-label={`Changes to ${file.name}`}
           className="min-h-0 flex-1 overflow-auto overscroll-contain py-1">
-          {file.skipped ? <p className="px-3 py-1 text-xs text-muted">{skippedText[file.skipped]}</p>
+          {file.patch ? <PatchView patch={file.patch} /> : file.skipped ? <p className="px-3 py-1 text-xs text-muted">{skippedText[file.skipped]}</p>
             : file.diffs.map((diff, index) => <div key={index} className={index ? 'rule-t' : undefined}>
               {file.diffs.length > 1 && <p className="px-3 py-1 text-caption text-subtle">Edit {index + 1} of {file.diffs.length}</p>}
               <Diff {...diff} path={file.path} />

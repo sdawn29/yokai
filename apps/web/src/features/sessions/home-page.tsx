@@ -48,7 +48,7 @@ function Conversation({ sessionId }: { sessionId: SampleSessionId }) {
 
   return <>
     <div ref={log} className="conversation-scroll flex flex-1 flex-col" role="log" aria-label="Sample conversation" tabIndex={0}>
-      <div className="mx-auto flex min-h-40 w-full max-w-2xl shrink-0 grow flex-col gap-3 px-4 pt-3 pb-6 sm:px-5 md:px-8">
+      <div className="conversation-column flex min-h-40 shrink-0 grow flex-col gap-3 pt-3 pb-6">
         {session.prompt && <>
           <UserMessage>{session.prompt}</UserMessage>
           <AgentReply>

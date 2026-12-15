@@ -119,5 +119,5 @@ export function useSlashCommands({ projectId, agent, agentCommands: reported, de
       : <Button variant="ghost" onClick={() => { setProblem(undefined); command.reset(); }}>Dismiss</Button>}
   </div>;
 
-  return { groups, status: status || undefined, feedback, onOpenChange: setOpen };
+  return { open, groups, status: status || undefined, feedback, onOpenChange: setOpen };
 }

@@ -30,6 +30,17 @@ test('typing, lone modifiers and unnamed keys make no chord', () => {
   assert.equal(chordFrom(press('Escape', 'Escape', { meta: true }), true), undefined);
 });
 
+test('only Send accepts plain Enter and modifiers never match it', () => {
+  const enter = press('Enter', 'Enter');
+  for (const mac of [true, false]) {
+    assert.equal(chordFrom(enter, mac), undefined);
+    assert.equal(chordFrom(enter, mac, 'composer.send'), 'enter');
+    for (const modifier of ['shiftKey', 'metaKey', 'ctrlKey', 'altKey']) {
+      assert.notEqual(chordFrom({ ...enter, [modifier]: true }, mac, 'composer.send'), 'enter');
+    }
+  }
+});
+
 test('editing and window keys are reserved', () => {
   for (const chord of ['mod+c', 'mod+v', 'mod+q', 'mod+w', 'mod+r']) assert.ok(isReserved(chord), chord);
   assert.ok(!isReserved('mod+k'));

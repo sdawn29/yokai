@@ -51,6 +51,7 @@ function handler(tool: IpcHandlers['tool']): IpcHandlers {
     addProject: async () => assert.fail('Unexpected project creation'),
     removeProject: async () => null,
     createAgentSession: async () => randomUUID(),
+    forkAgentSession: async () => assert.fail('Unexpected fork request'),
     resumeAgentSession: async () => assert.fail('Unexpected resume request'),
     sendAgentPrompt: async () => null,
     setAgentModel: async () => null,
@@ -102,7 +103,7 @@ test('reply actions accept only bounded plain text and HTTP or HTTPS links', asy
     assert.ok(!result.ok);
     assert.equal(result.error.code, 'INVALID_REQUEST');
   }
-  for (const args of [{ code: 1 }, { code: 'x'.repeat(agentLimits.response + 2) }, { code: 'test', html: '<b>test</b>' }]) {
+  for (const args of [{ code: 1 }, { code: 'x'.repeat(agentLimits.proposedPlan + 2) }, { code: 'test', html: '<b>test</b>' }]) {
     const result = await receive(handlers, 'copyReplyCode', validSender, args);
     assert.ok(!result.ok);
     assert.equal(result.error.code, 'INVALID_REQUEST');
@@ -134,6 +135,7 @@ test('agent IPC validates scenarios, prompt size and approval identity', async (
   const sessionId = randomUUID();
   for (const args of [
     { sessionId, prompt: 'hi', scenario: 'unknown' },
+    { sessionId, prompt: 'hello', scenario: 'reply', planMode: 'plan' },
     { sessionId, prompt: 'a'.repeat(agentLimits.prompt + 1), scenario: 'reply' },
     { sessionId, prompt: '   ', scenario: 'reply' },
   ]) {
@@ -158,6 +160,7 @@ test('project and scoped session IPC accepts IDs rather than renderer-supplied f
     await receive(handlers, 'addProject', validSender, { name: 'Project', folderIds: [folderId, folderId] }),
     await receive(handlers, 'addProject', validSender, { name: 'Project', folderIds: [] }),
     await receive(handlers, 'pickProjectFolders', validSender, { retainedIds: ['/unregistered'] }),
+    await receive(handlers, 'createAgentSession', validSender, { provider: 'claude', firstPrompt: 'hello', planMode: true }),
     await receive(handlers, 'createAgentSession', validSender, { provider: 'cursor', projectId: '/unregistered' }),
     await receive(handlers, 'createAgentSession', validSender, { provider: 'cursor', cwd: '/unregistered' }),
     await receive(handlers, 'createAgentSession', validSender, { provider: 'cursor', folderId }),
@@ -180,6 +183,8 @@ test('project and scoped session IPC accepts IDs rather than renderer-supplied f
     await receive(handlers, 'listAgentCommands', validSender, { provider: 'claude', requestId: randomUUID(), cwd: '/unregistered' }),
     await receive(handlers, 'listAgentModels', validSender, { provider: 'claude', requestId: randomUUID(), projectId: '/unregistered' }),
     await receive(handlers, 'switchAgent', validSender, { sessionId: randomUUID(), provider: 'codex', cwd: '/unregistered' }),
+    await receive(handlers, 'forkAgentSession', validSender, { requestId: randomUUID(), sessionId: randomUUID(), turnId: randomUUID(), lastTurnId: 'remote' }),
+    await receive(handlers, 'forkAgentSession', validSender, { requestId: randomUUID(), sessionId: randomUUID(), turnId: 'invalid' }),
     await receive(handlers, 'resumeAgentSession', validSender, { sessionId: randomUUID(), providerSessionId: 'external-session' }),
     await receive(handlers, 'sendAgentPrompt', validSender, {
       sessionId: randomUUID(), prompt: 'Continue', scenario: 'reply', fromTranscript: true, transcript: ['renderer-supplied history'],

@@ -36,6 +36,10 @@ Yokai offers approval when Cursor supplies concrete input or a diff, unique one-
 
 ## Codex App Server
 
+The renderer can request planning with a boolean flag. The desktop constructs the collaboration settings and requests the read-only Codex sandbox with network access disabled for that turn. Existing approval checks still apply. Implementing a proposal sends a normal follow-up with the selected permission mode and grants no additional permissions.
+
+The fork request accepts only local request, session and turn UUIDs. The desktop resolves the native IDs from private resume data and revalidates workspace roots before and after forking. The fork starts read-only without carrying over approvals. Both threads share the same files, so changes made in one are visible in the other.
+
 Main launches the selected Codex CLI with an allowlisted environment and private stdio. Start and resume require read-only sandboxing, on-request approvals and the user as reviewer. Only a validated choice can enable workspace writes or select a named profile for a turn. Codex enforces that policy. Yokai only accepts one-time approvals with reviewable commands or matching file changes. Unknown requests, missing details, persistent grants and oversized requests receive no approval.
 
 Codex child approvals require a known, active child and a running parent turn. They use the same one-time decisions and detail limits as root approvals. Queued requests expire with their assignment. Background Stop uses a local identifier mapped to a provider task in that thread. The renderer receives no process handle, terminal access or arbitrary RPC method. Task output is displayed as plain text. Yokai ignores provider-supplied output file paths.

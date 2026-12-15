@@ -38,6 +38,7 @@ export const workbenchChannels = {
   listProjectSkills: 'yokai:listProjectSkills',
   readProjectSkill: 'yokai:readProjectSkill',
   createAgentSession: 'yokai:createAgentSession',
+  forkAgentSession: 'yokai:forkAgentSession',
   resumeAgentSession: 'yokai:resumeAgentSession',
   sendAgentPrompt: 'yokai:sendAgentPrompt',
   setAgentModel: 'yokai:setAgentModel',

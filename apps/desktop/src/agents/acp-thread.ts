@@ -2,15 +2,17 @@ import path from 'node:path';
 import { z } from 'zod';
 import type { ChildProcessByStdio } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
-import { agentActivityLimits, agentCommandLimits, agentCommandSchema, agentLimits, agentModelsSchema, agentProviderNames, agentUsageSchema, YokaiError } from '@yokai/workbench-contract';
+import { agentActivityLimits, agentLimits, agentModelsSchema, agentProviderNames, agentUsageSchema, YokaiError } from '@yokai/workbench-contract';
 import type { AgentAttachment, AgentCommand, AgentModels, AgentModelSettings, AgentUsage, ExternalAgentProvider } from '@yokai/workbench-contract';
-import type { AvailableCommand, ClientConnection, ContentBlock, CreateElicitationRequest, CreateElicitationResponse, NewSessionRequest, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, ToolCallUpdate } from '@agentclientprotocol/sdk' with { "resolution-mode": "import" };
+import type { ClientConnection, ContentBlock, CreateElicitationRequest, CreateElicitationResponse, NewSessionRequest, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, ToolCallUpdate } from '@agentclientprotocol/sdk' with { "resolution-mode": "import" };
 import { acpLimits } from '../config/constants';
 import { toolPreview } from './adapter';
 import { formContent, questionsFromForm } from './agent-questions';
+import { agentCommands } from './agent-commands';
 import { approvalDetails } from './approval-details';
 import type { AgentThread, TurnContext } from './adapter';
 import { ContextWindowError, reportsContextOverflow } from './context-window';
+import { outputTail } from './tool-output';
 import { startAgentMcp } from './agent-mcp';
 import type { ToolRegistry } from './agent-tools';
 
@@ -67,18 +69,6 @@ export function modelConfiguration(configOptions: readonly SessionConfigOption[]
     model, effort, contextLength, mode,
     models: { ...model.choices, effort: effort?.choices, contextLength: contextLength?.choices, ...(mode && { mode: mode.choices }) },
   };
-}
-
-/** Agents describe commands freely, so anything that cannot be typed or shown is dropped. */
-function agentCommands(available: readonly AvailableCommand[]) {
-  const commands = new Map<string, AgentCommand>();
-  for (const { name, description } of available) {
-    // Some agents include the slash; the composer adds its own.
-    const command = agentCommandSchema.safeParse({ name: name.replace(/^\/+/, ''), description: description.trim().slice(0, agentCommandLimits.description) });
-    if (command.success) commands.set(command.data.name, command.data);
-    if (commands.size === agentCommandLimits.commands) break;
-  }
-  return [...commands.values()];
 }
 
 export function terminateAcpProcess(process: AgentProcess) {
@@ -171,12 +161,6 @@ function activityToolDetails({ rawInput, rawOutput, kind, locations, content }: 
 function outputChunk(meta: Record<string, unknown> | null | undefined) {
   const chunk = meta?.terminal_output_delta ?? meta?.terminal_output;
   return chunk && typeof chunk === 'object' && 'data' in chunk && typeof chunk.data === 'string' ? chunk.data : undefined;
-}
-
-/** Keeps the end of long output, where a command reports how it went. */
-function outputTail(text: string) {
-  const limit = agentActivityLimits.toolDetails;
-  return text.length > limit ? `…\n${text.slice(2 - limit)}` : text;
 }
 
 async function elicitation(

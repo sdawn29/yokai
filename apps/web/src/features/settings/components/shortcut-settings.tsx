@@ -44,7 +44,7 @@ export function ShortcutSettings() {
       clear(id);
       return setRecording(undefined);
     }
-    const chord = chordFrom(event.nativeEvent, mac);
+    const chord = chordFrom(event.nativeEvent, mac, id);
     if (!chord) return setNotice({ id, text: `Hold ${mac ? '⌘, ⌃ or ⌥' : 'Ctrl or Alt'} with another key.` });
     setRecording(undefined);
     if (isReserved(chord)) return setNotice({ id, text: `${formatChord(chord, mac)} is kept for the system.` });

@@ -11,6 +11,7 @@ const file = z.object({ path: z.string().min(1).max(limits.toolDetails).regex(/^
   kind: z.object({ type: z.enum(['add', 'delete', 'update']) }), diff: z.string() });
 const changes = z.array(file).min(1);
 const activity = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('plan'), id, text: z.string() }),
   z.object({ type: z.literal('agentMessage'), id, text: z.string() }),
   z.object({ type: z.literal('commandExecution'), id, command: z.string(), aggregatedOutput: z.string().nullish(),
     status: z.string(), commandActions: z.array(z.object({ type: z.string(), path: z.string().nullish(), query: z.string().nullish() })) }),
@@ -37,6 +38,15 @@ const questions = z.array(z.object({ id, header: z.string(), question: z.string(
   isOther: z.boolean(), options: z.array(z.object({ label: id, description: z.string() })).nullable() }));
 
 export function codexEvents(context: TurnContext, work: CodexWork, usage?: (usage: AgentUsage) => void) {
+  let proposalId: string | undefined;
+  let proposalText = '';
+  function proposal(itemId: string, text: string, complete: boolean) {
+    if (!complete && itemId === proposalId) text = proposalText + text;
+    proposalId = itemId;
+    proposalText = text.slice(0, agentLimits.proposedPlan + 1);
+    context.emitProposedPlan?.({ text: proposalText.slice(0, agentLimits.proposedPlan), complete,
+      ...(proposalText.length > agentLimits.proposedPlan && { truncated: true }) });
+  }
   const messages = new Set<string>();
   const output = new Map<string, string>();
   const patches = new Map<string, z.infer<typeof changes>>();
@@ -44,6 +54,7 @@ export function codexEvents(context: TurnContext, work: CodexWork, usage?: (usag
     const main = thread === root;
     const { itemId, delta } = params;
     if (typeof itemId === 'string' && typeof delta === 'string') {
+      if (main && method === 'item/plan/delta' && id.safeParse(itemId).success) proposal(itemId, delta, false);
       if (method === 'item/agentMessage/delta') {
         messages.add(itemId);
         if (main) context.emitText(delta);
@@ -65,6 +76,9 @@ export function codexEvents(context: TurnContext, work: CodexWork, usage?: (usag
         if (value.success) usage?.(value.data);
       }
     }
+    if (method === 'turn/diff/updated' && main && typeof params.diff === 'string') {
+      context.emitTurnDiff?.(params.diff.length <= limits.turnDiff ? params.diff : null);
+    }
     if (method === 'turn/plan/updated') {
       const steps = z.array(z.object({ step: z.string(), status: z.enum(['pending', 'inProgress', 'completed']) })).parse(params.plan);
       if (main) context.emitPlan?.(steps.slice(0, limits.planSteps).filter(({ step }) => step.trim()).map(({ step, status }) =>
@@ -75,6 +89,10 @@ export function codexEvents(context: TurnContext, work: CodexWork, usage?: (usag
     const item = activity.safeParse(params.item).data;
     if (!item) return;
     const done = method === 'item/completed';
+    if (item.type === 'plan') {
+      if (main && done) proposal(item.id, item.text, true);
+      return;
+    }
     if (item.type === 'agentMessage') {
       if (done && !messages.has(item.id)) {
         if (main) context.emitText(item.text);
