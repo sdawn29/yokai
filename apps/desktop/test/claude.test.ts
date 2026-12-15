@@ -1,19 +1,24 @@
 import assert from 'node:assert/strict';
-import { userInfo } from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir, userInfo } from 'node:os';
+import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import type { TurnContext } from '../src/agents/adapter';
 import type { ToolRegistry } from '../src/agents/agent-tools';
 import { claudeOptions } from '../src/agents/claude-sdk';
-import { claudeAgent } from '../src/agents/claude-sdk-adapter';
+import { claudeAgent } from '../src/agents/claude-adapter';
 import { ContextWindowError } from '../src/agents/context-window';
 import { acpLimits } from '../src/config/constants';
 import { agentActivityLimits, agentLimits, agentSnapshotSchema } from '@yokai/workbench-contract';
 import type { AgentCommand, AgentModels, AgentPlanStep, AgentQuestion, AgentToolCall, AgentUsage, AgentWork } from '@yokai/workbench-contract';
 import { claudeCatalog } from '../src/agents/claude-models';
+import { mockAgent } from '../src/agents/mock-adapter';
 import { AgentSessions } from '../src/agents/sessions';
-import { assistant, delta, fakeClaudeSdk, init, messageStart, result, toolResult, toolUse } from './fixtures/claude-sdk';
+import { SettingsStore } from '../src/config/settings-store';
+import { assistant, delta, fakeClaudeSdk, init, messageStart, result, saved, toolResult, toolUse } from './fixtures/claude-sdk';
 import type { FakeAccount } from './fixtures/claude-sdk';
 
 const code = (expected: string) => (error: unknown) => (error as { code?: string }).code === expected;
@@ -735,4 +740,134 @@ test('Claude SDK keeps the late-steer fallback while background work reports', a
   await sleep(20);
   query.emit(task('task_progress', 'ag1', { description: 'Review' }));
   await done;
+});
+
+test('Claude SDK resumes a saved session, and says so when it is gone', async (context) => {
+  const thread = configured(context);
+  await thread.thread.resume!('saved-1');
+  assert.equal(thread.queries[0]!.options.resume, 'saved-1');
+  assert.equal(thread.thread.resumableSession!(), 'saved-1');
+  const gone = configured(context, { fake: { ...account, transcript: [] } });
+  await assert.rejects(gone.thread.resume!('saved-2'), code('NOT_FOUND'));
+  assert.equal(gone.queries.length, 0);
+});
+
+test('Claude SDK forks a session at a reply and continues in the copy', async (context) => {
+  const thread = configured(context);
+  const fork = await thread.thread.fork!('source', 'uuid-a1');
+  assert.deepEqual(thread.forks, [{ id: 'source', options: { upToMessageId: 'uuid-a1', dir: '/work' } }]);
+  assert.equal(fork.sessionId, 'fork-of-source');
+  assert.equal(thread.queries[0]!.options.resume, 'fork-of-source');
+  assert.equal(thread.thread.resumableSession!(), 'fork-of-source');
+  assert.equal(fork.models.options.length > 0, true);
+});
+
+test('Claude SDK gives the last reply of a turn as its fork point, subagents aside', async (context) => {
+  const ids: string[] = [];
+  const asked = await asking(context, { recordTurnId: (id) => { ids.push(id); } });
+  asked.query.emit(assistant('a1', 'one'));
+  asked.query.emit(assistant('a2', 'inside', { parent_tool_use_id: 'sub' }));
+  asked.query.emit(assistant('a3', 'two'));
+  asked.query.emit(assistant('a4', 'inside again', { parent_tool_use_id: 'sub' }));
+  asked.query.emit(result());
+  await asked.done;
+  assert.deepEqual(ids, ['uuid-a1', 'uuid-a3']);
+});
+
+const exchange = (prompt: string, ...replies: string[]) => ({ provider: 'claude' as const, id: `turn-${prompt}`, prompt,
+  status: 'completed' as const, response: replies.join('') });
+
+test('Claude SDK recovers fork points only for exchanges it can match exactly', async (context) => {
+  const transcript = [
+    saved('user', 'u1', 'first'), saved('assistant', 'a1', 'Ans'),
+    saved('user', 'tool', [{ type: 'tool_result', tool_use_id: 't', content: 'ok' }]),
+    saved('assistant', 'a2', 'wer'), saved('assistant', 'sub', 'ignored', 'task'),
+    saved('user', 'u2', [{ type: 'text', text: 'second' }]), saved('assistant', 'a3', 'Reply'),
+  ];
+  const thread = configured(context, { fake: { ...account, transcript } });
+  await thread.thread.resume!('saved-1');
+  const turns = [exchange('first', 'Answer'), exchange('second', 'Reply')];
+  assert.deepEqual(await thread.thread.recoverForkPoints!(turns), { 'turn-first': 'a2', 'turn-second': 'a3' });
+  assert.deepEqual(await thread.thread.recoverForkPoints!([{ ...turns[0]!, response: 'Changed' }, turns[1]!]), { 'turn-second': 'a3' });
+  assert.deepEqual(await thread.thread.recoverForkPoints!([turns[0]!, { ...turns[1]!, steers: ['more'] }]), { 'turn-first': 'a2' });
+  assert.deepEqual(await thread.thread.recoverForkPoints!([turns[1]!]), {});
+  assert.deepEqual(await thread.thread.recoverForkPoints!([{ ...turns[0]!, provider: 'codex' as never }, turns[1]!]), {});
+});
+
+test('a Claude thread that can fork is forked as a Claude thread, and one that cannot is refused', async () => {
+  const sessionId = randomUUID();
+  const turnId = randomUUID();
+  const stub = (fork: boolean) => ({
+    async run() {}, close() {},
+    ...(fork && { async fork() { return { sessionId: 'copy', models: { current: 'm', options: [{ id: 'm', name: 'Model' }] } }; } }),
+  });
+  const restored = () => [{ id: sessionId, title: 'History', provider: 'claude' as const, forkableTurnIds: [turnId],
+    turns: [{ id: turnId, prompt: 'hello', status: 'completed' as const, response: 'world', provider: 'claude' as const }],
+    resume: { sessionId: 'original', turnIds: { [turnId]: 'a1' }, roots: [tmpdir()] } }];
+  const signal = new AbortController().signal;
+  const forking = new AgentSessions(mockAgent, () => {}, { claude: () => stub(true) });
+  forking.restore(restored());
+  const id = await forking.fork(sessionId, turnId, async () => {}, signal);
+  assert.equal(forking.snapshot().sessions.find((session) => session.id === id)?.provider, 'claude');
+  const refusing = new AgentSessions(mockAgent, () => {}, { claude: () => stub(false) });
+  refusing.restore(restored());
+  await assert.rejects(refusing.fork(sessionId, turnId, async () => {}, signal),
+    { code: 'FORBIDDEN', message: 'This provider cannot fork a conversation.' });
+});
+
+test('a finished Claude turn becomes a fork point for the thread', async () => {
+  const sessions = new AgentSessions(mockAgent, () => {}, { claude: () => ({
+    async run(_input, context) { context.recordTurnId?.('a9'); context.emitText('done'); },
+    async fork() { return { sessionId: 'copy', models: { current: 'm', options: [{ id: 'm', name: 'Model' }] } }; },
+    resumableSession: () => 'remote-1',
+    close() {},
+  }) });
+  const sessionId = sessions.create('claude', [tmpdir()]);
+  sessions.send({ sessionId, prompt: 'hi', scenario: 'reply' });
+  await until(() => sessions.snapshot().sessions[0]?.turns.at(-1)?.status === 'completed');
+  assert.deepEqual(sessions.snapshot().sessions[0]!.forkableTurnIds, [sessions.snapshot().sessions[0]!.turns[0]!.id]);
+});
+
+test('Claude Code runs from its own CLI, which an environment variable can replace, and a saved bridge path is dropped', async (context) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'yokai-claude-settings-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const filename = path.join(directory, 'settings.json');
+  const defaults = new SettingsStore(filename, {});
+  await defaults.load();
+  assert.equal(defaults.snapshot().external.claude.path, path.join(homedir(), '.local', 'bin', 'claude'));
+  const replaced = new SettingsStore(filename, { YOKAI_CLAUDE: '/opt/claude' });
+  await replaced.load();
+  assert.deepEqual([replaced.snapshot().external.claude.path, replaced.snapshot().external.claude.overridden], ['/opt/claude', true]);
+  await writeFile(filename, JSON.stringify({ version: 1, external: { claude: '/opt/bin/claude-agent-acp' }, local: {} }));
+  const saved = new SettingsStore(filename, {});
+  await saved.load();
+  assert.deepEqual([saved.snapshot().external.claude.path, saved.snapshot().external.claude.custom],
+    [path.join(homedir(), '.local', 'bin', 'claude'), false]);
+});
+
+test('Claude SDK ignores a result that answers some other prompt', async (context) => {
+  const { query, settled, done } = await steerable(context);
+  query.emit(result({ user_message_uuids: ['a-background-turn'], user_message_uuid: 'a-background-turn' }));
+  await sleep(20);
+  assert.equal(settled(), false);
+  query.emit(result({ user_message_uuids: [query.prompts[0]!.uuid] }));
+  await done;
+});
+
+test('Claude SDK shows the newest tasks once a plan outgrows its limit', async (context) => {
+  const calls = Array.from({ length: agentActivityLimits.planSteps + 3 }, (_, index) => [
+    toolUse(`c${index}`, 'TaskCreate', { subject: `Task ${index}`, description: 'd' }),
+    toolResult(`c${index}`, 'ok', { output: { task: { id: `${index}`, subject: `Task ${index}` } } }),
+  ]).flat();
+  const { plans } = await activity(context, calls);
+  const last = plans.at(-1)!;
+  assert.equal(last.length, agentActivityLimits.planSteps);
+  assert.equal(last.at(-1)!.content, `Task ${agentActivityLimits.planSteps + 2}`);
+});
+
+test('Claude SDK starts with the defaults when the model or effort it was given is no longer offered', async (context) => {
+  const thread = configured(context, { model: 'retired', settings: { effort: 'max' } });
+  const query = await complete(thread);
+  assert.deepEqual(query.calls.filter((call) => !call.startsWith('usage')), ['setModel:undefined', 'flags:{"effortLevel":null}']);
+  assert.deepEqual([thread.latest().current, thread.latest().effort], ['default', undefined]);
 });

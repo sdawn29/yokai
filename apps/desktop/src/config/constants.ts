@@ -49,9 +49,9 @@ export const cursorAcp = {
   additionalRootFlag: '--add-dir',
 } as const;
 
-export const claudeAcp = {
-  executableEnv: 'YOKAI_CLAUDE_ACP',
-  defaultExecutable: ['.local', 'bin', 'claude-agent-acp'],
+export const claudeCli = {
+  executableEnv: 'YOKAI_CLAUDE',
+  defaultExecutable: ['.local', 'bin', 'claude'],
 } as const;
 
 export const codexCli = {
@@ -96,7 +96,7 @@ export const settingsStorage = {
   fileBytes: 96 * 1024,
 } as const;
 
-export const externalProviderConfig = { cursor: cursorAcp, codex: codexCli, claude: claudeAcp } as const;
+export const externalProviderConfig = { cursor: cursorAcp, codex: codexCli, claude: claudeCli } as const;
 export const localProviderConfig = { ollama: ollamaConfig, lmstudio: lmStudioConfig } as const;
 
 /** Everything Yokai can install or point to. The renderer only names a step. */
@@ -106,7 +106,6 @@ export const setupConfig = {
   environment: [...acpLimits.environment, 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'NODE_EXTRA_CA_CERTS'],
   packages: {
     codexCli: { name: '@openai/codex', version: '0.177.1', executable: 'codex' },
-    claudeAcp: { name: '@agentclientprotocol/claude-agent-acp', version: '0.116.0', executable: 'claude-agent-acp' },
   },
   claudeCliCommand: 'curl -fsSL https://claude.ai/install.sh | bash',
   ollamaModel: 'qwen3:4b',
@@ -119,7 +118,6 @@ export const setupGuides = {
   cursorCli: 'https://cursor.com/cli',
   codexCli: 'https://github.com/openai/codex',
   codexLogin: 'https://developers.openai.com/codex/auth',
-  claudeAcp: 'https://github.com/agentclientprotocol/claude-agent-acp/tree/v0.116.0',
   claudeCli: 'https://code.claude.com/docs/en/setup',
   claudeLogin: 'https://code.claude.com/docs/en/cli-reference',
   ollamaApp: 'https://ollama.com/download',

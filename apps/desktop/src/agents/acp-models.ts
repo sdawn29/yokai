@@ -1,13 +1,13 @@
 import type { ChildProcessByStdio } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
 import { agentProviderNames, YokaiError } from '@yokai/workbench-contract';
-import type { Actions, ExternalAgentProvider } from '@yokai/workbench-contract';
+import type { Actions } from '@yokai/workbench-contract';
 import { acpLimits } from '../config/constants';
 import { airModelMetadata, modelConfiguration, terminateAcpProcess } from './acp-thread';
 
 type Launch = () => ChildProcessByStdio<Writable, Readable, null>;
 
-export async function readAcpModelCatalog(provider: Exclude<ExternalAgentProvider, 'codex'>, launch: Launch,
+export async function readAcpModelCatalog(provider: 'cursor', launch: Launch,
   cwd: string, additionalDirectories: string[], signal: AbortSignal) {
   const name = agentProviderNames[provider];
   const sdk = await import('@agentclientprotocol/sdk/unstable');
@@ -29,7 +29,7 @@ export async function readAcpModelCatalog(provider: Exclude<ExternalAgentProvide
       protocolVersion: sdk.PROTOCOL_VERSION,
       clientCapabilities: { _meta: {
         jetbrains: { air: { version: 1, capabilities: [] } },
-        ...(provider === 'cursor' && { parameterizedModelPicker: true }),
+        parameterizedModelPicker: true,
       } },
       clientInfo: { name: 'yokai', title: 'Yokai', version: '0.1.0' },
     });
@@ -42,7 +42,7 @@ export async function readAcpModelCatalog(provider: Exclude<ExternalAgentProvide
     const response = await agent.request(sdk.methods.agent.session.options, {
       cwd, ...(additionalDirectories.length ? { additionalDirectories } : {}),
     });
-    const configuration = modelConfiguration(response.configOptions ?? [], provider);
+    const configuration = modelConfiguration(response.configOptions ?? []);
     if (!configuration) return null;
     const { model, models } = configuration;
     const labels = new Map(models.effort?.options.map(({ id, name }) => [id, name]));

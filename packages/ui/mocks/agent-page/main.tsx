@@ -10,11 +10,10 @@ import today from './today.png';
 import './style.css';
 
 const steps = [
-  { title: 'Claude Code ACP bridge', detail: 'Connects Yokai to Claude Code.', command: 'npm install --global --prefix ~/.local @agentclientprotocol/claude-agent-acp@0.116.0', action: 'Install' },
-  { title: 'Claude Code CLI', detail: 'Used to sign in. Run Anthropic’s installer in a terminal.', command: 'curl -fsSL https://claude.ai/install.sh | bash' },
+  { title: 'Claude Code CLI', detail: 'Runs Claude Code and handles sign-in. Run Anthropic’s installer in a terminal.', command: 'curl -fsSL https://claude.ai/install.sh | bash' },
   { title: 'Sign in', detail: 'Run this in a terminal. Yokai does not read your account.', command: 'claude auth login' },
 ];
-const path = '~/.local/bin/claude-agent-acp';
+const path = '~/.local/bin/claude';
 
 function Tile({ size = 'size-10' }: { size?: string }) {
   return <span className={'grid shrink-0 place-items-center rounded-field bg-raised ' + size}><img src={claude} alt="" className="size-5" /></span>;

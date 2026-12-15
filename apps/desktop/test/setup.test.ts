@@ -20,7 +20,7 @@ const prefix = args[args.indexOf('--prefix') + 1];
 const spec = args.at(-1);
 fs.mkdirSync(prefix, { recursive: true });
 fs.appendFileSync(path.join(prefix, 'npm.log'), JSON.stringify({ args, cwd: process.cwd(), keys: Object.keys(process.env) }) + '\\n');
-if (spec.includes('claude-agent-acp')) setInterval(() => {}, 1000);
+if (fs.existsSync(path.join(prefix, '..', 'slow-install'))) setInterval(() => {}, 1000);
 else if (fs.existsSync(path.join(prefix, '..', 'fail-install'))) {
   process.stderr.write('npm error code EACCES\\nnpm error token=do-not-show\\n');
   process.exit(243);
@@ -65,7 +65,7 @@ async function prepare(context: TestContext, options: { npm?: boolean; ollama?: 
     executables: () => ({
       cursor: Boolean(findAgentExecutable(bin('cursor-agent'))),
       codex: Boolean(findAgentExecutable(bin('codex'))),
-      claude: Boolean(findAgentExecutable(bin('claude-agent-acp'))),
+      claude: Boolean(findAgentExecutable(bin('claude'))),
     }),
     ports: () => ({ ollama, lmstudio: unused }),
     onInstalled: async (id) => { installed.push(id); },
@@ -99,7 +99,8 @@ test('provider setup installs a pinned CLI into the user folder', async (context
 
 test('provider setup runs one install at a time and cancels it', async (context) => {
   const { home, setup, installed, calls } = await prepare(context);
-  await setup.install('claudeAcp');
+  await writeFile(path.join(home, 'slow-install'), '');
+  await setup.install('codexCli');
   while ((await calls()).length === 0) await setTimeout(20);
   await assert.rejects(setup.install('codexCli'), { code: 'BUSY' });
 
@@ -108,7 +109,7 @@ test('provider setup runs one install at a time and cancels it', async (context)
   assert.equal(cancelled.installing, undefined);
   assert.equal(cancelled.failure, undefined);
   assert.deepEqual(installed, []);
-  await assert.rejects(access(path.join(home, '.local', 'bin', 'claude-agent-acp')));
+  await assert.rejects(access(path.join(home, '.local', 'bin', 'codex')));
 });
 
 test('provider setup reports the installer error code without its output', async (context) => {
@@ -172,4 +173,14 @@ test('provider setup reports an Ollama download error', async (context) => {
   await setup.idle();
   assert.equal((await setup.snapshot()).failure?.id, 'ollamaModel');
   assert.deepEqual(installed, []);
+});
+
+test('provider setup offers Claude Code’s own CLI and sign-in, and no bridge to install', async (context) => {
+  const { setup, home, step } = await prepare(context);
+  const claude = (await setup.snapshot()).steps.filter(({ provider }) => provider === 'claude').map(({ id }) => id);
+  assert.deepEqual(claude, ['claudeCli', 'claudeLogin']);
+  assert.deepEqual([(await step('claudeCli'))?.state, (await step('claudeCli'))?.install], ['missing', false]);
+  await mkdir(path.join(home, '.local', 'bin'), { recursive: true });
+  await writeFile(path.join(home, '.local', 'bin', 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+  assert.equal((await step('claudeCli'))?.state, 'done');
 });

@@ -30,8 +30,9 @@ function resolveSettings(saved: StoredSettings, env: NodeJS.ProcessEnv): Provide
     const override = env[config.executableEnv] || undefined;
     const defaultPath = path.join(homedir(), ...config.defaultExecutable);
     const savedPath = saved.external[provider];
-    const selected = provider === 'codex' && savedPath && /^codex-acp(?:\.exe)?$/i.test(path.basename(savedPath))
-      ? undefined : savedPath;
+    // Earlier versions saved the ACP bridge each provider ran through. Both now run their own CLI.
+    const retired = provider === 'codex' ? /^codex-acp(?:\.exe)?$/i : provider === 'claude' ? /^claude-agent-acp(?:\.exe)?$/i : undefined;
+    const selected = savedPath && retired?.test(path.basename(savedPath)) ? undefined : savedPath;
     const input = override ?? selected ?? defaultPath;
     const parsed = executablePath.safeParse(input);
     const effective = parsed.success ? parsed.data : defaultPath;

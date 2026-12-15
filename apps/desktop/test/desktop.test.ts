@@ -13,7 +13,7 @@ import { _electron as electron } from 'playwright-core';
 import type { Locator, Page } from 'playwright-core';
 import { macWindowChrome } from '@yokai/workbench-contract';
 import type { DesktopApi } from '@yokai/workbench-contract';
-import { claudeAcp, codexCli, cursorAcp, lmStudioConfig, ollamaConfig } from '../src/config/constants';
+import { claudeCli, codexCli, cursorAcp, lmStudioConfig, ollamaConfig } from '../src/config/constants';
 
 /** Waits for a log to reach its end, which it glides to. */
 const reachedEnd = (log: Locator) => log.evaluate((element) => new Promise<void>((resolve) => {
@@ -22,7 +22,7 @@ const reachedEnd = (log: Locator) => log.evaluate((element) => new Promise<void>
   check();
 }));
 
-async function launchWorkbench(context: TestContext, useCursorFixture: boolean | 'mcp' = false, useCodexFixture = false, useClaudeFixture = false, localModels: {
+async function launchWorkbench(context: TestContext, useCursorFixture: boolean | 'mcp' = false, useCodexFixture = false, localModels: {
   ollamaPort?: number; lmStudioPort?: number; settingsMode?: boolean; editableLmStudio?: boolean; editableCodex?: boolean; toolsOnly?: boolean; terminal?: boolean; prepareProfile?: (profile: string) => Promise<void>;
 } = {},
 ) {
@@ -32,7 +32,6 @@ async function launchWorkbench(context: TestContext, useCursorFixture: boolean |
   const fixtures = [
     { config: cursorAcp, provider: 'cursor', enabled: useCursorFixture },
     { config: codexCli, provider: 'codex', enabled: useCodexFixture },
-    { config: claudeAcp, provider: 'claude', enabled: useClaudeFixture },
   ];
   const executables: Record<string, string> = {};
   if (fixtures.some(({ enabled }) => enabled)) await mkdir(workspace);
@@ -50,12 +49,12 @@ async function launchWorkbench(context: TestContext, useCursorFixture: boolean |
     ...(settingsMode ? { HOME: profile, USERPROFILE: profile } : {}),
     PATH: [path.dirname(process.execPath), process.env.PATH].filter(Boolean).join(path.delimiter),
     ...executables,
+    [claudeCli.executableEnv]: path.join(profile, 'unavailable-claude'),
     [ollamaConfig.modelEnv]: ollamaPort ? 'fixture-model' : '',
     [ollamaConfig.portEnv]: String(ollamaPort ?? ollamaConfig.defaultPort),
     [lmStudioConfig.modelEnv]: lmStudioPort ? 'fixture-lm-studio' : '',
     [lmStudioConfig.portEnv]: String(lmStudioPort ?? lmStudioConfig.defaultPort),
     ANTHROPIC_API_KEY: 'fixture-key-must-not-be-forwarded',
-    CLAUDE_AGENT_ACP_PROTOCOL: 'v2',
   };
   if (settingsMode) {
     for (const key of [cursorAcp.executableEnv, ollamaConfig.modelEnv, ollamaConfig.portEnv]) delete launchEnv[key];
@@ -177,7 +176,7 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   context.after(() => { server.closeAllConnections(); server.close(); });
   const endpoint = server.address();
   assert.ok(endpoint && typeof endpoint !== 'string');
-  const { application, page, profile, relaunch } = await launchWorkbench(context, true, false, false, { settingsMode: true });
+  const { application, page, profile, relaunch } = await launchWorkbench(context, true, false, { settingsMode: true });
   await application.evaluate(({ dialog }, file) => {
     dialog.showOpenDialog = async (first: Electron.BrowserWindow | Electron.OpenDialogOptions, second?: Electron.OpenDialogOptions) => {
       const options = second ?? first as Electron.OpenDialogOptions;
@@ -328,7 +327,7 @@ test('Local models saves and uses Ollama and LM Studio endpoints immediately', {
     return { provider, model, port: String(address.port) };
   }
   const configurations = await Promise.all([fixture('Ollama', 'updated-ollama'), fixture('LM Studio', 'updated-lmstudio')]);
-  const { application, page, relaunch } = await launchWorkbench(context, false, false, false, { settingsMode: true, editableLmStudio: true });
+  const { application, page, relaunch } = await launchWorkbench(context, false, false, { settingsMode: true, editableLmStudio: true });
   const openLocalSettings = async (current: typeof page) => {
     await current.getByRole('link', { name: 'Settings', exact: true }).click();
   };
@@ -404,7 +403,7 @@ test('Local models saves and uses Ollama and LM Studio endpoints immediately', {
 });
 
 test('Settings installs a recommended tool after confirmation and starts using it', { timeout: 30_000 }, async (context) => {
-  const { application, page, profile } = await launchWorkbench(context, false, false, false, {
+  const { application, page, profile } = await launchWorkbench(context, false, false, {
     settingsMode: true, editableCodex: true, toolsOnly: true,
     async prepareProfile(directory) {
       const tools = path.join(directory, 'tools');
@@ -441,7 +440,7 @@ fs.chmodSync(path.join(bin, 'codex'), 0o755);
   const main = page.getByRole('main');
   await nav.getByRole('link', { name: 'Providers' }).click();
   await main.getByRole('region', { name: 'Recommended' }).getByRole('button', { name: 'Install Codex CLI' }).waitFor();
-  assert.equal(await main.getByRole('button', { name: 'Install Claude Code ACP bridge' }).count(), 0);
+  assert.equal(await main.getByRole('button', { name: /^Install Claude Code/ }).count(), 0);
 
   await main.getByRole('region', { name: 'All providers' }).getByRole('link', { name: 'Codex', exact: true }).click();
   const setup = main.getByRole('region', { name: 'Setup' });
@@ -475,7 +474,7 @@ fs.chmodSync(path.join(bin, 'codex'), 0o755);
 });
 
 test('choosing and resetting a provider executable refreshes its models without a restart', { timeout: 25_000 }, async (context) => {
-  const { application, page, profile } = await launchWorkbench(context, false, false, false, {
+  const { application, page, profile } = await launchWorkbench(context, false, false, {
     settingsMode: true,
     async prepareProfile(directory) {
       const defaultExecutable = path.join(directory, ...cursorAcp.defaultExecutable);
@@ -718,7 +717,7 @@ test('native Ollama thread approves Echo, respects denial, and cancels streaming
   context.after(() => { server.closeAllConnections(); server.close(); });
   const endpoint = server.address();
   assert.ok(endpoint && typeof endpoint !== 'string');
-  const { application, page, relaunch } = await launchWorkbench(context, false, false, false, { ollamaPort: endpoint.port });
+  const { application, page, relaunch } = await launchWorkbench(context, false, false, { ollamaPort: endpoint.port });
   await application.evaluate(({ dialog }) => {
     dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
   });
@@ -846,7 +845,7 @@ test('LM Studio switches from Ollama and returns approved tools to their streame
   context.after(() => { server.closeAllConnections(); server.close(); });
   const endpoint = server.address();
   assert.ok(endpoint && typeof endpoint !== 'string');
-  const { application, page, relaunch } = await launchWorkbench(context, false, false, false,
+  const { application, page, relaunch } = await launchWorkbench(context, false, false,
     { ollamaPort: endpoint.port, lmStudioPort: endpoint.port });
   await application.evaluate(({ dialog }) => {
     dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
@@ -984,7 +983,7 @@ test('Search opens migrated conversations and SQLite preserves project membershi
     '[Release guide](https://example.com/guide) and [Untrusted link](javascript:alert(1)).',
     '<img src="https://example.com/pixel" alt="Tracking pixel">',
   ].join('\n\n');
-  const { application, page, profile, relaunch } = await launchWorkbench(context, false, false, false, {
+  const { application, page, profile, relaunch } = await launchWorkbench(context, false, false, {
     async prepareProfile(directory) {
       const workbench = path.join(directory, 'workbench');
       await mkdir(workbench);
@@ -1659,275 +1658,6 @@ test('Cursor groups catalog variants by model and applies the advertised effort 
   assert.equal(await button('Model').getAttribute('aria-description'), 'GPT-5.6 Sol, Effort Low, Context length 272K');
 });
 
-test('Claude Code advertises its models, receives every project root and preserves its transcript', { timeout: 40_000 }, async (context) => {
-  const { application, page, workspace, relaunch } = await launchWorkbench(context, false, false, true);
-  const shared = path.join(workspace, 'shared');
-  await mkdir(shared);
-  await application.evaluate(({ dialog }, folders) => {
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: folders });
-  }, [workspace, shared]);
-
-  const button = (name: string) => page.getByRole('button', { name, exact: true });
-  const log = page.getByRole('log', { name: 'Agent conversation' });
-  await button('Add project').click();
-  await page.getByRole('textbox', { name: 'Project name' }).fill('Claude workspace');
-  await button('Add folders').click();
-  await button('Create project').click();
-  await page.getByRole('heading', { name: 'Claude workspace', level: 1 }).waitFor();
-
-  await button('New thread').click();
-  await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
-  await button('Model').click();
-  assert.equal(await page.getByRole('tab', { name: 'Claude Code', exact: true }).getAttribute('aria-selected'), 'true');
-  const search = page.getByRole('combobox', { name: 'Search agents or models' });
-  await search.fill('claude code haiku');
-  const results = page.getByRole('listbox', { name: 'Search results' }).getByRole('option');
-  await results.filter({ hasText: 'Haiku' }).waitFor();
-  assert.equal(await results.count(), 1);
-  await search.press('Enter');
-  const effort = page.getByRole('slider', { name: 'Effort', exact: true });
-  await effort.and(page.locator('[aria-valuetext="Agent default"]')).waitFor();
-  await chooseEffort(effort, 'Medium');
-  await button('Use model').click();
-  await button('Model').getByText('Haiku', { exact: true }).waitFor();
-  await button('Model').locator('img[src*="claude"]').evaluate((image: HTMLImageElement) => image.decode());
-  await page.getByRole('textbox', { name: 'Message' }).fill('workspace');
-  await button('Send message').click();
-  await log.getByText('Claude Code turn 1. Workspace: workspace, shared. Model: fast. Effort: medium', { exact: true }).waitFor();
-  await page.getByText('Response complete.', { exact: true }).waitFor();
-  await page.getByRole('heading', { name: 'Multi-folder Workspace Setup', exact: true }).waitFor();
-  assert.equal(await log.getByRole('article').count(), 1);
-
-  const restored = await relaunch();
-  await restored.getByRole('group', { name: 'Claude workspace' })
-    .getByRole('link', { name: 'Multi-folder Workspace Setup', exact: true }).click();
-  const message = restored.getByRole('textbox', { name: 'Message' });
-  await message.fill('check resumed context');
-  await restored.getByRole('button', { name: 'Send message', exact: true }).click();
-  await restored.getByRole('log', { name: 'Agent conversation' }).getByText(/Resumed: true\. Roots: shared/).waitFor();
-});
-
-test('Claude permission mode, plan approval and the size notice work in a thread', { timeout: 40_000 }, async (context) => {
-  const { application, page, workspace } = await launchWorkbench(context, false, false, true, {
-    prepareProfile: (profile) => writeFile(path.join(profile, '.modes'), ''),
-  });
-  await application.evaluate(({ dialog }, folder) => {
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
-  }, workspace);
-  const button = (name: string) => page.getByRole('button', { name, exact: true });
-  const log = page.getByRole('log', { name: 'Agent conversation' });
-  const mode = page.getByRole('combobox', { name: 'Mode', exact: true });
-  const chooseMode = async (name: string) => {
-    await mode.and(page.locator(':enabled')).click();
-    await page.getByRole('option', { name: new RegExp('^' + name) }).click();
-    await mode.getByText(name, { exact: true }).waitFor();
-  };
-  const prompt = async (message: string) => {
-    await page.getByRole('textbox', { name: 'Message' }).fill(message);
-    await button('Send message').click();
-  };
-
-  await button('Add project').click();
-  await page.getByRole('textbox', { name: 'Project name' }).fill('Mode workspace');
-  await button('Add folders').click();
-  await button('Create project').click();
-  await page.getByRole('heading', { name: 'Mode workspace', level: 1 }).waitFor();
-  await button('New thread').click();
-  await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
-  await mode.getByText('Manual', { exact: true }).waitFor();
-  await chooseMode('Plan');
-
-  // Each mode has its own icon and color, and the chosen one is marked by its color, not a tick.
-  await mode.and(page.locator('[data-tone="info"]')).waitFor();
-  await mode.click();
-  const rows = page.getByRole('option');
-  assert.deepEqual(await rows.evaluateAll((elements) => elements.map((element) =>
-    [element.getAttribute('data-tone'), element.querySelectorAll('svg').length])),
-  [['neutral', 1], ['violet', 1], ['info', 1], ['caution', 1]]);
-  await page.keyboard.press('Escape');
-
-  // A later model choice must not drop the picked mode.
-  await button('Model').click();
-  await page.getByRole('option', { name: 'Haiku', exact: true }).click();
-  await button('Use model').click();
-  await button('Model').getByText('Haiku', { exact: true }).waitFor();
-  await mode.getByText('Plan', { exact: true }).waitFor();
-
-  await prompt('approve plan');
-  const card = page.getByRole('region', { name: 'Approval required' });
-  await card.getByRole('heading', { name: 'Claude Code has a plan', exact: true }).waitFor();
-  await card.getByLabel('Plan', { exact: true }).getByRole('listitem').filter({ hasText: 'Second' }).waitFor();
-  await card.getByRole('button', { name: 'Keep planning', exact: true }).waitFor();
-  await card.getByRole('button', { name: 'Approve plan', exact: true }).click();
-  await log.getByText(/Permission outcome: exit-plan-default/).waitFor();
-  await mode.getByText('Manual', { exact: true }).waitFor();
-
-  await chooseMode('Accept edits');
-  await prompt('approve huge');
-  await log.getByText('Request denied: too large to show', { exact: true }).waitFor();
-  await log.getByText(/up to 64 KB, so it denied the request\. Nothing was run\./).waitFor();
-  await mode.getByText('Accept edits', { exact: true }).waitFor();
-});
-
-test('images and text files go with a message, from the picker, a paste or a drop', { timeout: 40_000 }, async (context) => {
-  const { application, page, workspace } = await launchWorkbench(context, false, false, true);
-  await application.evaluate(({ dialog }, folder) => {
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
-  }, workspace);
-  const button = (name: string) => page.getByRole('button', { name, exact: true });
-  const composer = page.getByRole('region', { name: 'Message composer' });
-  const waiting = composer.getByRole('list', { name: 'Attachments' });
-  const log = page.getByRole('log', { name: 'Agent conversation' });
-  const pixel = await page.screenshot({ clip: { x: 60, y: 0, width: 220, height: 140 } });
-
-  await button('Add project').click();
-  await page.getByRole('textbox', { name: 'Project name' }).fill('Attachment workspace');
-  await button('Add folders').click();
-  await button('Create project').click();
-  await page.getByRole('heading', { name: 'Attachment workspace', level: 1 }).waitFor();
-  await button('New thread').click();
-  await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
-
-  const clip = (await button('Attach files').locator('svg').boundingBox())!;
-  const sendButton = (await button('Send message').boundingBox())!;
-  assert.equal(clip.width, 16);
-  assert.equal(clip.y + clip.height / 2, sendButton.y + sendButton.height / 2);
-
-  // A message may be a file alone, from the new thread screen too.
-  await composer.locator('input[type="file"]').setInputFiles({ name: 'shot.png', mimeType: 'image/png', buffer: pixel });
-  await waiting.getByRole('img', { name: 'shot.png' }).waitFor();
-  await button('Send message').click();
-  await log.getByText(/Blocks: .*"type":"image","mimeType":"image\/png"/).waitFor();
-  await log.getByRole('img', { name: 'shot.png' }).waitFor();
-  assert.equal(await log.getByRole('img', { name: 'shot.png' }).evaluate((image: HTMLImageElement) => image.naturalWidth > 0), true);
-  assert.equal(await button('Retry').count(), 0);
-  assert.equal(await waiting.count(), 0);
-
-  const offer = (event: 'paste' | 'drop', name: string, type: string, content: string) => page.getByRole('textbox', { name: 'Message' })
-    .evaluate((node, file) => {
-      const data = new DataTransfer();
-      data.items.add(new File([file.content], file.name, { type: file.type }));
-      node.dispatchEvent(file.event === 'paste'
-        ? new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
-        : new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
-    }, { event, name, type, content });
-  await offer('drop', 'notes.md', 'text/markdown', '# Notes');
-  await waiting.getByText('notes.md', { exact: true }).waitFor();
-  // The remove button sits on the corner, clear of the name.
-  assert.equal((await button('Remove notes.md').boundingBox())!.width, 20);
-  await offer('paste', 'clip.mov', 'video/quicktime', 'x');
-  await composer.getByRole('alert').getByText('clip.mov not attached', { exact: true }).waitFor();
-  await offer('paste', 'extra.txt', 'text/plain', 'x');
-  await button('Remove extra.txt').click();
-  assert.equal(await waiting.getByRole('listitem').count(), 1);
-
-  await page.getByRole('textbox', { name: 'Message' }).fill('Read this');
-  await page.getByRole('textbox', { name: 'Message' }).press('Enter');
-  await log.getByText(/"type":"resource".*notes\.md.*"text":"# Notes"/).waitFor();
-  await log.getByRole('list', { name: 'Attachments' }).last().getByText('notes.md', { exact: true }).waitFor();
-
-  // A picture too large for one agent message is redrawn smaller, not refused.
-  const large = await page.getByRole('textbox', { name: 'Message' }).evaluate(async (node) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 1600;
-    const paint = canvas.getContext('2d')!;
-    const pixels = paint.createImageData(1600, 1600);
-    for (let at = 0; at < pixels.data.length; at += 65536) crypto.getRandomValues(pixels.data.subarray(at, at + 65536));
-    paint.putImageData(pixels, 0, 0);
-    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((made) => resolve(made!), 'image/png'));
-    const data = new DataTransfer();
-    data.items.add(new File([blob], 'large.png', { type: 'image/png' }));
-    node.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
-    return blob.size;
-  });
-  assert.ok(large > 2_621_440);
-  await waiting.getByRole('img', { name: 'large.png' }).waitFor();
-  assert.match((await waiting.getByRole('listitem').getAttribute('title'))!, /large\.png · (\d+ KB|[12]\.\d MB)$/);
-  await button('Send message').click();
-  await log.getByRole('img', { name: 'large.png' }).waitFor();
-  await log.getByText(/Blocks: .*"mimeType":"image\/jpeg"/).waitFor();
-});
-
-test('the meter shows the context and cost the agent reports', { timeout: 40_000 }, async (context) => {
-  const { application, page, workspace } = await launchWorkbench(context, false, false, true);
-  await application.evaluate(({ dialog }, folder) => {
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
-  }, workspace);
-  const button = (name: string) => page.getByRole('button', { name, exact: true });
-
-  await button('Add project').click();
-  await page.getByRole('textbox', { name: 'Project name' }).fill('Meter workspace');
-  await button('Add folders').click();
-  await button('Create project').click();
-  await page.getByRole('heading', { name: 'Meter workspace', level: 1 }).waitFor();
-  await button('New thread').click();
-  await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
-  await page.getByRole('textbox', { name: 'Message' }).fill('usage');
-  await button('Send message').click();
-  await page.getByRole('log', { name: 'Agent conversation' }).getByText(/Counted\./).waitFor();
-
-  const meter = page.getByRole('button', { name: /^Context 35% used/ });
-  await meter.getByText('35% · $0.42', { exact: true }).waitFor();
-  // The whole reading stays inside its chip, clear of the next one.
-  assert.equal(await meter.evaluate((node) => node.scrollWidth <= node.clientWidth), true);
-  await meter.hover();
-  await page.getByRole('tooltip').getByText(/70K of 200K tokens in context · \$0\.42 this agent session, by Claude Code’s count/).waitFor();
-  // The keyboard reaches the same detail.
-  await page.mouse.move(0, 0);
-  await page.getByRole('textbox', { name: 'Message' }).click();
-  await page.getByRole('tooltip').waitFor({ state: 'hidden' });
-  for (let step = 0; step < 8 && !await meter.evaluate((node) => node === document.activeElement); step++) await page.keyboard.press('Tab');
-  await page.getByRole('tooltip').getByText(/70K of 200K tokens in context/).waitFor();
-});
-
-test('Claude questions are answered or skipped from the card and kept in the reply', { timeout: 40_000 }, async (context) => {
-  const { application, page, workspace } = await launchWorkbench(context, false, false, true);
-  await application.evaluate(({ dialog }, folder) => {
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
-  }, workspace);
-  const button = (name: string) => page.getByRole('button', { name, exact: true });
-  const log = page.getByRole('log', { name: 'Agent conversation' });
-  const card = page.getByRole('region', { name: 'Question' });
-  const prompt = async (message: string) => {
-    await page.getByRole('textbox', { name: 'Message' }).fill(message);
-    await button('Send message').click();
-  };
-
-  await button('Add project').click();
-  await page.getByRole('textbox', { name: 'Project name' }).fill('Question workspace');
-  await button('Add folders').click();
-  await button('Create project').click();
-  await page.getByRole('heading', { name: 'Question workspace', level: 1 }).waitFor();
-  await button('New thread').click();
-  await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
-
-  await prompt('ask');
-  await card.getByRole('heading', { name: 'Claude Code has a question', exact: true }).waitFor();
-  await card.getByText('Storage · 1 of 2', { exact: true }).waitFor();
-  assert.equal(await card.getByRole('button', { name: 'Next', exact: true }).isDisabled(), true);
-  await card.getByRole('radio', { name: /SQLite/ }).click();
-  await card.getByRole('button', { name: 'Next', exact: true }).click();
-  await card.getByRole('checkbox', { name: /Models/ }).click();
-  await card.getByRole('checkbox', { name: /Commands/ }).click();
-  await card.getByRole('button', { name: 'Back', exact: true }).click();
-  assert.equal(await card.getByRole('radio', { name: /SQLite/ }).getAttribute('aria-checked'), 'true');
-  // Typing an answer replaces a single pick.
-  await card.getByRole('textbox', { name: 'Other' }).fill('A flat file');
-  assert.equal(await card.getByRole('radio', { name: /SQLite/ }).getAttribute('aria-checked'), 'false');
-  await card.getByRole('button', { name: 'Next', exact: true }).click();
-  await card.getByRole('button', { name: 'Send answers', exact: true }).click();
-  await log.getByText(/"question_0_custom":"A flat file","question_1":\["Models","Commands"\]/).waitFor();
-  await log.getByText('You answered', { exact: true }).waitFor();
-  await log.getByText('Models, Commands', { exact: true }).waitFor();
-
-  await prompt('ask');
-  await card.getByRole('radio', { name: /SQLite/ }).press('Escape');
-  await log.getByText('You skipped. Claude carries on without an answer.', { exact: true }).waitFor();
-
-  await prompt('ask number');
-  await log.getByText('Form declined: Yokai can’t show it', { exact: true }).waitFor();
-});
-
 test('an HTTP-capable ACP agent runs the shared Echo tool through workbench approval', { timeout: 40_000 }, async (context) => {
   const { application, page, workspace } = await launchWorkbench(context, 'mcp');
   await application.evaluate(({ dialog }, folder) => {
@@ -1967,7 +1697,7 @@ test('Files restores each conversation’s visibility and workspace state after 
   const projectId = randomUUID();
   const sessionId = randomUUID();
   const secondId = randomUUID();
-  const { page, relaunch } = await launchWorkbench(context, false, false, false, {
+  const { page, relaunch } = await launchWorkbench(context, false, false, {
     prepareProfile: filesProfile(projectId, sessionId, secondId),
   });
   await openThread(page, 'Files conversation', 'saved draft');
@@ -2079,7 +1809,7 @@ test('Files restores each conversation’s visibility and workspace state after 
 
 test('the side pane opens tabs on request and keeps them per thread', { timeout: 35_000 }, async (context) => {
   const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
-  const { page, relaunch } = await launchWorkbench(context, false, false, false, {
+  const { page, relaunch } = await launchWorkbench(context, false, false, {
     prepareProfile: filesProfile(projectId, sessionId, secondId),
   });
   const pane = sidePane(page);
@@ -2116,7 +1846,7 @@ test('the side pane opens tabs on request and keeps them per thread', { timeout:
 
 test('a thread has a terminal that runs its shell in the project folder', { timeout: 60_000, skip: process.platform === 'win32' }, async (context) => {
   const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
-  const { page, relaunch } = await launchWorkbench(context, false, false, false, {
+  const { page, relaunch } = await launchWorkbench(context, false, false, {
     terminal: true, prepareProfile: filesProfile(projectId, sessionId, secondId),
   });
   const blocked: string[] = [];
@@ -2203,7 +1933,7 @@ test('a thread has a terminal that runs its shell in the project folder', { time
 
 test('the + button opens another Files tab, each with its own file', { timeout: 40_000 }, async (context) => {
   const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
-  const { page, relaunch } = await launchWorkbench(context, false, false, false, {
+  const { page, relaunch } = await launchWorkbench(context, false, false, {
     prepareProfile: filesProfile(projectId, sessionId, secondId),
   });
   const pane = sidePane(page);
@@ -2252,7 +1982,7 @@ test('the + button opens another Files tab, each with its own file', { timeout: 
 
 test('Files shows the file beside a tree that can be hidden', { timeout: 40_000 }, async (context) => {
   const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
-  const { application, page, relaunch } = await launchWorkbench(context, false, false, false, {
+  const { application, page, relaunch } = await launchWorkbench(context, false, false, {
     prepareProfile: filesProfile(projectId, sessionId, secondId),
   });
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800));
@@ -2339,7 +2069,7 @@ test('Files shows the file beside a tree that can be hidden', { timeout: 40_000 
 test('Changes reviews what the last turn edited and what is not committed', { timeout: 60_000 }, async (context) => {
   const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
   let root = '';
-  const { application, page, relaunch } = await launchWorkbench(context, false, false, false, {
+  const { application, page, relaunch } = await launchWorkbench(context, false, false, {
     prepareProfile: async (profile) => {
       await filesProfile(projectId, sessionId, secondId)(profile);
       root = path.join(profile, 'source');
@@ -2432,7 +2162,7 @@ test('Changes reviews what the last turn edited and what is not committed', { ti
 
 test('Summary shows where the thread works and what its last turn did', { timeout: 60_000 }, async (context) => {
   const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
-  const { application, page } = await launchWorkbench(context, false, false, false, {
+  const { application, page } = await launchWorkbench(context, false, false, {
     prepareProfile: async (profile) => {
       await filesProfile(projectId, sessionId, secondId)(profile);
       const root = path.join(profile, 'source');
@@ -2813,7 +2543,7 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
 });
 
 test('an idle thread switches agents and keeps its workspace, transcript, and turn ownership', { timeout: 45_000 }, async (context) => {
-  const { application, page, workspace } = await launchWorkbench(context, true, true, true);
+  const { application, page, workspace } = await launchWorkbench(context, true, true);
   await application.evaluate(({ dialog }, folder) => {
     let attempts = 0;
     dialog.showOpenDialog = async () => {
@@ -2828,7 +2558,6 @@ test('an idle thread switches agents and keeps its workspace, transcript, and tu
     await button('Model').click();
     await page.getByRole('tab', { name: agent, exact: true }).click();
     await page.getByRole('option', { name: model, exact: true }).click();
-    if (agent === 'Claude Code') await button('Use model').click();
     await button('Model').getByText(model, { exact: true }).waitFor();
   }
   async function send(prompt: string) {
@@ -2867,16 +2596,11 @@ test('an idle thread switches agents and keeps its workspace, transcript, and tu
   await log.getByText(/Cursor turn 1\. Workspace: workspace/).waitFor();
   await page.getByText('Response complete.', { exact: true }).waitFor();
 
-  await choose('Claude Code', 'Haiku');
-  await send('workspace');
-  await log.getByRole('group', { name: 'Claude Code', exact: true })
-    .getByText('Claude Code turn 1. Workspace: workspace. Model: fast', { exact: true }).waitFor();
-  await log.getByRole('group', { name: 'Claude Code', exact: true }).getByText('Haiku', { exact: true }).waitFor();
   assert.equal(await log.getByRole('group', { name: 'Codex', exact: true }).getByText('Fast', { exact: true }).count(), 2);
   await log.getByRole('group', { name: 'Mock', exact: true }).getByText(/Prompt: Keep this reply/).waitFor();
   assert.equal(page.url(), threadUrl);
   assert.equal(await page.getByRole('heading', { name: 'Keep this reply', exact: true }).count(), 1);
-  assert.equal(await log.getByRole('article').count(), 5);
+  assert.equal(await log.getByRole('article').count(), 4);
 });
 
 test('Home scopes threads to a whole project and supports the unified model picker', { timeout: 40_000 }, async (context) => {
@@ -4343,7 +4067,7 @@ test('control icon masks load under the content security policy', { timeout: 30_
 
 test('shortcuts run actions, show as hints and can be changed in Settings', { timeout: 60_000 }, async (context) => {
   const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
-  const { application, page, relaunch } = await launchWorkbench(context, false, false, false, { prepareProfile: filesProfile(projectId, sessionId, secondId) });
+  const { application, page, relaunch } = await launchWorkbench(context, false, false, { prepareProfile: filesProfile(projectId, sessionId, secondId) });
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800));
   await openThread(page, 'Files conversation', 'saved draft');
   const mod = process.platform === 'darwin' ? 'Meta' : 'Control';

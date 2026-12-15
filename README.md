@@ -1,6 +1,6 @@
 # Yokai
 
-A desktop-first, extension-first AI agent harness. Yokai includes a desktop workbench, a local extension runtime, mock sessions, native chat through Ollama and LM Studio, Codex through App Server, and Cursor and Claude Code over ACP. The Hello Yokai extension adds a command, a view and an echo tool.
+A desktop-first, extension-first AI agent harness. Yokai includes a desktop workbench, a local extension runtime, mock sessions, native chat through Ollama and LM Studio, Codex through App Server, Claude Code through the Claude Agent SDK, and Cursor over ACP. The Hello Yokai extension adds a command, a view and an echo tool.
 
 ## Run locally
 
@@ -19,7 +19,7 @@ The desktop shell serves the React and Vite bundle. Home is the session workspac
 ### Configure Yokai in Settings
 
 - **Layout** changes sidebar visibility and resets divider widths. Layout changes apply immediately and survive restart.
-- **Providers** lists all five providers with their status and a switch for each. **Recommended** offers the installs Yokai can run for you: Codex CLI, Claude Code ACP bridge and the `qwen3:4b` Ollama model. Yokai asks before each one, shows progress and lets you cancel.
+- **Providers** lists all five providers with their status and a switch for each. **Recommended** offers the installs Yokai can run for you: Codex CLI and the `qwen3:4b` Ollama model. Yokai asks before each one, shows progress and lets you cancel.
 - Each agent has its own page under **Agents** with setup steps and its executable. Copy a command to run it in a terminal, open its guide, then choose **Check again**. Choose a trusted local executable or restore the default path. Changes apply immediately to new connections. Responses already in progress can finish. Signing in stays in each agent's CLI.
 - Ollama and LM Studio have their own pages under **Local models** with the server check and the model identifier and loopback port. Start the provider's local server separately. Turning a provider off keeps its saved model and port. The default Ollama port is 11434 and the default LM Studio port is 1234.
 
@@ -72,7 +72,13 @@ Cursor uses its own account, configured tools and permissions. After restarting 
 2. Build and launch with `pnpm build && pnpm start`. Yokai starts `~/.local/bin/codex app-server` over stdio. For another CLI location, select the `codex` executable under **Settings → Codex** or use `YOKAI_CODEX="$(command -v codex)" pnpm start`.
 3. In **Home**, open **New thread** and select **Codex** in the **Model** picker. Yokai selects the default from the visible model list and offers each model’s supported reasoning efforts. Context length is managed by Codex.
 
-New connections start read-only. Use **Mode** to allow workspace writes or select an allowed custom profile before the first message or between replies. Choose broader access only for projects you trust.
+Choose a Codex permission level in **Mode** before the first message or between replies.
+
+- **Default permissions** lets Codex edit workspace files and asks for approval to access the network or write elsewhere.
+- **Full access** removes the Codex sandbox and its approval prompts for files and commands, including access outside the workspace. Select it only for trusted work.
+- Allowed custom profiles appear by name. Managed restrictions can hide **Full access** or limit the default to **Read only**.
+
+Forking or resuming a thread resets the permission selection to the workspace default.
 
 Choose **Plan** in the Codex composer to explore a task with read-only sandbox settings. Answer any questions and review the proposed plan. **Request changes** focuses the composer for another planning turn. **Implement plan** starts a regular turn using the selected permission mode. Your draft and attachments stay in the composer. Turn **Plan** off to send a regular message yourself. The toggle appears when Codex advertises both planning and default modes.
 
@@ -80,7 +86,7 @@ While Codex is working, type a follow-up and press **Enter**. Confirmed instruct
 
 Expand a file under a Codex reply to review the net changes for that turn in **Unified** or **Split** view. The **Changes** tab shows the latest turn as Codex reports updates. Use **Uncommitted** for a separate review of the working tree.
 
-To explore a different direction, wait for Codex to finish and choose **Fork conversation** beside **Copy reply**. The new thread includes the selected reply and everything before it. It opens read-only with an empty composer. Later messages and your draft stay in the original. Both threads use the same working files. Resume an older thread first. Forking is available only for replies Yokai can match to Codex history.
+To explore a different direction, wait for Codex to finish and choose **Fork conversation** beside **Copy reply**. The new thread includes the selected reply and everything before it. It opens with default permissions and an empty composer. Later messages and your draft stay in the original. Both threads use the same working files. Resume an older thread first. Forking is available only for replies Yokai can match to Codex history.
 
 When Codex delegates work or leaves a command running, expand the activity summary above the composer. Open a subagent to see its assignment, latest progress and reply. Open a background task to see recent command output. **Stop** beside a command targets that command alone. A command can continue after Codex finishes replying.
 
@@ -88,13 +94,13 @@ Upgrading from ACP? Yokai ignores saved paths named `codex-acp` and the old `YOK
 
 For a standalone draft, Yokai previews the catalog in an empty temporary folder. The model is checked again in the chosen workspace when the session starts. If the preview fails, retry or use **Codex default** to resolve the model when connecting.
 
-### Connect Claude Code ACP
+### Connect Claude Code
 
-1. Choose **Install** on **Settings → Claude Code**, or run `npm install --global --prefix ~/.local @agentclientprotocol/claude-agent-acp@0.116.0`. Sign in with `claude auth login` using the Claude Code CLI. [Claude Code ACP](https://github.com/agentclientprotocol/claude-agent-acp/tree/v0.116.0) · [Claude CLI reference](https://code.claude.com/docs/en/cli-reference)
-2. Build and launch Yokai with `pnpm build && pnpm start`. Yokai checks `~/.local/bin/claude-agent-acp` on launch. Select another executable under **Settings → Claude Code** or launch with `YOKAI_CLAUDE_ACP="$(command -v claude-agent-acp)" pnpm start`.
-3. In **Home**, open **New thread** or wait for an open thread to finish its current turn. Open **Model** and choose the **Claude Code** tab. Select an advertised model or **Claude Code default** and send a message. Choose a standalone working folder when prompted, or use a project to supply all its source folders.
+1. Install the Claude Code CLI with Anthropic's installer (`curl -fsSL https://claude.ai/install.sh | bash`) and sign in with `claude auth login`. Yokai installs nothing for Claude Code and never reads its credentials. [Claude Code setup](https://code.claude.com/docs/en/setup) · [Claude CLI reference](https://code.claude.com/docs/en/cli-reference)
+2. Build and launch Yokai with `pnpm build && pnpm start`. Yokai checks `~/.local/bin/claude` on launch. Select another executable under **Settings → Claude Code** or launch with `YOKAI_CLAUDE="$(command -v claude)" pnpm start`.
+3. In **Home**, open **New thread** or wait for an open thread to finish its current turn. Open **Model** and choose the **Claude Code** tab. Select a model or **Default** and send a message. Choose a standalone working folder when prompted, or use a project to supply all its source folders.
 
-Claude Code manages its account, configured tools and permissions. Yokai forwards no API-key environment variables. After restart, reopen a saved Claude Code thread to resume it when the bridge still has the original session.
+Yokai drives your installed `claude` through the [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview) 0.3.346, so Claude Code keeps its own account, settings, tools and permissions. Yokai forwards no API-key environment variables. After restart, reopen a saved Claude Code thread to resume it when Claude still has the session. Threads saved while Claude Code ran over ACP resume the same way.
 
 ### Use Yokai tools with an external agent
 

@@ -42,10 +42,13 @@ function started(tool: string, input: Fields): Omit<ToolRow, 'id'> {
 /** The plan Claude keeps through its to-do or task tools, which spans turns. */
 export function claudePlan() {
   const tasks = new Map<string, AgentPlanStep>();
-  const steps = () => [...tasks.values()].slice(0, limits.planSteps);
+  // A long session keeps adding tasks. The newest are the ones in play.
+  const steps = () => [...tasks.values()].slice(-limits.planSteps);
   const set = (id: string, content: unknown, state: unknown) => {
     const label = string(content)?.trim().slice(0, limits.label) ?? tasks.get(id)?.content;
-    if (label) tasks.set(id, { content: label, status: status(state) ?? tasks.get(id)?.status ?? 'pending' });
+    if (!label) return;
+    tasks.set(id, { content: label, status: status(state) ?? tasks.get(id)?.status ?? 'pending' });
+    if (tasks.size > 256) tasks.delete(tasks.keys().next().value!);
   };
   return {
     /** The plan after a successful call, when the call changed it. */

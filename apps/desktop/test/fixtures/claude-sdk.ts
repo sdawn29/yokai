@@ -16,6 +16,8 @@ export interface FakeAccount {
   commands?: object[];
   defaultMode?: string;
   stopFails?: boolean;
+  /** What the saved session holds. Empty when the session is gone. */
+  transcript?: object[];
   usage?: { totalTokens: number; maxTokens: number };
 }
 
@@ -23,6 +25,7 @@ export interface FakeAccount {
 export function fakeClaudeSdk(account: FakeAccount = {}) {
   const models = account.models ?? [{ value: 'default', displayName: 'Default', description: '' }];
   const queries: FakeQuery[] = [];
+  const forks: { id: string; options: object }[] = [];
   const query = ({ prompt, options }: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => {
     const messages: object[] = [];
     let wake: (() => void) | undefined;
@@ -60,8 +63,13 @@ export function fakeClaudeSdk(account: FakeAccount = {}) {
     };
   };
   const resolveSettings = async () => ({ effective: { permissions: account.defaultMode ? { defaultMode: account.defaultMode } : {} } });
-  const load: LoadClaudeSdk = async () => ({ query, resolveSettings } as unknown as ClaudeSdk);
-  return { load, queries };
+  const getSessionMessages = async () => account.transcript ?? [saved('user', 'user-1', 'hi')];
+  const forkSession = async (id: string, options: object) => {
+    forks.push({ id, options });
+    return { sessionId: `fork-of-${id}` };
+  };
+  const load: LoadClaudeSdk = async () => ({ query, resolveSettings, getSessionMessages, forkSession } as unknown as ClaudeSdk);
+  return { load, queries, forks };
 }
 
 export const init = (sessionId = 'session-1') => ({ type: 'system', subtype: 'init', session_id: sessionId });
@@ -82,4 +90,10 @@ export const toolUse = (id: string, name: string, input: object, parent: string 
 export const toolResult = (id: string, content: unknown, extra: { is_error?: boolean; output?: object; parent?: string } = {}) => ({
   type: 'user', parent_tool_use_id: extra.parent ?? null, tool_use_result: extra.output,
   message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content, is_error: extra.is_error }] },
+});
+
+/** A message as the saved session holds it. */
+export const saved = (type: 'user' | 'assistant', uuid: string, content: string | object[], parent: string | null = null) => ({
+  type, uuid, session_id: 'saved', parent_tool_use_id: parent, parent_agent_id: null,
+  message: { role: type, content: typeof content === 'string' && type === 'assistant' ? [{ type: 'text', text: content }] : content },
 });

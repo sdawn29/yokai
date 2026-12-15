@@ -27,7 +27,7 @@ const settingsSnapshot = z.strictObject({
 export type SettingsSnapshot = z.infer<typeof settingsSnapshot>;
 
 export const setupStepId = z.enum([
-  'cursorCli', 'cursorLogin', 'codexCli', 'codexLogin', 'claudeAcp', 'claudeCli', 'claudeLogin',
+  'cursorCli', 'cursorLogin', 'codexCli', 'codexLogin', 'claudeCli', 'claudeLogin',
   'ollamaApp', 'ollamaModel', 'lmStudioApp',
 ]);
 const setupStep = z.strictObject({

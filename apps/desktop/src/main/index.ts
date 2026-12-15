@@ -14,7 +14,9 @@ import { AgentHistory } from '../agents/history';
 import { cursorAgent, launchCursor, listCursorModels } from '../agents/cursor-adapter';
 import { previewCodex } from '../agents/codex-models';
 import { codexAgent } from '../agents/codex-adapter';
-import { claudeAgent, launchClaude } from '../agents/claude-adapter';
+import { claudeAgent } from '../agents/claude-adapter';
+import { claudeCatalog } from '../agents/claude-models';
+import { loadClaudeSdk } from '../agents/claude-sdk';
 import { modelSettingsFromCatalog, readAcpModelCatalog } from '../agents/acp-models';
 import { discover } from '../extension/discovery';
 import { CredentialBroker } from '../extension/credential-broker';
@@ -347,11 +349,10 @@ const setup = new ProviderSetup({
 /** Starts using what was just installed without a restart. */
 async function setupInstalled(id: SetupStepId) {
   if (quitting) return;
-  if (id === 'codexCli' || id === 'claudeAcp') {
-    const provider = id === 'codexCli' ? 'codex' : 'claude';
+  if (id === 'codexCli') {
     const { external, loadError } = settings.snapshot();
-    const stale = external[provider].custom && !external[provider].available && !loadError;
-    await applyExternalSettings(provider, stale ? settings.setExecutable(provider) : Promise.resolve(settings.snapshot()));
+    const stale = external.codex.custom && !external.codex.available && !loadError;
+    await applyExternalSettings('codex', stale ? settings.setExecutable('codex') : Promise.resolve(settings.snapshot()));
   } else if (id === 'ollamaModel') {
     const { local, loadError } = settings.snapshot();
     if (local.ollama.model || local.ollama.modelOverride || loadError) return;
@@ -368,7 +369,7 @@ async function installSetupStep(id: SetupStepId) {
   try {
     const step = (await setup.snapshot()).steps.find((entry) => entry.id === id);
     const { external } = settings.snapshot();
-    const overridden = (id === 'codexCli' && external.codex.overridden) || (id === 'claudeAcp' && external.claude.overridden);
+    const overridden = id === 'codexCli' && external.codex.overridden;
     if (!step?.install || overridden) throw new YokaiError('FORBIDDEN', 'Yokai cannot install this step.');
     const model = id === 'ollamaModel';
     const { response } = await dialog.showMessageBox(owner, {
@@ -567,16 +568,14 @@ const handlers: IpcHandlers = {
   }),
   listAgentModels: ({ requestId, provider, projectId }) => runExternal(requestId, provider, async (executable, signal) => {
     const { models: cachedModels } = catalogs[provider];
-    const name = agentProviderNames[provider];
     const temporary = projectId ? undefined : await mkdtemp(path.join(tmpdir(), 'yokai-agent-models-'));
     try {
       const [workspace, ...additionalRoots] = projectId ? await projects.workspaces(projectId) : [await realpath(temporary!)];
       if (!workspace) throw new YokaiError('NOT_FOUND', 'This project is unavailable.');
       signal.throwIfAborted();
       const models = provider === 'codex' ? await previewCodex(executable, workspace, signal)
-        : await readAcpModelCatalog(provider, () => launchClaude(executable, workspace), workspace, additionalRoots, signal);
+        : await claudeCatalog(loadClaudeSdk, executable, workspace, additionalRoots, signal);
       signal.throwIfAborted();
-      if (!models) throw new YokaiError('FORBIDDEN', `This ${name} ACP version did not report a pre-session model list.`);
       const catalog = actionSchemas.listAgentModels.result.parse(models);
       cachedModels.set(projectId, catalog);
       if (provider !== 'codex') saveCatalog(provider, executable, catalog, projectId);
@@ -608,12 +607,11 @@ const handlers: IpcHandlers = {
       if (provider === 'codex') {
         return modelSettingsFromCatalog(await previewCodex(previewExecutable, workspace, signal, modelId), modelId);
       }
-      const launch = {
-        cursor: () => launchCursor(previewExecutable, workspace, additionalRoots, modelId),
-        claude: () => launchClaude(previewExecutable, workspace),
-      }[provider];
-      const catalog = await readAcpModelCatalog(provider, launch, workspace,
-        provider === 'cursor' ? [] : additionalRoots, signal);
+      if (provider === 'claude') {
+        return modelSettingsFromCatalog(await claudeCatalog(loadClaudeSdk, previewExecutable, workspace, additionalRoots, signal, modelId), modelId);
+      }
+      const catalog = await readAcpModelCatalog('cursor', () => launchCursor(previewExecutable, workspace, additionalRoots, modelId),
+        workspace, [], signal);
       signal.throwIfAborted();
       return modelSettingsFromCatalog(catalog, modelId);
     } finally {

@@ -326,14 +326,14 @@ export class AgentSessions {
     const lastTurnId = record?.turnIds?.[turnId];
     const index = source?.turns.findIndex((turn) => turn.id === turnId) ?? -1;
     const target = source?.turns[index];
-    if (!source || source.provider !== 'codex' || source.historyOnly || !record || !lastTurnId ||
-      target?.status !== 'completed' || target.provider !== 'codex' || !source.forkableTurnIds?.includes(turnId)) {
+    if (!source || !isExternalAgent(source.provider) || source.historyOnly || !record || !lastTurnId ||
+      target?.status !== 'completed' || target.provider !== source.provider || !source.forkableTurnIds?.includes(turnId)) {
       throw new YokaiError('FORBIDDEN', 'This reply cannot be forked.');
     }
     if (this.running.has(sessionId) || this.configuring.has(sessionId)) throw new YokaiError('BUSY', 'The thread is busy.');
     const check = () => {
       signal.throwIfAborted();
-      this.requireExternalProvider('codex');
+      this.requireExternalProvider(source.provider);
       if (this.resumable.get(sessionId) !== record) throw new YokaiError('CANCELLED', 'The source thread or workspace changed.');
       if (this.state.sessions.length >= agentLimits.sessions) throw new YokaiError('BUSY', 'Delete a thread to make room for a fork.');
     };
@@ -345,11 +345,11 @@ export class AgentSessions {
     try {
       await validate(record.roots, source.projectId);
       check();
-      thread = this.makeThread(id, 'codex', record.roots, source.projectId);
+      thread = this.makeThread(id, source.provider, record.roots, source.projectId);
       if (!thread.fork) throw new YokaiError('FORBIDDEN', 'This provider cannot fork a conversation.');
       signal.addEventListener('abort', cancel, { once: true });
       const fork = await thread.fork(record.sessionId, lastTurnId);
-      if (fork.sessionId === record.sessionId) throw new YokaiError('PROTOCOL', 'Codex did not create a separate thread.');
+      if (fork.sessionId === record.sessionId) throw new YokaiError('PROTOCOL', `${agentProviderNames[source.provider]} did not create a separate thread.`);
       await validate(record.roots, source.projectId);
       check();
       const turns = source.turns.slice(0, index + 1);
@@ -364,7 +364,7 @@ export class AgentSessions {
       this.threads.set(id, thread);
       this.resumable.set(id, { sessionId: fork.sessionId, roots: record.roots, turnIds });
       if (!source.projectId) this.standaloneRoots.set(id, record.roots[0]!);
-      this.publish([...this.state.sessions, { id, title, provider: 'codex', projectId: source.projectId, turns,
+      this.publish([...this.state.sessions, { id, title, provider: source.provider, projectId: source.projectId, turns,
         model, models: fork.models, forkableTurnIds: Object.keys(turnIds) }]);
       this.watchThread(id, thread);
       return id;
@@ -797,7 +797,7 @@ export class AgentSessions {
       const current = this.state.sessions.find(({ id }) => id === sessionId);
       if (remoteId && binding && current && binding.projectId === current.projectId) {
         const previous = this.resumable.get(sessionId);
-        const turnIds = current.provider === 'codex' && thread.fork && run.remoteTurnId
+        const turnIds = thread.fork && run.remoteTurnId
           ? { ...(previous?.sessionId === remoteId && previous.turnIds), [run.id]: run.remoteTurnId } : undefined;
         this.resumable.set(sessionId, { sessionId: remoteId, roots: binding.roots, ...(turnIds && { turnIds }) });
         if (turnIds) this.update(sessionId, (session) => ({ ...session, forkableTurnIds: Object.keys(turnIds) }));

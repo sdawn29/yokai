@@ -58,6 +58,8 @@ export function claudeEvents(context: TurnContext, plan: ReturnType<typeof claud
         // The text of a failed request is the CLI's, not a reply.
         if (message.error === 'authentication_failed') signedOut = true;
       } else {
+        // Forking resumes from the last reply of the main thread.
+        context.recordTurnId?.(message.uuid);
         for (const block of message.message.content) {
           if (block.type === 'tool_use') tools.use(block);
           // Replies the CLI writes itself, such as to `/context`, arrive only as a whole message.

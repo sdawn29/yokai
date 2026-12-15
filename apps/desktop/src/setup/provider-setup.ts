@@ -69,7 +69,6 @@ export class ProviderSetup {
         id, provider, title: 'Sign in', state: 'unchecked', command: `${this.invocation(name)} ${args}`,
         detail: 'Run this in a terminal. Yokai does not read your account.',
       });
-    const claudeCli = this.find('claude') !== undefined;
     const pulled = models?.some(({ name }) => name === model) ?? false;
 
     return {
@@ -82,10 +81,10 @@ export class ProviderSetup {
         signIn('cursorLogin', 'cursor', 'cursor-agent', 'login'),
         packageStep('codexCli', 'codex', 'Codex CLI', available.codex, 'Runs Codex App Server and handles sign-in.'),
         signIn('codexLogin', 'codex', 'codex', 'login'),
-        packageStep('claudeAcp', 'claude', 'Claude Code ACP bridge', available.claude, 'Connects Yokai to Claude Code.'),
         step({
-          id: 'claudeCli', provider: 'claude', title: 'Claude Code CLI', state: found(claudeCli),
-          detail: claudeCli ? 'Used to sign in. Found on this computer.' : 'Used to sign in. Run Anthropic’s installer in a terminal.',
+          id: 'claudeCli', provider: 'claude', title: 'Claude Code CLI', state: found(available.claude),
+          detail: available.claude ? 'Runs Claude Code and handles sign-in. Found on this computer.'
+            : 'Runs Claude Code and handles sign-in. Run Anthropic’s installer in a terminal.',
           command: setupConfig.claudeCliCommand,
         }),
         signIn('claudeLogin', 'claude', 'claude', 'auth login'),

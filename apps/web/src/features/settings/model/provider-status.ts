@@ -16,6 +16,6 @@ export function providerStatus(settings: SettingsSnapshot, provider: ExternalAge
 /** Installs Yokai can run for this provider right now. */
 export function canInstall(settings: SettingsSnapshot, step: SetupStep) {
   const external = externalAgentProvider.safeParse(step.provider);
-  const overridden = (step.id === 'codexCli' || step.id === 'claudeAcp') && external.success && settings.external[external.data].overridden;
+  const overridden = step.id === 'codexCli' && external.success && settings.external[external.data].overridden;
   return step.install && !overridden;
 }
