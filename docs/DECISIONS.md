@@ -96,7 +96,15 @@ Use the existing Ollama chat and LM Studio Chat Completions requests for rolling
 
 ## Provider setup
 
-Offer one-click installs only where a pinned package or a local API exists: `@openai/codex` 0.177.1 (npm's latest on December 11, 2026) and the `qwen3:4b` Ollama model. Install with `npm install --global --prefix ~/.local`, so executables land in `~/.local/bin`. Claude Code CLI keeps Anthropic's shell installer as a copyable command; Yokai installs no Claude bridge. Grok Build keeps xAI's shell installer as a copyable command. [npm folders](https://docs.npmjs.com/cli/v11/configuring-npm/folders) · [Ollama pull](https://docs.ollama.com/api/pull) · [Ollama tags](https://docs.ollama.com/api/tags) · [Claude Code setup](https://code.claude.com/docs/en/setup) · [Codex](https://github.com/openai/codex) · [Grok Build CLI](https://docs.grok.com/build/cli/reference)
+Superseded by Vendor install scripts, below: Yokai installed only `@openai/codex` 0.177.1 through npm and showed the other installers as commands to copy.
+
+## Vendor install scripts
+
+On December 16, 2026, at the project owner's request, one-click Install runs each vendor's official script for all four agents. npm was the alternative and covers only some of them in the form the vendors support. The trade-off is that Yokai runs unpinned remote code; see SECURITY.md. The `qwen3:4b` Ollama model is still downloaded through [`/api/pull`](https://docs.ollama.com/api/pull), and Ollama and LM Studio are download links.
+
+Updates are reported and never applied automatically. They use each CLI's own `update` command, which keeps the method that installed it. Version sources, read that day: `https://downloads.claude.ai/claude-code-releases/latest`, `https://releases.openai.com/codex/channels/latest` (`tag_name`), `https://x.ai/cli/stable`, and the version named in `https://cursor.com/install`. None of these is a documented API, so a changed format shows as a version that could not be checked. Sign-in states were checked signed in and signed out with `claude` 2.1.332 and `codex-cli` 0.177.1 and `grok` 1.0.112, and signed in with `cursor-agent` 2026.12.15.
+
+Not verified: a real install, sign-in or update started from Yokai.
 
 ## Grok Build replaces Cursor
 

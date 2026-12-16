@@ -376,6 +376,8 @@ export const agentSessionSchema = z.strictObject({
   canResume: z.literal(true).optional(),
   forkableTurnIds: z.array(z.uuid()).optional(),
   contextLimitReached: z.literal(true).optional(),
+  /** A message waiting for the running turn to end. It is not saved. */
+  queued: z.string().min(1).max(agentLimits.prompt).optional(),
   usage: agentUsageSchema.optional(),
   filesPane: workspaceFilesState.optional(),
   turns: z.array(turn),
@@ -562,6 +564,7 @@ export const agentActions = {
     result: z.null(),
   },
   setAgentAccess: { args: z.strictObject({ sessionId: agentSessionId, access: accessLevel }), result: z.null() },
+  queueAgentPrompt: { args: z.strictObject({ sessionId: agentSessionId, prompt: z.string().trim().min(1).max(agentLimits.prompt).nullable() }), result: z.null() },
   setAgentModel: { args: z.strictObject({ sessionId: agentSessionId, modelId, modelSettings: agentModelSettings.optional() }), result: agentModelsSchema.nullable() },
   switchAgent: {
     args: z.strictObject({ sessionId: agentSessionId, provider: agentProvider, modelId: modelId.optional(), modelSettings: agentModelSettings.optional() })

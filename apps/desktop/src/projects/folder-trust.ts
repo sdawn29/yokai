@@ -26,9 +26,21 @@ export class FolderTrust {
     return folders.filter((folder) => !this.folders.has(folder));
   }
 
+  list() {
+    return [...this.folders].sort();
+  }
+
   trust(folders: readonly string[]) {
+    return this.save((current) => new Set([...current, ...folders]));
+  }
+
+  revoke(folder: string) {
+    return this.save((current) => new Set([...current].filter((entry) => entry !== folder)));
+  }
+
+  private save(change: (folders: Set<string>) => Set<string>) {
     const write = this.writing.then(async () => {
-      const next = new Set([...this.folders, ...folders]);
+      const next = change(this.folders);
       const temporary = `${this.filename}.tmp`;
       await writeFile(temporary, JSON.stringify(stored.parse({ version: 1, folders: [...next] })), { mode: 0o600 });
       await rename(temporary, this.filename);

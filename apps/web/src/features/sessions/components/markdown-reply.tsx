@@ -16,7 +16,7 @@ function CodeBlock({ children }: { children: ReactNode }) {
     ? code.props.className?.match(/(?:^|\s)language-([^\s]+)/u)?.[1] : undefined;
 
   return <div className="ui-overlay-surface min-w-0 overflow-hidden rounded-field">
-    <div className="rule-b flex min-w-0 items-center justify-between gap-2 bg-white/4 py-1 ps-3 pe-1.5">
+    <div className="rule-b flex min-w-0 items-center justify-between gap-2 bg-ink/4 py-1 ps-3 pe-1.5">
       <span className="min-w-0 truncate text-xs font-medium text-muted">{language ?? 'Plain text'}</span>
       <CopyButton label="Copy code" onCopy={() => workbenchClient.agents.copyReplyCode(pre.current?.textContent ?? '')} />
     </div>

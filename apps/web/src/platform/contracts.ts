@@ -1,4 +1,4 @@
-import type { Actions, AgentSnapshot, Json, Project, TerminalOutput, Workbench } from '@yokai/workbench-contract';
+import type { Actions, AgentSnapshot, Json, Preferences, PreferencesPatch, Project, TerminalOutput, Workbench } from '@yokai/workbench-contract';
 
 export interface RequestOptions {
   signal?: AbortSignal;
@@ -7,6 +7,21 @@ export interface RequestOptions {
 /** Shared feature-facing operations. The transport is chosen at startup. */
 export interface WorkbenchClient {
   mode: 'desktop' | 'preview';
+  /** The app's own preferences, data and helpers. */
+  app: {
+    preferences(): Promise<Preferences>;
+    setPreferences(patch: PreferencesPatch): Promise<Preferences>;
+    resetPreferences(): Promise<Actions['resetPreferences']['result']>;
+    trustedFolders(): Promise<string[]>;
+    revokeTrustedFolder(folder: string): Promise<string[]>;
+    info(): Promise<Actions['getAppInfo']['result']>;
+    showFolder(target: Actions['showFolder']['args']['target']): Promise<null>;
+    exportThreads(): Promise<Actions['exportThreads']['result']>;
+    deleteAllThreads(): Promise<Actions['deleteAllThreads']['result']>;
+    copyDiagnostics(): Promise<null>;
+    testNotification(): Promise<null>;
+    openInEditor(args: Actions['openInEditor']['args']): Promise<null>;
+  };
   settings: {
     get(): Promise<Actions['getSettings']['result']>;
     pickExecutable(args: Actions['pickAgentExecutable']['args']): Promise<Actions['pickAgentExecutable']['result']>;
@@ -14,10 +29,15 @@ export interface WorkbenchClient {
     setExternalEnabled(args: Actions['setExternalProviderEnabled']['args']): Promise<Actions['setExternalProviderEnabled']['result']>;
     saveLocal(args: Actions['saveLocalProvider']['args']): Promise<Actions['saveLocalProvider']['result']>;
     getSetup(): Promise<Actions['getSetup']['result']>;
-    installSetupStep(args: Actions['installSetupStep']['args']): Promise<Actions['installSetupStep']['result']>;
-    cancelSetupInstall(): Promise<Actions['cancelSetupInstall']['result']>;
-    copySetupCommand(args: Actions['copySetupCommand']['args']): Promise<null>;
-    openSetupGuide(args: Actions['openSetupGuide']['args']): Promise<null>;
+    installProvider(args: Actions['installProvider']['args']): Promise<Actions['installProvider']['result']>;
+    signInProvider(args: Actions['signInProvider']['args']): Promise<Actions['signInProvider']['result']>;
+    installModel(): Promise<Actions['installModel']['result']>;
+    updateProviders(args: Actions['updateProviders']['args']): Promise<Actions['updateProviders']['result']>;
+    cancelSetup(): Promise<Actions['cancelSetup']['result']>;
+    checkProviderUpdates(): Promise<Actions['checkProviderUpdates']['result']>;
+    getProviderUpdates(): Promise<Actions['getProviderUpdates']['result']>;
+    copyInstallCommand(args: Actions['copyInstallCommand']['args']): Promise<Actions['copyInstallCommand']['result']>;
+    openDownloadPage(args: Actions['openDownloadPage']['args']): Promise<Actions['openDownloadPage']['result']>;
   };
   projects: {
     list(): Promise<Project[]>;
@@ -67,6 +87,7 @@ export interface WorkbenchClient {
     answer(args: Actions['answerAgentApproval']['args']): Promise<null>;
     answerQuestion(args: Actions['answerAgentQuestion']['args']): Promise<null>;
     delete(args: Actions['deleteAgentSession']['args']): Promise<null>;
+    queue(args: Actions['queueAgentPrompt']['args']): Promise<null>;
   };
   workbench: {
     getSnapshot(options?: RequestOptions): Promise<Workbench>;

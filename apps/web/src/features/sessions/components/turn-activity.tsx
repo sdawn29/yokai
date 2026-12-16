@@ -83,7 +83,7 @@ export function TurnActivity({ sessionId, turn, openFile }: { sessionId: string;
   {running ? <div className="-mx-2 min-w-0">{body}</div> : <Collapsible className="-mx-2 min-w-0" open={Boolean(turn.activityOpen)}
     onOpenChange={(open) => setDisclosure({ kind: 'activity' }, open)}>
     <CollapsibleTrigger data-turn-summary className="ui-focus-inside after:hidden flex min-h-control w-full min-w-0
-      items-center gap-x-2 rounded-control px-2 py-1 text-start text-xs text-muted hover:bg-white/4 hover:text-ink aria-expanded:text-ink">
+      items-center gap-x-2 rounded-control px-2 py-1 text-start text-xs text-muted hover:bg-ink/4 hover:text-ink aria-expanded:text-ink">
       <span className="min-w-0 truncate">{label}</span>
       <CallOutcome calls={calls} />
       {time && <span className="ms-auto shrink-0 tabular-nums text-subtle">{time}</span>}

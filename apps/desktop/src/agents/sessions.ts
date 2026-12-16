@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { viewedChangesLimit, agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, openPaneTabs, problem, retainTabFiles, YokaiError, attachmentBytes } from '@yokai/workbench-contract';
-import type { AccessLevel, AgentAnswer, AgentAttachment, AgentQuestion, AgentQuestionRequest, ApprovalView, ChangesState, Actions, AgentModel, AgentModelSettings, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels } from '@yokai/workbench-contract';
-import { agentApprovalConfig } from '../config/constants';
+import { defaultPreferences, viewedChangesLimit, agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, openPaneTabs, problem, retainTabFiles, YokaiError, attachmentBytes } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentAnswer, AgentAttachment, AgentQuestion, AgentQuestionRequest, ApprovalView, ChangesState, Actions, AgentModel, AgentModelSettings, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels, Preferences } from '@yokai/workbench-contract';
 import { approvesWithoutAsking } from './access';
+import { instructionsText, withInstructions } from './instructions';
 import { shownView } from './approval-view';
 import type { ApprovalSubject } from './access';
 import type { AgentThread, ExternalAgentFactory } from './adapter';
@@ -32,7 +32,8 @@ interface Run {
 
 interface NativeProvider {
   model: AgentModel;
-  create(previousTurns: () => readonly AgentTurn[], summary: NonNullable<Parameters<typeof nativeThread>[4]>): AgentThread;
+  create(previousTurns: () => readonly AgentTurn[], summary: NonNullable<Parameters<typeof nativeThread>[4]>,
+    helper?: Parameters<typeof nativeThread>[5]): AgentThread;
   generateTitle?(prompt: string, signal: AbortSignal): Promise<string | undefined>;
 }
 
@@ -76,12 +77,15 @@ export class AgentSessions {
   private readonly bindings = new WeakMap<AgentThread, { roots: string[]; projectId?: string }>();
   private readonly configuring = new Set<string>();
   private readonly titleRequests = new Map<AbortController, Promise<void>>();
+  /** The instructions each agent session was last given, so they are not repeated on every message. */
+  private readonly instructed = new WeakMap<AgentThread, string>();
 
   constructor(
     private readonly mock: () => AgentThread,
     private readonly changed: (snapshot: AgentSnapshot) => void,
     private readonly external: Partial<Record<ExternalAgentProvider, ExternalAgentFactory>> = {},
     private readonly native: Partial<Record<NativeAgentProvider, NativeProvider>> = {},
+    private readonly preferences: () => Preferences = () => defaultPreferences,
   ) {
     const nativeModels: NativeModels = {};
     for (const provider of nativeAgentProvider.options) {
@@ -440,6 +444,40 @@ export class AgentSessions {
     }
   }
 
+  /** Holds a message until the running turn ends. Null takes it back. */
+  queue({ sessionId, prompt }: Actions['queueAgentPrompt']['args']) {
+    if (!this.state.sessions.some(({ id }) => id === sessionId)) throw new YokaiError('NOT_FOUND', 'This thread is unavailable.');
+    if (prompt !== null && !this.running.has(sessionId)) throw new YokaiError('CANCELLED', 'The turn already ended. Send the message now.');
+    this.update(sessionId, (current) => ({ ...current, queued: prompt ?? undefined }));
+  }
+
+  private sendQueued(sessionId: string) {
+    const session = this.state.sessions.find(({ id }) => id === sessionId);
+    const turn = session?.turns.at(-1);
+    // After a stop or a failure the message stays put, for the person to decide.
+    if (!session?.queued || turn?.status !== 'completed') return;
+    const prompt = session.queued;
+    this.update(sessionId, (current) => ({ ...current, queued: undefined }));
+    try {
+      this.send({ sessionId, prompt, scenario: 'reply', ...(turn.planMode && { planMode: true }) });
+    } catch {
+      this.update(sessionId, (current) => ({ ...current, queued: prompt }));
+    }
+  }
+
+  /** Lets go of every agent session in a folder that is no longer trusted. Coming back to one asks again. */
+  async releaseFolder(folder: string) {
+    const held = [...this.threads].filter(([, thread]) => this.bindings.get(thread)?.roots.includes(folder));
+    for (const [sessionId, thread] of held) {
+      this.running.get(sessionId)?.controller.abort();
+      this.threads.delete(sessionId);
+      this.update(sessionId, (current) => ({ ...current, historyOnly: true, forkableTurnIds: undefined, models: undefined,
+        work: undefined, commands: undefined,
+        canResume: this.resumable.has(sessionId) && isExternalAgent(current.provider) && this.external[current.provider] ? true : undefined }));
+      await Promise.resolve().then(() => thread.close()).catch(() => {});
+    }
+  }
+
   send({ sessionId, prompt, scenario, attachments, planMode }: Actions['sendAgentPrompt']['args']) {
     const session = this.state.sessions.find(({ id }) => id === sessionId);
     if (!session) throw new YokaiError('NOT_FOUND', 'Session is unavailable.');
@@ -491,7 +529,7 @@ export class AgentSessions {
           this.externalSummaries.get(sessionId), (summary) => {
             this.externalSummaries.set(sessionId, summary);
             this.update(sessionId, (session) => session);
-          }, signal);
+          }, signal, this.helper());
         await validate?.(roots, projectId);
         if (this.external[provider] !== create || this.state.sessions.find(({ id }) => id === sessionId)?.projectId !== projectId) {
           throw new YokaiError('CANCELLED', 'The thread workspace or provider changed. Try again.');
@@ -682,7 +720,7 @@ export class AgentSessions {
       }, {
         read: () => this.nativeSummaries.get(id),
         write: (summary) => this.nativeSummaries.set(id, summary),
-      });
+      }, () => this.helper());
     }
     const [workspace, ...additionalRoots] = roots;
     const create = this.external[provider];
@@ -742,6 +780,12 @@ export class AgentSessions {
         input = { ...input, prompt: await run.preparing };
         delete run.preparing;
         signal.throwIfAborted();
+      }
+      const instructions = instructionsText(this.preferences());
+      // A local model is given the saved turns without them, so it needs them each time. A leading slash is a command.
+      if (instructions && !input.prompt.startsWith('/') && (native || this.instructed.get(thread) !== instructions)) {
+        input = { ...input, prompt: withInstructions(input.prompt, instructions) };
+        this.instructed.set(thread, instructions);
       }
       await thread.run(input, {
         signal,
@@ -865,14 +909,23 @@ export class AgentSessions {
     } finally {
       this.running.delete(sessionId);
       if (native && this.threads.get(sessionId) === thread) this.threads.delete(sessionId);
+      this.sendQueued(sessionId);
     }
   }
 
+  /** The local model chosen for titles and summaries, while it is configured. */
+  private helper() {
+    const { helperModel } = this.preferences();
+    return helperModel === 'thread' ? undefined : this.native[helperModel]?.generateTitle;
+  }
+
   private generateTitle(session: AgentSession, turn: AgentTurn) {
+    if (this.preferences().threadTitles === 'prompt') return;
     const provider = session.provider;
     const model = session.models?.current ?? session.model?.id;
-    const external = isExternalAgent(provider) ? this.external[provider] : undefined;
-    const native = isNativeAgent(provider) ? this.native[provider]?.generateTitle : undefined;
+    const helper = this.helper();
+    const external = !helper && isExternalAgent(provider) ? this.external[provider] : undefined;
+    const native = helper ?? (isNativeAgent(provider) ? this.native[provider]?.generateTitle : undefined);
     if (!external && !native) return;
 
     const controller = new AbortController();
@@ -907,7 +960,7 @@ export class AgentSessions {
         resolve(status === 'answered' ? answers! : status === 'skipped' ? 'skipped' : 'cancelled');
       };
       const cancel = () => settle('cancelled');
-      const timeout = setTimeout(() => settle('expired'), agentApprovalConfig.timeoutMs);
+      const timeout = setTimeout(() => settle('expired'), this.preferences().approvalMinutes * 60_000);
       signal.addEventListener('abort', cancel, { once: true });
       run.question = { id, questions, finish: (answers) => settle(answers ? 'answered' : 'skipped', answers ?? undefined) };
       this.updateTurn(sessionId, run, (turn) => ({
@@ -952,7 +1005,7 @@ export class AgentSessions {
         resolve(outcome);
       };
       const cancel = () => finish('cancelled');
-      const timeout = setTimeout(() => finish('expired'), agentApprovalConfig.timeoutMs);
+      const timeout = setTimeout(() => finish('expired'), this.preferences().approvalMinutes * 60_000);
       signal.addEventListener('abort', cancel, { once: true });
       run.approval = { id, allowsEdits, finish };
       this.updateTurn(sessionId, run, (turn) => ({

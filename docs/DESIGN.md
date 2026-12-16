@@ -215,10 +215,11 @@ The sidebar groups tools by their extension. The runner page has the title, a me
 
 ### Settings
 
-- The sidebar holds only **Layout** and **Providers**.
-- **Layout** is a group of `SwitchRow`s and a reset action.
-- **Providers** is one combined list of every agent and local model: provider tile, name, a description that names its kind (*Agent · Codex CLI*, *Local model · llama3.2 on 127.0.0.1:11434*), status, its switch and a chevron. A filter field and an **All / Agents / Local models** segmented choice sit above it, **Check again** in the page actions, and a caution notice points to any provider with setup left.
-- A **provider page** opens from that list with **All providers** above the title and **Settings / Providers / Codex** in the breadcrumb. Its header holds the provider tile, title and status, with the switch at the end of the row. **Setup** follows as one numbered checklist that counts the steps done; only the next step is open, holding its description, its command in an `inset` block with a copy icon button, and **Install** or **Guide** where they apply. A done step shows a green check. An agent then has **Details** rows for its executable and how it runs; a local model has its connection form.
+- Settings pages are listed in the sidebar in groups; **Providers** is under Agents.
+- **Providers** is a list and a detail side by side in one hairline box, stacking in a narrow pane. The page header counts the ready providers, says when versions were checked and offers **Check for updates**; a **Notify me about updates** switch row follows.
+- The list groups **Agents** and **Local models**. Each row is the provider mark, the name and a bare status label, at least 48 px tall, with no switch or chevron.
+- The detail has a 40 px emblem, the name, one line about it and its switch. When something stands between the provider and a thread, one panel says so with a single primary action: **Install**, **Sign in**, **Get model** or **Open download page**. **Updates**, **Executable** or **Connection**, and **Install command** follow, separated by rules. Progress is text, never a bar.
+- Waiting updates add a tinted button with a count above Settings on the rail. It opens a dialog that lists each version change and command, with **Later** and **Update** or **Update all**.
 
 ### Search
 
@@ -252,7 +253,7 @@ The audit's nine changes are all in the code as of December 2026:
 4. **Status.** `StatusLabel` has a `running` indicator and a `tint` option. Extensions, tools and providers use tinted labels; turn activity and tool call rows use bare ones, including **Waiting for you**.
 5. **Flatness.** `.ui-surface` is a fill with no border and `ui-list` is a hairline group with no fill. Preview headers use a hairline instead of a second fill.
 6. **Spacing.** Pages use a 32 px inset (16 px when narrow), 24 px from the header and 760 px of content; the tool runner allows 960 px.
-7. **Settings.** The sidebar holds Layout and Providers; Providers is the combined list with a kind filter, and provider pages open from it under **Settings / Providers**.
+7. **Settings.** The sidebar holds a settings search and pages grouped App, Agents, Workspace and System. Rows sit in boxed `ui-list` groups with the label and description at the start and the control, with **Reset** when changed, at the end. Providers stays one combined list with a kind filter, and provider pages open from it under **Settings / Providers**. A light theme swaps the same tokens under `data-theme="light"`.
 8. **Composer.** The box holds the message and Send; project and model are chips (`ui-chip`) beneath it. `/` opens a short command menu (`SlashMenu`, 17rem) at the start of the draft or after any space, so it works in the middle of a message: up to three skills, then Model, Effort, Context, Access and Plan mode (each only when the agent offers it, with the current value at the row's end and its levels in the card, applied on click), Project, New thread and extension commands with their shortcuts, then All commands. A row with a chevron opens a rounded card on its right while highlighted: a skill's description (read from its file when pointed at), for Model, the models of every agent (the agent in use first, the current one checked) that switch the thread when clicked; Enter on Model still opens the full picker; or, for All skills and All commands, the full list with the description of the one in focus in a second rounded card beside it. Typing replaces the menu with matching commands in one grouped list. From the keyboard, Right enters the card of the highlighted row, Up and Down move inside it (the active choice is announced), Enter or Tab picks, and Left or Escape returns to the list. The cards hide below 44rem.
 9. **Empty and preview states.** `EmptyState` is flat at the page inset with an icon tile; preview-only commands say why they are unavailable.
 

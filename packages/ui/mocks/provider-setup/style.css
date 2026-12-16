@@ -1,0 +1,9 @@
+@import "../../../../apps/web/src/app/style.css";
+@source "../../src";
+@source ".";
+
+.mock-shell { --left-width: 280px; --activity-rail-width: 48px; }
+@media (max-width: 760px) {
+  .mock-shell { grid-template-columns: minmax(0, 1fr); }
+  .mock-shell > #workbench-sidebar { display: none; }
+}

@@ -13,6 +13,20 @@
   font-display: swap;
 }
 
+:root { --syntax-keyword: #cba6f7; --syntax-string: #a6e3a1; --syntax-number: #fab387; --syntax-title: #89b4fa; --syntax-type: #f9e2af; --syntax-attr: #89dceb; --syntax-variable: #eba0ac; --syntax-tag: #f38ba8; --syntax-meta: #f5c2e7; --syntax-operator: #94e2d5; --syntax-comment: #9399b2; }
+:root[data-theme="light"] { --syntax-keyword: #8839ef; --syntax-string: #2f7d1f; --syntax-number: #b4540a; --syntax-title: #1e5fd9; --syntax-type: #8f6400; --syntax-attr: #04737f; --syntax-variable: #b0303f; --syntax-tag: #c00f36; --syntax-meta: #a83d8c; --syntax-operator: #0f7a70; --syntax-comment: #6c6f85; }
+:root:not([data-theme="light"]) .logo-dark, :root[data-theme="light"] .logo-light { filter: invert(1); }
+
+/* Appearance choices from Settings. */
+:root[data-text-size="small"] .conversation-scroll .conversation-column { zoom: 0.92; }
+:root[data-text-size="large"] .conversation-scroll .conversation-column { zoom: 1.12; }
+:root[data-motion="reduced"] *, :root[data-motion="reduced"] *::before, :root[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
 @layer components {
   .workspace-shell {
     @apply relative grid h-dvh min-h-0 min-w-0 bg-canvas;
@@ -144,17 +158,17 @@
   .markdown-reply hr { @apply rule-t; }
 
   /* Catppuccin Mocha, to match the file icons. */
-  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-selector-pseudo) { @apply text-[#cba6f7]; }
-  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-selector-attr) { @apply text-[#a6e3a1]; }
-  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-number, .hljs-literal, .hljs-variable.constant_, .hljs-symbol, .hljs-bullet) { @apply text-[#fab387]; }
-  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-title, .hljs-section) { @apply text-[#89b4fa]; }
-  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-title.class_, .hljs-type, .hljs-built_in, .hljs-selector-class, .hljs-selector-id) { @apply text-[#f9e2af]; }
-  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-attr, .hljs-attribute, .hljs-property) { @apply text-[#89dceb]; }
-  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-variable, .hljs-template-variable, .hljs-params) { @apply text-[#eba0ac]; }
-  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-name, .hljs-tag, .hljs-deletion) { @apply text-[#f38ba8]; }
-  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-meta, .hljs-link, .hljs-subst, .hljs-char.escape_) { @apply text-[#f5c2e7]; }
-  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-operator, .hljs-punctuation) { @apply text-[#94e2d5]; }
-  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-comment, .hljs-quote) { @apply text-[#9399b2] italic; }
+  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-selector-pseudo) { @apply text-(--syntax-keyword); }
+  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-selector-attr) { @apply text-(--syntax-string); }
+  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-number, .hljs-literal, .hljs-variable.constant_, .hljs-symbol, .hljs-bullet) { @apply text-(--syntax-number); }
+  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-title, .hljs-section) { @apply text-(--syntax-title); }
+  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-title.class_, .hljs-type, .hljs-built_in, .hljs-selector-class, .hljs-selector-id) { @apply text-(--syntax-type); }
+  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-attr, .hljs-attribute, .hljs-property) { @apply text-(--syntax-attr); }
+  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-variable, .hljs-template-variable, .hljs-params) { @apply text-(--syntax-variable); }
+  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-name, .hljs-tag, .hljs-deletion) { @apply text-(--syntax-tag); }
+  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-meta, .hljs-link, .hljs-subst, .hljs-char.escape_) { @apply text-(--syntax-meta); }
+  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-operator, .hljs-punctuation) { @apply text-(--syntax-operator); }
+  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-comment, .hljs-quote) { @apply text-(--syntax-comment) italic; }
 
   @container (min-width: 22rem) {
     .workspace-caption { @apply inline; }

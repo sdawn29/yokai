@@ -12,8 +12,9 @@ import { AccessSelect, accessOptions } from './access-select';
 import type { AccessChoice } from './access-select';
 import { useSlashCommands } from './use-slash-commands';
 import type { SlashContext } from './use-slash-commands';
+import { reducedMotion } from '../../../app/motion';
 
-export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, context, access, options, plan, ask, feedback, activeControl, steering, focusOnMount, inputRef, slash, attachments }: {
+export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, context, access, options, plan, ask, feedback, activeControl, followUp, sending, focusOnMount, inputRef, slash, attachments }: {
   draft: string;
   onDraft(value: string): void;
   onSend(): void;
@@ -30,7 +31,9 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   ask?: { active: boolean; disabled?: boolean; onChange(active: boolean): void };
   feedback?: ReactNode;
   activeControl?: ReactNode;
-  steering?: 'ready' | 'pending';
+  /** What pressing send does while a turn runs. */
+  followUp?: 'steer' | 'queue';
+  sending?: boolean;
   focusOnMount?: boolean;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
   slash?: Omit<SlashContext, 'plan' | 'access'>;
@@ -60,7 +63,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   useLayoutEffect(() => {
     const start = previousCount.current;
     previousCount.current = items.length;
-    if (!surface || items.length <= start || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!surface || items.length <= start || reducedMotion()) return;
     const easing = getComputedStyle(surface).getPropertyValue('--ease-out');
     for (const chip of Array.from(surface.querySelectorAll('.attachment-chip > :first-child')).slice(start)) {
       chip.animate([{ opacity: 0, transform: 'scale(0.94)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing });
@@ -100,9 +103,9 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   useShortcut('composer.project', slash?.canChooseProject ? () => press(contextSlot) : undefined);
   const sendHint = useHint('composer.send');
   const hintId = useId();
-  const pending = steering === 'pending';
+  const pending = Boolean(sending);
   const showEnter = sendHint.aria === 'Enter';
-  const showHint = pending || (steering ? !reading && !disabled && !blocked : !activeControl && canSend && !showEnter && sendHint.text);
+  const showHint = pending || (followUp ? !reading && !disabled && !blocked : !activeControl && canSend && !showEnter && sendHint.text);
   const shortcut = sendHint.text;
   return <div className="session-composer conversation-column shrink-0 pt-1.5 pb-3">
     <div className="composer-notices">
@@ -169,12 +172,12 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
             }
           }} className={`${addable ? 'px-1' : 'px-4'} max-h-40 min-h-8 min-w-0 flex-1 py-1.5 text-ui leading-5 placeholder:text-subtle [field-sizing:content]`} />
         {showHint && <span id={hintId} className={`order-last flex basis-full items-center gap-1.5 text-caption text-muted ${addable ? 'ps-11' : 'ps-4'} @lg:order-none @lg:h-8 @lg:basis-auto @lg:ps-0`}>
-          {pending ? <span role="status">Steering…</span> : shortcut ? <>
+          {pending ? <span role="status">{followUp === 'queue' ? 'Queueing…' : 'Steering…'}</span> : shortcut ? <>
             <kbd aria-hidden="true" className="inline-flex items-center gap-1 font-sans leading-4 whitespace-nowrap text-ink">
               {shortcut.endsWith('↵') ? <>{shortcut.slice(0, -1)}<CornerDownLeftIcon size={13} /></> : shortcut}
             </kbd>
             <span className="sr-only">{sendHint.aria}</span>
-            {steering ? 'to steer' : 'to send'}
+            {followUp ? `to ${followUp}` : 'to send'}
           </> : 'Set a Send message shortcut in Settings to steer.'}
         </span>}
         <div className="flex h-8 shrink-0 items-center gap-1.5">
@@ -183,7 +186,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
           <div className="composer-action relative grid size-main place-items-center" data-running={Boolean(activeControl)}>
             <Button type="submit" aria-label="Send message" aria-keyshortcuts={sendHint.aria}
               variant="action" disabled={!canSend || Boolean(activeControl)} inert={Boolean(activeControl)} aria-hidden={Boolean(activeControl)}
-              className="send-symbol absolute enabled:border-transparent enabled:bg-white enabled:text-on-primary enabled:hover:bg-primary!">
+              className="send-symbol absolute enabled:border-transparent enabled:bg-primary-hover enabled:text-on-primary enabled:hover:bg-primary!">
               {showEnter ? <CornerDownLeftIcon size={16} /> : <ArrowUpIcon size={16} />}
             </Button>
             {activeControl}

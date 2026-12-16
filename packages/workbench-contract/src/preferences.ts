@@ -1,0 +1,109 @@
+import { z } from 'zod';
+import { agentProvider, agentSessionId, externalAgentProvider } from './agents';
+import { projectId, projectLimit } from './projects';
+
+export const preferenceLimits = { instructions: 4000, trustedFolders: 10_000, folderPath: 4096 } as const;
+
+/** Full access is left out: it is chosen on a thread and never saved. */
+export const defaultAccessLevel = z.enum(['ask', 'edit', 'auto']);
+const notify = z.enum(['unfocused', 'always', 'never']);
+const modelDefault = z.strictObject({ modelId: z.string().min(1).max(256), effort: z.string().min(1).max(256).optional() });
+const projectOverride = z.strictObject({
+  agent: agentProvider.optional(),
+  access: defaultAccessLevel.optional(),
+  planMode: z.boolean().optional(),
+});
+
+const fields = {
+  openOnLaunch: z.enum(['last', 'draft']),
+  /** `last` keeps what the composer had, `none` is no project; otherwise a project ID. */
+  newThreadProject: z.union([z.literal('last'), z.literal('none'), projectId]),
+  keepAwake: z.boolean(),
+  confirmQuit: z.boolean(),
+  followUp: z.enum(['steer', 'queue']),
+  threadTitles: z.enum(['generated', 'prompt']),
+  confirmDelete: z.boolean(),
+  theme: z.enum(['dark', 'light', 'system']),
+  textSize: z.enum(['small', 'default', 'large']),
+  fadeReplies: z.boolean(),
+  motion: z.enum(['system', 'reduced']),
+  notifyDone: notify,
+  notifyAsk: notify,
+  notifySound: z.boolean(),
+  dockBadge: z.boolean(),
+  notifyUpdates: z.boolean(),
+  agent: z.union([z.literal('last'), agentProvider]),
+  planMode: z.boolean(),
+  models: z.partialRecord(externalAgentProvider, modelDefault),
+  helperModel: z.enum(['thread', 'ollama', 'lmstudio']),
+  access: defaultAccessLevel,
+  approvalMinutes: z.union([z.literal(10), z.literal(30), z.literal(60)]),
+  shareTools: z.boolean(),
+  localTools: z.boolean(),
+  instructions: z.string().max(preferenceLimits.instructions),
+  replyStyle: z.enum(['default', 'concise', 'detailed']),
+  projects: z.record(projectId, projectOverride).refine((value) => Object.keys(value).length <= projectLimit),
+  editor: z.enum(['system', 'vscode', 'zed', 'cursor']),
+  wrapLines: z.boolean(),
+  terminalFontSize: z.union([z.literal(12), z.literal(13), z.literal(14), z.literal(16)]),
+  terminalScrollback: z.union([z.literal(5000), z.literal(10_000), z.literal(50_000)]),
+  terminalBlink: z.boolean(),
+};
+
+export const preferencesSchema = z.strictObject(fields);
+export type Preferences = z.infer<typeof preferencesSchema>;
+export type DefaultAccessLevel = z.infer<typeof defaultAccessLevel>;
+export type ProjectOverride = z.infer<typeof projectOverride>;
+/** A change names only what it changes. */
+export const preferencesPatch = preferencesSchema.partial();
+export type PreferencesPatch = z.infer<typeof preferencesPatch>;
+
+export const defaultPreferences: Preferences = {
+  openOnLaunch: 'last', newThreadProject: 'last', keepAwake: true, confirmQuit: true, followUp: 'steer',
+  threadTitles: 'generated', confirmDelete: true,
+  theme: 'dark', textSize: 'default', fadeReplies: true, motion: 'system',
+  notifyDone: 'unfocused', notifyAsk: 'unfocused', notifySound: false, dockBadge: true, notifyUpdates: true,
+  agent: 'last', planMode: false, models: {}, helperModel: 'thread',
+  access: 'ask', approvalMinutes: 10, shareTools: true, localTools: true,
+  instructions: '', replyStyle: 'default', projects: {},
+  editor: 'system', wrapLines: false, terminalFontSize: 13, terminalScrollback: 5000, terminalBlink: true,
+};
+
+/** Keeps every saved value that is still valid, so one bad field does not reset the rest. */
+export function readPreferences(saved: unknown): Preferences {
+  const source = saved && typeof saved === 'object' ? saved as Record<string, unknown> : {};
+  return Object.fromEntries(Object.entries(fields).map(([key, schema]) => {
+    const parsed = schema.safeParse(source[key]);
+    return [key, parsed.success ? parsed.data : defaultPreferences[key as keyof Preferences]];
+  })) as Preferences;
+}
+
+const count = z.strictObject({ count: z.number().int().nonnegative() }).nullable();
+const folders = z.array(z.string().max(preferenceLimits.folderPath)).max(preferenceLimits.trustedFolders);
+const scope = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('thread'), sessionId: agentSessionId }),
+  z.strictObject({ kind: z.literal('project'), projectId }),
+]);
+
+export const preferenceActions = {
+  getPreferences: { args: z.undefined(), result: preferencesSchema },
+  setPreferences: { args: preferencesPatch, result: preferencesSchema },
+  /** Asks first. Null when the person cancels. */
+  resetPreferences: { args: z.undefined(), result: preferencesSchema.nullable() },
+  listTrustedFolders: { args: z.undefined(), result: folders },
+  revokeTrustedFolder: { args: z.strictObject({ folder: z.string().min(1).max(preferenceLimits.folderPath) }), result: folders },
+  getAppInfo: {
+    args: z.undefined(),
+    result: z.strictObject({
+      version: z.string().max(40),
+      dataBytes: z.number().int().nonnegative(),
+      savedTokens: z.array(z.strictObject({ id: z.string().max(80), name: z.string().max(120), endpoint: z.string().max(1024) })).max(24),
+    }),
+  },
+  showFolder: { args: z.strictObject({ target: z.enum(['data', 'logs']) }), result: z.null() },
+  exportThreads: { args: z.undefined(), result: count },
+  deleteAllThreads: { args: z.undefined(), result: count },
+  copyDiagnostics: { args: z.undefined(), result: z.null() },
+  testNotification: { args: z.undefined(), result: z.null() },
+  openInEditor: { args: z.strictObject({ scope, path: z.string().min(1).max(preferenceLimits.folderPath) }), result: z.null() },
+};

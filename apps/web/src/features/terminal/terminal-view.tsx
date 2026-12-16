@@ -6,12 +6,21 @@ import { terminalLimits } from '@yokai/workbench-contract';
 import type { TerminalOutput, WorkspaceTerminalTab } from '@yokai/workbench-contract';
 import { Button } from '@yokai/ui';
 import { workbenchClient } from '../../platform/client';
+import { usePreferences, useResolvedTheme } from '../../app/preferences';
 import { isShortcut, mac, runAction, useHint } from '../shortcuts';
 import { takeFocusRequest } from './focus';
 import { openWithStyles } from './open-with-styles';
 
+/** The canvas, with the Catppuccin Latte colors used for code in the light theme. */
+const lightTheme: ITheme = {
+  background: '#fbfbfb', foreground: '#161616', cursor: '#dc8a78', cursorAccent: '#fbfbfb', selectionBackground: '#acb0be80',
+  black: '#5c5f77', red: '#d20f39', green: '#2f7d1f', yellow: '#8f6400', blue: '#1e66f5', magenta: '#a83d8c', cyan: '#04737f', white: '#6c6f85',
+  brightBlack: '#6c6f85', brightRed: '#d20f39', brightGreen: '#2f7d1f', brightYellow: '#8f6400', brightBlue: '#1e66f5', brightMagenta: '#a83d8c',
+  brightCyan: '#04737f', brightWhite: '#4c4f69',
+};
+
 /** The canvas, with the Catppuccin Mocha colors used for code. */
-const theme: ITheme = {
+const darkTheme: ITheme = {
   background: '#141414', foreground: '#f2f2f2', cursor: '#f5e0dc', cursorAccent: '#141414', selectionBackground: '#585b7080',
   black: '#45475a', red: '#f38ba8', green: '#a6e3a1', yellow: '#f9e2af', blue: '#89b4fa', magenta: '#f5c2e7', cyan: '#94e2d5', white: '#bac2de',
   brightBlack: '#6c7086', brightRed: '#f38ba8', brightGreen: '#a6e3a1', brightYellow: '#f9e2af', brightBlue: '#89b4fa', brightMagenta: '#f5c2e7',
@@ -44,13 +53,25 @@ export function TerminalView({ sessionId, slot }: { sessionId: string; slot: Wor
   const [error, setError] = useState<string>();
   const hint = useHint('side.terminal').text;
   const describedBy = useId();
+  const { terminalFontSize: fontSize, terminalScrollback: scrollback, terminalBlink: cursorBlink } = usePreferences();
+  const theme = useResolvedTheme() === 'light' ? lightTheme : darkTheme;
+  const shell = useRef<{ terminal: Terminal; fit: FitAddon }>(undefined);
+  const options = useRef({ theme, fontSize, scrollback, cursorBlink });
+  options.current = { theme, fontSize, scrollback, cursorBlink };
+  // A change in Settings shows in the open terminal without starting its view again.
+  useEffect(() => {
+    const open = shell.current;
+    if (!open) return;
+    Object.assign(open.terminal.options, { theme, fontSize, scrollback, cursorBlink });
+    open.fit.fit();
+  }, [theme, fontSize, scrollback, cursorBlink]);
 
   useEffect(() => {
     const element = host.current!;
     const target = { sessionId, slot };
     const terminals = workbenchClient.terminals;
     const terminal = new Terminal({
-      theme, fontSize: 13, lineHeight: 1.25, scrollback: 5000, cursorBlink: true,
+      ...options.current, lineHeight: 1.25,
       fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--font-mono') || 'monospace',
       // Output must not open links.
       linkHandler: { activate: () => {} },
@@ -59,6 +80,7 @@ export function TerminalView({ sessionId, slot }: { sessionId: string; slot: Wor
     terminal.loadAddon(fit);
     const removeStyles = openWithStyles(terminal, element);
     fit.fit();
+    shell.current = { terminal, fit };
     setExit(undefined);
     setError(undefined);
 
@@ -123,6 +145,7 @@ export function TerminalView({ sessionId, slot }: { sessionId: string; slot: Wor
       observer.disconnect();
       input.dispose();
       resized.dispose();
+      shell.current = undefined;
       terminal.dispose();
       removeStyles();
     };

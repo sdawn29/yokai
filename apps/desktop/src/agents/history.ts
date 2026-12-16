@@ -9,7 +9,7 @@ import type { NativeContextSummary } from './native-thread';
 import { externalSummaryChars } from './transcript-context';
 import type { ExternalContextSummary } from './transcript-context';
 
-const storedSession = agentSessionSchema.omit({ forkableTurnIds: true, work: true, models: true, commands: true, newAgentSession: true, historyOnly: true, canResume: true });
+const storedSession = agentSessionSchema.omit({ queued: true, forkableTurnIds: true, work: true, models: true, commands: true, newAgentSession: true, historyOnly: true, canResume: true });
 const resumeRecord = z.strictObject({
   sessionId: z.string().min(1).max(256),
   turnIds: z.record(z.uuid(), z.string().min(1).max(256)).optional(),

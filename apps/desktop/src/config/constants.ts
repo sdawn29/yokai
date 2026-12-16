@@ -4,7 +4,6 @@ export const workbenchOrigin = `${workbenchScheme}://${workbenchHost}`;
 export const workbenchUrl = `${workbenchOrigin}/index.html`;
 export const confirmationUrl = `${workbenchOrigin}/confirm.html`;
 export const mockAgentConfig = { chunkDelayMs: 400 } as const;
-export const agentApprovalConfig = { timeoutMs: 10 * 60_000 } as const;
 export const projectStorage = {
   legacyFilename: 'projects.json',
   pathLength: 4096,
@@ -117,31 +116,56 @@ export const settingsStorage = {
 export const externalProviderConfig = { grok: grokAcp, codex: codexCli, claude: claudeCli, cursor: cursorAcp } as const;
 export const localProviderConfig = { ollama: ollamaConfig, lmstudio: lmStudioConfig } as const;
 
-/** Everything Yokai can install or point to. The renderer only names a step. */
+/**
+ * Everything Yokai can install, sign in to or update. The renderer only names a provider.
+ * Each install command is the one the vendor publishes, and each script is downloaded when it runs.
+ */
 export const setupConfig = {
-  prefix: '.local',
   fallbackDirectories: ['/opt/homebrew/bin', '/usr/local/bin'],
-  environment: [...acpLimits.environment, 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'NODE_EXTRA_CA_CERTS'],
-  packages: {
-    codexCli: { name: '@openai/codex', version: '0.177.1', executable: 'codex' },
+  /** Where the install scripts find `uname`, `tar` and the rest, after the person's own PATH. */
+  systemDirectories: ['/usr/bin', '/bin'],
+  environment: [...acpLimits.environment, 'SHELL', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'NODE_EXTRA_CA_CERTS'],
+  agents: {
+    claude: {
+      install: 'curl -fsSL https://claude.ai/install.sh | bash',
+      signIn: ['auth', 'login'], status: ['auth', 'status'],
+      latest: 'https://downloads.claude.ai/claude-code-releases/latest',
+    },
+    codex: {
+      install: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh',
+      signIn: ['login'], status: ['login', 'status'],
+      latest: 'https://releases.openai.com/codex/channels/latest',
+    },
+    cursor: {
+      install: 'curl https://cursor.com/install -fsS | bash',
+      signIn: ['login'], status: ['status', '--format', 'json'],
+      // Cursor publishes no version number apart from the one its install script names.
+      latest: 'https://cursor.com/install',
+    },
+    grok: {
+      install: 'curl -fsSL https://x.ai/cli/install.sh | bash',
+      signIn: ['login', '--oauth'], status: ['--no-auto-update', 'models'],
+      latest: 'https://x.ai/cli/stable',
+    },
   },
-  claudeCliCommand: 'curl -fsSL https://claude.ai/install.sh | bash',
-  grokCliCommand: 'curl -fsSL https://x.ai/cli/install.sh | bash',
-  cursorCliCommand: 'curl https://cursor.com/install -fsS | bash',
   ollamaModel: 'qwen3:4b',
   installMs: 600_000,
+  signInMs: 300_000,
   stalledMs: 120_000,
+  /** A local server answering, or an agent saying its version or sign-in. */
   probeMs: 1_000,
+  statusMs: 8_000,
+  /** How long a version and sign-in answer is reused. */
+  statusFreshMs: 30_000,
+  latestMs: 15_000,
+  latestBytes: 1024 * 1024,
+  checkEveryMs: 24 * 60 * 60 * 1000,
+  /** `off` stops the automatic update check, for tests and offline use. */
+  checkEnv: 'YOKAI_UPDATE_CHECKS',
 } as const;
 
-export const setupGuides = {
-  grokCli: 'https://docs.grok.com/build/cli/reference',
-  cursorCli: 'https://cursor.com/cli',
-  codexCli: 'https://github.com/openai/codex',
-  codexLogin: 'https://developers.openai.com/codex/auth',
-  claudeCli: 'https://code.claude.com/docs/en/setup',
-  claudeLogin: 'https://code.claude.com/docs/en/cli-reference',
-  ollamaApp: 'https://ollama.com/download',
-  ollamaModel: 'https://ollama.com/library/qwen3',
-  lmStudioApp: 'https://lmstudio.ai/docs/developer/core/server',
+/** Local model servers are apps the person downloads; Yokai does not install them. */
+export const downloadPages = {
+  ollama: 'https://ollama.com/download',
+  lmstudio: 'https://lmstudio.ai/download',
 } as const;

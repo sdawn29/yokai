@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { FileSearch } from './file-search';
 import { retainTabFiles, workspaceExpandedLimit, workspaceTreeWidth } from '@yokai/workbench-contract';
 import type { Actions, WorkspaceEntry, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope, WorkspaceScroll } from '@yokai/workbench-contract';
-import { Button, ChevronDownIcon, CopyButton, Resizable, ResizableHandle, ResizablePanel, Tooltip,
+import { Button, ChevronDownIcon, CopyButton, Resizable, ResizableHandle, ResizablePanel, Tooltip, LaptopIcon,
   TreeViewIcon, Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel, FileTypeIcon, FolderTypeIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { ActivityFilePreview, FileHeader } from './activity-file-preview';
@@ -80,6 +80,7 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
   // A preview read for another tab or file is never shown, even for one frame.
   const shown = preview && preview.of === selection ? preview : undefined;
   const [treeError, setTreeError] = useState<string>();
+  const [editorError, setEditorError] = useState<string>();
   const tree = useRef<HTMLDivElement>(null);
   const initialTreeScroll = useRef(savedPane?.treeScroll);
   const treeReady = useRef(false);
@@ -286,10 +287,19 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
   return <section ref={measure} aria-label="Workspace files" className="flex h-full min-h-72 min-w-0 flex-col">
     {previewPath ? <FileHeader path={shown?.file?.path ?? previewPath} display={root ? previewPath.slice(root.path.length + 1) : previewPath}
       actions={<>
+        {workbenchClient.mode === 'desktop' && shown?.file && <Tooltip text="Open in editor" side="bottom">
+          <Button aria-label="Open in editor" className="size-7 min-h-7! shrink-0 justify-center rounded-control! p-0 text-muted"
+            onClick={() => {
+              setEditorError(undefined);
+              void workbenchClient.app.openInEditor({ scope, path: shown.file!.path })
+                .catch((error: unknown) => setEditorError(error instanceof Error ? error.message : 'Could not open the file.'));
+            }}><LaptopIcon size={14} /></Button>
+        </Tooltip>}
         <CopyButton label="Copy path" onCopy={() => navigator.clipboard.writeText(shown?.file?.path ?? previewPath)} />
         {treeToggle}
       </>} />
       : <div className="rule-b flex h-10 shrink-0 items-center justify-end px-3">{treeToggle}</div>}
+    {editorError && <p role="alert" className="rule-b shrink-0 px-3 py-1.5 text-xs wrap-anywhere">{editorError}</p>}
     {treeError && <p role="alert" className="rule-b shrink-0 px-3 py-1.5 text-xs wrap-anywhere">{treeError}</p>}
     <Resizable orientation="horizontal" className="min-h-0 min-w-0 flex-1 rounded-none! border-0"
       layout={treeHidden ? [100, 0] : [100 - shownShare, shownShare]}

@@ -92,7 +92,7 @@ function* summaryBatches(turns: readonly AgentTurn[], start: number, end: number
 
 export async function promptWithSummary(turns: readonly AgentTurn[], prompt: string, create: ExternalAgentFactory,
   modelId: string | undefined, previous: ExternalContextSummary | undefined, checkpoint: (summary: ExternalContextSummary) => void,
-  signal: AbortSignal) {
+  signal: AbortSignal, helper?: (prompt: string, signal: AbortSignal) => Promise<string | undefined>) {
   const { entries, olderCount } = recentTranscript(turns, true);
   const through = previous ? turns.findIndex(({ id }) => id === previous.through) : -1;
   const start = through < olderCount ? through + 1 : 0;
@@ -108,7 +108,8 @@ export async function promptWithSummary(turns: readonly AgentTurn[], prompt: str
         `Previous summary: ${JSON.stringify(summary ?? null)}`,
         `Older messages: [${batch.entries.join(',')}]`,
       ].join('\n');
-      summary = (await externalText(create, modelId, 'summary', request, externalSummaryChars, summarySignal)).trim();
+      summary = (helper ? await helper(request, summarySignal) ?? ''
+        : await externalText(create, modelId, 'summary', request, externalSummaryChars, summarySignal)).trim();
       if (!summary || summary.length > externalSummaryChars) throw new YokaiError('INVALID_OUTPUT', 'The agent returned an empty or oversized summary.');
       if (batch.through) checkpoint({ through: batch.through, text: summary });
     }

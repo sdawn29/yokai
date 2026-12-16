@@ -9,6 +9,7 @@ import { YokaiMark } from '../../../app/yokai-mark';
 import { useAgentAction, useForkAgentSession } from '../data/agent-mutations';
 import { findModelChoice, modelChoiceValue, useModelChoices } from '../data/model-choices';
 import { useSessionPreview } from '../preview-state';
+import { usePreferences } from '../../../app/preferences';
 import { ProposedPlan } from './plan-mode';
 import { catalogAsks } from './access-select';
 import { ModelPicker } from './model-picker';
@@ -99,8 +100,11 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   }
 
   const canSteer = Boolean(active?.canSteer && !approval && !question && (active.steers?.length ?? 0) < agentLimits.steers);
+  const { followUp } = usePreferences();
+  // Queueing works for every agent and at any point of a turn. Steering needs one that takes instructions.
+  const queueing = Boolean(active) && followUp === 'queue';
   const composerDisabled = fork.isPending || steering.isPending || actions.isPending || providerUnavailable ||
-    Boolean(active && (!canSteer || attachments?.length)) || Boolean(session.historyOnly && !usingTranscript);
+    Boolean(active && ((!canSteer && !queueing) || attachments?.length)) || Boolean(session.historyOnly && !usingTranscript);
 
   const canPlan = session.provider === 'codex' && !session.historyOnly && !providerUnavailable &&
     (session.models ?? catalog)?.supportsPlanMode;
@@ -133,6 +137,12 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       return sendPrompt(draft.trim(), attachments);
     }
     follow(true);
+    if (queueing) {
+      const text = draft.trim();
+      const prompt = session.queued ? `${session.queued}\n\n${text}` : text;
+      return steering.mutate({ type: 'queue', args: { sessionId: session.id, prompt } },
+        { onSuccess: () => useSessionPreview.getState().clearSentDraft(session.id, text) });
+    }
     steering.mutate({ type: 'steer', args: { sessionId: session.id, turnId: active.id, prompt: draft.trim() } });
   }
 
@@ -334,12 +344,21 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       plan={planSwitch && { ...planSwitch, disabled: busy || (canPlan && configuringModel) }}
       ask={askSwitch && { ...askSwitch, disabled: busy }}
       draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput}
-      limit={agentLimits.prompt} disabled={composerDisabled} steering={canSteer ? steering.isPending ? 'pending' : 'ready' : undefined}
+      limit={agentLimits.prompt} disabled={composerDisabled} followUp={queueing ? 'queue' : canSteer ? 'steer' : undefined}
+      sending={steering.isPending}
       placeholder={approval ? 'Waiting for your approval above…' : question ? 'Waiting for your answer above…'
-        : canSteer ? 'Guide the current response…' : askSwitch?.active ? 'Ask about the code…' : planSwitch?.active ? 'Describe what to plan or revise…' : !isMock ? `Message ${providerName}…` : 'Message the mock agent…'}
+        : queueing ? 'Queue a message for after this response…' : canSteer ? 'Guide the current response…' : askSwitch?.active ? 'Ask about the code…' : planSwitch?.active ? 'Describe what to plan or revise…' : !isMock ? `Message ${providerName}…` : 'Message the mock agent…'}
       feedback={<>
-        {steering.error && steering.variables?.type === 'steer' && steering.variables.args.prompt === draft.trim() && <p role="alert" className="px-2 pb-1.5 text-xs text-danger">{steering.error.message}</p>}
-        {canSteer && Boolean(attachments?.length) && <p className="px-2 pb-1.5 text-xs text-muted">Remove files to steer or send them after this response.</p>}
+        {steering.error && (steering.variables?.type === 'steer' || steering.variables?.type === 'queue') && <p role="alert" className="px-2 pb-1.5 text-xs text-danger">{steering.error.message}</p>}
+        {(canSteer || queueing) && Boolean(attachments?.length) && <p className="px-2 pb-1.5 text-xs text-muted">Remove files to send a message now, or send them after this response.</p>}
+        {session.queued && <div className="flex items-center gap-2 px-2 pb-1.5 text-xs">
+          <p role="status" className="min-w-0 flex-1 truncate text-muted">Queued{active ? '' : ', not sent'}: {session.queued}</p>
+          <Button variant="ghost" onClick={() => {
+            editPrompt(session.queued!);
+            actions.mutate({ type: 'queue', args: { sessionId: session.id, prompt: null } });
+          }}>Edit</Button>
+          <Button variant="ghost" onClick={() => actions.mutate({ type: 'queue', args: { sessionId: session.id, prompt: null } })}>Remove</Button>
+        </div>}
         <ModelCatalogFeedback catalogs={catalogs} />
         {session.contextLimitReached && !active && <p role="status" className="px-2 pb-1.5 text-xs text-muted">
           Your next message will start a fresh {providerName} session with a shorter version of the saved context.

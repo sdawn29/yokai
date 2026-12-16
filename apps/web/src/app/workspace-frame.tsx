@@ -5,6 +5,7 @@ import { macWindowChrome } from '@yokai/workbench-contract';
 import { BlocksIcon, Button, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightOpenIcon, SettingsIcon, Tooltip, WrenchIcon, ChevronRightIcon } from '@yokai/ui';
 import { paths, sidebarLayout } from '../config/constants';
 import { useSessionPreview } from '../features/sessions/preview-state';
+import { ProviderUpdatesNotice } from '../features/settings/components/provider-updates';
 import { useHint, useShortcut } from '../features/shortcuts';
 import { nativeTrafficLights, subscribeToFullscreen, workbenchClient } from '../platform/client';
 import { YokaiMark } from './yokai-mark';
@@ -205,6 +206,7 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
               search={item.name === 'Home' ? lastHome : undefined} />)}
           </nav>
           <footer className="activity-footer">
+            <ProviderUpdatesNotice />
             <Tooltip text="Settings" shortcut={settingsHint.text} side="right"><Link to={paths.settings} className="section-nav-link" aria-label="Settings" aria-keyshortcuts={settingsHint.aria}
               aria-current={section === 'Settings' ? 'page' : undefined}>
               <SettingsIcon size={16} />

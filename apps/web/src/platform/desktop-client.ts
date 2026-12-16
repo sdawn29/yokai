@@ -34,6 +34,20 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
 
   return {
     mode: 'desktop',
+    app: {
+      preferences: () => call('getPreferences', undefined),
+      setPreferences: (patch) => call('setPreferences', patch),
+      resetPreferences: () => call('resetPreferences', undefined),
+      trustedFolders: () => call('listTrustedFolders', undefined),
+      revokeTrustedFolder: (folder) => call('revokeTrustedFolder', { folder }),
+      info: () => call('getAppInfo', undefined),
+      showFolder: (target) => call('showFolder', { target }),
+      exportThreads: () => call('exportThreads', undefined),
+      deleteAllThreads: () => call('deleteAllThreads', undefined),
+      copyDiagnostics: () => call('copyDiagnostics', undefined),
+      testNotification: () => call('testNotification', undefined),
+      openInEditor: (args) => call('openInEditor', args),
+    },
     settings: {
       get: () => call('getSettings', undefined),
       pickExecutable: (args) => call('pickAgentExecutable', args),
@@ -41,10 +55,15 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       setExternalEnabled: (args) => call('setExternalProviderEnabled', args),
       saveLocal: (args) => call('saveLocalProvider', args),
       getSetup: () => call('getSetup', undefined),
-      installSetupStep: (args) => call('installSetupStep', args),
-      cancelSetupInstall: () => call('cancelSetupInstall', undefined),
-      copySetupCommand: (args) => call('copySetupCommand', args),
-      openSetupGuide: (args) => call('openSetupGuide', args),
+      installProvider: (args) => call('installProvider', args),
+      signInProvider: (args) => call('signInProvider', args),
+      installModel: () => call('installModel', undefined),
+      updateProviders: (args) => call('updateProviders', args),
+      cancelSetup: () => call('cancelSetup', undefined),
+      checkProviderUpdates: () => call('checkProviderUpdates', undefined),
+      getProviderUpdates: () => call('getProviderUpdates', undefined),
+      copyInstallCommand: (args) => call('copyInstallCommand', args),
+      openDownloadPage: (args) => call('openDownloadPage', args),
     },
     projects: {
       list: () => call('listProjects', undefined),
@@ -102,6 +121,7 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       answer: (args) => call('answerAgentApproval', args),
       answerQuestion: (args) => call('answerAgentQuestion', args),
       delete: (args) => call('deleteAgentSession', args),
+      queue: (args) => call('queueAgentPrompt', args),
     },
     workbench: {
       getSnapshot: () => call('snapshot', undefined),

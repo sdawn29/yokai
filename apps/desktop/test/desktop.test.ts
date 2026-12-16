@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile, symlink } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile, symlink } from 'node:fs/promises';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createServer } from 'node:http';
@@ -13,7 +13,7 @@ import { _electron as electron } from 'playwright-core';
 import type { ElectronApplication, Locator, Page } from 'playwright-core';
 import { macWindowChrome } from '@yokai/workbench-contract';
 import type { DesktopApi } from '@yokai/workbench-contract';
-import { claudeCli, codexCli, cursorAcp, grokAcp, lmStudioConfig, ollamaConfig } from '../src/config/constants';
+import { claudeCli, codexCli, cursorAcp, grokAcp, lmStudioConfig, ollamaConfig, setupConfig } from '../src/config/constants';
 
 /** Waits for a log to reach its end, which it glides to. */
 const reachedEnd = (log: Locator) => log.evaluate((element) => new Promise<void>((resolve) => {
@@ -23,7 +23,7 @@ const reachedEnd = (log: Locator) => log.evaluate((element) => new Promise<void>
 }));
 
 async function launchWorkbench(context: TestContext, useGrokFixture: boolean | 'mcp' = false, useCodexFixture = false, localModels: {
-  ollamaPort?: number; lmStudioPort?: number; settingsMode?: boolean; editableLmStudio?: boolean; editableCodex?: boolean; claude?: boolean; cursor?: boolean; askTrust?: boolean; toolsOnly?: boolean; terminal?: boolean; prepareProfile?: (profile: string) => Promise<void>;
+  ollamaPort?: number; lmStudioPort?: number; settingsMode?: boolean; editableLmStudio?: boolean; editableCodex?: boolean; editableClaude?: boolean; claude?: boolean; cursor?: boolean; askTrust?: boolean; toolsOnly?: boolean; terminal?: boolean; prepareProfile?: (profile: string) => Promise<void>;
 } = {},
 ) {
   const { ollamaPort, lmStudioPort, settingsMode, prepareProfile } = localModels;
@@ -72,6 +72,8 @@ async function launchWorkbench(context: TestContext, useGrokFixture: boolean | '
     [lmStudioConfig.modelEnv]: lmStudioPort ? 'fixture-lm-studio' : '',
     [lmStudioConfig.portEnv]: String(lmStudioPort ?? lmStudioConfig.defaultPort),
     ANTHROPIC_API_KEY: 'fixture-key-must-not-be-forwarded',
+    // No test asks a vendor for its newest version unless it fakes the answer and presses the button.
+    [setupConfig.checkEnv]: 'off',
   };
   if (settingsMode) {
     for (const key of [grokAcp.executableEnv, cursorAcp.executableEnv, ollamaConfig.modelEnv, ollamaConfig.portEnv]) delete launchEnv[key];
@@ -81,11 +83,16 @@ async function launchWorkbench(context: TestContext, useGrokFixture: boolean | '
     delete launchEnv[lmStudioConfig.portEnv];
   }
   if (localModels.editableCodex) delete launchEnv[codexCli.executableEnv];
+  if (localModels.editableClaude) delete launchEnv[claudeCli.executableEnv];
   // A plain shell with an empty home, so no startup files or secrets of the person running the tests reach it.
   if (localModels.terminal) Object.assign(launchEnv, { SHELL: '/bin/sh', HOME: profile });
   // Keeps a real npm off PATH, so install tests only ever reach their fake.
   if (localModels.toolsOnly) launchEnv.PATH = [path.join(profile, 'tools'), '/usr/bin', '/bin'].join(path.delimiter);
   await prepareProfile?.(profile);
+  // Tests close the app while turns run, and must not raise notifications on the machine running them.
+  await mkdir(path.join(profile, 'workbench'), { recursive: true });
+  await writeFile(path.join(profile, 'workbench', 'preferences.json'),
+    JSON.stringify({ version: 1, preferences: { confirmQuit: false, keepAwake: false, notifyDone: 'never', notifyAsk: 'never' } }));
   const launch = () => electron.launch({
     args: [`--user-data-dir=${profile}`, '.'],
     cwd: process.cwd(),
@@ -133,7 +140,7 @@ async function waitForImage(image: Locator) {
 /** Opens a provider's settings page through the Providers list. */
 async function openProviderPage(page: Page, provider: string) {
   await page.getByRole('navigation', { name: 'Settings pages' }).getByRole('link', { name: 'Providers' }).click();
-  await page.getByRole('main').getByRole('region', { name: 'All providers' }).getByRole('link', { name: provider, exact: true }).click();
+  await page.getByRole('main').getByRole('navigation', { name: 'Providers' }).getByRole('link', { name: provider, exact: true }).click();
   await page.getByRole('main').getByRole('heading', { name: provider, exact: true }).waitFor();
 }
 
@@ -223,26 +230,20 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   const nav = page.getByRole('navigation', { name: 'Settings pages' });
   const main = page.getByRole('main');
+  await nav.getByRole('link', { name: 'Appearance' }).click();
   await main.getByRole('switch', { name: 'Show Files on Home' }).click();
   await nav.getByRole('link', { name: 'Providers' }).click();
   assert.equal(await nav.getByRole('link', { name: 'Providers' }).getAttribute('aria-current'), 'page');
-  assert.equal(await nav.getByRole('link', { name: 'Layout', exact: true }).getAttribute('aria-current'), null);
-  // Agents and local models share one list on the Providers page; the sidebar keeps only Layout and Providers.
-  const allProviders = main.getByRole('region', { name: 'All providers' });
+  assert.equal(await nav.getByRole('link', { name: 'Appearance', exact: true }).getAttribute('aria-current'), null);
+  // Agents and local models share one list beside the selected one; the sidebar keeps one Providers entry.
+  const allProviders = main.getByRole('navigation', { name: 'Providers' });
   await allProviders.getByRole('link', { name: 'Grok Build', exact: true }).waitFor();
   await allProviders.getByRole('link', { name: 'Ollama', exact: true }).waitFor();
-  assert.equal(await nav.getByRole('link').count(), 3);
+  assert.equal(await nav.getByRole('link').count(), 12);
   await allProviders.getByRole('link', { name: 'Codex', exact: true }).press('Enter');
   await main.getByRole('heading', { name: 'Codex', exact: true }).waitFor();
   assert.equal(await nav.getByRole('link', { name: 'Providers' }).getAttribute('aria-current'), 'true');
-  await main.getByRole('link', { name: 'All providers' }).waitFor();
-  const executable = main.getByRole('region', { name: 'Details' });
-  // The switch sits beside the name, so no card of its own repeats it.
-  const [titleBox, switchBox] = await Promise.all([
-    main.getByRole('heading', { name: 'Codex', exact: true }).boundingBox(),
-    main.getByRole('switch', { name: 'Enable Codex' }).boundingBox(),
-  ]);
-  assert.ok(Math.abs(titleBox!.y - switchBox!.y) < 30);
+  const executable = main.getByRole('region', { name: 'Codex' });
   assert.equal(await executable.getByRole('button', { name: 'Choose Codex executable' }).isDisabled(), true);
   await executable.getByText('Set by the launch environment.').waitFor();
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(760, 560));
@@ -257,9 +258,10 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   assert.equal(await grokSwitch.getAttribute('aria-checked'), 'true');
   await grokSwitch.press('Space');
   await grokSwitch.and(page.locator('[aria-checked="false"]:focus')).waitFor();
-  await main.getByText('Off', { exact: true }).waitFor();
+  await main.getByRole('navigation', { name: 'Providers' }).getByRole('link', { name: 'Grok Build' }).getByText('Off', { exact: true }).waitFor();
   await nav.getByRole('link', { name: 'Providers' }).click();
-  assert.equal(await main.getByRole('switch', { name: 'Enable Codex' }).getAttribute('aria-checked'), 'true');
+  assert.equal(await main.getByRole('navigation', { name: 'Providers' }).getByRole('link', { name: 'Codex', exact: true })
+    .getByText('Off', { exact: true }).count(), 0);
   await openProviderPage(page, 'LM Studio');
   assert.equal(await main.getByRole('textbox', { name: 'LM Studio model' }).isDisabled(), true);
   await openProviderPage(page, 'Ollama');
@@ -269,7 +271,6 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   await main.getByRole('alert').filter({ hasText: /port from 1 to 65535/ }).waitFor();
   await main.getByRole('textbox', { name: 'Ollama port' }).fill(String(endpoint.port));
   await main.getByRole('button', { name: 'Save Ollama', exact: true }).click();
-  await main.getByText('Model configured', { exact: true }).waitFor();
   await main.getByText('Ollama settings saved.', { exact: true }).waitFor();
   await page.getByRole('link', { name: 'Home', exact: true }).click();
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
@@ -280,8 +281,8 @@ test('Settings saves provider configuration and applies it on restart', { timeou
 
   const restored = await relaunch();
   await restored.getByRole('link', { name: 'Settings', exact: true }).click();
+  await restored.getByRole('navigation', { name: 'Settings pages' }).getByRole('link', { name: 'Appearance' }).click();
   assert.equal(await restored.getByRole('switch', { name: 'Show Files on Home' }).getAttribute('aria-checked'), 'false');
-  const restoredNav = restored.getByRole('navigation', { name: 'Settings pages' });
   await openProviderPage(restored, 'Grok Build');
   await restored.getByText(path.join(profile, 'grok-fixture.mjs'), { exact: true }).waitFor();
   assert.equal(await restored.getByRole('switch', { name: 'Enable Grok Build' }).getAttribute('aria-checked'), 'false');
@@ -299,7 +300,7 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   await restored.getByRole('log', { name: 'Agent conversation' }).getByText('Saved settings reached Ollama.').waitFor();
 
   await restored.getByRole('link', { name: 'Settings', exact: true }).click();
-  await restoredNav.getByRole('link', { name: 'Providers' }).click();
+  await openProviderPage(restored, 'Grok Build');
   const restoredGrokSwitch = restored.getByRole('switch', { name: 'Enable Grok Build' });
   await restoredGrokSwitch.click();
   await restoredGrokSwitch.and(restored.locator('[aria-checked="true"]')).waitFor();
@@ -311,7 +312,7 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   await restored.keyboard.press('Escape');
 
   await restored.getByRole('link', { name: 'Settings', exact: true }).click();
-  await restoredNav.getByRole('link', { name: 'Providers' }).click();
+  await openProviderPage(restored, 'Grok Build');
   await restoredGrokSwitch.click();
   await restoredGrokSwitch.and(restored.locator('[aria-checked="false"]')).waitFor();
   assert.equal(await restored.getByRole('button', { name: 'Restart Yokai' }).count(), 0);
@@ -323,7 +324,7 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   await restored.keyboard.press('Escape');
 
   await restored.getByRole('link', { name: 'Settings', exact: true }).click();
-  await restoredNav.getByRole('link', { name: 'Providers' }).click();
+  await openProviderPage(restored, 'Grok Build');
   await restoredGrokSwitch.click();
   await restoredGrokSwitch.and(restored.locator('[aria-checked="true"]')).waitFor();
   const reenabled = await relaunch();
@@ -406,7 +407,7 @@ test('Local models saves and uses Ollama and LM Studio endpoints immediately', {
     await model.fill('unsaved-model');
     await toggle.press('Space');
     await toggle.and(page.locator('[aria-checked="false"]:focus')).waitFor();
-    await page.getByRole('main').getByText('Off', { exact: true }).waitFor();
+    await page.getByRole('navigation', { name: 'Providers' }).getByRole('link', { name: provider }).getByText('Off', { exact: true }).waitFor();
     assert.equal(await model.inputValue(), 'unsaved-model');
     assert.equal(await form.getByRole('textbox', { name: provider + ' port' }).inputValue(), port);
   }
@@ -437,63 +438,43 @@ test('Local models saves and uses Ollama and LM Studio endpoints immediately', {
   for (const { provider } of configurations) await restored.getByRole('tab', { name: provider, exact: true }).waitFor();
 });
 
-test('Settings installs a recommended tool after confirmation and starts using it', { timeout: 30_000 }, async (context) => {
+test('Settings installs an agent with its vendor script after confirmation and starts using it', { timeout: 30_000 }, async (context) => {
   const { application, page, profile } = await launchWorkbench(context, false, false, {
     settingsMode: true, editableCodex: true, toolsOnly: true,
     async prepareProfile(directory) {
       const tools = path.join(directory, 'tools');
       await mkdir(tools);
       await symlink(process.execPath, path.join(tools, 'node'));
-      await writeFile(path.join(tools, 'npm'), `#!/usr/bin/env node
-const fs = require('node:fs');
-const path = require('node:path');
-const args = process.argv.slice(2);
-const bin = path.join(args[args.indexOf('--prefix') + 1], 'bin');
-fs.mkdirSync(bin, { recursive: true });
-fs.copyFileSync(${JSON.stringify(path.resolve('test/fixtures/codex-server.mjs'))}, path.join(bin, 'codex'));
-fs.chmodSync(path.join(bin, 'codex'), 0o755);
+      // Stands in for the download, so the vendor's address is never reached.
+      await writeFile(path.join(tools, 'curl'), `#!/bin/sh
+cat <<'SCRIPT'
+mkdir -p "$HOME/.local/bin"
+cp ${JSON.stringify(path.resolve('test/fixtures/codex-server.mjs'))} "$HOME/.local/bin/codex"
+chmod +x "$HOME/.local/bin/codex"
+SCRIPT
 `, { mode: 0o755 });
     },
   });
-  await application.evaluate(({ clipboard, shell }) => {
-    const state = globalThis as unknown as { copied: string[]; opened: string[] };
-    Object.assign(state, { copied: [], opened: [] });
+  await application.evaluate(({ clipboard }) => {
+    const state = globalThis as unknown as { copied: string[] };
+    state.copied = [];
     clipboard.writeText = async (text: string) => { state.copied.push(text); };
-    shell.openExternal = async (url: string) => { state.opened.push(url); };
   });
-  const recorded = () => application.evaluate(() => {
-    const { copied, opened } = globalThis as unknown as { copied: string[]; opened: string[] };
-    return { copied, opened };
-  });
-
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
-  const nav = page.getByRole('navigation', { name: 'Settings pages' });
   const main = page.getByRole('main');
-  await nav.getByRole('link', { name: 'Providers' }).click();
-  await main.getByRole('region', { name: 'Recommended' }).getByRole('button', { name: 'Install Codex CLI' }).waitFor();
-  assert.equal(await main.getByRole('button', { name: /^Install Claude Code/ }).count(), 0);
-
-  await main.getByRole('region', { name: 'All providers' }).getByRole('link', { name: 'Codex', exact: true }).click();
-  const setup = main.getByRole('region', { name: 'Setup' });
-  const install = setup.getByRole('button', { name: 'Install Codex CLI' });
-  // Only the step to do next is open.
-  const bridge = setup.getByRole('button', { name: /Codex CLI$/ }).first();
-  const signIn = setup.getByRole('button', { name: /Sign in$/ }).first();
-  assert.equal(await bridge.getAttribute('aria-expanded'), 'true');
-  assert.equal(await signIn.getAttribute('aria-expanded'), 'false');
-  await signIn.press('Enter');
-  const copy = setup.getByRole('button', { name: 'Copy Sign in command' });
-  assert.equal((await copy.textContent())?.trim(), '');
-  await copy.click();
-  await setup.getByRole('status').filter({ hasText: 'Copied' }).waitFor({ state: 'attached' });
-  await setup.getByRole('button', { name: 'Open Codex CLI guide' }).click();
+  await openProviderPage(page, 'Codex');
+  const codex = main.getByRole('region', { name: 'Codex' });
+  const command = 'curl -fsSL https://chatgpt.com/codex/install.sh | sh';
+  await codex.getByRole('button', { name: 'Copy Codex command' }).click();
+  await page.getByRole('status').filter({ hasText: 'Copied' }).waitFor({ state: 'attached' });
+  assert.deepEqual(await application.evaluate(() => (globalThis as unknown as { copied: string[] }).copied), [command]);
+  const install = codex.getByRole('button', { name: 'Install Codex' });
   const ask = async () => {
     const asked = application.waitForEvent('window');
     await install.click();
     const prompt = await asked;
-    await prompt.getByRole('dialog', { name: 'Install Codex CLI?' }).waitFor();
-    assert.match(await prompt.getByRole('list', { name: 'Details' }).textContent() ?? '',
-      /npm install --global --prefix ~\/\.local @openai\/codex@0\.177\.1/);
+    await prompt.getByRole('dialog', { name: 'Install Codex?' }).waitFor();
+    assert.ok((await prompt.getByRole('list', { name: 'Details' }).textContent())?.includes(command));
     return prompt;
   };
   let prompt = await ask();
@@ -508,13 +489,49 @@ fs.chmodSync(path.join(bin, 'codex'), 0o755);
   closed = prompt.waitForEvent('close');
   await prompt.getByRole('button', { name: 'Install', exact: true }).click();
   await closed;
-  await main.getByText('Installed', { exact: true }).waitFor();
   await install.waitFor({ state: 'detached' });
+  await codex.getByRole('switch', { name: 'Enable Codex' }).waitFor();
   const snapshot = await page.evaluate(() => (window as unknown as { yokai: DesktopApi }).yokai.agentSnapshot(undefined));
   assert.equal(snapshot.ok && snapshot.value.codexAvailable, true);
-  const { copied, opened } = await recorded();
-  assert.deepEqual(copied, ['codex login']);
-  assert.deepEqual(opened, ['https://github.com/openai/codex']);
+});
+
+test('A provider update shows on the rail and runs after it is confirmed', { timeout: 30_000 }, async (context) => {
+  const { application, page, profile } = await launchWorkbench(context, false, false, {
+    settingsMode: true, editableClaude: true, toolsOnly: true,
+    async prepareProfile(directory) {
+      await mkdir(path.join(directory, '.local', 'bin'), { recursive: true });
+      await writeFile(path.join(directory, '.local', 'bin', 'claude'), `#!/bin/sh
+case "$*" in
+  --version) cat "$HOME/version" 2>/dev/null || echo 1.0.0 ;;
+  "auth status") echo '{"loggedIn":true}' ;;
+  update) echo 2.0.0 > "$HOME/version" ;;
+  *) exit 1 ;;
+esac
+`, { mode: 0o755 });
+    },
+  });
+  await application.evaluate(() => {
+    globalThis.fetch = async () => new Response('2.0.0\n');
+  });
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  const main = page.getByRole('main');
+  await openProviderPage(page, 'Claude Code');
+  await main.getByText('Version 1.0.0', { exact: true }).waitFor();
+  const notice = page.getByRole('button', { name: '1 provider update' });
+  assert.equal(await notice.count(), 0);
+  await main.getByRole('button', { name: 'Check for updates' }).click();
+  await notice.click({ timeout: 20_000 });
+  const dialog = page.getByRole('dialog', { name: 'Update Claude Code' });
+  await dialog.getByText('claude update', { exact: true }).waitFor();
+  const asked = application.waitForEvent('window');
+  await dialog.getByRole('button', { name: 'Update', exact: true }).click();
+  const prompt = await asked;
+  await prompt.getByRole('dialog', { name: 'Update Claude Code?' }).waitFor();
+  await prompt.getByRole('button', { name: 'Update', exact: true }).click();
+  await dialog.getByText('Updated', { exact: true }).waitFor();
+  assert.equal((await readFile(path.join(profile, 'version'), 'utf8')).trim(), '2.0.0');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await notice.waitFor({ state: 'detached' });
 });
 
 test('choosing and resetting a provider executable refreshes its models without a restart', { timeout: 25_000 }, async (context) => {
@@ -555,8 +572,8 @@ test('choosing and resetting a provider executable refreshes its models without 
 
   await settings.click();
   await openProviderPage(page, 'Grok Build');
-  await page.getByRole('button', { name: 'Reset Grok Build executable' }).click();
-  await page.getByText('Default path on this device.', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Use the default Grok Build executable' }).click();
+  await page.getByRole('button', { name: 'Use the default Grok Build executable' }).waitFor({ state: 'detached' });
   assert.equal(await restart.count(), 0);
   await page.getByRole('link', { name: 'Home', exact: true }).click();
   await chooseModel.click();
@@ -3543,7 +3560,9 @@ test('sidebar footer and history controls remain usable when collapsed', { timeo
   await appSections.getByRole('link', { name: 'Extensions', exact: true }).click();
   await heading('Installed extensions').waitFor();
   await settings.click();
-  await heading('Layout').waitFor();
+  await heading('General').waitFor();
+  await page.getByRole('navigation', { name: 'Settings pages' }).getByRole('link', { name: 'Appearance' }).click();
+  await heading('Appearance').waitFor();
   await button('Reset sidebar widths').click();
   assert.equal(await button('Reset sidebar widths').isDisabled(), true);
   const utilityToggle = page.getByRole('switch', { name: 'Show Files on Home' });
@@ -3579,6 +3598,8 @@ test('sidebar footer and history controls remain usable when collapsed', { timeo
   assert.equal(await sidebarToggle.getAttribute('aria-checked'), 'false');
 
   await button('Back').click();
+  await heading('General').waitFor();
+  await button('Back').click();
   await heading('Installed extensions').waitFor();
   await button('Back').click();
   await heading('New thread').waitFor();
@@ -3587,7 +3608,9 @@ test('sidebar footer and history controls remain usable when collapsed', { timeo
   await button('Forward').click();
   await heading('Installed extensions').waitFor();
   await button('Forward').click();
-  await heading('Layout').waitFor();
+  await heading('General').waitFor();
+  await button('Forward').click();
+  await heading('Appearance').waitFor();
   assert.equal(await button('Forward').isDisabled(), true);
   await sidebar.getByRole('link', { name: 'Tools', exact: true }).click();
   await heading('Tools').waitFor();
@@ -4631,3 +4654,101 @@ test('Claude questions are answered or skipped from the card and kept in the rep
   await log.getByText('Claude Code asked questions Yokai can’t show in full, so Yokai declined them.', { exact: true }).waitFor();
 });
 
+
+test('settings shape a new thread and a queued message, and clear trust and history', { timeout: 45_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, false, true);
+  await application.evaluate(({ dialog, shell }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+    shell.showItemInFolder = () => {};
+  }, workspace);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  const input = page.getByRole('textbox', { name: 'Message' });
+  const pages = page.getByRole('navigation', { name: 'Settings pages' });
+  const openSettings = async (name: string) => {
+    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await pages.getByRole('link', { name, exact: true }).click();
+    await page.getByRole('heading', { name, level: 1 }).waitFor();
+  };
+  const choose = async (label: string, option: string) => {
+    await page.getByRole('combobox', { name: label, exact: true }).click();
+    await page.getByRole('option', { name: option, exact: true }).click();
+  };
+
+  await openSettings('Permissions');
+  await choose('Access level for new threads', 'Accept edits');
+  await openSettings('General');
+  await page.getByRole('radio', { name: 'Queue' }).click();
+  await page.getByRole('switch', { name: 'Confirm before deleting a thread' }).click();
+  // Found from any page, and changed where it is found.
+  const settingsSearch = page.getByRole('searchbox', { name: 'Search settings' });
+  await page.keyboard.press('/');
+  assert.equal(await settingsSearch.evaluate((element) => element === document.activeElement), true);
+  assert.equal(await settingsSearch.inputValue(), '');
+  await settingsSearch.fill('theme');
+  await page.getByRole('radio', { name: 'Light' }).click();
+  await page.locator('html[data-theme="light"]').waitFor();
+
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await button('Add project').click();
+  await page.getByRole('textbox', { name: 'Project name' }).fill('Settings workspace');
+  await button('Add folders').click();
+  await button('Create project').click();
+  await page.getByRole('heading', { name: 'Settings workspace', level: 1 }).waitFor();
+  await button('New thread').click();
+  await page.getByRole('combobox', { name: 'Access', exact: true }).getByText('Accept edits', { exact: true }).waitFor();
+  await input.fill('approve');
+  await button('Send message').click();
+  await button('Allow once').waitFor();
+  await input.fill('show mode');
+  await input.press('Enter');
+  await page.getByText('Queued: show mode').waitFor();
+  await button('Allow once').click();
+  // The queued message is sent once the turn it waited for has completed.
+  await log.getByText(/Active mode is workspace-write/).waitFor();
+  assert.equal(await page.getByText(/^Queued/).count(), 0);
+
+  await openSettings('Privacy and data');
+  await button('Export: Export threads').click();
+  await page.getByText('Exported 1 threads.').waitFor();
+  const exported = (await readdir(workspace)).find((name) => name.startsWith('Yokai threads'));
+  assert.ok(exported);
+  const [file] = await readdir(path.join(workspace, exported));
+  assert.match(await readFile(path.join(workspace, exported, file!), 'utf8'), /Active mode is workspace-write/);
+
+  await openSettings('Permissions');
+  const revoke = page.getByRole('button', { name: `Revoke ${workspace}`, exact: true });
+  await revoke.click();
+  await page.getByRole('dialog', { name: 'Revoke trust?' }).getByRole('button', { name: 'Revoke', exact: true }).click();
+  await revoke.waitFor({ state: 'detached' });
+
+  await openSettings('About');
+  await button('Copy: Copy diagnostics').click();
+  await page.getByText('Diagnostics copied.').waitFor();
+  const diagnostics = await application.evaluate(({ clipboard }) => clipboard.readText());
+  assert.ok(!diagnostics.includes(workspace) && !diagnostics.includes('show mode'));
+
+  await openSettings('Privacy and data');
+  const asked = application.waitForEvent('window');
+  await button('Delete: Delete all threads').click();
+  const confirm = await asked;
+  await confirm.getByRole('button', { name: /^Delete/ }).click();
+  await page.getByText('Deleted 1 threads.').waitFor();
+
+  // A project's override wins over the default, and Reset all settings drops both.
+  await openSettings('Projects');
+  await page.getByRole('main').getByRole('button', { name: /^Settings workspace/ }).click();
+  await choose('Access level', 'Auto');
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await button('New thread').click();
+  await page.getByRole('combobox', { name: 'Access', exact: true }).getByText('Auto', { exact: true }).waitFor();
+  await openSettings('About');
+  const reset = application.waitForEvent('window');
+  await button('Reset: Reset all settings').click();
+  await (await reset).getByRole('button', { name: /^Reset/ }).click();
+  await page.getByText('Settings are back to their defaults.').waitFor();
+  await page.locator('html[data-theme="dark"]').waitFor();
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await button('New thread').click();
+  await page.getByRole('combobox', { name: 'Access', exact: true }).getByText('Ask', { exact: true }).waitFor();
+});

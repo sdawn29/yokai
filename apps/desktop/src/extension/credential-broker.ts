@@ -124,6 +124,11 @@ export class CredentialBroker {
     }
   }
 
+  /** Whether a token is saved. The token itself stays in the store. */
+  async has(scope: CredentialScope) {
+    return await this.store.read(accountFor(scope), AbortSignal.timeout(3_500)).catch(() => null) !== null;
+  }
+
   async get(scope: CredentialScope, parent: AbortSignal, format: CredentialFormat = 'json', input?: Json): Promise<Json> {
     if ('command' in scope && format !== 'json') throw new YokaiError('FORBIDDEN', 'This command requests JSON only.');
     const accept = 'command' in scope ? 'application/json' : scope.accept[format];

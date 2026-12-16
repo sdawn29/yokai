@@ -185,7 +185,7 @@ function LineContent({ line, syntax, onOpen }: { line: DiffLine; syntax?: DiffSy
     : text.replace(/\r?\n$/, '') || ' ';
   if (target === undefined || !onOpen) return <code className="block bg-transparent px-2 py-0">{content}</code>;
   return <Button className="min-h-0! w-full justify-start rounded-none px-2 py-0! text-start font-mono
-    text-xs! leading-5! font-normal text-inherit! h-auto! [white-space:inherit]! hover:bg-white/8!"
+    text-xs! leading-5! font-normal text-inherit! h-auto! [white-space:inherit]! hover:bg-ink/8!"
     onClick={() => onOpen(target, line.change)}>
     <span className="sr-only">{sign === '-' ? `Open line ${target} for removed line ${old}:` : `Open added line ${target}:`}</span>
     <code className="min-w-0 bg-transparent p-0">{content}</code>

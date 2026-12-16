@@ -1,69 +1,118 @@
-import { Link } from '@tanstack/react-router';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
-import { z } from 'zod';
-import { agentProviderNames, externalAgentProvider, nativeAgentProvider } from '@yokai/workbench-contract';
+import { externalAgentProvider, nativeAgentProvider } from '@yokai/workbench-contract';
 import type { ExternalAgentProvider, NativeAgentProvider } from '@yokai/workbench-contract';
-import { Button, EmptyState, CommandIcon, PageHeading, PanelLeftOpenIcon, TerminalIcon } from '@yokai/ui';
+import { Button, EmptyState, PageHeading, SearchField, TerminalIcon } from '@yokai/ui';
 import { WorkspaceFrame } from '../../app/workspace-frame';
 import { SidebarGroupHeading } from '../../app/sidebar';
 import { paths } from '../../config/constants';
 import { workbenchClient } from '../../platform/client';
-import { SearchLauncher } from '../command-palette';
-import { LayoutSettings } from './components/layout-settings';
-import { ProviderDetail } from './components/provider-detail';
-import { ProviderOverview } from './components/provider-overview';
+import { InstructionsField } from './components/instructions-field';
+import { ModelDefaults } from './components/model-defaults';
+import { ProjectSettings } from './components/project-settings';
+import { ProvidersView } from './components/providers-view';
+import { SettingGroups } from './components/rows';
+import { SettingsSearch } from './components/settings-search';
 import { ShortcutSettings } from './components/shortcut-settings';
-import { useChangeProviderSettings, useProviderSettings, useSetup } from './data/settings-queries';
+import { TrustedFolders } from './components/trusted-folders';
+import { useChangeProviderSettings, useProviderSettings } from './data/settings-queries';
+import { useSettingGroups } from './data/use-setting-groups';
+import { pages, pageSections } from './model/pages';
+import type { PageId, SettingsPanel } from './model/pages';
 
-export const settingsPanel = z.enum(['layout', 'shortcuts', 'providers', 'external', 'local']);
-export type SettingsPanel = z.infer<typeof settingsPanel>;
+export { settingsPanel } from './model/pages';
+export type { SettingsPanel } from './model/pages';
 type Provider = ExternalAgentProvider | NativeAgentProvider;
 
 export function SettingsPage({ panel, provider }: { panel: SettingsPanel; provider?: Provider }) {
   const selected: Provider | undefined = panel === 'external' ? externalAgentProvider.safeParse(provider).data ?? 'grok'
     : panel === 'local' ? nativeAgentProvider.safeParse(provider).data ?? 'ollama'
     : undefined;
-  const title = selected ? agentProviderNames[selected] : panel === 'providers' ? 'Providers' : panel === 'shortcuts' ? 'Shortcuts' : 'Layout';
+  const page: PageId = panel === 'external' || panel === 'local' ? 'providers' : panel;
+  const [query, setQuery] = useState('');
+  const [projectId, setProjectId] = useState<string>();
+  const navigate = useNavigate();
+  const needle = query.trim();
+  const title = needle ? 'Search' : pages[page].title;
 
-  return <WorkspaceFrame section="Settings" title={title} parent={selected ? ['Settings', 'Providers'] : 'Settings'} heading={false}
-    sidebar={<SettingsNavigation panel={panel} selected={selected} />}>
-    <section className="page-content" aria-labelledby="settings-panel">
-      {panel === 'layout' ? <>
-        <PageHeading title={title} id="settings-panel" description="Choose which sidebars appear and reset their widths." />
-        <LayoutSettings />
-      </> : panel === 'shortcuts' ? <>
-        <PageHeading title={title} id="settings-panel" description="Change the keys that run actions on this device." />
-        <ShortcutSettings />
-      </> : <ProviderPanel key={selected ?? panel} title={title} selected={selected} />}
+  function open(next: PageId, project?: string) {
+    setQuery('');
+    setProjectId(project);
+    void navigate({ to: paths.settings, search: { panel: next } });
+  }
+
+  return <WorkspaceFrame section="Settings" title={title} parent="Settings" heading={false}
+    sidebar={<SettingsNavigation page={needle ? undefined : page} selected={selected} query={query} onQuery={setQuery} />}>
+    <section className="page-content @container" aria-labelledby="settings-panel">
+      {needle ? <SettingsSearch query={needle} onOpen={open} />
+        : page === 'providers' ? <ProviderPanel title={title} selected={selected ?? 'claude'} />
+        : <Page key={page} page={page} projectId={projectId} onProject={setProjectId} />}
     </section>
   </WorkspaceFrame>;
 }
 
-/** Layout, Shortcuts and Providers. Every agent and local model lives in the Providers list, so a provider page keeps Providers marked. */
-function SettingsNavigation({ panel, selected }: { panel: SettingsPanel; selected?: Provider }) {
-  const general = [
-    { id: 'layout', label: 'Layout', icon: PanelLeftOpenIcon },
-    { id: 'shortcuts', label: 'Shortcuts', icon: CommandIcon },
-    { id: 'providers', label: 'Providers', icon: TerminalIcon },
-  ] as const;
-  const current = (id: typeof general[number]['id']) => panel === id ? 'page' : id === 'providers' && selected ? 'true' : undefined;
+function Page({ page, projectId, onProject }: { page: PageId; projectId?: string; onProject(id?: string): void }) {
+  const { groups, message, error } = useSettingGroups(page);
+  const shown = groups[page] ?? [];
 
   return <>
-    <SearchLauncher />
+    <PageHeading title={pages[page].title} id="settings-panel" description={pages[page].description} />
+    {error && <p role="alert" className="ui-surface p-3 text-ui">{error.message}</p>}
+    <p role="status" className="text-xs text-muted empty:-mt-6">{message}</p>
+    {page === 'instructions' && <InstructionsField />}
+    {page === 'shortcuts' && <ShortcutSettings />}
+    {page === 'projects' && <ProjectSettings openId={projectId} onOpen={onProject} />}
+    {page === 'permissions' ? <>
+      <SettingGroups groups={shown.slice(0, 1)} />
+      <TrustedFolders />
+      <SettingGroups groups={shown.slice(1)} />
+    </> : page === 'defaults' ? <>
+      <SettingGroups groups={shown.slice(0, 1)} />
+      <ModelDefaults />
+      <SettingGroups groups={shown.slice(1)} />
+    </> : <SettingGroups groups={shown} />}
+  </>;
+}
+
+/** Search, then every page in its group. A provider's own page keeps Providers marked. */
+function SettingsNavigation({ page, selected, query, onQuery }: {
+  page?: PageId; selected?: Provider; query: string; onQuery(query: string): void;
+}) {
+  const search = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    function focusSearch(event: KeyboardEvent) {
+      if (event.key !== '/' || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      // Typed as text in a field, and a dialog keeps the keys pressed over it.
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+      event.preventDefault();
+      search.current?.focus();
+    }
+    window.addEventListener('keydown', focusSearch);
+    return () => window.removeEventListener('keydown', focusSearch);
+  }, []);
+
+  return <>
+    <SearchField ref={search} label="Search settings" aria-keyshortcuts="/" value={query} onValueChange={onQuery} />
     <nav aria-label="Settings pages" className="grid gap-0.5">
-      <SidebarGroupHeading>Settings</SidebarGroupHeading>
-      {general.map(({ id, label, icon: Icon }) => <Link key={id} to={paths.settings} search={{ panel: id }}
-        activeOptions={{ exact: true, includeSearch: true }} className="section-link section-item"
-        aria-current={current(id)}>
-        <Icon size={16} className="shrink-0" />{label}
-      </Link>)}
+      {pageSections.map(({ label, ids }) => <div key={label} className="grid gap-0.5">
+        <SidebarGroupHeading>{label}</SidebarGroupHeading>
+        {ids.map((id) => {
+          const Icon = pages[id].icon;
+          return <Link key={id} to={paths.settings} search={{ panel: id }} onClick={() => onQuery('')}
+            activeOptions={{ exact: true, includeSearch: true }} className="section-link section-item"
+            aria-current={page !== id ? undefined : selected ? 'true' : 'page'}>
+            <Icon size={16} className="shrink-0" />{pages[id].title}
+          </Link>;
+        })}
+      </div>)}
     </nav>
   </>;
 }
 
-function ProviderPanel({ title, selected }: { title: string; selected?: Provider }) {
+function ProviderPanel({ title, selected }: { title: string; selected: Provider }) {
   const query = useProviderSettings();
-  const setup = useSetup();
   const change = useChangeProviderSettings();
   const settings = query.data;
   const busy = Boolean(settings?.loadError) || change.isPending;
@@ -80,12 +129,7 @@ function ProviderPanel({ title, selected }: { title: string; selected?: Provider
     <Button variant="secondary" onClick={() => { void query.refetch(); }}>Retry</Button>
   </div>);
 
-  return <>
-    {settings.loadError && <p role="alert" className="ui-surface p-3 text-ui">{settings.loadError}</p>}
-    {change.error && <p role="alert" className="ui-surface p-3 text-ui">{change.error.message}</p>}
-    {selected ? <ProviderDetail provider={selected} settings={settings} setup={setup.data} setupError={setup.error?.message}
-      checking={setup.isFetching} busy={busy} onCheck={() => { void setup.refetch(); }} onChange={change.mutate}
-      saved={change.isSuccess && change.variables.kind === 'save' && change.variables.args.provider === selected} />
-      : <ProviderOverview settings={settings} setup={setup.data} busy={busy} onChange={change.mutate} />}
-  </>;
+  return <ProvidersView settings={settings} selected={selected} busy={busy} onChange={change.mutate}
+    error={settings.loadError ?? change.error?.message}
+    saved={change.isSuccess && change.variables.kind === 'save' && change.variables.args.provider === selected} />;
 }

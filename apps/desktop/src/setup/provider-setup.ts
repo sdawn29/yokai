@@ -1,27 +1,51 @@
 import { spawn } from 'node:child_process';
+import { realpathSync } from 'node:fs';
+import { userInfo } from 'node:os';
 import path from 'node:path';
+import semver from 'semver';
 import { z } from 'zod';
-import { problem, YokaiError } from '@yokai/workbench-contract';
-import type { ExternalAgentProvider, NativeAgentProvider, SetupSnapshot, SetupStep, SetupStepId } from '@yokai/workbench-contract';
+import { agentProviderNames, externalAgentProvider, nativeAgentProvider, problem, YokaiError } from '@yokai/workbench-contract';
+import type { ExternalAgentProvider, NativeAgentProvider, ProviderId, ProviderSetupState, ProviderUpdates, SetupJobKind, SetupSnapshot } from '@yokai/workbench-contract';
 import { findAgentExecutable } from '../agents/executable';
 import { localModelHttp } from '../agents/local-model-http';
-import { acpLimits, setupConfig, setupGuides } from '../config/constants';
+import { acpLimits, externalProviderConfig, setupConfig } from '../config/constants';
+
+interface Agent {
+  /** The executable Yokai is configured to run. */
+  path: string;
+  enabled: boolean;
+  available: boolean;
+  /** A file the person chose, which Yokai runs but does not update. */
+  custom: boolean;
+}
 
 interface Options {
   home: string;
   env: NodeJS.ProcessEnv;
   fallbackDirectories?: readonly string[];
-  /** Whether each agent's configured executable can run. */
-  executables(): Record<ExternalAgentProvider, boolean>;
+  agents(): Record<ExternalAgentProvider, Agent>;
   ports(): Record<NativeAgentProvider, number>;
-  onInstalled(id: SetupStepId): Promise<void>;
+  /** Reads what a vendor publishes about its newest version. */
+  fetchText?(url: string, signal: AbortSignal): Promise<string>;
+  /** Something was installed, downloaded or updated. */
+  onChanged(provider: ProviderId, kind: SetupJobKind): Promise<void>;
 }
 
 interface Job {
-  id: SetupStepId;
+  provider: ProviderId;
+  kind: SetupJobKind;
   percent?: number;
+  queued: ExternalAgentProvider[];
   controller: AbortController;
   done: Promise<void>;
+}
+
+/** What an installed agent says about itself. */
+interface Report {
+  path: string;
+  at: number;
+  version?: string;
+  signIn: 'in' | 'out' | 'unknown';
 }
 
 const localModels = z.object({ models: z.array(z.object({ name: z.string() })) });
@@ -31,122 +55,204 @@ const pullEvent = z.object({
   total: z.number().positive().optional(),
   completed: z.number().nonnegative().optional(),
 });
+const claudeStatus = z.object({ loggedIn: z.boolean() });
+const cursorStatus = z.object({ isAuthenticated: z.boolean() });
+const codexRelease = z.object({ tag_name: z.string() });
 
-/** Checks what each provider needs and runs the few installs Yokai can do. */
+const versionPattern = /\d+\.\d+\.\d+(?:-[\w.]+)?/;
+const cursorRelease = /downloads\.cursor\.com\/lab\/(\d{4}\.\d{2}\.\d{2}-[0-9a-f]+)\//;
+
+function json(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Only answers these exact shapes. Account details in the output are dropped here. */
+function readSignIn(provider: ExternalAgentProvider, code: number | null, output: string): Report['signIn'] {
+  if (provider === 'claude' || provider === 'cursor') {
+    const value = json(output);
+    const signedIn = provider === 'claude' ? claudeStatus.safeParse(value).data?.loggedIn
+      : cursorStatus.safeParse(value).data?.isAuthenticated;
+    return signedIn === undefined ? 'unknown' : signedIn ? 'in' : 'out';
+  }
+  if (provider === 'codex') return code === 0 ? 'in' : /not logged in/i.test(output) ? 'out' : 'unknown';
+  return /you are not authenticated/i.test(output) ? 'out' : /you are logged in/i.test(output) ? 'in' : 'unknown';
+}
+
+function readLatest(provider: ExternalAgentProvider, text: string) {
+  if (provider === 'cursor') return cursorRelease.exec(text)?.[1];
+  const value = provider === 'codex' ? codexRelease.safeParse(json(text)).data?.tag_name.replace(/^rust-v/, '') : text.trim();
+  return value && semver.valid(value) ? value : undefined;
+}
+
+export function isNewer(provider: ExternalAgentProvider, latest: string, installed: string) {
+  // Cursor names a release by its date and a commit.
+  if (provider === 'cursor') return latest !== installed && latest.slice(0, 10) >= installed.slice(0, 10);
+  return Boolean(semver.valid(latest) && semver.valid(installed)) && semver.gt(latest, installed);
+}
+
+async function fetchVendorText(url: string, signal: AbortSignal) {
+  const response = await fetch(url, { signal });
+  if (!response.ok || !response.body) throw new YokaiError('NOT_FOUND', 'The version could not be read.');
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const part of response.body as unknown as AsyncIterable<Uint8Array>) {
+    size += part.length;
+    if (size > setupConfig.latestBytes) throw new YokaiError('INVALID_OUTPUT', 'The version answer was too large.');
+    parts.push(part);
+  }
+  return Buffer.concat(parts).toString('utf8');
+}
+
+/** Checks what each provider needs, and runs installs, sign-ins and updates one job at a time. */
 export class ProviderSetup {
   private job?: Job;
-  private failure?: SetupSnapshot['failure'];
-  private disposed = false;
+  private failures: SetupSnapshot['failures'] = [];
+  private readonly reports = new Map<ExternalAgentProvider, Report>();
+  private readonly reading = new Map<ExternalAgentProvider, Promise<Report>>();
+  private readonly latest = new Map<ExternalAgentProvider, string>();
+  private checking?: Promise<void>;
+  private checkedAt?: number;
+  private checkFailed = false;
+  private readonly closing = new AbortController();
 
   constructor(private readonly options: Options) {}
 
   async snapshot(): Promise<SetupSnapshot> {
-    const installing = this.job && { id: this.job.id, ...(this.job.percent === undefined ? {} : { percent: this.job.percent }) };
-    const failure = this.failure;
-    const available = this.options.executables();
+    const agents = this.options.agents();
     const ports = this.options.ports();
-    const [models, lmStudio] = await Promise.all([
+    const [external, models, lmStudio] = await Promise.all([
+      Promise.all(externalAgentProvider.options.map((provider) => this.agentState(provider, agents[provider]))),
       this.probe('Ollama', ports.ollama, '/api/tags').then((value) => localModels.safeParse(value).data?.models),
       this.probe('LM Studio', ports.lmstudio, '/v1/models'),
     ]);
-    const npm = this.npm();
-    const model = setupConfig.ollamaModel;
-    const found = (done: boolean) => done ? 'done' as const : 'missing' as const;
-    const step = (input: Omit<SetupStep, 'guide' | 'install'> & { install?: boolean }): SetupStep =>
-      ({ install: false, ...input, guide: Object.hasOwn(setupGuides, input.id) });
-    const packageStep = (id: keyof typeof setupConfig.packages, provider: ExternalAgentProvider, title: string,
-      done: boolean, purpose: string) => {
-      const { name, version } = setupConfig.packages[id];
-      return step({
-        id, provider, title, state: found(done), install: !done && npm !== undefined,
-        detail: done ? `${purpose} Found on this computer.`
-          : npm ? `${purpose} Installs version ${version}.` : `${purpose} Yokai could not find npm. Install Node.js first.`,
-        command: `npm install --global --prefix ~/${setupConfig.prefix} ${name}@${version}`,
-      });
+    const local = nativeAgentProvider.options.map((provider): ProviderSetupState => provider === 'ollama'
+      ? {
+        provider, installed: models !== undefined, updatable: false,
+        ...(models ? { recommendedModel: models.some(({ name }) => name === setupConfig.ollamaModel) ? 'ready' as const : 'missing' as const } : {}),
+      }
+      : { provider, installed: lmStudio !== undefined, updatable: false });
+    const job = this.job && {
+      provider: this.job.provider, kind: this.job.kind, queued: [...this.job.queued],
+      ...(this.job.percent === undefined ? {} : { percent: this.job.percent }),
     };
-    const signIn = (id: 'grokLogin' | 'codexLogin' | 'claudeLogin' | 'cursorLogin', provider: ExternalAgentProvider, name: string, args: string) =>
-      step({
-        id, provider, title: 'Sign in', state: 'unchecked', command: `${this.invocation(name)} ${args}`,
-        detail: 'Run this in a terminal. Yokai does not read your account.',
-      });
-    const pulled = models?.some(({ name }) => name === model) ?? false;
-
     return {
-      steps: [
-        step({
-          id: 'grokCli', provider: 'grok', title: 'Grok Build CLI', state: found(available.grok),
-          detail: available.grok ? 'Runs Grok Build and handles sign-in. Found on this computer.'
-            : 'Runs Grok Build and handles sign-in. Run xAI’s installer in a terminal.',
-          command: setupConfig.grokCliCommand,
-        }),
-        signIn('grokLogin', 'grok', 'grok', 'login'),
-        packageStep('codexCli', 'codex', 'Codex CLI', available.codex, 'Runs Codex App Server and handles sign-in.'),
-        signIn('codexLogin', 'codex', 'codex', 'login'),
-        step({
-          id: 'claudeCli', provider: 'claude', title: 'Claude Code CLI', state: found(available.claude),
-          detail: available.claude ? 'Runs Claude Code and handles sign-in. Found on this computer.'
-            : 'Runs Claude Code and handles sign-in. Run Anthropic’s installer in a terminal.',
-          command: setupConfig.claudeCliCommand,
-        }),
-        signIn('claudeLogin', 'claude', 'claude', 'auth login'),
-        step({
-          id: 'cursorCli', provider: 'cursor', title: 'Cursor CLI', state: found(available.cursor),
-          detail: available.cursor ? 'Runs Cursor and handles sign-in. Found on this computer.'
-            : 'Runs Cursor and handles sign-in. Run Cursor’s installer in a terminal.',
-          command: setupConfig.cursorCliCommand,
-        }),
-        signIn('cursorLogin', 'cursor', 'cursor-agent', 'login'),
-        step({
-          id: 'ollamaApp', provider: 'ollama', title: 'Ollama', state: found(models !== undefined),
-          detail: models ? `Running on port ${ports.ollama}.` : `Install and open Ollama. Yokai looks for it on port ${ports.ollama}.`,
-        }),
-        step({
-          id: 'ollamaModel', provider: 'ollama', title: `Recommended model: ${model}`, state: found(pulled),
-          install: models !== undefined && !pulled,
-          detail: pulled ? 'Downloaded.' : 'A small model that can call tools. The download is a few gigabytes.',
-          command: `ollama pull ${model}`,
-        }),
-        step({
-          id: 'lmStudioApp', provider: 'lmstudio', title: 'LM Studio server', state: found(lmStudio !== undefined),
-          detail: lmStudio !== undefined ? `Running on port ${ports.lmstudio}.`
-            : 'Install LM Studio, load a model and start its local server under Developer.',
-        }),
-      ],
-      ...(installing ? { installing } : {}),
-      ...(failure ? { failure } : {}),
+      providers: [...external, ...local],
+      ...(job ? { job } : {}),
+      failures: [...this.failures],
+      checking: this.checking !== undefined,
+      ...(this.checkedAt === undefined ? {} : { checkedAt: this.checkedAt }),
+      checkFailed: this.checkFailed,
     };
   }
 
-  /** Starts one install and returns while it runs. The caller has already confirmed it. */
-  install(id: SetupStepId): Promise<SetupSnapshot> {
-    if (this.disposed) return Promise.reject(new YokaiError('CANCELLED', 'Workbench is closing.'));
-    if (this.job) return Promise.reject(new YokaiError('BUSY', 'Another install is running.'));
-    let run: (job: Job) => Promise<void>;
-    if (id === 'ollamaModel') run = (job) => this.pull(job);
-    else if (Object.hasOwn(setupConfig.packages, id)) {
-      const npm = this.npm();
-      if (!npm) return Promise.reject(new YokaiError('NOT_FOUND', 'Yokai could not find npm. Install Node.js first.'));
-      run = (job) => this.installPackage(npm, id as keyof typeof setupConfig.packages, job.controller.signal);
-    } else return Promise.reject(new YokaiError('FORBIDDEN', 'Yokai cannot install this step.'));
+  /** What the last check found, from what is already known. */
+  updates(): ProviderUpdates {
+    const agents = this.options.agents();
+    const updates = externalAgentProvider.options.flatMap((provider) => {
+      const report = this.reports.get(provider);
+      const latest = this.latest.get(provider);
+      if (!report?.version || !latest || report.path !== agents[provider].path) return [];
+      return this.updatable(provider, agents[provider], report.version)
+        ? [{ provider, version: report.version, latest, command: this.updateCommand(provider) }] : [];
+    });
+    return { updates, checking: this.checking !== undefined };
+  }
 
-    const job: Job = { id, controller: new AbortController(), done: Promise.resolve() };
-    this.job = job;
-    this.failure = undefined;
-    job.done = (async () => {
-      try {
-        await run(job);
-        job.controller.signal.throwIfAborted();
-        await this.options.onInstalled(id);
-      } catch (error) {
-        if (!job.controller.signal.aborted) {
-          const { message } = problem(error, { code: 'INTERNAL', message: 'The install failed.' });
-          this.failure = { id, message: message.slice(0, 300) };
+  /** Asks each vendor for its newest version of what is installed. One check at a time. */
+  check(): Promise<void> {
+    if (this.closing.signal.aborted) return Promise.resolve();
+    this.checking ??= (async () => {
+      const agents = this.options.agents();
+      const installed = externalAgentProvider.options.filter((provider) => agents[provider].enabled && agents[provider].available);
+      const fetchText = this.options.fetchText ?? fetchVendorText;
+      const results = await Promise.all(installed.map(async (provider) => {
+        await this.report(provider, agents[provider].path, true);
+        try {
+          const signal = AbortSignal.any([this.closing.signal, AbortSignal.timeout(setupConfig.latestMs)]);
+          const latest = readLatest(provider, await fetchText(setupConfig.agents[provider].latest, signal));
+          if (!latest) return false;
+          this.latest.set(provider, latest);
+          return true;
+        } catch {
+          return false;
         }
-      } finally {
-        this.job = undefined;
+      }));
+      this.checkFailed = results.includes(false);
+      if (results.length === 0 || results.includes(true)) this.checkedAt = Date.now();
+    })().finally(() => { this.checking = undefined; });
+    return this.checking;
+  }
+
+  installCommand(provider: ExternalAgentProvider) {
+    return setupConfig.agents[provider].install;
+  }
+
+  updateCommand(provider: ExternalAgentProvider) {
+    return `${externalProviderConfig[provider].defaultExecutable.at(-1)} update`;
+  }
+
+  /** Runs the vendor's script. The caller has already confirmed it. */
+  install(provider: ExternalAgentProvider) {
+    return this.start(provider, 'install', [], async (job) => {
+      if (process.platform === 'win32') throw new YokaiError('FORBIDDEN', 'Yokai cannot run install scripts on Windows.');
+      const { code } = await this.run('/bin/bash', ['-c', `set -o pipefail; ${this.installCommand(provider)}`], {
+        signal: job.controller.signal, ms: setupConfig.installMs, env: this.environment(),
+      });
+      if (code !== 0) {
+        throw new YokaiError('INTERNAL', `The install script failed (exit ${code ?? 'signal'}). Run the command in a terminal to see why.`);
       }
-    })();
-    return this.snapshot();
+      const executable = path.join(this.options.home, ...externalProviderConfig[provider].defaultExecutable);
+      if (!findAgentExecutable(executable)) {
+        throw new YokaiError('INVALID_OUTPUT', `The script finished without creating ~/${externalProviderConfig[provider].defaultExecutable.join('/')}.`);
+      }
+    });
+  }
+
+  /** Runs the agent's own sign-in, which opens the browser and waits there for the person. */
+  signIn(provider: ExternalAgentProvider) {
+    return this.start(provider, 'signIn', [], async (job) => {
+      const agent = this.options.agents()[provider];
+      if (!agent.available) throw new YokaiError('NOT_FOUND', `${agentProviderNames[provider]} is not installed.`);
+      const { code } = await this.run(agent.path, setupConfig.agents[provider].signIn, {
+        // Some agents exit at once when their input is closed, so it stays open.
+        signal: job.controller.signal, ms: setupConfig.signInMs, env: this.environment(), input: true,
+      });
+      if (code !== 0) {
+        const command = `${externalProviderConfig[provider].defaultExecutable.at(-1)} ${setupConfig.agents[provider].signIn.filter((arg) => !arg.startsWith('-')).join(' ')}`;
+        throw new YokaiError('INTERNAL', `Sign in did not finish. Run "${command}" in a terminal to see why.`);
+      }
+    });
+  }
+
+  /** Runs each agent's own updater in turn. The caller has already confirmed it. */
+  update(providers: readonly ExternalAgentProvider[]) {
+    const [first, ...rest] = [...new Set(providers)];
+    if (!first) return Promise.reject(new YokaiError('INVALID_REQUEST', 'Name a provider to update.'));
+    return this.start(first, 'update', rest, async (job) => {
+      const provider = job.provider as ExternalAgentProvider;
+      const agent = this.options.agents()[provider];
+      const name = agentProviderNames[provider];
+      if (!agent.available || agent.custom) throw new YokaiError('FORBIDDEN', `Yokai cannot update this ${name} executable.`);
+      const env = this.environment();
+      const prefix = this.npmPrefix(agent.path);
+      // An npm install updates in the folder it came from, not in npm's current default.
+      if (prefix) env.npm_config_prefix = prefix;
+      const { code } = await this.run(agent.path, ['update'], { signal: job.controller.signal, ms: setupConfig.installMs, env });
+      const report = await this.report(provider, agent.path, true);
+      const latest = this.latest.get(provider);
+      if (code !== 0 || (latest && report.version && isNewer(provider, latest, report.version))) {
+        throw new YokaiError('INTERNAL', `The update stopped. ${name} is still on ${report.version ?? 'the same version'}. Run "${this.updateCommand(provider)}" in a terminal to see why.`);
+      }
+    });
+  }
+
+  /** Downloads the recommended Ollama model. */
+  installModel() {
+    return this.start('ollama', 'model', [], (job) => this.pull(job));
   }
 
   async cancel() {
@@ -160,61 +266,135 @@ export class ProviderSetup {
   }
 
   async dispose() {
-    this.disposed = true;
+    this.closing.abort();
     this.job?.controller.abort();
-    await this.idle();
+    await Promise.all([this.idle(), this.checking]);
   }
 
-  private directories() {
-    return (this.options.env.PATH ?? '').split(path.delimiter).filter(Boolean);
+  private start(provider: ProviderId, kind: SetupJobKind, queued: ExternalAgentProvider[], work: (job: Job) => Promise<void>) {
+    if (this.closing.signal.aborted) return Promise.reject(new YokaiError('CANCELLED', 'Workbench is closing.'));
+    if (this.job) return Promise.reject(new YokaiError('BUSY', 'Another setup step is running.'));
+    const job: Job = { provider, kind, queued, controller: new AbortController(), done: Promise.resolve() };
+    this.job = job;
+    this.failures = this.failures.filter((failure) => failure.provider !== provider && !queued.some((next) => next === failure.provider));
+    job.done = (async () => {
+      try {
+        for (;;) {
+          job.percent = undefined;
+          try {
+            await work(job);
+            job.controller.signal.throwIfAborted();
+            this.forget(job.provider);
+            await this.options.onChanged(job.provider, kind);
+          } catch (error) {
+            if (job.controller.signal.aborted) return;
+            const { message } = problem(error, { code: 'INTERNAL', message: 'The setup step failed.' });
+            this.failures = [...this.failures.filter((failure) => failure.provider !== job.provider),
+              { provider: job.provider, kind, message: message.slice(0, 300) }];
+          }
+          const next = job.queued.shift();
+          if (!next) return;
+          job.provider = next;
+        }
+      } finally {
+        this.forget(job.provider);
+        this.job = undefined;
+      }
+    })();
+    return this.snapshot();
   }
 
-  private find(name: string) {
-    const directories = [...this.directories(), path.join(this.options.home, setupConfig.prefix, 'bin'),
-      ...(this.options.fallbackDirectories ?? setupConfig.fallbackDirectories)];
-    for (const directory of directories) {
-      const executable = findAgentExecutable(path.join(directory, name));
-      if (executable) return executable;
-    }
-    return undefined;
+  private forget(provider: ProviderId) {
+    const external = externalAgentProvider.safeParse(provider);
+    const report = external.success ? this.reports.get(external.data) : undefined;
+    // Kept, so the screen has something to show, and read again at the next look.
+    if (report) report.at = 0;
   }
 
-  /** The name to type in a terminal, or the full path when it is not on PATH. */
-  private invocation(name: string) {
-    if (this.directories().some((directory) => findAgentExecutable(path.join(directory, name)))) return name;
-    const local = path.join(this.options.home, setupConfig.prefix, 'bin', name);
-    return findAgentExecutable(local) ? `~/${setupConfig.prefix}/bin/${name}` : name;
+  private async agentState(provider: ExternalAgentProvider, agent: Agent): Promise<ProviderSetupState> {
+    const base = { provider, installed: agent.available, updatable: false, installCommand: this.installCommand(provider) };
+    // An agent that is turned off is not run.
+    if (!agent.available || !agent.enabled) return base;
+    const { version, signIn } = await this.report(provider, agent.path);
+    const latest = this.latest.get(provider);
+    return {
+      ...base, signIn,
+      ...(version ? { version } : {}),
+      ...(latest ? { latest } : {}),
+      ...(version && this.updatable(provider, agent, version)
+        ? { updatable: true, updateCommand: this.updateCommand(provider) } : {}),
+    };
   }
 
-  private npm() {
-    return process.platform === 'win32' ? undefined : this.find('npm');
+  private updatable(provider: ExternalAgentProvider, agent: Agent, version: string) {
+    const latest = this.latest.get(provider);
+    return agent.enabled && agent.available && !agent.custom && latest !== undefined && isNewer(provider, latest, version);
   }
 
-  private async probe(name: string, port: number, route: string) {
+  private report(provider: ExternalAgentProvider, executable: string, fresh = false): Promise<Report> {
+    const known = this.reports.get(provider);
+    // While its updater or sign-in runs, an agent is not started again beside it.
+    const busy = !fresh && this.job?.provider === provider;
+    if (!fresh && known?.path === executable && (busy || Date.now() - known.at < setupConfig.statusFreshMs)) return Promise.resolve(known);
+    const running = this.reading.get(provider);
+    if (running && !fresh) return running;
+    const read = (async (): Promise<Report> => {
+      const ask = (args: readonly string[]) => this.run(executable, args, {
+        signal: this.closing.signal, ms: setupConfig.statusMs, env: this.environment(),
+      }).catch(() => undefined);
+      const [version, status] = await Promise.all([ask(['--version']), ask(setupConfig.agents[provider].status)]);
+      const report: Report = {
+        path: executable, at: Date.now(),
+        version: version?.code === 0 ? versionPattern.exec(version.output)?.[0].slice(0, 60) : undefined,
+        signIn: status ? readSignIn(provider, status.code, status.output) : 'unknown',
+      };
+      this.reports.set(provider, report);
+      return report;
+    })().finally(() => { if (this.reading.get(provider) === read) this.reading.delete(provider); });
+    this.reading.set(provider, read);
+    return read;
+  }
+
+  /** The npm folder an executable was installed into, if npm installed it. */
+  private npmPrefix(executable: string) {
     try {
-      return await localModelHttp(name, port).capabilities(route, AbortSignal.timeout(setupConfig.probeMs));
+      const [prefix, inside] = realpathSync(executable).split(`${path.sep}lib${path.sep}node_modules${path.sep}`);
+      return inside ? prefix : undefined;
     } catch {
       return undefined;
     }
   }
 
-  private async installPackage(npm: string, id: keyof typeof setupConfig.packages, signal: AbortSignal) {
-    const { name, version, executable } = setupConfig.packages[id];
-    const { home, env } = this.options;
-    const prefix = path.join(home, setupConfig.prefix);
-    const environment = Object.fromEntries(setupConfig.environment.flatMap((key) => {
+  private environment() {
+    const { env } = this.options;
+    const environment: Record<string, string> = {};
+    for (const key of [...setupConfig.environment, 'GROK_HOME', 'CURSOR_CONFIG_DIR']) {
       const value = env[key];
-      return value === undefined ? [] : [[key, value]];
-    }));
-    // npm is a Node script, so its own folder must be searchable for `node`.
-    environment.PATH = [path.dirname(npm), ...this.directories()].join(path.delimiter);
-    const timeout = AbortSignal.timeout(setupConfig.installMs);
-    const stop = AbortSignal.any([signal, timeout]);
-    stop.throwIfAborted();
+      if (value !== undefined) environment[key] = value;
+    }
+    environment.HOME = this.options.home;
+    // Claude Code needs it to find its own sign-in in the macOS Keychain.
+    environment.USER = userInfo().username;
+    environment.PATH = [...(env.PATH ?? '').split(path.delimiter).filter(Boolean),
+      ...(this.options.fallbackDirectories ?? setupConfig.fallbackDirectories), ...setupConfig.systemDirectories].join(path.delimiter);
+    // The Codex script and updater would otherwise wait at a question nobody can see.
+    environment.CODEX_NON_INTERACTIVE = '1';
+    return environment;
+  }
 
-    await new Promise<void>((resolve, reject) => {
-      const child = spawn(npm, ['install', '--global', '--prefix', prefix, '--no-audit', '--no-fund', `${name}@${version}`], {
-        cwd: home, env: environment, detached: true, stdio: ['ignore', 'ignore', 'pipe'],
+  /**
+   * Runs one program in its own process group, without a terminal, and ends the whole group when it is
+   * cancelled or takes too long. The output is read for a version or a state and is never shown or logged.
+   */
+  private run(file: string, args: readonly string[], { signal, ms, env, input = false }: {
+    signal: AbortSignal; ms: number; env: Record<string, string>; input?: boolean;
+  }) {
+    const timeout = AbortSignal.timeout(ms);
+    const stop = AbortSignal.any([signal, this.closing.signal, timeout]);
+    return new Promise<{ code: number | null; output: string }>((resolve, reject) => {
+      if (stop.aborted) return reject(new YokaiError('CANCELLED', 'The step was cancelled.'));
+      const child = spawn(file, [...args], {
+        cwd: this.options.home, env, detached: true, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'],
       });
       let output = '';
       let kill: NodeJS.Timeout | undefined;
@@ -228,23 +408,28 @@ export class ProviderSetup {
         kill = setTimeout(() => end('SIGKILL'), acpLimits.killGraceMs);
       };
       stop.addEventListener('abort', abort, { once: true });
-      child.stderr.setEncoding('utf8');
-      child.stderr.on('data', (chunk: string) => { output = (output + chunk).slice(-4096); });
-      child.once('error', () => reject(new YokaiError('HOST_EXITED', 'Yokai could not start npm.')));
+      const collect = (chunk: string) => { output = (output + chunk).slice(-16_384); };
+      child.stdout?.setEncoding('utf8').on('data', collect);
+      child.stderr?.setEncoding('utf8').on('data', collect);
+      child.stdin?.on('error', () => { /* It exited before reading. */ });
+      child.once('error', () => {
+        stop.removeEventListener('abort', abort);
+        reject(new YokaiError('HOST_EXITED', 'Yokai could not start the program.'));
+      });
       child.once('close', (code) => {
         clearTimeout(kill);
         stop.removeEventListener('abort', abort);
-        if (timeout.aborted) reject(new YokaiError('TIMEOUT', 'npm did not finish in time.'));
-        else if (code === 0) resolve();
-        else {
-          // Only the error code leaves this process. npm output can repeat registry details.
-          const reason = /npm (?:error|ERR!) code (\w{1,40})/.exec(output)?.[1];
-          reject(new YokaiError('INTERNAL', `npm could not install ${name}${reason ? ` (${reason})` : ''}. Run the command in a terminal to see why.`));
-        }
+        if (timeout.aborted) reject(new YokaiError('TIMEOUT', 'It did not finish in time.'));
+        else resolve({ code, output });
       });
     });
-    if (!findAgentExecutable(path.join(prefix, 'bin', executable))) {
-      throw new YokaiError('INVALID_OUTPUT', `npm finished without creating ~/${setupConfig.prefix}/bin/${executable}.`);
+  }
+
+  private async probe(name: string, port: number, route: string) {
+    try {
+      return await localModelHttp(name, port).capabilities(route, AbortSignal.timeout(setupConfig.probeMs));
+    } catch {
+      return undefined;
     }
   }
 

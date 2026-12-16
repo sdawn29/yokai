@@ -1,4 +1,5 @@
 import { flushSync } from 'react-dom';
+import { reducedMotion } from './motion';
 
 /** A decelerating curve, as a drawer settles. */
 const curve = 'cubic-bezier(0.32, 0.72, 0, 1)';
@@ -11,7 +12,7 @@ export async function slidePane(shell: HTMLElement, from: number, to: number, ap
   const pane = shell.querySelector<HTMLElement>('#home-utility');
   if (!pane || Math.abs(from - to) < 1) return apply();
   const fade = () => pane.firstElementChild?.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (reducedMotion()) {
     flushSync(apply);
     fade();
     return;

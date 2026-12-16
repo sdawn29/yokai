@@ -67,12 +67,12 @@ const settings = createRoute({
   validateSearch: (search: Record<string, unknown>): { panel?: SettingsPanel; provider?: ExternalAgentProvider | NativeAgentProvider } => {
     const panel = settingsPanel.safeParse(search.panel);
     if (!panel.success) return {};
-    const providers = { external: externalAgentProvider, local: nativeAgentProvider, layout: undefined, shortcuts: undefined, providers: undefined }[panel.data];
+    const providers = panel.data === 'external' ? externalAgentProvider : panel.data === 'local' ? nativeAgentProvider : undefined;
     const provider = providers?.safeParse(search.provider);
     return provider?.success ? { panel: panel.data, provider: provider.data } : { panel: panel.data };
   },
   component: function Settings(): ReactElement {
-    const { panel = 'layout', provider } = settings.useSearch();
+    const { panel = 'general', provider } = settings.useSearch();
     return <SettingsPage panel={panel} provider={provider} />;
   },
 });

@@ -11,16 +11,34 @@ const tool = { id: 'example.hello.echo', requestId: randomUUID(), input: { text:
 
 function handler(tool: IpcHandlers['tool']): IpcHandlers {
   return {
+    getPreferences: async () => assert.fail('Unexpected app operation'),
+    setPreferences: async () => assert.fail('Unexpected app operation'),
+    resetPreferences: async () => assert.fail('Unexpected app operation'),
+    listTrustedFolders: async () => assert.fail('Unexpected app operation'),
+    revokeTrustedFolder: async () => assert.fail('Unexpected app operation'),
+    getAppInfo: async () => assert.fail('Unexpected app operation'),
+    showFolder: async () => assert.fail('Unexpected app operation'),
+    exportThreads: async () => assert.fail('Unexpected app operation'),
+    deleteAllThreads: async () => assert.fail('Unexpected app operation'),
+    copyDiagnostics: async () => assert.fail('Unexpected app operation'),
+    testNotification: async () => assert.fail('Unexpected app operation'),
+    openInEditor: async () => assert.fail('Unexpected app operation'),
+    queueAgentPrompt: async () => assert.fail('Unexpected app operation'),
     getSettings: async () => assert.fail('Unexpected settings operation'),
     pickAgentExecutable: async () => assert.fail('Unexpected settings operation'),
     resetAgentExecutable: async () => assert.fail('Unexpected settings operation'),
     setExternalProviderEnabled: async () => assert.fail('Unexpected settings operation'),
     saveLocalProvider: async () => assert.fail('Unexpected settings operation'),
     getSetup: async () => assert.fail('Unexpected setup check'),
-    installSetupStep: async () => assert.fail('Unexpected install'),
-    cancelSetupInstall: async () => assert.fail('Unexpected install cancellation'),
-    copySetupCommand: async () => assert.fail('Unexpected clipboard write'),
-    openSetupGuide: async () => assert.fail('Unexpected external link'),
+    installProvider: async () => assert.fail('Unexpected install'),
+    signInProvider: async () => assert.fail('Unexpected sign-in'),
+    installModel: async () => assert.fail('Unexpected download'),
+    updateProviders: async () => assert.fail('Unexpected update'),
+    cancelSetup: async () => assert.fail('Unexpected cancellation'),
+    checkProviderUpdates: async () => assert.fail('Unexpected update check'),
+    getProviderUpdates: async () => assert.fail('Unexpected update list'),
+    copyInstallCommand: async () => assert.fail('Unexpected clipboard write'),
+    openDownloadPage: async () => assert.fail('Unexpected external link'),
     agentSnapshot: async () => ({ revision: 0, sessions: [], grokAvailable: false, codexAvailable: false, claudeAvailable: false, cursorAvailable: false }),
     deleteAgentSession: async () => assert.fail('Unexpected thread deletion'),
     openTerminal: async () => assert.fail('Unexpected terminal start'),
@@ -264,13 +282,17 @@ test('settings IPC rejects renderer-supplied executable paths and invalid local 
   }
 });
 
-test('setup IPC accepts a known step ID alone', async () => {
+test('setup IPC accepts a known provider alone', async () => {
   const handlers = handler(async () => null);
   for (const reply of [
-    await receive(handlers, 'installSetupStep', validSender, { id: 'codexCli', command: 'rm -rf /' }),
-    await receive(handlers, 'installSetupStep', validSender, { id: 'left-pad' }),
-    await receive(handlers, 'copySetupCommand', validSender, { id: 'codexCli', text: 'anything' }),
-    await receive(handlers, 'openSetupGuide', validSender, { id: 'ollamaApp', url: 'https://example.invalid/' }),
+    await receive(handlers, 'installProvider', validSender, { provider: 'codex', command: 'rm -rf /' }),
+    await receive(handlers, 'installProvider', validSender, { provider: 'left-pad' }),
+    await receive(handlers, 'installProvider', validSender, { provider: 'ollama' }),
+    await receive(handlers, 'signInProvider', validSender, { provider: 'codex', args: ['--with-api-key'] }),
+    await receive(handlers, 'updateProviders', validSender, { providers: [] }),
+    await receive(handlers, 'updateProviders', validSender, { providers: ['ollama'] }),
+    await receive(handlers, 'copyInstallCommand', validSender, { provider: 'codex', text: 'anything' }),
+    await receive(handlers, 'openDownloadPage', validSender, { provider: 'ollama', url: 'https://example.invalid/' }),
   ]) {
     assert.ok(!reply.ok);
     assert.equal(reply.error.code, 'INVALID_REQUEST');

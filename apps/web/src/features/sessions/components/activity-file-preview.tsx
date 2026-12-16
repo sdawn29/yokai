@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { Actions, WorkspaceScroll } from '@yokai/workbench-contract';
 import { Tooltip, FileTypeIcon } from '@yokai/ui';
 import { fileSyntax } from './file-syntax';
+import { usePreferences } from '../../../app/preferences';
 
 export type ActivityFileRequest = Omit<Actions['readActivityFile']['args'], 'requestId'>;
 type FilePreview = Actions['readWorkspaceFile']['result'] & { line?: number };
@@ -44,6 +45,19 @@ export function ActivityFilePreview({ path, file, error, focusPreview, scroll, o
   const filename = file?.path ?? path;
   const tokens = useMemo(() => fileSyntax(filename, text), [filename, text]);
   const lines = useMemo(() => text.split('\n'), [text]);
+  const { wrapLines } = usePreferences();
+  // Wrapped, a line is as tall as it needs, so its number has to share a row with it. Tokens are cut at line ends once.
+  const rows = useMemo(() => {
+    if (!wrapLines) return [];
+    const result: ReactNode[][] = [[]];
+    for (const { start, end, className } of tokens) {
+      text.slice(start, end).split('\n').forEach((part, index) => {
+        if (index) result.push([]);
+        if (part) result.at(-1)!.push(<span key={`${start}:${index}`} className={className}>{part}</span>);
+      });
+    }
+    return result;
+  }, [wrapLines, tokens, text]);
   const numbers = useMemo(() => lines.map((_, index) => index + 1), [lines]);
   const line = file?.line;
   const selected = line && line <= lines.length ? line : undefined;
@@ -56,7 +70,7 @@ export function ActivityFilePreview({ path, file, error, focusPreview, scroll, o
     if (focusPreview) element.focus({ preventScroll: true });
     element.scrollTop = scroll?.top ?? (target.current ? Math.max(0, target.current.offsetTop - element.clientHeight / 2) : 0);
     element.scrollLeft = scroll?.left ?? 0;
-  }, [file, focusPreview, scroll]);
+  }, [file, focusPreview, scroll, wrapLines]);
 
   function source(from: number, to: number) {
     return tokens.flatMap(({ start, end, className }) => {
@@ -69,6 +83,17 @@ export function ActivityFilePreview({ path, file, error, focusPreview, scroll, o
   return <section aria-label="Activity file" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
     {selected && <p className="rule-b shrink-0 bg-raised px-2.5 py-1 text-xs font-medium text-muted">Line {selected}</p>}
     {error ? <p role="alert" className="p-2.5 text-xs wrap-anywhere">{error}</p>
+      : file && wrapLines ? <pre ref={preview} aria-label="Selected file preview" tabIndex={0}
+        onScroll={(event) => onScroll(event.currentTarget)}
+        className="file-source relative min-h-0 flex-1 overflow-auto overscroll-contain [overflow-anchor:none] font-mono text-xs leading-5">
+        <code className="hljs block min-h-full py-2.5">
+          {rows.map((row, index) => <span key={index} ref={index + 1 === selected ? target : undefined}
+            className={`grid grid-cols-[3rem_minmax(0,1fr)] ${index + 1 === selected ? 'bg-selected' : ''}`}>
+            <span aria-hidden="true" data-line-numbers className="border-e border-edge px-2 text-end text-subtle tabular-nums select-none">{index + 1}</span>
+            <span className="ps-2.5 pe-3 whitespace-pre-wrap wrap-anywhere">{row.length ? row : ' '}</span>
+          </span>)}
+        </code>
+      </pre>
       : file ? <pre ref={preview} aria-label="Selected file preview" tabIndex={0}
         onScroll={(event) => onScroll(event.currentTarget)}
         className="file-source relative min-h-0 flex-1 overflow-auto overscroll-contain [overflow-anchor:none]

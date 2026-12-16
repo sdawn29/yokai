@@ -13,7 +13,8 @@ type AgentAction =
   | { type: 'steer'; args: Actions['steerAgentTurn']['args'] }
   | { type: 'stop'; args: Actions['stopAgentTurn']['args'] }
   | { type: 'answer'; args: Actions['answerAgentApproval']['args'] }
-  | { type: 'question'; args: Actions['answerAgentQuestion']['args'] };
+  | { type: 'question'; args: Actions['answerAgentQuestion']['args'] }
+  | { type: 'queue'; args: Actions['queueAgentPrompt']['args'] };
 
 export function useCreateAgentSession() {
   return useMutation({ mutationFn: workbenchClient.agents.create });
@@ -59,6 +60,7 @@ export function useAgentAction() {
         case 'stop': return workbenchClient.agents.stop(action.args);
         case 'answer': return workbenchClient.agents.answer(action.args);
         case 'question': return workbenchClient.agents.answerQuestion(action.args);
+        case 'queue': return workbenchClient.agents.queue(action.args);
       }
     },
     onSuccess: (_, action) => {

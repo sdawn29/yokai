@@ -1,4 +1,7 @@
 import { settingsActions } from './settings';
+import { preferenceActions } from './preferences';
+export { defaultAccessLevel, defaultPreferences, preferenceLimits, preferencesSchema, readPreferences } from './preferences';
+export type { DefaultAccessLevel, Preferences, PreferencesPatch, ProjectOverride } from './preferences';
 import { terminalActions } from './terminal';
 import type { TerminalOutput } from './terminal';
 import { z } from 'zod';
@@ -99,7 +102,7 @@ export const viewContent = z.strictObject({
 
 const operation = { id: contributionId, requestId: z.uuid() };
 export { configuredModelName, executablePath, localModelPort, localProviderSettings, settingsLimits } from './settings';
-export type { SettingsSnapshot, SetupSnapshot, SetupStep, SetupStepId } from './settings';
+export type { ProviderId, ProviderSetupState, ProviderUpdates, SettingsSnapshot, SetupJobKind, SetupSnapshot } from './settings';
 export { isTerminalTab, terminalLimits, terminalOutputSchema, workspaceTerminalTabs } from './terminal';
 export type { TerminalOutput, WorkspaceTerminalTab } from './terminal';
 
@@ -107,6 +110,7 @@ const actions = {
   ...agentActions,
   ...projectActions,
   ...settingsActions,
+  ...preferenceActions,
   ...terminalActions,
   snapshot: { args: z.undefined(), result: workbenchSnapshotSchema },
   addFolder: { args: z.undefined(), result: z.null() },

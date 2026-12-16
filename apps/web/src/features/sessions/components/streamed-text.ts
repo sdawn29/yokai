@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { usePreferences } from '../../../app/preferences';
+import { reducedMotion } from '../../../app/motion';
 
 /** A backlog drains over about this long, so the reveal never trails a fast agent. */
 const catchUpMs = 350;
@@ -13,11 +15,12 @@ function wordEnd(text: string, length: number) {
 }
 
 /**
- * Paces text that arrives in chunks into an even flow. What is there on mount shows at once, and reduced motion shows
- * everything as it arrives. `from` is where newly revealed words begin, and is absent once the text is settled.
+ * Paces text that arrives in chunks into an even flow. What is there on mount shows at once, and reduced motion, or
+ * fading turned off, shows everything as it arrives. `from` is where newly revealed words begin, and is absent once the text is settled.
  */
 export function useStreamedText(text: string, streaming: boolean) {
-  const [calm] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const { fadeReplies } = usePreferences();
+  const [calm] = useState(() => !fadeReplies || reducedMotion());
   const [from] = useState(text.length);
   const [shown, setShown] = useState(text.length);
   const target = useRef(text);

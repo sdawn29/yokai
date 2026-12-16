@@ -107,9 +107,19 @@ Context summaries are derived from prompt and reply text. Native summarization u
 
 Only the trusted workbench can request a native executable chooser, and the request identifies the provider alone. Main validates the chosen file, saves its path, and uses it for new provider connections. The preload exposes no arbitrary path setter, credential fields or host overrides. Local model settings accept a model identifier and a valid loopback port. Provider authentication stays with the installed CLI or local service.
 
-## Provider installs
+## Provider installs, sign-in and updates
 
-Yokai installs only on request, after a confirmation that shows the command and has Cancel focused. The preload accepts a step ID from a fixed list, never a command, package, path or URL. npm runs without a shell, with pinned top-level package versions, a short environment list that omits API keys, and the user's own npm configuration and registry. Install scripts of the packages and their dependencies run with the user's OS access, and dependency versions are resolved at install time, so this is as trusted as running the same command in a terminal. Failures report npm's error code and not its output. Cancelling or quitting terminates npm's process group; files it already wrote can remain. Yokai never runs a downloaded shell installer; those commands are only shown for copying. Tests use a fake npm and a fake local server.
+Yokai installs or updates only on request, after a main-process confirmation that shows the command and has Cancel focused. The preload accepts a provider ID from a fixed list, never a command, path or URL.
+
+**Install runs a downloaded shell script.** For Claude Code, Codex, Cursor and Grok Build, Yokai runs the vendor's published `curl … | bash` or `| sh` command. The script is downloaded when it runs, can change at any time, is not reviewed or pinned by Yokai, and runs with the user's full OS access. Some vendor scripts check a checksum of what they download (Claude Code and Codex did when read on December 16, 2026) and some do not (Cursor and Grok Build). They may also edit shell startup files. Ollama and LM Studio are not installed by Yokai; it opens their download pages.
+
+**Updates** run the agent's own `update` command. The provider's page or the updates dialog names it, and main asks again before running it. Yokai does not update a chosen executable.
+
+**Sign in** runs the agent's own login command, which opens the browser, without a further confirmation. To show whether an agent is signed in, Yokai runs its status command (`claude auth status`, `codex login status`, `cursor-agent status`, `grok models`) and keeps only signed in, signed out or unknown. Account details in that output are dropped and never logged or sent to the renderer.
+
+**Version checks** run when Yokai starts and once a day while **Notify me about updates** is on, and on **Check for updates**. For each installed, enabled agent, main requests the vendor's version file, or for Cursor its install script, which is read and not run. `YOKAI_UPDATE_CHECKS=off` stops the automatic ones.
+
+These processes have no terminal, run in their own process group, and receive a short environment list that omits API keys. Their output is never shown; failures report an exit code. Cancelling or quitting terminates the group, and files already written can remain. Tests use a fake `curl`, fake agents and a fake version source.
 
 ## Native models
 
@@ -163,3 +173,11 @@ The Terminal tab is the one place where the renderer sends text that runs: keyst
 - The content security policy is unchanged. xterm.js's own style elements are applied as constructed stylesheets while it opens.
 
 A shell is not sandboxed, and a program it leaves running in the background can outlive Yokai.
+
+## Preferences and app actions
+
+Main owns preferences in `workbench/preferences.json` and validates every change against a strict schema. Full access cannot be saved as a default.
+
+The renderer can list trusted folders and revoke trust, which stops that folder's runs. It cannot grant trust. Export, delete all, reset and token removal ask through main or a native folder chooser. Opening a file in an editor takes a thread or project and a path inside its folders, and never hands the file to the system's default handler for execution.
+
+Saved instructions are added to prompts sent to the chosen provider. Notifications carry thread titles. Diagnostics hold versions and provider status, without paths, prompts or tokens. `logs/main.log` records starts and failures and rotates at 512 KB.

@@ -26,6 +26,7 @@ import type { ActivityFileRequest } from './components/activity-file-preview';
 import { useSessionPreview } from './preview-state';
 import { sampleSessionSchema, sampleSessions } from './session-preview';
 import type { HomeSessionId, SampleSessionId } from './session-preview';
+import { reducedMotion } from '../../app/motion';
 
 function Conversation({ sessionId }: { sessionId: SampleSessionId }) {
   const session = sampleSessions[sessionId];
@@ -114,7 +115,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     if (start.id !== sessionId) { launch.current = null; return; }
     if (!agent) return;
     launch.current = null;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (reducedMotion()) return;
     const composer = document.querySelector('.session-composer');
     if (!composer) return;
     const offset = start.top - composer.getBoundingClientRect().top;

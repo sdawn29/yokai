@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { z } from 'zod';
-import type { WorkspacePaneTab } from '@yokai/workbench-contract';
-import { agentSessionId, workspacePaneTabs } from '@yokai/workbench-contract';
+import type { AgentProvider, WorkspacePaneTab } from '@yokai/workbench-contract';
+import { agentProvider, agentSessionId, projectId, workspacePaneTabs } from '@yokai/workbench-contract';
 import { layoutStorageKey, sidebarLayout } from '../config/constants';
 import type { SidebarSide } from './sidebar-layout';
 
@@ -22,6 +22,10 @@ interface LayoutState {
   /** The thread open most recently, reopened on the next launch. */
   lastThread?: string;
   setLastThread(id: string): void;
+  /** What the last thread started with, offered again when Settings says "Last used". */
+  lastAgent?: AgentProvider;
+  lastProject?: string;
+  setLastStart(agent: AgentProvider, project?: string): void;
   setLeftOpen(open: boolean): void;
   setHomeRightOpen(open: boolean): void;
   setSummaryOpen(open: boolean): void;
@@ -47,6 +51,8 @@ const savedLayout = z.object({
   }),
   diffView: z.enum(['unified', 'split']).catch('unified').optional(),
   lastThread: agentSessionId.optional().catch(undefined),
+  lastAgent: agentProvider.optional().catch(undefined),
+  lastProject: projectId.optional().catch(undefined),
 });
 
 export const useLayout = create<LayoutState>()(persist((set) => ({
@@ -61,6 +67,7 @@ export const useLayout = create<LayoutState>()(persist((set) => ({
   commandOpen: false,
   openViews: [],
   setLastThread: (lastThread) => set({ lastThread }),
+  setLastStart: (lastAgent, lastProject) => set({ lastAgent, lastProject }),
   setLeftOpen: (leftOpen) => set({ leftOpen }),
   setHomeRightOpen: (homeRightOpen) => set({ homeRightOpen }),
   setSummaryOpen: (summaryOpen) => set({ summaryOpen }),
@@ -76,7 +83,8 @@ export const useLayout = create<LayoutState>()(persist((set) => ({
   closeView: (id) => set(({ openViews }) => ({ openViews: openViews.filter((view) => view !== id) })),
 }), {
   name: layoutStorageKey,
-  partialize: ({ leftOpen, homeRightOpen, summaryOpen, sidebarWidths, diffView, utilityTab, lastThread }) => ({ leftOpen, homeRightOpen, summaryOpen, sidebarWidths, diffView, utilityTab, lastThread }),
+  partialize: ({ leftOpen, homeRightOpen, summaryOpen, sidebarWidths, diffView, utilityTab, lastThread, lastAgent, lastProject }) =>
+    ({ leftOpen, homeRightOpen, summaryOpen, sidebarWidths, diffView, utilityTab, lastThread, lastAgent, lastProject }),
   merge: (stored, current) => {
     const parsed = savedLayout.safeParse(stored);
     return parsed.success ? { ...current, ...parsed.data, summaryOpen: parsed.data.summaryOpen ?? current.summaryOpen } : current;

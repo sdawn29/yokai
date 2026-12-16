@@ -1,11 +1,12 @@
 import { FileTextIcon, ImageIcon, XIcon } from '@yokai/ui';
 import type { AttachedFile } from '@yokai/workbench-contract';
+import { reducedMotion } from '../../../app/motion';
 
 const size = (bytes: number) => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 // Leave only a non-interactive preview behind so a quick send excludes the removed file immediately.
 function shrinkPreview(button: HTMLButtonElement) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (reducedMotion()) return;
   const content = button.previousElementSibling;
   if (!content) return;
   const { left, top, width, height } = content.getBoundingClientRect();

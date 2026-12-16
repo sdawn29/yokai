@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { AgentTurn } from '@yokai/workbench-contract';
 import { StatusLabel } from '@yokai/ui';
+import { reducedMotion } from '../../../app/motion';
 
 /** How long after new text the writing still counts as the status. */
 const writingMs = 1500;
@@ -38,7 +39,7 @@ export function TurnReaction({ status }: { status: AgentTurn['status'] }) {
   useEffect(() => {
     const finished = previous.current === 'running' && (status === 'completed' || status === 'failed');
     previous.current = status;
-    if (!finished || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!finished || reducedMotion()) return;
     setVisible(true);
     const timer = window.setTimeout(() => setVisible(false), 1400);
     return () => window.clearTimeout(timer);

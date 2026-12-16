@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { MouseEvent, RefObject } from 'react';
+import { reducedMotion } from '../../../app/motion';
 
 /** Within this of the end, the reader still counts as being there. */
 const nearPx = 64;
@@ -25,7 +26,7 @@ export function useFollowEnd(log: RefObject<HTMLDivElement | null>) {
       if (!element || !following.current) return;
       const end = element.scrollHeight - element.clientHeight;
       if (end - element.scrollTop < 1) return;
-      if (document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (document.hidden || reducedMotion()) {
         element.scrollTop = end;
         return;
       }

@@ -26,6 +26,8 @@ function ConfirmationDialog({ title, details, body, confirm, danger, answer }: C
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing confirmation root');
+// Main sets the system color scheme to the chosen theme, so the dialog only has to follow it.
+document.documentElement.dataset.theme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
 window.askConfirmation = (confirmation) => new Promise((answer) => {
   createRoot(root).render(<ConfirmationDialog {...confirmation} answer={answer} />);
 });

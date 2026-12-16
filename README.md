@@ -19,9 +19,9 @@ The desktop shell serves the React and Vite bundle. Home is the session workspac
 ### Configure Yokai in Settings
 
 - **Layout** changes sidebar visibility and resets divider widths. Layout changes apply immediately and survive restart.
-- **Providers** lists all five providers with their status and a switch for each. **Recommended** offers the installs Yokai can run for you: Codex CLI and the `qwen3:4b` Ollama model. Yokai asks before each one, shows progress and lets you cancel.
-- Each agent has its own page under **Agents** with setup steps and its executable. Copy a command to run it in a terminal, open its guide, then choose **Check again**. Choose a trusted local executable or restore the default path. Changes apply immediately to new connections. Responses already in progress can finish. Signing in stays in each agent's CLI.
-- Ollama and LM Studio have their own pages under **Local models** with the server check and the model identifier and loopback port. Start the provider's local server separately. Turning a provider off keeps its saved model and port. The default Ollama port is 11434 and the default LM Studio port is 1234.
+- **Providers** lists every agent and local model with its status. For an agent, **Install** runs the vendor's official script after a confirmation, and **Sign in** opens its browser sign-in. Yokai tells you about newer versions and updates only when you ask.
+- Each agent shows its executable. Choose a trusted local executable or restore the default path. Changes apply immediately to new connections. Responses already in progress can finish.
+- Ollama and LM Studio show their server check, model identifier and loopback port, with a download page for each. Start the provider's local server separately. Turning a provider off keeps its saved model and port. The default Ollama port is 11434 and the default LM Studio port is 1234.
 
 Local model and port changes apply when saved and persist across launches. Launch environment variables take precedence over saved values. Settings marks fields controlled by the environment.
 
@@ -88,7 +88,7 @@ Cursor's own settings decide what it asks about. By default it can read and edit
 
 ### Connect Codex App Server
 
-1. Choose **Install** in **Settings → Codex**, or run `npm install --global --prefix ~/.local @openai/codex@0.177.1`. Sign in with `codex login`. [Codex authentication](https://developers.openai.com/codex/auth)
+1. Choose **Install** and then **Sign in** under **Settings → Providers → Codex**, or run `curl -fsSL https://chatgpt.com/codex/install.sh | sh` and `codex login`. [Codex authentication](https://developers.openai.com/codex/auth)
 2. Build and launch with `pnpm build && pnpm start`. Yokai starts `~/.local/bin/codex app-server` over stdio. For another CLI location, select the `codex` executable under **Settings → Codex** or use `YOKAI_CODEX="$(command -v codex)" pnpm start`.
 3. In **Home**, open **New thread** and select **Codex** in the **Model** picker. Yokai selects the default from the visible model list and offers each model’s supported reasoning efforts. Context length is managed by Codex.
 
@@ -110,7 +110,7 @@ For a standalone draft, Yokai previews the catalog in an empty temporary folder.
 
 ### Connect Claude Code
 
-1. Install the Claude Code CLI with Anthropic's installer (`curl -fsSL https://claude.ai/install.sh | bash`) and sign in with `claude auth login`. Yokai installs nothing for Claude Code and never reads its credentials. [Claude Code setup](https://code.claude.com/docs/en/setup) · [Claude CLI reference](https://code.claude.com/docs/en/cli-reference)
+1. Choose **Install** and then **Sign in** under **Settings → Providers → Claude Code**, or run `curl -fsSL https://claude.ai/install.sh | bash` and `claude auth login`. Yokai never reads its credentials. [Claude Code setup](https://code.claude.com/docs/en/setup) · [Claude CLI reference](https://code.claude.com/docs/en/cli-reference)
 2. Build and launch Yokai with `pnpm build && pnpm start`. Yokai checks `~/.local/bin/claude` on launch. Select another executable under **Settings → Claude Code** or launch with `YOKAI_CLAUDE="$(command -v claude)" pnpm start`.
 3. In **Home**, open **New thread** or wait for an open thread to finish its current turn. Open **Model** and choose the **Claude Code** tab. Select a model or **Default** and send a message. Choose a standalone working folder when prompted, or use a project to supply all its source folders.
 
@@ -136,7 +136,7 @@ Trust and enable **Hello Yokai** before starting or resuming an external-agent t
 ### Use a local Ollama model
 
 1. Install Ollama, start its local server and pull a model. For example, `ollama pull qwen3:4b` installs a model that supports tool calling. If you run the server yourself, `OLLAMA_NO_CLOUD=1 ollama serve` enables local-only operation. [Ollama quickstart](https://docs.ollama.com/quickstart) · [Local-only mode](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)
-2. In **Settings → Ollama**, choose **Download** to fetch `qwen3:4b` if you skipped the pull. Save `qwen3:4b` as the Ollama model and confirm the port. The default endpoint is `127.0.0.1:11434`. The launch overrides are `YOKAI_OLLAMA_MODEL` and `YOKAI_OLLAMA_PORT`.
+2. In **Settings → Ollama**, choose **Get model** to fetch `qwen3:4b` if you skipped the pull. Save `qwen3:4b` as the Ollama model and confirm the port. The default endpoint is `127.0.0.1:11434`. The launch overrides are `YOKAI_OLLAMA_MODEL` and `YOKAI_OLLAMA_PORT`.
 3. In **Home**, open **New thread**, choose the **Ollama** tab in the **Model** picker and send a message. You can also switch to Ollama between turns. Reopen a saved Ollama thread with the same configured model to continue from recent completed turns.
 
 To try tool calling, trust and enable **Hello Yokai**, then ask the model to use **Echo** with specific text. If the model advertises tool support and requests Echo, Yokai shows the tool and its exact arguments. Choose **Allow once** to run it or **Deny** to continue without it. Tools declared side-effect-free are eligible. Projects organize native threads without sharing folder paths or contents with the model.

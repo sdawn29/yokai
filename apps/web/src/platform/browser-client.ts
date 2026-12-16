@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { viewContent, workbenchSnapshotSchema, YokaiError } from '@yokai/workbench-contract';
+import { defaultPreferences, viewContent, workbenchSnapshotSchema, YokaiError } from '@yokai/workbench-contract';
 import { previewHttp, sampleExtension } from '../config/constants';
 import { webEnv } from '../config/env';
 import type { RequestOptions, WorkbenchClient } from './contracts';
@@ -26,11 +26,23 @@ async function desktopOnly(): Promise<never> {
   throw new YokaiError('FORBIDDEN', 'Open Yokai desktop to use this feature');
 }
 
+/** The web preview keeps preferences until the page is closed. */
+let preferences = defaultPreferences;
+
 export const browserClient: WorkbenchClient = {
   mode: 'preview',
+  app: {
+    preferences: async () => preferences,
+    setPreferences: async (patch) => (preferences = { ...preferences, ...patch }),
+    resetPreferences: async () => (preferences = defaultPreferences),
+    trustedFolders: async () => [],
+    revokeTrustedFolder: desktopOnly, info: desktopOnly, showFolder: desktopOnly, exportThreads: desktopOnly,
+    deleteAllThreads: desktopOnly, copyDiagnostics: desktopOnly, testNotification: desktopOnly, openInEditor: desktopOnly,
+  },
   settings: { get: desktopOnly, pickExecutable: desktopOnly, resetExecutable: desktopOnly,
-    setExternalEnabled: desktopOnly, saveLocal: desktopOnly, getSetup: desktopOnly, installSetupStep: desktopOnly,
-    cancelSetupInstall: desktopOnly, copySetupCommand: desktopOnly, openSetupGuide: desktopOnly },
+    setExternalEnabled: desktopOnly, saveLocal: desktopOnly, getSetup: desktopOnly, installProvider: desktopOnly,
+    signInProvider: desktopOnly, installModel: desktopOnly, updateProviders: desktopOnly, cancelSetup: desktopOnly,
+    checkProviderUpdates: desktopOnly, getProviderUpdates: desktopOnly, copyInstallCommand: desktopOnly, openDownloadPage: desktopOnly },
   projects: { list: async () => [], pickFolders: desktopOnly, add: desktopOnly, remove: desktopOnly, listSkills: desktopOnly, readSkill: desktopOnly },
   terminals: {
     open: desktopOnly,
@@ -59,7 +71,7 @@ export const browserClient: WorkbenchClient = {
     listAgentModels: desktopOnly,
     previewModel: desktopOnly,
     subscribe: () => () => {},
-    create: desktopOnly, fork: desktopOnly, resume: desktopOnly, send: desktopOnly, setAccess: desktopOnly, setModel: desktopOnly, switchAgent: desktopOnly, stopWork: desktopOnly, steer: desktopOnly, stop: desktopOnly, answer: desktopOnly, answerQuestion: desktopOnly, delete: desktopOnly,
+    create: desktopOnly, fork: desktopOnly, resume: desktopOnly, send: desktopOnly, setAccess: desktopOnly, setModel: desktopOnly, switchAgent: desktopOnly, stopWork: desktopOnly, steer: desktopOnly, stop: desktopOnly, answer: desktopOnly, answerQuestion: desktopOnly, delete: desktopOnly, queue: desktopOnly,
   },
   workbench: { getSnapshot, subscribe: () => () => {} },
   extensions: { addFolder: desktopOnly, addExample: desktopOnly, updateCredential: desktopOnly, setEnabled: desktopOnly },

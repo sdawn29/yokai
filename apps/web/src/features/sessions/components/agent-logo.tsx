@@ -8,7 +8,12 @@ import cursorLogo from '../assets/cursor-cube.svg?no-inline';
 
 const providerLogos = { grok: grokLogo, codex: codexLogo, claude: claudeLogo, ollama: ollamaLogo, lmstudio: lmStudioLogo, cursor: cursorLogo } satisfies Record<ExternalAgentProvider | NativeAgentProvider, string>;
 
+// The marks are drawn in one ink: these are dark as shipped, and these light. style.css inverts whichever would vanish.
+const tone: Partial<Record<keyof typeof providerLogos, string>> = {
+  codex: 'logo-dark', ollama: 'logo-dark', grok: 'logo-light', cursor: 'logo-light', lmstudio: 'logo-light',
+};
+
 export function AgentLogo({ provider, size = 14 }: { provider: keyof typeof providerLogos; size?: number }) {
   return <img src={providerLogos[provider]} alt="" width={size} height={size} style={{ width: size, height: size }}
-    className={provider === 'codex' || provider === 'ollama' ? 'object-contain invert' : 'object-contain'} />;
+    className={['object-contain', tone[provider]].filter(Boolean).join(' ')} />;
 }

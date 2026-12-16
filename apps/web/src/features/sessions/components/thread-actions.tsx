@@ -4,6 +4,7 @@ import { ActionMenu, Button, Modal, CheckIcon, ComposeIcon, CopyIcon, DiffIcon, 
   TrashIcon } from '@yokai/ui';
 import type { AgentSession } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
+import { usePreferences } from '../../../app/preferences';
 import { useHint, useShortcut } from '../../shortcuts';
 import { workbenchClient } from '../../../platform/client';
 import { useDeleteAgentSession } from '../data/agent-mutations';
@@ -19,7 +20,8 @@ export function ThreadActions({ session, onShow, onError }: {
   const [menuOpen, setOpen] = useState(false);
   const requested = useSessionPreview((state) => state.deleteRequest === session.id);
   const setDeleteRequest = useSessionPreview((state) => state.setDeleteRequest);
-  const open = menuOpen || requested;
+  const { confirmDelete } = usePreferences();
+  const open = confirmDelete && (menuOpen || requested);
   const running = session.turns.at(-1)?.status === 'running';
   const cancelId = 'delete-thread-cancel';
   const reply = [...session.turns].reverse().find((turn) => turn.response)?.response;
@@ -41,7 +43,7 @@ export function ThreadActions({ session, onShow, onError }: {
   }
 
   function act(value: string) {
-    if (value === 'delete') setOpen(true);
+    if (value === 'delete') requestDelete();
     else if (value === 'changes' || value === 'files') onShow(value);
     else if (value === 'copy-title') void copy(session.title);
     else if (value === 'copy-reply' && reply) void copy(reply);
@@ -50,7 +52,13 @@ export function ThreadActions({ session, onShow, onError }: {
 
   useShortcut('thread.copyReply', reply ? () => { void copy(reply); } : undefined);
   useShortcut('thread.copyTitle', () => { void copy(session.title); });
-  useShortcut('thread.delete', running ? undefined : () => setOpen(true));
+  useShortcut('thread.delete', running ? undefined : requestDelete);
+  // Asked for outside this menu, with confirming turned off.
+  useEffect(() => {
+    if (!requested || confirmDelete) return;
+    setDeleteRequest(undefined);
+    if (!running) void deleteThread();
+  });
   const shortcuts = {
     new: useHint('thread.new').text, changes: useHint('side.changes').text, files: useHint('side.files').text,
     'copy-reply': useHint('thread.copyReply').text, 'copy-title': useHint('thread.copyTitle').text, delete: useHint('thread.delete').text,
@@ -62,12 +70,18 @@ export function ThreadActions({ session, onShow, onError }: {
     remove.reset();
   }
 
+  function requestDelete() {
+    if (confirmDelete) setOpen(true);
+    else void deleteThread();
+  }
+
   async function deleteThread() {
     try {
       await remove.mutateAsync({ sessionId: session.id });
       await navigate({ to: paths.home, search: { session: 'new', project: session.projectId }, replace: true });
-    } catch {
-      // The dialog renders the error.
+    } catch (error) {
+      // The dialog renders the error; without one, the page does.
+      if (!confirmDelete) onError(error instanceof Error ? error.message : 'Could not delete the thread.');
     }
   }
 

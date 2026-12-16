@@ -1,8 +1,9 @@
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readdir, readFile, realpath, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { app, BrowserWindow, clipboard, dialog, ipcMain, protocol, session, shell, utilityProcess } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, Notification, powerSaveBlocker, protocol, session, shell,
+  utilityProcess } from 'electron';
 import { nativeThread } from '../agents/native-thread';
 import type { ToolRegistry } from '../agents/agent-tools';
 import { lmStudio } from '../agents/lm-studio';
@@ -34,14 +35,20 @@ import { shellEnv, Terminals, userShell } from '../terminal/terminals';
 import type { WorkspaceScope } from '@yokai/workbench-contract';
 import { ProjectStore } from '../projects/project-store';
 import { actionSchemas, agentProviderNames, externalAgentProvider, isExternalAgent, macWindowChrome, YokaiError } from '@yokai/workbench-contract';
-import type { Actions, AgentModel, AgentProvider, AgentSession, NativeAgentProvider, ExternalAgentProvider, SettingsSnapshot, SetupStepId } from '@yokai/workbench-contract';
+import type { Actions, AgentModel, AgentProvider, AgentSession, NativeAgentProvider, ExternalAgentProvider, ProviderId, SettingsSnapshot, SetupJobKind } from '@yokai/workbench-contract';
 import { SettingsStore } from '../config/settings-store';
+import { PreferencesStore } from '../config/preferences-store';
+import { needingAnswer, notices, running } from '../agents/attention';
+import type { Notice } from '../agents/attention';
+import { exportThreads } from '../storage/thread-export';
+import { createLog } from './log';
+import { openInEditor } from './editor';
 import { ProviderSetup } from '../setup/provider-setup';
 import { WorkbenchDatabase } from '../storage/workbench-database';
 import { FolderTrust } from '../projects/folder-trust';
 import { confirmOver } from './confirmation-view';
 import { receive } from './ipc';
-import { cursorAcp, desktopLimits, isWorkbenchDocument, settingsStorage, setupConfig, setupGuides, workbenchHost, workbenchOrigin, workbenchScheme, workbenchUrl } from '../config/constants';
+import { cursorAcp, desktopLimits, isWorkbenchDocument, settingsStorage, setupConfig, downloadPages, workbenchHost, workbenchOrigin, workbenchScheme, workbenchUrl } from '../config/constants';
 import { agentChanged, fullscreenChanged, terminalOutput, workbenchChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
 import type { IpcHandlers } from './ipc';
 
@@ -61,9 +68,18 @@ let quitting = false;
 let snapshotTimer: ReturnType<typeof setTimeout> | undefined;
 const operations = new Map<string, AbortController>();
 const settings = new SettingsStore(path.join(app.getPath('userData'), ...settingsStorage.location));
+const dataFolder = path.join(app.getPath('userData'), 'workbench');
+const logFolder = path.join(app.getPath('userData'), 'logs');
+const preferences = new PreferencesStore(path.join(dataFolder, 'preferences.json'));
+const log = createLog(logFolder);
 const agentTools: ToolRegistry = {
   list: () => manager.snapshot().tools,
   invoke: (id, input, signal) => manager.tool(id, input, signal),
+};
+/** What local models are offered: nothing, when the person turned their tools off. */
+const localTools: ToolRegistry = {
+  list: () => preferences.get().localTools ? agentTools.list() : [],
+  invoke: agentTools.invoke,
 };
 const localAdapters = { ollama, lmstudio: lmStudio };
 function nativeProvider(provider: NativeAgentProvider, { enabled, configured, model, port }: SettingsSnapshot['local'][NativeAgentProvider]) {
@@ -71,8 +87,8 @@ function nativeProvider(provider: NativeAgentProvider, { enabled, configured, mo
   const adapter = localAdapters[provider](model, port);
   return {
     model: { id: model, name: model },
-    create: (previousTurns: Parameters<typeof nativeThread>[2], summary: NonNullable<Parameters<typeof nativeThread>[4]>) =>
-      nativeThread(adapter, agentTools, previousTurns, provider, summary),
+    create: (previousTurns: Parameters<typeof nativeThread>[2], summary: NonNullable<Parameters<typeof nativeThread>[4]>,
+      helper?: Parameters<typeof nativeThread>[5]) => nativeThread(adapter, localTools, previousTurns, provider, summary, helper),
     async generateTitle(prompt: string, signal: AbortSignal) {
       const result = await adapter.reply([{ role: 'user', text: prompt }], [], { signal, emitText: () => {} });
       return result.calls?.length ? undefined : result.text;
@@ -134,7 +150,7 @@ function configureExternalProvider(provider: ExternalAgentProvider, { enabled, a
       throw new YokaiError('FORBIDDEN', 'Yokai starts agents only in folders you trust.');
     }
     return Object.assign(externalAdapters[provider]({ executable, workspace, roots, modelsChanged, model,
-      tools: purpose ? undefined : agentTools, settings, textOnly: Boolean(purpose), trusted }), { executable });
+      tools: purpose || !preferences.get().shareTools ? undefined : agentTools, settings, textOnly: Boolean(purpose), trusted }), { executable });
   };
   activeProviders[provider] = { executable, controller: new AbortController(), factory };
   return factory;
@@ -154,6 +170,7 @@ function createAgents(config: Awaited<ReturnType<SettingsStore['load']>>) {
     }
     const contents = window?.webContents;
     if (contents && !contents.isDestroyed() && isWorkbenchDocument(contents.getURL())) contents.send(agentChanged, snapshot);
+    react(snapshot.sessions);
   }, {
     grok: configureExternalProvider('grok', config.external.grok),
     claude: configureExternalProvider('claude', config.external.claude),
@@ -162,7 +179,57 @@ function createAgents(config: Awaited<ReturnType<SettingsStore['load']>>) {
   }, {
     ollama: nativeProvider('ollama', config.local.ollama),
     lmstudio: nativeProvider('lmstudio', config.local.lmstudio),
+  }, preferences.get);
+}
+
+let seen: AgentSession[] = [];
+let awake: number | undefined;
+let badge = 0;
+
+/** Keeps the computer awake and the badge right while turns run. */
+function showActivity(sessions: readonly AgentSession[]) {
+  const { keepAwake, dockBadge } = preferences.get();
+  const busy = keepAwake && running(sessions) > 0;
+  if (busy && awake === undefined) awake = powerSaveBlocker.start('prevent-app-suspension');
+  else if (!busy && awake !== undefined) {
+    powerSaveBlocker.stop(awake);
+    awake = undefined;
+  }
+  const count = dockBadge ? needingAnswer(sessions) : 0;
+  if (count !== badge) app.setBadgeCount(badge = count);
+}
+
+function showNotification(title: string, body: string) {
+  const notification = new Notification({ title, body, silent: !preferences.get().notifySound });
+  notification.on('click', () => {
+    if (window?.isMinimized()) window.restore();
+    window?.show();
+    window?.focus();
   });
+  notification.show();
+}
+
+const noticeText: Record<Notice['kind'], string> = {
+  done: 'The agent finished.', failed: 'The turn failed.', ask: 'The agent needs your answer.',
+};
+
+function react(sessions: AgentSession[]) {
+  if (sessions === seen) return;
+  const fresh = notices(seen, sessions);
+  seen = sessions;
+  showActivity(sessions);
+  const { notifyDone, notifyAsk } = preferences.get();
+  for (const notice of fresh) {
+    if (notice.kind === 'failed') log('An agent turn failed.');
+    const when = notice.kind === 'ask' ? notifyAsk : notifyDone;
+    if (when === 'never' || (when === 'unfocused' && window?.isFocused()) || !Notification.isSupported()) continue;
+    showNotification(notice.title, noticeText[notice.kind]);
+  }
+}
+
+function applyPreferences() {
+  nativeTheme.themeSource = preferences.get().theme;
+  if (agents) showActivity(agents.snapshot().sessions);
 }
 const profileKey = createHash('sha256').update(app.getPath('userData')).digest('hex');
 const credentials = new CredentialBroker(macKeychain(profileKey));
@@ -401,54 +468,85 @@ async function applyExternalSettings(provider: ExternalAgentProvider, write: Pro
 const setup = new ProviderSetup({
   home: homedir(),
   env: process.env,
-  executables: () => {
-    const { external } = settings.snapshot();
-    return { grok: external.grok.available, codex: external.codex.available, claude: external.claude.available, cursor: external.cursor.available };
-  },
+  agents: () => settings.snapshot().external,
   ports: () => {
     const { local } = settings.snapshot();
     return { ollama: local.ollama.port, lmstudio: local.lmstudio.port };
   },
-  onInstalled: setupInstalled,
+  onChanged: setupChanged,
 });
 
 /** Starts using what was just installed without a restart. */
-async function setupInstalled(id: SetupStepId) {
+async function setupChanged(provider: ProviderId, kind: SetupJobKind) {
   if (quitting) return;
-  if (id === 'codexCli') {
-    const { external, loadError } = settings.snapshot();
-    const stale = external.codex.custom && !external.codex.available && !loadError;
-    await applyExternalSettings('codex', stale ? settings.setExecutable('codex') : Promise.resolve(settings.snapshot()));
-  } else if (id === 'ollamaModel') {
+  if (kind === 'model') {
     const { local, loadError } = settings.snapshot();
     if (local.ollama.model || local.ollama.modelOverride || loadError) return;
     const snapshot = await settings.setLocal({ provider: 'ollama', model: setupConfig.ollamaModel });
     agents.setNativeProvider('ollama', nativeProvider('ollama', snapshot.local.ollama));
+  } else if (kind === 'install') {
+    const agent = externalAgentProvider.parse(provider);
+    const { external, loadError } = settings.snapshot();
+    const stale = external[agent].custom && !external[agent].available && !loadError;
+    await applyExternalSettings(agent, stale ? settings.setExecutable(agent) : Promise.resolve(settings.snapshot()));
   }
 }
 
-async function installSetupStep(id: SetupStepId) {
+/** Every install and update is confirmed here, where the workbench page cannot answer for the person. */
+async function confirmSetup(confirmation: Parameters<typeof confirmOver>[1], start: () => ReturnType<ProviderSetup['snapshot']>) {
   const owner = window;
   if (!owner || quitting) throw new YokaiError('FORBIDDEN', 'Workbench is unavailable.');
   if (choosingPath) throw new YokaiError('BUSY', 'Another dialog is open.');
   choosingPath = true;
   try {
-    const step = (await setup.snapshot()).steps.find((entry) => entry.id === id);
-    const { external } = settings.snapshot();
-    const overridden = id === 'codexCli' && external.codex.overridden;
-    if (!step?.install || overridden) throw new YokaiError('FORBIDDEN', 'Yokai cannot install this step.');
-    const model = id === 'ollamaModel';
-    const agreed = await confirmOver(owner, {
-      title: model ? `Download ${setupConfig.ollamaModel} with Ollama?` : `Install ${step.title}?`,
-      details: step.command ? [step.command] : [],
-      body: model ? 'The download is a few gigabytes.' : 'npm downloads the package and installs it for your user account.',
-      confirm: model ? 'Download' : 'Install',
-    });
+    const agreed = await confirmOver(owner, confirmation);
     if (!agreed || owner.isDestroyed() || quitting) return await setup.snapshot();
-    return await setup.install(id);
+    return await start();
   } finally {
     choosingPath = false;
   }
+}
+
+async function installProvider(provider: ExternalAgentProvider) {
+  const { external } = settings.snapshot();
+  if (external[provider].overridden || external[provider].available) {
+    throw new YokaiError('FORBIDDEN', 'Yokai cannot install this provider here.');
+  }
+  return confirmSetup({
+    title: `Install ${agentProviderNames[provider]}?`,
+    details: [setup.installCommand(provider)],
+    body: 'Yokai downloads this script from the vendor and runs it with your account’s access. It can change at any time.',
+    confirm: 'Install',
+  }, () => setup.install(provider));
+}
+
+function installModel() {
+  return confirmSetup({
+    title: `Download ${setupConfig.ollamaModel} with Ollama?`,
+    details: [`ollama pull ${setupConfig.ollamaModel}`],
+    body: 'The download is a few gigabytes.',
+    confirm: 'Download',
+  }, () => setup.installModel());
+}
+
+function updateProviders(providers: ExternalAgentProvider[]) {
+  const waiting = setup.updates().updates.filter(({ provider }) => providers.includes(provider));
+  if (waiting.length === 0) throw new YokaiError('NOT_FOUND', 'There is no update to install.');
+  const [first] = waiting;
+  return confirmSetup({
+    title: waiting.length === 1 ? `Update ${agentProviderNames[first!.provider]}?` : `Update ${waiting.length} providers?`,
+    details: waiting.map(({ command }) => command),
+    body: waiting.length === 1 ? 'The command runs with your account’s access.' : 'Each command runs with your account’s access.',
+    confirm: waiting.length === 1 ? 'Update' : 'Update all',
+  }, () => setup.update(waiting.map(({ provider }) => provider)));
+}
+
+/** Looks for updates when Yokai starts and once a day, while the person wants to be told. */
+function watchForUpdates() {
+  if (process.env[setupConfig.checkEnv] === 'off') return;
+  const check = () => { if (!quitting && preferences.get().notifyUpdates) void setup.check(); };
+  check();
+  setInterval(check, setupConfig.checkEveryMs).unref();
 }
 
 /** Picks up tools installed from a terminal while Yokai is open. */
@@ -459,6 +557,78 @@ function refreshExternalProviders() {
     const { enabled, available, path: executable } = external[provider];
     if ((enabled && available ? executable : undefined) === activeProviders[provider]?.executable) continue;
     agents.setExternalProvider(provider, configureExternalProvider(provider, external[provider]));
+  }
+}
+
+/** A dialog of the app's own about its data, one at a time with every other dialog. */
+async function withDialog<T>(invoke: (owner: BrowserWindow) => Promise<T>) {
+  const owner = window;
+  if (!owner || owner.isDestroyed() || quitting) throw new YokaiError('FORBIDDEN', 'Workbench is unavailable.');
+  if (choosingPath) throw new YokaiError('BUSY', 'Another dialog is open.');
+  choosingPath = true;
+  try {
+    return await invoke(owner);
+  } finally {
+    choosingPath = false;
+  }
+}
+
+async function folderBytes(folder: string) {
+  const entries = await readdir(folder, { recursive: true, withFileTypes: true }).catch(() => []);
+  const sizes = await Promise.all(entries.filter((entry) => entry.isFile())
+    .map((entry) => stat(path.join(entry.parentPath, entry.name)).then(({ size }) => size, () => 0)));
+  return sizes.reduce((total, size) => total + size, 0);
+}
+
+/** Tokens of the extensions loaded in this run. The Keychain cannot be listed by extension otherwise. */
+async function savedTokens() {
+  if (process.platform !== 'darwin') return [];
+  const declared = manager.snapshot().extensions.filter(({ credentialEndpoint }) => credentialEndpoint);
+  const saved = await Promise.all(declared.map(async ({ id, name }) => {
+    const scope = manager.credentialScope(id);
+    return await credentials.has(scope) ? { id, name, endpoint: scope.endpoint } : undefined;
+  }));
+  return saved.filter((entry) => entry !== undefined);
+}
+
+/** Versions and what is available. No paths, prompts, replies or tokens. */
+async function diagnostics() {
+  const { external, local } = settings.snapshot();
+  const state = agents.snapshot();
+  return [
+    `Yokai ${app.getVersion()}`,
+    `Electron ${process.versions.electron}, Chrome ${process.versions.chrome}, Node ${process.versions.node}`,
+    `${process.platform} ${process.arch} ${process.getSystemVersion()}`,
+    ...externalAgentProvider.options.map((provider) => `${agentProviderNames[provider]}: ${!external[provider].enabled ? 'off'
+      : external[provider].available ? 'available' : 'not found'}`),
+    ...Object.entries(local).map(([provider, { enabled, configured }]) =>
+      `${agentProviderNames[provider as NativeAgentProvider]}: ${!enabled ? 'off' : configured ? 'configured' : 'no model'}`),
+    `Projects: ${(await projects.list()).length}`,
+    `Threads: ${state.sessions.length}`,
+    ...(state.historyError ? [`History: ${state.historyError}`] : []),
+  ].join('\n');
+}
+
+const quitQuestion = {
+  title: 'Quit Yokai?', body: 'A turn is still running. Quitting stops it.', details: [], confirm: 'Quit', danger: true,
+};
+let quitConfirmed = false;
+let askingToQuit = false;
+
+function quitNeedsAnswer() {
+  return !quitConfirmed && preferences.get().confirmQuit && Boolean(window) && Boolean(agents) && running(agents.snapshot().sessions) > 0;
+}
+
+async function askToQuit() {
+  const owner = window;
+  if (!owner || askingToQuit) return;
+  askingToQuit = true;
+  try {
+    if (!await confirmOver(owner, quitQuestion)) return;
+    quitConfirmed = true;
+    app.quit();
+  } finally {
+    askingToQuit = false;
   }
 }
 
@@ -521,6 +691,93 @@ function withWorkspace<T>(scope: WorkspaceScope, inspect: (roots: string[]) => P
 }
 
 const handlers: IpcHandlers = {
+  getPreferences: async () => preferences.get(),
+  setPreferences: async (patch) => {
+    ensureSettingsWritable();
+    const saved = await preferences.set(patch);
+    applyPreferences();
+    if (patch.notifyUpdates && process.env[setupConfig.checkEnv] !== 'off') void setup.check();
+    return saved;
+  },
+  resetPreferences: () => withDialog(async (owner) => {
+    const agreed = await confirmOver(owner, {
+      title: 'Reset all settings?', details: [], confirm: 'Reset settings', danger: true,
+      body: 'Every preference goes back to its default. Threads, projects, provider setup and saved tokens are kept.',
+    });
+    if (!agreed) return null;
+    const saved = await preferences.reset();
+    applyPreferences();
+    return saved;
+  }),
+  listTrustedFolders: async () => folderTrust.list(),
+  revokeTrustedFolder: async ({ folder }) => {
+    ensureSettingsWritable();
+    await folderTrust.revoke(folder);
+    await agents.releaseFolder(folder);
+    return folderTrust.list();
+  },
+  getAppInfo: async () => ({ version: app.getVersion(), dataBytes: await folderBytes(dataFolder), savedTokens: await savedTokens() }),
+  showFolder: async ({ target }) => {
+    const folder = target === 'data' ? dataFolder : logFolder;
+    await mkdir(folder, { recursive: true });
+    const failure = await shell.openPath(folder);
+    if (failure) throw new YokaiError('INTERNAL', 'Could not open the folder.');
+    return null;
+  },
+  exportThreads: () => withDialog(async (owner) => {
+    const choice = await dialog.showOpenDialog(owner, {
+      title: 'Export threads', buttonLabel: 'Export here', properties: ['openDirectory', 'createDirectory'],
+    });
+    const [parent] = choice.filePaths;
+    if (choice.canceled || !parent || quitting) return null;
+    const { sessions } = agents.snapshot();
+    let folder: string;
+    try {
+      folder = await exportThreads(parent, sessions);
+    } catch {
+      throw new YokaiError('INTERNAL', 'Could not write the threads to that folder.');
+    }
+    shell.showItemInFolder(folder);
+    return { count: sessions.length };
+  }),
+  deleteAllThreads: () => withDialog(async (owner) => {
+    const count = agents.snapshot().sessions.length;
+    if (!count) return { count };
+    const busy = () => {
+      if (running(agents.snapshot().sessions)) throw new YokaiError('BUSY', 'Stop or finish running turns first.');
+    };
+    busy();
+    const agreed = await confirmOver(owner, {
+      title: count === 1 ? 'Delete 1 thread?' : `Delete all ${count} threads?`, details: [], confirm: 'Delete threads', danger: true,
+      body: 'The threads and their saved messages are permanently deleted. Project files stay on disk.',
+    });
+    if (!agreed || quitting) return null;
+    busy();
+    for (const { id } of agents.snapshot().sessions) {
+      await agents.delete(id, () => history.remove(id));
+      terminals.closeSession(id);
+    }
+    return { count };
+  }),
+  copyDiagnostics: async () => { await clipboard.writeText(await diagnostics()); return null; },
+  testNotification: async () => {
+    if (!Notification.isSupported()) throw new YokaiError('FORBIDDEN', 'This system does not support notifications.');
+    showNotification('Yokai', 'This is a test notification.');
+    return null;
+  },
+  openInEditor: ({ scope, path: file }) => withWorkspace(scope, async (roots) => {
+    const { filename } = workspacePath(roots, file);
+    if (await realpath(filename).catch(() => undefined) !== filename || !(await stat(filename)).isFile()) {
+      throw new YokaiError('NOT_FOUND', 'This file is unavailable.');
+    }
+    await openInEditor(preferences.get().editor, filename, (target) => shell.showItemInFolder(target));
+    return null;
+  }),
+  queueAgentPrompt: async (args) => {
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    agents.queue(args);
+    return null;
+  },
   getSettings: async () => settings.snapshot(),
   pickAgentExecutable: ({ provider }) => pickAgentExecutable(provider),
   resetAgentExecutable: ({ provider }) => {
@@ -542,17 +799,26 @@ const handlers: IpcHandlers = {
     refreshExternalProviders();
     return setup.snapshot();
   },
-  installSetupStep: ({ id }) => installSetupStep(id),
-  cancelSetupInstall: () => setup.cancel(),
-  copySetupCommand: async ({ id }) => {
-    const command = (await setup.snapshot()).steps.find((entry) => entry.id === id)?.command;
-    if (!command) throw new YokaiError('NOT_FOUND', 'This step has no command.');
-    await clipboard.writeText(command);
+  installProvider: ({ provider }) => installProvider(provider),
+  signInProvider: ({ provider }) => {
+    ensureSettingsWritable();
+    return setup.signIn(provider);
+  },
+  installModel: () => installModel(),
+  updateProviders: ({ providers }) => updateProviders(providers),
+  cancelSetup: () => setup.cancel(),
+  checkProviderUpdates: async () => {
+    ensureSettingsWritable();
+    await setup.check();
+    return setup.snapshot();
+  },
+  getProviderUpdates: async () => setup.updates(),
+  copyInstallCommand: async ({ provider }) => {
+    await clipboard.writeText(setup.installCommand(provider));
     return null;
   },
-  openSetupGuide: async ({ id }) => {
-    if (!Object.hasOwn(setupGuides, id)) throw new YokaiError('NOT_FOUND', 'This step has no guide.');
-    await shell.openExternal(setupGuides[id as keyof typeof setupGuides]);
+  openDownloadPage: async ({ provider }) => {
+    await shell.openExternal(downloadPages[provider]);
     return null;
   },
   agentSnapshot: async () => agents.snapshot(),
@@ -688,6 +954,14 @@ const handlers: IpcHandlers = {
     await projects.remove(id);
     for (const { models } of Object.values(catalogs)) models.delete(id);
     agents.detachProject(id);
+    // What was chosen for the project goes with it.
+    const { projects: overrides, newThreadProject } = preferences.get();
+    if (overrides[id] || newThreadProject === id) {
+      await preferences.set({
+        projects: Object.fromEntries(Object.entries(overrides).filter(([key]) => key !== id)),
+        ...(newThreadProject === id && { newThreadProject: 'last' as const }),
+      }).catch(() => {});
+    }
     return null;
   },
   createAgentSession: async ({ provider, projectId, firstPrompt, attachments, modelId, modelSettings, planMode, access }) => {
@@ -830,7 +1104,7 @@ async function loadWorkbenchAssets() {
 
 async function createWindow() {
   const owner = new BrowserWindow({
-    width: 1180, height: 770, minWidth: 720, minHeight: 520, backgroundColor: '#151515',
+    width: 1180, height: 770, minWidth: 720, minHeight: 520, backgroundColor: nativeTheme.shouldUseDarkColors ? '#151515' : '#fbfbfb',
     title: 'Yokai',
     ...(process.platform === 'darwin' && {
       titleBarStyle: 'hidden',
@@ -858,6 +1132,12 @@ async function createWindow() {
   contents.on('will-frame-navigate', (event) => event.preventDefault());
   contents.on('will-attach-webview', (event) => event.preventDefault());
   contents.on('render-process-gone', () => { void cancelOperations(); });
+  // Closing the only window quits, so it is asked about before the window goes.
+  owner.on('close', (event) => {
+    if (quitting || !quitNeedsAnswer()) return;
+    event.preventDefault();
+    void askToQuit();
+  });
   owner.on('closed', () => {
     void projects.clearDraft();
     window = undefined;
@@ -866,6 +1146,7 @@ async function createWindow() {
 }
 
 function startupFailure(error: unknown) {
+  log('Yokai could not start.');
   console.error('Yokai could not start', error);
   app.exit(1);
 }
@@ -873,8 +1154,10 @@ function startupFailure(error: unknown) {
 void app.whenReady().then(async () => {
   if (!primary) return;
   const [, providers] = await Promise.all([
-    storage.initialize().catch(() => {}), settings.load(), folderTrust.load(),
+    storage.initialize().catch(() => {}), settings.load(), folderTrust.load(), preferences.load(),
   ]);
+  applyPreferences();
+  log(`Yokai ${app.getVersion()} started.`);
   const savedThreads = history.load();
   const savedProjects = await projects.list().catch(() => undefined);
   agents = createAgents(providers);
@@ -898,6 +1181,7 @@ void app.whenReady().then(async () => {
     callback({ cancel: !details.url.startsWith(workbenchOrigin + '/') });
   });
   await createWindow();
+  watchForUpdates();
   app.on('activate', () => {
     if (!window && !quitting) void createWindow().catch(startupFailure);
   });
@@ -911,9 +1195,13 @@ app.on('second-instance', () => {
 app.on('before-quit', (event) => {
   if (!primary || quitting) return;
   event.preventDefault();
+  if (quitNeedsAnswer()) {
+    void askToQuit();
+    return;
+  }
   quitting = true;
   credentialPrompts.abort();
   terminals.dispose();
-  void Promise.allSettled([cancelOperations(true), manager.shutdown(), setup.dispose().then(() => settings.flush()), credentialWrite])
+  void Promise.allSettled([cancelOperations(true), manager.shutdown(), setup.dispose().then(() => settings.flush()), preferences.flush(), credentialWrite])
     .then(() => history.flush()).finally(() => { storage.close(); app.quit(); });
 });

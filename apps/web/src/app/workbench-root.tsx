@@ -7,10 +7,12 @@ import { useAgentUpdates } from '../features/sessions';
 import { workbenchOptions } from '../features/workbench';
 import { workbenchClient } from '../platform/client';
 import { AppShortcuts } from './app-shortcuts';
+import { useAppearance } from './preferences';
 
 export function WorkbenchRoot() {
   const cache = useQueryClient();
   useAgentUpdates();
+  useAppearance();
   useEffect(() => workbenchClient.workbench.subscribe((snapshot) => {
     const key = workbenchOptions().queryKey;
     const previous = cache.getQueryData(key);

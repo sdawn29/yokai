@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
-import type { Actions, SettingsSnapshot, SetupSnapshot, SetupStepId } from '@yokai/workbench-contract';
+import { externalAgentProvider } from '@yokai/workbench-contract';
+import type { Actions, ExternalAgentProvider, NativeAgentProvider, SettingsSnapshot, SetupSnapshot } from '@yokai/workbench-contract';
 import { workbenchClient } from '../../../platform/client';
 import { resetProviderModels } from '../../sessions';
 
@@ -8,6 +9,7 @@ export const settingsKeys = {
   all: () => ['settings'] as const,
   providers: () => [...settingsKeys.all(), 'providers'] as const,
   setup: () => [...settingsKeys.all(), 'setup'] as const,
+  updates: () => [...settingsKeys.all(), 'updates'] as const,
 };
 
 export type SettingsChange =
@@ -51,20 +53,25 @@ export function useChangeProviderSettings() {
   });
 }
 
-const bridges = { codexCli: 'codex', claudeCli: 'claude', grokCli: 'grok', cursorCli: 'cursor' } as const;
-
-/** Reloads saved settings when something was installed or removed since the last check. */
+/** Reloads saved settings and models when an agent was installed, updated or signed in since the last look. */
 async function applySetup(cache: QueryClient, next: SetupSnapshot) {
   const previous = cache.getQueryData<SetupSnapshot>(settingsKeys.setup());
-  const changed = next.steps.filter(({ id, state }) => previous?.steps.find((step) => step.id === id)?.state !== state);
+  const changed = next.providers.filter((state) => {
+    const before = previous?.providers.find(({ provider }) => provider === state.provider);
+    return before?.installed !== state.installed || before.version !== state.version ||
+      before.signIn !== state.signIn || before.recommendedModel !== state.recommendedModel;
+  });
   if (changed.length === 0) return;
   await cache.invalidateQueries({ queryKey: settingsKeys.providers() });
+  void cache.invalidateQueries({ queryKey: settingsKeys.updates() });
   if (!previous) return;
-  await Promise.all(Object.entries(bridges).filter(([id]) => changed.some((step) => step.id === id))
-    .map(([, provider]) => resetProviderModels(cache, provider)));
+  await Promise.all(changed.flatMap(({ provider }) => {
+    const external = externalAgentProvider.safeParse(provider);
+    return external.success ? [resetProviderModels(cache, external.data)] : [];
+  }));
 }
 
-export function useSetup() {
+export function useSetup(enabled = true) {
   const cache = useQueryClient();
   return useQuery({
     queryKey: settingsKeys.setup(),
@@ -73,29 +80,45 @@ export function useSetup() {
       await applySetup(cache, next);
       return next;
     },
-    enabled: workbenchClient.mode === 'desktop',
+    enabled: enabled && workbenchClient.mode === 'desktop',
     staleTime: 0,
     refetchOnMount: 'always',
     refetchOnWindowFocus: true,
-    refetchInterval: (query) => query.state.data?.installing ? 500 : false,
+    refetchInterval: (query) => query.state.data?.job || query.state.data?.checking ? 500 : false,
+  });
+}
+
+/** What the last check found, for the rail. Asking starts nothing. */
+export function useProviderUpdates() {
+  return useQuery({
+    queryKey: settingsKeys.updates(),
+    queryFn: () => workbenchClient.settings.getProviderUpdates(),
+    enabled: workbenchClient.mode === 'desktop',
+    refetchOnWindowFocus: true,
+    refetchInterval: (query) => query.state.data?.checking ? 2000 : 15_000,
   });
 }
 
 export type SetupAction =
-  | { kind: 'install'; id: SetupStepId }
-  | { kind: 'cancel' }
-  | { kind: 'copy'; id: SetupStepId }
-  | { kind: 'guide'; id: SetupStepId };
+  | { kind: 'install' | 'signIn' | 'copy'; provider: ExternalAgentProvider }
+  | { kind: 'model' | 'cancel' | 'check' }
+  | { kind: 'update'; providers: ExternalAgentProvider[] }
+  | { kind: 'download'; provider: NativeAgentProvider };
 
 export function useSetupAction() {
   const cache = useQueryClient();
   return useMutation({
     mutationFn: async (action: SetupAction) => {
+      const { settings } = workbenchClient;
       switch (action.kind) {
-        case 'install': return workbenchClient.settings.installSetupStep({ id: action.id });
-        case 'cancel': return workbenchClient.settings.cancelSetupInstall();
-        case 'copy': await workbenchClient.settings.copySetupCommand({ id: action.id }); return null;
-        case 'guide': await workbenchClient.settings.openSetupGuide({ id: action.id }); return null;
+        case 'install': return settings.installProvider({ provider: action.provider });
+        case 'signIn': return settings.signInProvider({ provider: action.provider });
+        case 'model': return settings.installModel();
+        case 'update': return settings.updateProviders({ providers: action.providers });
+        case 'cancel': return settings.cancelSetup();
+        case 'check': return settings.checkProviderUpdates();
+        case 'copy': await settings.copyInstallCommand({ provider: action.provider }); return null;
+        case 'download': await settings.openDownloadPage({ provider: action.provider }); return null;
       }
     },
     onSuccess: async (snapshot) => {
@@ -103,6 +126,7 @@ export function useSetupAction() {
       await cache.cancelQueries({ queryKey: settingsKeys.setup() });
       await applySetup(cache, snapshot);
       cache.setQueryData(settingsKeys.setup(), snapshot);
+      await cache.invalidateQueries({ queryKey: settingsKeys.updates() });
     },
   });
 }
