@@ -8,7 +8,7 @@ import type { CodexWork } from './codex-work';
 
 const id = z.string().min(1).max(limits.label);
 const file = z.object({ path: z.string().min(1).max(limits.toolDetails).regex(/^[^\0]+$/),
-  kind: z.object({ type: z.enum(['add', 'delete', 'update']) }), diff: z.string() });
+  kind: z.object({ type: z.enum(['add', 'delete', 'update']), move_path: z.string().nullish() }), diff: z.string() });
 const changes = z.array(file).min(1);
 const activity = z.discriminatedUnion('type', [
   z.object({ type: z.literal('plan'), id, text: z.string() }),
@@ -102,8 +102,9 @@ export function codexEvents(context: TurnContext, work: CodexWork, usage?: (usag
     }
     const status = !done ? 'in_progress' : 'status' in item && ['failed', 'declined'].includes(item.status) ? 'failed' : 'completed';
     if (item.type === 'fileChange') {
-      if (done) patches.delete(item.id);
-      else if (patches.size < limits.tools) patches.set(item.id, item.changes);
+      // Keyed by thread too, so a subagent's patch can be shown when it asks, and never mistaken for another's.
+      if (done) patches.delete(thread + ':' + item.id);
+      else if (patches.size < limits.tools) patches.set(thread + ':' + item.id, item.changes);
       if (main) context.emitTool?.({ id: item.id, status, title: 'Edit files', kind: 'edit',
         diffs: item.changes.slice(0, limits.files).map(diff) });
     } else if (item.type === 'commandExecution') {
@@ -140,15 +141,21 @@ export function codexEvents(context: TurnContext, work: CodexWork, usage?: (usag
     const command = method === 'item/commandExecution/requestApproval';
     if (!command && method !== 'item/fileChange/requestApproval') return undefined;
     const deny = { decision: 'decline' };
-    const changes = !child && typeof params.itemId === 'string' && patches.get(params.itemId);
+    const changes = typeof params.itemId === 'string' && patches.get(params.threadId + ':' + params.itemId);
     if (command ? typeof params.command !== 'string' || !params.command.trim() || params.kind === 'writeStdin'
       : !changes || params.grantRoot) return deny;
     const details = JSON.stringify(command ? { command: params.command, cwd: params.cwd, reason: params.reason,
       network: params.networkApprovalContext } : { changes }, null, 2);
-    if (details.length > agentLimits.agentApprovalDetails) return deny;
+    const subject = changes && !command
+      ? { edits: changes.flatMap(({ path, kind }) => kind.move_path ? [path, kind.move_path] : [path]) } : undefined;
     const label = command ? 'Run command' : 'Edit files';
+    if (details.length > agentLimits.agentApprovalDetails && !context.approves?.(subject)) {
+      context.emitNotice?.(`Codex asked to ${label.toLowerCase()} (${Math.ceil(details.length / 1024)} KB). ` +
+        `Yokai can show up to ${agentLimits.agentApprovalDetails / 1024} KB, so it denied the request. Nothing was run.`);
+      return deny;
+    }
     const outcome = await context.requestApproval((child ? 'Subagent ' + child.name + ' · ' + label : label).slice(0, 256),
-      details, child?.signal);
+      details, child?.signal, subject);
     return outcome === 'approved' && !context.signal.aborted && !child?.signal.aborted ? { decision: 'accept' } : deny;
   }
   return { notify, request };

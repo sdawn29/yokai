@@ -57,6 +57,7 @@ export interface WorkbenchClient {
     fork(args: Omit<Actions['forkAgentSession']['args'], 'requestId'>, options?: RequestOptions): Promise<string>;
     resume(args: Actions['resumeAgentSession']['args']): Promise<null>;
     send(args: Actions['sendAgentPrompt']['args']): Promise<null>;
+    setAccess(args: Actions['setAgentAccess']['args']): Promise<Actions['setAgentAccess']['result']>;
     setModel(args: Actions['setAgentModel']['args']): Promise<Actions['setAgentModel']['result']>;
     switchAgent(args: Actions['switchAgent']['args']): Promise<null>;
     stopWork(args: Actions['stopAgentWork']['args']): Promise<null>;

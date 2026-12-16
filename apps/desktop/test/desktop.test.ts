@@ -1311,7 +1311,7 @@ test('Codex child approvals and background command controls stay scoped after th
   assert.equal(await button('Stop response').count(), 0);
 });
 
-test('Codex applies advertised modes and steers only the running turn', { timeout: 30_000 }, async (context) => {
+test('Codex applies the chosen access level and steers only the running turn', { timeout: 30_000 }, async (context) => {
   const { application, page, workspace } = await launchWorkbench(context, false, true);
   await application.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
@@ -1319,35 +1319,47 @@ test('Codex applies advertised modes and steers only the running turn', { timeou
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const log = page.getByRole('log', { name: 'Agent conversation' });
   const input = page.getByRole('textbox', { name: 'Message' });
-  const mode = page.getByRole('combobox', { name: 'Mode', exact: true });
+  const access = page.getByRole('combobox', { name: 'Access', exact: true });
   await button('Add project').click();
   await page.getByRole('textbox', { name: 'Project name' }).fill('Steering workspace');
   await button('Add folders').click();
   await button('Create project').click();
   await page.getByRole('heading', { name: 'Steering workspace', level: 1 }).waitFor();
   await button('New thread').click();
-  await mode.getByText('Default permissions', { exact: true }).waitFor();
-  await mode.click();
+  await access.getByText('Ask', { exact: true }).waitFor();
+  await access.click();
   await page.getByRole('option', { name: /^Full access/ }).waitFor();
-  assert.equal(await page.getByRole('option', { name: /Read only|Workspace write|Denied/ }).count(), 0);
-  await page.getByRole('option', { name: /^Default permissions/ }).click();
+  assert.equal(await page.getByRole('option').count(), 4);
+  await page.getByRole('option', { name: /^Ask/ }).click();
   await input.fill('show mode');
   await button('Send message').click();
   await log.getByText(/Active mode is workspace-write/).waitFor();
-  await mode.click();
-  await page.getByRole('option', { name: /^Docs/ }).click();
-  await mode.getByText('Docs', { exact: true }).waitFor();
+
+  // The `+` menu keeps each row on one line and opens the levels to its side.
+  await button('Add').and(page.locator(':enabled')).click();
+  const accessRow = page.getByRole('menuitem', { name: /^Access/ });
+  for (const row of [accessRow, page.getByRole('menuitem', { name: 'Attach files' }), page.getByRole('menuitemcheckbox', { name: 'Plan mode' })]) {
+    // Its layout height, which the opening animation does not scale.
+    assert.equal(await row.evaluate((element) => (element as HTMLElement).offsetHeight), 28);
+  }
+  await accessRow.press('ArrowRight');
+  const levels = page.getByRole('menuitemradio');
+  await levels.first().waitFor();
+  assert.deepEqual((await levels.allInnerTexts()).map((text) => text.trim()), ['Ask', 'Accept edits', 'Auto', 'Full access']);
+  await page.getByRole('menuitemradio', { name: 'Auto' }).click();
+  await access.getByText('Auto', { exact: true }).waitFor();
+  await levels.first().waitFor({ state: 'detached' });
   await input.fill('stop');
   await button('Send message').click();
   await log.getByText(/Codex turn 2/).waitFor();
-  assert.ok(await mode.isDisabled());
+  assert.ok(await access.isDisabled());
   const hint = page.getByText(/to steer$/);
   await hint.waitFor();
   assert.equal(await button('Steer').count(), 0);
   const stop = button('Stop response');
   const stopBox = await stop.boundingBox();
   assert.ok(stopBox && stopBox.width === 32 && stopBox.height === 32);
-  for (const item of [input, hint, button('Attach files')]) {
+  for (const item of [input, hint, button('Add')]) {
     const box = await item.boundingBox();
     assert.ok(box && Math.abs(box.y + box.height / 2 - stopBox.y - 16) <= 1);
   }
@@ -1372,7 +1384,7 @@ test('Codex applies advertised modes and steers only the running turn', { timeou
   assert.equal(await input.inputValue(), 'too late');
   await input.fill('Focus on the README');
   await input.press('Enter');
-  await log.getByText(/Adjusted in permission-profile:docs mode/).waitFor();
+  await log.getByText(/Adjusted in auto-review mode/).waitFor();
   await log.getByText('Steered', { exact: true }).waitFor();
   await log.getByText('Focus on the README', { exact: true }).waitFor();
   assert.equal(await log.getByRole('article').count(), 2);
@@ -1387,7 +1399,12 @@ test('Codex applies advertised modes and steers only the running turn', { timeou
   assert.equal(await input.inputValue(), 'hold');
 });
 
-test('Codex plans read-only, accepts revisions and implements with the chosen permission mode', { timeout: 35_000 }, async (context) => {
+async function togglePlan(page: Page) {
+  await page.getByRole('button', { name: 'Add', exact: true }).and(page.locator(':enabled')).click();
+  await page.getByRole('menuitemcheckbox', { name: /^Plan mode/ }).click();
+}
+
+test('Codex plans read-only, accepts revisions and implements at the chosen access level', { timeout: 35_000 }, async (context) => {
   const { application, page, workspace, relaunch } = await launchWorkbench(context, false, true);
   await application.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
@@ -1406,8 +1423,10 @@ test('Codex plans read-only, accepts revisions and implements with the chosen pe
     return on;
   };
   await button('New thread').click();
-  await page.getByRole('combobox', { name: 'Mode', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Access', exact: true }).click();
   await page.getByRole('option', { name: /^Full access/ }).click();
+  const warning = page.getByText('Edits files and runs commands without asking.', { exact: true });
+  await warning.waitFor();
   assert.equal(await button('Plan mode').count(), 0);
   assert.equal(await planning(), false);
   await planning(true);
@@ -1432,6 +1451,8 @@ test('Codex plans read-only, accepts revisions and implements with the chosen pe
   assert.equal(await button('Implement plan').count(), 0);
   const restored = await relaunch();
   await restored.getByRole('region', { name: 'Proposed plan' }).getByText('Revised steps').waitFor();
+  // Full access does not survive a restart.
+  await restored.getByRole('combobox', { name: 'Access', exact: true }).getByText('Ask', { exact: true }).waitFor();
 });
 
 test('Codex shows only the latest turn patch and restores its line numbers after restart', { timeout: 35_000 }, async (context) => {
@@ -1634,19 +1655,17 @@ test('Grok Build takes a model before the first message and changes its effort i
   await send.click();
   await log.getByText(/Grok turn 2\. Model: configurable\. Effort: low/).waitFor();
 
-  const mode = page.getByRole('combobox', { name: 'Mode', exact: true });
-  const chooseMode = async (name: string) => {
-    await mode.and(page.locator(':enabled')).click();
-    await page.getByRole('option', { name: new RegExp('^' + name) }).click();
-    await mode.getByText(name, { exact: true }).waitFor();
-  };
-  await mode.getByText('Manual', { exact: true }).waitFor();
-  await chooseMode('Plan');
+  const access = page.getByRole('combobox', { name: 'Access', exact: true });
+  await access.getByText('Ask', { exact: true }).waitFor();
+  await togglePlan(page);
+  await page.getByRole('button', { name: 'Turn off Plan mode', exact: true }).waitFor();
   await message.fill('mode');
   await send.click();
   await log.getByText(/Permissions: ask, planning/).waitFor();
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
-  await chooseMode('Auto');
+  await access.and(page.locator(':enabled')).click();
+  await page.getByRole('option', { name: /^Auto/ }).click();
+  await access.getByText('Auto', { exact: true }).waitFor();
   await picker.press('Enter');
   await page.getByRole('option', { name: 'Fast', exact: true }).click();
   await message.fill('mode');
@@ -4209,18 +4228,18 @@ test('Claude Code advertises its models, and receives every project root', { tim
   assert.equal(await log.getByRole('article').count(), 1);
 });
 
-test('Claude permission mode, plan approval and the size notice work in a thread', { timeout: 40_000 }, async (context) => {
+test('Claude access levels, plan approval and the size notice work in a thread', { timeout: 40_000 }, async (context) => {
   const { application, page, workspace } = await launchWorkbench(context, false, false, { claude: true });
   await application.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
   }, workspace);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const log = page.getByRole('log', { name: 'Agent conversation' });
-  const mode = page.getByRole('combobox', { name: 'Mode', exact: true });
-  const chooseMode = async (name: string) => {
-    await mode.and(page.locator(':enabled')).click();
+  const access = page.getByRole('combobox', { name: 'Access', exact: true });
+  const chooseAccess = async (name: string) => {
+    await access.and(page.locator(':enabled')).click();
     await page.getByRole('option', { name: new RegExp('^' + name) }).click();
-    await mode.getByText(name, { exact: true }).waitFor();
+    await access.getByText(name, { exact: true }).waitFor();
   };
   const prompt = async (message: string) => {
     await page.getByRole('textbox', { name: 'Message' }).fill(message);
@@ -4234,24 +4253,37 @@ test('Claude permission mode, plan approval and the size notice work in a thread
   await page.getByRole('heading', { name: 'Mode workspace', level: 1 }).waitFor();
   await button('New thread').click();
   await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
-  await mode.getByText('Manual', { exact: true }).waitFor();
-  await chooseMode('Plan');
+  await access.getByText('Ask', { exact: true }).waitFor();
+  // Plan is a switch of its own: turning it on and off leaves the access level as it was.
+  const planChip = button('Turn off Plan mode');
+  await chooseAccess('Accept edits');
+  await togglePlan(page);
+  await planChip.waitFor();
+  await access.getByText('Accept edits', { exact: true }).waitFor();
+  await planChip.click();
+  await planChip.waitFor({ state: 'detached' });
+  await access.getByText('Accept edits', { exact: true }).waitFor();
+  await chooseAccess('Ask');
+  await togglePlan(page);
+  await planChip.waitFor();
 
-  // Each mode has its own icon and color, and the chosen one is marked by its color, not a tick.
-  await mode.and(page.locator('[data-tone="info"]')).waitFor();
-  await mode.click();
+  // Each level has its own icon and color, and the chosen one is marked by its color, not a tick.
+  await access.and(page.locator('[data-tone="neutral"]')).waitFor();
+  await access.click();
   const rows = page.getByRole('option');
   assert.deepEqual(await rows.evaluateAll((elements) => elements.map((element) =>
     [element.getAttribute('data-tone'), element.querySelectorAll('svg').length])),
-  [['neutral', 1], ['violet', 1], ['info', 1]]);
+  [['neutral', 1], ['violet', 1], ['caution', 1], ['danger', 1]]);
+  // The default model has no auto mode, so that level says it asks.
+  await page.getByRole('option', { name: /^Auto · asks/ }).waitFor();
   await page.keyboard.press('Escape');
 
-  // A later model choice must not drop the picked mode.
+  // A later model choice must not drop planning.
   await button('Model').click();
   await page.getByRole('option', { name: 'Haiku', exact: true }).click();
   await button('Use model').click();
   await button('Model').getByText('Haiku', { exact: true }).waitFor();
-  await mode.getByText('Plan', { exact: true }).waitFor();
+  await planChip.waitFor();
 
   await prompt('approve plan');
   const card = page.getByRole('region', { name: 'Approval required' });
@@ -4260,13 +4292,16 @@ test('Claude permission mode, plan approval and the size notice work in a thread
   await card.getByRole('button', { name: 'Keep planning', exact: true }).waitFor();
   await card.getByRole('button', { name: 'Approve plan', exact: true }).click();
   await log.getByText(/Permission outcome: exit-plan-default/).waitFor();
-  await mode.getByText('Manual', { exact: true }).waitFor();
+  await planChip.waitFor({ state: 'detached' });
+  await access.getByText('Ask', { exact: true }).waitFor();
 
-  await chooseMode('Accept edits');
   await prompt('approve huge');
   await log.getByText('Request denied: too large to show', { exact: true }).waitFor();
   await log.getByText(/up to 64 KB, so it denied the request\. Nothing was run\./).waitFor();
-  await mode.getByText('Accept edits', { exact: true }).waitFor();
+  // At Accept edits, Yokai answers for an edit inside the project, so no card is needed at any size.
+  await chooseAccess('Accept edits');
+  await prompt('approve huge');
+  await log.getByText(/Permission outcome: allow/).waitFor();
 });
 
 test('images and text files go with a message, from the picker, a paste or a drop', { timeout: 40_000 }, async (context) => {
@@ -4288,10 +4323,16 @@ test('images and text files go with a message, from the picker, a paste or a dro
   await button('New thread').click();
   await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
 
-  const clip = (await button('Attach files').locator('svg').boundingBox())!;
+  const clip = (await button('Add').locator('svg').boundingBox())!;
   const sendButton = (await button('Send message').boundingBox())!;
   assert.equal(clip.width, 16);
   assert.equal(clip.y + clip.height / 2, sendButton.y + sendButton.height / 2);
+
+  // The menu's Attach files row opens the system picker.
+  const chooser = page.waitForEvent('filechooser');
+  await button('Add').click();
+  await page.getByRole('menuitem', { name: 'Attach files', exact: true }).click();
+  await chooser;
 
   // A message may be a file alone, from the new thread screen too.
   await composer.locator('input[type="file"]').setInputFiles({ name: 'shot.png', mimeType: 'image/png', buffer: pixel });

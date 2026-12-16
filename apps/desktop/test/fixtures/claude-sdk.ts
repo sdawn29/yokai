@@ -14,7 +14,8 @@ export interface FakeQuery {
 export interface FakeAccount {
   models?: object[];
   commands?: object[];
-  defaultMode?: string;
+  /** What `resolveSettings` reports as in force. */
+  settings?: object;
   stopFails?: boolean;
   /** What the saved session holds. Empty when the session is gone. */
   transcript?: object[];
@@ -62,7 +63,7 @@ export function fakeClaudeSdk(account: FakeAccount = {}) {
       close() { record.calls.push('close'); end(); },
     };
   };
-  const resolveSettings = async () => ({ effective: { permissions: account.defaultMode ? { defaultMode: account.defaultMode } : {} } });
+  const resolveSettings = async () => ({ effective: account.settings ?? {} });
   const getSessionMessages = async () => account.transcript ?? [saved('user', 'user-1', 'hi')];
   const forkSession = async (id: string, options: object) => {
     forks.push({ id, options });

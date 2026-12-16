@@ -1,22 +1,25 @@
 import type { ModelInfo } from '@anthropic-ai/claude-agent-sdk' with { 'resolution-mode': 'import' };
 import { agentModelsSchema, agentProviderNames, YokaiError } from '@yokai/workbench-contract';
-import type { AgentModels } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentModels } from '@yokai/workbench-contract';
 import { acpLimits } from '../config/constants';
 import { claudeOptions } from './claude-sdk';
 import type { ClaudeSdk, LoadClaudeSdk } from './claude-sdk';
 
 const name = agentProviderNames.claude;
 const effortNames = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' } as const;
-const modeNames: Record<string, string> = {
-  default: 'Manual', acceptEdits: 'Accept edits', plan: 'Plan', auto: 'Auto', dontAsk: 'Don’t ask', bypassPermissions: 'Bypass permissions',
-};
 /** Leaves effort to the model. */
 export const defaultEffort = 'default';
 
 export interface ClaudeChoice {
   model?: string;
   effort?: string;
-  mode?: string;
+  planMode?: boolean;
+}
+
+/** Levels the person's or their organization's settings turn off. */
+export interface ClaudePolicy {
+  auto?: false;
+  full?: false;
 }
 
 function efforts(model: ModelInfo | undefined) {
@@ -24,20 +27,21 @@ function efforts(model: ModelInfo | undefined) {
   return levels.length ? [{ id: defaultEffort, name: 'Default' }, ...levels.map((id) => ({ id, name: effortNames[id] ?? id }))] : undefined;
 }
 
-/** The model, effort and mode choices for what is chosen. `configured` is the mode the person's settings start in. */
-export function claudeSelection(models: ModelInfo[], choice: ClaudeChoice, configured: string): AgentModels {
+/** The model and effort choices for what is chosen, and the levels that ask instead. */
+export function claudeSelection(models: ModelInfo[], choice: ClaudeChoice, policy: ClaudePolicy): AgentModels {
   const options = models.map(({ value, displayName }) => ({ id: value, name: displayName.trim().slice(0, 120) || value.slice(0, 120) }));
   const current = choice.model ?? options.find(({ id }) => id === 'default')?.id ?? options[0]?.id;
   const model = models.find(({ value }) => value === current);
   const levels = efforts(model);
-  const mode = choice.mode ?? configured;
-  // Bypass, and a mode Yokai does not offer, show only while they are in force.
-  const offered = ['default', 'acceptEdits', 'plan', ...(model?.supportsAutoMode ? ['auto'] : [])];
-  const modes = offered.includes(mode) ? offered : [...offered, mode];
+  const asksAt: AccessLevel[] = [
+    ...(model?.supportsAutoMode && policy.auto !== false ? [] : ['auto' as const]),
+    ...(policy.full === false ? ['full' as const] : []),
+  ];
   const parsed = agentModelsSchema.safeParse({
     current, options,
     ...(levels && { effort: { current: choice.effort ?? defaultEffort, options: levels } }),
-    mode: { current: mode, options: modes.map((id) => ({ id, name: modeNames[id] ?? id })) },
+    planMode: Boolean(choice.planMode),
+    ...(asksAt.length && { asksAt }),
   });
   if (!parsed.success) throw new YokaiError('INVALID_OUTPUT', `${name} did not report a usable model list.`);
   return parsed.data;
@@ -50,14 +54,16 @@ export function claudeModelEfforts(models: ModelInfo[]) {
   });
 }
 
-/** The permission mode the person's settings start a session in. */
-export async function claudeDefaultMode(sdk: ClaudeSdk, workspace: string) {
+export async function claudePolicy(sdk: ClaudeSdk, workspace: string): Promise<ClaudePolicy> {
   try {
     const { effective } = await sdk.resolveSettings({ cwd: workspace, settingSources: ['user', 'project', 'local'] });
-    return effective.permissions?.defaultMode ?? 'default';
+    return {
+      ...((effective.disableAutoMode ?? effective.permissions?.disableAutoMode) === 'disable' && { auto: false as const }),
+      ...(effective.permissions?.disableBypassPermissionsMode === 'disable' && { full: false as const }),
+    };
   } catch {
-    // The session reports the mode in force once it starts.
-    return 'default';
+    // Unknown policy: neither Auto nor Full access goes past it.
+    return { auto: false, full: false };
   }
 }
 
@@ -94,7 +100,10 @@ export async function claudeCatalog(load: LoadClaudeSdk, executable: string, wor
     if (modelId && !models.some(({ value }) => value === modelId)) {
       throw new YokaiError('INVALID_INPUT', 'This model is unavailable.');
     }
-    return { ...claudeSelection(models, { model: modelId }, await claudeDefaultMode(sdk, workspace)), modelEfforts: claudeModelEfforts(models) };
+    const policy = await claudePolicy(sdk, workspace);
+    const modelsWithoutAuto = models.filter((model) => !model.supportsAutoMode || policy.auto === false).map(({ value }) => value);
+    return { ...claudeSelection(models, { model: modelId }, policy), modelEfforts: claudeModelEfforts(models),
+      ...(modelsWithoutAuto.length && { modelsWithoutAuto }) };
   } catch (error) {
     if (error instanceof YokaiError) throw error;
     throw new YokaiError('INTERNAL', `Could not load ${name} models. Check the CLI sign-in and retry.`);

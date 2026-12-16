@@ -2,7 +2,7 @@ import type { EffortLevel, ModelInfo, PermissionMode, Query, SDKControlInitializ
 import { randomUUID } from 'node:crypto';
 import type { UUID } from 'node:crypto';
 import { agentProviderNames, agentUsageSchema, YokaiError } from '@yokai/workbench-contract';
-import type { AgentAttachment, AgentCommand, AgentModels, AgentModelSettings, AgentUsage } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentAttachment, AgentCommand, AgentModels, AgentModelSettings, AgentUsage } from '@yokai/workbench-contract';
 import { acpLimits } from '../config/constants';
 import type { AgentThread, TurnContext } from './adapter';
 import { agentCommands } from './agent-commands';
@@ -10,8 +10,8 @@ import { startAgentMcp } from './agent-mcp';
 import type { ToolRegistry } from './agent-tools';
 import { claudeEvents } from './claude-events';
 import type { TurnOutcome } from './claude-events';
-import { answered, claudeDefaultMode, claudeSelection, defaultEffort } from './claude-models';
-import type { ClaudeChoice } from './claude-models';
+import { answered, claudePolicy, claudeSelection, defaultEffort } from './claude-models';
+import type { ClaudeChoice, ClaudePolicy } from './claude-models';
 import { claudePermissions } from './claude-permissions';
 import { claudeOptions, loadClaudeSdk } from './claude-sdk';
 import { claudePlan } from './claude-tools';
@@ -96,16 +96,29 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
   const permissions = claudePermissions(() => active?.context);
   const plan = claudePlan();
   const work = claudeWork();
-  const chosen: ClaudeChoice = { model: initialModel, effort: initialSettings?.effort, mode: initialSettings?.mode };
+  const chosen: ClaudeChoice = { model: initialModel, effort: initialSettings?.effort, planMode: initialSettings?.planMode };
   let models: ModelInfo[] = [];
-  let configuredMode = 'default';
-  /** The mode the session is in, once it has said so. */
-  let reportedMode: string | undefined;
+  let policy: ClaudePolicy = {};
+  let access: AccessLevel = 'ask';
+  /** The permission mode the session is in, as far as it has been told or has said. */
+  let sessionMode: PermissionMode = 'default';
   let commands: AgentCommand[] | undefined;
   let commandsChanged: ((commands: AgentCommand[]) => void) | undefined;
   let reportUsage: ((usage: AgentUsage) => void) | undefined;
 
-  const selection = () => claudeSelection(models, chosen, configuredMode);
+  const selection = () => claudeSelection(models, chosen, policy);
+
+  /** Yokai names the mode itself, so the person's `defaultMode` never decides. Only Auto and Plan differ from asking. */
+  function wantedMode(choice: ClaudeChoice = chosen): PermissionMode {
+    if (choice.planMode) return 'plan';
+    return access === 'auto' && models.length && !claudeSelection(models, choice, policy).asksAt?.includes('auto') ? 'auto' : 'default';
+  }
+
+  async function applyMode(query: Query, mode = wantedMode()) {
+    if (mode === sessionMode) return;
+    await answered(query.setPermissionMode(mode));
+    sessionMode = mode;
+  }
 
   function publishCommands(available: SDKControlInitializeResponse['commands']) {
     commands = agentCommands(available);
@@ -115,12 +128,10 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
   /** Rejects a choice the current model does not offer. */
   function check(choice: ClaudeChoice, contextLength?: string) {
     if (contextLength) throw new YokaiError('INVALID_INPUT', 'This context length is unavailable for the thread.');
-    const offered = claudeSelection(models, { model: choice.model }, configuredMode);
+    const offered = claudeSelection(models, { model: choice.model }, policy);
     const unavailable = (what: string) => new YokaiError('INVALID_INPUT', `This ${what} is unavailable for the thread.`);
     if (choice.model && !offered.options.some(({ id }) => id === choice.model)) throw unavailable('model');
     if (choice.effort && !offered.effort?.options.some(({ id }) => id === choice.effort)) throw unavailable('effort');
-    // The mode already in force stays valid. Any other has to be one Yokai offers, which bypass never is.
-    if (choice.mode && choice.mode !== reportedMode && !offered.mode?.options.some(({ id }) => id === choice.mode)) throw unavailable('permission mode');
   }
 
   /** Ends the turn on its result, unless a steer arrived too late to join it and will be answered next. */
@@ -145,11 +156,16 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
     if (message.subtype === 'commands_changed') publishCommands(message.commands);
     const mode = message.subtype === 'init' || message.subtype === 'status' ? message.permissionMode : undefined;
     if (!mode) return;
-    reportedMode = mode;
-    if (mode === (chosen.mode ?? configuredMode)) return;
-    // Plan approval and the CLI itself change the mode.
-    chosen.mode = mode;
-    modelsChanged(selection());
+    const planned = sessionMode === 'plan';
+    sessionMode = mode;
+    // Plan approval and Claude itself move in and out of planning.
+    if (Boolean(chosen.planMode) !== (mode === 'plan')) {
+      chosen.planMode = mode === 'plan';
+      modelsChanged(selection());
+    }
+    // Leaving a plan goes back to the thread's level.
+    const query = connection?.query;
+    if (planned && mode !== 'plan' && query) void applyMode(query).catch(() => {});
   }
 
   async function usage(current: Connection, cost: number) {
@@ -192,7 +208,7 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
   async function connect() {
     const sdk = await load();
     const server = ephemeral ? undefined : await toolServer();
-    configuredMode = await claudeDefaultMode(sdk, workspace);
+    policy = await claudePolicy(sdk, workspace);
     if (closed) throw new YokaiError('CANCELLED', `${name} session closed.`);
     const prompts = promptQueue();
     const query = sdk.query({
@@ -205,7 +221,7 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
         // Unset leaves the person's settings in charge.
         ...(chosen.model && chosen.model !== 'default' && { model: chosen.model }),
         ...(chosen.effort && chosen.effort !== defaultEffort && { effort: chosen.effort as EffortLevel }),
-        ...(chosen.mode && chosen.mode !== 'bypassPermissions' && { permissionMode: chosen.mode as PermissionMode }),
+        permissionMode: (sessionMode = wantedMode()),
         // Titles and summaries read the thread's text only, and leave no session behind.
         ...(ephemeral && { tools: [], persistSession: false, strictMcpConfig: true }),
       },
@@ -234,11 +250,11 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
       const initial = await answered(query.initializationResult(), lifetime.signal);
       models = initial.models;
       // A model or effort saved earlier may no longer be offered. Start with the defaults rather than lock the thread.
-      const offered = claudeSelection(models, {}, configuredMode);
+      const offered = claudeSelection(models, {}, policy);
       const staleModel = Boolean(chosen.model && !offered.options.some(({ id }) => id === chosen.model));
       if (staleModel) chosen.model = undefined;
       const staleEffort = Boolean(chosen.effort &&
-        !claudeSelection(models, { model: chosen.model }, configuredMode).effort?.options.some(({ id }) => id === chosen.effort));
+        !claudeSelection(models, { model: chosen.model }, policy).effort?.options.some(({ id }) => id === chosen.effort));
       if (staleEffort) chosen.effort = undefined;
       // The process started with what was asked for, so put it back on the defaults.
       if (staleModel) await answered(query.setModel(undefined), lifetime.signal);
@@ -313,7 +329,7 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
         model: modelId,
         // An effort chosen for another model is not carried over.
         effort: settings?.effort ?? (modelId === selection().current ? chosen.effort : undefined),
-        mode: settings?.mode ?? chosen.mode,
+        planMode: settings?.planMode ?? chosen.planMode,
       };
       check(next, settings?.contextLength);
       const { query } = connection;
@@ -322,16 +338,15 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
         if (next.effort !== chosen.effort) {
           await answered(query.applyFlagSettings({ effortLevel: next.effort && next.effort !== defaultEffort ? next.effort as EffortLevel : null }));
         }
-        if (next.mode && next.mode !== (chosen.mode ?? configuredMode)) await answered(query.setPermissionMode(next.mode as PermissionMode));
+        await applyMode(query, wantedMode(next));
       } catch (error) {
         if (error instanceof YokaiError) throw error;
         throw new YokaiError('INTERNAL', `${name} could not change the model settings.`);
       }
       Object.assign(chosen, next);
-      reportedMode = next.mode ?? reportedMode;
       modelsChanged(selection());
     },
-    async run({ prompt, attachments }, context) {
+    async run({ prompt, attachments, access: level }, context) {
       if (closed) throw new YokaiError('HOST_EXITED', `${name} disconnected. Start a new thread.`);
       const { signal } = context;
       signal.throwIfAborted();
@@ -345,7 +360,13 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
       const userMessage = (text: ReturnType<typeof content>, uuid: UUID, priority?: 'next') =>
         ({ type: 'user' as const, uuid, parent_tool_use_id: null, ...(priority && { priority }), message: { role: 'user' as const, content: text } });
       try {
+        access = level ?? 'ask';
         const current = connection ?? await connect();
+        signal.throwIfAborted();
+        // The model list may only now say whether Auto exists, and the level may have changed since the last turn.
+        await applyMode(current.query).catch(() => {
+          throw new YokaiError('INTERNAL', `${name} could not set the access level. No prompt was sent.`);
+        });
         signal.throwIfAborted();
         const outcome = await new Promise<TurnOutcome>((finish) => {
           const stop = (error: YokaiError) => {

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { FolderIcon, Select } from '@yokai/ui';
 import { agentLimits, isExternalAgent, agentProviderNames } from '@yokai/workbench-contract';
-import type { AgentModelSettings, AgentProvider, NativeModels, Project } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentModelSettings, AgentProvider, NativeModels, Project } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
 import { useLayout } from '../../../app/layout-state';
 import { workbenchClient } from '../../../platform/client';
@@ -10,7 +10,7 @@ import { WatchingYokaiMark } from '../../../app/yokai-mark';
 import { useCreateAgentSession } from '../data/agent-mutations';
 import { findModelChoice, useModelChoices } from '../data/model-choices';
 import { useSessionPreview } from '../preview-state';
-import { ModeSelect } from './mode-select';
+import { catalogAsks } from './access-select';
 import { ModelPicker } from './model-picker';
 import { useHint } from '../../shortcuts';
 import { ModelCatalogFeedback } from './model-catalog-feedback';
@@ -40,28 +40,32 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
   const [configuringModel, setConfiguringModel] = useState(false);
   const planning = useSessionPreview((state) => state.planning.new);
   const setPlanning = useSessionPreview((state) => state.setPlanning);
-  const [mode, setMode] = useState<string>();
+  const [access, setAccess] = useState<AccessLevel>('ask');
   const projectHint = useHint('composer.project').text;
   const project = projects.find(({ id }) => id === projectId);
-  const { groups, catalogs, permissionModes } = useModelChoices({ grokAvailable, codexAvailable, claudeAvailable, nativeModels, projectId, enabled: !projectId || Boolean(project) });
+  const { groups, catalogs, agentCatalogs } = useModelChoices({ grokAvailable, codexAvailable, claudeAvailable, nativeModels, projectId, enabled: !projectId || Boolean(project) });
   const defaultChoice = groups.find(({ provider }) => provider === draftAgent)?.provider ?? groups[0]?.provider ?? 'mock';
   const choice = selectedModel?.value ?? defaultChoice;
   const selection = findModelChoice(groups, choice);
-  const canPlan = selection?.provider === 'codex' && catalogs.Codex.data?.supportsPlanMode;
-  const planMode = selection?.provider === 'codex' && planning;
+  const external = selection && isExternalAgent(selection.provider) ? selection.provider : undefined;
+  const catalog = external && agentCatalogs[external];
+  const canPlan = external === 'codex' ? Boolean(catalog?.supportsPlanMode) : catalog?.planMode !== undefined;
+  const planMode = external === 'codex' && planning;
   const disabled = Boolean(planMode && !canPlan) || loading || create.isPending || !selection || Boolean(projectId && !project);
-  const modes = selection && isExternalAgent(selection.provider) ? permissionModes[selection.provider] : undefined;
+  const planSwitch = external && (canPlan || planMode) ? { active: Boolean(planning), onChange: (value: boolean) => setPlanning('new', value) } : undefined;
+  const accessChoice = external && !loading
+    ? { value: access, asks: catalogAsks(catalog, selection?.modelId), disabled: create.isPending, onChange: setAccess } : undefined;
 
   function setProject(project?: string) {
     setPlanning('new', undefined);
-    setMode(undefined);
+    // A level chosen for one project is not carried into another.
+    setAccess('ask');
     if (selectedModel?.settings) setSelectedModel({ value: selectedModel.value });
     void navigate({ to: paths.home, search: { session: 'new', project, agent: draftAgent }, replace: true });
   }
 
   function chooseModel(value: string, settings?: AgentModelSettings) {
     if (findModelChoice(groups, value)?.provider !== selection?.provider) {
-      setMode(undefined);
       setPlanning('new', undefined);
     }
     setSelectedModel({ value, settings });
@@ -70,10 +74,11 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
   function send() {
     if (disabled || !selection || configuringModel) return;
     const firstPrompt = draft.trim();
-    const settings = { ...selectedModel?.settings, ...(modes && mode && { mode }) };
+    const sessionPlans = Boolean(planSwitch?.active && external !== 'codex');
+    const settings = { ...selectedModel?.settings, ...(sessionPlans && { planMode: true }) };
     const files = attachments?.length ? attachments : undefined;
     create.mutate({
-      ...selection, ...(planMode && { planMode: true }), firstPrompt: firstPrompt || (files ? '' : undefined), ...(files && { attachments: files }), ...(Object.keys(settings).length && { modelSettings: settings }), ...(project ? { projectId: project.id } : {}),
+      ...selection, ...(planMode && { planMode: true }), ...(external && access !== 'ask' && { access }), firstPrompt: firstPrompt || (files ? '' : undefined), ...(files && { attachments: files }), ...(Object.keys(settings).length && { modelSettings: settings }), ...(project ? { projectId: project.id } : {}),
     }, {
       onSuccess: (id) => {
         if (!id) return;
@@ -98,11 +103,11 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
         items: attachments ?? [], onChange: (change) => setAttachments('new', change),
         ...(selection && !isExternalAgent(selection.provider) && { refusedBy: agentProviderNames[selection.provider] }),
       }} slash={{ projectId: project?.id, agent: disabled ? undefined : selection?.provider, canChooseProject: !loading && !create.isPending,
-        canChooseModel: !loading && !create.isPending, models: { groups, value: choice, settings: selectedModel?.settings, onChoose: chooseModel },
-        mode: modes && !loading && !create.isPending ? { options: modes.options, value: mode ?? modes.current, onChoose: setMode } : undefined,
-        plan: (canPlan || planMode) && !loading && !create.isPending && !configuringModel ? { active: Boolean(planMode), onChange: (value) => setPlanning('new', value) } : undefined }}
+        canChooseModel: !loading && !create.isPending, models: { groups, value: choice, settings: selectedModel?.settings, onChoose: chooseModel } }}
+      access={accessChoice}
+      plan={planSwitch && { ...planSwitch, disabled: loading || create.isPending || configuringModel }}
       draft={draft} onDraft={(value) => setDraft('new', value)} onSend={send}
-      disabled={disabled || configuringModel} limit={agentLimits.prompt} placeholder={planMode ? "Describe what to plan…" : "Describe a task…"} focusOnMount
+      disabled={disabled || configuringModel} limit={agentLimits.prompt} placeholder={planSwitch?.active ? "Describe what to plan…" : "Describe a task…"} focusOnMount
       feedback={<>
         {planMode && !canPlan && <p role="status" className="px-2 pb-1.5 text-xs text-muted">
           Plan mode is unavailable. Turn it off to send a regular message.
@@ -121,9 +126,6 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
             ...(projectId && !project ? [{ value: projectId, label: 'Unavailable project' }] : []),
           ]}
           onValueChange={(value) => setProject(value === noProject ? undefined : value)} />}
-      mode={<>
-        {modes && <ModeSelect mode={modes} value={mode ?? modes.current} disabled={loading || create.isPending} onChange={setMode} />}
-      </>}
       options={<ModelPicker key={projectId ?? noProject} scope={projectId ? { kind: 'project', projectId } : undefined} disabled={loading || create.isPending}
           value={choice} agents={groups} settings={selectedModel?.settings} onConfigureChange={setConfiguringModel}
           onValueChange={chooseModel} />} />

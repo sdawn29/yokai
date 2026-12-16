@@ -1,16 +1,19 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import { ArrowUpIcon, Button, CornerDownLeftIcon, PaperclipIcon, SlashMenu, SlashMenuInput, StopIcon, Tooltip } from '@yokai/ui';
+import { ActionMenu, ArrowUpIcon, BaseButton, Button, CornerDownLeftIcon, ListChecksIcon, PaperclipIcon, PlusIcon, SlashMenu, SlashMenuInput,
+  StopIcon, XIcon } from '@yokai/ui';
 import { attachmentBytes } from '@yokai/workbench-contract';
 import type { AgentAttachment } from '@yokai/workbench-contract';
 import { addAttachments, readAttachments } from '../data/read-attachments';
 import type { AttachmentProblem } from '../data/read-attachments';
 import { AttachmentList } from './attachment-list';
 import { isShortcut, useHint, useShortcut } from '../../shortcuts';
+import { AccessSelect, accessNotice, accessOptions } from './access-select';
+import type { AccessChoice } from './access-select';
 import { useSlashCommands } from './use-slash-commands';
 import type { SlashContext } from './use-slash-commands';
 
-export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, context, mode, options, feedback, activeControl, steering, focusOnMount, inputRef, slash, attachments }: {
+export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, context, access, options, plan, feedback, activeControl, steering, focusOnMount, inputRef, slash, attachments }: {
   draft: string;
   onDraft(value: string): void;
   onSend(): void;
@@ -18,15 +21,17 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   limit: number;
   placeholder: string;
   context?: ReactNode;
-  /** The permission mode chip. It stays outside the options slot, whose first button `/model` presses. */
-  mode?: ReactNode;
+  /** What the agent may do without asking. Its chip stays outside the options slot, whose first button `/model` presses. */
+  access?: AccessChoice;
   options?: ReactNode;
+  /** Plan mode, for an agent that can plan first. */
+  plan?: { active: boolean; disabled?: boolean; onChange(active: boolean): void };
   feedback?: ReactNode;
   activeControl?: ReactNode;
   steering?: 'ready' | 'pending';
   focusOnMount?: boolean;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
-  slash?: SlashContext;
+  slash?: Omit<SlashContext, 'plan' | 'access'>;
   attachments?: {
     items: AgentAttachment[];
     onChange(change: (items: AgentAttachment[]) => AgentAttachment[]): void;
@@ -39,12 +44,11 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   const [surface, setSurface] = useState<HTMLFormElement | null>(null);
   const contextSlot = useRef<HTMLDivElement>(null);
   const optionsSlot = useRef<HTMLDivElement>(null);
-  const modeSlot = useRef<HTMLDivElement>(null);
+  const accessSlot = useRef<HTMLDivElement>(null);
   // `/model` and `/project` press the same chip the pointer would, once the menu has given focus back.
   const press = (slot: RefObject<HTMLDivElement | null>) => { requestAnimationFrame(() => slot.current?.querySelector('button')?.click()); };
-  const commands = useSlashCommands({ ...slash, draft, limit, onDraft, openModel: () => press(optionsSlot), openProject: () => press(contextSlot),
-    // The mode select follows the plan toggle, so it is the last button.
-    openMode: () => { requestAnimationFrame(() => [...modeSlot.current?.querySelectorAll('button') ?? []].at(-1)?.click()); } });
+  const commands = useSlashCommands({ ...slash, plan: plan?.disabled ? undefined : plan, access: access?.disabled ? undefined : access,
+    draft, limit, onDraft, openModel: () => press(optionsSlot), openProject: () => press(contextSlot), openAccess: () => press(accessSlot) });
   const picker = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<AttachmentProblem>();
   const [reading, setReading] = useState(0);
@@ -62,6 +66,15 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   }, [items.length, surface]);
   const blocked = items.length > 0 && Boolean(attachments?.refusedBy);
   const attachable = attachments && !attachments.refusedBy;
+  const additions = [
+    ...(attachable ? [{ value: 'attach', label: 'Attach files', icon: <PaperclipIcon size={16} /> }] : []),
+    ...(plan ? [{ value: 'plan', label: 'Plan mode', icon: <ListChecksIcon size={16} />,
+      checked: plan.active, disabled: plan.disabled, separated: Boolean(attachable) }] : []),
+    ...(access ? [{ value: 'access', label: 'Access', disabled: access.disabled, separated: Boolean(attachable || plan),
+      choices: { value: access.value, options: accessOptions(access.asks), onChoose: (level: string) => access.onChange(level as AccessChoice['value']) } }] : []),
+  ];
+  const notice = access && accessNotice(access, Boolean(plan?.active));
+  const addable = additions.length > 0;
   const canSend = !disabled && !blocked && !reading && draft.length <= limit && Boolean(draft.trim() || items.length);
   async function attach(files: File[]) {
     if (!attachments || !files.length) return;
@@ -122,15 +135,17 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
               input.current?.focus();
             }} />
         </div>}
-        <div className={`flex min-w-0 flex-wrap items-end gap-x-2 gap-y-1 p-2 ${attachable ? '' : 'ps-0'}`}>
-        {attachable && <>
-          <Tooltip text="Attach files"><Button type="button" variant="ghost" aria-label="Attach files" className="size-main! shrink-0 p-0! text-muted"
-            onClick={() => picker.current?.click()}><PaperclipIcon size={16} /></Button></Tooltip>
-          <input ref={picker} type="file" multiple hidden onChange={(event) => {
-            void attach(Array.from(event.currentTarget.files ?? []));
-            event.currentTarget.value = '';
-          }} />
-        </>}
+        <div className={`flex min-w-0 flex-wrap items-end gap-x-2 gap-y-1 p-2 ${addable ? '' : 'ps-0'}`}>
+        {addable && <ActionMenu label="Add" hint={plan || access ? 'Files, plan and access' : 'Attach files'} trigger={<PlusIcon size={16} />}
+          size="main" side="top" align="start" items={additions}
+          onAction={(value) => {
+            if (value === 'attach') picker.current?.click();
+            else if (value === 'plan') plan?.onChange(!plan.active);
+          }} />}
+        {attachable && <input ref={picker} type="file" multiple hidden onChange={(event) => {
+          void attach(Array.from(event.currentTarget.files ?? []));
+          event.currentTarget.value = '';
+        }} />}
         <SlashMenuInput ref={input} aria-label="Message" placeholder={placeholder} autoFocus={focusOnMount}
           aria-describedby={showHint ? hintId : undefined} aria-keyshortcuts={(showHint || (canSend && showEnter)) && !pending ? sendHint.aria : undefined}
           rows={1} maxLength={limit} value={draft} onChange={(event) => onDraft(event.currentTarget.value)}
@@ -148,8 +163,8 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
               event.preventDefault();
               if (canSend && !event.repeat) event.currentTarget.form?.requestSubmit();
             }
-          }} className={`${attachable ? 'px-1' : 'px-4'} max-h-40 min-h-8 min-w-0 flex-1 py-1.5 text-ui leading-5 placeholder:text-subtle [field-sizing:content]`} />
-        {showHint && <span id={hintId} className={`order-last flex basis-full items-center gap-1.5 text-caption text-muted ${attachable ? 'ps-11' : 'ps-4'} @lg:order-none @lg:h-8 @lg:basis-auto @lg:ps-0`}>
+          }} className={`${addable ? 'px-1' : 'px-4'} max-h-40 min-h-8 min-w-0 flex-1 py-1.5 text-ui leading-5 placeholder:text-subtle [field-sizing:content]`} />
+        {showHint && <span id={hintId} className={`order-last flex basis-full items-center gap-1.5 text-caption text-muted ${addable ? 'ps-11' : 'ps-4'} @lg:order-none @lg:h-8 @lg:basis-auto @lg:ps-0`}>
           {pending ? <span role="status">Steering…</span> : shortcut ? <>
             <kbd aria-hidden="true" className="inline-flex items-center gap-1 font-sans leading-4 whitespace-nowrap text-ink">
               {shortcut.endsWith('↵') ? <>{shortcut.slice(0, -1)}<CornerDownLeftIcon size={13} /></> : shortcut}
@@ -184,10 +199,17 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
         </div>}
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 px-1">
         {context && <div ref={contextSlot} className="flex min-w-0 max-w-full items-center">{context}</div>}
+        {/* The switch sits in a menu, so an active plan stays in view here. */}
+        {plan?.active && <BaseButton type="button" aria-label="Turn off Plan mode" disabled={plan.disabled}
+          className="ui-chip ui-press text-info enabled:hover:bg-raised disabled:opacity-60"
+          onClick={() => { input.current?.focus(); plan.onChange(false); }}>
+          <ListChecksIcon size={14} />Plan<XIcon size={12} />
+        </BaseButton>}
         <span className="flex-1" />
-        <div ref={modeSlot} className="contents">{mode}</div>
+        <div ref={accessSlot} className="contents">{access && <AccessSelect {...access} />}</div>
         <div ref={optionsSlot} className="contents">{options}</div>
       </div>
+      {notice && <p role="status" className={`m-0 px-2 text-caption ${notice.danger ? 'text-danger' : 'text-muted'}`}>{notice.text}</p>}
     </section>
   </div>;
 }

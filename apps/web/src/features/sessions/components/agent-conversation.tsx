@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario } from '@yokai/workbench-contract';
-import type { AgentModelSettings, AgentSession, MockScenario, NativeModels, AgentAttachment } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentModelSettings, AgentSession, MockScenario, NativeModels, AgentAttachment } from '@yokai/workbench-contract';
 import { ArrowDownIcon, Button, CircleXIcon, Select, SlidersIcon, Tooltip } from '@yokai/ui';
 import { paths } from '../../../config/constants';
 import { useHint, useShortcut } from '../../shortcuts';
@@ -10,7 +10,7 @@ import { useAgentAction, useForkAgentSession } from '../data/agent-mutations';
 import { findModelChoice, modelChoiceValue, useModelChoices } from '../data/model-choices';
 import { useSessionPreview } from '../preview-state';
 import { ProposedPlan } from './plan-mode';
-import { ModeSelect } from './mode-select';
+import { catalogAsks } from './access-select';
 import { ModelPicker } from './model-picker';
 import { ModelCatalogFeedback } from './model-catalog-feedback';
 import { SessionComposer } from './session-composer';
@@ -77,11 +77,11 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const showConnectionOptions = session.historyOnly && !usingTranscript &&
     (providerUnavailable || (!actions.isPending && (!canReconnect || connectionError)));
   const busy = Boolean(active) || actions.isPending || fork.isPending;
-  const { groups, catalogs, permissionModes } = useModelChoices({ grokAvailable, codexAvailable, claudeAvailable, nativeModels, projectId: session.projectId,
+  const { groups, catalogs, agentCatalogs } = useModelChoices({ grokAvailable, codexAvailable, claudeAvailable, nativeModels, projectId: session.projectId,
     enabled: !session.historyOnly, session });
   const modelValue = modelChoiceValue(session.provider, isNativeAgent(session.provider) ? undefined : session.models?.current ?? session.model?.id);
-  const modes = isExternalAgent(session.provider) && !session.historyOnly && !providerUnavailable
-    ? session.models?.mode ?? (session.newAgentSession ? permissionModes[session.provider] : undefined) : undefined;
+  const external = isExternalAgent(session.provider) && !providerUnavailable ? session.provider : undefined;
+  const catalog = external && session.newAgentSession ? agentCatalogs[external] : undefined;
   useEffect(() => {
     if (canReconnect && !providerUnavailable && isIdle) mutate({ type: 'resume', args: { sessionId: session.id } });
   }, [canReconnect, providerUnavailable, isIdle, mutate, session.id]);
@@ -101,8 +101,18 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
     Boolean(active && (!canSteer || attachments?.length)) || Boolean(session.historyOnly && !usingTranscript);
 
   const canPlan = session.provider === 'codex' && !session.historyOnly && !providerUnavailable &&
-    (session.models ?? (session.newAgentSession ? catalogs.Codex.data : undefined))?.supportsPlanMode;
+    (session.models ?? catalog)?.supportsPlanMode;
   const planMode = Boolean(canPlan && (planning ?? latest?.planMode));
+  // Claude Code and Grok Build plan in their session, which can enter or leave planning on its own.
+  const sessionPlans = external && external !== 'codex' && !session.historyOnly && (session.models ?? catalog)?.planMode !== undefined;
+  const sessionPlanning = Boolean(session.modelSettings?.planMode ?? session.models?.planMode);
+  const planSwitch = canPlan ? { active: planMode, onChange: (value: boolean) => setPlanning(session.id, value) }
+    : sessionPlans ? { active: sessionPlanning, onChange: choosePlan } : undefined;
+  const accessChoice = external ? {
+    value: session.access ?? 'ask', disabled: busy,
+    asks: session.models?.asksAt ?? catalogAsks(catalog, session.model?.id),
+    onChange: (access: AccessLevel) => { if (access !== (session.access ?? 'ask')) actions.mutate({ type: 'access', args: { sessionId: session.id, access } }); },
+  } : undefined;
   function sendPrompt(prompt: string, files?: AgentAttachment[], plan = planMode) {
     follow(true);
     actions.mutate({ type: 'send', args: {
@@ -143,23 +153,22 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       const selection = findModelChoice(groups, value);
       if (!selection) return;
       if (selection.provider !== session.provider) setPlanning(session.id, undefined);
-      const mode = selection.provider === session.provider
-        ? session.modelSettings?.mode ?? session.models?.mode?.current : undefined;
-      const settings = { ...modelSettings, ...(mode && { mode }) };
+      const settings = { ...modelSettings, ...(selection.provider === session.provider && sessionPlanning && { planMode: true }) };
       actions.mutate({
         type: 'switch', args: { sessionId: session.id, ...selection, ...(Object.keys(settings).length && { modelSettings: settings }) },
       });
     }
   }
 
-  function chooseMode(mode: string) {
-    const modelId = session.models?.mode ? session.models.current : undefined;
+  function choosePlan(planMode: boolean) {
+    if (planMode === sessionPlanning) return;
+    const modelId = session.models?.planMode !== undefined ? session.models.current : undefined;
     if (modelId) {
-      actions.mutate({ type: 'model', args: { sessionId: session.id, modelId, modelSettings: { mode } } });
+      actions.mutate({ type: 'model', args: { sessionId: session.id, modelId, modelSettings: { planMode } } });
     } else {
       actions.mutate({ type: 'switch', args: {
         sessionId: session.id, provider: session.provider, ...(session.model && { modelId: session.model.id }),
-        modelSettings: { ...session.modelSettings, mode },
+        modelSettings: { ...session.modelSettings, planMode },
       } });
     }
   }
@@ -302,13 +311,13 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
         deletableSessionId: active ? undefined : session.id,
         canChooseModel: !busy && !session.historyOnly && (!isMock || groups.length > 1),
         models: { groups, value: modelValue, settings: session.modelSettings, onChoose: chooseModel },
-        mode: modes && !busy ? { options: modes.options, value: session.modelSettings?.mode ?? modes.current, onChoose: chooseMode } : undefined,
-        plan: canPlan && !busy && !configuringModel ? { active: planMode, onChange: (value) => setPlanning(session.id, value) } : undefined,
       }}
+      access={accessChoice}
+      plan={planSwitch && { ...planSwitch, disabled: busy || (canPlan && configuringModel) }}
       draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput}
       limit={agentLimits.prompt} disabled={composerDisabled} steering={canSteer ? steering.isPending ? 'pending' : 'ready' : undefined}
       placeholder={approval ? 'Waiting for your approval above…' : question ? 'Waiting for your answer above…'
-        : canSteer ? 'Guide the current response…' : planMode ? 'Describe what to plan or revise…' : !isMock ? `Message ${providerName}…` : 'Message the mock agent…'}
+        : canSteer ? 'Guide the current response…' : planSwitch?.active ? 'Describe what to plan or revise…' : !isMock ? `Message ${providerName}…` : 'Message the mock agent…'}
       feedback={<>
         {steering.error && steering.variables?.type === 'steer' && steering.variables.args.prompt === draft.trim() && <p role="alert" className="px-2 pb-1.5 text-xs text-danger">{steering.error.message}</p>}
         {canSteer && Boolean(attachments?.length) && <p className="px-2 pb-1.5 text-xs text-muted">Remove files to steer or send them after this response.</p>}
@@ -329,7 +338,6 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       </>}
       context={isMock && <Select label="Scenario" variant="outline" value={scenario} items={scenarios} disabled={busy}
         icon={<SlidersIcon size={14} />} side="top" onValueChange={(value) => setScenario(mockScenario.parse(value))} />}
-      mode={modes && <ModeSelect mode={modes} value={session.modelSettings?.mode ?? modes.current} disabled={busy} onChange={chooseMode} />}
       options={!usingTranscript && (!isMock || groups.length > 1) ? <ModelPicker value={modelValue} disabled={busy || session.historyOnly}
         agents={groups} settings={session.modelSettings} scope={{ kind: 'thread', sessionId: session.id }}
         switchNotice={session.turns.length ? 'Switching agent starts a fresh session.' : undefined}

@@ -1,5 +1,7 @@
 import { agentActivityLimits } from '@yokai/workbench-contract';
-import type { AgentTurn, AgentAnswer, AgentAttachment, AgentCommand, AgentQuestion, AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, AgentUsage, AgentWork, MockScenario } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentTurn, AgentAnswer, AgentAttachment, AgentCommand, AgentQuestion, AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, AgentUsage, AgentWork, MockScenario } from '@yokai/workbench-contract';
+
+import type { ApprovalSubject } from './access';
 
 export type ExternalTextTask = 'title' | 'summary';
 
@@ -20,7 +22,9 @@ export interface TurnContext {
   emitNotice?(text: string, title?: string): void;
   /** Waits for the person to answer. `cancelled` covers Stop and a question left too long. */
   requestAnswers?(questions: AgentQuestion[], intro?: string, signal?: AbortSignal): Promise<AgentAnswer[] | 'skipped' | 'cancelled'>;
-  requestApproval(description: string, details?: string, signal?: AbortSignal, kind?: 'plan'): Promise<ApprovalOutcome>;
+  /** Whether a request for this would be approved without a card, so its size does not matter. */
+  approves?(subject?: ApprovalSubject): boolean;
+  requestApproval(description: string, details?: string, signal?: AbortSignal, subject?: ApprovalSubject): Promise<ApprovalOutcome>;
 }
 
 export interface AgentThread {
@@ -36,7 +40,8 @@ export interface AgentThread {
   fork?(sessionId: string, lastTurnId: string): Promise<{ sessionId: string; models: AgentModels }>;
   resume?(sessionId: string): Promise<void>;
   resumableSession?(): string | undefined;
-  run(input: { planMode?: true; prompt: string; scenario: MockScenario; attachments?: AgentAttachment[] }, context: TurnContext): Promise<void>;
+  /** `access` is the thread's level. The agent is told what to ask about on every run. */
+  run(input: { access?: AccessLevel; planMode?: true; prompt: string; scenario: MockScenario; attachments?: AgentAttachment[] }, context: TurnContext): Promise<void>;
   setModel?(modelId: string, settings?: AgentModelSettings): Promise<void>;
   close(): void | Promise<void>;
 }

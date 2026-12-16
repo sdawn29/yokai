@@ -6,6 +6,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
+import type { ApprovalSubject } from '../src/agents/access';
 import type { TurnContext } from '../src/agents/adapter';
 import type { ToolRegistry } from '../src/agents/agent-tools';
 import { claudeOptions } from '../src/agents/claude-sdk';
@@ -13,7 +14,7 @@ import { claudeAgent } from '../src/agents/claude-adapter';
 import { ContextWindowError } from '../src/agents/context-window';
 import { acpLimits } from '../src/config/constants';
 import { agentActivityLimits, agentLimits, agentSnapshotSchema } from '@yokai/workbench-contract';
-import type { AgentCommand, AgentModels, AgentPlanStep, AgentQuestion, AgentToolCall, AgentUsage, AgentWork } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentCommand, AgentModels, AgentPlanStep, AgentQuestion, AgentToolCall, AgentUsage, AgentWork } from '@yokai/workbench-contract';
 import { claudeCatalog } from '../src/agents/claude-models';
 import { mockAgent } from '../src/agents/mock-adapter';
 import { AgentSessions } from '../src/agents/sessions';
@@ -207,13 +208,13 @@ async function asking(context: TestContext, overrides: Partial<TurnContext> = {}
   const thread = claudeAgent('/opt/claude', '/work', [], () => {}, undefined, tools, undefined, false, sdk.load, promptMs);
   context.after(() => thread.close());
   const controller = new AbortController();
-  const cards: { description: string; details?: string; kind?: 'plan'; signal?: AbortSignal }[] = [];
+  const cards: { description: string; details?: string; subject?: ApprovalSubject; signal?: AbortSignal }[] = [];
   const notices: string[] = [];
   const done = thread.run({ prompt: 'Go', scenario: 'reply' }, {
     signal: controller.signal,
     emitText: () => {},
     emitNotice: (text) => { notices.push(text); },
-    requestApproval: async (description, details, signal, kind) => { cards.push({ description, details, kind, signal }); return 'approved'; },
+    requestApproval: async (description, details, signal, subject) => { cards.push({ description, details, subject, signal }); return 'approved'; },
     ...overrides,
   });
   done.catch(() => {});
@@ -243,8 +244,15 @@ test('Claude SDK shows the exact request, and a plan as a plan', async (context)
   await ask('Write', { file_path: '/work/a.ts', content: 'one\ntwo' });
   await ask('ExitPlanMode', { plan: '# Plan\n1. Do it' });
   assert.match(cards[0]!.details!, /"tool": "Write"[\s\S]*one\ntwo/);
-  assert.equal(cards[0]!.kind, undefined);
-  assert.deepEqual([cards[1]!.details, cards[1]!.kind], ['# Plan\n1. Do it', 'plan']);
+  assert.deepEqual(cards[0]!.subject, { edits: ['/work/a.ts'] });
+  assert.deepEqual([cards[1]!.details, cards[1]!.subject], ['# Plan\n1. Do it', 'plan']);
+});
+
+test('Claude SDK lets through a request too large to show only where Yokai approves it', async (context) => {
+  const { ask, cards, notices } = await asking(context, { approves: (subject) => typeof subject === 'object' });
+  const input = { file_path: '/work/a.ts', content: 'x'.repeat(agentLimits.agentApprovalDetails) };
+  assert.equal((await ask('Write', input))?.behavior, 'allow');
+  assert.deepEqual([cards.length, notices], [1, []]);
 });
 
 test('Claude SDK denies a request too large to show', async (context) => {
@@ -461,53 +469,69 @@ async function complete(setup: ReturnType<typeof configured>, extra: object = {}
   return query;
 }
 
-test('Claude SDK lists models, effort and modes without sending a prompt', async () => {
-  const sdk = fakeClaudeSdk({ ...account, defaultMode: 'plan' });
+test('Claude SDK lists models, effort and where Auto is missing without sending a prompt', async () => {
+  const sdk = fakeClaudeSdk(account);
   const catalog = await claudeCatalog(sdk.load, '/opt/claude', '/work', [], new AbortController().signal);
   assert.equal(catalog.current, 'default');
   assert.deepEqual(catalog.options.map(({ id }) => id), ['default', 'opus']);
   assert.equal(catalog.effort, undefined);
-  assert.deepEqual(catalog.mode, { current: 'plan', options: [
-    { id: 'default', name: 'Manual' }, { id: 'acceptEdits', name: 'Accept edits' }, { id: 'plan', name: 'Plan' },
-  ] });
+  assert.deepEqual([catalog.planMode, catalog.asksAt, catalog.modelsWithoutAuto], [false, ['auto'], ['default']]);
   assert.deepEqual(catalog.modelEfforts, [{ modelId: 'opus', options: [
     { id: 'default', name: 'Default' }, { id: 'low', name: 'Low' }, { id: 'high', name: 'High' },
   ] }]);
   assert.deepEqual([sdk.queries[0]!.prompts.length, sdk.queries[0]!.calls], [0, ['close']]);
   const opus = await claudeCatalog(sdk.load, '/opt/claude', '/work', [], new AbortController().signal, 'opus');
-  assert.deepEqual([opus.current, opus.effort?.current, opus.mode?.options.at(-1)], ['opus', 'default', { id: 'auto', name: 'Auto' }]);
+  assert.deepEqual([opus.current, opus.effort?.current, opus.asksAt], ['opus', 'default', undefined]);
+  const managed = fakeClaudeSdk({ ...account, settings: { disableAutoMode: 'disable', permissions: { disableBypassPermissionsMode: 'disable' } } });
+  const limited = await claudeCatalog(managed.load, '/opt/claude', '/work', [], new AbortController().signal, 'opus');
+  assert.deepEqual([limited.asksAt, limited.modelsWithoutAuto], [['auto', 'full'], ['default', 'opus']]);
 });
 
-test('Claude SDK shows bypass only while it is the mode in force', async (context) => {
+/** One turn at an access level, answered at once. Returns the calls it made to change the permission mode. */
+async function at(setup: ReturnType<typeof configured>, access?: AccessLevel) {
+  const { queries } = setup;
+  const before = queries[0]?.calls.length ?? 0;
+  const prompts = queries[0]?.prompts.length ?? 0;
+  const done = setup.thread.run({ prompt: 'Hi', scenario: 'reply', ...(access && { access }) },
+    { signal: new AbortController().signal, emitText: () => {}, requestApproval: async () => 'denied' });
+  await until(() => (queries[0]?.prompts.length ?? 0) > prompts);
+  queries[0]!.emit(result());
+  await done;
+  return queries[0]!.calls.slice(before).filter((call) => call.startsWith('mode:'));
+}
+
+test('Claude SDK names the permission mode itself and uses Auto only for the Auto level', async (context) => {
+  // The person's own default mode never decides.
+  const thread = configured(context, { fake: { ...account, settings: { permissions: { defaultMode: 'acceptEdits' } } }, model: 'opus' });
+  assert.deepEqual(await at(thread), []);
+  assert.equal(thread.queries[0]!.options.permissionMode, 'default');
+  assert.deepEqual([await at(thread, 'auto'), await at(thread, 'full'), await at(thread, 'edit')], [['mode:auto'], ['mode:default'], []]);
+  // A mode Claude reports on its own is taken back.
+  thread.queries[0]!.emit({ type: 'system', subtype: 'status', status: null, permissionMode: 'bypassPermissions' });
+  await sleep(20);
+  assert.deepEqual(await at(thread, 'full'), ['mode:default']);
+
+  const without = configured(context);
+  assert.deepEqual(await at(without, 'auto'), []);
+  assert.equal(without.latest()?.asksAt?.includes('auto') ?? true, true);
+});
+
+test('Claude SDK plans when asked and goes back to the level when the plan is approved', async (context) => {
+  const thread = configured(context, { model: 'opus', settings: { planMode: true, effort: 'high' } });
+  assert.deepEqual(await at(thread, 'auto'), []);
+  const [query] = thread.queries;
+  assert.deepEqual([query!.options.model, query!.options.permissionMode, query!.options.effort], ['opus', 'plan', 'high']);
+  query!.emit({ type: 'system', subtype: 'status', status: null, permissionMode: 'default' });
+  await until(() => query!.calls.includes('mode:auto'));
+  assert.equal(thread.latest().planMode, false);
+});
+
+test('Claude SDK changes model, effort and planning in the running session', async (context) => {
   const thread = configured(context);
   const query = await complete(thread);
-  assert.equal(thread.latest().mode?.options.some(({ id }) => id === 'bypassPermissions'), false);
-  const run = turn(thread.thread);
-  await sent(thread.queries, 2);
-  query.emit({ type: 'system', subtype: 'status', status: null, permissionMode: 'bypassPermissions' });
-  query.emit(result());
-  await run.done;
-  assert.deepEqual([thread.latest().mode?.current, thread.latest().mode?.options.at(-1)],
-    ['bypassPermissions', { id: 'bypassPermissions', name: 'Bypass permissions' }]);
-});
-
-test('Claude SDK leaves the permission mode to the person’s settings unless one is chosen', async (context) => {
-  const unchosen = configured(context, { fake: { ...account, defaultMode: 'acceptEdits' } });
-  const first = await complete(unchosen);
-  assert.equal(first.options.permissionMode, undefined);
-  assert.equal(first.options.model, undefined);
-  assert.equal(unchosen.latest().mode?.current, 'acceptEdits');
-  const chosen = configured(context, { model: 'opus', settings: { mode: 'plan', effort: 'high' } });
-  const second = await complete(chosen);
-  assert.deepEqual([second.options.model, second.options.permissionMode, second.options.effort], ['opus', 'plan', 'high']);
-});
-
-test('Claude SDK changes model, effort and mode in the running session', async (context) => {
-  const thread = configured(context);
-  const query = await complete(thread);
-  await thread.thread.setModel!('opus', { effort: 'high', mode: 'acceptEdits' });
-  assert.deepEqual(query.calls.filter((call) => !call.startsWith('usage')), ['setModel:opus', 'flags:{"effortLevel":"high"}', 'mode:acceptEdits']);
-  assert.deepEqual([thread.latest().current, thread.latest().effort?.current, thread.latest().mode?.current], ['opus', 'high', 'acceptEdits']);
+  await thread.thread.setModel!('opus', { effort: 'high', planMode: true });
+  assert.deepEqual(query.calls.filter((call) => !call.startsWith('usage')), ['setModel:opus', 'flags:{"effortLevel":"high"}', 'mode:plan']);
+  assert.deepEqual([thread.latest().current, thread.latest().effort?.current, thread.latest().planMode], ['opus', 'high', true]);
   await assert.rejects(thread.thread.setModel!('nope'), code('INVALID_INPUT'));
   await assert.rejects(thread.thread.setModel!('opus', { effort: 'max' }), code('INVALID_INPUT'));
   await assert.rejects(thread.thread.setModel!('opus', { contextLength: '1m' }), code('INVALID_INPUT'));
@@ -560,23 +584,6 @@ test('Claude SDK writes titles and summaries without tools, servers or a saved s
   const query = await complete(thread);
   assert.deepEqual([query.options.tools, query.options.persistSession, query.options.strictMcpConfig, query.options.mcpServers],
     [[], false, true, undefined]);
-});
-
-test('Claude SDK never starts a session in bypass on a thread’s say-so', async (context) => {
-  const thread = configured(context, { settings: { mode: 'bypassPermissions' } });
-  await assert.rejects(turn(thread.thread).done, code('INVALID_INPUT'));
-  assert.equal(thread.queries.every(({ prompts }) => prompts.length === 0), true);
-});
-
-test('Claude SDK lets a session that is already in bypass change model', async (context) => {
-  const thread = configured(context);
-  const run = turn(thread.thread);
-  const query = await sent(thread.queries);
-  query.emit({ type: 'system', subtype: 'status', status: null, permissionMode: 'bypassPermissions' });
-  query.emit(result());
-  await run.done;
-  await thread.thread.setModel!('opus', { mode: 'bypassPermissions' });
-  assert.equal(thread.latest().current, 'opus');
 });
 
 async function steerable(context: TestContext) {

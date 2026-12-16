@@ -92,6 +92,7 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       fork: (args, options) => run((requestId) => call('forkAgentSession', { ...args, requestId }), options),
       resume: (args) => call('resumeAgentSession', args),
       send: (args) => call('sendAgentPrompt', args),
+      setAccess: (args) => call('setAgentAccess', args),
       setModel: (args) => call('setAgentModel', args),
       switchAgent: (args) => call('switchAgent', args),
       stopWork: (args) => call('stopAgentWork', args),

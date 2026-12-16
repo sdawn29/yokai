@@ -139,3 +139,14 @@ Use `node-pty` 1.1.0, `@xterm/xterm` 6.0.0 and `@xterm/addon-fit` 0.11.0, checke
 ## Open decisions
 
 SQLite, outbound MCP client integration, cross-platform extension credentials, and later daemon extraction still need validation in their respective milestones. OS support beyond the tested macOS arm64 development setup, package distribution, SDK compatibility policy beyond v1, enforceable extension isolation and the connector authentication model remain open. Effect, a custom archive, a marketplace, a workflow DSL, Monaco and terminal integration are deferred.
+
+## One set of access levels for every agent
+
+On December 16, 2026 the per-agent **Mode** lists were replaced by Ask, Accept edits, Auto and Full access, decided in the session manager. This supersedes the earlier choices to offer Codex permission profiles and to leave Claude Code's permission mode to the person's settings. Checked against the `codex-cli` 0.177.1 source and generated schema: `untrusted` asks before every patch (`core/src/safety.rs`), and `turn/start` accepts the `auto_review` reviewer. Run the same day against signed-in CLIs, in empty folders, through the session manager and adapters:
+
+- `codex-cli` 0.177.1: at Ask an edit and a command each reached Yokai and ran once approved, so `untrusted` with `workspaceWrite` works. At Accept edits Yokai answered the edit and the command still asked. At Auto both ran with no card, so `auto_review` works with a ChatGPT sign-in.
+- Claude Code 2.1.332 (Sonnet 5.5): the same results at all three levels.
+- Grok Build 1.0.112: edits arrive marked as edits with their paths, Yokai answered them at Accept edits, and at Ask an approved edit and command ran. At Auto an edit ran with no card. A command that writes at Auto is unchecked: the account's free usage ran out.
+- Grok Build runs `mkdir`, `touch` and read-only commands without asking in its `default` mode (its `22-permissions-and-safety` guide), so Yokai never sees them. Only an `ask` rule changes that, and Yokai does not write agent configuration.
+
+Full access was left to the fake CLIs, as running it would have meant real agents with nothing checked.

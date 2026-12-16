@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { actionSchemas, agentModelsSchema, YokaiError } from '@yokai/workbench-contract';
-import type { AgentModelSettings, AgentModels } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentModelSettings, AgentModels } from '@yokai/workbench-contract';
 import { codexRpc } from './codex-rpc';
 import type { CodexRpc } from './codex-rpc';
 
@@ -19,6 +19,7 @@ export async function codexModels(rpc: CodexRpc, cwd: string) {
     requirements: z.object({
       allowedSandboxModes: z.array(z.string()).nullish(),
       allowedApprovalPolicies: z.array(z.union([z.string(), z.object({ granular: z.unknown() })])).nullish(),
+      allowedApprovalsReviewers: z.array(z.string()).nullish(),
     }).nullable(),
   }), AbortSignal.timeout(3000)).catch(() => undefined);
   const presets = await rpc.request('collaborationMode/list', {}, z.object({
@@ -34,11 +35,12 @@ export async function codexModels(rpc: CodexRpc, cwd: string) {
   const workspace = (!allowed || allowed.includes('workspace-write')) && !profiles.some((p) => p.id === ':workspace' && !p.allowed);
   const fullAccess = policy && (!allowed || allowed.includes('danger-full-access')) && (!approvals || approvals.includes('never')) &&
     !profiles.some((p) => p.id === ':danger-full-access' && !p.allowed);
-  const defaultMode = workspace ? 'workspace-write' : 'read-only';
-  const modes = [{ id: defaultMode, name: workspace ? 'Default permissions' : 'Read only' },
-    ...(fullAccess ? [{ id: 'danger-full-access', name: 'Full access' }] : []),
-    ...profiles.filter(({ allowed, id }) => allowed && !id.startsWith(':') && id.length <= 237)
-      .map(({ id }) => ({ id: 'permission-profile:' + id, name: title(id) }))];
+  const reviewers = policy?.requirements?.allowedApprovalsReviewers;
+  const autoReview = policy && workspace && (!reviewers || reviewers.includes('auto_review')) &&
+    (!approvals || approvals.includes('on-request'));
+  const asksAt: AccessLevel[] = [...(autoReview ? [] : ['auto' as const]), ...(fullAccess ? [] : ['full' as const])];
+  /** What this server and its managed settings leave open. */
+  const limits = { workspace, untrusted: !approvals || approvals.includes('untrusted'), auto: Boolean(autoReview), full: Boolean(fullAccess) };
   const modelEfforts = models.flatMap((item) => item.supportedReasoningEfforts.length ? [{
     modelId: item.model, recommended: item.defaultReasoningEffort,
     options: item.supportedReasoningEfforts.map(({ reasoningEffort: id }) => ({ id, name: title(id) })),
@@ -46,15 +48,13 @@ export async function codexModels(rpc: CodexRpc, cwd: string) {
 
   function select(current = defaultModel, settings: AgentModelSettings = {}): AgentModels {
     const effort = modelEfforts.find(({ modelId }) => modelId === current);
-    const mode = settings.mode ?? defaultMode;
-    if (!options.some(({ id }) => id === current) || !modes.some(({ id }) => id === mode) ||
-      settings.contextLength || settings.effort && !effort?.options.some(({ id }) => id === settings.effort)) {
-      throw new YokaiError('INVALID_INPUT', 'Choose a supported Codex model, effort and permission mode.');
+    if (!options.some(({ id }) => id === current) || settings.contextLength || settings.effort && !effort?.options.some(({ id }) => id === settings.effort)) {
+      throw new YokaiError('INVALID_INPUT', 'Choose a supported Codex model and effort.');
     }
-    return agentModelsSchema.parse({ current, options, ...(supportsPlanMode && { supportsPlanMode }), mode: { options: modes, current: mode },
+    return agentModelsSchema.parse({ current, options, ...(supportsPlanMode && { supportsPlanMode }), ...(asksAt.length && { asksAt }),
       effort: effort && { options: effort.options, current: settings.effort ?? effort.recommended } });
   }
-  return { select, modelEfforts, images: (id: string) => models.some((m) => m.model === id && m.inputModalities.includes('image')) };
+  return { select, modelEfforts, limits, images: (id: string) => models.some((m) => m.model === id && m.inputModalities.includes('image')) };
 }
 
 export async function previewCodex(executable: string, cwd: string, signal: AbortSignal, modelId?: string) {

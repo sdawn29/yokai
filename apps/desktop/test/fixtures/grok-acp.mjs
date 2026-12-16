@@ -347,6 +347,11 @@ lines.on('line', (line) => {
           content: [{ type: 'diff', path: 'sample.txt', oldText: null, newText: large }] }, options.edit);
         break;
       }
+      if (text === 'approve edit') {
+        askPermission({ toolCallId: 'edit-' + count, title: 'Edit notes', kind: 'edit', rawInput: { file_path: 'notes.txt' },
+          locations: [{ path: 'notes.txt' }], content: [{ type: 'diff', path: 'notes.txt', oldText: 'one', newText: 'two' }] }, options.edit);
+        break;
+      }
       if (text === 'approve twice') {
         prompt.pending = 2;
         for (const command of ['first', 'second']) {

@@ -18,7 +18,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { startAgentMcp } from '../src/agents/agent-mcp';
 import type { ExtensionManifest } from '@yokai/sdk';
-import type { AgentWork, AgentAttachment, AgentQuestion, AgentUsage } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentWork, AgentAttachment, AgentQuestion, AgentUsage } from '@yokai/workbench-contract';
 import { actionSchemas, agentActivityLimits, agentLimits, agentSessionSchema, openPaneTabs, retainTabFiles, agentSnapshotSchema, changedFiles, projectSkillLimits, YokaiError } from '@yokai/workbench-contract';
 import { modelSettingsFromCatalog } from '../src/agents/model-settings';
 import { codexAgent } from '../src/agents/codex-adapter';
@@ -35,7 +35,9 @@ import { grokAcp, ollamaConfig } from '../src/config/constants';
 import { SettingsStore } from '../src/config/settings-store';
 import { nativeThread } from '../src/agents/native-thread';
 import type { NativeContextSummary, NativeModel } from '../src/agents/native-thread';
-import type { ExternalAgentFactory } from '../src/agents/adapter';
+import type { AgentThread, ExternalAgentFactory } from '../src/agents/adapter';
+import { approvesWithoutAsking } from '../src/agents/access';
+import type { ApprovalSubject } from '../src/agents/access';
 import { promptWithSummary } from '../src/agents/transcript-context';
 import type { ExternalContextSummary } from '../src/agents/transcript-context';
 import { ContextWindowError } from '../src/agents/context-window';
@@ -894,8 +896,7 @@ test('Grok Build lists named models from the handshake, needs a sign-in and stop
     { id: 'catalog-only', name: 'Catalog only' }, { id: 'configurable', name: 'Configurable' },
   ]);
   assert.equal(preview.current, 'standard');
-  assert.deepEqual(preview.mode, { current: 'default', options: [
-    { id: 'default', name: 'Manual' }, { id: 'plan', name: 'Plan' }, { id: 'auto', name: 'Auto' }] });
+  assert.deepEqual([preview.planMode, preview.asksAt], [false, undefined]);
   // Another model's levels come without a current one.
   const levels = [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }];
   assert.deepEqual(modelSettingsFromCatalog(preview, 'configurable')?.effort, { options: levels });
@@ -1023,19 +1024,27 @@ async function codexFixture(context: TestContext) {
   return { adapter, executable, workspace };
 }
 
-test('Codex exposes allowed permissions and reserves full access for explicit selections', async (context) => {
-  const { adapter, executable, workspace } = await codexFixture(context);
+test('Codex is told what each access level means, and asks where managed settings rule one out', async (context) => {
   const signal = new AbortController().signal;
-  const catalog = await previewCodex(executable, workspace, signal);
-  assert.equal(catalog.mode?.current, 'workspace-write');
-  assert.deepEqual(catalog.mode?.options.map(({ name }) => name), ['Default permissions', 'Full access', 'Docs']);
-  await writeFile(path.join(workspace, '.restricted'), '');
-  const restricted = await previewCodex(executable, workspace, signal);
-  assert.deepEqual(restricted.mode?.options.map(({ name }) => name), ['Default permissions', 'Docs']);
-  await adapter.run({ scenario: 'reply', prompt: 'hello' }, {
-    signal, emitText() {}, requestApproval: async () => 'denied',
-  });
-  await assert.rejects(adapter.setModel!('standard', { mode: 'danger-full-access' }), { code: 'INVALID_INPUT' });
+  const show = async (adapter: AgentThread, access?: AccessLevel) => {
+    let text = '';
+    await adapter.run({ scenario: 'reply', prompt: 'show mode', ...(access && { access }) }, {
+      signal, emitText(chunk) { text += chunk; }, requestApproval: async () => 'denied',
+    });
+    return text.split('Active mode is ')[1]!;
+  };
+  const open = await codexFixture(context);
+  assert.equal((await previewCodex(open.executable, open.workspace, signal)).asksAt, undefined);
+  assert.deepEqual([await show(open.adapter), await show(open.adapter, 'ask'), await show(open.adapter, 'edit'),
+    await show(open.adapter, 'auto'), await show(open.adapter, 'full'), await show(open.adapter, 'ask')],
+  ['workspace-write', 'workspace-write', 'workspace-write', 'auto-review', 'danger-full-access', 'workspace-write']);
+
+  const restricted = await codexFixture(context);
+  await writeFile(path.join(restricted.workspace, '.restricted'), '');
+  assert.deepEqual((await previewCodex(restricted.executable, restricted.workspace, signal)).asksAt, ['full']);
+  // Only `on-request` is allowed here, so Codex asks from a read-only sandbox.
+  assert.deepEqual([await show(restricted.adapter, 'full'), await show(restricted.adapter), await show(restricted.adapter, 'auto')],
+    ['read-only', 'read-only', 'auto-review']);
 });
 
 test('Codex negotiates planning, replaces the streamed draft and exits plan mode for implementation', async (context) => {
@@ -1051,7 +1060,7 @@ test('Codex negotiates planning, replaces the streamed draft and exits plan mode
     { text: 'Draft', complete: false }, { text: 'Draft preview', complete: false },
     { text: 'Review the **schema** first.', complete: true },
   ]);
-  await adapter.setModel!('fast', { effort: 'medium', mode: 'workspace-write' });
+  await adapter.setModel!('fast', { effort: 'medium' });
   await adapter.run({ scenario: 'reply', prompt: 'Implement the plan.' }, {
     signal, emitText: (text) => { output += text; }, requestApproval: async () => 'denied',
   });
@@ -1103,9 +1112,8 @@ test('Codex fork points survive SQLite privately and are invalidated on provider
     await waitFor(() => original.snapshot().sessions[0]?.turns.at(-1)?.status === 'completed');
   }
   const turnId = original.snapshot().sessions[0]!.turns[0]!.id;
-  const fullAccess = { mode: 'danger-full-access' };
-  await original.setModel({ sessionId, modelId: 'standard', modelSettings: fullAccess });
-  assert.equal(original.snapshot().sessions[0]!.models?.mode?.current, fullAccess.mode);
+  original.setAccess({ sessionId, access: 'full' });
+  assert.equal(original.snapshot().sessions[0]!.access, 'full');
   assert.doesNotMatch(JSON.stringify(original.snapshot()), /server-thread|turnIds/);
   db.saveThreads(original.savedSessions());
   await original.stopAll();
@@ -1114,13 +1122,14 @@ test('Codex fork points survive SQLite privately and are invalidated on provider
   const validate = async (roots: readonly string[]) => { assert.deepEqual(roots, [workspace]); };
   const signal = new AbortController().signal;
   await sessions.resume(sessionId, validate);
-  assert.equal(sessions.snapshot().sessions[0]!.models?.mode?.current, 'workspace-write');
-  await sessions.setModel({ sessionId, modelId: 'fast', modelSettings: fullAccess });
+  // Full access does not outlive the run it was chosen in.
+  assert.equal(sessions.snapshot().sessions[0]!.access, undefined);
+  sessions.setAccess({ sessionId, access: 'full' });
   await assert.rejects(sessions.fork(sessionId, randomUUID(), validate, signal), { code: 'FORBIDDEN' });
   const fork = await sessions.fork(sessionId, turnId, validate, signal);
   const branch = sessions.snapshot().sessions.find((s) => s.id === fork)!;
-  assert.equal(branch.models?.mode?.current, 'workspace-write');
-  assert.equal(sessions.snapshot().sessions[0]!.models?.mode?.current, fullAccess.mode);
+  assert.equal(branch.access, undefined);
+  assert.equal(sessions.snapshot().sessions[0]!.access, 'full');
   assert.deepEqual(branch.turns.map((t) => t.prompt), ['first']);
   assert.equal(sessions.workspace(fork).standaloneRoot, workspace);
   assert.deepEqual(branch.forkableTurnIds, [turnId]);
@@ -1173,7 +1182,6 @@ test('Codex validates native model pages, scopes approvals and streams usage, pl
   const signal = new AbortController().signal;
   const catalog = await previewCodex(executable, workspace, signal);
   assert.deepEqual(catalog.options.map((m) => m.id), ['standard', 'fast']);
-  assert.equal(catalog.mode?.options.some((m) => m.id.includes('denied')), false);
   let text = '';
   let approvals = 0;
   let usage, plan, edits;
@@ -1203,7 +1211,6 @@ test('Codex validates native model pages, scopes approvals and streams usage, pl
   assert.match(snapshots[3] ?? '', /final version/);
   assert.deepEqual(edits, [{ path: 'file', before: 'before\n', after: 'after\n' }]);
   await assert.rejects(adapter.setModel!('fast', { effort: 'high' }), { code: 'INVALID_INPUT' });
-  await assert.rejects(adapter.setModel!('standard', { mode: 'permission-profile:denied' }), { code: 'INVALID_INPUT' });
   await assert.rejects(adapter.run({ prompt: 'disconnect', scenario: 'reply' }, {
     signal, emitText() {}, requestApproval: async () => 'denied',
   }), { code: 'HOST_EXITED' });
@@ -1301,22 +1308,22 @@ function fixtureThread(context: TestContext, options: Partial<Parameters<typeof 
 
 test('ACP approvals show large writes and plans, and report what is too large', async (context) => {
   const thread = fixtureThread(context);
-  const approvals: { details: string; kind?: string }[] = [];
+  const approvals: { details: string; subject?: ApprovalSubject }[] = [];
   const notices: string[] = [];
   let response = '';
   const run = (prompt: string) => thread.run({ prompt, scenario: 'reply' }, {
     signal: new AbortController().signal,
     emitText: (chunk) => { response += chunk; },
     emitNotice: (text) => { notices.push(text); },
-    requestApproval: async (_, details, __, kind) => { approvals.push({ details: details ?? '', kind }); return 'approved'; },
+    requestApproval: async (_, details, __, subject) => { approvals.push({ details: details ?? '', subject }); return 'approved'; },
   });
   await run('approve write');
   assert.equal(approvals.length, 1);
   assert.ok(approvals[0]!.details.length < 4096);
   assert.match(approvals[0]!.details, /line\nline\n/);
-  assert.equal(approvals[0]!.kind, undefined);
+  assert.notEqual(approvals[0]!.subject, 'plan');
   await run('approve plan');
-  assert.deepEqual([approvals[1]!.kind, approvals[1]!.details], ['plan', '1. First\n2. Second']);
+  assert.deepEqual([approvals[1]!.subject, approvals[1]!.details], ['plan', '1. First\n2. Second']);
   assert.match(response, /Permission outcome: exit-plan-default/);
   await run('approve huge');
   assert.equal(approvals.length, 2);
@@ -2410,4 +2417,79 @@ test('file search matches names and paths below the workspace folders', async (c
   const many = await search('many');
   assert.deepEqual([many.names.length, many.limited], [100, true]);
   await assert.rejects(searchWorkspaceFiles([root], 'x', AbortSignal.abort()), { name: 'AbortError' });
+});
+
+test('Accept edits approves edits inside the project only, and never the files that steer an agent', async (context) => {
+  const base = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-access-')));
+  context.after(() => rm(base, { recursive: true, force: true }));
+  const [root, extra, outside] = ['root', 'extra', 'outside'].map((name) => path.join(base, name)) as [string, string, string];
+  for (const folder of [root, extra, outside, path.join(root, '.config')]) await mkdir(folder);
+  await writeFile(path.join(root, 'here.ts'), '');
+  await symlink(outside, path.join(root, 'link'));
+  await symlink(path.join(outside, 'missing'), path.join(root, 'dangling'));
+  await symlink(path.join(root, '.config'), path.join(root, '.claude'));
+  const edits = (...files: string[]) => approvesWithoutAsking('edit', { edits: files }, [root, extra]);
+  for (const file of ['here.ts', 'new/deeper.ts', path.join(extra, 'b.ts')]) assert.ok(edits(file), file);
+  for (const file of ['', '.', path.join(outside, 'a.ts'), '../outside/a.ts', 'link/a.ts', 'dangling', '.git/config', 'src/.Git/hooks',
+    '.claude/settings.json', '.codex/config.toml', '.grok/config.toml', '.MCP.json']) assert.equal(edits(file), false, file);
+  assert.equal(edits('here.ts', path.join(outside, 'a.ts')), false);
+  assert.equal(edits(), false);
+  assert.equal(approvesWithoutAsking('edit', undefined, [root]), false);
+  assert.equal(approvesWithoutAsking('edit', { edits: ['here.ts'] }, []), false);
+
+  for (const access of ['ask', 'auto'] as const) {
+    assert.equal(approvesWithoutAsking(access, { edits: ['here.ts'] }, [root]), false);
+    assert.equal(approvesWithoutAsking(access, undefined, [root]), false);
+  }
+  assert.ok(approvesWithoutAsking('full', undefined, [root]));
+  assert.ok(approvesWithoutAsking('full', { edits: [path.join(outside, 'a.ts')] }, [root]));
+  for (const subject of ['plan', 'tool'] as const) assert.equal(approvesWithoutAsking('full', subject, [root]), false);
+});
+
+test('a thread is answered for only as far as its access level goes', async (context) => {
+  const workspace = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-levels-')));
+  context.after(() => rm(workspace, { recursive: true, force: true }));
+  let models: { planMode?: boolean; asksAt?: AccessLevel[] } = {};
+  const outcomes: string[] = [];
+  const sessions = new AgentSessions(mockAgent, (s) => { agentSnapshotSchema.parse(s); }, {
+    claude: (_cwd, _roots, changed) => ({
+      close() {},
+      async run(_input, turn) {
+        changed({ current: 'm', options: [{ id: 'm', name: 'Model' }], ...models });
+        for (const subject of [{ edits: [path.join(workspace, 'a.ts')] }, undefined]) {
+          outcomes.push(await turn.requestApproval('Do it', 'details', undefined, subject));
+        }
+      },
+    }),
+  });
+  context.after(() => sessions.stopAll());
+  const sessionId = sessions.create('claude', [workspace]);
+  const session = () => sessions.snapshot().sessions[0]!;
+  /** An edit and then a command, refusing whatever reaches a card. */
+  const at = async (access: AccessLevel) => {
+    sessions.setAccess({ sessionId, access });
+    outcomes.length = 0;
+    sessions.send({ sessionId, prompt: 'go', scenario: 'reply' });
+    assert.throws(() => sessions.setAccess({ sessionId, access: 'full' }), { code: 'BUSY' });
+    await waitFor(() => {
+      const turn = session().turns.at(-1)!;
+      if (turn.approval?.status === 'pending') {
+        sessions.answer({ sessionId, turnId: turn.id, approvalId: turn.approval.id, approve: false });
+      }
+      return turn.status === 'completed';
+    });
+    return outcomes.join(' ');
+  };
+  assert.equal(await at('ask'), 'denied denied');
+  assert.equal(await at('edit'), 'approved denied');
+  assert.equal(storedThread(sessions.savedSessions()[0]!).access, 'edit');
+  assert.equal(await at('auto'), 'denied denied');
+  assert.equal(await at('full'), 'approved approved');
+  assert.equal(session().access, 'full');
+  assert.equal(storedThread(sessions.savedSessions()[0]!).access, undefined);
+  models = { planMode: true };
+  assert.equal(await at('full'), 'denied denied');
+  models = { asksAt: ['full'] };
+  assert.equal(await at('full'), 'denied denied');
+  assert.throws(() => sessions.setAccess({ sessionId: sessions.create('mock'), access: 'full' }), { code: 'INVALID_INPUT' });
 });

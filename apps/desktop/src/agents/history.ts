@@ -128,7 +128,7 @@ function storedCalls(calls?: AgentToolCall[]) {
   }) : undefined;
 }
 
-export function storedThread({ id, title, provider, projectId, model, turns, resume, newAgentSession, standaloneRoot, filesPane,
+export function storedThread({ id, title, provider, projectId, model, access, turns, resume, newAgentSession, standaloneRoot, filesPane,
   nativeSummary, externalSummary, contextLimitReached, usage }: SavedAgentSession): SavedAgentSession {
   const savedTurns = turns.map((turn) => ({
     ...turn, canSteer: undefined, toolCalls: storedCalls(turn.toolCalls),
@@ -138,6 +138,8 @@ export function storedThread({ id, title, provider, projectId, model, turns, res
   }));
   return {
     id, title, provider, projectId, model, resume, filesPane,
+    // Full access does not outlive the run of the app it was chosen in.
+    access: access === 'full' ? undefined : access,
     contextLimitReached, usage,
     nativeSummary: isNativeAgent(provider) ? nativeSummary : undefined,
     externalSummary: isExternalAgent(provider) ? externalSummary : undefined,

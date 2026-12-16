@@ -5,9 +5,7 @@ import type { Actions, AgentModels } from '@yokai/workbench-contract';
 const name = agentProviderNames.grok;
 const effortNames: Record<string, string> = { minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high' };
 
-/** The permission modes Yokai offers. Always-approve is left out, as Claude’s bypass mode is. */
-export const grokModes = [{ id: 'default', name: 'Manual' }, { id: 'plan', name: 'Plan' }, { id: 'auto', name: 'Auto' }];
-/** Slash commands that change permissions. The mode picker owns those. */
+/** Slash commands that change permissions. The Access control owns those. */
 export const grokModeCommands = ['always-approve', 'auto-review', 'auto', 'yolo'];
 
 /** Grok Build's extension to the initialize response. `grok models` prints IDs only, this has names and settings too. */
@@ -56,7 +54,7 @@ export function grokPreview(meta: unknown, modelId?: string): Actions['listAgent
     current,
     options: [...models].map(([id, model]) => ({ id, name: model.name })),
     ...(effort && { effort: { current: effort.recommended, options: effort.options } }),
-    mode: { current: 'default', options: grokModes },
+    planMode: false,
     modelEfforts: [...models.keys()].flatMap((id) => {
       const levels = effortsFor(id);
       return levels ? [{ modelId: id, ...levels }] : [];
@@ -68,6 +66,6 @@ export function grokPreview(meta: unknown, modelId?: string): Actions['listAgent
   return catalog.data;
 }
 
-export function grokSessionModels(models: AgentModels, mode: string): AgentModels {
-  return { ...models, mode: { current: mode, options: grokModes } };
+export function grokSessionModels(models: AgentModels, planMode: boolean): AgentModels {
+  return { ...models, planMode };
 }

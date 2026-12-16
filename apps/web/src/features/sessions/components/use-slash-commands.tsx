@@ -7,7 +7,7 @@ import {
 import { SlashMenuChoices } from '@yokai/ui';
 import type { SlashMenuChoice, SlashMenuGroup, SlashMenuItem } from '@yokai/ui';
 import { agentProviderNames, isExternalAgent } from '@yokai/workbench-contract';
-import type { AgentCommand, AgentModelSettings, AgentModels, AgentProvider, ProjectSkill } from '@yokai/workbench-contract';
+import type { AgentCommand, AgentModelSettings, AgentProvider, ProjectSkill } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
 import { workbenchClient } from '../../../platform/client';
 import { useRunCommand } from '../../command-palette';
@@ -19,7 +19,8 @@ import type { AgentChoices } from '../data/model-choices';
 import { slashModels, slashSetting } from '../data/slash-models';
 import type { SlashSetting } from '../data/slash-models';
 import { useSessionPreview } from '../preview-state';
-import { modeDetail } from './mode-select';
+import { accessOptions } from './access-select';
+import type { AccessChoice } from './access-select';
 import { SkillCard } from './slash-cards';
 
 export interface SlashContext {
@@ -33,20 +34,20 @@ export interface SlashContext {
   canChooseModel?: boolean;
   /** What `/model` can pick in one step. Without it, `/model` opens the picker. */
   models?: { groups: readonly AgentChoices[]; value: string; settings?: AgentModelSettings; onChoose(value: string, settings?: AgentModelSettings): void };
-  /** The permission modes the agent offers. */
-  mode?: { options: NonNullable<AgentModels['mode']>['options']; value: string; onChoose(id: string): void };
+  /** What the agent may do without asking. */
+  access?: AccessChoice;
   /** Plan mode, for an agent that can plan first. */
   plan?: { active: boolean; onChange(active: boolean): void };
   canChooseProject?: boolean;
 }
 
 /** Gathers what `/` offers in a composer, and what choosing each command does. */
-export function useSlashCommands({ projectId, agent, agentCommands: reported, deletableSessionId, canChooseModel, models, mode, plan, canChooseProject, draft, limit, onDraft, openModel, openMode, openProject }: SlashContext & {
+export function useSlashCommands({ projectId, agent, agentCommands: reported, deletableSessionId, canChooseModel, models, access, plan, canChooseProject, draft, limit, onDraft, openModel, openAccess, openProject }: SlashContext & {
   draft: string;
   limit: number;
   onDraft(value: string): void;
   openModel(): void;
-  openMode(): void;
+  openAccess(): void;
   openProject(): void;
 }) {
   const navigate = useNavigate();
@@ -122,6 +123,7 @@ export function useSlashCommands({ projectId, agent, agentCommands: reported, de
   const agentItems: SlashMenuItem[] = agentCommands.map(({ name, description }) => ({
     id: 'agent:' + name, name, description, icon: <TerminalIcon size={14} />,
   }));
+  const levels = access && accessOptions(access.asks);
   const threadItems: SlashMenuItem[] = [
     { id: 'model', name: 'model', title: 'Model', shortcut: keys.model, description: 'Choose agent and model', icon: <WrenchIcon size={14} />, run: openModel,
       current: modelChoices.find(({ selected }) => selected)?.label,
@@ -131,11 +133,11 @@ export function useSlashCommands({ projectId, agent, agentCommands: reported, de
         }))} /> : undefined },
     ...(effort ? [settingItem('effort', 'Effort', 'Choose how hard the model thinks', effort)] : []),
     ...(context ? [settingItem('contextLength', 'Context', 'Choose how much the model reads', context)] : []),
-    ...(mode ? [{
-      id: 'mode', name: 'mode', title: 'Permission mode', description: 'Choose what the agent may do without asking', icon: <HandIcon size={14} />, run: openMode,
-      current: mode.options.find(({ id }) => id === mode.value)?.name,
-      card: <SlashMenuChoices detail={({ id }) => <p className="m-0 text-caption text-muted">{modeDetail(id) ?? 'No description.'}</p>}
-        choices={mode.options.map(({ id, name }) => ({ id, name, selected: id === mode.value, run: () => mode.onChoose(id) }))} />,
+    ...(access && levels ? [{
+      id: 'access', name: 'access', title: 'Access', description: 'Choose what the agent may do without asking', icon: <HandIcon size={14} />, run: openAccess,
+      current: levels.find(({ value }) => value === access.value)?.label,
+      card: <SlashMenuChoices detail={({ id }) => <p className="m-0 text-caption text-muted">{levels.find(({ value }) => value === id)?.detail}</p>}
+        choices={levels.map(({ value, label }) => ({ id: value, name: label, selected: value === access.value, run: () => access.onChange(value) }))} />,
     }] : []),
     ...(plan ? [{
       id: 'plan', name: 'plan', title: 'Plan mode', description: 'Plan first, change nothing', icon: <ListChecksIcon size={14} />, run: () => plan.onChange(!plan.active),
@@ -150,7 +152,7 @@ export function useSlashCommands({ projectId, agent, agentCommands: reported, de
       run: () => { void navigate({ to: paths.home, search: { session: 'new', project: projectId } }); } },
     { id: 'delete', name: 'delete', title: 'Delete thread', shortcut: keys.delete, description: 'Delete this thread', icon: <CircleXIcon size={14} />,
       run: () => setDeleteRequest(deletableSessionId!) },
-  ].filter(({ id }) => id === 'new' || id === 'effort' || id === 'context' || id === 'mode' || id === 'plan' || (id === 'model' && canChooseModel) || (id === 'project' && canChooseProject) || (id === 'delete' && deletableSessionId));
+  ].filter(({ id }) => id === 'new' || id === 'effort' || id === 'context' || id === 'access' || id === 'plan' || (id === 'model' && canChooseModel) || (id === 'project' && canChooseProject) || (id === 'delete' && deletableSessionId));
   const extensionItems: SlashMenuItem[] = (desktop ? data?.commands ?? [] : []).map((item) => ({
     // Typed the way it is read: "Say hello" is `/say-hello`.
     id: 'extension:' + item.id, name: item.title.trim().toLowerCase().replace(/\s+/g, '-'), title: item.title,

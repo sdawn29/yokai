@@ -53,6 +53,7 @@ function handler(tool: IpcHandlers['tool']): IpcHandlers {
     forkAgentSession: async () => assert.fail('Unexpected fork request'),
     resumeAgentSession: async () => assert.fail('Unexpected resume request'),
     sendAgentPrompt: async () => null,
+    setAgentAccess: async () => null,
     setAgentModel: async () => null,
     switchAgent: async () => assert.fail('Unexpected agent switch'),
     stopAgentWork: async () => null,

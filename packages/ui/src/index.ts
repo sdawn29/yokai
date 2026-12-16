@@ -13,7 +13,7 @@ export type { ButtonProps } from './button/button';
 export { CommandMenu } from './command-menu/command-menu';
 export type { CommandMenuItem } from './command-menu/command-menu';
 export { ActionMenu } from './menu/menu';
-export type { ActionMenuItem } from './menu/menu';
+export type { ActionMenuChoice, ActionMenuItem } from './menu/menu';
 export { Modal } from './modal/modal';
 export { Select } from './select/select';
 export type { SelectTone } from './select/select';

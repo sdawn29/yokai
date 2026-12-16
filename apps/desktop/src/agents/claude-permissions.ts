@@ -58,14 +58,16 @@ export function claudePermissions(turn: () => TurnContext | undefined) {
     }
     const plan = tool === 'ExitPlanMode' && typeof input.plan === 'string' && input.plan.trim() ? input.plan : undefined;
     const details = plan ?? readableJson({ tool, input, blockedPath: options.blockedPath });
+    const file = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(tool) ? input.file_path ?? input.notebook_path : undefined;
+    const subject = plan ? 'plan' as const : typeof file === 'string' ? { edits: [file] } : undefined;
     const description = options.title?.trim() || `${name} wants to use ${tool}`;
-    if (details.length > agentLimits.agentApprovalDetails) {
+    if (details.length > agentLimits.agentApprovalDetails && !context.approves?.(subject)) {
       context.emitNotice?.(`${name} asked for “${description.slice(0, 200)}” (${Math.ceil(details.length / 1024)} KB). ` +
         `Yokai can show up to ${agentLimits.agentApprovalDetails / 1024} KB, so it denied the request. Nothing was run.`);
       return deny('The request was too large to show to the person.');
     }
     const label = options.agentID ? `Subagent · ${description}` : description;
-    const choice = await context.requestApproval(label.slice(0, 256), details, signal, plan ? 'plan' : undefined);
+    const choice = await context.requestApproval(label.slice(0, 256), details, signal, subject);
     return choice === 'approved' ? { behavior: 'allow', updatedInput: input } : deny(declined);
   });
 

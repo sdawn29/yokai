@@ -46,7 +46,7 @@ export async function callAgentTool(target: ToolOption | undefined, args: unknow
   const details = JSON.stringify({ tool: target.tool.id, input: input.data }, null, 2);
   if (details.length > agentLimits.approvalDetails) return { error: 'Tool arguments exceed the approval display limit.' };
   signal.throwIfAborted();
-  const decision = await context.requestApproval(`Run ${target.tool.title}`.slice(0, 256), details, signal);
+  const decision = await context.requestApproval(`Run ${target.tool.title}`.slice(0, 256), details, signal, 'tool');
   signal.throwIfAborted();
   if (decision !== 'approved') return { error: decision === 'expired' ? 'Tool approval expired.' : 'Tool call denied.' };
   const id = randomUUID();

@@ -5,11 +5,12 @@ import path from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import test from 'node:test';
 import type { TestContext } from 'node:test';
-import type { AgentModels, AgentUsage, AgentWork } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentModels, AgentUsage, AgentWork } from '@yokai/workbench-contract';
+import type { ApprovalSubject } from '../src/agents/access';
 import type { AgentThread, TurnContext } from '../src/agents/adapter';
 import { grokAgent } from '../src/agents/grok-adapter';
 
-async function setup(context: TestContext, options: { roots?: string[]; mode?: string } = {}) {
+async function setup(context: TestContext, options: { roots?: string[]; planMode?: boolean } = {}) {
   const workspace = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-grok-features-')));
   context.after(() => rm(workspace, { recursive: true, force: true }));
   const executable = path.join(workspace, 'grok-fixture.mjs');
@@ -18,16 +19,16 @@ async function setup(context: TestContext, options: { roots?: string[]; mode?: s
   const published: (AgentModels | undefined)[] = [];
   const create = () => {
     const thread = grokAgent(executable, workspace, options.roots ?? [], (models) => published.push(models),
-      undefined, undefined, options.mode ? { mode: options.mode } : undefined);
+      undefined, undefined, options.planMode ? { planMode: true } : undefined);
     context.after(() => thread.close());
     return thread;
   };
   return { workspace, create, published };
 }
 
-async function run(thread: AgentThread, prompt: string, turn: Partial<TurnContext> = {}) {
+async function run(thread: AgentThread, prompt: string, turn: Partial<TurnContext> = {}, access?: AccessLevel) {
   let text = '';
-  await thread.run({ prompt, scenario: 'reply' }, {
+  await thread.run({ prompt, scenario: 'reply', ...(access && { access }) }, {
     signal: new AbortController().signal, requestApproval: async () => 'denied', ...turn,
     emitText: (chunk) => { text += chunk; },
   });
@@ -39,19 +40,28 @@ async function until(predicate: () => boolean) {
   assert.ok(predicate(), 'Expected condition to become true');
 }
 
-test('Grok Build starts in the chosen mode, switches it and never turns approvals off', async (context) => {
-  const { create, published } = await setup(context, { mode: 'auto' });
+test('Grok Build turns its own Auto on only at that level and never turns approvals off', async (context) => {
+  const { create, published } = await setup(context);
   const thread = create();
-  assert.match(await run(thread, 'mode'), /Permissions: auto$/);
-  await thread.setModel!('standard', { mode: 'plan' });
-  assert.equal(published.at(-1)?.mode?.current, 'plan');
-  assert.match(await run(thread, 'mode'), /Permissions: ask, planning$/);
-  await thread.setModel!('standard', { mode: 'default' });
-  assert.match(await run(thread, 'mode'), /Permissions: ask$/);
-  await assert.rejects(thread.setModel!('standard', { mode: 'bypass' }), { code: 'INVALID_INPUT' });
-  await assert.rejects(run(thread, '/always-approve on'), { code: 'INVALID_INPUT', message: /mode picker/ });
+  const permissions = async (access?: AccessLevel) => (await run(thread, 'mode', {}, access)).replace(/^.*Permissions: /, '');
+  assert.deepEqual([await permissions(), await permissions('auto'), await permissions('edit'), await permissions('full'),
+    await permissions('auto')], ['ask', 'auto', 'ask', 'ask', 'auto']);
+  await thread.setModel!('standard', { planMode: true });
+  assert.equal(published.at(-1)?.planMode, true);
+  assert.equal(await permissions('auto'), 'ask, planning');
+  await thread.setModel!('standard', { planMode: false });
+  assert.equal(await permissions('auto'), 'auto');
+  await assert.rejects(run(thread, '/always-approve on'), { code: 'INVALID_INPUT', message: /Access control/ });
   // Commands are listed by a thread of their own, before any session.
   assert.deepEqual((await create().discoverCommands!()).map(({ name }) => name), ['compact']);
+});
+
+test('Grok Build starts planning when asked, and names the files an edit would change', async (context) => {
+  const { create } = await setup(context, { planMode: true });
+  assert.match(await run(create(), 'mode'), /Permissions: ask, planning$/);
+  const subjects: (ApprovalSubject | undefined)[] = [];
+  await run(create(), 'approve edit', { requestApproval: async (_title, _details, _signal, subject) => { subjects.push(subject); return 'denied'; } });
+  assert.deepEqual(subjects, [{ edits: ['notes.txt'] }]);
 });
 
 test('Grok Build questions and plans are answered in Yokai', async (context) => {
@@ -73,9 +83,9 @@ test('Grok Build questions and plans are answered in Yokai', async (context) => 
     return 'denied';
   } });
   assert.match(kept, /"outcome":"cancelled"/);
-  assert.equal(published.at(-1)?.mode?.current, 'plan');
+  assert.equal(published.at(-1)?.planMode, true);
   assert.match(await run(thread, 'exit plan', { requestApproval: async () => 'approved' }), /"outcome":"approved"/);
-  await until(() => published.at(-1)?.mode?.current === 'default');
+  await until(() => published.at(-1)?.planMode === false);
   assert.deepEqual(plans, ['1. First\n2. Second']);
 
   const notices: string[] = [];
@@ -103,7 +113,7 @@ test('Grok Build takes instructions during a reply, reports usage and forks from
   const forked = await copy.fork!('server-thread', '0');
   assert.equal(forked.sessionId, 'forked-at-0');
   assert.equal(forked.models.current, 'standard');
-  assert.equal(forked.models.mode?.current, 'default');
+  assert.equal(forked.models.planMode, false);
   await assert.rejects(create().fork!('server-thread', 'remote'), { code: 'NOT_FOUND' });
 });
 

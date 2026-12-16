@@ -205,17 +205,23 @@ const modelChoices = {
   current: modelId,
   options: agentModelCatalogSchema,
 };
+/** What a thread's agent may do without asking. The same levels for every external agent. */
+export const accessLevel = z.enum(['ask', 'edit', 'auto', 'full']);
+export type AccessLevel = z.infer<typeof accessLevel>;
 const agentModelSettings = z.strictObject({
-  effort: modelId.optional(), contextLength: modelId.optional(), mode: modelId.optional(),
+  effort: modelId.optional(), contextLength: modelId.optional(), planMode: z.boolean().optional(),
 });
 export type AgentModelSettings = z.infer<typeof agentModelSettings>;
 export const agentModelsSchema = z.strictObject({
   ...modelChoices,
   effort: z.strictObject(modelChoices).optional(),
   contextLength: z.strictObject(modelChoices).optional(),
+  /** For an agent that plans one turn at a time. */
   supportsPlanMode: z.literal(true).optional(),
-  /** The agent's permission modes. */
-  mode: z.strictObject(modelChoices).optional(),
+  /** For an agent whose session plans: whether it is planning now. */
+  planMode: z.boolean().optional(),
+  /** Levels that behave as Ask here, because the model, the agent or a policy rules them out. */
+  asksAt: z.array(accessLevel).max(accessLevel.options.length).optional(),
 });
 export type AgentModels = z.infer<typeof agentModelsSchema>;
 const previewChoices = z.strictObject({ ...modelChoices, current: modelId.optional() });
@@ -225,6 +231,8 @@ const agentModelConfigurationSchema = z.strictObject({
 });
 export type AgentModelConfiguration = z.infer<typeof agentModelConfigurationSchema>;
 const agentModelPreviewSchema = agentModelsSchema.extend({
+  /** Models that ask at Auto, where that differs from one model to the next. */
+  modelsWithoutAuto: z.array(modelId).max(1024).optional(),
   modelEfforts: z.array(z.strictObject({
     modelId, options: z.array(agentModel).min(1).max(32), recommended: modelId.optional(),
   })).max(1024),
@@ -327,6 +335,8 @@ export const agentSessionSchema = z.strictObject({
   commands: z.array(agentCommand).max(agentCommandLimits.commands).optional(),
   work: z.array(agentWork).max(agentActivityLimits.work).optional(),
   modelSettings: agentModelSettings.optional(),
+  /** Absent is Ask. */
+  access: accessLevel.optional(),
   newAgentSession: z.literal(true).optional(),
   historyOnly: z.literal(true).optional(),
   canResume: z.literal(true).optional(),
@@ -490,11 +500,12 @@ export const agentActions = {
     args: z.strictObject({
       provider: agentProvider, projectId: projectId.optional(),
       planMode: z.literal(true).optional(), firstPrompt: message.optional(), attachments: agentAttachments.optional(),
-      modelId: modelId.optional(), modelSettings: agentModelSettings.optional(),
+      modelId: modelId.optional(), modelSettings: agentModelSettings.optional(), access: accessLevel.optional(),
     }).refine((args) => !args.planMode || args.provider === 'codex' && Boolean(args.firstPrompt || args.attachments))
       .refine((args) => !(args.modelId || args.modelSettings) || (isExternalAgent(args.provider) && Boolean(args.firstPrompt || args.attachments)))
       .refine((args) => args.firstPrompt !== '' || Boolean(args.attachments))
-      .refine((args) => !args.attachments || isExternalAgent(args.provider)),
+      .refine((args) => !args.attachments || isExternalAgent(args.provider))
+      .refine((args) => !args.access || isExternalAgent(args.provider)),
     result: agentSessionId.nullable(),
   },
   forkAgentSession: {
@@ -508,6 +519,7 @@ export const agentActions = {
     }).refine((args) => Boolean(args.prompt || args.attachments)),
     result: z.null(),
   },
+  setAgentAccess: { args: z.strictObject({ sessionId: agentSessionId, access: accessLevel }), result: z.null() },
   setAgentModel: { args: z.strictObject({ sessionId: agentSessionId, modelId, modelSettings: agentModelSettings.optional() }), result: agentModelsSchema.nullable() },
   switchAgent: {
     args: z.strictObject({ sessionId: agentSessionId, provider: agentProvider, modelId: modelId.optional(), modelSettings: agentModelSettings.optional() })

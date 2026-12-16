@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { YokaiError } from '@yokai/workbench-contract';
-import type { AgentModels, AgentModelSettings, AgentUsage } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentModels, AgentModelSettings, AgentUsage } from '@yokai/workbench-contract';
 import { acpLimits } from '../config/constants';
 import type { AgentThread, TurnContext } from './adapter';
 import type { ToolRegistry } from './agent-tools';
@@ -32,12 +32,22 @@ const plainPrompt = z.tuple([z.object({ type: z.literal('text'), text: z.string(
 const childThread = z.object({ id, parentThreadId: id, agentNickname: z.string().nullish(), preview: z.string() });
 const textInput = (text: string) => ({ type: 'text', text, text_elements: [] });
 
-function permissions(mode: string, roots: string[]) {
-  if (mode === 'danger-full-access') return { sandboxPolicy: { type: 'dangerFullAccess' }, approvalPolicy: 'never' };
-  if (mode.startsWith('permission-profile:')) return { permissions: mode.slice('permission-profile:'.length), approvalPolicy: 'on-request' };
-  return { approvalPolicy: 'on-request', sandboxPolicy: mode === 'workspace-write'
-    ? { type: 'workspaceWrite', writableRoots: roots, networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true }
-    : { type: 'readOnly', networkAccess: false } };
+const readOnly = { type: 'readOnly', networkAccess: false };
+const workspaceWrite = (roots: string[]) =>
+  ({ type: 'workspaceWrite', writableRoots: roots, networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true });
+
+/** What a turn tells Codex. A level that is ruled out asks, and so do Ask and Accept edits, where Yokai answers. */
+function permissions(access: AccessLevel, limits: Awaited<ReturnType<typeof codexModels>>['limits'], roots: string[]) {
+  if (access === 'full' && limits.full) {
+    return { sandboxPolicy: { type: 'dangerFullAccess' }, approvalPolicy: 'never', approvalsReviewer: 'user' };
+  }
+  if (access === 'auto' && limits.auto) {
+    return { sandboxPolicy: workspaceWrite(roots), approvalPolicy: 'on-request', approvalsReviewer: 'auto_review' };
+  }
+  // `untrusted` asks before every patch and any command Codex does not know to be harmless.
+  return limits.untrusted
+    ? { sandboxPolicy: limits.workspace ? workspaceWrite(roots) : readOnly, approvalPolicy: 'untrusted', approvalsReviewer: 'user' }
+    : { sandboxPolicy: readOnly, approvalPolicy: 'on-request', approvalsReviewer: 'user' };
 }
 
 export function codexAgent(executable: string, workspace: string, additionalDirectories: string[],
@@ -215,11 +225,10 @@ export function codexAgent(executable: string, workspace: string, additionalDire
     async resume(threadId) { await connect(threadId); },
     async setModel(modelId, settings) {
       if (!rpc || active) throw new YokaiError('BUSY', 'Reconnect or finish the Codex turn before changing models.');
-      selection = catalog.select(modelId, { mode: selection.mode?.current,
-        effort: modelId === selection.current ? selection.effort?.current : undefined, ...settings });
+      selection = catalog.select(modelId, { effort: modelId === selection.current ? selection.effort?.current : undefined, ...settings });
       modelsChanged(selection);
     },
-    async run({ prompt, attachments, planMode }, context) {
+    async run({ prompt, attachments, planMode, access = 'ask' }, context) {
       const { signal } = context;
       signal.throwIfAborted();
       let deadline: NodeJS.Timeout | undefined;
@@ -271,12 +280,13 @@ export function codexAgent(executable: string, workspace: string, additionalDire
         });
         const run = active!;
         const result = await server.request('turn/start', { threadId: remote, input, model: selection.current,
-          effort: selection.effort?.current, ...permissions(planMode || ephemeral ? 'read-only' : selection.mode!.current, roots),
+          effort: selection.effort?.current,
+          ...(planMode || ephemeral ? { sandboxPolicy: readOnly, approvalPolicy: 'on-request', approvalsReviewer: 'user' }
+            : permissions(access, catalog.limits, roots)),
           ...(selection.supportsPlanMode && { collaborationMode: {
             mode: planMode ? 'plan' : 'default',
             settings: { model: selection.current, reasoning_effort: selection.effort?.current ?? null, developer_instructions: null },
-          } }),
-          approvalsReviewer: 'user' }, z.object({ turn: z.object({ id }) }));
+          } }) }, z.object({ turn: z.object({ id }) }));
         const expectedTurnId = run.id = result.turn.id;
         if (!waiting) deadline = setTimeout(expire, acpLimits.promptMs);
         context.enableSteering?.(async (text) => {

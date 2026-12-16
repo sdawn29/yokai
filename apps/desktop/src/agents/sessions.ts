@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { viewedChangesLimit, agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, openPaneTabs, problem, retainTabFiles, YokaiError, attachmentBytes } from '@yokai/workbench-contract';
-import type { AgentAnswer, AgentAttachment, AgentQuestion, AgentQuestionRequest, ChangesState, Actions, AgentModel, AgentModelSettings, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentAnswer, AgentAttachment, AgentQuestion, AgentQuestionRequest, ChangesState, Actions, AgentModel, AgentModelSettings, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels } from '@yokai/workbench-contract';
 import { agentApprovalConfig } from '../config/constants';
+import { approvesWithoutAsking } from './access';
+import type { ApprovalSubject } from './access';
 import type { AgentThread, ExternalAgentFactory } from './adapter';
 import { interruptTurn } from './history';
 import type { AgentResumeRecord, SavedAgentSession } from './history';
@@ -514,11 +516,22 @@ export class AgentSessions {
         ...(isNativeAgent(current.provider) && current.newAgentSession ? { startsContext: true } : {}),
       }],
     }));
+    const access: AccessLevel | undefined = this.state.sessions.find(({ id }) => id === sessionId)?.access;
     void this.execute(sessionId, thread, run, {
-      prompt, scenario, ...(planMode && { planMode }),
+      prompt, scenario, ...(planMode && { planMode }), ...(access && { access }),
       ...(attachments && { attachments: attachments.map((file) => file.kind === 'image'
         ? { kind: file.kind, name: file.name, mimeType: file.mimeType, data: file.data } : file) }),
     }, native, transcriptPrompt);
+  }
+
+  setAccess({ sessionId, access }: Actions['setAgentAccess']['args']) {
+    const session = this.state.sessions.find(({ id }) => id === sessionId);
+    if (!session) throw new YokaiError('NOT_FOUND', 'This thread is unavailable.');
+    if (!isExternalAgent(session.provider)) {
+      throw new YokaiError('INVALID_INPUT', `${agentProviderNames[session.provider]} has no access levels.`);
+    }
+    if (this.running.has(sessionId) || this.configuring.has(sessionId)) throw new YokaiError('BUSY', 'The thread is busy.');
+    this.update(sessionId, (current) => ({ ...current, access: access === 'ask' ? undefined : access }));
   }
 
   async setModel({ sessionId, modelId, modelSettings }: Actions['setAgentModel']['args']) {
@@ -725,7 +738,9 @@ export class AgentSessions {
           run.steer = steer;
           this.updateTurn(sessionId, run, (turn) => ({ ...turn, canSteer: true }));
         },
-        requestApproval: (description, details, approvalSignal, kind) => this.requestApproval(sessionId, run, description, details, approvalSignal, kind),
+        approves: (subject) => this.approves(sessionId, run, subject),
+        requestApproval: (description, details, approvalSignal, subject) =>
+          this.requestApproval(sessionId, run, description, details, approvalSignal, subject),
         requestAnswers: (questions, intro, questionSignal) => this.requestAnswers(sessionId, run, questions, intro, questionSignal),
         emitNotice: (text, title) => {
           const body = text.slice(0, agentActivityLimits.notice);
@@ -884,9 +899,23 @@ export class AgentSessions {
     });
   }
 
-  private async requestApproval(sessionId: string, run: Run, description: string, details?: string, approvalSignal?: AbortSignal, kind?: 'plan') {
+  /** The one place that decides what a level approves. */
+  private approves(sessionId: string, run: Run, subject?: ApprovalSubject) {
+    if (this.running.get(sessionId) !== run || run.controller.signal.aborted) return false;
+    const session = this.state.sessions.find(({ id }) => id === sessionId);
+    const thread = this.threads.get(sessionId);
+    // While planning, nothing is approved for the person.
+    if (!session?.access || !thread || session.models?.planMode || session.turns.at(-1)?.planMode) return false;
+    if (session.models?.asksAt?.includes(session.access)) return false;
+    return approvesWithoutAsking(session.access, subject, this.bindings.get(thread)?.roots ?? []);
+  }
+
+  private async requestApproval(sessionId: string, run: Run, description: string, details?: string, approvalSignal?: AbortSignal,
+    subject?: ApprovalSubject) {
     const signal = approvalSignal ? AbortSignal.any([run.controller.signal, approvalSignal]) : run.controller.signal;
     signal.throwIfAborted();
+    if (this.approves(sessionId, run, subject)) return 'approved';
+    const kind = subject === 'plan' ? subject : undefined;
     if (run.approval || run.question) throw new YokaiError('BUSY', 'The thread is already waiting for you.');
     const id = randomUUID();
     const decision = await new Promise<ApprovalDecision>((resolve) => {

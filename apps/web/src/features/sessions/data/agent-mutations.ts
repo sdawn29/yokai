@@ -7,6 +7,7 @@ import { useSessionPreview } from '../preview-state';
 type AgentAction =
   | { type: 'resume'; args: Actions['resumeAgentSession']['args'] }
   | { type: 'send'; args: Actions['sendAgentPrompt']['args'] }
+  | { type: 'access'; args: Actions['setAgentAccess']['args'] }
   | { type: 'model'; args: Actions['setAgentModel']['args'] }
   | { type: 'switch'; args: Actions['switchAgent']['args'] }
   | { type: 'steer'; args: Actions['steerAgentTurn']['args'] }
@@ -51,6 +52,7 @@ export function useAgentAction() {
       switch (action.type) {
         case 'resume': return resumeAgentSession(action.args);
         case 'send': return workbenchClient.agents.send(action.args);
+        case 'access': return workbenchClient.agents.setAccess(action.args);
         case 'model': return workbenchClient.agents.setModel(action.args);
         case 'switch': return workbenchClient.agents.switchAgent(action.args);
         case 'steer': return workbenchClient.agents.steer(action.args);

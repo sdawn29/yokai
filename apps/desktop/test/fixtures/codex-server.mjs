@@ -99,10 +99,13 @@ for await (const line of createInterface({ input: process.stdin })) {
       scope = { threadId, turnId: String(++count) };
       const prompt = params.input[0].text;
       const full = params.sandboxPolicy?.type === 'dangerFullAccess';
-      assert.equal(params.approvalPolicy, full ? 'never' : 'on-request');
-      assert.ok(!params.permissions || !params.sandboxPolicy);
-      mode = full ? 'danger-full-access' : params.permissions ? 'permission-profile:' + params.permissions :
-        params.sandboxPolicy.type === 'workspaceWrite' ? 'workspace-write' : 'read-only';
+      const auto = params.approvalsReviewer === 'auto_review';
+      const writes = params.sandboxPolicy.type === 'workspaceWrite';
+      // Wherever Yokai is the one deciding, it has to be asked.
+      assert.equal(params.approvalPolicy, full ? 'never' : auto || !writes ? 'on-request' : 'untrusted');
+      assert.equal(params.approvalsReviewer, auto ? 'auto_review' : 'user');
+      assert.equal(params.permissions, undefined);
+      mode = full ? 'danger-full-access' : auto ? 'auto-review' : writes ? 'workspace-write' : 'read-only';
       const turn = { id: scope.turnId };
       reply({ turn });
       notify('turn/started', { threadId, turn });

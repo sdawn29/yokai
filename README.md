@@ -66,7 +66,7 @@ Cursor's CLI is now [Grok Build](https://docs.grok.com/build/cli/reference), and
 
 Yokai shows the last successful model list from the local cache and refreshes it in the background. Effort can be chosen before the first message, for models that offer it. Grok Build takes images and text files.
 
-The **Mode** chip offers **Manual**, **Plan** and **Auto**. Yokai names the mode for every session, so an always-approve setting in your Grok configuration does not apply to Yokai threads, and `/always-approve` and `/auto-review` are not offered. Questions and plans arrive as cards. While a reply runs you can steer it, and finished replies offer **Fork conversation**. Subagents and background commands appear under **Agent activity**. **Changed files** shows the edits Grok made through its edit tools, not changes made by shell commands.
+Choose what Grok may do without asking with **Access**, and turn on **Plan mode** from the composer's **+** menu. Yokai names the permission mode for every session, so an always-approve setting in your Grok configuration does not apply to Yokai threads, and `/always-approve` and `/auto-review` are not offered. Questions and plans arrive as cards. While a reply runs you can steer it, and finished replies offer **Fork conversation**. Subagents and background commands appear under **Agent activity**. **Changed files** shows the edits Grok made through its edit tools, not changes made by shell commands.
 
 Grok Build uses its own account, configured tools and allow rules. After restarting Yokai, reopen a saved thread to resume it when the CLI still has the original session. The browser preview uses sample sessions.
 
@@ -78,21 +78,15 @@ This adapter follows the [published Grok Build source](https://github.com/xai-or
 2. Build and launch with `pnpm build && pnpm start`. Yokai starts `~/.local/bin/codex app-server` over stdio. For another CLI location, select the `codex` executable under **Settings → Codex** or use `YOKAI_CODEX="$(command -v codex)" pnpm start`.
 3. In **Home**, open **New thread** and select **Codex** in the **Model** picker. Yokai selects the default from the visible model list and offers each model’s supported reasoning efforts. Context length is managed by Codex.
 
-Choose a Codex permission level in **Mode** before the first message or between replies.
+Choose what Codex may do without asking with [**Access**](#access-levels). A thread starts at **Ask**. Codex permission profiles are not offered.
 
-- **Default permissions** lets Codex edit workspace files and asks for approval to access the network or write elsewhere.
-- **Full access** removes the Codex sandbox and its approval prompts for files and commands, including access outside the workspace. Select it only for trusted work.
-- Allowed custom profiles appear by name. Managed restrictions can hide **Full access** or limit the default to **Read only**.
-
-Forking or resuming a thread resets the permission selection to the workspace default.
-
-Choose **Plan** in the Codex composer to explore a task with read-only sandbox settings. Answer any questions and review the proposed plan. **Request changes** focuses the composer for another planning turn. **Implement plan** starts a regular turn using the selected permission mode. Your draft and attachments stay in the composer. Turn **Plan** off to send a regular message yourself. The toggle appears when Codex advertises both planning and default modes.
+Turn on **Plan mode** from the composer's **+** menu to have Codex explore a task with read-only sandbox settings. Answer any questions and review the proposed plan. **Request changes** focuses the composer for another planning turn. **Implement plan** starts a regular turn at the thread's access level. Your draft and attachments stay in the composer. Turn **Plan** off to send a regular message yourself. The toggle appears when Codex advertises both planning and default modes.
 
 While Codex is working, type a follow-up and press **Enter**. Confirmed instructions appear in the same turn. Steering takes text only. If the turn has finished, your draft stays in the composer.
 
 Expand a file under a Codex reply to review the net changes for that turn in **Unified** or **Split** view. The **Changes** tab shows the latest turn as Codex reports updates. Use **Uncommitted** for a separate review of the working tree.
 
-To explore a different direction, wait for Codex to finish and choose **Fork conversation** beside **Copy reply**. The new thread includes the selected reply and everything before it. It opens with default permissions and an empty composer. Later messages and your draft stay in the original. Both threads use the same working files. Resume an older thread first. Forking is available only for replies Yokai can match to Codex history.
+To explore a different direction, wait for Codex to finish and choose **Fork conversation** beside **Copy reply**. The new thread includes the selected reply and everything before it. It opens at **Ask** with an empty composer. Later messages and your draft stay in the original. Both threads use the same working files. Resume an older thread first. Forking is available only for replies Yokai can match to Codex history.
 
 When Codex delegates work or leaves a command running, expand the activity summary above the composer. Open a subagent to see its assignment, latest progress and reply. Open a background task to see recent command output. **Stop** beside a command targets that command alone. A command can continue after Codex finishes replying.
 
@@ -107,6 +101,19 @@ For a standalone draft, Yokai previews the catalog in an empty temporary folder.
 3. In **Home**, open **New thread** or wait for an open thread to finish its current turn. Open **Model** and choose the **Claude Code** tab. Select a model or **Default** and send a message. Choose a standalone working folder when prompted, or use a project to supply all its source folders.
 
 Yokai drives your installed `claude` through the [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview) 0.3.346, so Claude Code keeps its own account, settings, tools and permissions. Yokai forwards no API-key environment variables. After restart, reopen a saved Claude Code thread to resume it when Claude still has the session. Threads saved while Claude Code ran over ACP resume the same way.
+
+### Access levels
+
+Claude Code, Codex and Grok Build offer the same four, from the chip under the composer, the **Access** row of its **+** menu or `/access`.
+
+| Level | Edit inside the project | Command, or anything else |
+|---|---|---|
+| **Ask** | asks | asks |
+| **Accept edits** | approved | asks |
+| **Auto** | the agent decides | the agent decides |
+| **Full access** | approved | approved |
+
+Yokai answers for you at Accept edits and Full access, so the agent needs no special switch. Edits to `.git` and to agent settings folders still ask. Full access also covers files outside the project and network access, including when something the agent read told it to act, so use it only for work you trust. It ends when Yokai quits. An agent's own allow and deny rules still apply at every level, and each agent runs some harmless commands without asking, such as reading a file. Grok Build also runs `mkdir` and `touch` that way, so it can create empty files and folders at **Ask**.
 
 ### Use Yokai tools with an external agent
 

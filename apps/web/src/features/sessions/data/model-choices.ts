@@ -91,7 +91,7 @@ export function useModelChoices({ grokAvailable, codexAvailable, claudeAvailable
     if (model) groups.push({ provider, items: [{ value: provider, label: model.name }] });
   }
   groups.push({ provider: 'mock', items: [{ value: 'mock', label: 'Mock agent' }] });
-  return { groups, permissionModes: { grok: grokModels?.mode, claude: claudeModels?.mode, codex: codexModels?.mode }, catalogs: {
+  return { groups, agentCatalogs: { grok: grokModels, claude: claudeModels, codex: codexModels }, catalogs: {
     [agentProviderNames.grok]: { ...grok, data: grokModels },
     Codex: { ...codex, data: codexModels },
     [agentProviderNames.claude]: { ...claude, data: claudeModels },

@@ -60,6 +60,7 @@ const api: DesktopApi = {
   forkAgentSession: (args) => call('forkAgentSession', args),
   resumeAgentSession: (args) => call('resumeAgentSession', args),
   sendAgentPrompt: (args) => call('sendAgentPrompt', args),
+  setAgentAccess: (args) => call('setAgentAccess', args),
   setAgentModel: (args) => call('setAgentModel', args),
   switchAgent: (args) => call('switchAgent', args),
   stopAgentWork: (args) => call('stopAgentWork', args),
