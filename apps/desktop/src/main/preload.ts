@@ -46,7 +46,6 @@ const api: DesktopApi = {
   searchWorkspaceFiles: (args) => call('searchWorkspaceFiles', args),
   setWorkspaceFilesState: (args) => call('setWorkspaceFilesState', args),
   searchConversations: (args) => call('searchConversations', args),
-  listGrokModels: (args) => call('listGrokModels', args),
   cachedAgentModels: (args) => call('cachedAgentModels', args),
   listAgentCommands: (args) => call('listAgentCommands', args),
   listAgentModels: (args) => call('listAgentModels', args),

@@ -12,6 +12,9 @@ const launch = ['--no-auto-update', 'agent', '--no-leader', 'stdio'];
 // Yokai must launch exactly this. Tests that spawn the fixture directly pass nothing, or `plain` for an
 // agent that takes neither pictures nor embedded files.
 const args = process.argv.slice(2);
+// Other project folders are launch flags, ahead of `agent`.
+const folders = [];
+for (let index = 1; args[index] === '--add-dir';) folders.push(args.splice(index, 2)[1]);
 if (args.length && args[0] !== 'plain' && args.join(' ') !== launch.join(' ')) process.exit(2);
 
 const fixtureDirectory = path.dirname(process.argv[1]);
@@ -45,10 +48,12 @@ let mcp;
 
 const fastName = 'Fast';
 const catalog = () => [
-  { modelId: 'standard', name: fixtureFile('.updated-catalogs') ? 'Updated Standard' : 'Standard' },
+  { modelId: 'standard', name: fixtureFile('.updated-catalogs') ? 'Updated Standard' : 'Standard',
+    _meta: { totalContextTokens: 200_000 } },
   { modelId: 'fast', name: fastName },
   { modelId: 'catalog-only', name: 'Catalog only' },
-  { modelId: 'configurable', name: 'Configurable' },
+  { modelId: 'configurable', name: 'Configurable', _meta: { reasoningEffort: 'low', reasoningEfforts: [
+    { value: 'low', label: 'Low' }, { value: 'high', label: 'High' }] } },
 ];
 const configOptions = () => [{
   id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: model,
@@ -73,6 +78,13 @@ const options = {
 };
 const askPermission = (toolCall, choices = options.command) =>
   send({ method: 'session/request_permission', id: 500 + ++requests, params: { sessionId: remote, toolCall, options: choices } });
+const ask = (method, params) => send({ method, id: 500 + ++requests, params: { sessionId: remote, ...params } });
+const session = (event, method = '_x.ai/session_notification', sessionId = remote) =>
+  send({ method, params: { sessionId, update: event } });
+let planMode = false;
+let permissions = 'unset';
+let rules = '';
+let prompts = 0;
 
 async function callMcp(method, params) {
   const response = await globalThis.fetch(mcp.url, {
@@ -93,6 +105,38 @@ async function callMcp(method, params) {
 lines.on('line', (line) => {
   const { id, method, params, result } = JSON.parse(line);
   switch (method) {
+    case 'session/set_mode':
+      planMode = params.modeId === 'plan';
+      reply(id, {});
+      break;
+    case '_x.ai/yolo_mode_changed':
+      // Yokai must never turn every approval off.
+      if (params.yolo_mode !== false) process.exit(4);
+      permissions = params.auto_mode ? 'auto' : 'ask';
+      break;
+    case '_x.ai/interject':
+      if (params.sessionId !== remote || !prompt?.steerable) { reject(id, 'Nothing to steer'); break; }
+      reply(id, { result: { status: 'queued' } });
+      update(' Steered: ' + params.text);
+      reply(prompt.id, { stopReason: 'end_turn' });
+      prompt = undefined;
+      break;
+    case '_x.ai/rewind/points':
+      reply(id, { rewind_points: Array.from({ length: prompts }, (_, prompt_index) => ({ prompt_index, prompt_preview: '' })) });
+      break;
+    case '_x.ai/session/fork':
+      if (!authenticated || params.sourceSessionId !== remote || params.sourceCwd !== process.cwd() || params.newCwd !== process.cwd()) {
+        reject(id, 'Unexpected fork');
+        break;
+      }
+      reply(id, { newSessionId: 'forked-at-' + params.targetPromptIndex });
+      break;
+    case '_x.ai/subagent/cancel':
+      reply(id, { result: { subagentId: params.subagentId, cancelled: params.subagentId === 'sub-1' } });
+      break;
+    case '_x.ai/task/kill':
+      reply(id, { result: { taskId: params.taskId, outcome: params.sessionId === remote ? 'killed' : 'not_found' } });
+      break;
     case 'initialize': {
       if (params.protocolVersion !== 1 || Object.keys(params.clientCapabilities).some((key) => key === '_meta')) {
         reject(id, 'Unexpected capabilities');
@@ -132,10 +176,18 @@ lines.on('line', (line) => {
         reject(id, 'Unexpected workspace');
         break;
       }
+      if (params._meta?.yoloMode !== false || (folders.length > 0) !== Boolean(params._meta?.rules) ||
+        folders.some((folder) => !params._meta.rules.includes(JSON.stringify(folder)))) {
+        reject(id, 'Unexpected session settings');
+        break;
+      }
+      permissions = params._meta.autoMode ? 'auto' : 'ask';
+      rules = params._meta.rules ?? '';
       [mcp] = params.mcpServers;
       reply(id, { sessionId: remote, configOptions: configOptions() });
       notify({ sessionUpdate: 'available_commands_update', availableCommands: [
         { name: 'compact', description: 'Summarize older messages' },
+        { name: 'always-approve', description: 'Turn approvals off' },
         { name: 'two words', description: 'Cannot be typed as a command' },
         ...(existsSync(path.join(process.cwd(), '.many-commands')) ? [
           { name: '/review', description: 'Sent with its slash' },
@@ -144,16 +196,20 @@ lines.on('line', (line) => {
         ] : []),
       ] }, remote);
       break;
-    case 'session/resume':
-      if (!authenticated || params.sessionId !== remote || params.cwd !== process.cwd() ||
-        params.mcpServers?.length !== Number(supportsMcp)) {
+    case 'session/resume': {
+      const fork = /^forked-at-\d+$/.test(params.sessionId);
+      if (!authenticated || (params.sessionId !== remote && !fork) || params.cwd !== process.cwd() ||
+        params.mcpServers?.length !== Number(supportsMcp) || params._meta?.yoloMode !== false) {
         reject(id, 'Unexpected resume arguments');
         break;
       }
       [mcp] = params.mcpServers;
       resumed = true;
+      permissions = params._meta.autoMode ? 'auto' : 'ask';
+      // A session saved while planning reports so until it is told otherwise.
       afterFixtureGate('.defer-resume', () => reply(id, { configOptions: configOptions() }));
       break;
+    }
     case 'session/set_config_option': {
       const { configId, value } = params;
       const config = configOptions().find(({ id }) => id === configId);
@@ -195,10 +251,69 @@ lines.on('line', (line) => {
         break;
       }
       prompt = { id };
+      prompts++;
       update('Foreign content', 'another-session');
       update('Grok turn ' + ++count + '. ');
       if (text === 'stop' || text === 'ignore stop') {
         prompt.ignore = text === 'ignore stop';
+        break;
+      }
+      if (text.startsWith('rate limit')) {
+        send({ id, error: { code: -32003, message: 'Rate limited', data: {
+          message: 'API error (status 429 Too Many Requests): ' + (text.endsWith('allowance') ? 'subscription:free-usage-exhausted' : 'slow down') } } });
+        break;
+      }
+      if (text === 'steer') {
+        prompt.steerable = true;
+        break;
+      }
+      if (text === 'mode') {
+        update(`Permissions: ${permissions}${planMode ? ', planning' : ''}${rules && '. ' + rules}`);
+        reply(id, { stopReason: 'end_turn' });
+        break;
+      }
+      if (text === 'question') {
+        prompt.answer = true;
+        ask('_x.ai/ask_user_question', { toolCallId: 'ask-' + count, mode: 'default', questions: [
+          { question: 'Which colour?', multiSelect: null, options: [{ label: 'Red', description: 'Warm' }, { label: 'Blue', description: 'Cool' }] },
+          { question: 'Which extras?', multiSelect: true, options: [{ label: 'Tests' }, { label: 'Docs' }] },
+        ] });
+        break;
+      }
+      if (text.startsWith('exit plan')) {
+        prompt.answer = true;
+        notify({ sessionUpdate: 'current_mode_update', currentModeId: 'plan' });
+        planMode = true;
+        ask('_x.ai/exit_plan_mode', { toolCallId: 'plan-' + count, planContent: text.endsWith('large') ? 'x'.repeat(200_000) : '1. First\n2. Second' });
+        break;
+      }
+      if (text === 'delegate') {
+        session({ sessionUpdate: 'subagent_spawned', subagent_id: 'other', subagent_type: 'explore', description: 'Elsewhere' }, undefined, 'another-session');
+        session({ sessionUpdate: 'subagent_spawned', subagent_id: 'sub-1', subagent_type: 'explore', description: 'Count the files' });
+        session({ sessionUpdate: 'subagent_progress', subagent_id: 'sub-1', tool_call_count: 2 });
+        session({ sessionUpdate: 'subagent_spawned', subagent_id: 'sub-2', subagent_type: 'explore', description: 'Read the notes' });
+        session({ sessionUpdate: 'subagent_finished', subagent_id: 'sub-2', status: 'completed', output: 'Read them.' });
+        session({ sessionUpdate: 'task_backgrounded', task_id: 'task-1', command: 'npm start' }, '_x.ai/task_backgrounded');
+        session({ sessionUpdate: 'task_backgrounded', task_id: 'task-2', command: 'npm test' }, '_x.ai/task_backgrounded');
+        session({ sessionUpdate: 'task_completed', task_snapshot: { task_id: 'task-2', exit_code: 1, output: 'One failed.' } }, '_x.ai/task_completed');
+        update('Delegated.');
+        reply(id, { stopReason: 'end_turn' });
+        break;
+      }
+      if (text === 'subagent approval') {
+        askPermission({ toolCallId: 'child-' + count, title: 'Run child', rawInput: { command: 'ls' },
+          _meta: { 'x.ai/requestingSessionId': 'child-session' } });
+        break;
+      }
+      if (text === 'edit twice') {
+        const file = path.join(process.cwd(), 'notes.txt');
+        const edit = (toolCallId, oldText, newText, line, file_) => notify({ sessionUpdate: 'tool_call', toolCallId, title: 'Edit', kind: 'edit',
+          status: 'completed', content: [{ type: 'diff', path: file_ ?? file, oldText, newText, _meta: { old_line: line, new_line: line } }] });
+        edit('first-' + count, 'one', 'two', 3);
+        edit('second-' + count, 'two', 'three', 3);
+        edit('plan-file-' + count, '', 'private plan', 1, path.join(process.env.GROK_HOME ?? '/nowhere', 'sessions', 'plan.md'));
+        update('Edited.');
+        reply(id, { stopReason: 'end_turn' });
         break;
       }
       if (text.startsWith('Run Echo')) {
@@ -275,7 +390,7 @@ lines.on('line', (line) => {
             : text === 'model' ? 'Model: ' + model + settings
               : text === 'check resumed context' ? 'Resumed: ' + resumed
                 : 'Reply received.');
-      reply(id, { stopReason: 'end_turn' });
+      reply(id, { stopReason: 'end_turn', _meta: { totalTokens: 1_000 * prompts, usage: { costUsdTicks: 2_500_000_000 } } });
       break;
     }
     case 'session/cancel':
@@ -285,6 +400,15 @@ lines.on('line', (line) => {
       }
       break;
     default:
+      if (prompt?.answer && !prompt.cancelled && result) {
+        update('Answer: ' + JSON.stringify(result));
+        if (result.outcome === 'approved') {
+          planMode = false;
+          notify({ sessionUpdate: 'current_mode_update', currentModeId: 'default' });
+        }
+        reply(prompt.id, { stopReason: 'end_turn' });
+        break;
+      }
       if (prompt && !prompt.cancelled && result?.outcome) {
         if (prompt.pending && --prompt.pending) break;
         if (prompt.toolCallId && result.outcome.optionId === 'allow-once') {

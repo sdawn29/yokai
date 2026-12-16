@@ -16,6 +16,21 @@ function options(schema: Fields) {
   return Array.isArray(schema.enum) ? schema.enum.map((value) => ({ value, label: value })) : undefined;
 }
 
+/** An agent's own multiple-choice questions, or nothing when they cannot be shown in full. Each takes a typed answer too. */
+export function questionsFromChoices(asked: readonly {
+  question: string; header?: string; multiSelect?: boolean | null; options: readonly { label: string; description?: string }[];
+}[]) {
+  const shown = agentQuestionsSchema.safeParse(asked.map((item, index) => ({
+    key: `question_${index}`, title: item.header?.slice(0, questionLimits.title) || undefined, prompt: item.question,
+    ...(item.multiSelect && { multiple: true }),
+    options: item.options.map(({ label, description }) => ({ value: label, label, description: description || undefined })),
+    otherKey: `question_${index}_custom`,
+  }))).data;
+  // Two choices with one label could not be told apart in the card or in the answer.
+  if (!shown || shown.some(({ options: choices }) => new Set(choices?.map(({ value }) => value)).size !== choices?.length)) return;
+  return shown;
+}
+
 /** The questions in a form, or nothing when Yokai cannot show all of it. */
 export function questionsFromForm(request: { message: string; requestedSchema?: unknown; [key: string]: unknown }): { questions: AgentQuestion[]; intro?: string } | undefined {
   const schema = record(request.requestedSchema) ? request.requestedSchema : undefined;

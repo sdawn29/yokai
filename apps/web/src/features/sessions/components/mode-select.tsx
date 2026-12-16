@@ -10,7 +10,7 @@ const looks: Record<string, { detail: string; tone: SelectTone; Icon: typeof Han
   default: { detail: 'Asks before acting', tone: 'neutral', Icon: HandIcon },
   acceptEdits: { detail: 'Edits files without asking', tone: 'violet', Icon: PencilIcon },
   plan: { detail: 'Plans first, changes nothing', tone: 'info', Icon: ListChecksIcon },
-  auto: { detail: 'Claude decides what to ask', tone: 'caution', Icon: LightningIcon },
+  auto: { detail: 'The agent decides what to ask', tone: 'caution', Icon: LightningIcon },
   bypassPermissions: { detail: 'Skips every check', tone: 'danger', Icon: ShieldWarningIcon },
 };
 

@@ -26,7 +26,6 @@ export const workbenchChannels = {
   searchWorkspaceFiles: 'yokai:searchWorkspaceFiles',
   setWorkspaceFilesState: 'yokai:setWorkspaceFilesState',
   searchConversations: 'yokai:searchConversations',
-  listGrokModels: 'yokai:listGrokModels',
   cachedAgentModels: 'yokai:cachedAgentModels',
   listAgentCommands: 'yokai:listAgentCommands',
   listAgentModels: 'yokai:listAgentModels',

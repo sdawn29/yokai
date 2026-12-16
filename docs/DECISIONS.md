@@ -106,12 +106,25 @@ Checked against the [xai-org/grok-build source](https://github.com/xai-org/grok-
 
 - Launch is `grok --no-auto-update agent --no-leader stdio`. `--no-auto-update` belongs to `grok`; agent options go after `agent`.
 - `initialize` advertises `cached_token` and `xai.api_key` when usable, and lists models in `_meta.modelState`. That field is an extension, so model discovery fails with a message if it goes.
-- Model and effort are standard session config options. There is no `session/options`, so a draft offers no effort. `modelState` does list each model's `reasoningEfforts`, which Yokai does not read yet.
+- Model and effort are standard session config options. A draft takes its effort levels from `modelState`.
 - 1.0.112 advertises image and embedded-context prompts, `session/resume`, `session/load` and HTTP MCP.
 - Permission requests offer one `allow_once` and one `reject_once` option to a client that names no client type.
-- No flag or capability adds workspace folders, so multi-folder projects are refused.
 
-Not verified: that permission requests carry the `rawInput` or diff Yokai needs before it offers approval (without them it denies), that HTTP MCP servers passed in `session/new` are used, and the shape of the `x.ai/ask_user_question` and `x.ai/exit_plan_mode` requests, which Yokai does not handle.
+## Grok Build feature parity
+
+On December 16, 2026 the adapter gained questions, plan approval, a mode picker, effort on new threads, steering, forking, subagent and background work, a turn diff, a usage meter and multi-folder projects. Grok's extensions are prefixed `_x.ai/` on the wire. They are not part of ACP and can change with any release, so each reply is validated and a missing one costs only that feature.
+
+- `grok --add-dir <dir>` goes before `agent`. It does not tell the model about the folder, so the folders are also named in `_meta.rules`.
+- `session/new` and resume take `_meta.yoloMode` and `autoMode`; `_x.ai/yolo_mode_changed` switches them mid-session and `session/set_mode` enters and leaves plan mode.
+- Grok sends no `usage_update`. Context use is `_meta.totalTokens` on the prompt response against the model's `totalContextTokens`; cost is `usage.costUsdTicks`, 10,000,000,000 to the dollar.
+- A fork point is the last `prompt_index` of `_x.ai/rewind/points`. An interjection adds none.
+- `_x.ai/interject`, `_x.ai/task/kill` and `_x.ai/subagent/cancel` wrap their reply in `result`; `rewind/points` and `session/fork` do not.
+- A rate limit and a used-up allowance are both JSON-RPC error -32003.
+- The turn diff is built from the diffs on edit tool calls. `_x.ai/hunk-tracker/get-hunks` returned nothing in agent mode.
+
+Checked against a signed-in `grok` 1.0.112 through the built adapter: model and effort preview, a question and its answer, the usage reading, a fork point, forking, switching among the three modes, the hidden permission commands. Checked against the same CLI with direct requests only: approvals, extra folders, steering, edit diffs, subagent and background notifications, the plan request and the stop replies. Recorded edit messages from that CLI were replayed through the diff builder and the patch parser. Not checked live: Yokai's own tools over HTTP MCP, stopping a running subagent or background command, approving a plan, and steering through the built adapter. The free allowance for the account ran out during the check.
+
+A background task that finishes and wakes Grok between Yokai turns updates the activity list, but that unprompted reply is not shown.
 
 ## Claude Code through the Agent SDK
 

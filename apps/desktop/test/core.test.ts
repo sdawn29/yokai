@@ -25,7 +25,7 @@ import { codexAgent } from '../src/agents/codex-adapter';
 import { previewCodex } from '../src/agents/codex-models';
 import { CodexWork, terminal } from '../src/agents/codex-work';
 import { acpThread } from '../src/agents/acp-thread';
-import { grokAgent, listGrokModels } from '../src/agents/grok-adapter';
+import { grokAgent, previewGrok } from '../src/agents/grok-adapter';
 import { questionsFromForm } from '../src/agents/agent-questions';
 import { promptWithTranscript } from '../src/agents/transcript-context';
 import { approvalDetails } from '../src/agents/approval-details';
@@ -888,16 +888,25 @@ async function grokExecutable(context: TestContext) {
 test('Grok Build lists named models from the handshake, needs a sign-in and stops on cancellation', async (context) => {
   const { directory, executable } = await grokExecutable(context);
   const signal = new AbortController().signal;
-  assert.deepEqual(await listGrokModels(executable, signal), [
+  const preview = await previewGrok(executable, signal);
+  assert.deepEqual(preview.options, [
     { id: 'standard', name: 'Standard' }, { id: 'fast', name: 'Fast' },
     { id: 'catalog-only', name: 'Catalog only' }, { id: 'configurable', name: 'Configurable' },
   ]);
+  assert.equal(preview.current, 'standard');
+  assert.deepEqual(preview.mode, { current: 'default', options: [
+    { id: 'default', name: 'Manual' }, { id: 'plan', name: 'Plan' }, { id: 'auto', name: 'Auto' }] });
+  // Another model's levels come without a current one.
+  const levels = [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }];
+  assert.deepEqual(modelSettingsFromCatalog(preview, 'configurable')?.effort, { options: levels });
+  assert.equal(modelSettingsFromCatalog(preview, 'fast')?.effort, undefined);
+  assert.deepEqual((await previewGrok(executable, signal, 'configurable')).effort, { current: 'low', options: levels });
   const controller = new AbortController();
-  const cancelled = listGrokModels(executable, controller.signal);
+  const cancelled = previewGrok(executable, controller.signal);
   controller.abort();
   await assert.rejects(cancelled, { code: 'CANCELLED' });
   await writeFile(path.join(directory, '.signed-out'), '');
-  await assert.rejects(listGrokModels(executable, signal), { code: 'FORBIDDEN', message: /Sign in with the Grok Build CLI/ });
+  await assert.rejects(previewGrok(executable, signal), { code: 'FORBIDDEN', message: /Sign in with the Grok Build CLI/ });
 });
 
 test('Grok Build signs in with the cached token and applies the chosen model and effort', async (context) => {
@@ -1617,22 +1626,6 @@ test('Grok ACP retires a child that ignores cancellation', { timeout: 10_000 }, 
     emitText: () => {},
     requestApproval: async () => 'denied',
   }), { code: 'HOST_EXITED' });
-});
-
-test('ACP rejects multi-folder setup when the agent does not advertise support', async (context) => {
-  const workspace = process.cwd();
-  const adapter = acpThread({ provider: 'grok', authMethods: grokAcp.authMethods, workspace, additionalDirectories: [path.dirname(workspace)],
-    launch: () => spawn(process.execPath, [path.join(workspace, 'test/fixtures/grok-acp.mjs')], {
-      cwd: workspace, stdio: ['pipe', 'pipe', 'ignore'],
-    }) });
-  context.after(() => adapter.close());
-  let streamed = false;
-  await assert.rejects(adapter.run({ prompt: 'workspace', scenario: 'reply' }, {
-    signal: new AbortController().signal,
-    emitText: () => { streamed = true; },
-    requestApproval: async () => 'denied',
-  }), { code: 'FORBIDDEN', message: /does not support every folder/ });
-  assert.equal(streamed, false);
 });
 
 test('a trusted command uses its own Keychain scope through the worker and broker', { timeout: 10_000 }, async (context) => {

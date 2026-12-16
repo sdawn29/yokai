@@ -52,7 +52,7 @@ When an external bridge reports an identifiable context-window error, Yokai reco
 
 ## Model picker
 
-Claude Code models, effort levels, modes and commands come from the SDK's `initializationResult()` on a query whose prompt never yields, so nothing is sent to the model and no session is saved. Grok Build reports model settings only for an open session, so a draft offers models alone. The `listAgentModels` IPC operation routes Codex previews to App Server. A connected thread uses its current session options when available. The live adapter revalidates choices and waits for confirmation before sending a prompt. [ACP session options](https://agentclientprotocol.com/rfds/session-options)
+Claude Code models, effort levels, modes and commands come from the SDK's `initializationResult()` on a query whose prompt never yields, so nothing is sent to the model and no session is saved. Grok Build lists models and their effort levels in its `initialize` response. The `listAgentModels` IPC operation serves all three agents and routes Codex previews to App Server. A connected thread uses its current session options when available. The live adapter revalidates choices and waits for confirmation before sending a prompt. [ACP session options](https://agentclientprotocol.com/rfds/session-options)
 
 ## Settings
 
@@ -74,7 +74,7 @@ The optional extension manifest credential binds one registered command to one H
 
 ## Local projects
 
-Electron main owns the project registry. It resolves directories from the native picker and stages their opaque IDs for the New project form. Saving persists the entered name, stable IDs and canonical source paths in the app profile using atomic file replacement. Version 1 records load as single-folder projects with their existing IDs and are written in version 2 on the next change. A thread has one optional project ID. Main revalidates every registered root before starting a project thread. The first root is the working directory and ACP session cwd. Grok Build takes no additional roots, so its adapter refuses a multi-folder project. Codex receives all roots in `runtimeWorkspaceRoots`. Claude Code receives additional folders through `session/new.additionalDirectories` after capability negotiation. Removing a project clears the thread associations while existing processes retain their launch configuration.
+Electron main owns the project registry. It resolves directories from the native picker and stages their opaque IDs for the New project form. Saving persists the entered name, stable IDs and canonical source paths in the app profile using atomic file replacement. Version 1 records load as single-folder projects with their existing IDs and are written in version 2 on the next change. A thread has one optional project ID. Main revalidates every registered root before starting a project thread. The first root is the working directory and ACP session cwd. Grok Build receives additional roots as `--add-dir` launch flags and in the session's rules. Codex receives all roots in `runtimeWorkspaceRoots`. Claude Code receives additional folders through `session/new.additionalDirectories` after capability negotiation. Removing a project clears the thread associations while existing processes retain their launch configuration.
 
 ## GitHub extension
 

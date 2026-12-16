@@ -11,7 +11,7 @@ import { mockAgent } from '../agents/mock-adapter';
 import { AgentSessions } from '../agents/sessions';
 import type { ExternalAgentFactory } from '../agents/adapter';
 import { AgentHistory } from '../agents/history';
-import { grokAgent, listGrokModels } from '../agents/grok-adapter';
+import { grokAgent, previewGrok } from '../agents/grok-adapter';
 import { previewCodex } from '../agents/codex-models';
 import { codexAgent } from '../agents/codex-adapter';
 import { claudeAgent } from '../agents/claude-adapter';
@@ -77,13 +77,12 @@ const externalAdapters = { grok: grokAgent, codex: codexAgent, claude: claudeAge
 const activeProviders: Partial<Record<ExternalAgentProvider, {
   executable: string; controller: AbortController; factory: ExternalAgentFactory;
 }>> = {};
-type CatalogProvider = Actions['listAgentModels']['args']['provider'];
 type ModelPreview = Actions['listAgentModels']['result'];
 const catalogs = {
+  grok: { models: new Map<string | undefined, ModelPreview>() },
   codex: { models: new Map<string | undefined, ModelPreview>() },
   claude: { models: new Map<string | undefined, ModelPreview>() },
-} satisfies Record<CatalogProvider, unknown>;
-let grokModels: AgentModel[] = [];
+} satisfies Record<ExternalAgentProvider, unknown>;
 let savedHistoryError: string | undefined;
 const history = new AgentHistory(storage, (message) => {
   savedHistoryError = message;
@@ -97,8 +96,7 @@ function configureExternalProvider(provider: ExternalAgentProvider, { enabled, a
   if (previous?.executable === executable) return previous?.factory;
 
   previous?.controller.abort(new YokaiError('CANCELLED', `${agentProviderNames[provider]} settings changed.`));
-  if (provider === 'grok') grokModels = [];
-  else catalogs[provider].models.clear();
+  catalogs[provider].models.clear();
 
   if (!executable) {
     delete activeProviders[provider];
@@ -210,9 +208,7 @@ async function selectFolders(title: string, buttonLabel: string, multiple = fals
 
 function requestedModel(provider: AgentProvider, modelId?: string, projectId?: string) {
   if (!modelId || !isExternalAgent(provider)) return;
-  const catalog = provider === 'grok' ? undefined : catalogs[provider].models.get(projectId);
-  const models = provider === 'grok' ? (grokModels.length ? grokModels : cachedGrokModels())
-    : (catalog ?? cachedAgentCatalog(provider, projectId))?.options;
+  const models = (catalogs[provider].models.get(projectId) ?? cachedAgentCatalog(provider, projectId))?.options;
   const model = models?.find(({ id }) => id === modelId);
   if (!model) throw new YokaiError('INVALID_INPUT', `Choose a model from the current ${agentProviderNames[provider]} model list.`);
   return model;
@@ -228,11 +224,7 @@ function readCachedCatalog(provider: ExternalAgentProvider, projectId?: string) 
   }
 }
 
-function cachedGrokModels() {
-  return actionSchemas.listGrokModels.result.safeParse(readCachedCatalog('grok')).data;
-}
-
-function cachedAgentCatalog(provider: CatalogProvider, projectId?: string) {
+function cachedAgentCatalog(provider: ExternalAgentProvider, projectId?: string) {
   // The persisted cache is scoped to the executable and project, not the signed-in account.
   if (provider === 'codex') return;
   return actionSchemas.listAgentModels.result.safeParse(readCachedCatalog(provider, projectId)).data;
@@ -545,16 +537,9 @@ const handlers: IpcHandlers = {
     return storage.searchConversations(query);
   },
   cachedAgentModels: async ({ projectId }) => ({
-    grok: grokModels.length ? grokModels : cachedGrokModels(),
+    grok: catalogs.grok.models.get(projectId) ?? cachedAgentCatalog('grok', projectId),
     codex: catalogs.codex.models.get(projectId) ?? cachedAgentCatalog('codex', projectId),
     claude: catalogs.claude.models.get(projectId) ?? cachedAgentCatalog('claude', projectId),
-  }),
-  listGrokModels: ({ requestId }) => runExternal(requestId, 'grok', async (executable, signal) => {
-    const models = await listGrokModels(executable, signal);
-    signal.throwIfAborted();
-    grokModels = models;
-    saveCatalog('grok', executable, models);
-    return grokModels;
   }),
   listAgentCommands: ({ requestId, provider, projectId }) => runExternal(requestId, provider, async (_executable, signal) => {
     const temporary = projectId ? undefined : await mkdtemp(path.join(tmpdir(), 'yokai-agent-commands-'));
@@ -573,7 +558,8 @@ const handlers: IpcHandlers = {
       const [workspace, ...additionalRoots] = projectId ? await projects.workspaces(projectId) : [await realpath(temporary!)];
       if (!workspace) throw new YokaiError('NOT_FOUND', 'This project is unavailable.');
       signal.throwIfAborted();
-      const models = provider === 'codex' ? await previewCodex(executable, workspace, signal)
+      const models = provider === 'grok' ? await previewGrok(executable, signal)
+        : provider === 'codex' ? await previewCodex(executable, workspace, signal)
         : await claudeCatalog(loadClaudeSdk, executable, workspace, additionalRoots, signal);
       signal.throwIfAborted();
       const catalog = actionSchemas.listAgentModels.result.parse(models);
@@ -592,9 +578,6 @@ const handlers: IpcHandlers = {
     if (!modelId || thread?.provider !== provider || !thread.models?.options.some(({ id }) => id === modelId)) {
       requestedModel(provider, modelId, projectId);
     }
-    // Grok Build reports a model's settings only once a session is open.
-    if (provider === 'grok') return null;
-
     const standaloneRoot = thread && !projectId ? agents.workspace(thread.id).standaloneRoot : undefined;
     const temporary = projectId || standaloneRoot ? undefined : await mkdtemp(path.join(tmpdir(), 'yokai-model-settings-'));
     try {
@@ -606,6 +589,7 @@ const handlers: IpcHandlers = {
       signal.throwIfAborted();
       const threadExecutable = thread?.provider === provider ? agents.threadExecutable(thread.id) : undefined;
       const previewExecutable = threadExecutable ?? executable;
+      if (provider === 'grok') return modelSettingsFromCatalog(await previewGrok(previewExecutable, signal, modelId), modelId);
       if (provider === 'codex') {
         return modelSettingsFromCatalog(await previewCodex(previewExecutable, workspace, signal, modelId), modelId);
       }

@@ -469,11 +469,10 @@ export const agentActions = {
       id: agentSessionId, title: z.string().min(1).max(120), snippet: z.string().max(conversationSearchLimits.snippet),
     })).max(conversationSearchLimits.results),
   },
-  listGrokModels: { args: z.strictObject({ requestId: z.uuid() }), result: agentModelCatalogSchema },
   cachedAgentModels: {
     args: z.strictObject({ projectId: projectId.optional() }),
     result: z.strictObject({
-      grok: agentModelCatalogSchema.optional(),
+      grok: agentModelPreviewSchema.optional(),
       codex: agentModelPreviewSchema.optional(),
       claude: agentModelPreviewSchema.optional(),
     }),
@@ -482,7 +481,7 @@ export const agentActions = {
     args: z.strictObject({ provider: externalAgentProvider, requestId: z.uuid(), projectId: projectId.optional() }),
     result: z.array(agentCommand).max(agentCommandLimits.commands),
   },
-  listAgentModels: { args: z.strictObject({ provider: z.enum(['codex', 'claude']), requestId: z.uuid(), projectId: projectId.optional() }), result: agentModelPreviewSchema },
+  listAgentModels: { args: z.strictObject({ provider: externalAgentProvider, requestId: z.uuid(), projectId: projectId.optional() }), result: agentModelPreviewSchema },
   previewAgentModel: {
     args: z.strictObject({ provider: externalAgentProvider, modelId: modelId.optional(), scope: workspaceScope.optional(), requestId: z.uuid() }),
     result: agentModelConfigurationSchema.nullable(),

@@ -80,7 +80,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const { groups, catalogs, permissionModes } = useModelChoices({ grokAvailable, codexAvailable, claudeAvailable, nativeModels, projectId: session.projectId,
     enabled: !session.historyOnly, session });
   const modelValue = modelChoiceValue(session.provider, isNativeAgent(session.provider) ? undefined : session.models?.current ?? session.model?.id);
-  const modes = (session.provider === 'claude' || session.provider === 'codex') && !session.historyOnly && !providerUnavailable
+  const modes = isExternalAgent(session.provider) && !session.historyOnly && !providerUnavailable
     ? session.models?.mode ?? (session.newAgentSession ? permissionModes[session.provider] : undefined) : undefined;
   useEffect(() => {
     if (canReconnect && !providerUnavailable && isIdle) mutate({ type: 'resume', args: { sessionId: session.id } });
@@ -180,7 +180,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
           const hasReply = Boolean(turn.status === 'running' || turn.proposedPlan || turn.response || turn.responseTruncated || turn.approval || turn.plan?.length || turn.toolCalls?.length || turn.notices?.length || turn.questions?.length || turn.error
             || turn.startedAt !== undefined || turn.elapsedMs !== undefined || turn.status === 'stopped' || turn.status === 'interrupted');
           const forkTarget = fork.variables?.turnId === turn.id;
-          const canFork = (session.provider === 'codex' || session.provider === 'claude') && available[session.provider] && !session.historyOnly && !active &&
+          const canFork = isExternalAgent(session.provider) && available[session.provider] && !session.historyOnly && !active &&
             !configuringModel && !actions.isPending && turn.status === 'completed' && forkable.has(turn.id);
           return <article key={turn.id} className="flex min-w-0 flex-col gap-3" aria-label="Conversation turn">
             {turn.attachments && <AttachmentList items={turn.attachments} className="max-w-[80%] justify-end self-end" />}

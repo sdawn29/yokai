@@ -50,7 +50,7 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
   const canPlan = selection?.provider === 'codex' && catalogs.Codex.data?.supportsPlanMode;
   const planMode = selection?.provider === 'codex' && planning;
   const disabled = Boolean(planMode && !canPlan) || loading || create.isPending || !selection || Boolean(projectId && !project);
-  const modes = selection?.provider === 'claude' || selection?.provider === 'codex' ? permissionModes[selection.provider] : undefined;
+  const modes = selection && isExternalAgent(selection.provider) ? permissionModes[selection.provider] : undefined;
 
   function setProject(project?: string) {
     setPlanning('new', undefined);

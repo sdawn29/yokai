@@ -1612,24 +1612,46 @@ test('Grok Build takes a model before the first message and changes its effort i
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
   const message = page.getByRole('textbox', { name: 'Message', exact: true });
   const picker = page.getByRole('button', { name: 'Model', exact: true });
+  const effort = page.getByRole('slider', { name: 'Effort', exact: true });
+  const use = page.getByRole('button', { name: 'Use model', exact: true });
   await picker.press('Enter');
   await page.getByRole('option', { name: 'Configurable', exact: true }).click();
-  await picker.getByText('Configurable', { exact: true }).waitFor();
+  await chooseEffort(effort, 'High');
+  await use.click();
+  await picker.getByText('High', { exact: true }).waitFor();
   await message.fill('model');
   const send = page.getByRole('button', { name: 'Send message', exact: true });
   await send.click();
   const log = page.getByRole('log', { name: 'Agent conversation' });
-  await log.getByText(/Grok turn 1\. Model: configurable\. Effort: low/).waitFor();
+  await log.getByText(/Grok turn 1\. Model: configurable\. Effort: high/).waitFor();
   await page.getByText('Response complete.', { exact: true }).waitFor();
 
   await picker.press('Enter');
-  const effort = page.getByRole('slider', { name: 'Effort', exact: true });
-  await chooseEffort(effort, 'High');
-  await page.getByRole('button', { name: 'Use model', exact: true }).click();
-  await picker.getByText('High', { exact: true }).waitFor();
+  await chooseEffort(effort, 'Low');
+  await use.click();
+  await picker.getByText('Low', { exact: true }).waitFor();
   await message.fill('model');
   await send.click();
-  await log.getByText(/Grok turn 2\. Model: configurable\. Effort: high/).waitFor();
+  await log.getByText(/Grok turn 2\. Model: configurable\. Effort: low/).waitFor();
+
+  const mode = page.getByRole('combobox', { name: 'Mode', exact: true });
+  const chooseMode = async (name: string) => {
+    await mode.and(page.locator(':enabled')).click();
+    await page.getByRole('option', { name: new RegExp('^' + name) }).click();
+    await mode.getByText(name, { exact: true }).waitFor();
+  };
+  await mode.getByText('Manual', { exact: true }).waitFor();
+  await chooseMode('Plan');
+  await message.fill('mode');
+  await send.click();
+  await log.getByText(/Permissions: ask, planning/).waitFor();
+  await page.getByRole('button', { name: 'New thread', exact: true }).click();
+  await chooseMode('Auto');
+  await picker.press('Enter');
+  await page.getByRole('option', { name: 'Fast', exact: true }).click();
+  await message.fill('mode');
+  await send.click();
+  await log.getByText(/Permissions: auto$/).waitFor();
 });
 
 test('an HTTP-capable ACP agent runs the shared Echo tool through workbench approval', { timeout: 40_000 }, async (context) => {
@@ -2337,8 +2359,12 @@ test('desktop can pick a catalog model before the first Grok ACP thread', { time
   await filePaths.getByRole('button', { name: outsidePath, exact: true }).press('Enter');
   await pane.getByRole('alert').getByText('This file is outside the thread workspace.').waitFor();
   assert.equal(await pane.getByText('Out-of-scope file contents').count(), 0);
-  await log.getByRole('region', { name: 'Changed files' }).getByRole('button', { name: /sample\.txt/ }).press('Enter');
-  await tree.getByRole('treeitem', { name: 'sample.txt', exact: true }).and(page.locator('[aria-selected="true"]')).waitFor();
+  // The turn has one diff, so a changed file opens its patch in place.
+  const changed = log.getByRole('region', { name: 'Changed files' });
+  await changed.getByText('1 file changed', { exact: true }).waitFor();
+  await changed.getByRole('button', { name: /sample\.txt/ }).press('Enter');
+  await changed.getByText('new tail').first().waitFor();
+  await changed.getByRole('button', { name: /sample\.txt/ }).press('Enter');
   await edit.press('Enter');
   const diff = tools.getByLabel(`Changes to ${samplePath}`, { exact: true });
   await diff.waitFor();
@@ -4173,7 +4199,8 @@ test('Claude Code advertises its models, and receives every project root', { tim
   await chooseEffort(effort, 'Medium');
   await button('Use model').click();
   await button('Model').getByText('Haiku', { exact: true }).waitFor();
-  await button('Model').locator('img[src*="claude"]').evaluate((image: HTMLImageElement) => image.decode());
+  // The picker cross-fades, so the choice on its way out is briefly in the button too.
+  await button('Model').locator('.picker-choice:not([aria-hidden="true"]) img[src*="claude"]').evaluate((image: HTMLImageElement) => image.decode());
   await page.getByRole('textbox', { name: 'Message' }).fill('workspace');
   await button('Send message').click();
   await log.getByText('Claude Code turn 1. Workspace: workspace, shared. Model: haiku. Effort: medium', { exact: true }).waitFor();

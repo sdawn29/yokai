@@ -1,17 +1,18 @@
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { Readable, Writable } from 'node:stream';
-import { z } from 'zod';
-import { agentModelCatalogSchema, agentProviderNames, YokaiError } from '@yokai/workbench-contract';
+import { agentProviderNames, YokaiError } from '@yokai/workbench-contract';
 import type { AgentModels, AgentModelSettings } from '@yokai/workbench-contract';
 import { acpLimits, grokAcp } from '../config/constants';
 import { agentEnvironment } from './executable';
 import { acpThread, terminateAcpProcess } from './acp-thread';
+import { grokPreview } from './grok-models';
 import type { ToolRegistry } from './agent-tools';
 
-export function launchGrok(executable: string, workspace: string) {
+export function launchGrok(executable: string, workspace: string, additionalRoots: readonly string[] = []) {
   const home = process.env[grokAcp.homeEnv];
-  return spawn(executable, [...grokAcp.args], {
+  const folders = additionalRoots.flatMap((folder) => ['--add-dir', folder]);
+  return spawn(executable, [...grokAcp.globalArgs, ...folders, ...grokAcp.agentArgs], {
     cwd: workspace,
     env: { ...agentEnvironment(), ...(home && { [grokAcp.homeEnv]: home }) },
     stdio: ['pipe', 'pipe', 'ignore'],
@@ -23,17 +24,12 @@ export function grokAgent(executable: string, workspace: string, additionalRoots
   return acpThread({
     provider: 'grok', workspace, additionalDirectories: additionalRoots, initialModel, initialSettings, modelsChanged, tools,
     authMethods: grokAcp.authMethods,
-    launch: () => launchGrok(executable, workspace),
+    launch: () => launchGrok(executable, workspace, additionalRoots),
   });
 }
 
-/** Grok Build's extension to the initialize response. `grok models` prints IDs only, this has names too. */
-const modelState = z.object({
-  availableModels: z.array(z.object({ modelId: z.string(), name: z.string().optional() })),
-});
-
-/** Reads the account's models from the ACP handshake, without opening a session. */
-export async function listGrokModels(executable: string, signal: AbortSignal) {
+/** Reads the account's models and their settings from the ACP handshake, without opening a session. */
+export async function previewGrok(executable: string, signal: AbortSignal, modelId?: string) {
   const name = agentProviderNames.grok;
   const sdk = await import('@agentclientprotocol/sdk');
   if (signal.aborted) throw new YokaiError('CANCELLED', 'Model discovery was cancelled.');
@@ -59,13 +55,7 @@ export async function listGrokModels(executable: string, signal: AbortSignal) {
     if (advertised.length && !advertised.some(({ id }) => grokAcp.authMethods.some((method) => method === id))) {
       throw new YokaiError('FORBIDDEN', `Sign in with the ${name} CLI to load available models.`);
     }
-    const entries = new Map<string, string>();
-    for (const { modelId, name: label } of modelState.safeParse(initialized._meta?.modelState).data?.availableModels ?? []) {
-      if (!entries.has(modelId)) entries.set(modelId, label?.trim().slice(0, 120) || modelId.slice(0, 120));
-    }
-    const models = agentModelCatalogSchema.safeParse([...entries].map(([id, label]) => ({ id, name: label })));
-    if (!models.success) throw new YokaiError('INVALID_OUTPUT', `${name} returned no readable model list. Check the CLI sign-in and version.`);
-    return models.data;
+    return grokPreview(initialized._meta?.modelState, modelId);
   } catch (error) {
     if (error instanceof YokaiError) throw error;
     if (signal.aborted) throw new YokaiError('CANCELLED', 'Model discovery was cancelled.');

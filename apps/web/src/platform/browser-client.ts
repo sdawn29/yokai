@@ -53,7 +53,6 @@ export const browserClient: WorkbenchClient = {
     readWorkspaceChanges: desktopOnly,
     searchWorkspaceFiles: desktopOnly,
     setWorkspaceFilesState: desktopOnly,
-    listGrokModels: desktopOnly,
     cachedModels: desktopOnly,
     listCommands: desktopOnly,
     listAgentModels: desktopOnly,

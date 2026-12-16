@@ -1,7 +1,7 @@
 import { agentProviderNames, nativeAgentProvider } from '@yokai/workbench-contract';
 import type { Actions, AgentModel, AgentModelConfiguration, AgentModels, AgentProvider, AgentSession, ExternalAgentProvider, NativeModels } from '@yokai/workbench-contract';
 import type { PickerItem } from '@yokai/ui';
-import { useAgentModels, useCachedModelCatalogs, useGrokModels } from './agent-queries';
+import { useAgentModels, useCachedModelCatalogs } from './agent-queries';
 
 interface ModelOption extends PickerItem {
   modelId?: string;
@@ -42,7 +42,7 @@ export function useModelChoices({ grokAvailable, codexAvailable, claudeAvailable
   const codexEnabled = codexAvailable && usesCatalog('codex');
   const claudeEnabled = claudeAvailable && usesCatalog('claude');
   const cached = useCachedModelCatalogs(grokEnabled || codexEnabled || claudeEnabled, projectId).data;
-  const grok = useGrokModels(grokEnabled);
+  const grok = useAgentModels('grok', grokEnabled, projectId);
   const codex = useAgentModels('codex', codexEnabled, projectId);
   const claude = useAgentModels('claude', claudeEnabled, projectId);
   const grokModels = grok.data ?? cached?.grok;
@@ -69,8 +69,7 @@ export function useModelChoices({ grokAvailable, codexAvailable, claudeAvailable
       value: modelChoiceValue(provider, id), modelId: id, label: name,
       detail: (counts.get(name) ?? 0) > 1 ? id : undefined, keywords: [id],
       configuration: configuration?.current === id ? configuration : undefined,
-      // Grok Build has no settings to preview before a session opens.
-      preview: provider !== 'grok' && configuration?.current !== id,
+      preview: configuration?.current !== id,
       previewConfiguration: previewConfiguration(id),
       recommendedEffort: modelEfforts.get(id)?.recommended,
     }));
@@ -80,11 +79,11 @@ export function useModelChoices({ grokAvailable, codexAvailable, claudeAvailable
         ? { ...item, value: provider, modelId: undefined, keywords: [...item.keywords, 'default'] } : item);
     }
     return current && !current.newAgentSession && namedModels.length
-      ? namedModels : [{ value: provider, label: `${agentProviderNames[provider]} default`, preview: provider !== 'grok', previewConfiguration: previewConfiguration() }, ...namedModels];
+      ? namedModels : [{ value: provider, label: `${agentProviderNames[provider]} default`, preview: true, previewConfiguration: previewConfiguration() }, ...namedModels];
   }
 
   const groups: AgentChoices[] = [];
-  if (grokAvailable) groups.push({ provider: 'grok', items: options('grok', grokModels ?? []) });
+  if (grokAvailable) groups.push({ provider: 'grok', items: options('grok', grokModels?.options ?? [], grokModels) });
   if (codexAvailable) groups.push({ provider: 'codex', items: options('codex', codexModels?.options ?? [], codexModels) });
   if (claudeAvailable) groups.push({ provider: 'claude', items: options('claude', claudeModels?.options ?? [], claudeModels) });
   for (const provider of nativeAgentProvider.options) {
@@ -92,7 +91,7 @@ export function useModelChoices({ grokAvailable, codexAvailable, claudeAvailable
     if (model) groups.push({ provider, items: [{ value: provider, label: model.name }] });
   }
   groups.push({ provider: 'mock', items: [{ value: 'mock', label: 'Mock agent' }] });
-  return { groups, permissionModes: { claude: claudeModels?.mode, codex: codexModels?.mode }, catalogs: {
+  return { groups, permissionModes: { grok: grokModels?.mode, claude: claudeModels?.mode, codex: codexModels?.mode }, catalogs: {
     [agentProviderNames.grok]: { ...grok, data: grokModels },
     Codex: { ...codex, data: codexModels },
     [agentProviderNames.claude]: { ...claude, data: claudeModels },

@@ -27,7 +27,7 @@ Local model and port changes apply when saved and persist across launches. Launc
 
 ### Use projects
 
-In **Home**, choose **Add project**, enter a project name and use **Add folders** to select one or more local source folders. You can use the picker again to add folders from different locations. Choose **Create project** to save it. Open the project from the sidebar and choose **New thread**, or pick a project directly in the new thread composer. External agents use the first source folder as their working directory. Grok Build takes one folder, so it refuses a project with more. Codex uses runtime workspace roots. Claude Code requires a bridge that advertises additional directory support.
+In **Home**, choose **Add project**, enter a project name and use **Add folders** to select one or more local source folders. You can use the picker again to add folders from different locations. Choose **Create project** to save it. Open the project from the sidebar and choose **New thread**, or pick a project directly in the new thread composer. External agents use the first source folder as their working directory. Grok Build gets the other folders with `--add-dir` and is told about them. Codex uses runtime workspace roots. Claude Code requires a bridge that advertises additional directory support.
 
 Project names, source folders, and agent threads are remembered across launches. **Remove project** forgets the registration and moves its threads to **Standalone threads**. Project files stay on disk.
 
@@ -64,11 +64,13 @@ Cursor's CLI is now [Grok Build](https://docs.grok.com/build/cli/reference), and
 2. Run `pnpm build && pnpm start`. Yokai checks `~/.grok/bin/grok` on launch. If your CLI lives elsewhere, select it under **Settings → Grok Build** or use an absolute launch override, for example `YOKAI_GROK=/path/to/grok pnpm start`.
 3. In **Home**, choose **New thread**, pick a model from the composer's **Model** menu and send a text prompt. If you selected **No project**, Yokai asks for a standalone working folder. Use **Stop response** to cancel. When Grok Build supplies a reviewable action and one-time approval options, Yokai shows the operation details with **Deny** and **Allow once**.
 
-Yokai shows the last successful model list from the local cache and refreshes it in the background. Effort appears once a thread has a session, for models that offer it. Grok Build takes images and text files.
+Yokai shows the last successful model list from the local cache and refreshes it in the background. Effort can be chosen before the first message, for models that offer it. Grok Build takes images and text files.
 
-Grok Build uses its own account, configured tools and permissions. If its configuration approves actions automatically, they run without asking Yokai. After restarting Yokai, reopen a saved thread to resume it when the CLI still has the original session. The browser preview uses sample sessions.
+The **Mode** chip offers **Manual**, **Plan** and **Auto**. Yokai names the mode for every session, so an always-approve setting in your Grok configuration does not apply to Yokai threads, and `/always-approve` and `/auto-review` are not offered. Questions and plans arrive as cards. While a reply runs you can steer it, and finished replies offer **Fork conversation**. Subagents and background commands appear under **Agent activity**. **Changed files** shows the edits Grok made through its edit tools, not changes made by shell commands.
 
-This adapter follows the [published Grok Build source](https://github.com/xai-org/grok-build) and is tested against a fake CLI. The handshake, model list and signed-out messages were also checked against `grok` 1.0.112; no signed-in turn has been run.
+Grok Build uses its own account, configured tools and allow rules. After restarting Yokai, reopen a saved thread to resume it when the CLI still has the original session. The browser preview uses sample sessions.
+
+This adapter follows the [published Grok Build source](https://github.com/xai-org/grok-build) and is tested against a fake CLI. It was also checked against a signed-in `grok` 1.0.112; [the decision record](docs/DECISIONS.md#grok-build-feature-parity) says which parts.
 
 ### Connect Codex App Server
 

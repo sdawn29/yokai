@@ -1,8 +1,8 @@
 import type { CanUseTool, OnElicitation, PermissionResult } from '@anthropic-ai/claude-agent-sdk' with { 'resolution-mode': 'import' };
-import { agentLimits, agentProviderNames, agentQuestionsSchema, questionLimits } from '@yokai/workbench-contract';
+import { agentLimits, agentProviderNames } from '@yokai/workbench-contract';
 import { z } from 'zod';
 import type { TurnContext } from './adapter';
-import { formContent, questionsFromForm } from './agent-questions';
+import { formContent, questionsFromChoices, questionsFromForm } from './agent-questions';
 import { readableJson } from './approval-details';
 
 const name = agentProviderNames.claude;
@@ -18,15 +18,8 @@ const askInput = z.object({ questions: z.array(z.object({
 function questions(input: unknown) {
   const asked = askInput.safeParse(input).data?.questions;
   if (!asked) return;
-  const shown = agentQuestionsSchema.safeParse(asked.map((item, index) => ({
-    key: `question_${index}`, title: item.header?.slice(0, questionLimits.title) || undefined, prompt: item.question,
-    ...(item.multiSelect && { multiple: true }),
-    options: item.options.map(({ label, description }) => ({ value: label, label, description: description || undefined })),
-    otherKey: `question_${index}_custom`,
-  }))).data;
-  // Two choices with one label could not be told apart in the card or in the answer.
-  if (!shown || shown.some(({ options }) => new Set(options?.map(({ value }) => value)).size !== options?.length)) return;
-  return { shown, asked };
+  const shown = questionsFromChoices(asked);
+  return shown && { shown, asked };
 }
 
 /** Puts what Claude asks for in front of the person, one card at a time. */

@@ -1,10 +1,12 @@
+import { homedir } from 'node:os';
 import path from 'node:path';
 import type { ChildProcessByStdio } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
+import { z } from 'zod';
 import { agentActivityLimits, agentLimits, agentModelsSchema, agentProviderNames, agentUsageSchema, YokaiError } from '@yokai/workbench-contract';
 import type { AgentAttachment, AgentCommand, AgentModels, AgentModelSettings, AgentUsage } from '@yokai/workbench-contract';
 import type { ClientConnection, ContentBlock, NewSessionRequest, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, ToolCallUpdate } from '@agentclientprotocol/sdk' with { "resolution-mode": "import" };
-import { acpLimits } from '../config/constants';
+import { acpLimits, grokAcp } from '../config/constants';
 import { toolPreview } from './adapter';
 import { agentCommands } from './agent-commands';
 import { approvalDetails } from './approval-details';
@@ -13,11 +15,31 @@ import { ContextWindowError, reportsContextOverflow } from './context-window';
 import { outputTail } from './tool-output';
 import { startAgentMcp } from './agent-mcp';
 import type { ToolRegistry } from './agent-tools';
+import { GrokTurnDiff } from './grok-diff';
+import { grokModelState, grokModeCommands, grokModes, grokSessionModels } from './grok-models';
+import { answerQuestions, askRequest, planRequest, reviewPlan } from './grok-requests';
+import { GrokWork } from './grok-work';
 
 type Acp = typeof import('@agentclientprotocol/sdk', { with: { "resolution-mode": "import" } });
 type AgentProcess = ChildProcessByStdio<Writable, Readable, null>;
 
 const selectChoices = agentModelsSchema.pick({ current: true, options: true });
+const modeCommand = new RegExp(`^\\s*/(${grokModeCommands.join('|')})(\\s|$)`);
+/** Grok Build counts cost in ticks, ten billion to the dollar. */
+const ticksPerDollar = 1e10;
+/** Grok Build’s JSON-RPC code for a rate or usage limit. */
+const rateLimited = -32003;
+
+const promptMeta = z.object({
+  totalTokens: z.number().int().nonnegative(),
+  usage: z.object({ costUsdTicks: z.number().nonnegative().optional().catch(undefined) }).optional().catch(undefined),
+});
+const rewindPoints = z.object({ rewind_points: z.array(z.object({ prompt_index: z.number().int().nonnegative() })) });
+const forked = z.object({ newSessionId: z.string().min(1).max(256) });
+const sessionNotification = z.object({ sessionId: z.string(), update: z.record(z.string(), z.unknown()) });
+const interjected = z.object({ result: z.object({ status: z.literal('queued') }) });
+const subagentCancelled = z.object({ result: z.object({ cancelled: z.literal(true) }) });
+const taskKilled = z.object({ result: z.object({ outcome: z.enum(['killed', 'already_exited']) }) });
 
 function readSelect(config: SessionConfigOption | undefined) {
   if (config?.type !== 'select' || typeof config.id !== 'string' || !config.id.trim() || config.id.length > 256) return;
@@ -81,13 +103,15 @@ async function permission(
   if (!hasDetails || allow.length !== 1 || !deny || !uniqueOptionIds) return reject;
 
   const { details, kind } = approvalDetails(params.toolCall);
+  const requester = params.toolCall._meta?.['x.ai/requestingSessionId'];
+  const subagent = typeof requester === 'string' && requester !== sessionId;
   if (details.length > agentLimits.agentApprovalDetails) {
     active.emitNotice?.(`${providerName} asked for “${title?.trim().slice(0, 200) || 'a tool call'}” (${Math.ceil(details.length / 1024)} KB). ` +
       `Yokai can show up to ${agentLimits.agentApprovalDetails / 1024} KB, so it denied the request. Nothing was run.`);
     return reject;
   }
   try {
-    const description = title?.trim() || `${providerName} requests permission`;
+    const description = `${subagent ? 'Subagent · ' : ''}${title?.trim() || `${providerName} requests permission`}`;
     const choice = await active.requestApproval(description.slice(0, 256), details, requestSignal, kind);
     if (active.signal.aborted || requestSignal?.aborted) return cancelled;
     return choice === 'approved' ? { outcome: { outcome: 'selected', optionId: allow[0]!.optionId } } : reject;
@@ -175,6 +199,11 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
   let child: AgentProcess | undefined;
   let sessionId: string | undefined;
   let supportsResume = false;
+  let mode = initialSettings?.mode ?? 'default';
+  const work = new GrokWork();
+  const contextSizes = new Map<string, number>();
+  let spent: number | undefined;
+  let turnDiff: GrokTurnDiff | undefined;
   let takes: { image?: boolean; embeddedContext?: boolean } = {};
 
   function promptBlocks(prompt: string, attachments: AgentAttachment[] = []): ContentBlock[] {
@@ -208,9 +237,36 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     if (advertised && advertised.sessionId === sessionId) commandsChanged?.(advertised.commands);
   }
 
+  const sessionModels = () => modelConfig && grokSessionModels(modelConfig.models, mode);
+
   function publishModels(configOptions: SessionConfigOption[] = []) {
     modelConfig = modelConfiguration(configOptions);
-    modelsChanged(modelConfig?.models);
+    modelsChanged(sessionModels());
+  }
+
+  /** Plan is a session mode in Grok Build. Manual and Auto are its permission modes. */
+  async function setMode(next: string, previous = mode) {
+    if (!connection || !acp || !sessionId || !grokModes.some(({ id }) => id === next)) {
+      throw new YokaiError('INVALID_INPUT', 'This mode is unavailable for the thread.');
+    }
+    if (next === 'plan' || previous === 'plan') {
+      await connection.agent.request(acp.methods.agent.session.setMode, { sessionId, modeId: next === 'plan' ? 'plan' : 'default' });
+    }
+    await connection.agent.notify('_x.ai/yolo_mode_changed', { yolo_mode: false, auto_mode: next === 'auto' });
+    mode = next;
+    modelsChanged(sessionModels());
+  }
+
+  async function changeMode(next: string) {
+    const timer = setTimeout(() => { void close(new YokaiError('TIMEOUT', `${name} did not respond to the mode change.`)); }, acpLimits.setupMs);
+    try {
+      await setMode(next);
+    } catch (error) {
+      if (error instanceof YokaiError) throw error;
+      throw new YokaiError('INTERNAL', `${name} could not change the mode.`);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   async function setOption(kind: 'model' | 'effort' | 'contextLength', value: string, label: string) {
@@ -237,6 +293,25 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     }
   }
 
+  function reportTurnUsage(meta: unknown) {
+    const report = promptMeta.safeParse(meta).data;
+    const size = contextSizes.get(modelConfig?.model.choices.current ?? '');
+    if (!report || !size) return;
+    const ticks = report.usage?.costUsdTicks;
+    if (ticks !== undefined) spent = (spent ?? 0) + ticks / ticksPerDollar;
+    const usage = agentUsageSchema.safeParse({ used: report.totalTokens, size, ...(spent !== undefined && { cost: { amount: spent, currency: 'USD' } }) });
+    if (usage.success) reportUsage?.(usage.data);
+  }
+
+  /** A fork names the last prompt it keeps, so note which one this turn was. Without it the reply cannot be forked. */
+  async function recordForkPoint(live: string, turn: TurnContext, signal: AbortSignal) {
+    if (!connection || !turn.recordTurnId) return;
+    const reply = await connection.agent.request('_x.ai/rewind/points', { sessionId: live },
+      { cancellationSignal: AbortSignal.any([signal, AbortSignal.timeout(acpLimits.commandsMs)]), stopWaitingOnCancel: true }).catch(() => undefined);
+    const points = rewindPoints.safeParse(reply).data?.rewind_points;
+    if (points?.length) turn.recordTurnId(String(Math.max(...points.map((point) => point.prompt_index))));
+  }
+
   async function configureSettings(settings?: AgentModelSettings) {
     if (settings?.contextLength && !modelConfig?.contextLength?.choices.options.some(({ id }) => id === settings.contextLength)) {
       throw new YokaiError('INVALID_INPUT', 'This context length is unavailable for the thread.');
@@ -251,19 +326,21 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
   async function setModel(modelId: string, settings?: AgentModelSettings) {
     await setOption('model', modelId, 'model');
     await configureSettings(settings);
+    if (settings?.mode && settings.mode !== mode) await changeMode(settings.mode);
   }
 
   function close(reason = new YokaiError('HOST_EXITED', `${name} disconnected. Start a new thread.`)) {
     if (closed) return shutdown;
     closed = true;
     lifetime.abort();
+    work.disconnect();
     if (modelConfig) publishModels();
     connection?.close(reason);
     if (child) shutdown = terminateAcpProcess(child);
     return shutdown;
   }
 
-  async function connect(resumeId?: string) {
+  async function connect(resumeId?: string, fork?: { sessionId: string; promptIndex: number }) {
     const sdk = await import('@agentclientprotocol/sdk');
     if (closed) throw new YokaiError('CANCELLED', `${name} session closed.`);
     const process = launch();
@@ -278,10 +355,19 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
       .onNotification(sdk.methods.client.session.update, ({ params }) => {
         const { update } = params;
         if (update.sessionUpdate === 'available_commands_update') {
-          advertised = { sessionId: params.sessionId, commands: agentCommands(update.availableCommands) };
+          const commands = update.availableCommands.filter((command) => !grokModeCommands.includes(command.name.replace(/^\/+/, '')));
+          advertised = { sessionId: params.sessionId, commands: agentCommands(commands) };
           publishCommands();
         }
         if (params.sessionId !== sessionId) return;
+        if (update.sessionUpdate === 'current_mode_update') {
+          // Approving a plan leaves plan mode, and Grok Build can enter it itself.
+          const next = update.currentModeId === 'plan' ? 'plan' : mode === 'plan' ? 'default' : mode;
+          if (next !== mode) {
+            mode = next;
+            modelsChanged(sessionModels());
+          }
+        }
         if (update.sessionUpdate === 'usage_update') {
           const { used, size, cost } = update;
           const usage = agentUsageSchema.safeParse({ used, size, ...(cost && { cost: { amount: cost.amount, currency: cost.currency } }) });
@@ -299,6 +385,11 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
             const label = content.trim().slice(0, agentActivityLimits.label);
             return label ? [{ content: label, status }] : [];
           }));
+        }
+        if ((update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') &&
+          update.status === 'completed' && update.content) {
+          const diff = turnDiff?.add(update.toolCallId, update.content);
+          if (diff !== undefined) active?.emitTurnDiff?.(diff);
         }
         if (active?.emitTool && (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') &&
           update.kind !== 'think' && update.toolCallId.length && update.toolCallId.length <= agentActivityLimits.label) {
@@ -329,6 +420,21 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
       .onRequest(sdk.methods.client.session.requestPermission, ({ params, signal }) => {
         return permission(params, active, sessionId, name, signal);
       })
+      .onRequest('_x.ai/ask_user_question', askRequest, ({ params, signal }) => {
+        return active && params.sessionId === sessionId ? answerQuestions(params, active, signal) : { outcome: 'cancelled' };
+      })
+      .onRequest('_x.ai/exit_plan_mode', planRequest, ({ params, signal }) => {
+        return active && params.sessionId === sessionId ? reviewPlan(params, active, signal) : { outcome: 'cancelled' };
+      })
+      .onNotification('_x.ai/session_notification', sessionNotification, ({ params }) => {
+        if (params.sessionId === sessionId) work.apply(params.update);
+      })
+      .onNotification('_x.ai/task_backgrounded', sessionNotification, ({ params }) => {
+        if (params.sessionId === sessionId) work.apply(params.update);
+      })
+      .onNotification('_x.ai/task_completed', sessionNotification, ({ params }) => {
+        if (params.sessionId === sessionId) work.apply(params.update);
+      })
       .connect(stream);
     void connection.closed.then(() => close());
     const { agent } = connection;
@@ -340,8 +446,8 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     if (initialized.protocolVersion !== sdk.PROTOCOL_VERSION) {
       throw new YokaiError('PROTOCOL', `${name} did not negotiate ACP v1.`);
     }
-    if (additionalDirectories.length && !initialized.agentCapabilities?.sessionCapabilities?.additionalDirectories) {
-      throw new YokaiError('FORBIDDEN', `${name} does not support every folder in this project. Choose a project with one folder.`);
+    for (const [modelId, { contextTokens }] of grokModelState(initialized._meta?.modelState).models) {
+      if (contextTokens) contextSizes.set(modelId, contextTokens);
     }
     if (authMethods && initialized.authMethods?.length) {
       const methodId = authMethods.find((id) => initialized.authMethods?.some((method) => method.id === id));
@@ -360,11 +466,22 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
       }
     }
     lifetime.signal.throwIfAborted();
+    // Grok Build gets the other folders as launch flags, and is told about them or it will not look there.
+    const rules = additionalDirectories.length
+      ? `This project also has these source folders, which you may read and edit like the working directory: ${additionalDirectories.map((folder) => JSON.stringify(folder)).join(', ')}`
+      : undefined;
     const scope: NewSessionRequest = {
       cwd: workspace,
       mcpServers: mcp ? [mcp.configuration] : [],
-      ...(additionalDirectories.length ? { additionalDirectories } : {}),
+      // Named either way, so the person's own always-approve setting does not decide for this thread.
+      _meta: { yoloMode: false, autoMode: mode === 'auto', ...(rules && { rules }) },
     };
+    if (fork) {
+      const copy = await agent.request('_x.ai/session/fork', {
+        sourceSessionId: fork.sessionId, sourceCwd: workspace, newCwd: workspace, targetPromptIndex: fork.promptIndex,
+      });
+      resumeId = forked.parse(copy).newSessionId;
+    }
     if (resumeId) {
       if (!supportsResume) throw new YokaiError('FORBIDDEN', `This ${name} bridge no longer advertises session resumption.`);
       const request = { ...scope, sessionId: resumeId };
@@ -373,7 +490,9 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         : await agent.request(sdk.methods.agent.session.load, request);
       // Keep provider replay separate from the durable Yokai transcript.
       sessionId = resumeId;
-      publishModels(resumed.configOptions ?? []);
+      modelConfig = modelConfiguration(resumed.configOptions ?? []);
+      // A session saved while planning would otherwise stay there, unseen.
+      await setMode(mode, 'plan');
       publishCommands();
       return;
     }
@@ -389,9 +508,32 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         await setOption('model', initialModel, 'model');
       }
       await configureSettings(initialSettings);
+      if (mode !== 'default') await setMode(mode, 'default');
     } catch (error) {
       void close();
       throw error;
+    }
+  }
+
+  async function open(resumeId?: string, fork?: { sessionId: string; promptIndex: number }) {
+    const timeout = new YokaiError('TIMEOUT', `${name} did not resume the session in time.`);
+    let expired = false;
+    const timer = setTimeout(() => {
+      expired = true;
+      void close(timeout);
+    }, acpLimits.setupMs);
+    try {
+      await connect(resumeId, fork);
+    } catch (error) {
+      await close();
+      if (expired) throw timeout;
+      if (error instanceof YokaiError) throw error;
+      if (acp && error instanceof acp.RequestError && error.code === acp.RequestError.authRequired().code) {
+        throw new YokaiError('FORBIDDEN', `Sign in with the ${name} CLI before resuming.`);
+      }
+      throw new YokaiError('NOT_FOUND', `${name} could not resume this session. Check its setup and try again.`);
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -428,26 +570,27 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
       }
       return advertised && advertised.sessionId === sessionId ? advertised.commands : [];
     },
-    async resume(id) {
-      const timeout = new YokaiError('TIMEOUT', `${name} did not resume the session in time.`);
-      let expired = false;
-      const timer = setTimeout(() => {
-        expired = true;
-        void close(timeout);
-      }, acpLimits.setupMs);
-      try {
-        await connect(id);
-      } catch (error) {
-        await close();
-        if (expired) throw timeout;
-        if (error instanceof YokaiError) throw error;
-        if (acp && error instanceof acp.RequestError && error.code === acp.RequestError.authRequired().code) {
-          throw new YokaiError('FORBIDDEN', `Sign in with the ${name} CLI before resuming.`);
+    watchWork(listener) { work.watch(listener); },
+    async stopWork(workId) {
+      await work.stop(workId, async (kind, remote) => {
+        if (!connection) return false;
+        const signal = AbortSignal.timeout(acpLimits.setupMs);
+        if (kind === 'subagent') {
+          const reply = await connection.agent.request('_x.ai/subagent/cancel', { subagentId: remote }, { cancellationSignal: signal, stopWaitingOnCancel: true });
+          return subagentCancelled.safeParse(reply).success;
         }
-        throw new YokaiError('NOT_FOUND', `${name} could not resume this session. Check its setup and try again.`);
-      } finally {
-        clearTimeout(timer);
-      }
+        const reply = await connection.agent.request('_x.ai/task/kill', { sessionId, taskId: remote }, { cancellationSignal: signal, stopWaitingOnCancel: true });
+        return taskKilled.safeParse(reply).success;
+      });
+    },
+    resume: (id) => open(id),
+    async fork(sourceId, lastTurnId) {
+      const promptIndex = Number(lastTurnId);
+      if (!/^\d+$/.test(lastTurnId) || !Number.isSafeInteger(promptIndex)) throw new YokaiError('NOT_FOUND', `${name} could not find that reply.`);
+      await open(undefined, { sessionId: sourceId, promptIndex });
+      const models = sessionModels();
+      if (!sessionId || !models) throw new YokaiError('PROTOCOL', `${name} did not report a model for the forked thread.`);
+      return { sessionId, models };
     },
     async run({ prompt, attachments }, context) {
       if (closed) throw new YokaiError('HOST_EXITED', `${name} disconnected. Start a new thread.`);
@@ -478,6 +621,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         requestAnswers: context.requestAnswers && ((...request) => wait(() => context.requestAnswers!(...request))),
       };
       active = turn;
+      turnDiff = new GrokTurnDiff(workspace, process.env[grokAcp.homeEnv] || path.join(homedir(), '.grok'));
       const cancel = () => {
         if (!acp || !connection || !sessionId) {
           close();
@@ -489,6 +633,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
       signal.addEventListener('abort', cancel, { once: true });
       try {
         signal.throwIfAborted();
+        if (modeCommand.test(prompt)) throw new YokaiError('INVALID_INPUT', `Use the mode picker to change what ${name} may do without asking.`);
         if (!sessionId) {
           deadline = setTimeout(expire, acpLimits.setupMs);
           await connect();
@@ -502,12 +647,26 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
           sessionId,
           prompt: promptBlocks(prompt, attachments),
         });
+        const live = sessionId;
+        context.enableSteering?.(async (text) => {
+          const reply = await connection!.agent.request('_x.ai/interject', { sessionId: live, text }, { cancellationSignal: signal, stopWaitingOnCancel: true })
+            .catch(() => undefined);
+          if (!interjected.safeParse(reply).success) throw new YokaiError('INTERNAL', `${name} did not take the instruction.`);
+        });
         const result = await pending;
+        reportTurnUsage(result._meta);
+        await recordForkPoint(live, turn, signal);
         if (result.stopReason === 'cancelled') throw new YokaiError('CANCELLED', `${name} cancelled the response.`);
         if (result.stopReason !== 'end_turn') throw new YokaiError('INTERNAL', `${name} ended the response: ` + result.stopReason + '.');
       } catch (error) {
         if (timeoutError) throw timeoutError;
         if (!sessionId) close();
+        if (acp && error instanceof acp.RequestError && error.code === rateLimited) {
+          // A short limit and a used-up allowance share a code. Only the text tells them apart.
+          throw new YokaiError('BUSY', JSON.stringify(error.data)?.includes('usage-exhausted')
+            ? `You’ve used up your ${name} usage for this model for now. It resets over time, or you can change your plan with xAI.`
+            : `${name} is rate limited. Wait a moment and send again.`);
+        }
         if (acp && error instanceof acp.RequestError && error.code === acp.RequestError.authRequired().code) {
           throw new YokaiError('FORBIDDEN', `Sign in with the ${name} CLI before starting a new thread.`);
         }

@@ -45,7 +45,8 @@ export const grokAcp = {
   homeEnv: 'GROK_HOME',
   defaultExecutable: ['.grok', 'bin', 'grok'],
   // Options of `grok` go before `agent`, and options of the agent go before its transport.
-  args: ['--no-auto-update', 'agent', '--no-leader', 'stdio'],
+  globalArgs: ['--no-auto-update'],
+  agentArgs: ['agent', '--no-leader', 'stdio'],
   // Sign-ins that need no browser, in the order Grok Build itself prefers them.
   authMethods: ['cached_token', 'xai.api_key'],
 } as const;
