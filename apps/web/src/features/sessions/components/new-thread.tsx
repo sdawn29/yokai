@@ -41,6 +41,8 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
   const [configuringModel, setConfiguringModel] = useState(false);
   const planning = useSessionPreview((state) => state.planning.new);
   const setPlanning = useSessionPreview((state) => state.setPlanning);
+  const asking = useSessionPreview((state) => state.asking);
+  const setAsking = useSessionPreview((state) => state.setAsking);
   const [access, setAccess] = useState<AccessLevel>('ask');
   const projectHint = useHint('composer.project').text;
   const project = projects.find(({ id }) => id === projectId);
@@ -53,12 +55,15 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
   const canPlan = external === 'codex' ? Boolean(catalog?.supportsPlanMode) : catalog?.planMode !== undefined;
   const planMode = external === 'codex' && planning;
   const disabled = Boolean(planMode && !canPlan) || loading || create.isPending || !selection || Boolean(projectId && !project);
-  const planSwitch = external && (canPlan || planMode) ? { active: Boolean(planning), onChange: (value: boolean) => setPlanning('new', value) } : undefined;
+  const planSwitch = external && (canPlan || planMode) ? { active: Boolean(planning), onChange: (value: boolean) => { setPlanning('new', value); if (value) setAsking(false); } } : undefined;
+  const askSwitch = external && catalog?.askMode !== undefined
+    ? { active: asking, onChange: (value: boolean) => { setAsking(value); if (value) setPlanning('new', undefined); } } : undefined;
   const accessChoice = external && !loading
     ? { value: access, asks: catalogAsks(catalog, selection?.modelId), disabled: create.isPending, ownRules: external === 'cursor' ? cursorOwnRules : undefined, onChange: setAccess } : undefined;
 
   function setProject(project?: string) {
     setPlanning('new', undefined);
+    setAsking(false);
     // A level chosen for one project is not carried into another.
     setAccess('ask');
     if (selectedModel?.settings) setSelectedModel({ value: selectedModel.value });
@@ -68,6 +73,7 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
   function chooseModel(value: string, settings?: AgentModelSettings) {
     if (findModelChoice(groups, value)?.provider !== selection?.provider) {
       setPlanning('new', undefined);
+      setAsking(false);
     }
     setSelectedModel({ value, settings });
   }
@@ -76,7 +82,7 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
     if (disabled || !selection || configuringModel) return;
     const firstPrompt = draft.trim();
     const sessionPlans = Boolean(planSwitch?.active && external !== 'codex');
-    const settings = { ...selectedModel?.settings, ...(sessionPlans && { planMode: true }) };
+    const settings = { ...selectedModel?.settings, ...(sessionPlans && { planMode: true }), ...(askSwitch?.active && { askMode: true }) };
     const files = attachments?.length ? attachments : undefined;
     create.mutate({
       ...selection, ...(planMode && { planMode: true }), ...(external && access !== 'ask' && { access }), firstPrompt: firstPrompt || (files ? '' : undefined), ...(files && { attachments: files }), ...(Object.keys(settings).length && { modelSettings: settings }), ...(project ? { projectId: project.id } : {}),
@@ -85,6 +91,7 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
         if (!id) return;
         onCreated(id);
         setPlanning('new', undefined);
+        setAsking(false);
         clearDraft('new', firstPrompt);
         if (files) setAttachments('new', (items) => items.filter((item) => !files.includes(item)));
         // Tabs opened beside the draft stay open in the thread it became.
@@ -107,8 +114,9 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
         canChooseModel: !loading && !create.isPending, models: { groups, value: choice, settings: selectedModel?.settings, onChoose: chooseModel } }}
       access={accessChoice}
       plan={planSwitch && { ...planSwitch, disabled: loading || create.isPending || configuringModel }}
+      ask={askSwitch && { ...askSwitch, disabled: loading || create.isPending || configuringModel }}
       draft={draft} onDraft={(value) => setDraft('new', value)} onSend={send}
-      disabled={disabled || configuringModel} limit={agentLimits.prompt} placeholder={planSwitch?.active ? "Describe what to plan…" : "Describe a task…"} focusOnMount
+      disabled={disabled || configuringModel} limit={agentLimits.prompt} placeholder={askSwitch?.active ? "Ask about the code…" : planSwitch?.active ? "Describe what to plan…" : "Describe a task…"} focusOnMount
       feedback={<>
         {planMode && !canPlan && <p role="status" className="px-2 pb-1.5 text-xs text-muted">
           Plan mode is unavailable. Turn it off to send a regular message.

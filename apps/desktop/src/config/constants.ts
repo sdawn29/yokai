@@ -61,7 +61,8 @@ export const cursorAcp = {
   additionalRootFlag: '--add-dir',
   trustFlag: '--trust',
   // Asks for a model, its effort and its context length as separate settings.
-  clientCapabilities: { _meta: { parameterizedModelPicker: true } },
+  // `subagents` has Cursor report its subagents as they run, and wait for them before it ends a turn.
+  clientCapabilities: { _meta: { parameterizedModelPicker: true, subagents: true } },
   permissionCommands: ['auto-run', 'auto-review', 'yolo'],
 } as const;
 

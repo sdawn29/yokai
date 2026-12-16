@@ -25,7 +25,7 @@ import { macKeychain } from '../extension/keychain';
 import { promptForCredential } from './credential-prompt';
 import { ExtensionManager } from '../extension/manager';
 import { listProjectSkills, readProjectSkill } from '../projects/project-skills';
-import { readActivityFile, workspaceAncestors, workspacePath } from '../projects/activity-file';
+import { readActivityFile, readImageFile, workspaceAncestors, workspacePath } from '../projects/activity-file';
 import { listWorkspaceDirectory } from '../projects/workspace-directory';
 import { readWorkspaceChanges } from '../projects/workspace-changes';
 import { searchWorkspaceFiles } from '../projects/workspace-search';
@@ -40,7 +40,7 @@ import { ProviderSetup } from '../setup/provider-setup';
 import { WorkbenchDatabase } from '../storage/workbench-database';
 import { FolderTrust } from '../projects/folder-trust';
 import { receive } from './ipc';
-import { desktopLimits, isWorkbenchDocument, settingsStorage, setupConfig, setupGuides, workbenchHost, workbenchOrigin, workbenchScheme, workbenchUrl } from '../config/constants';
+import { cursorAcp, desktopLimits, isWorkbenchDocument, settingsStorage, setupConfig, setupGuides, workbenchHost, workbenchOrigin, workbenchScheme, workbenchUrl } from '../config/constants';
 import { agentChanged, fullscreenChanged, terminalOutput, workbenchChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
 import type { IpcHandlers } from './ipc';
 
@@ -573,6 +573,15 @@ const handlers: IpcHandlers = {
     return withWorkspace({ kind: 'thread', sessionId: args.sessionId }, async (roots) => {
       const file = await readActivityFile(roots, args.path, signal);
       return { ...file, line, ancestors: workspaceAncestors(roots, file.path) };
+    });
+  }),
+  readTurnImage: (args) => run(args.requestId, async (signal) => {
+    const image = agents.turnImage(args);
+    // Cursor saves the pictures it makes in its own project folder, not in the workspace.
+    const cursorProjects = path.join(process.env[cursorAcp.configEnv] || path.join(homedir(), '.cursor'), 'projects');
+    return withWorkspace({ kind: 'thread', sessionId: args.sessionId }, async (roots) => {
+      const saved = await realpath(cursorProjects).catch(() => undefined);
+      return readImageFile(saved ? [...roots, saved] : roots, image, signal);
     });
   }),
   setActivityDiffContext: async (args) => {

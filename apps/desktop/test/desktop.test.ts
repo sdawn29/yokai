@@ -57,6 +57,8 @@ async function launchWorkbench(context: TestContext, useGrokFixture: boolean | '
     await copyFile(path.resolve('test/fixtures/cursor-acp.mjs'), cursor);
     await chmod(cursor, 0o700);
     executables[cursorAcp.executableEnv] = cursor;
+    // Keeps Cursor's own folder, where it saves pictures, inside the test profile.
+    executables[cursorAcp.configEnv] = path.join(profile, 'cursor-home');
   }
   const launchEnv: Record<string, string> = {
     ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
@@ -118,6 +120,15 @@ async function launchWorkbench(context: TestContext, useGrokFixture: boolean | '
     await trustFolders();
     return currentPage();
   }, current: () => application };
+}
+
+/** Waits until a picture has its bytes, so a broken one does not pass. */
+async function waitForImage(image: Locator) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (await image.evaluate((element) => (element as HTMLImageElement).naturalWidth > 0)) return;
+    await delay(50);
+  }
+  assert.fail('The picture did not load');
 }
 
 /** Opens a provider's settings page through the Providers list. */
@@ -1762,6 +1773,39 @@ test('a Cursor thread says what Cursor decides itself and shows its plan for app
   await page.getByRole('button', { name: 'Approve plan' }).click();
   await log.getByText(/"outcome":"accepted"/).waitFor();
   if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.YOKAI_SCREENSHOTS, 'cursor-thread.png') });
+  const reply = async (words: string, expected: RegExp) => {
+    await message.fill(words);
+    await send.click();
+    await log.getByText(expected).waitFor();
+  };
+
+  await reply('changes', /^Changed\.$/);
+  const changed = log.getByRole('region', { name: 'Changed files' });
+  await changed.getByText('3 files changed', { exact: true }).waitFor();
+
+  await reply('picture', /^Drew it\.$/);
+  const drawn = log.getByRole('img', { name: 'Picture the agent made: square.png' });
+  await drawn.waitFor();
+  await waitForImage(drawn);
+
+  await message.fill('delegate');
+  await send.click();
+  await page.getByRole('button', { name: 'Allow once' }).click();
+  await log.getByText('Delegated. allow-once', { exact: true }).waitFor();
+  // The finished subagent stays in the activity list above the composer.
+  const activity = page.getByRole('region', { name: 'Agent activity' });
+  await activity.getByRole('button', { name: /1 subagent/ }).click();
+  await activity.getByText('Find the settings').waitFor();
+
+  // Q&A replaces Plan, and both switches sit in the Add menu.
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Q&A mode' }).click();
+  const asking = page.getByRole('button', { name: 'Turn off Q&A mode' });
+  await asking.waitFor();
+  await reply('state', /Mode: ask\./);
+  if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.YOKAI_SCREENSHOTS, 'cursor-four.png') });
+  await asking.click();
+  await asking.waitFor({ state: 'hidden' });
 
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await openProviderPage(page, 'Cursor');

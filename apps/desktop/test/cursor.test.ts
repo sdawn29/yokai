@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
-import { access, chmod, copyFile, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { access, chmod, copyFile, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import type { TestContext } from 'node:test';
-import type { AgentModels, AgentModelSettings, AgentPlanStep } from '@yokai/workbench-contract';
+import type { AgentModels, AgentModelSettings, AgentPlanStep, AgentWork } from '@yokai/workbench-contract';
 import type { AgentThread, TurnContext } from '../src/agents/adapter';
 import { cursorAgent, previewCursor } from '../src/agents/cursor-adapter';
+import { lineChanges } from '../src/agents/line-diff';
+import { readImageFile } from '../src/projects/activity-file';
 
 async function setup(context: TestContext, options: { roots?: string[]; model?: string; settings?: AgentModelSettings } = {}) {
   const workspace = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-cursor-')));
@@ -139,7 +141,7 @@ test('an approved plan takes a Cursor thread out of Plan mode, and a rejected on
 test('Cursor offers no steering, forking or task stopping, and resumes out of Plan mode', async (context) => {
   const { create, published } = await setup(context);
   const thread = create();
-  assert.deepEqual([thread.fork, thread.stopWork, thread.watchWork], [undefined, undefined, undefined]);
+  assert.deepEqual([thread.fork, thread.stopWork], [undefined, undefined]);
   await run(thread, 'hello', {
     enableSteering: () => assert.fail('Cursor cannot be steered'),
     recordTurnId: () => assert.fail('Cursor cannot fork'),
@@ -152,6 +154,11 @@ test('Cursor offers no steering, forking or task stopping, and resumes out of Pl
   assert.match(await run(resumed, 'state'), /^Model: standard\..*Mode: agent\./);
   await resumed.setModel!('standard');
   assert.equal(published.at(-1)?.planMode ?? false, false);
+
+  // A thread set to Q&A is still in it after its session is loaded again.
+  const asking = (await setup(context, { settings: { askMode: true } })).create();
+  await asking.resume!('cursor-session');
+  assert.match(await run(asking, 'state'), /Mode: ask\./);
 });
 
 test('Cursor models and their settings are read without opening a session or choosing a model', async (context) => {
@@ -172,4 +179,84 @@ test('Cursor models and their settings are read without opening a session or cho
   await assert.rejects(access(path.join(workspace, '.session')));
   await writeFile(path.join(workspace, '.signed-out'), '');
   await assert.rejects(previewCursor(executable, workspace, signal), { code: 'FORBIDDEN', message: /Sign in with the Cursor CLI/ });
+});
+
+test('Q&A mode is a session mode of its own, and never on with Plan', async (context) => {
+  const { create, published } = await setup(context, { settings: { askMode: true } });
+  const thread = create();
+  assert.match(await run(thread, 'state'), /Mode: ask\./);
+  assert.deepEqual([published.at(-1)?.askMode, published.at(-1)?.planMode], [true, false]);
+  for (const [settings, mode] of [
+    [{ askMode: false }, 'agent'], [{ planMode: true }, 'plan'], [{ askMode: true, planMode: false }, 'ask'],
+    [{ planMode: true, askMode: false }, 'plan'], [{ planMode: false }, 'agent'],
+  ] as const) {
+    await thread.setModel!('standard', settings);
+    assert.match(await run(thread, 'state'), new RegExp(`Mode: ${mode}\\.`));
+  }
+});
+
+test('a Cursor subagent is listed while it works, and can ask for approval', async (context) => {
+  const thread = (await setup(context)).create();
+  const seen: AgentWork[] = [];
+  let rows: AgentWork[] = [];
+  thread.watchWork!((work) => { rows = work; seen.push(...work); });
+  let asked = '';
+  let diff = '';
+  assert.equal(await run(thread, 'delegate', {
+    requestApproval: async (description) => { asked = description; return 'approved'; },
+    emitTurnDiff: (next) => { diff = next ?? ''; },
+  }), 'Delegated. allow-once');
+  assert.equal(asked, 'Subagent · Allow web fetch?');
+  assert.deepEqual(rows.map(({ kind, name, owner, task, status, canStop, output }) => ({ kind, name, owner, task, status, canStop, output })), [{
+    kind: 'subagent', name: 'Find the settings', owner: undefined, task: 'Look in every file for the settings.',
+    status: 'completed', canStop: false, output: 'Found it.',
+  }]);
+  assert.ok(seen.some(({ status, progress }) => status === 'running' && progress === '2 tool calls'));
+  // What the subagent changed is part of the reply's changes.
+  assert.match(diff, /\+\+\+ "b\/sub\.txt"\n@@ -0,0 \+1,1 @@\n\+from the subagent/);
+});
+
+test('a Cursor reply carries one diff of the files it changed, from before the turn to after it', async (context) => {
+  const thread = (await setup(context)).create();
+  let diff = '';
+  await run(thread, 'changes', { emitTurnDiff: (next) => { diff = next ?? ''; } });
+  assert.equal(diff, [
+    'diff --git "a/a.txt" b/a.txt', '--- "a/a.txt"', '+++ "b/a.txt"', '@@ -1,3 +1,4 @@', ' one', '-two', '+2', ' three', '+four',
+    'diff --git "a/new.txt" b/new.txt', '--- /dev/null', '+++ "b/new.txt"', '@@ -0,0 +1,1 @@', '+hello',
+    'diff --git "a/gone.txt" b/gone.txt', '--- "a/gone.txt"', '+++ /dev/null', '@@ -1,1 +0,0 @@', '-bye',
+  ].join('\n'));
+});
+
+test('the line changes turn any file into its new version', () => {
+  let seed = 7;
+  const random = (limit: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % limit;
+  const file = () => Array.from({ length: random(30) }, () => 'abcd'[random(4)]!);
+  for (let round = 0; round < 500; round++) {
+    const before = file(), after = file();
+    const rebuilt: string[] = [];
+    let from = 0;
+    for (const change of lineChanges(before, after)) {
+      rebuilt.push(...before.slice(from, change.before), ...after.slice(change.after, change.after + change.added));
+      from = change.before + change.removed;
+    }
+    rebuilt.push(...before.slice(from));
+    assert.deepEqual(rebuilt, after, `${before.join('')} to ${after.join('')}`);
+  }
+  // Files with nothing in common are replaced whole.
+  const many = (mark: string) => Array.from({ length: 3000 }, (_, index) => mark + index);
+  assert.deepEqual(lineChanges(many('a'), many('b')), [{ before: 0, after: 0, removed: 3000, added: 3000 }]);
+});
+
+test('a picture Cursor made is read only from allowed folders, and only if it is a picture', async (context) => {
+  const { create, workspace } = await setup(context);
+  const images: string[] = [];
+  await run(create(), 'picture', { emitImage: (image) => { images.push(image); } });
+  assert.deepEqual(images, [path.join(workspace, 'square.png')]);
+  const signal = new AbortController().signal;
+  assert.match((await readImageFile([workspace], images[0]!, signal)).dataUrl, /^data:image\/png;base64,/);
+  await writeFile(path.join(workspace, 'secret.png'), 'not a picture');
+  await assert.rejects(readImageFile([workspace], path.join(workspace, 'secret.png'), signal), { code: 'INVALID_OUTPUT' });
+  await symlink(images[0]!, path.join(workspace, 'link.png'));
+  await assert.rejects(readImageFile([workspace], path.join(workspace, 'link.png'), signal), { code: 'FORBIDDEN' });
+  await assert.rejects(readImageFile([path.join(workspace, 'inner')], images[0]!, signal), { code: 'FORBIDDEN' });
 });

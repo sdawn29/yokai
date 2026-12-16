@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import { ActionMenu, ArrowUpIcon, BaseButton, Button, CornerDownLeftIcon, ListChecksIcon, PaperclipIcon, PlusIcon, SlashMenu, SlashMenuInput,
+import { ActionMenu, ArrowUpIcon, BaseButton, Button, CornerDownLeftIcon, ListChecksIcon, PaperclipIcon, PlusIcon, QuestionIcon, SlashMenu, SlashMenuInput,
   StopIcon, XIcon } from '@yokai/ui';
 import { attachmentBytes } from '@yokai/workbench-contract';
 import type { AgentAttachment } from '@yokai/workbench-contract';
@@ -13,7 +13,7 @@ import type { AccessChoice } from './access-select';
 import { useSlashCommands } from './use-slash-commands';
 import type { SlashContext } from './use-slash-commands';
 
-export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, context, access, options, plan, feedback, activeControl, steering, focusOnMount, inputRef, slash, attachments }: {
+export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, context, access, options, plan, ask, feedback, activeControl, steering, focusOnMount, inputRef, slash, attachments }: {
   draft: string;
   onDraft(value: string): void;
   onSend(): void;
@@ -26,6 +26,8 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   options?: ReactNode;
   /** Plan mode, for an agent that can plan first. */
   plan?: { active: boolean; disabled?: boolean; onChange(active: boolean): void };
+  /** A mode that answers without editing files or running commands. It and Plan are never on together. */
+  ask?: { active: boolean; disabled?: boolean; onChange(active: boolean): void };
   feedback?: ReactNode;
   activeControl?: ReactNode;
   steering?: 'ready' | 'pending';
@@ -70,10 +72,12 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
     ...(attachable ? [{ value: 'attach', label: 'Attach files', icon: <PaperclipIcon size={16} /> }] : []),
     ...(plan ? [{ value: 'plan', label: 'Plan mode', icon: <ListChecksIcon size={16} />,
       checked: plan.active, disabled: plan.disabled, separated: Boolean(attachable) }] : []),
-    ...(access ? [{ value: 'access', label: 'Access', disabled: access.disabled, separated: Boolean(attachable || plan),
+    ...(ask ? [{ value: 'ask', label: 'Q&A mode', icon: <QuestionIcon size={16} />,
+      checked: ask.active, disabled: ask.disabled, separated: Boolean(attachable && !plan) }] : []),
+    ...(access ? [{ value: 'access', label: 'Access', disabled: access.disabled, separated: Boolean(attachable || plan || ask),
       choices: { value: access.value, options: accessOptions(access.asks), onChoose: (level: string) => access.onChange(level as AccessChoice['value']) } }] : []),
   ];
-  const notice = access && accessNotice(access, Boolean(plan?.active));
+  const notice = access && accessNotice(access, Boolean(plan?.active || ask?.active));
   const addable = additions.length > 0;
   const canSend = !disabled && !blocked && !reading && draft.length <= limit && Boolean(draft.trim() || items.length);
   async function attach(files: File[]) {
@@ -136,11 +140,12 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
             }} />
         </div>}
         <div className={`flex min-w-0 flex-wrap items-end gap-x-2 gap-y-1 p-2 ${addable ? '' : 'ps-0'}`}>
-        {addable && <ActionMenu label="Add" hint={plan || access ? 'Files, plan and access' : 'Attach files'} trigger={<PlusIcon size={16} />}
+        {addable && <ActionMenu label="Add" hint={plan || ask || access ? 'Files, mode and access' : 'Attach files'} trigger={<PlusIcon size={16} />}
           size="main" side="top" align="start" items={additions}
           onAction={(value) => {
             if (value === 'attach') picker.current?.click();
             else if (value === 'plan') plan?.onChange(!plan.active);
+            else if (value === 'ask') ask?.onChange(!ask.active);
           }} />}
         {attachable && <input ref={picker} type="file" multiple hidden onChange={(event) => {
           void attach(Array.from(event.currentTarget.files ?? []));
@@ -204,6 +209,11 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
           className="ui-chip ui-press text-info enabled:hover:bg-raised disabled:opacity-60"
           onClick={() => { input.current?.focus(); plan.onChange(false); }}>
           <ListChecksIcon size={14} />Plan<XIcon size={12} />
+        </BaseButton>}
+        {ask?.active && <BaseButton type="button" aria-label="Turn off Q&A mode" disabled={ask.disabled}
+          className="ui-chip ui-press text-info enabled:hover:bg-raised disabled:opacity-60"
+          onClick={() => { input.current?.focus(); ask.onChange(false); }}>
+          <QuestionIcon size={14} />Q&amp;A<XIcon size={12} />
         </BaseButton>}
         <span className="flex-1" />
         <div ref={accessSlot} className="contents">{access && <AccessSelect {...access} />}</div>

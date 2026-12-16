@@ -9,7 +9,7 @@ import type { ClientCapabilities, ClientConnection, ContentBlock, NewSessionRequ
 import { acpLimits, cursorAcp, grokAcp } from '../config/constants';
 import { toolPreview } from './adapter';
 import { agentCommands } from './agent-commands';
-import { cursorExtensions } from './cursor-requests';
+import { cursorExtensions, withSubagentUpdates } from './cursor-requests';
 import { approvalDetails } from './approval-details';
 import type { AgentThread, TurnContext } from './adapter';
 import { ContextWindowError, reportsContextOverflow } from './context-window';
@@ -20,6 +20,8 @@ import { GrokTurnDiff } from './grok-diff';
 import { grokModelState, grokModeCommands, grokSessionModels } from './grok-models';
 import { answerQuestions, askRequest, planRequest, reviewPlan } from './grok-requests';
 import { GrokWork } from './grok-work';
+import { CursorWork } from './cursor-work';
+import { CursorTurnDiff } from './cursor-diff';
 
 type Acp = typeof import('@agentclientprotocol/sdk', { with: { "resolution-mode": "import" } });
 type AgentProcess = ChildProcessByStdio<Writable, Readable, null>;
@@ -104,9 +106,11 @@ async function permission(
   params: RequestPermissionRequest, active: TurnContext | undefined, sessionId: string | undefined, providerName: string, requestSignal?: AbortSignal,
   /** Cursor can describe a request with its title alone, such as the address it wants to fetch. */
   titleDescribes = false,
+  /** The request comes from the session of a subagent of this thread. */
+  fromSubagent = false,
 ): Promise<RequestPermissionResponse> {
   const cancelled = { outcome: { outcome: 'cancelled' } } as const;
-  if (!active || active.signal.aborted || params.sessionId !== sessionId) return cancelled;
+  if (!active || active.signal.aborted || (!fromSubagent && params.sessionId !== sessionId)) return cancelled;
 
   const allow = params.options.filter(({ kind }) => kind === 'allow_once');
   const deny = params.options.find(({ kind }) => kind === 'reject_once');
@@ -126,7 +130,7 @@ async function permission(
   ];
   const subject = kind === 'plan' ? kind : files.length ? { edits: [...new Set(files)] } : undefined;
   const requester = params.toolCall._meta?.['x.ai/requestingSessionId'];
-  const subagent = typeof requester === 'string' && requester !== sessionId;
+  const subagent = fromSubagent || (typeof requester === 'string' && requester !== sessionId);
   if (details.length > agentLimits.agentApprovalDetails && !active.approves?.(subject)) {
     active.emitNotice?.(`${providerName} asked for “${title?.trim().slice(0, 200) || 'a tool call'}” (${Math.ceil(details.length / 1024)} KB). ` +
       `Yokai can show up to ${agentLimits.agentApprovalDetails / 1024} KB, so it denied the request. Nothing was run.`);
@@ -233,13 +237,16 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
   let sessionId: string | undefined;
   let supportsResume = false;
   let planMode = Boolean(initialSettings?.planMode);
+  /** Cursor's read-only question mode, which it keeps in the same setting as Plan. */
+  let askMode = Boolean(initialSettings?.askMode);
   let access: AccessLevel = 'ask';
   /** Whether Grok Build's own classifier is on. */
   let autoOn = false;
   const work = new GrokWork();
+  const subagents = new CursorWork();
   const contextSizes = new Map<string, number>();
   let spent: number | undefined;
-  let turnDiff: GrokTurnDiff | undefined;
+  let turnDiff: GrokTurnDiff | CursorTurnDiff | undefined;
   let takes: { image?: boolean; embeddedContext?: boolean } = {};
 
   function promptBlocks(prompt: string, attachments: AgentAttachment[] = []): ContentBlock[] {
@@ -277,14 +284,20 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     if (!modelConfig) return;
     if (!cursor) return grokSessionModels(modelConfig.models, planMode);
     // Cursor has no Auto level over ACP.
-    return { ...modelConfig.models, asksAt: ['auto'], ...(modeConfig && { planMode }) };
+    return { ...modelConfig.models, asksAt: ['auto'], ...(modeConfig && { planMode }), ...(cursorMode('ask') && { askMode }) };
   };
+
+  /** The ID of one of Cursor's session modes, if it offers it. */
+  const cursorMode = (mode: 'agent' | 'plan' | 'ask') => modeConfig?.choices.options.find(({ id }) => id === mode)?.id;
 
   function readConfiguration(configOptions: SessionConfigOption[]) {
     modelConfig = modelConfiguration(configOptions);
     if (!cursor) return;
     modeConfig = cursorModeSelect(configOptions);
-    if (modeConfig) planMode = modeConfig.choices.current === 'plan';
+    if (modeConfig) {
+      planMode = modeConfig.choices.current === 'plan';
+      askMode = modeConfig.choices.current === 'ask';
+    }
   }
 
   function publishModels(configOptions: SessionConfigOption[] = []) {
@@ -300,34 +313,47 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     autoOn = auto;
   }
 
+  async function setCursorMode(mode: 'agent' | 'plan' | 'ask') {
+    const unavailable = () => new YokaiError('INVALID_INPUT', `${mode === 'ask' ? 'Q&A' : 'Plan'} mode is unavailable for the thread.`);
+    const value = cursorMode(mode);
+    if (!connection || !acp || !sessionId || !modeConfig || !value) throw unavailable();
+    const result = await connection.agent.request(acp.methods.agent.session.setConfigOption, { sessionId, configId: modeConfig.id, value });
+    publishModels(result.configOptions);
+    if (modeConfig?.choices.current !== value) throw new YokaiError('INVALID_OUTPUT', `${name} did not confirm the mode change.`);
+  }
+
   /** Plan is a session mode in Grok Build, and a setting of the session in Cursor. */
   async function setPlan(next: boolean) {
-    const unavailable = () => new YokaiError('INVALID_INPUT', 'Plan mode is unavailable for the thread.');
-    if (!connection || !acp || !sessionId) throw unavailable();
-    if (cursor) {
-      const value = next ? 'plan' : modeConfig?.choices.options.find(({ id }) => id === 'agent')?.id;
-      if (!modeConfig || !value) throw unavailable();
-      const result = await connection.agent.request(acp.methods.agent.session.setConfigOption, { sessionId, configId: modeConfig.id, value });
-      publishModels(result.configOptions);
-      if (planMode !== next) throw new YokaiError('INVALID_OUTPUT', `${name} did not confirm the mode change.`);
-      return;
-    }
+    if (cursor) return setCursorMode(next ? 'plan' : 'agent');
+    if (!connection || !acp || !sessionId) throw new YokaiError('INVALID_INPUT', 'Plan mode is unavailable for the thread.');
     await connection.agent.request(acp.methods.agent.session.setMode, { sessionId, modeId: next ? 'plan' : 'default' });
     await applyAccess(next);
     planMode = next;
     modelsChanged(sessionModels());
   }
 
-  async function changePlan(next: boolean) {
+  async function changeMode(change: () => Promise<void>) {
     const timer = setTimeout(() => { void close(new YokaiError('TIMEOUT', `${name} did not respond to the mode change.`)); }, acpLimits.setupMs);
     try {
-      await setPlan(next);
+      await change();
     } catch (error) {
       if (error instanceof YokaiError) throw error;
-      throw new YokaiError('INTERNAL', `${name} could not change Plan mode.`);
+      throw new YokaiError('INTERNAL', `${name} could not change its mode.`);
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  /** The mode the chosen settings ask for, where that differs from the mode the session is in. */
+  async function applyMode(settings?: AgentModelSettings) {
+    if (!cursor) {
+      const next = settings?.planMode;
+      if (next !== undefined && next !== planMode) await changeMode(() => setPlan(next));
+      return;
+    }
+    const next = settings?.askMode ? 'ask' : settings?.planMode ? 'plan'
+      : (settings?.askMode === false && askMode) || (settings?.planMode === false && planMode) ? 'agent' : undefined;
+    if (next && next !== (askMode ? 'ask' : planMode ? 'plan' : 'agent')) await changeMode(() => setCursorMode(next));
   }
 
   async function setOption(kind: 'model' | 'effort' | 'contextLength', value: string, label: string) {
@@ -387,7 +413,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
   async function setModel(modelId: string, settings?: AgentModelSettings) {
     await setOption('model', modelId, 'model');
     await configureSettings(settings);
-    if (settings?.planMode !== undefined && settings.planMode !== planMode) await changePlan(settings.planMode);
+    await applyMode(settings);
   }
 
   function close(reason = new YokaiError('HOST_EXITED', `${name} disconnected. Start a new thread.`)) {
@@ -395,6 +421,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     closed = true;
     lifetime.abort();
     work.disconnect();
+    subagents.disconnect();
     if (modelConfig) publishModels();
     connection?.close(reason);
     if (child) shutdown = terminateAcpProcess(child);
@@ -421,22 +448,40 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
           advertised = { sessionId: params.sessionId, commands: agentCommands(commands) };
           publishCommands();
         }
-        if (params.sessionId !== sessionId) return;
+        const remember = () => {
+          if (update.sessionUpdate !== 'tool_call' && update.sessionUpdate !== 'tool_call_update') return;
+          const known = calls.get(update.toolCallId);
+          calls.set(update.toolCallId, { rawInput: update.rawInput ?? known?.rawInput, kind: update.kind ?? known?.kind });
+        };
+        const changes = () => {
+          if ((update.sessionUpdate !== 'tool_call' && update.sessionUpdate !== 'tool_call_update') ||
+            update.status !== 'completed' || !update.content) return;
+          const diff = turnDiff?.add(update.toolCallId, update.content, calls.get(update.toolCallId)?.kind === 'delete');
+          if (diff !== undefined) active?.emitTurnDiff?.(diff);
+        };
+        if (params.sessionId !== sessionId) {
+          // A subagent's own session. Its files count towards the reply, and its words stay with it.
+          if (cursor && subagents.running(params.sessionId)) {
+            remember();
+            subagents.observe(params.sessionId, update);
+            changes();
+          }
+          return;
+        }
         if (cursor && update.sessionUpdate === 'tool_call') broken = spoke;
         if (cursor && update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text' && active) {
           if (broken) active.emitText('\n\n');
           broken = false;
           spoke = true;
         }
-        if (cursor && (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update')) {
-          const known = calls.get(update.toolCallId);
-          calls.set(update.toolCallId, { rawInput: update.rawInput ?? known?.rawInput, kind: update.kind ?? known?.kind });
-        }
+        if (cursor) remember();
         if (update.sessionUpdate === 'current_mode_update') {
           // Approving a plan leaves plan mode, and Grok Build can enter it itself.
           const next = update.currentModeId === 'plan';
-          if (next !== planMode) {
+          const asking = cursor && update.currentModeId === 'ask';
+          if (next !== planMode || asking !== askMode) {
             planMode = next;
+            askMode = asking;
             modelsChanged(sessionModels());
             // The thread's level comes back when a plan ends.
             void applyAccess().catch(() => {});
@@ -460,11 +505,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
             return label ? [{ content: label, status }] : [];
           }));
         }
-        if ((update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') &&
-          update.status === 'completed' && update.content) {
-          const diff = turnDiff?.add(update.toolCallId, update.content);
-          if (diff !== undefined) active?.emitTurnDiff?.(diff);
-        }
+        changes();
         if (active?.emitTool && (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') &&
           update.kind !== 'think' && update.toolCallId.length && update.toolCallId.length <= agentActivityLimits.label) {
           const contentText = update.content?.flatMap((item) =>
@@ -493,13 +534,14 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
       })
       .onRequest(sdk.methods.client.session.requestPermission, ({ params, signal }) => {
         if (!cursor) return permission(params, active, sessionId, name, signal);
+        const child = subagents.running(params.sessionId);
         const known = calls.get(params.toolCall.toolCallId);
         const given = [params.toolCall.rawInput, known?.rawInput].find((input) =>
           input != null && (typeof input !== 'object' || Object.keys(input).length > 0));
         // Cursor asks about a delete as an edit. It keeps its own kind, so Accept edits still asks.
         const kind = known?.kind === 'delete' ? known.kind : params.toolCall.kind ?? known?.kind;
         const toolCall = { ...params.toolCall, rawInput: given, kind };
-        return permission({ ...params, toolCall }, active, sessionId, name, signal, true);
+        return permission({ ...params, toolCall }, active, sessionId, name, signal, true, child);
       })
       .onRequest('_x.ai/ask_user_question', askRequest, ({ params, signal }) => {
         return active && params.sessionId === sessionId ? answerQuestions(params, active, signal) : { outcome: 'cancelled' };
@@ -516,7 +558,15 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
       .onNotification('_x.ai/task_completed', sessionNotification, ({ params }) => {
         if (params.sessionId === sessionId) work.apply(params.update);
       });
-    connection = (cursor ? cursorExtensions(client, () => active, () => { approved = true; }) : client).connect(stream);
+    connection = cursor
+      ? cursorExtensions(client, () => active, {
+        planApproved: () => { approved = true; },
+        subagent: (event) => {
+          if (event.sessionId !== sessionId && !subagents.running(event.sessionId)) return;
+          subagents.apply(event, (toolCallId) => calls.get(toolCallId)?.rawInput);
+        },
+      }).connect(withSubagentUpdates(stream))
+      : client.connect(stream);
     void connection.closed.then(() => close());
     const { agent } = connection;
     const clientCapabilities: ClientCapabilities = cursor ? cursorAcp.clientCapabilities : {};
@@ -559,6 +609,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
       ...(!cursor && { _meta: { yoloMode: false, autoMode: (autoOn = access === 'auto' && !planMode), ...(rules && { rules }) } }),
     };
     const wantsPlan = planMode;
+    const wantsMode = askMode ? 'ask' : planMode ? 'plan' : 'agent';
     if (fork) {
       const copy = await agent.request('_x.ai/session/fork', {
         sourceSessionId: fork.sessionId, sourceCwd: workspace, newCwd: workspace, targetPromptIndex: fork.promptIndex,
@@ -575,7 +626,8 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
       sessionId = resumeId;
       readConfiguration(resumed.configOptions ?? []);
       // A session saved while planning would otherwise stay there, unseen.
-      if (!cursor || (modeConfig && planMode !== wantsPlan)) await setPlan(wantsPlan);
+      if (!cursor) await setPlan(wantsPlan);
+      else if (modeConfig && modeConfig.choices.current !== wantsMode) await setCursorMode(wantsMode);
       publishCommands();
       return;
     }
@@ -591,7 +643,9 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         await setOption('model', initialModel, 'model');
       }
       await configureSettings(initialSettings);
-      if (wantsPlan && (!cursor || !planMode)) await setPlan(true);
+      if (cursor) {
+        if (wantsMode !== 'agent' && modeConfig?.choices.current !== wantsMode) await setCursorMode(wantsMode);
+      } else if (wantsPlan) await setPlan(true);
     } catch (error) {
       void close();
       throw error;
@@ -679,7 +733,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     },
     resume: (id) => open(id),
     // Cursor has no way over ACP to fork a session or to stop one task of it.
-    ...(!cursor && grokThread()),
+    ...(cursor ? { watchWork(listener: Parameters<CursorWork['watch']>[0]) { subagents.watch(listener); } } : grokThread()),
     async run({ prompt, attachments, access: level }, context) {
       if (closed) throw new YokaiError('HOST_EXITED', `${name} disconnected. Start a new thread.`);
       const { signal } = context;
@@ -709,8 +763,8 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         requestAnswers: context.requestAnswers && ((...request) => wait(() => context.requestAnswers!(...request))),
       };
       active = turn;
-      // Cursor sends whole files with an edit, which the tool rows already show.
-      turnDiff = cursor ? undefined : new GrokTurnDiff(workspace, process.env[grokAcp.homeEnv] || path.join(homedir(), '.grok'));
+      turnDiff = cursor ? new CursorTurnDiff(workspace, process.env[cursorAcp.configEnv] || path.join(homedir(), '.cursor'))
+        : new GrokTurnDiff(workspace, process.env[grokAcp.homeEnv] || path.join(homedir(), '.grok'));
       const cancel = () => {
         if (!acp || !connection || !sessionId) {
           close();

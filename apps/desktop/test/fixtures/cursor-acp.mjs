@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 /* A fake `cursor-agent acp`, following the capabilities, settings and `cursor/` methods of release 2026.12.15. */
-import { existsSync, writeFileSync } from 'node:fs';
+import { Buffer } from 'node:buffer';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { createInterface } from 'node:readline';
+import { crc32, deflateSync } from 'node:zlib';
 
 const roots = process.argv.flatMap((arg, index) => arg === '--add-dir' ? [process.argv[index + 1]] : []);
 const session = 'cursor-session';
@@ -47,7 +49,72 @@ const permission = (toolCall) => ask('session/request_permission', { sessionId: 
   { optionId: 'reject-once', name: 'Reject', kind: 'reject_once' },
 ] });
 
+/** A file edit as Cursor reports it, with the whole file before and after. */
+function edited(toolCallId, kind, file, oldText, newText) {
+  notify({ sessionUpdate: 'tool_call', toolCallId, title: `${kind} ${file}`, kind, status: 'pending', rawInput: {} });
+  notify({ sessionUpdate: 'tool_call_update', toolCallId, status: 'completed',
+    content: [{ type: 'diff', path: path.join(process.cwd(), file), oldText, newText }] });
+}
+/** A plain blue rectangle. */
+function picture(width, height) {
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const framed = Buffer.alloc(body.length + 8);
+    framed.writeUInt32BE(data.length);
+    body.copy(framed, 4);
+    framed.writeUInt32BE(crc32(body), body.length + 4);
+    return framed;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  const row = Buffer.concat([Buffer.from([0]), ...Array.from({ length: width }, () => Buffer.from([70, 110, 200]))]);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header),
+    chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))), chunk('IEND', Buffer.alloc(0))]);
+}
+
 const prompts = {
+  changes: () => {
+    edited('change-1', 'edit', 'a.txt', 'one\ntwo\nthree\n', 'one\n2\nthree\n');
+    edited('change-2', 'edit', 'a.txt', 'one\n2\nthree\n', 'one\n2\nthree\nfour\n');
+    edited('change-3', 'edit', 'new.txt', null, 'hello\n');
+    edited('change-4', 'delete', 'gone.txt', 'bye\n', '');
+    say('Changed.');
+    end();
+  },
+  picture: () => {
+    const home = process.env.CURSOR_CONFIG_DIR;
+    const folder = home ? path.join(home, 'projects', 'demo', 'assets') : process.cwd();
+    mkdirSync(folder, { recursive: true });
+    const filePath = path.join(folder, 'square.png');
+    writeFileSync(filePath, picture(160, 90));
+    ask('cursor/generate_image', { toolCallId: 'image-2', description: 'A square', filePath }, () => { say('Drew it.'); end(); });
+  },
+  // Cursor reports a subagent on the parent's session, and its work on a session of its own.
+  delegate: () => {
+    const child = 'child-session';
+    const own = (update) => send({ method: 'session/update', params: { sessionId: child, update } });
+    notify({ sessionUpdate: 'tool_call', toolCallId: 'task-1', title: 'Task: Find the settings', kind: 'other', status: 'pending',
+      rawInput: { _toolName: 'task', description: 'Find the settings', prompt: 'Look in every file for the settings.' } });
+    notify({ sessionUpdate: 'subagent_spawned', subagentSessionId: child, name: 'explore', task: 'Look in every file for the settings.',
+      capabilities: {}, _meta: { cursor: { toolCallId: 'task-1' } } });
+    own({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Looking. ' } });
+    own({ sessionUpdate: 'tool_call', toolCallId: 'child-read', title: 'Read File', kind: 'read', status: 'completed' });
+    own({ sessionUpdate: 'tool_call', toolCallId: 'child-edit', title: 'Edit File', kind: 'edit', status: 'pending' });
+    own({ sessionUpdate: 'tool_call_update', toolCallId: 'child-edit', status: 'completed',
+      content: [{ type: 'diff', path: path.join(process.cwd(), 'sub.txt'), oldText: null, newText: 'from the subagent\n' }] });
+    own({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Found it.' } });
+    // Cursor asks for a subagent's web requests on the subagent's session.
+    ask('session/request_permission', { sessionId: child, toolCall: { toolCallId: 'child-fetch', title: 'Allow web fetch?',
+      kind: 'fetch', status: 'pending', content: [{ type: 'content', content: { type: 'text', text: 'URL: https://example.com' } }] },
+      options: [{ optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' }, { optionId: 'reject-once', name: 'Reject', kind: 'reject_once' }] },
+    (answer) => {
+      notify({ sessionUpdate: 'subagent_state_update', subagentSessionId: child, state: 'completed' });
+      say(`Delegated. ${answer.result.outcome.optionId}`);
+      end();
+    });
+  },
   state: () => { say(`Model: ${model}. Effort: ${effort}. Context: ${context}. Mode: ${mode}. Roots: ${roots.map((root) => path.basename(root)).join(', ')}`); end(); },
   question: () => ask('cursor/ask_question', { toolCallId: 'ask-1', title: 'Setup', questions: [
     { id: 'colour', prompt: 'Which colour?', options: [{ id: 'r', label: 'Red' }, { id: 'b', label: 'Blue' }] },
@@ -101,7 +168,8 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   const signedOut = existsSync(path.join(process.cwd(), '.signed-out'));
   switch (method) {
     case 'initialize':
-      if (params.clientCapabilities._meta?.parameterizedModelPicker !== true || process.argv.at(-1) !== 'acp') {
+      if (params.clientCapabilities._meta?.parameterizedModelPicker !== true || params.clientCapabilities._meta.subagents !== true ||
+        process.argv.at(-1) !== 'acp') {
         return fail(id, -32602, 'Unexpected launch');
       }
       return reply(id, { protocolVersion: 1, authMethods: [{ id: 'cursor_login', name: 'Cursor Login' }],

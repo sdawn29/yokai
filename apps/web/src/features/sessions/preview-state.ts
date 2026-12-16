@@ -6,6 +6,9 @@ interface SessionPreviewState {
   lastHome: HomeSearch;
   planning: Partial<Record<HomeSessionId, boolean>>;
   setPlanning(id: HomeSessionId, value?: boolean): void;
+  /** Q&A mode chosen for a thread that does not exist yet. */
+  asking: boolean;
+  setAsking(value: boolean): void;
   drafts: Partial<Record<HomeSessionId, string>>;
   /** Files waiting to go with each draft. */
   attachments: Partial<Record<HomeSessionId, AgentAttachment[]>>;
@@ -26,6 +29,8 @@ interface SessionPreviewState {
 export const useSessionPreview = create<SessionPreviewState>()((set) => ({
   lastHome: {},
   planning: {},
+  asking: false,
+  setAsking: (asking) => set({ asking }),
   setPlanning: (id, value) => set(({ planning }) => ({ planning: { ...planning, [id]: value } })),
   drafts: {},
   attachments: {},

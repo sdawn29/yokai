@@ -67,9 +67,10 @@ export function previewCursor(executable: string, workspace: string, signal: Abo
         options: models.map(({ value, name }) => ({ id: value, name })),
         effort: configurations[chosen]?.effort?.choices,
         contextLength: configurations[chosen]?.contextLength?.choices,
-        // Cursor has no Auto level over ACP, and always has Plan mode.
+        // Cursor has no Auto level over ACP, and always has Plan and Q&A modes.
         asksAt: ['auto'],
         planMode: false,
+        askMode: false,
         modelEfforts: models.flatMap(({ value }, index) => {
           const effort = value === current ? undefined : configurations[index]?.effort?.choices;
           return effort ? [{ modelId: value, options: effort.options, recommended: effort.current }] : [];

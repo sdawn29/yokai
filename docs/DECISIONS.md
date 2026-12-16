@@ -150,6 +150,14 @@ Then run signed in, in throwaway folders:
 - Replies, the checklist, model, effort and context settings, and resume through `session/load` worked.
 - With the default model, Cursor offered no question tool and asked in its reply text. The question card is tested only against the fake.
 
+Later the same day Q&A mode, subagent activity, changed files and generated pictures were added, from the same release's code and then tried signed in:
+
+- Ask mode (`ask`) refused to create a file. Yokai calls it Q&A, as **Ask** is an access level.
+- With the `subagents` capability a subagent was announced on the parent session, worked on its own and completed. The description on the parent's Task call titles its row, as the announcement carries only the full prompt. A turn waits for background subagents, and a subagent cannot ask the person a question. ACP SDK 2.12.1 rejects the two new update kinds, hence the rename in the transport.
+- `cursor/generate_image` gave the full path of a JPEG saved under `~/.cursor/projects/<folder>/assets`.
+- Completed edit calls carry the whole file before and after. A command's changes carry nothing, so they are missing from **Changed files**.
+- A subagent's own web request for approval was not seen live; it is tested against the fake.
+
 ## Claude Code through the Agent SDK
 
 Move Claude Code from the ACP bridge to `@anthropic-ai/claude-agent-sdk` 0.3.346 with `@anthropic-ai/sdk` 1.20.0, so it is native like Codex. One streaming-input `query()` per thread drives the installed `claude` (`pathToClaudeCodeExecutable`), so the sign-in, settings and permissions stay the person's. The SDK's per-platform binary packages are in `ignoredOptionalDependencies`, so only the installed CLI runs. `YOKAI_CLAUDE` replaces `YOKAI_CLAUDE_ACP`, and a saved `claude-agent-acp` path is dropped. Verified against Claude Code 2.1.332 before building: steering with `priority: 'next'` joins the running turn; a thread started over the ACP bridge resumes under the same session ID with its context; background tasks are listable; the SDK reports no live command output because the bridge also sent it only to clients that asked for terminal output. Not verified live: that a fork point recorded from a streamed reply matches the saved transcript, and that results list steered message IDs. Open: Anthropic's terms on subscription use from a third-party app. [Agent SDK overview](https://code.claude.com/docs/en/agent-sdk/overview)

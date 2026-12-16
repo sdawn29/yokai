@@ -42,6 +42,10 @@ Electron launches the selected `cursor-agent` with a fixed argument array in the
 
 Cursor reports a delete as an edit. Yokai keeps the tool call's own kind, so Accept edits still asks about deletes. A request that names no input shows Cursor's title for it. Approving it approves what Cursor then does, which the title may not describe fully.
 
+**Q&A mode** is Cursor's Ask mode. Cursor enforces its read-only limit, not Yokai; Yokai only approves nothing by itself while it is on. A subagent's requests are accepted only for a session Cursor announced under this thread and only while it runs, and the approval names it as a subagent's.
+
+A generated picture is read through one typed call that takes a thread, a reply and a path, and main reads only a path that reply lists. The file must be a regular file at its direct path inside the thread's folders or Cursor's `projects` folder, start like a PNG, JPEG, GIF or WebP and be at most 8 MiB. The renderer receives it as a `data:` URL and gets no file access.
+
 ## Folder trust
 
 Yokai runs Claude Code, Codex, Grok Build and Cursor in a person's folder only after they have trusted it. Before a thread is created, resumed, forked, continued from its transcript or switched to another agent, main shows a native dialog listing the folders not yet trusted, with Cancel as the default. The answer covers every provider and is stored by exact canonical path in `trusted-folders.json` under the Electron profile; it does not extend to parent or child folders. The renderer can neither grant nor read it, and an unreadable file trusts nothing. Listing models and commands never asks: for a folder not yet trusted it runs in an empty folder Yokai creates, as titles and summaries always do. Ollama and LM Studio have no folder access and ask nothing.

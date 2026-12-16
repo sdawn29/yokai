@@ -147,6 +147,13 @@ export class AgentSessions {
       : session) : sessions);
   }
 
+  /** Only a picture listed on the reply can be read. */
+  turnImage({ sessionId, turnId, path }: Actions['readTurnImage']['args']) {
+    const turn = this.state.sessions.find(({ id }) => id === sessionId)?.turns.find(({ id }) => id === turnId);
+    if (!turn?.images?.includes(path)) throw new YokaiError('NOT_FOUND', 'This picture is no longer listed in the reply.');
+    return path;
+  }
+
   activityFile({ sessionId, turnId, toolCallId, path, diffLine }: Actions['readActivityFile']['args']) {
     const session = this.state.sessions.find(({ id }) => id === sessionId);
     const call = session?.turns.find(({ id }) => id === turnId)?.toolCalls?.find(({ id }) => id === toolCallId);
@@ -766,6 +773,11 @@ export class AgentSessions {
         emitTurnDiff: (turnDiff) => {
           if (!signal.aborted) this.updateTurn(sessionId, run, (turn) => ({ ...turn, turnDiff }));
         },
+        emitImage: (image) => {
+          if (signal.aborted) return;
+          this.updateTurn(sessionId, run, (turn) => turn.images?.includes(image) || (turn.images?.length ?? 0) >= agentActivityLimits.images
+            ? turn : { ...turn, images: [...turn.images ?? [], image] });
+        },
         emitPlan: (plan) => {
           if (!signal.aborted) this.updateTurn(sessionId, run, (turn) => ({ ...turn, plan }));
         },
@@ -905,7 +917,7 @@ export class AgentSessions {
     const session = this.state.sessions.find(({ id }) => id === sessionId);
     const thread = this.threads.get(sessionId);
     // While planning, nothing is approved for the person.
-    if (!session?.access || !thread || session.models?.planMode || session.turns.at(-1)?.planMode) return false;
+    if (!session?.access || !thread || session.models?.planMode || session.models?.askMode || session.turns.at(-1)?.planMode) return false;
     if (session.models?.asksAt?.includes(session.access)) return false;
     return approvesWithoutAsking(session.access, subject, this.bindings.get(thread)?.roots ?? []);
   }

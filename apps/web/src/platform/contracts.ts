@@ -39,6 +39,7 @@ export interface WorkbenchClient {
     copyReplyCode(code: string): Promise<void | null>;
     openReplyLink(url: string): Promise<void | null>;
     readActivityFile(args: Omit<Actions['readActivityFile']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readActivityFile']['result']>;
+    readTurnImage(args: Omit<Actions['readTurnImage']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readTurnImage']['result']>;
     setActivityDiffContext(args: Actions['setActivityDiffContext']['args']): Promise<null>;
     setActivityDiffPosition(args: Actions['setActivityDiffPosition']['args']): Promise<null>;
     setActivityDisclosure(args: Actions['setActivityDisclosure']['args']): Promise<null>;

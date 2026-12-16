@@ -1,9 +1,11 @@
+import path from 'node:path';
 import { z } from 'zod';
 import { agentActivityLimits, agentLimits, agentProviderNames } from '@yokai/workbench-contract';
 import type { AgentPlanStep } from '@yokai/workbench-contract';
-import type { ClientApp } from '@agentclientprotocol/sdk' with { "resolution-mode": "import" };
+import type { ClientApp, Stream } from '@agentclientprotocol/sdk' with { "resolution-mode": "import" };
 import type { TurnContext } from './adapter';
 import { questionsFromChoices } from './agent-questions';
+import { cursorSubagent } from './cursor-work';
 
 const name = agentProviderNames.cursor;
 
@@ -85,9 +87,30 @@ function todoList() {
   };
 }
 
-export function cursorExtensions(client: ClientApp, activeTurn: () => TurnContext | undefined, planApproved: () => void) {
+/** A name of Yokai's own for the subagent messages taken out of the session updates. */
+const subagentMethod = 'yokai/cursor_subagent';
+
+/**
+ * Cursor reports subagents as session updates of an earlier shape, which the ACP library refuses as unknown.
+ * They are renamed on the way in so that they reach a handler of their own.
+ */
+export function withSubagentUpdates({ readable, writable }: Stream): Stream {
+  return {
+    writable,
+    readable: readable.pipeThrough(new TransformStream({
+      transform(message, controller) {
+        controller.enqueue('method' in message && message.method === 'session/update' && !('id' in message) &&
+          cursorSubagent.safeParse(message.params).success ? { ...message, method: subagentMethod } : message);
+      },
+    })),
+  };
+}
+
+export function cursorExtensions(client: ClientApp, activeTurn: () => TurnContext | undefined,
+  { planApproved, subagent }: { planApproved(): void; subagent(event: z.infer<typeof cursorSubagent>): void }) {
   const applyTodos = todoList();
   return client
+    .onNotification(subagentMethod, cursorSubagent, ({ params }) => { subagent(params); })
     .onRequest('cursor/ask_question', askRequest, ({ params, signal }) => {
       const turn = activeTurn();
       return turn ? answerQuestions(params, turn, signal) : cancelled;
@@ -104,7 +127,16 @@ export function cursorExtensions(client: ClientApp, activeTurn: () => TurnContex
     .onRequest('cursor/task', taskRequest, ({ params: { agentId, durationMs } }) =>
       ({ outcome: { outcome: 'completed', ...(agentId && { agentId }), ...(durationMs != null && { durationMs }) } }))
     .onNotification('cursor/task', taskRequest, () => {})
-    .onRequest('cursor/generate_image', imageRequest, ({ params: { filePath } }) =>
-      ({ outcome: { outcome: 'generated', ...(filePath && { filePath }) } }))
-    .onNotification('cursor/generate_image', imageRequest, () => {});
+    .onRequest('cursor/generate_image', imageRequest, ({ params: { filePath } }) => {
+      showImage(filePath, activeTurn());
+      return { outcome: { outcome: 'generated', ...(filePath && { filePath }) } };
+    })
+    .onNotification('cursor/generate_image', imageRequest, ({ params: { filePath } }) => { showImage(filePath, activeTurn()); });
+}
+
+/** A failed picture is reported by its bare file name, which names nothing to show. */
+function showImage(filePath: string | null | undefined, turn: TurnContext | undefined) {
+  if (filePath && path.isAbsolute(filePath) && filePath.length <= agentActivityLimits.toolDetails && !filePath.includes('\0')) {
+    turn?.emitImage?.(filePath);
+  }
 }

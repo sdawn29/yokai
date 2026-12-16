@@ -3,7 +3,9 @@ import { projectId } from './projects';
 import { workspaceTerminalTabs } from './terminal';
 
 export const agentLimits = { sessions: 12, steers: 16, prompt: 8192, response: 8192, proposedPlan: 32768, approvalDetails: 4096, agentApprovalDetails: 65536 } as const;
-export const agentActivityLimits = { turnDiff: 131072, work: 32, workText: 4096, tools: 12, approvals: 8, planSteps: 12, label: 256, toolDetails: 1024, files: 4, thoughts: 12, thought: 2048, notices: 4, notice: 512, questions: 4 } as const;
+export const agentActivityLimits = { turnDiff: 131072, work: 32, workText: 4096, tools: 12, approvals: 8, planSteps: 12, label: 256, toolDetails: 1024, files: 4, thoughts: 12, thought: 2048, notices: 4, notice: 512, questions: 4, images: 4 } as const;
+/** The largest picture an agent made that Yokai will show. */
+export const turnImageBytes = 8 * 1024 * 1024;
 /** A form past any of these is declined: a question is never shown in part. */
 export const questionLimits = { fields: 8, options: 16, title: 64, prompt: 2000, label: 256, description: 1024, answer: 2000 } as const;
 /** Slash commands an agent offers. A name is typed as one word after `/`. */
@@ -187,6 +189,8 @@ const turn = z.strictObject({
     text: z.string().max(agentLimits.proposedPlan), complete: z.boolean(), truncated: z.literal(true).optional(),
   }).optional(),
   turnDiff: z.string().max(agentActivityLimits.turnDiff).nullable().optional(),
+  /** Pictures the agent made for this reply, by the path it saved each one to. */
+  images: z.array(toolPath).max(agentActivityLimits.images).optional(),
   plan: z.array(planStep).max(agentActivityLimits.planSteps).optional(),
   thoughts: z.array(thought).max(agentActivityLimits.thoughts).optional(),
   error: z.string().max(256).optional(),
@@ -210,7 +214,9 @@ export const accessLevel = z.enum(['ask', 'edit', 'auto', 'full']);
 export type AccessLevel = z.infer<typeof accessLevel>;
 const agentModelSettings = z.strictObject({
   effort: modelId.optional(), contextLength: modelId.optional(), planMode: z.boolean().optional(),
-});
+  /** Answers questions without editing files or running commands. A session cannot also be planning. */
+  askMode: z.boolean().optional(),
+}).refine((settings) => !(settings.planMode && settings.askMode));
 export type AgentModelSettings = z.infer<typeof agentModelSettings>;
 export const agentModelsSchema = z.strictObject({
   ...modelChoices,
@@ -220,6 +226,8 @@ export const agentModelsSchema = z.strictObject({
   supportsPlanMode: z.literal(true).optional(),
   /** For an agent whose session plans: whether it is planning now. */
   planMode: z.boolean().optional(),
+  /** For an agent with a read-only question mode: whether it is in it now. */
+  askMode: z.boolean().optional(),
   /** Levels that behave as Ask here, because the model, the agent or a policy rules them out. */
   asksAt: z.array(accessLevel).max(accessLevel.options.length).optional(),
 });
@@ -412,6 +420,12 @@ export const agentActions = {
       diffLine: fileLine.max(activityDiffLineLimit).optional(),
     }),
     result: z.strictObject({ ...workspaceFile, line: fileLine.optional(), ancestors: workspaceAncestors }),
+  },
+  readTurnImage: {
+    args: z.strictObject({ ...turnTarget, path: toolPath, requestId: z.uuid() }),
+    result: z.strictObject({
+      dataUrl: z.string().max(Math.ceil(turnImageBytes / 3) * 4 + 64).regex(/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/),
+    }),
   },
   setActivityDiffContext: {
     args: z.strictObject({

@@ -21,6 +21,7 @@ import { PendingApproval } from './approval-card';
 import { AttachmentList } from './attachment-list';
 import { PendingQuestion, QuestionRecord } from './question-card';
 import { ChangedFiles } from './changed-files';
+import { TurnImages } from './turn-images';
 import { LiveStatus, TurnReaction } from './live-status';
 import { AgentWorkDock } from './agent-work';
 import { PlanDock } from './plan-dock';
@@ -109,6 +110,9 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const sessionPlanning = Boolean(session.modelSettings?.planMode ?? session.models?.planMode);
   const planSwitch = canPlan ? { active: planMode, onChange: (value: boolean) => setPlanning(session.id, value) }
     : sessionPlans ? { active: sessionPlanning, onChange: choosePlan } : undefined;
+  const sessionAsking = Boolean(session.modelSettings?.askMode ?? session.models?.askMode);
+  const askSwitch = external && !session.historyOnly && (session.models ?? catalog)?.askMode !== undefined
+    ? { active: sessionAsking, onChange: chooseAsk } : undefined;
   const accessChoice = external ? {
     value: session.access ?? 'ask', disabled: busy,
     asks: session.models?.asksAt ?? catalogAsks(catalog, session.model?.id),
@@ -155,7 +159,8 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       const selection = findModelChoice(groups, value);
       if (!selection) return;
       if (selection.provider !== session.provider) setPlanning(session.id, undefined);
-      const settings = { ...modelSettings, ...(selection.provider === session.provider && sessionPlanning && { planMode: true }) };
+      const settings = { ...modelSettings, ...(selection.provider === session.provider && sessionPlanning && { planMode: true }),
+        ...(selection.provider === session.provider && sessionAsking && { askMode: true }) };
       actions.mutate({
         type: 'switch', args: { sessionId: session.id, ...selection, ...(Object.keys(settings).length && { modelSettings: settings }) },
       });
@@ -163,14 +168,21 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   }
 
   function choosePlan(planMode: boolean) {
-    if (planMode === sessionPlanning) return;
+    if (planMode !== sessionPlanning) chooseMode({ planMode, ...(planMode && sessionAsking && { askMode: false }) });
+  }
+
+  function chooseAsk(askMode: boolean) {
+    if (askMode !== sessionAsking) chooseMode({ askMode, ...(askMode && { planMode: false }) });
+  }
+
+  function chooseMode(mode: AgentModelSettings) {
     const modelId = session.models?.planMode !== undefined ? session.models.current : undefined;
     if (modelId) {
-      actions.mutate({ type: 'model', args: { sessionId: session.id, modelId, modelSettings: { planMode } } });
+      actions.mutate({ type: 'model', args: { sessionId: session.id, modelId, modelSettings: mode } });
     } else {
       actions.mutate({ type: 'switch', args: {
         sessionId: session.id, provider: session.provider, ...(session.model && { modelId: session.model.id }),
-        modelSettings: { ...session.modelSettings, planMode },
+        modelSettings: { ...session.modelSettings, ...mode },
       } });
     }
   }
@@ -188,7 +200,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
             : 'Send a message to test streaming. Use the Scenario menu to try tool activity, an approval or a failure.'}</p>
         </div>}
         {session.turns.map((turn) => {
-          const hasReply = Boolean(turn.status === 'running' || turn.proposedPlan || turn.response || turn.responseTruncated || turn.approval || turn.plan?.length || turn.toolCalls?.length || turn.notices?.length || turn.questions?.length || turn.error
+          const hasReply = Boolean(turn.status === 'running' || turn.proposedPlan || turn.response || turn.responseTruncated || turn.approval || turn.plan?.length || turn.toolCalls?.length || turn.images?.length || turn.notices?.length || turn.questions?.length || turn.error
             || turn.startedAt !== undefined || turn.elapsedMs !== undefined || turn.status === 'stopped' || turn.status === 'interrupted');
           const forkTarget = fork.variables?.turnId === turn.id;
           const canFork = isExternalAgent(session.provider) && available[session.provider] && !session.historyOnly && !active &&
@@ -223,6 +235,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
                     composerInput.current?.focus();
                   },
                 } : undefined} />}
+              <TurnImages sessionId={session.id} turn={turn} />
               {turn.status === 'running' && <LiveStatus turn={turn} />}
               {turn.responseTruncated && <p className="text-xs text-muted">The response exceeded the transcript display limit.</p>}
               {turn.status === 'stopped' && <p className="text-xs text-muted">Response stopped.</p>}
@@ -316,10 +329,11 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       }}
       access={accessChoice}
       plan={planSwitch && { ...planSwitch, disabled: busy || (canPlan && configuringModel) }}
+      ask={askSwitch && { ...askSwitch, disabled: busy }}
       draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput}
       limit={agentLimits.prompt} disabled={composerDisabled} steering={canSteer ? steering.isPending ? 'pending' : 'ready' : undefined}
       placeholder={approval ? 'Waiting for your approval above…' : question ? 'Waiting for your answer above…'
-        : canSteer ? 'Guide the current response…' : planSwitch?.active ? 'Describe what to plan or revise…' : !isMock ? `Message ${providerName}…` : 'Message the mock agent…'}
+        : canSteer ? 'Guide the current response…' : askSwitch?.active ? 'Ask about the code…' : planSwitch?.active ? 'Describe what to plan or revise…' : !isMock ? `Message ${providerName}…` : 'Message the mock agent…'}
       feedback={<>
         {steering.error && steering.variables?.type === 'steer' && steering.variables.args.prompt === draft.trim() && <p role="alert" className="px-2 pb-1.5 text-xs text-danger">{steering.error.message}</p>}
         {canSteer && Boolean(attachments?.length) && <p className="px-2 pb-1.5 text-xs text-muted">Remove files to steer or send them after this response.</p>}

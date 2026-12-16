@@ -69,6 +69,7 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       copyReplyCode: (code) => call('copyReplyCode', { code }),
       openReplyLink: (url) => call('openReplyLink', { url }),
       readActivityFile: (args, options) => run((requestId) => call('readActivityFile', { ...args, requestId }), options),
+      readTurnImage: (args, options) => run((requestId) => call('readTurnImage', { ...args, requestId }), options),
       setActivityDiffContext: (args) => call('setActivityDiffContext', args),
       setActivityDiffPosition: (args) => call('setActivityDiffPosition', args),
       setActivityDisclosure: (args) => call('setActivityDisclosure', args),

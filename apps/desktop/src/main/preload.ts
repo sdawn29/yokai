@@ -37,6 +37,7 @@ const api: DesktopApi = {
   copyReplyCode: (args) => call('copyReplyCode', args),
   openReplyLink: (args) => call('openReplyLink', args),
   readActivityFile: (args) => call('readActivityFile', args),
+  readTurnImage: (args) => call('readTurnImage', args),
   setActivityDiffContext: (args) => call('setActivityDiffContext', args),
   setActivityDiffPosition: (args) => call('setActivityDiffPosition', args),
   setActivityDisclosure: (args) => call('setActivityDisclosure', args),

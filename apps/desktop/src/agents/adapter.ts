@@ -17,6 +17,8 @@ export interface TurnContext {
   emitThought?(chunk: string): void;
   emitProposedPlan?(plan: NonNullable<AgentTurn['proposedPlan']>): void;
   emitTurnDiff?(diff: string | null): void;
+  /** A picture the agent saved, by its absolute path. */
+  emitImage?(path: string): void;
   emitPlan?(steps: AgentPlanStep[]): void;
   emitTool?(update: Pick<AgentToolCall, 'id'> & Partial<AgentToolCall>): void;
   emitNotice?(text: string, title?: string): void;
