@@ -151,7 +151,7 @@ LM Studio chat streams through its Chat Completions endpoint. Yokai checks the L
 
 ### Try the example extension
 
-1. Open **Extensions**, choose **Add Hello Yokai**, and select **Trust for This Session** in the native dialog. **Add folder** also accepts the built `extensions/example` directory or a local extension with a valid `yokai.json`.
+1. Open **Extensions**, choose **Add Hello Yokai**, and select **Trust for this session** in the dialog. **Add folder** also accepts the built `extensions/example` directory or a local extension with a valid `yokai.json`.
 2. Open the extension and select the **Hello Yokai** view under **Contributions**. Open **Search** with **Cmd+K** or **Ctrl+K** and run **Say hello**. The greeting count in the view updates.
 3. Open **Tools**, enter `{"text":"hello"}`, and run **Echo**. The result is `{"echo":"hello"}`. An input such as `{"text":1}` is rejected.
 4. Open **Extensions** and choose **Disable**. The command, view and tool disappear. **Enable** makes them available for a fresh activation.
@@ -206,7 +206,7 @@ pnpm build-storybook
 pnpm test:storybook
 ```
 
-`pnpm test` builds the application and runs the core and IPC suite using real Node child processes for the worker integration tests. `pnpm test:desktop` launches the built Electron app and uses a temporary profile. The test supplies deterministic responses to the native trust dialog and exercises the actual renderer, preload, main process and extension worker.
+`pnpm test` builds the application and runs the core and IPC suite using real Node child processes for the worker integration tests. `pnpm test:desktop` launches the built Electron app and uses a temporary profile. The test answers Yokai's confirmations and exercises the actual renderer, preload, main process and extension worker.
 
 The Electron smoke tests require a desktop session. External agent tests use local fake ACP and Codex App Server processes. The native model tests use fake Ollama and LM Studio endpoints and invoke the real Hello Yokai extension worker. The Storybook interaction and accessibility checks require Google Chrome.
 

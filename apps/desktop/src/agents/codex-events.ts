@@ -5,6 +5,7 @@ import type { AgentUsage } from '@yokai/workbench-contract';
 import { toolPreview } from './adapter';
 import type { TurnContext } from './adapter';
 import type { CodexWork } from './codex-work';
+import { codexChangesView, codexCommandView } from './approval-view';
 
 const id = z.string().min(1).max(limits.label);
 const file = z.object({ path: z.string().min(1).max(limits.toolDetails).regex(/^[^\0]+$/),
@@ -154,8 +155,10 @@ export function codexEvents(context: TurnContext, work: CodexWork, usage?: (usag
         `Yokai can show up to ${agentLimits.agentApprovalDetails / 1024} KB, so it denied the request. Nothing was run.`);
       return deny;
     }
+    const view = command ? codexCommandView({ command: params.command, cwd: params.cwd, reason: params.reason,
+      networkApprovalContext: params.networkApprovalContext }) : changes ? codexChangesView(changes) : undefined;
     const outcome = await context.requestApproval((child ? 'Subagent ' + child.name + ' · ' + label : label).slice(0, 256),
-      details, child?.signal, subject);
+      details, child?.signal, subject, view && { ...view, requester: child && 'Subagent ' + child.name });
     return outcome === 'approved' && !context.signal.aborted && !child?.signal.aborted ? { decision: 'accept' } : deny;
   }
   return { notify, request };

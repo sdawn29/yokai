@@ -11,6 +11,7 @@ import { toolPreview } from './adapter';
 import { agentCommands } from './agent-commands';
 import { cursorExtensions, withSubagentUpdates } from './cursor-requests';
 import { approvalDetails } from './approval-details';
+import { acpApprovalView } from './approval-view';
 import type { AgentThread, TurnContext } from './adapter';
 import { ContextWindowError, reportsContextOverflow } from './context-window';
 import { outputTail } from './tool-output';
@@ -138,7 +139,9 @@ async function permission(
   }
   try {
     const description = `${subagent ? 'Subagent · ' : ''}${title?.trim() || `${providerName} requests permission`}`;
-    const choice = await active.requestApproval(description.slice(0, 256), details, requestSignal, subject);
+    const view = acpApprovalView(params.toolCall);
+    const choice = await active.requestApproval(description.slice(0, 256), details, requestSignal, subject,
+      view && { ...view, requester: subagent ? 'Subagent' : undefined });
     if (active.signal.aborted || requestSignal?.aborted) return cancelled;
     return choice === 'approved' ? { outcome: { outcome: 'selected', optionId: allow[0]!.optionId } } : reject;
   } catch {

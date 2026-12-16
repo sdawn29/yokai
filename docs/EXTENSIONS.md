@@ -57,6 +57,6 @@ The user configures the credential from the extension page and runs the tool fro
 
 ## Local trust
 
-Folder discovery reads only the manifest and checks the entry path. The folder is loaded after native trust confirmation and lazy activation. Trust covers mutable local code in the selected folder and its dependencies for the life of the application. Disabling removes contributions and enabling recreates state on the next invocation. A crash or timeout removes contributions and leaves an error in the Extensions page. See [Security](SECURITY.md) for the boundary.
+Folder discovery reads only the manifest and checks the entry path. The folder is loaded after trust confirmation and lazy activation. Trust covers mutable local code in the selected folder and its dependencies for the life of the application. Disabling removes contributions and enabling recreates state on the next invocation. A crash or timeout removes contributions and leaves an error in the Extensions page. See [Security](SECURITY.md) for the boundary.
 
 Packaged extensions, signatures, auto-updates, development reload and a marketplace remain future work.

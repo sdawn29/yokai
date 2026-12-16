@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { viewedChangesLimit, agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, openPaneTabs, problem, retainTabFiles, YokaiError, attachmentBytes } from '@yokai/workbench-contract';
-import type { AccessLevel, AgentAnswer, AgentAttachment, AgentQuestion, AgentQuestionRequest, ChangesState, Actions, AgentModel, AgentModelSettings, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentAnswer, AgentAttachment, AgentQuestion, AgentQuestionRequest, ApprovalView, ChangesState, Actions, AgentModel, AgentModelSettings, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels } from '@yokai/workbench-contract';
 import { agentApprovalConfig } from '../config/constants';
 import { approvesWithoutAsking } from './access';
+import { shownView } from './approval-view';
 import type { ApprovalSubject } from './access';
 import type { AgentThread, ExternalAgentFactory } from './adapter';
 import { interruptTurn } from './history';
@@ -25,7 +26,7 @@ interface Run {
   remoteTurnId?: string;
   steer?: (prompt: string) => Promise<void>;
   steering?: Promise<void>;
-  approval?: { id: string; finish(decision: ApprovalDecision): void };
+  approval?: { id: string; allowsEdits?: true; finish(decision: ApprovalDecision): void };
   question?: { id: string; questions: AgentQuestion[]; finish(answers: AgentAnswer[] | null): void };
 }
 
@@ -616,10 +617,14 @@ export class AgentSessions {
     run.controller.abort();
   }
 
-  answer({ sessionId, turnId, approvalId, approve }: Actions['answerAgentApproval']['args']) {
+  answer({ sessionId, turnId, approvalId, approve, acceptEdits }: Actions['answerAgentApproval']['args']) {
     const run = this.running.get(sessionId);
     if (run?.id !== turnId || run.approval?.id !== approvalId || run.controller.signal.aborted) {
       throw new YokaiError('NOT_FOUND', 'This approval is no longer pending.');
+    }
+    if (acceptEdits) {
+      if (!approve || !run.approval.allowsEdits) throw new YokaiError('INVALID_INPUT', 'This request cannot change the access level.');
+      this.update(sessionId, (current) => ({ ...current, access: 'edit' }));
     }
     run.approval.finish(approve ? 'approved' : 'denied');
   }
@@ -746,8 +751,8 @@ export class AgentSessions {
           this.updateTurn(sessionId, run, (turn) => ({ ...turn, canSteer: true }));
         },
         approves: (subject) => this.approves(sessionId, run, subject),
-        requestApproval: (description, details, approvalSignal, subject) =>
-          this.requestApproval(sessionId, run, description, details, approvalSignal, subject),
+        requestApproval: (description, details, approvalSignal, subject, view) =>
+          this.requestApproval(sessionId, run, description, details, approvalSignal, subject, view),
         requestAnswers: (questions, intro, questionSignal) => this.requestAnswers(sessionId, run, questions, intro, questionSignal),
         emitNotice: (text, title) => {
           const body = text.slice(0, agentActivityLimits.notice);
@@ -912,41 +917,49 @@ export class AgentSessions {
   }
 
   /** The one place that decides what a level approves. */
-  private approves(sessionId: string, run: Run, subject?: ApprovalSubject) {
+  private approves(sessionId: string, run: Run, subject?: ApprovalSubject, level?: AccessLevel) {
     if (this.running.get(sessionId) !== run || run.controller.signal.aborted) return false;
     const session = this.state.sessions.find(({ id }) => id === sessionId);
     const thread = this.threads.get(sessionId);
     // While planning, nothing is approved for the person.
-    if (!session?.access || !thread || session.models?.planMode || session.models?.askMode || session.turns.at(-1)?.planMode) return false;
-    if (session.models?.asksAt?.includes(session.access)) return false;
-    return approvesWithoutAsking(session.access, subject, this.bindings.get(thread)?.roots ?? []);
+    const access = level ?? session?.access;
+    if (!access || !session || !thread || session.models?.planMode || session.models?.askMode || session.turns.at(-1)?.planMode) return false;
+    if (session.models?.asksAt?.includes(access)) return false;
+    return approvesWithoutAsking(access, subject, this.bindings.get(thread)?.roots ?? []);
   }
 
   private async requestApproval(sessionId: string, run: Run, description: string, details?: string, approvalSignal?: AbortSignal,
-    subject?: ApprovalSubject) {
+    subject?: ApprovalSubject, view?: ApprovalView) {
     const signal = approvalSignal ? AbortSignal.any([run.controller.signal, approvalSignal]) : run.controller.signal;
     signal.throwIfAborted();
     if (this.approves(sessionId, run, subject)) return 'approved';
     const kind = subject === 'plan' ? subject : undefined;
     if (run.approval || run.question) throw new YokaiError('BUSY', 'The thread is already waiting for you.');
     const id = randomUUID();
+    const session = this.state.sessions.find((item) => item.id === sessionId);
+    const thread = this.threads.get(sessionId);
+    // Only a thread at Ask has something to gain from Accept edits.
+    const allowsEdits = session && !session.access && isExternalAgent(session.provider) &&
+      this.approves(sessionId, run, subject, 'edit') ? true as const : undefined;
+    const request = { id, description, details, kind, allowsEdits,
+      view: kind ? undefined : shownView(view, thread && this.bindings.get(thread)?.roots[0]) };
     const decision = await new Promise<ApprovalDecision>((resolve) => {
       const finish = (outcome: ApprovalDecision) => {
         clearTimeout(timeout);
         signal.removeEventListener('abort', cancel);
         delete run.approval;
-        this.updateTurn(sessionId, run, (turn) => ({ ...turn, approval: { id, description, details, kind, status: outcome } }));
+        this.updateTurn(sessionId, run, (turn) => ({ ...turn, approval: { ...request, status: outcome } }));
         resolve(outcome);
       };
       const cancel = () => finish('cancelled');
       const timeout = setTimeout(() => finish('expired'), agentApprovalConfig.timeoutMs);
       signal.addEventListener('abort', cancel, { once: true });
-      run.approval = { id, finish };
+      run.approval = { id, allowsEdits, finish };
       this.updateTurn(sessionId, run, (turn) => ({
         ...turn,
         earlierApprovals: turn.approval
           ? [...(turn.earlierApprovals ?? []), turn.approval].slice(-(agentActivityLimits.approvals - 1)) : undefined,
-        approval: { id, description, details, kind, status: 'pending' },
+        approval: { ...request, status: 'pending' },
       }));
     });
     if (decision === 'cancelled') throw new YokaiError('CANCELLED', 'Approval was cancelled.');

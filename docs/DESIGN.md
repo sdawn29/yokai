@@ -20,7 +20,7 @@ The window is a row of four regions on the canvas color:
 | Section rail | 48 px | sidebar | Home, Extensions, Tools; Settings at the bottom. 32 px icon buttons, 4 px apart. |
 | Section sidebar | 232 px default, resizable | sidebar | Main action, Search, then labelled groups of rows. |
 | Workspace | Remaining | canvas | 44 px header with the breadcrumb, the page status and page actions; then the page. |
-| Utility pane (Home only) | 288 px default, resizable | canvas | Browser and Files tabs, the file tree, then the preview. |
+| Utility pane (Home only) | 288 px default, resizable | canvas | Browser and Files tabs; in Files, the file header, then the preview and the tree. |
 
 - Toolbars and headers are 44 px tall. The breadcrumb names the section and the page, such as **Settings / Providers / Codex**, with the last part in ink and semibold.
 - Page content starts 32 px from the workspace edges (24 px from the header) and is capped at a readable width: 704 px for thread content inside a shared 768 px column, 760 px for detail and settings pages, 960 px for the tool runner.
@@ -164,7 +164,9 @@ Use these from `@yokai/ui`. Each wraps a UI SDK primitive; follow the `ui-sdk` s
 
 ### Notices
 
-An inline notice is a soft-tinted block with 14 px radius: a tone shape, a semibold title in the tone's color, a short body in near-ink, and its actions below. Use it for approvals (caution), failures that need a fix (danger) and context the user should know (info). Approvals keep **Allow once** as the primary action and **Deny** as secondary.
+An inline notice is a soft-tinted block with 14 px radius: a tone shape, a semibold title in the tone's color, a short body in near-ink, and its actions below. Use it for failures that need a fix (danger) and context the user should know (info).
+
+An approval is not a tinted notice. It is a flat `sidebar` panel where only the ▲ and the warnings are caution, so the color points at the risk. The request sits in an `inset` block. **Allow once** is the primary action, **Deny** is ghost, and **Allow all edits**, where offered, is secondary. Each key hint sits with its button and brightens while the card has focus.
 
 ### Empty state
 
@@ -248,7 +250,7 @@ The audit's nine changes are all in the code as of December 2026:
 2. **Tokens.** `theme.css` defines `info` and a `-soft` tint for every tone (`bg-positive-soft`, `bg-caution-soft`, `bg-danger-soft`, `bg-info-soft`), with `caution` and `danger` at the strong values above. Each strong value keeps at least 5.8:1 against the canvas, sidebar and panel fills and against its own tint.
 3. **Buttons.** Every variant except `action` is a flat fill with no border, `danger` uses the danger tint with danger text, and a disabled button keeps its fill at half opacity.
 4. **Status.** `StatusLabel` has a `running` indicator and a `tint` option. Extensions, tools and providers use tinted labels; turn activity and tool call rows use bare ones, including **Waiting for you**.
-5. **Flatness.** `.ui-surface` is a fill with no border and `ui-list` is a hairline group with no fill. The approval card is a caution notice, and preview headers use a hairline instead of a second fill.
+5. **Flatness.** `.ui-surface` is a fill with no border and `ui-list` is a hairline group with no fill. Preview headers use a hairline instead of a second fill.
 6. **Spacing.** Pages use a 32 px inset (16 px when narrow), 24 px from the header and 760 px of content; the tool runner allows 960 px.
 7. **Settings.** The sidebar holds Layout and Providers; Providers is the combined list with a kind filter, and provider pages open from it under **Settings / Providers**.
 8. **Composer.** The box holds the message and Send; project and model are chips (`ui-chip`) beneath it. `/` opens a short command menu (`SlashMenu`, 17rem) at the start of the draft or after any space, so it works in the middle of a message: up to three skills, then Model, Effort, Context, Access and Plan mode (each only when the agent offers it, with the current value at the row's end and its levels in the card, applied on click), Project, New thread and extension commands with their shortcuts, then All commands. A row with a chevron opens a rounded card on its right while highlighted: a skill's description (read from its file when pointed at), for Model, the models of every agent (the agent in use first, the current one checked) that switch the thread when clicked; Enter on Model still opens the full picker; or, for All skills and All commands, the full list with the description of the one in focus in a second rounded card beside it. Typing replaces the menu with matching commands in one grouped list. From the keyboard, Right enters the card of the highlighted row, Up and Down move inside it (the active choice is announced), Enter or Tab picks, and Left or Escape returns to the list. The cards hide below 44rem.

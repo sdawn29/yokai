@@ -29,6 +29,7 @@ import { grokAgent, previewGrok } from '../src/agents/grok-adapter';
 import { questionsFromForm } from '../src/agents/agent-questions';
 import { promptWithTranscript } from '../src/agents/transcript-context';
 import { approvalDetails } from '../src/agents/approval-details';
+import { acpApprovalView, claudeApprovalView, codexChangesView, codexCommandView, shownView } from '../src/agents/approval-view';
 import { AgentHistory, readLegacyThreads, parseStoredThreads, storedThread } from '../src/agents/history';
 import { AgentSessions } from '../src/agents/sessions';
 import { grokAcp, ollamaConfig } from '../src/config/constants';
@@ -477,7 +478,8 @@ test('agent history keeps the latest checkpoint and recovers interrupted turns w
     model: { id: 'fast', name: 'Fast' },
     filesPane: { open: false, tab: 'files' as const, width: 340, expanded: [directory], file: { path: path.join(directory, 'note.txt'), line: 2 } },
     turns: [{ id: randomUUID(), prompt: 'Check the file', response: 'Partial reply', status: 'running' as const, activityOpen: true as const,
-      approval: { id: randomUUID(), description: 'Read the file', details: 'private operation details', status: 'pending' as const },
+      approval: { id: randomUUID(), description: 'Read the file', details: 'private operation details', status: 'pending' as const,
+        view: { command: 'private command' }, allowsEdits: true as const },
       earlierApprovals: [{ id: randomUUID(), description: 'Check the file', details: 'earlier arguments', status: 'denied' as const }],
       toolCalls: [
         { id: 'read', title: 'Read the file', status: 'completed' as const, output: 'temporary output' },
@@ -507,6 +509,8 @@ test('agent history keeps the latest checkpoint and recovers interrupted turns w
   restored.restore(saved ? [saved] : []);
   assert.equal(Object.hasOwn(restored.snapshot().sessions[0]!, 'resume'), false);
   assert.equal(saved?.turns[0]?.approval?.details, undefined);
+  assert.equal(saved?.turns[0]?.approval?.view, undefined);
+  assert.equal(saved?.turns[0]?.approval?.allowsEdits, undefined);
   assert.equal(saved?.turns[0]?.earlierApprovals?.[0]?.details, undefined);
   assert.equal(saved?.turns[0]?.earlierApprovals?.[0]?.status, 'denied');
   // The chain survives a restart; raw tool input and output do not.
@@ -838,6 +842,83 @@ test('agent decisions bind to one turn, and stopping clears the pending approval
   sessions.stop({ sessionId, turnId: next.id });
   await waitFor(() => latest()?.status === 'stopped');
   assert.equal(latest()?.approval?.status, 'cancelled');
+});
+
+test('a request is laid out with every argument, or shown as it arrived', () => {
+  const root = path.join(tmpdir(), 'project');
+  const file = path.join(root, 'src', 'a.ts');
+  assert.deepEqual(shownView(claudeApprovalView('Bash', {
+    command: 'pnpm test', description: 'Run tests', timeout: 600000, dangerouslyDisableSandbox: true, extra: 1,
+  }), root), {
+    command: 'pnpm test', reason: 'Run tests', notes: ['Timeout 10 min'], warnings: ['Outside the sandbox'],
+    fields: [{ name: 'Extra', value: '1' }],
+  });
+  assert.deepEqual(shownView(claudeApprovalView('Edit', { file_path: file, old_string: 'a\nb', new_string: 'a\nc' }), root), {
+    folder: root, files: [{ path: path.join('src', 'a.ts'), diff: ' a\n-b\n+c' }],
+  });
+  assert.deepEqual(shownView(claudeApprovalView('WebFetch', { url: 'https://example.com', prompt: 'Read it' }), root), {
+    fields: [{ name: 'Url', value: 'https://example.com' }, { name: 'Prompt', value: 'Read it' }],
+  });
+  assert.deepEqual(codexCommandView({ command: 'curl x', cwd: root, networkApprovalContext: { host: 'x', protocol: 'https' } }), {
+    command: 'curl x', folder: root, reason: undefined, warnings: ['Network access: x'], fields: [{ name: 'Protocol', value: 'https' }],
+  });
+  assert.deepEqual(shownView(codexChangesView([{ path: file, kind: { type: 'delete' }, diff: 'gone\n' }]), root), {
+    folder: root, files: [{ path: path.join('src', 'a.ts'), diff: '-gone' }], warnings: ['Deletes a file'],
+  });
+  // Text an agent sends again as a diff is shown once, as the diff.
+  assert.deepEqual(shownView(acpApprovalView({
+    rawInput: { file_path: file, old_string: 'a', new_string: 'b', replace_all: true },
+    content: [{ type: 'diff', path: file, oldText: 'a', newText: 'b' }], locations: [{ path: file }],
+  }), root), { folder: root, files: [{ path: path.join('src', 'a.ts'), diff: '-a\n+b' }], fields: [{ name: 'Replace all', value: 'true' }] });
+  assert.equal(acpApprovalView({ rawInput: {}, content: [{ type: 'terminal', terminalId: 'one' }] }), undefined);
+  // Hidden or reordering characters, and more than the card holds, leave the request as it arrived.
+  assert.equal(shownView({ command: 'echo safe\u202e' }, root), undefined);
+  assert.equal(shownView({ command: 'echo safe\rrm -rf' }, root), undefined);
+  assert.equal(shownView(claudeApprovalView('Tool', Object.fromEntries(Array.from({ length: 17 }, (_, index) => [`k${index}`, 1]))), root), undefined);
+});
+
+test('an edit inside the project can raise the thread to Accept edits, and a command cannot', async (context) => {
+  const workspace = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-accept-')));
+  context.after(() => rm(workspace, { recursive: true, force: true }));
+  const outcomes: string[] = [];
+  const sessions = new AgentSessions(() => assert.fail('Unused'), (snapshot) => { agentSnapshotSchema.parse(snapshot); }, {
+    claude: () => ({
+      async run(_, turn) {
+        const edit = { edits: ['a.ts'] };
+        outcomes.push(await turn.requestApproval('Run command', 'pnpm test'));
+        outcomes.push(await turn.requestApproval('Edit outside', 'b.ts', undefined, { edits: [path.join(workspace, '..', 'b.ts')] }));
+        outcomes.push(await turn.requestApproval('Edit files', 'a.ts', undefined, edit, { files: [{ path: 'a.ts', diff: '+a' }] }));
+        outcomes.push(await turn.requestApproval('Edit more', 'a.ts', undefined, edit));
+      },
+      close() {},
+    }),
+  });
+  context.after(() => sessions.stopAll());
+  const sessionId = sessions.create('claude', [workspace]);
+  const session = () => sessions.snapshot().sessions[0]!;
+  const asked = async (description: string) => {
+    await waitFor(() => session().turns.at(-1)?.approval?.description === description);
+    const turn = session().turns.at(-1)!;
+    return { approval: turn.approval!, decision: { sessionId, turnId: turn.id, approvalId: turn.approval!.id } };
+  };
+
+  sessions.send({ sessionId, prompt: 'go', scenario: 'reply' });
+  for (const description of ['Run command', 'Edit outside']) {
+    const { approval, decision } = await asked(description);
+    assert.equal(approval.allowsEdits, undefined);
+    assert.throws(() => sessions.answer({ ...decision, approve: true, acceptEdits: true }), { code: 'INVALID_INPUT' });
+    sessions.answer({ ...decision, approve: false });
+  }
+  const { approval, decision } = await asked('Edit files');
+  assert.equal(approval.allowsEdits, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(approval.view)), { folder: workspace, files: [{ path: 'a.ts', diff: '+a' }] });
+  assert.throws(() => sessions.answer({ ...decision, approve: false, acceptEdits: true }), { code: 'INVALID_INPUT' });
+  assert.equal(session().access, undefined);
+  sessions.answer({ ...decision, approve: true, acceptEdits: true });
+  await waitFor(() => session().turns.at(-1)?.status === 'completed');
+  // The next edit is answered by the level, without a card.
+  assert.deepEqual(outcomes, ['denied', 'denied', 'approved', 'approved']);
+  assert.equal(session().access, 'edit');
 });
 
 function harness(context: TestContext, credentials?: CredentialBroker) {

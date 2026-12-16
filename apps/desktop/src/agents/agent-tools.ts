@@ -7,6 +7,7 @@ import { agentToolLimits } from '../config/constants';
 import { fitsJsonBudget } from '../shared/validation';
 import { toolPreview } from './adapter';
 import type { TurnContext } from './adapter';
+import { toolApprovalView } from './approval-view';
 
 export type ToolDefinition = { name: string; description: string; schema: Workbench['tools'][number]['inputSchema'] };
 
@@ -46,7 +47,8 @@ export async function callAgentTool(target: ToolOption | undefined, args: unknow
   const details = JSON.stringify({ tool: target.tool.id, input: input.data }, null, 2);
   if (details.length > agentLimits.approvalDetails) return { error: 'Tool arguments exceed the approval display limit.' };
   signal.throwIfAborted();
-  const decision = await context.requestApproval(`Run ${target.tool.title}`.slice(0, 256), details, signal, 'tool');
+  const decision = await context.requestApproval(`Run ${target.tool.title}`.slice(0, 256), details, signal, 'tool',
+    toolApprovalView(target.tool.id, input.data));
   signal.throwIfAborted();
   if (decision !== 'approved') return { error: decision === 'expired' ? 'Tool approval expired.' : 'Tool call denied.' };
   const id = randomUUID();

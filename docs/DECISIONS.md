@@ -185,7 +185,7 @@ Full access was left to the fake CLIs, as running it would have meant real agent
 
 ## Folder trust
 
-On December 16, 2026, at the project owner's request, Yokai asks before an agent runs in a new folder and passes the answer to each CLI. One answer per folder covers every provider. It is a native dialog owned by the main process, so every way of starting a thread goes through it and the renderer cannot answer it. Checked with the installed CLIs in throwaway folders:
+On December 16, 2026, at the project owner's request, Yokai asks before an agent runs in a new folder and passes the answer to each CLI. One answer per folder covers every provider. The main process owns the question, so every way of starting a thread goes through it and the renderer cannot answer it. It was first a native dialog; so that it matches the workbench, it is now a `WebContentsView` with its own page and no preload, whose answer main reads with `executeJavaScript`. A dialog inside the workbench page was rejected because that page could then grant trust itself. The confirmations for extension trust, installs and token removal use the same view. Folder pickers and the hidden token entry stay native. Checked with the installed CLIs in throwaway folders:
 
 - `cursor-agent` 2026.12.15: `session/new` is refused without `--trust` and opens with it. A trust record was written for an `--add-dir` folder too.
 - `grok` 1.0.112: `--trust` ahead of `agent ... stdio` records the launch folder. An added folder was not recorded; its documentation says added folders contribute only `deny` and `ask` permission rules.

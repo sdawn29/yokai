@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { TurnContext } from './adapter';
 import { formContent, questionsFromChoices, questionsFromForm } from './agent-questions';
 import { readableJson } from './approval-details';
+import { claudeApprovalView } from './approval-view';
 
 const name = agentProviderNames.claude;
 const deny = (message: string): PermissionResult => ({ behavior: 'deny', message });
@@ -67,7 +68,10 @@ export function claudePermissions(turn: () => TurnContext | undefined) {
       return deny('The request was too large to show to the person.');
     }
     const label = options.agentID ? `Subagent · ${description}` : description;
-    const choice = await context.requestApproval(label.slice(0, 256), details, signal, subject);
+    const view = claudeApprovalView(tool, input, {
+      blockedPath: options.blockedPath, requester: options.agentID ? 'Subagent' : undefined, title: options.title?.trim() || undefined,
+    });
+    const choice = await context.requestApproval(label.slice(0, 256), details, signal, subject, view);
     return choice === 'approved' ? { behavior: 'allow', updatedInput: input } : deny(declined);
   });
 

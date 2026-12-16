@@ -102,6 +102,9 @@ export class AgentHistory {
   }
 }
 
+/** What an approval asked for stays in memory. */
+const unsaved = { details: undefined, view: undefined, allowsEdits: undefined };
+
 /** Keeps the shape of the chain: which tools ran, on what, and how they ended. Raw input and output stay in memory. */
 function storedCalls(calls?: AgentToolCall[]) {
   return calls?.length ? calls.map((call): AgentToolCall => {
@@ -118,8 +121,8 @@ export function storedThread({ id, title, provider, projectId, model, access, tu
   const savedTurns = turns.map((turn) => ({
     ...turn, canSteer: undefined, toolCalls: storedCalls(turn.toolCalls),
     attachments: turn.attachments?.map(({ kind, name, size }) => ({ kind, name, size })),
-    approval: turn.approval && { ...turn.approval, details: undefined },
-    earlierApprovals: turn.earlierApprovals?.map((approval) => ({ ...approval, details: undefined })),
+    approval: turn.approval && { ...turn.approval, ...unsaved },
+    earlierApprovals: turn.earlierApprovals?.map((approval) => ({ ...approval, ...unsaved })),
   }));
   return {
     id, title, provider, projectId, model, resume, filesPane,

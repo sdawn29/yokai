@@ -95,16 +95,15 @@ async function launchWorkbench(context: TestContext, useGrokFixture: boolean | '
     await rm(profile, { recursive: true, force: true });
     throw error;
   });
-  // Most tests are not about folder trust, so they agree to it. Other dialogs stay as they were.
-  const trustFolders = () => localModels.askTrust ? Promise.resolve() : application.evaluate(({ dialog }) => {
-    const show = dialog.showMessageBox.bind(dialog);
-    dialog.showMessageBox = (async (first: Electron.BaseWindow | Electron.MessageBoxOptions, second?: Electron.MessageBoxOptions) => {
-      if ((second ?? first as Electron.MessageBoxOptions).title === 'Trust this folder?') return { response: 1, checkboxChecked: false };
-      return second ? show(first as Electron.BaseWindow, second) : show(first as Electron.MessageBoxOptions);
-    }) as typeof dialog.showMessageBox;
-  });
+  // Most tests are not about trust, so they agree to it. Only a confirmation has these buttons.
+  const agreeToTrust = () => {
+    if (localModels.askTrust) return;
+    application.on('window', (page) => {
+      void page.getByRole('button', { name: /^Trust (folders?|for this session)$/ }).click().catch(() => {});
+    });
+  };
   let application = await launch();
-  await trustFolders();
+  agreeToTrust();
   context.after(async () => {
     await application.close();
     await rm(profile, { recursive: true, force: true });
@@ -117,7 +116,7 @@ async function launchWorkbench(context: TestContext, useGrokFixture: boolean | '
   return { application, page: await currentPage(), workspace, profile, async relaunch() {
     await application.close();
     application = await launch();
-    await trustFolders();
+    agreeToTrust();
     return currentPage();
   }, current: () => application };
 }
@@ -456,19 +455,15 @@ fs.chmodSync(path.join(bin, 'codex'), 0o755);
 `, { mode: 0o755 });
     },
   });
-  await application.evaluate(({ clipboard, dialog, shell }) => {
-    const state = globalThis as unknown as { prompts: string[]; copied: string[]; opened: string[] };
-    Object.assign(state, { prompts: [], copied: [], opened: [] });
-    dialog.showMessageBox = async (first: Electron.BaseWindow | Electron.MessageBoxOptions, second?: Electron.MessageBoxOptions) => {
-      state.prompts.push((second ?? first as Electron.MessageBoxOptions).detail ?? '');
-      return { response: state.prompts.length === 1 ? 0 : 1, checkboxChecked: false };
-    };
+  await application.evaluate(({ clipboard, shell }) => {
+    const state = globalThis as unknown as { copied: string[]; opened: string[] };
+    Object.assign(state, { copied: [], opened: [] });
     clipboard.writeText = async (text: string) => { state.copied.push(text); };
     shell.openExternal = async (url: string) => { state.opened.push(url); };
   });
   const recorded = () => application.evaluate(() => {
-    const { prompts, copied, opened } = globalThis as unknown as { prompts: string[]; copied: string[]; opened: string[] };
-    return { prompts, copied, opened };
+    const { copied, opened } = globalThis as unknown as { copied: string[]; opened: string[] };
+    return { copied, opened };
   });
 
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
@@ -492,19 +487,32 @@ fs.chmodSync(path.join(bin, 'codex'), 0o755);
   await copy.click();
   await setup.getByRole('status').filter({ hasText: 'Copied' }).waitFor({ state: 'attached' });
   await setup.getByRole('button', { name: 'Open Codex CLI guide' }).click();
-  await install.click();
+  const ask = async () => {
+    const asked = application.waitForEvent('window');
+    await install.click();
+    const prompt = await asked;
+    await prompt.getByRole('dialog', { name: 'Install Codex CLI?' }).waitFor();
+    assert.match(await prompt.getByRole('list', { name: 'Details' }).textContent() ?? '',
+      /npm install --global --prefix ~\/\.local @openai\/codex@0\.177\.1/);
+    return prompt;
+  };
+  let prompt = await ask();
+  let closed = prompt.waitForEvent('close');
+  await prompt.getByRole('button', { name: 'Cancel' }).click();
+  await closed;
   await page.waitForTimeout(300);
   assert.equal(await install.isVisible(), true);
   await assert.rejects(readFile(path.join(profile, ...codexCli.defaultExecutable)));
 
-  await install.click();
+  prompt = await ask();
+  closed = prompt.waitForEvent('close');
+  await prompt.getByRole('button', { name: 'Install', exact: true }).click();
+  await closed;
   await main.getByText('Installed', { exact: true }).waitFor();
   await install.waitFor({ state: 'detached' });
   const snapshot = await page.evaluate(() => (window as unknown as { yokai: DesktopApi }).yokai.agentSnapshot(undefined));
   assert.equal(snapshot.ok && snapshot.value.codexAvailable, true);
-  const { prompts, copied, opened } = await recorded();
-  assert.equal(prompts.length, 2);
-  assert.match(prompts[1] ?? '', /npm install --global --prefix ~\/\.local @openai\/codex@0\.177\.1/);
+  const { copied, opened } = await recorded();
   assert.deepEqual(copied, ['codex login']);
   assert.deepEqual(opened, ['https://github.com/openai/codex']);
 });
@@ -556,10 +564,10 @@ test('choosing and resetting a provider executable refreshes its models without 
   assert.equal(await page.getByRole('option', { name: 'Replacement model', exact: true }).count(), 0);
 });
 
-test('extension credential controls expose the endpoint and open a native confirmation by keyboard', {
+test('extension credential controls expose the endpoint and open a confirmation by keyboard', {
   skip: process.platform !== 'darwin', timeout: 30_000,
 }, async (context) => {
-  const { application, page, profile } = await launchWorkbench(context);
+  const { application, page, profile } = await launchWorkbench(context, false, false, { askTrust: true });
   const folder = path.join(profile, 'credential-fixture');
   const endpoint = 'https://fixture.example.invalid/identity';
   await mkdir(folder);
@@ -569,19 +577,15 @@ test('extension credential controls expose the endpoint and open a native confir
     contributes: { commands: [{ id: 'fixture.credential.identity', title: 'Read identity' }], views: [], tools: [] },
   }));
   await writeFile(path.join(folder, 'entry.cjs'), '');
-  await application.evaluate(({ dialog }, { root, url }) => {
+  await application.evaluate(({ dialog }, root) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
-    dialog.showMessageBox = async (first: Electron.BaseWindow | Electron.MessageBoxOptions, second?: Electron.MessageBoxOptions) => {
-      const options = second ?? first as Electron.MessageBoxOptions;
-      if (options.title === 'Trust local extension?') return { response: 1, checkboxChecked: false };
-      if (options.title !== 'Remove extension token?' || options.detail !== url) throw new Error('Unexpected dialog');
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      return { response: 0, checkboxChecked: false };
-    };
-  }, { root: folder, url: endpoint });
+  }, folder);
 
   await page.getByRole('link', { name: 'Extensions', exact: true }).click();
+  let asked = application.waitForEvent('window');
   await page.getByRole('button', { name: 'Add folder' }).click();
+  const trust = await asked;
+  await trust.getByRole('button', { name: 'Trust for this session' }).click();
   await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Credential Fixture' }).click();
   const credentials = page.getByRole('region', { name: 'Extension credential' });
   await credentials.getByText(endpoint, { exact: true }).waitFor();
@@ -589,8 +593,13 @@ test('extension credential controls expose the endpoint and open a native confir
   await page.keyboard.press('Shift+Tab');
   const remove = credentials.getByRole('button', { name: 'Remove token' });
   assert.equal(await remove.evaluate((element) => element === document.activeElement), true);
+  asked = application.waitForEvent('window');
   await page.keyboard.press('Enter');
+  const prompt = await asked;
+  await prompt.getByRole('dialog', { name: 'Remove the saved token for fixture.credential?' }).waitFor();
+  assert.equal(await prompt.getByRole('list', { name: 'Details' }).textContent(), endpoint);
   await remove.and(page.locator('[aria-disabled="true"]')).waitFor();
+  await prompt.getByRole('button', { name: 'Cancel' }).click();
   await remove.and(page.locator(':not([aria-disabled="true"])')).waitFor();
   assert.equal(await remove.evaluate((element) => element === document.activeElement), true);
   assert.equal(await credentials.getByRole('alert').count(), 0);
@@ -606,7 +615,6 @@ test('the GitHub read tool displays PR metadata and literal diff text', {
   const diff = 'diff --git a/one b/one\n-old\n+<new>\n';
   await application.evaluate(({ dialog }, fixture) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [fixture.root] });
-    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
     const { createRequire } = process.getBuiltinModule('node:module')!;
     const requireDesktop = createRequire(process.cwd() + '/package.json');
     const broker = (requireDesktop('./dist/compiled/src/extension/credential-broker.js') as {
@@ -667,7 +675,6 @@ test('the Jira read tool displays issue details and description as text', {
   const input = { cloudId: '12345678-1234-1234-1234-123456789abc', issueKey: 'DEMO-42' };
   await application.evaluate(({ dialog }, fixture) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [fixture.root] });
-    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
     const { createRequire } = process.getBuiltinModule('node:module')!;
     const requireDesktop = createRequire(process.cwd() + '/package.json');
     const { CredentialBroker } = requireDesktop('./dist/compiled/src/extension/credential-broker.js') as
@@ -753,10 +760,7 @@ test('native Ollama thread approves Echo, respects denial, and cancels streaming
   context.after(() => { server.closeAllConnections(); server.close(); });
   const endpoint = server.address();
   assert.ok(endpoint && typeof endpoint !== 'string');
-  const { application, page, relaunch } = await launchWorkbench(context, false, false, { ollamaPort: endpoint.port });
-  await application.evaluate(({ dialog }) => {
-    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
-  });
+  const { page, relaunch } = await launchWorkbench(context, false, false, { ollamaPort: endpoint.port });
   await page.getByRole('link', { name: 'Extensions', exact: true }).click();
   await page.getByRole('button', { name: 'Add Hello Yokai' }).click();
   await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).waitFor();
@@ -779,7 +783,7 @@ test('native Ollama thread approves Echo, respects denial, and cancels streaming
   }
   await send('Use Echo');
   await page.getByRole('region', { name: 'Approval required' }).waitFor();
-  await page.getByLabel('Operation details').getByText(/example\.hello\.echo/).waitFor();
+  await page.getByLabel('Arguments').getByText('example.hello.echo', { exact: true }).waitFor();
   assert.equal(calls.length, 1);
   await page.getByRole('button', { name: 'Allow once' }).click();
   await log.getByText('Echo was approved.', { exact: true }).waitFor();
@@ -881,11 +885,8 @@ test('LM Studio switches from Ollama and returns approved tools to their streame
   context.after(() => { server.closeAllConnections(); server.close(); });
   const endpoint = server.address();
   assert.ok(endpoint && typeof endpoint !== 'string');
-  const { application, page, relaunch } = await launchWorkbench(context, false, false,
+  const { page, relaunch } = await launchWorkbench(context, false, false,
     { ollamaPort: endpoint.port, lmStudioPort: endpoint.port });
-  await application.evaluate(({ dialog }) => {
-    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
-  });
   await page.getByRole('link', { name: 'Extensions', exact: true }).click();
   await page.getByRole('button', { name: 'Add Hello Yokai' }).click();
   await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).waitFor();
@@ -907,6 +908,8 @@ test('LM Studio switches from Ollama and returns approved tools to their streame
   await textbox.fill('Use the Echo tool');
   await send.click();
   const approval = page.getByRole('region', { name: 'Approval required' });
+  await approval.getByLabel('Arguments').filter({ hasText: 'LM Studio' }).waitFor();
+  await approval.getByRole('button', { name: 'Full request' }).click();
   await approval.getByLabel('Operation details').filter({ hasText: /"text": "LM Studio"/ }).waitFor();
   assert.equal(requests.length, 2);
   await approval.getByRole('button', { name: 'Allow once' }).click();
@@ -966,10 +969,10 @@ test('the slash menu inserts skills and agent commands and runs app and extensio
   await writeFile(path.join(oversized, 'SKILL.md'), 'x'.repeat(8300));
   await application.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
-    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
   }, workspace);
   await page.getByRole('link', { name: 'Extensions', exact: true }).click();
   await page.getByRole('button', { name: 'Add Hello Yokai' }).click();
+  await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).waitFor();
   await page.getByRole('link', { name: 'Home', exact: true }).click();
 
   await page.getByRole('button', { name: 'Add project', exact: true }).click();
@@ -1319,7 +1322,10 @@ test('Codex child approvals and background command controls stay scoped after th
   await button('New thread').click();
   await page.getByRole('textbox', { name: 'Message' }).fill('delegate');
   await button('Send message').click();
-  await page.getByText(/Subagent Explorer · Run command/).waitFor();
+  const childCard = page.getByRole('region', { name: 'Approval required' });
+  await childCard.getByRole('heading', { name: 'Run this command?', exact: true }).waitFor();
+  await childCard.getByText('Subagent Explorer', { exact: true }).waitFor();
+  await childCard.getByLabel('Command', { exact: true }).filter({ hasText: 'cat notes' }).waitFor();
   const dock = page.getByRole('region', { name: 'Agent activity' });
   await dock.getByText('1 subagent', { exact: true }).click();
   await dock.getByText('Explorer', { exact: true }).click();
@@ -1705,44 +1711,53 @@ test('Grok Build takes a model before the first message and changes its effort i
 
 test('Yokai asks once before an agent runs in a folder, and remembers the answer', { timeout: 40_000 }, async (context) => {
   const { application, page, workspace, profile, relaunch, current } = await launchWorkbench(context, false, false, { cursor: true, askTrust: true });
-  /** Chooses the folder in the picker, and answers each trust question with the next response. */
-  const answer = (app: ElectronApplication, responses: number[]) => app.evaluate(({ dialog }, { folder, responses }) => {
-    const asked: { title?: string; detail?: string }[] = [];
-    (globalThis as { asked?: typeof asked }).asked = asked;
+  const chooseFolder = (app: ElectronApplication) => app.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
-    dialog.showMessageBox = (async (_window: Electron.BaseWindow, options: Electron.MessageBoxOptions) => {
-      asked.push({ title: options.title, detail: options.detail });
-      return { response: responses.shift() ?? 0, checkboxChecked: false };
-    }) as typeof dialog.showMessageBox;
-  }, { folder: workspace, responses });
-  const asked = (app: ElectronApplication) => app.evaluate(() => (globalThis as { asked?: { title?: string; detail?: string }[] }).asked!);
+  }, workspace);
   const send = async (target: Page) => {
     await target.getByRole('button', { name: 'New thread', exact: true }).click();
     await target.getByRole('textbox', { name: 'Message', exact: true }).fill('state');
     await target.getByRole('button', { name: 'Send message', exact: true }).click();
   };
+  /** A confirmation is a page of its own over the window. */
+  const question = async (asked: Promise<Page>) => {
+    const prompt = await asked;
+    await prompt.getByRole('dialog', { name: `Trust ${path.basename(workspace)}?` }).waitFor();
+    assert.equal(await prompt.getByRole('list', { name: 'Details' }).textContent(), workspace);
+    return prompt;
+  };
 
-  await answer(application, [0, 1]);
+  await chooseFolder(application);
+  let asked = application.waitForEvent('window');
   await send(page);
-  for (let attempt = 0; attempt < 100 && !(await asked(application)).length; attempt++) await delay(50);
-  assert.equal((await asked(application))[0]!.title, 'Trust this folder?');
-  assert.ok((await asked(application))[0]!.detail?.startsWith(workspace));
+  let prompt = await question(asked);
+  assert.equal(await prompt.evaluate(() => 'yokai' in window), false);
+  assert.equal(await prompt.getByRole('button', { name: 'Cancel' }).evaluate((button) => button === document.activeElement), true);
+  if (process.env.YOKAI_SCREENSHOTS) await prompt.screenshot({ path: path.join(process.env.YOKAI_SCREENSHOTS, 'folder-trust.png') });
+  let closed = prompt.waitForEvent('close');
+  // The view closes on the way down, so the key may have nowhere to come up.
+  await prompt.keyboard.press('Escape').catch(() => {});
+  await closed;
   // Cancelling starts nothing and keeps what was typed.
   const message = page.getByRole('textbox', { name: 'Message', exact: true });
   assert.equal(await message.inputValue(), 'state');
   assert.equal(await page.getByRole('log', { name: 'Agent conversation' }).count(), 0);
 
+  asked = application.waitForEvent('window');
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  prompt = await question(asked);
+  closed = prompt.waitForEvent('close');
+  await prompt.getByRole('button', { name: 'Trust folder' }).click();
+  await closed;
   await page.getByRole('log', { name: 'Agent conversation' }).getByText(/Mode: agent/).waitFor();
-  assert.equal((await asked(application)).length, 2);
   const stored = JSON.parse(await readFile(path.join(profile, 'trusted-folders.json'), 'utf8'));
   assert.deepEqual(stored, { version: 1, folders: [workspace] });
 
   const reopened = await relaunch();
-  await answer(current(), []);
+  await chooseFolder(current());
   await send(reopened);
   await reopened.getByRole('log', { name: 'Agent conversation' }).getByText(/Mode: agent/).waitFor();
-  assert.deepEqual(await asked(current()), []);
+  assert.equal(current().windows().length, 1);
 });
 
 test('a Cursor thread says what Cursor decides itself and shows its plan for approval', { timeout: 40_000 }, async (context) => {
@@ -1817,7 +1832,6 @@ test('a Cursor thread says what Cursor decides itself and shows its plan for app
 test('an HTTP-capable ACP agent runs the shared Echo tool through workbench approval', { timeout: 40_000 }, async (context) => {
   const { application, page, workspace } = await launchWorkbench(context, 'mcp');
   await application.evaluate(({ dialog }, folder) => {
-    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
   }, workspace);
   await page.getByRole('link', { name: 'Extensions', exact: true }).click();
@@ -1832,7 +1846,7 @@ test('an HTTP-capable ACP agent runs the shared Echo tool through workbench appr
   async function send(message: string) {
     await page.getByRole('textbox', { name: 'Message' }).fill(message);
     await page.getByRole('button', { name: 'Send message', exact: true }).click();
-    await page.getByLabel('Operation details').filter({ hasText: message }).waitFor();
+    await page.getByLabel('Arguments').filter({ hasText: message }).waitFor();
   }
 
   await send('Run Echo with approval');
@@ -1889,8 +1903,10 @@ test('Files restores each conversation’s visibility and workspace state after 
   await preview.getByText('The last file I opened').waitFor();
   const previewBounds = await preview.boundingBox();
   const treeBounds = await tree.boundingBox();
-  // Even a narrow pane keeps the tree to the right of the file.
+  // Even a narrow pane keeps the tree to the right of the file, both below the file header.
   assert.ok(previewBounds && treeBounds && previewBounds.x < treeBounds.x && Math.abs(previewBounds.y - treeBounds.y) < 60);
+  const headingBounds = await sidePane(page).getByRole('heading', { level: 2 }).boundingBox();
+  assert.ok(headingBounds && headingBounds.y + headingBounds.height <= treeBounds.y);
   const divider = page.getByRole('separator', { name: 'Resize file preview and tree', exact: true });
   const initialWidth = Number(await divider.getAttribute('aria-valuenow'));
   const handle = await divider.boundingBox();
@@ -2457,7 +2473,7 @@ test('desktop can pick a catalog model before the first Grok ACP thread', { time
   await model.getByText('Catalog only').waitFor();
   await logo.evaluate((image: HTMLImageElement) => image.decode());
   const approval = page.getByRole('region', { name: 'Approval required' });
-  await approval.getByLabel('Operation details').filter({ hasText: 'sample.txt' }).waitFor();
+  await approval.getByRole('group').filter({ hasText: 'sample.txt' }).first().waitFor();
   const plan = log.getByRole('region', { name: 'Agent plan' });
   await log.locator('[data-live]').getByText('Waiting for you').waitFor();
   await page.getByRole('button', { name: 'Allow once' }).click();
@@ -3089,7 +3105,7 @@ test('overflowing conversations keep space above the composer at the bottom', { 
 });
 
 test('desktop workbench trusts the sample on consent and runs its command, view and tool', { timeout: 40_000 }, async (context) => {
-  const { application, page } = await launchWorkbench(context);
+  const { application, page } = await launchWorkbench(context, false, false, { askTrust: true });
   const rendererErrors: string[] = [];
   page.on('pageerror', (error) => rendererErrors.push(error.message));
   const nav = page.getByRole('navigation', { name: 'App sections' });
@@ -3217,22 +3233,20 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   assert.equal(await utility.isVisible(), false);
   assert.equal(await button('Expand right sidebar').isVisible(), false);
 
-  // Keep native consent deterministic while exercising the production dialog call.
-  await application.evaluate(({ dialog }) => {
-    let attempts = 0;
-    dialog.showMessageBox = async (first: Electron.BaseWindow | Electron.MessageBoxOptions, second?: Electron.MessageBoxOptions) => {
-      const options = second ?? ('buttons' in first ? first : undefined);
-      if (!options?.buttons?.includes('Trust for This Session') || options.defaultId !== 0) {
-        throw new Error('Missing explicit trust action');
-      }
-      return { response: attempts++ === 0 ? 0 : 1, checkboxChecked: false };
-    };
-  });
   const add = page.getByRole('button', { name: 'Add Hello Yokai' });
-  await add.click();
+  const answer = async (choice: string) => {
+    const asked = application.waitForEvent('window');
+    await add.click();
+    const prompt = await asked;
+    await prompt.getByRole('dialog', { name: 'Trust Hello Yokai?' }).waitFor();
+    const closed = prompt.waitForEvent('close');
+    await prompt.getByRole('button', { name: choice }).click();
+    await closed;
+  };
+  await answer('Cancel');
   await page.locator('button:enabled').filter({ hasText: 'Add Hello Yokai' }).waitFor();
   assert.equal(await main.getByText('No extensions added.').count(), 1);
-  await add.click();
+  await answer('Trust for this session');
   await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).click();
   await button('Disable').waitFor();
   await main.getByRole('link', { name: 'Hello Yokai View' }).click();
@@ -3996,11 +4010,11 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   assert.equal(await card.evaluate((element) => element.contains(document.activeElement)), false);
   await log.press('ControlOrMeta+Enter');
   assert.equal(await card.count(), 1);
-  // Button labels sit in the middle, with or without their key hints.
+  // A button's label and key hint sit together in the middle.
   for (const name of ['Deny', 'Allow once']) {
     const offset = await card.getByRole('button', { name }).evaluate((button) => {
       const range = document.createRange();
-      range.selectNodeContents(document.createTreeWalker(button, NodeFilter.SHOW_TEXT).nextNode()!);
+      range.selectNodeContents(button);
       const [label, box] = [range.getBoundingClientRect(), button.getBoundingClientRect()];
       return (label.left - box.left) - (box.right - label.right);
     });
@@ -4428,13 +4442,22 @@ test('Claude access levels, plan approval and the size notice work in a thread',
 
   await prompt('approve plan');
   const card = page.getByRole('region', { name: 'Approval required' });
-  await card.getByRole('heading', { name: 'Claude Code has a plan', exact: true }).waitFor();
+  await card.getByRole('heading', { name: 'Start on this plan?', exact: true }).waitFor();
   await card.getByLabel('Plan', { exact: true }).getByRole('listitem').filter({ hasText: 'Second' }).waitFor();
   await card.getByRole('button', { name: 'Keep planning', exact: true }).waitFor();
   await card.getByRole('button', { name: 'Approve plan', exact: true }).click();
   await log.getByText(/Permission outcome: exit-plan-default/).waitFor();
   await planChip.waitFor({ state: 'detached' });
   await access.getByText('Ask', { exact: true }).waitFor();
+
+  // An edit inside the project is shown as its change, and can raise the thread to Accept edits.
+  await prompt('approve edit');
+  await card.getByRole('heading', { name: 'Edit this file?', exact: true }).waitFor();
+  await card.getByLabel('Changes', { exact: true }).filter({ hasText: 'changed' }).waitFor();
+  await card.getByRole('button', { name: 'Allow all edits', exact: true }).click();
+  await log.getByText(/Edit outcome: allow/).waitFor();
+  await access.getByText('Accept edits', { exact: true }).waitFor();
+  await chooseAccess('Ask');
 
   await prompt('approve huge');
   await log.getByText('Request denied: too large to show', { exact: true }).waitFor();

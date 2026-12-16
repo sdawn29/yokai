@@ -2,6 +2,7 @@ export const workbenchScheme = 'yokai';
 export const workbenchHost = 'workbench';
 export const workbenchOrigin = `${workbenchScheme}://${workbenchHost}`;
 export const workbenchUrl = `${workbenchOrigin}/index.html`;
+export const confirmationUrl = `${workbenchOrigin}/confirm.html`;
 export const mockAgentConfig = { chunkDelayMs: 400 } as const;
 export const agentApprovalConfig = { timeoutMs: 10 * 60_000 } as const;
 export const projectStorage = {

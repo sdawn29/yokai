@@ -5,7 +5,7 @@ import type { Actions, WorkspaceEntry, WorkspaceFilesState, WorkspaceFilesTab, W
 import { Button, ChevronDownIcon, CopyButton, Resizable, ResizableHandle, ResizablePanel, Tooltip,
   TreeViewIcon, Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel, FileTypeIcon, FolderTypeIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
-import { ActivityFilePreview } from './activity-file-preview';
+import { ActivityFilePreview, FileHeader } from './activity-file-preview';
 import { useListMinShare } from './use-list-min-share';
 import type { ActivityFileRequest } from './activity-file-preview';
 
@@ -284,6 +284,12 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
   const root = previewPath ? roots?.find(({ path }) => previewPath.startsWith(path + '/') || previewPath.startsWith(path + '\\')) : undefined;
 
   return <section ref={measure} aria-label="Workspace files" className="flex h-full min-h-72 min-w-0 flex-col">
+    {previewPath ? <FileHeader path={shown?.file?.path ?? previewPath} display={root ? previewPath.slice(root.path.length + 1) : previewPath}
+      actions={<>
+        <CopyButton label="Copy path" onCopy={() => navigator.clipboard.writeText(shown?.file?.path ?? previewPath)} />
+        {treeToggle}
+      </>} />
+      : <div className="rule-b flex h-10 shrink-0 items-center justify-end px-3">{treeToggle}</div>}
     {treeError && <p role="alert" className="rule-b shrink-0 px-3 py-1.5 text-xs wrap-anywhere">{treeError}</p>}
     <Resizable orientation="horizontal" className="min-h-0 min-w-0 flex-1 rounded-none! border-0"
       layout={treeHidden ? [100, 0] : [100 - shownShare, shownShare]}
@@ -298,12 +304,7 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
         void remember(share ? { treeHidden: false, treeWidthPercent } : { treeHidden: true });
       }}>
     <ResizablePanel minSize={100 - workspaceTreeWidth.max} className="flex min-h-0 min-w-0 flex-col overflow-hidden p-0!">
-      {previewPath ? <ActivityFilePreview key={tab} path={previewPath} display={root ? previewPath.slice(root.path.length + 1) : previewPath}
-        actions={<>
-          <CopyButton label="Copy path" onCopy={() => navigator.clipboard.writeText(shown?.file?.path ?? previewPath)} />
-          {treeToggle}
-        </>}
-        file={shown?.file} error={shown?.error} focusPreview={Boolean(request)}
+      {previewPath ? <ActivityFilePreview key={tab} path={previewPath} file={shown?.file} error={shown?.error} focusPreview={Boolean(request)}
         scroll={selection?.kind === 'workspace' ? selection.scroll : undefined} onScroll={(element) => {
           const path = shown?.file?.path;
           if (!path) return;
@@ -312,10 +313,7 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
           if (previous?.path === path && previous.scroll?.top === scroll.top && previous.scroll.left === scroll.left) return;
           lastPreviewScroll.current[tab] = { path, scroll };
           queueScroll({ fileTab: tab, previewScroll: { path, scroll } });
-        }} /> : <>
-          <div className="rule-b flex h-10 shrink-0 items-center justify-end px-3">{treeToggle}</div>
-          <p className="m-auto p-3 text-center text-xs text-muted">{treeHidden ? 'Show the file tree to pick a file.' : 'Select a file to preview.'}</p>
-        </>}
+        }} /> : <p className="m-auto p-3 text-center text-xs text-muted">{treeHidden ? 'Show the file tree to pick a file.' : 'Select a file to preview.'}</p>}
     </ResizablePanel>
     <ResizableHandle aria-label="Resize file preview and tree" className="relative z-10 w-px shrink-0 cursor-col-resize bg-line hover:bg-edge data-dragging:bg-edge before:absolute before:inset-y-0 before:-inset-x-1" />
     <ResizablePanel minSize={minShare} maxSize={workspaceTreeWidth.max} collapsible

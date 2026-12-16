@@ -207,10 +207,10 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
             !configuringModel && !actions.isPending && turn.status === 'completed' && forkable.has(turn.id);
           return <article key={turn.id} className="flex min-w-0 flex-col gap-3" aria-label="Conversation turn">
             {turn.attachments && <AttachmentList items={turn.attachments} className="max-w-[80%] justify-end self-end" />}
-            {turn.prompt && <>
-              <UserMessage fresh={!history.has(turn.id)}>{turn.prompt}</UserMessage>
-              <PromptActions prompt={turn.prompt} onEdit={() => editPrompt(turn.prompt)} />
-            </>}
+            {turn.prompt && <UserMessage fresh={!history.has(turn.id)}
+              actions={<PromptActions prompt={turn.prompt} sentAt={turn.startedAt} onEdit={() => editPrompt(turn.prompt)} />}>
+              {turn.prompt}
+            </UserMessage>}
             {turn.steers?.map((text, index) => <UserMessage key={index} steered fresh={index >= (history.get(turn.id) ?? 0)}>{text}</UserMessage>)}
             {hasReply && <AgentReply provider={turn.provider ?? session.provider} model={turn.model?.name} reaction={turn === latest && <TurnReaction status={turn.status} />}>
               <TurnActivity sessionId={session.id} turn={turn} openFile={(toolCallId, path, diffLine) => openFile(turn.id, toolCallId, path, diffLine)} />
@@ -246,6 +246,8 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
                 <ChangedFiles turn={turn}
                   onOpen={(toolCallId, path) => openFile(turn.id, toolCallId, path)} />
                 <ReplyActions response={turn.response}
+                  // When the reply finished.
+                  sentAt={turn.startedAt === undefined ? undefined : turn.startedAt + (turn.elapsedMs ?? 0)}
                   forking={forkTarget && fork.isPending}
                   onFork={canFork && (!fork.isPending || forkTarget) ? () => {
                     fork.mutate({ sessionId: session.id, turnId: turn.id }, {
@@ -305,10 +307,12 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
     {session.work?.length ? <AgentWorkDock sessionId={session.id} work={session.work} /> : null}
     {(approval || question || plan) && <div className="conversation-column flex min-h-0 flex-col pt-1.5">
       {approval && active ? <PendingApproval key={approval.id} approval={approval} disabled={actions.isPending}
-        provider={agentProviderNames[active.provider ?? session.provider]}
-        onAnswer={(approve) => {
+        provider={active.provider ?? session.provider}
+        onAnswer={(approve, acceptEdits) => {
           log.current?.focus();
-          actions.mutate({ type: 'answer', args: { sessionId: session.id, turnId: active.id, approvalId: approval.id, approve } });
+          actions.mutate({ type: 'answer', args: {
+            sessionId: session.id, turnId: active.id, approvalId: approval.id, approve, ...(acceptEdits && { acceptEdits }),
+          } });
         }} />
         : question && active ? <PendingQuestion key={question.id} request={question} disabled={actions.isPending}
           provider={agentProviderNames[active.provider ?? session.provider]}

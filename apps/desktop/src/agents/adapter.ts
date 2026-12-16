@@ -1,5 +1,5 @@
 import { agentActivityLimits } from '@yokai/workbench-contract';
-import type { AccessLevel, AgentTurn, AgentAnswer, AgentAttachment, AgentCommand, AgentQuestion, AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, AgentUsage, AgentWork, MockScenario } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentTurn, AgentAnswer, AgentAttachment, AgentCommand, AgentQuestion, AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, AgentUsage, AgentWork, MockScenario, ApprovalView } from '@yokai/workbench-contract';
 
 import type { ApprovalSubject } from './access';
 
@@ -26,7 +26,8 @@ export interface TurnContext {
   requestAnswers?(questions: AgentQuestion[], intro?: string, signal?: AbortSignal): Promise<AgentAnswer[] | 'skipped' | 'cancelled'>;
   /** Whether a request for this would be approved without a card, so its size does not matter. */
   approves?(subject?: ApprovalSubject): boolean;
-  requestApproval(description: string, details?: string, signal?: AbortSignal, subject?: ApprovalSubject): Promise<ApprovalOutcome>;
+  requestApproval(description: string, details?: string, signal?: AbortSignal, subject?: ApprovalSubject,
+    view?: ApprovalView): Promise<ApprovalOutcome>;
 }
 
 export interface AgentThread {

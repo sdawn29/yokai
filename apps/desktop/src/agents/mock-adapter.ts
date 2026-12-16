@@ -22,7 +22,7 @@ async function mockActivity({ signal, emitThought, emitPlan, emitTool, emitText,
   });
   await pause();
   emitTool?.({ id: 'mock-run', title: 'Run tests', kind: 'execute', status: 'pending', command });
-  const decision = await requestApproval('Run the simulated tests.', command);
+  const decision = await requestApproval('Run the simulated tests.', command, undefined, undefined, { command });
   signal.throwIfAborted();
   if (decision !== 'approved') {
     emitTool?.({ id: 'mock-run', status: 'failed', terminalOutput: 'Not run.' });

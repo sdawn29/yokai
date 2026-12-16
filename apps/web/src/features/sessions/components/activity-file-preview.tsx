@@ -7,12 +7,31 @@ import { fileSyntax } from './file-syntax';
 export type ActivityFileRequest = Omit<Actions['readActivityFile']['args'], 'requestId'>;
 type FilePreview = Actions['readWorkspaceFile']['result'] & { line?: number };
 
-export function ActivityFilePreview({ path, display, actions, file, error, focusPreview, scroll, onScroll }: {
+/** Names the file the Files tab is showing, across its tree and preview. */
+export function FileHeader({ path, display, actions }: {
   path: string;
   /** The path relative to its workspace folder. */
   display: string;
   /** Sits at the right end of the header. */
   actions: ReactNode;
+}) {
+  const split = Math.max(display.lastIndexOf('/'), display.lastIndexOf('\\'));
+
+  return <div className="rule-b flex h-10 shrink-0 items-center gap-1 px-3">
+    <Tooltip text={path} side="bottom">
+      {/* The tooltip trigger brings a button's border and fill; a heading has neither. */}
+      <h2 className="flex min-w-0 flex-1 items-center gap-2 border-0! bg-transparent! p-0! text-xs shadow-none!">
+        <FileTypeIcon path={display} />
+        <span className="min-w-0 shrink truncate font-semibold">{display.slice(split + 1)}</span>
+        <span className="min-w-0 flex-1 truncate text-subtle">{display.slice(0, Math.max(0, split))}</span>
+      </h2>
+    </Tooltip>
+    {actions}
+  </div>;
+}
+
+export function ActivityFilePreview({ path, file, error, focusPreview, scroll, onScroll }: {
+  path: string;
   file?: FilePreview;
   error?: string;
   focusPreview: boolean;
@@ -47,20 +66,7 @@ export function ActivityFilePreview({ path, display, actions, file, error, focus
     });
   }
 
-  const split = Math.max(display.lastIndexOf('/'), display.lastIndexOf('\\'));
-
   return <section aria-label="Activity file" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-    <div className="rule-b flex h-10 shrink-0 items-center gap-1 px-3">
-      <Tooltip text={filename} side="bottom">
-        {/* The tooltip trigger brings a button's border and fill; a heading has neither. */}
-        <h2 className="flex min-w-0 flex-1 items-center gap-2 border-0! bg-transparent! p-0! text-xs shadow-none!">
-          <FileTypeIcon path={display} />
-          <span className="min-w-0 shrink truncate font-semibold">{display.slice(split + 1)}</span>
-          <span className="min-w-0 flex-1 truncate text-subtle">{display.slice(0, Math.max(0, split))}</span>
-        </h2>
-      </Tooltip>
-      {actions}
-    </div>
     {selected && <p className="rule-b shrink-0 bg-raised px-2.5 py-1 text-xs font-medium text-muted">Line {selected}</p>}
     {error ? <p role="alert" className="p-2.5 text-xs wrap-anywhere">{error}</p>
       : file ? <pre ref={preview} aria-label="Selected file preview" tabIndex={0}

@@ -81,6 +81,12 @@ async function reply(text) {
     }
     toolResult(id, answer.behavior === 'allow' ? 'Plan approved' : 'Plan rejected');
     outcome = `Permission outcome: ${answer.behavior === 'allow' ? 'exit-plan-default' : 'deny'}`;
+  } else if (lowered === 'approve edit') {
+    const input = { file_path: path.join(process.cwd(), 'sample.txt'), old_string: 'first\nsecond', new_string: 'first\nchanged' };
+    const id = toolUse('Edit', input);
+    const answer = await canUseTool('Edit', input);
+    toolResult(id, answer.behavior === 'allow' ? 'Edited' : 'Denied');
+    outcome = `Edit outcome: ${answer.behavior === 'allow' ? 'allow' : 'deny'}`;
   } else if (lowered === 'approve huge') {
     const input = { file_path: path.join(process.cwd(), 'sample.txt'), content: 'x'.repeat(80 * 1024) };
     const id = toolUse('Write', input);

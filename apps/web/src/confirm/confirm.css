@@ -1,0 +1,11 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+@import "@yokai/ui/theme.css";
+@source "../../../../packages/ui/src";
+
+/* This page lies over the workbench, which has to show through. Its blur cannot reach there, so the panel is solid. */
+@layer utilities {
+  body { background: transparent; }
+  [role="dialog"] { background: var(--color-panel); overflow-wrap: break-word; }
+}

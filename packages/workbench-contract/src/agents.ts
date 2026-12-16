@@ -56,12 +56,38 @@ export type MockScenario = z.infer<typeof mockScenario>;
 const modelId = z.string().min(1).max(256);
 const agentModel = z.strictObject({ id: modelId, name: z.string().trim().min(1).max(120) });
 
+/** A larger request is shown as it arrived instead. */
+export const approvalViewLimits = { files: 8, fields: 16, notes: 8, line: 1024, text: 65536 } as const;
+const viewLine = z.string().min(1).max(approvalViewLimits.line);
+const viewText = z.string().max(approvalViewLimits.text);
+/**
+ * A request laid out for reading. It holds everything that changes what would happen, or it is left out and the
+ * card shows the request as it arrived.
+ */
+export const approvalView = z.strictObject({
+  /** Who asks, when it is not the thread's own agent. */
+  requester: viewLine.optional(),
+  reason: viewLine.optional(),
+  /** Where it happens, only when the agent says or the files are relative to it. */
+  folder: viewLine.optional(),
+  command: viewText.min(1).optional(),
+  /** `diff` lines start with a space, `+`, `-` or `@`. */
+  files: z.array(z.strictObject({ path: viewLine, movedTo: viewLine.optional(), diff: viewText })).min(1).max(approvalViewLimits.files).optional(),
+  fields: z.array(z.strictObject({ name: viewLine, value: viewText })).min(1).max(approvalViewLimits.fields).optional(),
+  notes: z.array(viewLine).min(1).max(approvalViewLimits.notes).optional(),
+  warnings: z.array(viewLine).min(1).max(approvalViewLimits.notes).optional(),
+});
+export type ApprovalView = z.infer<typeof approvalView>;
+
 const approval = z.strictObject({
   id: z.uuid(),
   description: z.string().min(1).max(256),
   details: z.string().max(agentLimits.agentApprovalDetails).optional(),
   /** The details are a plan in Markdown, answered by approving it or planning further. */
   kind: z.literal('plan').optional(),
+  view: approvalView.optional(),
+  /** These edits would be approved at Accept edits, so the card may raise the thread to it. */
+  allowsEdits: z.literal(true).optional(),
   status: z.enum(['pending', 'approved', 'denied', 'expired', 'cancelled']),
 });
 const toolPath = z.string().min(1).max(agentActivityLimits.toolDetails).refine((path) => !path.includes('\0'));
@@ -551,7 +577,7 @@ export const agentActions = {
     result: z.null(),
   },
   answerAgentApproval: {
-    args: z.strictObject({ ...turnTarget, approvalId: z.uuid(), approve: z.boolean() }),
+    args: z.strictObject({ ...turnTarget, approvalId: z.uuid(), approve: z.boolean(), acceptEdits: z.literal(true).optional() }),
     result: z.null(),
   },
 };

@@ -39,6 +39,7 @@ import { SettingsStore } from '../config/settings-store';
 import { ProviderSetup } from '../setup/provider-setup';
 import { WorkbenchDatabase } from '../storage/workbench-database';
 import { FolderTrust } from '../projects/folder-trust';
+import { confirmOver } from './confirmation-view';
 import { receive } from './ipc';
 import { cursorAcp, desktopLimits, isWorkbenchDocument, settingsStorage, setupConfig, setupGuides, workbenchHost, workbenchOrigin, workbenchScheme, workbenchUrl } from '../config/constants';
 import { agentChanged, fullscreenChanged, terminalOutput, workbenchChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
@@ -203,17 +204,13 @@ async function addExtension(useExample: boolean) {
     if (!root || owner.isDestroyed() || quitting) return null;
     const candidate = await discover(root);
     if (owner.isDestroyed() || quitting) return null;
-    const { response } = await dialog.showMessageBox(owner, {
-      type: 'warning',
-      title: 'Trust local extension?',
-      message: `Trust ${candidate.manifest.name}?`,
-      detail: `${candidate.manifest.id}  •  ${candidate.manifest.version}\n${candidate.root}\n\nAllow this folder to run code with your user account until Yokai exits. Only continue if you trust its contents.`,
-      buttons: ['Cancel', 'Trust for This Session'],
-      defaultId: 0,
-      cancelId: 0,
-      noLink: true,
+    const agreed = await confirmOver(owner, {
+      title: `Trust ${candidate.manifest.name}?`,
+      details: [`${candidate.manifest.id}  •  ${candidate.manifest.version}`, candidate.root],
+      body: 'Allow this folder to run code with your user account until Yokai exits. Only continue if you trust its contents.',
+      confirm: 'Trust for this session',
     });
-    if (response === 1 && !owner.isDestroyed() && !quitting) manager.installTrusted(candidate);
+    if (agreed && !owner.isDestroyed() && !quitting) manager.installTrusted(candidate);
     return null;
   } finally {
     choosingPath = false;
@@ -292,19 +289,15 @@ async function trustFolders(roots: readonly string[]) {
   if (choosingPath) throw new YokaiError('BUSY', 'A dialog is already open.');
   choosingPath = true;
   try {
-    const { response } = await dialog.showMessageBox(owner, {
-      type: 'warning',
-      title: 'Trust this folder?',
-      message: unknown.length > 1 ? `Trust these ${unknown.length} folders?` : `Trust ${path.basename(unknown[0]!)}?`,
-      detail: `${unknown.join('\n')}\n\nAgents you start here can load the folder’s own settings, hooks and MCP servers, ` +
-        'which run with your user account. Yokai asks once for each folder, for every provider. ' +
-        'Only continue if you trust its contents.',
-      buttons: ['Cancel', 'Trust Folder'],
-      defaultId: 0,
-      cancelId: 0,
-      noLink: true,
+    const several = unknown.length > 1;
+    const agreed = await confirmOver(owner, {
+      title: several ? `Trust these ${unknown.length} folders?` : `Trust ${path.basename(unknown[0]!)}?`,
+      details: unknown,
+      body: 'Agents you start here can load the folder’s own settings, hooks and MCP servers, which run with your user account. ' +
+        'Yokai asks once for each folder, for every provider. Only continue if you trust its contents.',
+      confirm: several ? 'Trust folders' : 'Trust folder',
     });
-    if (response !== 1 || owner.isDestroyed() || quitting) return false;
+    if (!agreed || owner.isDestroyed() || quitting) return false;
     await folderTrust.trust(unknown);
     return true;
   } finally {
@@ -437,7 +430,7 @@ async function setupInstalled(id: SetupStepId) {
 async function installSetupStep(id: SetupStepId) {
   const owner = window;
   if (!owner || quitting) throw new YokaiError('FORBIDDEN', 'Workbench is unavailable.');
-  if (choosingPath) throw new YokaiError('BUSY', 'Another native dialog is open.');
+  if (choosingPath) throw new YokaiError('BUSY', 'Another dialog is open.');
   choosingPath = true;
   try {
     const step = (await setup.snapshot()).steps.find((entry) => entry.id === id);
@@ -445,14 +438,13 @@ async function installSetupStep(id: SetupStepId) {
     const overridden = id === 'codexCli' && external.codex.overridden;
     if (!step?.install || overridden) throw new YokaiError('FORBIDDEN', 'Yokai cannot install this step.');
     const model = id === 'ollamaModel';
-    const { response } = await dialog.showMessageBox(owner, {
-      type: 'question',
-      title: model ? 'Download model?' : 'Install with npm?',
-      message: model ? `Download ${setupConfig.ollamaModel} with Ollama?` : `Install ${step.title}?`,
-      detail: `${model ? 'The download is a few gigabytes.' : 'npm downloads the package and installs it for your user account.'}\n\n${step.command ?? ''}`,
-      buttons: ['Cancel', model ? 'Download' : 'Install'], defaultId: 0, cancelId: 0, noLink: true,
+    const agreed = await confirmOver(owner, {
+      title: model ? `Download ${setupConfig.ollamaModel} with Ollama?` : `Install ${step.title}?`,
+      details: step.command ? [step.command] : [],
+      body: model ? 'The download is a few gigabytes.' : 'npm downloads the package and installs it for your user account.',
+      confirm: model ? 'Download' : 'Install',
     });
-    if (response !== 1 || owner.isDestroyed() || quitting) return await setup.snapshot();
+    if (!agreed || owner.isDestroyed() || quitting) return await setup.snapshot();
     return await setup.install(id);
   } finally {
     choosingPath = false;
@@ -475,7 +467,7 @@ async function updateExtensionCredential({ id, action }: Actions['updateExtensio
   const owner = window;
   if (!owner || owner.isDestroyed()) throw new YokaiError('FORBIDDEN', 'Workbench is unavailable.');
   if (process.platform !== 'darwin') throw new YokaiError('FORBIDDEN', 'Extension credentials are available on macOS.');
-  if (choosingPath) throw new YokaiError('BUSY', 'Another native dialog is open.');
+  if (choosingPath) throw new YokaiError('BUSY', 'Another dialog is open.');
   const scope = manager.credentialScope(id);
   choosingPath = true;
   try {
@@ -484,12 +476,10 @@ async function updateExtensionCredential({ id, action }: Actions['updateExtensio
       token = await promptForCredential(scope, credentialPrompts.signal);
       if (token === null) return null;
     } else {
-      const { response } = await dialog.showMessageBox(owner, {
-        type: 'warning', title: 'Remove extension token?',
-        message: `Remove the saved token for ${id}?`, detail: scope.endpoint,
-        buttons: ['Cancel', 'Remove Token'], defaultId: 0, cancelId: 0, noLink: true,
+      const agreed = await confirmOver(owner, {
+        title: `Remove the saved token for ${id}?`, details: [scope.endpoint], confirm: 'Remove token', danger: true,
       });
-      if (response !== 1) return null;
+      if (!agreed) return null;
     }
     ensureSettingsWritable();
     if (owner.isDestroyed()) throw new YokaiError('CANCELLED', 'Workbench closed.');
@@ -818,7 +808,7 @@ const handlers: IpcHandlers = {
 async function loadWorkbenchAssets() {
   const directory = path.resolve(app.getAppPath(), '../web/dist');
   const assets = await readdir(path.join(directory, 'assets'), { withFileTypes: true });
-  const files = ['index.html', ...assets.filter((file) => file.isFile()).map((file) => `assets/${file.name}`)];
+  const files = ['index.html', 'confirm.html', ...assets.filter((file) => file.isFile()).map((file) => `assets/${file.name}`)];
   const allowed = new Map<string, { body: Uint8Array<ArrayBuffer>; type: string }>();
   const mime: Record<string, string> = {
     '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
