@@ -167,7 +167,8 @@ for await (const line of createInterface({ input: process.stdin })) {
         const body = prompt === 'identify' ? threadId + ' ' + mode : prompt === 'workspace' ? 'Workspace: ' + folders.join(', ') + '. ' + model :
           prompt === 'model' ? model : prompt === 'show mode' ? 'Active mode is ' + mode :
           resumed ? 'Resumed: true. Roots: ' + folders.slice(1).join(', ') : '';
-        text('Codex turn ' + count + '.' + (body ? ' ' + body : ''));
+        // A title request gets no reply, so a thread keeps the title from its first message.
+        if (!path.basename(process.cwd()).startsWith('yokai-acp-title-')) text('Codex turn ' + count + '.' + (body ? ' ' + body : ''));
         if (prompt !== 'stop') finish();
       }
     } else if (id === 'clarify') {

@@ -1,0 +1,5 @@
+/* The app's own stylesheet, so the card, its sections and the tokens are the real ones. */
+@import "../../../../apps/web/src/app/style.css";
+@source ".";
+
+body { margin: 0; }

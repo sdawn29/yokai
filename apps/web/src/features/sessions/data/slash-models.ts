@@ -1,6 +1,5 @@
 import { agentProviderNames } from '@yokai/workbench-contract';
 import type { AgentModelSettings } from '@yokai/workbench-contract';
-import { groupCursorVariants } from './cursor-model-variants';
 import type { AgentChoices } from './model-choices';
 
 export interface SlashModel {
@@ -10,18 +9,11 @@ export interface SlashModel {
   selected: boolean;
 }
 
-/** The models a thread can switch to in one step: each agent's list, with a Cursor family standing for its default variant. */
+/** The models a thread can switch to in one step: each agent's list. */
 export function slashModels(groups: readonly AgentChoices[], current: string): SlashModel[] {
   const all = groups.flatMap(({ provider, items }) => {
     const label = agentProviderNames[provider];
-    if (provider !== 'cursor') return items.map((item) => ({ value: item.value, label: item.label, provider: label, selected: item.value === current }));
-    const { displayed, families } = groupCursorVariants(items);
-    return displayed.map((item) => {
-      const variants = families.get(item.value)?.variants;
-      const value = variants ? (variants.find((variant) => !variant.effort && !variant.context) ?? variants[0])!.value : item.value;
-      const selected = variants ? variants.some((variant) => variant.value === current) : item.value === current;
-      return { value, label: item.label, provider: label, selected };
-    });
+    return items.map((item) => ({ value: item.value, label: item.label, provider: label, selected: item.value === current }));
   });
   // The agent in use comes first, so the current model is in view.
   const index = all.findIndex(({ selected }) => selected);

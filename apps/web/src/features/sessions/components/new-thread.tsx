@@ -18,11 +18,11 @@ import { SessionComposer } from './session-composer';
 
 const noProject = 'standalone';
 
-export function NewThread({ projects, projectId, draftAgent, cursorAvailable, codexAvailable, claudeAvailable, nativeModels, loading }: {
+export function NewThread({ projects, projectId, draftAgent, grokAvailable, codexAvailable, claudeAvailable, nativeModels, loading }: {
   projects: Project[];
   projectId?: string;
   draftAgent?: AgentProvider;
-  cursorAvailable: boolean;
+  grokAvailable: boolean;
   codexAvailable: boolean;
   claudeAvailable: boolean;
   nativeModels?: NativeModels;
@@ -42,7 +42,7 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
   const [mode, setMode] = useState<string>();
   const projectHint = useHint('composer.project').text;
   const project = projects.find(({ id }) => id === projectId);
-  const { groups, catalogs, permissionModes } = useModelChoices({ cursorAvailable, codexAvailable, claudeAvailable, nativeModels, projectId, enabled: !projectId || Boolean(project) });
+  const { groups, catalogs, permissionModes } = useModelChoices({ grokAvailable, codexAvailable, claudeAvailable, nativeModels, projectId, enabled: !projectId || Boolean(project) });
   const defaultChoice = groups.find(({ provider }) => provider === draftAgent)?.provider ?? groups[0]?.provider ?? 'mock';
   const choice = selectedModel?.value ?? defaultChoice;
   const selection = findModelChoice(groups, choice);

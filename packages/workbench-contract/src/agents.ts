@@ -37,7 +37,7 @@ export function retainTabFiles<File>(files: Partial<Record<WorkspaceFilesTab, Fi
 export const conversationSearchLimits = { query: 160, results: 12, snippet: 240 } as const;
 export const agentSessionId = z.uuid();
 export const nativeAgentProvider = z.enum(['ollama', 'lmstudio']);
-export const externalAgentProvider = z.enum(['cursor', 'codex', 'claude']);
+export const externalAgentProvider = z.enum(['grok', 'codex', 'claude']);
 export const agentProvider = z.enum(['mock', ...externalAgentProvider.options, ...nativeAgentProvider.options]);
 export type AgentProvider = z.infer<typeof agentProvider>;
 export type NativeAgentProvider = z.infer<typeof nativeAgentProvider>;
@@ -48,7 +48,7 @@ export function isNativeAgent(provider: AgentProvider): provider is NativeAgentP
 export function isExternalAgent(provider: AgentProvider): provider is ExternalAgentProvider {
   return provider !== 'mock' && !isNativeAgent(provider);
 }
-export const agentProviderNames = { mock: 'Mock', cursor: 'Cursor', codex: 'Codex', claude: 'Claude Code', ollama: 'Ollama', lmstudio: 'LM Studio' } satisfies Record<AgentProvider, string>;
+export const agentProviderNames = { mock: 'Mock', grok: 'Grok Build', codex: 'Codex', claude: 'Claude Code', ollama: 'Ollama', lmstudio: 'LM Studio' } satisfies Record<AgentProvider, string>;
 export const mockScenario = z.enum(['reply', 'activity', 'approval', 'failure']);
 export type MockScenario = z.infer<typeof mockScenario>;
 const modelId = z.string().min(1).max(256);
@@ -339,7 +339,7 @@ export const agentSessionSchema = z.strictObject({
 
 export const agentSnapshotSchema = z.strictObject({
   revision: z.number().int().nonnegative(),
-  cursorAvailable: z.boolean(),
+  grokAvailable: z.boolean(),
   codexAvailable: z.boolean(),
   claudeAvailable: z.boolean(),
   nativeModels: nativeModels.optional(),
@@ -469,11 +469,11 @@ export const agentActions = {
       id: agentSessionId, title: z.string().min(1).max(120), snippet: z.string().max(conversationSearchLimits.snippet),
     })).max(conversationSearchLimits.results),
   },
-  listCursorModels: { args: z.strictObject({ requestId: z.uuid() }), result: agentModelCatalogSchema },
+  listGrokModels: { args: z.strictObject({ requestId: z.uuid() }), result: agentModelCatalogSchema },
   cachedAgentModels: {
     args: z.strictObject({ projectId: projectId.optional() }),
     result: z.strictObject({
-      cursor: agentModelCatalogSchema.optional(),
+      grok: agentModelCatalogSchema.optional(),
       codex: agentModelPreviewSchema.optional(),
       claude: agentModelPreviewSchema.optional(),
     }),

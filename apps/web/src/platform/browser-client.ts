@@ -40,7 +40,7 @@ export const browserClient: WorkbenchClient = {
     subscribe: () => () => {},
   },
   agents: {
-    getSnapshot: async () => ({ revision: 0, sessions: [], cursorAvailable: false, codexAvailable: false, claudeAvailable: false }),
+    getSnapshot: async () => ({ revision: 0, sessions: [], grokAvailable: false, codexAvailable: false, claudeAvailable: false }),
     searchConversations: desktopOnly,
     copyReplyCode: (code) => navigator.clipboard.writeText(code),
     openReplyLink: async (url) => { window.open(url, '_blank', 'noopener,noreferrer'); },
@@ -53,7 +53,7 @@ export const browserClient: WorkbenchClient = {
     readWorkspaceChanges: desktopOnly,
     searchWorkspaceFiles: desktopOnly,
     setWorkspaceFilesState: desktopOnly,
-    listCursorModels: desktopOnly,
+    listGrokModels: desktopOnly,
     cachedModels: desktopOnly,
     listCommands: desktopOnly,
     listAgentModels: desktopOnly,

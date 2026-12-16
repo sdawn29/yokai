@@ -64,7 +64,7 @@ export class ProviderSetup {
         command: `npm install --global --prefix ~/${setupConfig.prefix} ${name}@${version}`,
       });
     };
-    const signIn = (id: 'cursorLogin' | 'codexLogin' | 'claudeLogin', provider: ExternalAgentProvider, name: string, args: string) =>
+    const signIn = (id: 'grokLogin' | 'codexLogin' | 'claudeLogin', provider: ExternalAgentProvider, name: string, args: string) =>
       step({
         id, provider, title: 'Sign in', state: 'unchecked', command: `${this.invocation(name)} ${args}`,
         detail: 'Run this in a terminal. Yokai does not read your account.',
@@ -74,11 +74,12 @@ export class ProviderSetup {
     return {
       steps: [
         step({
-          id: 'cursorCli', provider: 'cursor', title: 'Cursor CLI', state: found(available.cursor),
-          detail: available.cursor ? 'Found on this computer.'
-            : 'Cursor’s download page now installs Grok Build, which Yokai cannot run. If you have cursor-agent, choose its file below.',
+          id: 'grokCli', provider: 'grok', title: 'Grok Build CLI', state: found(available.grok),
+          detail: available.grok ? 'Runs Grok Build and handles sign-in. Found on this computer.'
+            : 'Runs Grok Build and handles sign-in. Run xAI’s installer in a terminal.',
+          command: setupConfig.grokCliCommand,
         }),
-        signIn('cursorLogin', 'cursor', 'cursor-agent', 'login'),
+        signIn('grokLogin', 'grok', 'grok', 'login'),
         packageStep('codexCli', 'codex', 'Codex CLI', available.codex, 'Runs Codex App Server and handles sign-in.'),
         signIn('codexLogin', 'codex', 'codex', 'login'),
         step({

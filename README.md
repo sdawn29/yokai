@@ -1,6 +1,6 @@
 # Yokai
 
-A desktop-first, extension-first AI agent harness. Yokai includes a desktop workbench, a local extension runtime, mock sessions, native chat through Ollama and LM Studio, Codex through App Server, Claude Code through the Claude Agent SDK, and Cursor over ACP. The Hello Yokai extension adds a command, a view and an echo tool.
+A desktop-first, extension-first AI agent harness. Yokai includes a desktop workbench, a local extension runtime, mock sessions, native chat through Ollama and LM Studio, Codex through App Server, Claude Code through the Claude Agent SDK, and Grok Build (formerly Cursor) over ACP. The Hello Yokai extension adds a command, a view and an echo tool.
 
 ## Run locally
 
@@ -27,7 +27,7 @@ Local model and port changes apply when saved and persist across launches. Launc
 
 ### Use projects
 
-In **Home**, choose **Add project**, enter a project name and use **Add folders** to select one or more local source folders. You can use the picker again to add folders from different locations. Choose **Create project** to save it. Open the project from the sidebar and choose **New thread**, or pick a project directly in the new thread composer. External agents use the first source folder as their working directory. Cursor receives the remaining folders as additional workspace roots. Codex uses runtime workspace roots. Claude Code requires a bridge that advertises additional directory support.
+In **Home**, choose **Add project**, enter a project name and use **Add folders** to select one or more local source folders. You can use the picker again to add folders from different locations. Choose **Create project** to save it. Open the project from the sidebar and choose **New thread**, or pick a project directly in the new thread composer. External agents use the first source folder as their working directory. Grok Build takes one folder, so it refuses a project with more. Codex uses runtime workspace roots. Claude Code requires a bridge that advertises additional directory support.
 
 Project names, source folders, and agent threads are remembered across launches. **Remove project** forgets the registration and moves its threads to **Standalone threads**. Project files stay on disk.
 
@@ -56,15 +56,19 @@ In **Home**, choose **New thread** and select **Mock agent** in the composer's *
 
 Reopen a saved mock thread from the sidebar to continue it. Yokai keeps partial replies from interrupted turns and expires pending approvals. The mock agent uses local timers and simulated actions, with no credentials or provider setup.
 
-### Connect Cursor CLI
+### Connect Grok Build
 
-1. Use an installed Cursor CLI and sign in with `cursor-agent login`. On December 11, 2026, [Cursor's CLI page](https://cursor.com/cli) pointed to Grok Build, which installs a different command that Yokai does not run, so Yokai offers no Cursor install.
-2. Run `pnpm build && pnpm start`. Yokai checks `~/.local/bin/cursor-agent` on launch. If your CLI lives elsewhere, select it under **Settings → Cursor** or use an absolute launch override, for example `YOKAI_CURSOR_AGENT=/path/to/cursor-agent pnpm start`.
-3. In **Home**, choose **New thread**, pick a model from the composer's **Model** menu and send a text prompt. If you selected **No project**, Yokai asks for a standalone working folder. Use **Stop response** to cancel. When Cursor supplies a reviewable action and one-time approval options, Yokai shows the operation details with **Deny** and **Allow once**.
+Cursor's CLI is now [Grok Build](https://docs.grok.com/build/cli/reference), and Yokai runs its `grok` command in place of `cursor-agent`. Saved Cursor threads keep their transcripts and move to Grok Build; the next message starts a fresh Grok session. A saved `cursor-agent` path is dropped.
 
-Yokai shows the last successful Cursor model catalog from the local cache and refreshes it in the background. Choose a specific model or **Cursor default** before the first message. On the first lookup, **Cursor default** is available while discovery runs. Inside an existing Cursor thread, switching models is available when its ACP session advertises model options.
+1. Install with `curl -fsSL https://x.ai/cli/install.sh | bash`, then sign in with `grok login`.
+2. Run `pnpm build && pnpm start`. Yokai checks `~/.grok/bin/grok` on launch. If your CLI lives elsewhere, select it under **Settings → Grok Build** or use an absolute launch override, for example `YOKAI_GROK=/path/to/grok pnpm start`.
+3. In **Home**, choose **New thread**, pick a model from the composer's **Model** menu and send a text prompt. If you selected **No project**, Yokai asks for a standalone working folder. Use **Stop response** to cancel. When Grok Build supplies a reviewable action and one-time approval options, Yokai shows the operation details with **Deny** and **Allow once**.
 
-Cursor uses its own account, configured tools and permissions. After restarting Yokai, reopen a saved Cursor thread to resume it when the CLI still has the original session. The browser preview uses sample sessions.
+Yokai shows the last successful model list from the local cache and refreshes it in the background. Effort appears once a thread has a session, for models that offer it. Grok Build takes images and text files.
+
+Grok Build uses its own account, configured tools and permissions. If its configuration approves actions automatically, they run without asking Yokai. After restarting Yokai, reopen a saved thread to resume it when the CLI still has the original session. The browser preview uses sample sessions.
+
+This adapter follows the [published Grok Build source](https://github.com/xai-org/grok-build) and is tested against a fake CLI. The handshake, model list and signed-out messages were also checked against `grok` 1.0.112; no signed-in turn has been run.
 
 ### Connect Codex App Server
 

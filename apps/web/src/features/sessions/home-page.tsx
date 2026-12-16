@@ -105,7 +105,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   const sessionProject = projects.data?.find(({ id }) => id === agent?.projectId);
   const title = overview ? project?.name ?? 'Project' : draft ? 'New thread'
     : sample ? sampleSessions[sample].title : agent?.title ?? 'Agent session';
-  const cursorAvailable = agents.data?.cursorAvailable ?? false;
+  const grokAvailable = agents.data?.grokAvailable ?? false;
   const codexAvailable = agents.data?.codexAvailable ?? false;
   const claudeAvailable = agents.data?.claudeAvailable ?? false;
   const defaultSidebarOpen = useLayout((state) => state.homeRightOpen);
@@ -248,7 +248,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     actions={workspaceSessionId && agent && <>
       <ThreadActions key={agent.id} session={agent} onShow={showTab}
         onError={(message) => setPaneError({ sessionId: agent.id, message })} />
-      <SummaryButton open={summaryOpen} waiting={agent.turns.at(-1)?.approval?.status === 'pending'} onToggle={() => setSummaryOpen(!summaryOpen)} />
+      <SummaryButton open={summaryOpen} waiting={agent.turns.at(-1)?.approval?.status === 'pending'} usage={agent.usage} onToggle={() => setSummaryOpen(!summaryOpen)} />
     </>}
     ownScroll={!overview && Boolean(draft || sample || agent)}
     sidebar={<SessionNavigation sessionId={overview ? undefined : sessionId} sessions={agents.data?.sessions ?? []}
@@ -280,7 +280,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     </Modal>
     {agents.data?.historyError && <p role="alert" className="rule-b shrink-0 px-4 py-2 text-ui">{agents.data.historyError}</p>}
     {draft && desktop ? <NewThread projects={projects.data ?? []} projectId={projectId}
-      draftAgent={draftAgent} cursorAvailable={cursorAvailable} codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}
+      draftAgent={draftAgent} grokAvailable={grokAvailable} codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}
       loading={agents.isPending || projects.isPending} />
       : overview ? project
       ? <ProjectOverview key={project.id} project={project} threads={agents.data?.sessions.filter((session) => session.projectId === project.id) ?? []} />
@@ -289,7 +289,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
             : <EmptyState title="Project unavailable" description={projects.error?.message} />}
         </div>
       : sample ? <Conversation sessionId={sample} />
-      : agent ? <AgentConversation key={agent.id} session={agent} cursorAvailable={cursorAvailable}
+      : agent ? <AgentConversation key={agent.id} session={agent} grokAvailable={grokAvailable}
         codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}
         openFile={openActivityFile} />
       : <div className="page-content">

@@ -40,13 +40,14 @@ export const acpLimits = {
   killGraceMs: 1_000,
 } as const;
 
-export const cursorAcp = {
-  executableEnv: 'YOKAI_CURSOR_AGENT',
-  defaultExecutable: ['.local', 'bin', 'cursor-agent'],
-  args: ['acp'],
-  modelCatalogArgs: ['--list-models'],
-  modelFlag: '--model',
-  additionalRootFlag: '--add-dir',
+export const grokAcp = {
+  executableEnv: 'YOKAI_GROK',
+  homeEnv: 'GROK_HOME',
+  defaultExecutable: ['.grok', 'bin', 'grok'],
+  // Options of `grok` go before `agent`, and options of the agent go before its transport.
+  args: ['--no-auto-update', 'agent', '--no-leader', 'stdio'],
+  // Sign-ins that need no browser, in the order Grok Build itself prefers them.
+  authMethods: ['cached_token', 'xai.api_key'],
 } as const;
 
 export const claudeCli = {
@@ -96,7 +97,7 @@ export const settingsStorage = {
   fileBytes: 96 * 1024,
 } as const;
 
-export const externalProviderConfig = { cursor: cursorAcp, codex: codexCli, claude: claudeCli } as const;
+export const externalProviderConfig = { grok: grokAcp, codex: codexCli, claude: claudeCli } as const;
 export const localProviderConfig = { ollama: ollamaConfig, lmstudio: lmStudioConfig } as const;
 
 /** Everything Yokai can install or point to. The renderer only names a step. */
@@ -108,6 +109,7 @@ export const setupConfig = {
     codexCli: { name: '@openai/codex', version: '0.177.1', executable: 'codex' },
   },
   claudeCliCommand: 'curl -fsSL https://claude.ai/install.sh | bash',
+  grokCliCommand: 'curl -fsSL https://x.ai/cli/install.sh | bash',
   ollamaModel: 'qwen3:4b',
   installMs: 600_000,
   stalledMs: 120_000,
@@ -115,7 +117,7 @@ export const setupConfig = {
 } as const;
 
 export const setupGuides = {
-  cursorCli: 'https://cursor.com/cli',
+  grokCli: 'https://docs.grok.com/build/cli/reference',
   codexCli: 'https://github.com/openai/codex',
   codexLogin: 'https://developers.openai.com/codex/auth',
   claudeCli: 'https://code.claude.com/docs/en/setup',

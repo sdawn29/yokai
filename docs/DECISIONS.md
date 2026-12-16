@@ -2,7 +2,7 @@
 
 ## Confirmed scope
 
-Yokai is a clean-slate, general-purpose desktop harness with a public extension platform. The same SDK must serve first-party and third-party extensions. Milestone 1 delivers Electron and React, typed and validated IPC, a supervised extension process, commands, views, tools, and a working sample. Local Claude Code, Codex CLI and Cursor agent integrations, direct model support, and Jira/GitHub/GitLab workflows remain product requirements for later milestones.
+Yokai is a clean-slate, general-purpose desktop harness with a public extension platform. The same SDK must serve first-party and third-party extensions. Milestone 1 delivers Electron and React, typed and validated IPC, a supervised extension process, commands, views, tools, and a working sample. Local Claude Code, Codex CLI and Grok Build (formerly Cursor) agent integrations, direct model support, and Jira/GitHub/GitLab workflows remain product requirements for later milestones.
 
 ## Milestone 1 decisions
 
@@ -38,11 +38,11 @@ The first Milestone 2 slice uses a bounded in-memory session snapshot over the e
 
 The history slice adds a versioned JSON checkpoint under the Electron profile. Node 24 supports flushed file writes before atomic replacement. Electron’s single-instance lock serializes writers for a profile. An unreadable history file is preserved and leaves new threads in memory with a visible warning. [Node file writes](https://nodejs.org/docs/latest-v24.x/api/fs.html#fspromiseswritefilefile-data-options) · [Electron single-instance lock](https://www.electronjs.org/docs/latest/api/app#apprequestsingleinstancelockadditionaldata)
 
-Cursor CLI is the first external provider. Use the official TypeScript SDK `@agentclientprotocol/sdk` 2.12.1 on its stable ACP v1 entry point. The adapter uses the SDK's validated stdio transport, negotiates the version before opening a session, accepts text chunks, and maps approvals to the original ACP option IDs. Cursor CLI `2026.10.01-e373342` verified the live handshake. [ACP TypeScript SDK](https://agentclientprotocol.github.io/typescript-sdk/) · [ACP Prompt Turn](https://agentclientprotocol.com/protocol/v1/prompt-turn) · [Cursor ACP command](https://forum.cursor.com/t/not-found-agent-acp/154508/2)
+Superseded by Grok Build replaces Cursor, below: Cursor CLI is the first external provider. Use the official TypeScript SDK `@agentclientprotocol/sdk` 2.12.1 on its stable ACP v1 entry point. The adapter uses the SDK's validated stdio transport, negotiates the version before opening a session, accepts text chunks, and maps approvals to the original ACP option IDs. Cursor CLI `2026.10.01-e373342` verified the live handshake. [ACP TypeScript SDK](https://agentclientprotocol.github.io/typescript-sdk/) · [ACP Prompt Turn](https://agentclientprotocol.com/protocol/v1/prompt-turn) · [Cursor ACP command](https://forum.cursor.com/t/not-found-agent-acp/154508/2)
 
-Project Cursor threads pass additional workspace roots as repeatable `--add-dir` flags. The installed CLI accepted the flags before `acp`. The composer uses the models reported by ACP session configuration and waits for Cursor to confirm changes. [Cursor multi-root CLI](https://forum.cursor.com/t/support-multiple-workspace-paths-in-cursor-agent-cli/170291/6) · [ACP session configuration](https://agentclientprotocol.com/protocol/v1/session-config-options)
+Superseded: Project Cursor threads pass additional workspace roots as repeatable `--add-dir` flags. The installed CLI accepted the flags before `acp`. The composer uses the models reported by ACP session configuration and waits for Cursor to confirm changes. [Cursor multi-root CLI](https://forum.cursor.com/t/support-multiple-workspace-paths-in-cursor-agent-cli/170291/6) · [ACP session configuration](https://agentclientprotocol.com/protocol/v1/session-config-options)
 
-New thread model discovery uses Cursor's documented `--list-models` command before the first ACP session. The adapter reads bounded plain-text rows and launches with the selected `--model` argument. A change to the CLI's output format can require a parser update. [Cursor CLI model discovery](https://cursor.com/changelog/cli-jan-08-2026)
+Superseded: New thread model discovery uses Cursor's documented `--list-models` command before the first ACP session. The adapter reads bounded plain-text rows and launches with the selected `--model` argument. A change to the CLI's output format can require a parser update. [Cursor CLI model discovery](https://cursor.com/changelog/cli-jan-08-2026)
 
 On December 14, 2026, Codex moved to the native [App Server](https://developers.openai.com/codex/app-server/) adapter. Verified request and notification types against `codex-cli 0.177.1` with `codex app-server generate-ts --experimental`. Runtime workspace roots, named permissions and background terminal controls depend on that experimental schema. Recheck them when upgrading. The model list exposes effort choices but no context-length selector. Preserve local history and try the original ID on resume. The provider mark comes from the [ACP registry](https://agentclientprotocol.com/registry).
 
@@ -96,7 +96,22 @@ Use the existing Ollama chat and LM Studio Chat Completions requests for rolling
 
 ## Provider setup
 
-Offer one-click installs only where a pinned package or a local API exists: `@openai/codex` 0.177.1 (npm's latest on December 11, 2026) and the `qwen3:4b` Ollama model. Install with `npm install --global --prefix ~/.local`, so executables land in `~/.local/bin`. Claude Code CLI keeps Anthropic's shell installer as a copyable command; Yokai installs no Claude bridge. Cursor gets no install: on December 11, 2026 its CLI page said Cursor is now Grok Build and installed a `grok` command, which the Cursor adapter does not support. Whether to add a Grok Build adapter is open. [npm folders](https://docs.npmjs.com/cli/v11/configuring-npm/folders) · [Ollama pull](https://docs.ollama.com/api/pull) · [Ollama tags](https://docs.ollama.com/api/tags) · [Claude Code setup](https://code.claude.com/docs/en/setup) · [Codex](https://github.com/openai/codex) · [Cursor CLI](https://cursor.com/cli)
+Offer one-click installs only where a pinned package or a local API exists: `@openai/codex` 0.177.1 (npm's latest on December 11, 2026) and the `qwen3:4b` Ollama model. Install with `npm install --global --prefix ~/.local`, so executables land in `~/.local/bin`. Claude Code CLI keeps Anthropic's shell installer as a copyable command; Yokai installs no Claude bridge. Grok Build keeps xAI's shell installer as a copyable command. [npm folders](https://docs.npmjs.com/cli/v11/configuring-npm/folders) · [Ollama pull](https://docs.ollama.com/api/pull) · [Ollama tags](https://docs.ollama.com/api/tags) · [Claude Code setup](https://code.claude.com/docs/en/setup) · [Codex](https://github.com/openai/codex) · [Grok Build CLI](https://docs.grok.com/build/cli/reference)
+
+## Grok Build replaces Cursor
+
+Cursor's CLI is now Grok Build. On December 16, 2026 the Cursor adapter became the Grok Build adapter: provider ID `grok`, executable `~/.grok/bin/grok`, override `YOKAI_GROK`. Saved threads move to `grok` with their transcripts, without Cursor's session or model. A saved `cursor-agent` path is dropped and the provider's on/off switch carries over.
+
+Checked against the [xai-org/grok-build source](https://github.com/xai-org/grok-build) on `main`, and the handshake against an installed, signed-out `grok` 1.0.112:
+
+- Launch is `grok --no-auto-update agent --no-leader stdio`. `--no-auto-update` belongs to `grok`; agent options go after `agent`.
+- `initialize` advertises `cached_token` and `xai.api_key` when usable, and lists models in `_meta.modelState`. That field is an extension, so model discovery fails with a message if it goes.
+- Model and effort are standard session config options. There is no `session/options`, so a draft offers no effort. `modelState` does list each model's `reasoningEfforts`, which Yokai does not read yet.
+- 1.0.112 advertises image and embedded-context prompts, `session/resume`, `session/load` and HTTP MCP.
+- Permission requests offer one `allow_once` and one `reject_once` option to a client that names no client type.
+- No flag or capability adds workspace folders, so multi-folder projects are refused.
+
+Not verified: that permission requests carry the `rawInput` or diff Yokai needs before it offers approval (without them it denies), that HTTP MCP servers passed in `session/new` are used, and the shape of the `x.ai/ask_user_question` and `x.ai/exit_plan_mode` requests, which Yokai does not handle.
 
 ## Claude Code through the Agent SDK
 

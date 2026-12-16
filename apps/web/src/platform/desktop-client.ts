@@ -78,7 +78,7 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       searchWorkspaceFiles: (args, options) => run((requestId) => call('searchWorkspaceFiles', { ...args, requestId }), options),
       setWorkspaceFilesState: (args) => call('setWorkspaceFilesState', args),
       searchConversations: (query) => call('searchConversations', { query }),
-      listCursorModels: (options) => run((requestId) => call('listCursorModels', { requestId }), options),
+      listGrokModels: (options) => run((requestId) => call('listGrokModels', { requestId }), options),
       cachedModels: (projectId) => call('cachedAgentModels', projectId ? { projectId } : {}),
       listCommands: (args, options) => run((requestId) => call('listAgentCommands', { ...args, requestId }), options),
       listAgentModels: (provider, projectId, options) => run(

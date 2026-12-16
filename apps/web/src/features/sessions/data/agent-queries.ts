@@ -11,7 +11,7 @@ const agentKeys = {
   all: () => ['agents'] as const,
   snapshot: () => [...agentKeys.all(), 'snapshot'] as const,
   cachedCatalogs: () => [...agentKeys.all(), 'cached-models'] as const,
-  cursorModels: () => [...agentKeys.all(), 'cursor-models'] as const,
+  grokModels: () => [...agentKeys.all(), 'grok-models'] as const,
   settingsProvider: (provider?: ExternalAgentProvider) => [...agentKeys.all(), 'model-settings', provider ?? null] as const,
   commandsProvider: (provider: ExternalAgentProvider) => [...agentKeys.all(), 'commands', provider] as const,
   catalogProvider: (provider: CatalogProvider) => [...agentKeys.all(), 'agent-models', provider] as const,
@@ -21,7 +21,7 @@ const agentKeys = {
 export function resetProviderModels(cache: QueryClient, provider: ExternalAgentProvider) {
   return Promise.all([
     cache.resetQueries({ queryKey: agentKeys.cachedCatalogs() }),
-    cache.resetQueries({ queryKey: provider === 'cursor' ? agentKeys.cursorModels() : agentKeys.catalogProvider(provider) }),
+    cache.resetQueries({ queryKey: provider === 'grok' ? agentKeys.grokModels() : agentKeys.catalogProvider(provider) }),
     cache.resetQueries({ queryKey: agentKeys.settingsProvider(provider) }),
     cache.resetQueries({ queryKey: agentKeys.commandsProvider(provider) }),
   ]);
@@ -52,10 +52,10 @@ export function useCachedModelCatalogs(enabled: boolean, projectId?: string) {
   });
 }
 
-export function useCursorModels(enabled: boolean) {
+export function useGrokModels(enabled: boolean) {
   return useQuery({
-    queryKey: agentKeys.cursorModels(),
-    queryFn: ({ signal }) => workbenchClient.agents.listCursorModels({ signal }),
+    queryKey: agentKeys.grokModels(),
+    queryFn: ({ signal }) => workbenchClient.agents.listGrokModels({ signal }),
     enabled,
     staleTime: agentModelCacheMs,
   });
@@ -74,7 +74,7 @@ export function useAgentModels(provider: CatalogProvider, enabled: boolean, proj
 /** What an agent offers before a thread of its own has said. */
 export function useAgentCommands(provider: ExternalAgentProvider | undefined, projectId: string | undefined, enabled: boolean) {
   return useQuery({
-    queryKey: [...agentKeys.commandsProvider(provider ?? 'cursor'), projectId ?? null],
+    queryKey: [...agentKeys.commandsProvider(provider ?? 'grok'), projectId ?? null],
     queryFn: ({ signal }) => workbenchClient.agents.listCommands({ provider: provider!, ...(projectId ? { projectId } : {}) }, { signal }),
     enabled: enabled && Boolean(provider),
     staleTime: agentModelCacheMs,

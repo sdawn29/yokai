@@ -1,5 +1,4 @@
 import path from 'node:path';
-import { z } from 'zod';
 import type { ChildProcessByStdio } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
 import { agentActivityLimits, agentLimits, agentModelsSchema, agentProviderNames, agentUsageSchema, YokaiError } from '@yokai/workbench-contract';
@@ -17,18 +16,6 @@ import type { ToolRegistry } from './agent-tools';
 
 type Acp = typeof import('@agentclientprotocol/sdk', { with: { "resolution-mode": "import" } });
 type AgentProcess = ChildProcessByStdio<Writable, Readable, null>;
-
-export const airModelMetadata = z.object({
-  jetbrains: z.object({
-    air: z.object({
-      version: z.literal(1),
-      reasoningEfforts: z.object({
-        values: z.array(z.string().max(256).refine((value) => Boolean(value.trim()))).min(1).max(32),
-        recommended: z.string().optional(),
-      }),
-    }),
-  }),
-});
 
 const selectChoices = agentModelsSchema.pick({ current: true, options: true });
 
@@ -167,8 +154,8 @@ function toolIdentity({ title, name, kind }: ToolCallUpdate) {
 }
 
 /** One child and one remote session per Yokai thread. Context is lost if the child exits. */
-export function acpThread({ provider, workspace, additionalDirectories = [], launch, modelsChanged = () => {}, initialModel, initialSettings, tools, promptMs = acpLimits.promptMs }: {
-  provider: 'cursor';
+export function acpThread({ provider, workspace, additionalDirectories = [], launch, modelsChanged = () => {}, initialModel, initialSettings, tools, authMethods, promptMs = acpLimits.promptMs }: {
+  provider: 'grok';
   workspace: string;
   additionalDirectories?: string[];
   launch: () => AgentProcess;
@@ -176,6 +163,8 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
   initialModel?: string;
   initialSettings?: AgentModelSettings;
   tools?: ToolRegistry;
+  /** Sign-ins to use without a person, best first. Omit for an agent that needs no `authenticate` call. */
+  authMethods?: readonly string[];
   promptMs?: number;
 }): AgentThread {
   const name = agentProviderNames[provider];
@@ -345,14 +334,19 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     const { agent } = connection;
     const initialized = await agent.request(sdk.methods.agent.initialize, {
       protocolVersion: sdk.PROTOCOL_VERSION,
-      clientCapabilities: { _meta: { parameterizedModelPicker: true } },
+      clientCapabilities: {},
       clientInfo: { name: 'yokai', title: 'Yokai', version: '0.1.0' },
     });
     if (initialized.protocolVersion !== sdk.PROTOCOL_VERSION) {
       throw new YokaiError('PROTOCOL', `${name} did not negotiate ACP v1.`);
     }
     if (additionalDirectories.length && !initialized.agentCapabilities?.sessionCapabilities?.additionalDirectories) {
-      throw new YokaiError('FORBIDDEN', `${name} does not support every folder in this project. Update its ACP adapter or choose a single-folder project.`);
+      throw new YokaiError('FORBIDDEN', `${name} does not support every folder in this project. Choose a project with one folder.`);
+    }
+    if (authMethods && initialized.authMethods?.length) {
+      const methodId = authMethods.find((id) => initialized.authMethods?.some((method) => method.id === id));
+      if (!methodId) throw new YokaiError('FORBIDDEN', `Sign in with the ${name} CLI before starting a new thread.`);
+      await agent.request(sdk.methods.agent.authenticate, { methodId, _meta: { headless: true } });
     }
     const canResume = Boolean(initialized.agentCapabilities?.sessionCapabilities?.resume);
     supportsResume = canResume || initialized.agentCapabilities?.loadSession === true;
@@ -391,7 +385,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     publishCommands();
     try {
       publishModels(created.configOptions ?? []);
-      if (initialModel && (provider !== 'cursor' || modelConfig?.models.options.some(({ id }) => id === initialModel))) {
+      if (initialModel) {
         await setOption('model', initialModel, 'model');
       }
       await configureSettings(initialSettings);

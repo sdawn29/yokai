@@ -20,7 +20,7 @@ export type SettingsPanel = z.infer<typeof settingsPanel>;
 type Provider = ExternalAgentProvider | NativeAgentProvider;
 
 export function SettingsPage({ panel, provider }: { panel: SettingsPanel; provider?: Provider }) {
-  const selected: Provider | undefined = panel === 'external' ? externalAgentProvider.safeParse(provider).data ?? 'cursor'
+  const selected: Provider | undefined = panel === 'external' ? externalAgentProvider.safeParse(provider).data ?? 'grok'
     : panel === 'local' ? nativeAgentProvider.safeParse(provider).data ?? 'ollama'
     : undefined;
   const title = selected ? agentProviderNames[selected] : panel === 'providers' ? 'Providers' : panel === 'shortcuts' ? 'Shortcuts' : 'Layout';

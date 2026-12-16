@@ -11,13 +11,13 @@ import { mockAgent } from '../agents/mock-adapter';
 import { AgentSessions } from '../agents/sessions';
 import type { ExternalAgentFactory } from '../agents/adapter';
 import { AgentHistory } from '../agents/history';
-import { cursorAgent, launchCursor, listCursorModels } from '../agents/cursor-adapter';
+import { grokAgent, listGrokModels } from '../agents/grok-adapter';
 import { previewCodex } from '../agents/codex-models';
 import { codexAgent } from '../agents/codex-adapter';
 import { claudeAgent } from '../agents/claude-adapter';
 import { claudeCatalog } from '../agents/claude-models';
 import { loadClaudeSdk } from '../agents/claude-sdk';
-import { modelSettingsFromCatalog, readAcpModelCatalog } from '../agents/acp-models';
+import { modelSettingsFromCatalog } from '../agents/model-settings';
 import { discover } from '../extension/discovery';
 import { CredentialBroker } from '../extension/credential-broker';
 import { macKeychain } from '../extension/keychain';
@@ -73,7 +73,7 @@ function nativeProvider(provider: NativeAgentProvider, { enabled, configured, mo
     },
   };
 }
-const externalAdapters = { cursor: cursorAgent, codex: codexAgent, claude: claudeAgent };
+const externalAdapters = { grok: grokAgent, codex: codexAgent, claude: claudeAgent };
 const activeProviders: Partial<Record<ExternalAgentProvider, {
   executable: string; controller: AbortController; factory: ExternalAgentFactory;
 }>> = {};
@@ -83,7 +83,7 @@ const catalogs = {
   codex: { models: new Map<string | undefined, ModelPreview>() },
   claude: { models: new Map<string | undefined, ModelPreview>() },
 } satisfies Record<CatalogProvider, unknown>;
-let cursorModels: AgentModel[] = [];
+let grokModels: AgentModel[] = [];
 let savedHistoryError: string | undefined;
 const history = new AgentHistory(storage, (message) => {
   savedHistoryError = message;
@@ -97,7 +97,7 @@ function configureExternalProvider(provider: ExternalAgentProvider, { enabled, a
   if (previous?.executable === executable) return previous?.factory;
 
   previous?.controller.abort(new YokaiError('CANCELLED', `${agentProviderNames[provider]} settings changed.`));
-  if (provider === 'cursor') cursorModels = [];
+  if (provider === 'grok') grokModels = [];
   else catalogs[provider].models.clear();
 
   if (!executable) {
@@ -127,7 +127,7 @@ function createAgents(config: Awaited<ReturnType<SettingsStore['load']>>) {
     const contents = window?.webContents;
     if (contents && !contents.isDestroyed() && isWorkbenchDocument(contents.getURL())) contents.send(agentChanged, snapshot);
   }, {
-    cursor: configureExternalProvider('cursor', config.external.cursor),
+    grok: configureExternalProvider('grok', config.external.grok),
     claude: configureExternalProvider('claude', config.external.claude),
     codex: configureExternalProvider('codex', config.external.codex),
   }, {
@@ -210,8 +210,8 @@ async function selectFolders(title: string, buttonLabel: string, multiple = fals
 
 function requestedModel(provider: AgentProvider, modelId?: string, projectId?: string) {
   if (!modelId || !isExternalAgent(provider)) return;
-  const catalog = provider === 'cursor' ? undefined : catalogs[provider].models.get(projectId);
-  const models = provider === 'cursor' ? (cursorModels.length ? cursorModels : cachedCursorModels())
+  const catalog = provider === 'grok' ? undefined : catalogs[provider].models.get(projectId);
+  const models = provider === 'grok' ? (grokModels.length ? grokModels : cachedGrokModels())
     : (catalog ?? cachedAgentCatalog(provider, projectId))?.options;
   const model = models?.find(({ id }) => id === modelId);
   if (!model) throw new YokaiError('INVALID_INPUT', `Choose a model from the current ${agentProviderNames[provider]} model list.`);
@@ -228,8 +228,8 @@ function readCachedCatalog(provider: ExternalAgentProvider, projectId?: string) 
   }
 }
 
-function cachedCursorModels() {
-  return actionSchemas.listCursorModels.result.safeParse(readCachedCatalog('cursor')).data;
+function cachedGrokModels() {
+  return actionSchemas.listGrokModels.result.safeParse(readCachedCatalog('grok')).data;
 }
 
 function cachedAgentCatalog(provider: CatalogProvider, projectId?: string) {
@@ -337,7 +337,7 @@ const setup = new ProviderSetup({
   env: process.env,
   executables: () => {
     const { external } = settings.snapshot();
-    return { cursor: external.cursor.available, codex: external.codex.available, claude: external.claude.available };
+    return { grok: external.grok.available, codex: external.codex.available, claude: external.claude.available };
   },
   ports: () => {
     const { local } = settings.snapshot();
@@ -545,16 +545,16 @@ const handlers: IpcHandlers = {
     return storage.searchConversations(query);
   },
   cachedAgentModels: async ({ projectId }) => ({
-    cursor: cursorModels.length ? cursorModels : cachedCursorModels(),
+    grok: grokModels.length ? grokModels : cachedGrokModels(),
     codex: catalogs.codex.models.get(projectId) ?? cachedAgentCatalog('codex', projectId),
     claude: catalogs.claude.models.get(projectId) ?? cachedAgentCatalog('claude', projectId),
   }),
-  listCursorModels: ({ requestId }) => runExternal(requestId, 'cursor', async (executable, signal) => {
-    const models = await listCursorModels(executable, signal);
+  listGrokModels: ({ requestId }) => runExternal(requestId, 'grok', async (executable, signal) => {
+    const models = await listGrokModels(executable, signal);
     signal.throwIfAborted();
-    cursorModels = models;
-    saveCatalog('cursor', executable, models);
-    return cursorModels;
+    grokModels = models;
+    saveCatalog('grok', executable, models);
+    return grokModels;
   }),
   listAgentCommands: ({ requestId, provider, projectId }) => runExternal(requestId, provider, async (_executable, signal) => {
     const temporary = projectId ? undefined : await mkdtemp(path.join(tmpdir(), 'yokai-agent-commands-'));
@@ -592,6 +592,8 @@ const handlers: IpcHandlers = {
     if (!modelId || thread?.provider !== provider || !thread.models?.options.some(({ id }) => id === modelId)) {
       requestedModel(provider, modelId, projectId);
     }
+    // Grok Build reports a model's settings only once a session is open.
+    if (provider === 'grok') return null;
 
     const standaloneRoot = thread && !projectId ? agents.workspace(thread.id).standaloneRoot : undefined;
     const temporary = projectId || standaloneRoot ? undefined : await mkdtemp(path.join(tmpdir(), 'yokai-model-settings-'));
@@ -607,13 +609,7 @@ const handlers: IpcHandlers = {
       if (provider === 'codex') {
         return modelSettingsFromCatalog(await previewCodex(previewExecutable, workspace, signal, modelId), modelId);
       }
-      if (provider === 'claude') {
-        return modelSettingsFromCatalog(await claudeCatalog(loadClaudeSdk, previewExecutable, workspace, additionalRoots, signal, modelId), modelId);
-      }
-      const catalog = await readAcpModelCatalog('cursor', () => launchCursor(previewExecutable, workspace, additionalRoots, modelId),
-        workspace, [], signal);
-      signal.throwIfAborted();
-      return modelSettingsFromCatalog(catalog, modelId);
+      return modelSettingsFromCatalog(await claudeCatalog(loadClaudeSdk, previewExecutable, workspace, additionalRoots, signal, modelId), modelId);
     } finally {
       if (temporary) await rm(temporary, { recursive: true, force: true }).catch(() => {});
     }

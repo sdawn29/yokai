@@ -48,7 +48,7 @@ export interface WorkbenchClient {
     searchWorkspaceFiles(args: Omit<Actions['searchWorkspaceFiles']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['searchWorkspaceFiles']['result']>;
     setWorkspaceFilesState(args: Actions['setWorkspaceFilesState']['args']): Promise<null>;
     searchConversations(query: string): Promise<Actions['searchConversations']['result']>;
-    listCursorModels(options?: RequestOptions): Promise<Actions['listCursorModels']['result']>;
+    listGrokModels(options?: RequestOptions): Promise<Actions['listGrokModels']['result']>;
     cachedModels(projectId?: string): Promise<Actions['cachedAgentModels']['result']>;
     listCommands(args: Omit<Actions['listAgentCommands']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['listAgentCommands']['result']>;
     listAgentModels(provider: Actions['listAgentModels']['args']['provider'], projectId?: string, options?: RequestOptions): Promise<Actions['listAgentModels']['result']>;

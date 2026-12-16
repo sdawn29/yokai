@@ -28,11 +28,11 @@ The web workbench uses separate desktop and browser-preview clients. Electron as
 
 The mock adapter runs local timers and returns static text with the supplied prompt. Its approval covers only a simulated action. The controller binds a decision to the session, active turn and one-time approval ID. Pending requests expire after 10 minutes or clear when the turn stops. Live operations are bounded in memory and transcript history is saved locally. The mock uses no provider credentials, commands, extension tools or network.
 
-## Cursor ACP
+## Grok Build ACP
 
-Electron launches the selected CLI executable with a structured argument array using the validated workspace paths and repeats `--add-dir` for additional project roots. It forwards a short environment allowlist and leaves sign-in to Cursor. The ACP client advertises no filesystem or terminal operations and applies the shared tool policy below. Cursor may still invoke its own tools or read its own configuration under the user's OS account. The registered roots configure Cursor's workspace and provide no OS isolation.
+Electron launches the selected CLI executable with a fixed argument array in the validated workspace folder, with auto-update and the shared leader process turned off. It forwards a short environment allowlist, plus `GROK_HOME` when set, and leaves sign-in to Grok Build. It calls `authenticate` only for the cached token or a configured API key, never for a sign-in that needs a browser. The ACP client advertises no filesystem or terminal operations and applies the shared tool policy below. Grok Build may still invoke its own tools or read its own configuration under the user's OS account, including a permission mode that approves without asking. The workspace folder provides no OS isolation.
 
-Yokai offers approval when Cursor supplies concrete input or a diff, unique one-time option IDs and details within the display limit of 65,536 characters. Text an agent repeats as a diff is shown once. It rejects unsupported, oversized and ambiguous requests and never selects an always-allow option; a request refused for its size is reported in the thread. An open approval does not count against the prompt deadline. Decisions bind to the pending session and tool request. Cursor's own permission policy governs operations that run without an ACP request. On Stop, Yokai sends `session/cancel` and terminates the CLI process if it does not settle in time. Already-performed actions and child processes independently spawned by the CLI are outside that guarantee.
+Yokai offers approval when Grok Build supplies concrete input or a diff, unique one-time option IDs and details within the display limit of 65,536 characters. Text an agent repeats as a diff is shown once. It rejects unsupported, oversized and ambiguous requests and never selects an always-allow option; a request refused for its size is reported in the thread. An open approval does not count against the prompt deadline. Decisions bind to the pending session and tool request. Grok Build's own permission policy governs operations that run without an ACP request. On Stop, Yokai sends `session/cancel` and terminates the CLI process if it does not settle in time. Already-performed actions and child processes independently spawned by the CLI are outside that guarantee.
 
 ## Codex App Server
 
@@ -52,7 +52,7 @@ Yokai drives the person's installed `claude` through the Claude Agent SDK, so Cl
 
 ## Model settings lookup
 
-Codex previews use `model/list`, `configRequirements/read` and `permissionProfile/list`. The model picker can launch a short-lived ACP process to query the read-only `session/options` method. Main resolves the registered project or thread workspace, or uses a temporary directory for a standalone draft. The lookup creates no agent session and submits no prompt or Yokai tool definitions. The agent process runs with its normal OS access.
+Codex previews use `model/list`, `configRequirements/read` and `permissionProfile/list`. Listing Grok Build models launches a short-lived ACP process in the temporary directory and reads its `initialize` response. The lookup creates no agent session and submits no prompt or Yokai tool definitions. The agent process runs with its normal OS access.
 
 ## Provider session resumption
 

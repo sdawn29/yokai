@@ -51,7 +51,7 @@ export function useChangeProviderSettings() {
   });
 }
 
-const bridges = { codexCli: 'codex', claudeCli: 'claude', cursorCli: 'cursor' } as const;
+const bridges = { codexCli: 'codex', claudeCli: 'claude', grokCli: 'grok' } as const;
 
 /** Reloads saved settings when something was installed or removed since the last check. */
 async function applySetup(cache: QueryClient, next: SetupSnapshot) {

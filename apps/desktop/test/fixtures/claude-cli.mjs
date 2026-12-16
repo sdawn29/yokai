@@ -102,6 +102,9 @@ async function reply(text) {
   } else if (lowered === 'usage') {
     usage = 70_000;
     outcome = 'Counted.';
+  } else if (lowered === 'fill context') {
+    usage = 176_000;
+    outcome = 'Filled.';
   } else if (lowered === 'workspace') {
     const folders = [process.cwd(), ...directories].map((folder) => path.basename(folder)).join(', ');
     outcome = `Claude Code turn ${turns}. Workspace: ${folders}. Model: ${model}${effort ? `. Effort: ${effort}` : ''}`;

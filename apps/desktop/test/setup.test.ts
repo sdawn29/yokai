@@ -63,7 +63,7 @@ async function prepare(context: TestContext, options: { npm?: boolean; ollama?: 
     env: { PATH: tools, HOME: home, OPENAI_API_KEY: 'secret' },
     fallbackDirectories: [],
     executables: () => ({
-      cursor: Boolean(findAgentExecutable(bin('cursor-agent'))),
+      grok: Boolean(findAgentExecutable(bin('grok'))),
       codex: Boolean(findAgentExecutable(bin('codex'))),
       claude: Boolean(findAgentExecutable(bin('claude'))),
     }),
@@ -81,7 +81,7 @@ test('provider setup installs a pinned CLI into the user folder', async (context
   const { home, setup, installed, step, calls } = await prepare(context);
   assert.equal((await step('codexCli'))?.state, 'missing');
   assert.equal((await step('codexCli'))?.install, true);
-  assert.equal((await step('cursorCli'))?.install, false);
+  assert.equal((await step('grokCli'))?.install, false);
   assert.equal((await step('codexLogin'))?.state, 'unchecked');
 
   assert.equal((await setup.install('codexCli')).installing?.id, 'codexCli');
@@ -127,7 +127,7 @@ test('provider setup requires npm and refuses steps it cannot install', async (c
   const { setup, step } = await prepare(context, { npm: false });
   assert.equal((await step('codexCli'))?.install, false);
   await assert.rejects(setup.install('codexCli'), { code: 'NOT_FOUND' });
-  await assert.rejects(setup.install('cursorCli'), { code: 'FORBIDDEN' });
+  await assert.rejects(setup.install('grokCli'), { code: 'FORBIDDEN' });
 });
 
 test('provider setup downloads the recommended Ollama model with progress', async (context) => {

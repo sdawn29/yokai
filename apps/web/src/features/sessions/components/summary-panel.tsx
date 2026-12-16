@@ -2,8 +2,8 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { agentProviderNames, changedFiles } from '@yokai/workbench-contract';
-import type { AgentSession, AgentTurn, WorkspaceEntry, WorkspaceScope } from '@yokai/workbench-contract';
-import { ArrowRightIcon, BranchIcon, Button, CheckIcon, ChevronRightIcon, FileTypeIcon, FolderTypeIcon, GhostIcon, LaptopIcon, SummaryIcon, Tooltip, XIcon } from '@yokai/ui';
+import type { AgentSession, AgentTurn, AgentUsage, WorkspaceEntry, WorkspaceScope } from '@yokai/workbench-contract';
+import { ArrowRightIcon, BranchIcon, Button, CheckIcon, ChevronRightIcon, FileTypeIcon, FolderTypeIcon, GhostIcon, LaptopIcon, Progress, ProgressIndicator, ProgressTrack, SummaryIcon, Tooltip, XIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { PatchRow } from './changed-files';
 import { turnPatches } from './turn-diff';
@@ -75,8 +75,48 @@ function More({ count }: { count: number }) {
   return count > 0 ? <p className="px-3.5 py-1 ps-9 text-xs text-subtle">{count} more</p> : null;
 }
 
+const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+
+function price({ amount, currency }: NonNullable<AgentUsage['cost']>) {
+  // An agent may count in something other than money, such as credits.
+  if (!/^[A-Za-z]{3}$/.test(currency)) return `${compact.format(amount)} ${currency}`;
+  const format = new Intl.NumberFormat('en-US', { style: 'currency', currency });
+  return amount > 0 && amount < 0.01 ? `<${format.format(0.01)}` : format.format(amount);
+}
+
+const contextPercent = ({ used, size }: AgentUsage) => Math.min(100, Math.round(used / size * 100));
+
+/** The context window is amber from 80% in use and red from 95%. Below that it has no tone of its own. */
+function contextTone(percent: number) {
+  if (percent >= 95) return { text: 'text-danger', fill: 'bg-danger' };
+  if (percent >= 80) return { text: 'text-caution', fill: 'bg-caution' };
+  return undefined;
+}
+
+/** The share of the context window in use, and what the agent says its session has cost. */
+function Usage({ usage, provider }: { usage: AgentUsage; provider: string }) {
+  const { used, size, cost } = usage;
+  const percent = contextPercent(usage);
+  const tone = contextTone(percent);
+  const row = 'flex flex-wrap justify-between gap-x-3';
+  return <Section label="Usage" aside={<span className={tone?.text}>{percent}%</span>}>
+    <div className="grid gap-1 px-3.5 pt-0.5 text-xs text-muted tabular-nums">
+      <Progress aria-label="Context window used" value={percent} className="block min-w-0">
+        <ProgressTrack className="block h-[3px] overflow-hidden rounded-sm bg-edge">
+          <ProgressIndicator className={`block h-full rounded-sm ${tone?.fill ?? 'bg-muted'}`} style={{ width: `${percent}%` }} />
+        </ProgressTrack>
+      </Progress>
+      <p className={row}><span>Context</span><span>{compact.format(used)} of {compact.format(size)} tokens</span></p>
+      {cost && <p className={row} title={`By ${provider}’s count`}>
+        <span>Cost, this agent session</span><span>{price(cost)}<span className="sr-only">, by {provider}’s count</span></span>
+      </p>}
+    </div>
+  </Section>;
+}
+
 /**
- * The thread at a glance: where the agent works, how far its plan has come, and what it changed and read.
+ * The thread at a glance: where the agent works, how far its plan has come, what it changed and read,
+ * and how much of its context window is in use.
  * It floats over the chat, and the chat makes room for it when the right sidebar is shut and there is space.
  */
 export function SummaryPanel({ session, projectName, scope, onClose, onOpenActivity, onReview }: {
@@ -214,18 +254,30 @@ export function SummaryPanel({ session, projectName, scope, onClose, onOpenActiv
         </ul>
         <More count={sources.length - shownRows} />
       </Section>}
+
+      {session.usage && <Usage usage={session.usage} provider={agentProviderNames[session.provider]} />}
     </div>
   </section>;
 }
 
-/** Opens and closes the Summary card. A dot says the agent is waiting on an answer in the chat. */
-export function SummaryButton({ open, waiting, onToggle }: { open: boolean; waiting: boolean; onToggle(): void }) {
+/**
+ * Opens and closes the Summary card. A dot says the agent is waiting on an answer in the chat or, while the card
+ * is shut, that the context window is nearly full.
+ */
+export function SummaryButton({ open, waiting, usage, onToggle }: { open: boolean; waiting: boolean; usage?: AgentUsage; onToggle(): void }) {
   const hint = useHint('view.summary');
-  return <Tooltip text="Summary" shortcut={hint.text} side="bottom">
-    <Button id="thread-summary-toggle" aria-keyshortcuts={hint.aria} aria-label={waiting ? 'Summary, waiting for you' : 'Summary'} aria-expanded={open} aria-controls="thread-summary"
+  // The open card says it itself.
+  const percent = !open && usage ? contextPercent(usage) : 0;
+  const tone = contextTone(percent);
+  const full = tone && `context ${percent}% full`;
+  // An answer the agent waits for comes first, so it keeps its own color.
+  const dot = waiting ? 'bg-caution' : tone?.fill;
+  return <Tooltip text={full ? `Summary · ${full}` : 'Summary'} shortcut={hint.text} side="bottom">
+    <Button id="thread-summary-toggle" aria-keyshortcuts={hint.aria} aria-label={['Summary', waiting && 'waiting for you', full].filter(Boolean).join(', ')}
+      aria-expanded={open} aria-controls="thread-summary"
       className="relative size-7 shrink-0 justify-center rounded-control! p-0 text-muted aria-expanded:bg-selected aria-expanded:text-ink" onClick={onToggle}>
       <SummaryIcon size={16} />
-      {waiting && <span aria-hidden="true" className="absolute end-1 top-1 size-1.5 rounded-sm bg-caution" />}
+      {dot && <span aria-hidden="true" className={`absolute end-1 top-1 size-1.5 rounded-sm ${dot}`} />}
     </Button>
   </Tooltip>;
 }

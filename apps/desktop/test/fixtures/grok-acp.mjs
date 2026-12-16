@@ -1,82 +1,78 @@
 #!/usr/bin/env node
 import process from 'node:process';
 import path from 'node:path';
-import { userInfo } from 'node:os';
-import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { existsSync, realpathSync } from 'node:fs';
 import { setTimeout } from 'node:timers';
 import { createInterface } from 'node:readline';
 
-const solVariants = [
-  { value: 'gpt-5.6-sol-low', name: 'GPT-5.6 Sol 272K Low' },
-  { value: 'gpt-5.6-sol-high-272k', name: 'GPT-5.6 Sol High (272K Context)' },
-  { value: 'gpt-5.6-sol-high', name: 'GPT-5.6 Sol 1M High' },
-  { value: 'gpt-5.6-sol-high-fast', name: 'GPT-5.6 Sol 1M High Fast' },
-];
+// A fake `grok agent stdio`, following xai-org/grok-build: sign-in methods, models in the handshake,
+// session config options and the permission option IDs it offers an unknown ACP client.
+const launch = ['--no-auto-update', 'agent', '--no-leader', 'stdio'];
+// Yokai must launch exactly this. Tests that spawn the fixture directly pass nothing, or `plain` for an
+// agent that takes neither pictures nor embedded files.
+const args = process.argv.slice(2);
+if (args.length && args[0] !== 'plain' && args.join(' ') !== launch.join(' ')) process.exit(2);
+
 const fixtureDirectory = path.dirname(process.argv[1]);
+const fixtureFile = (name) => existsSync(path.join(fixtureDirectory, name));
 function afterFixtureGate(name, action) {
-  if (existsSync(path.join(fixtureDirectory, name))) setTimeout(() => afterFixtureGate(name, action), 20);
+  if (fixtureFile(name)) setTimeout(() => afterFixtureGate(name, action), 20);
   else action();
 }
 
-const standardName = () => existsSync(path.join(fixtureDirectory, '.updated-catalogs')) ? 'Updated Standard' : 'Standard';
-if (process.argv.includes('--list-models')) {
-  const lines = solVariants.map(({ value, name }) => value + ' - ' + name).join('\n');
-  afterFixtureGate('.defer-catalogs', () => process.stdout.write(
-    `Available models\nstandard - ${standardName()}\nfast - Fast\ncatalog-only - Catalog only\nconfigurable - Configurable\n${lines}\n`, () => process.exit(0),
-  ));
-}
-
-// A fake ACP v1 process. The executable name selects a provider's launch contract.
-const claude = path.basename(process.argv[1]) === 'claude-fixture.mjs';
-const acpCatalog = claude;
-const supportsMcp = path.basename(process.argv[1]) === 'cursor-mcp-fixture.mjs';
+// Model discovery runs in the temporary directory; sessions never do.
+const discovering = process.cwd() === realpathSync(tmpdir());
+const supportsMcp = path.basename(process.argv[1]) === 'grok-mcp-fixture.mjs';
 const titleWorkspace = path.basename(process.cwd()).startsWith('yokai-acp-title-');
 const summaryWorkspace = path.basename(process.cwd()).startsWith('yokai-acp-summary-');
-const settingsWorkspace = path.basename(process.cwd()).startsWith('yokai-model-settings-');
-let mcp;
-const provider = claude ? 'Claude Code' : 'Cursor';
 const lines = createInterface({ input: process.stdin });
 const remote = existsSync(path.join(process.cwd(), '.forget-session')) ? 'replacement-thread' : 'server-thread';
 const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
 const reply = (id, result) => send({ id, result });
+const reject = (id, message, code = -32602) => send({ id, error: { code, message } });
 const notify = (update, sessionId = remote) => send({ method: 'session/update', params: { sessionId, update } });
 const update = (text, sessionId = remote) =>
   notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }, sessionId);
 let prompt;
 let count = 0;
-let forms = false;
+let requests = 0;
+let authenticated = false;
 let resumed = false;
-let model = process.argv.find((argument) => argument.startsWith('--model='))?.slice('--model='.length) ?? 'standard';
-let roots = process.argv.flatMap((arg, index) => arg === '--add-dir' ? [process.argv[index + 1]] : []);
-let previewEfforts = false;
-let cursorParameters = false;
+let model = 'standard';
 let effort = 'low';
-let contextLength = '200k';
-const modes = process.argv.includes('--modes') || existsSync(path.join(fixtureDirectory, '.modes'));
-let mode = process.argv.includes('--bypass') ? 'bypassPermissions' : 'default';
-const modeOption = () => ({ id: 'mode', name: 'Mode', category: 'mode', type: 'select', currentValue: mode, options: [
-  { value: 'default', name: 'Manual' }, { value: 'acceptEdits', name: 'Accept edits' }, { value: 'plan', name: 'Plan' },
-  ...(model === 'fast' ? [] : [{ value: 'auto', name: 'Auto' }]), { value: 'bypassPermissions', name: 'Bypass permissions' },
-] });
-const effortOptions = () => model === 'fast' ? [{ value: 'low', name: 'Low' }, { value: 'medium', name: 'Medium' }]
-  : [{ value: 'low', name: 'Low' }, { value: 'high', name: model === 'configurable' ? 'Extended' : 'High' }];
-const models = () => model === 'catalog-only' ? [] : [...(modes ? [modeOption()] : []), {
+let mcp;
+
+const fastName = 'Fast';
+const catalog = () => [
+  { modelId: 'standard', name: fixtureFile('.updated-catalogs') ? 'Updated Standard' : 'Standard' },
+  { modelId: 'fast', name: fastName },
+  { modelId: 'catalog-only', name: 'Catalog only' },
+  { modelId: 'configurable', name: 'Configurable' },
+];
+const configOptions = () => [{
   id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: model,
-  options: [
-    ...(model === 'unsupported' ? [{ value: 'unsupported', name: 'Unavailable model' }] : []),
-    { value: 'standard', name: claude ? 'Sonnet' : standardName() },
-    ...(!acpCatalog && cursorParameters ? [{ value: 'configurable', name: 'Configurable' }, ...solVariants] : []),
-    { value: 'fast', name: claude ? 'Haiku' : 'Fast', ...(acpCatalog && previewEfforts && {
-      _meta: { jetbrains: { air: { version: 1, reasoningEfforts: { values: ['low', 'medium'], recommended: 'medium' } } } },
-    }) },
+  options: catalog().map(({ modelId, name }) => ({ value: modelId, name })),
+}, ...(model === 'configurable' ? [{
+  id: 'reasoning_effort', name: 'Reasoning Effort', category: 'thought_level', type: 'select', currentValue: effort,
+  options: [{ value: 'low', name: 'Low' }, { value: 'high', name: 'High' }],
+}] : [])];
+
+const options = {
+  command: [
+    { optionId: 'always-allow', name: "Yes, and don't ask again for bash commands", kind: 'allow_always' },
+    { optionId: 'allow-once', name: 'Yes, proceed', kind: 'allow_once' },
+    { optionId: 'reject-once', name: 'No', kind: 'reject_once' },
+    { optionId: 'reject-always', name: "No, and don't ask again for this command", kind: 'reject_always' },
   ],
-}, ...(claude && model === 'fast' || cursorParameters && model === 'configurable' ? [{
-  id: 'reasoning_effort', name: 'Reasoning effort', category: 'thought_level', type: 'select',
-  currentValue: effort, options: effortOptions(),
-}, ...(model === 'standard' || model === 'configurable' ? [{
-  id: cursorParameters ? 'context' : 'context_size', name: 'Context size', category: 'model_config', type: 'select', currentValue: contextLength,
-  options: [{ value: '200k', name: '200K' }, { value: '1m', name: '1M' }],
-}] : [])] : [])];
+  edit: [
+    { optionId: 'allow-edits-session', name: 'Yes, allow all edits during this session', kind: 'allow_always' },
+    { optionId: 'allow-once', name: 'Yes', kind: 'allow_once' },
+    { optionId: 'reject-once', name: 'No', kind: 'reject_once' },
+  ],
+};
+const askPermission = (toolCall, choices = options.command) =>
+  send({ method: 'session/request_permission', id: 500 + ++requests, params: { sessionId: remote, toolCall, options: choices } });
 
 async function callMcp(method, params) {
   const response = await globalThis.fetch(mcp.url, {
@@ -98,48 +94,46 @@ lines.on('line', (line) => {
   const { id, method, params, result } = JSON.parse(line);
   switch (method) {
     case 'initialize': {
-      forms = Boolean(params.clientCapabilities.elicitation?.form);
-      const air = params.clientCapabilities._meta?.jetbrains?.air;
-      previewEfforts = air?.version === 1 && air.capabilities?.length === 0;
-      cursorParameters = !acpCatalog && params.clientCapabilities._meta?.parameterizedModelPicker === true;
-      if (params.protocolVersion !== 1 || (Object.keys(params.clientCapabilities).length && !previewEfforts && !cursorParameters && JSON.stringify(params.clientCapabilities) !== '{"elicitation":{"form":{}}}')) {
-        send({ id, error: { code: -32602, message: 'Unexpected capabilities' } });
+      if (params.protocolVersion !== 1 || Object.keys(params.clientCapabilities).some((key) => key === '_meta')) {
+        reject(id, 'Unexpected capabilities');
         break;
       }
-      if (claude && (process.env.CLAUDE_AGENT_ACP_PROTOCOL !== 'v1' || process.env.USER !== userInfo().username ||
-        'ANTHROPIC_API_KEY' in process.env ||
-        process.argv.length !== 2)) {
-        send({ id, error: { code: -32602, message: 'Unexpected Claude ACP launch configuration' } });
-        break;
-      }
-      reply(id, { protocolVersion: 1,
+      const respond = () => reply(id, {
+        protocolVersion: 1,
         agentCapabilities: {
-        loadSession: true, ...((claude || process.argv[2] === 'images') && { promptCapabilities: { image: true, embeddedContext: true } }), ...(supportsMcp && { mcpCapabilities: { http: true } }),
-        ...(acpCatalog && { sessionCapabilities: { additionalDirectories: {}, options: {}, resume: {} } }),
-        ...(!acpCatalog && cursorParameters && model === 'configurable' && { sessionCapabilities: { options: {} } }),
-      }, authMethods: [] });
+          loadSession: true,
+          sessionCapabilities: { resume: {} },
+          promptCapabilities: args[0] === 'plain' ? {} : { image: true, embeddedContext: true },
+          ...(supportsMcp && { mcpCapabilities: { http: true } }),
+        },
+        authMethods: [
+          ...(fixtureFile('.signed-out') ? [] : [{ id: 'cached_token', name: 'cached_token' }]),
+          { id: 'grok.com', name: 'Grok' },
+        ],
+        _meta: { modelState: { currentModelId: 'standard', availableModels: catalog() } },
+      });
+      if (discovering) afterFixtureGate('.defer-catalogs', respond);
+      else respond();
       break;
     }
-    case 'session/options':
-      if (!previewEfforts || (!acpCatalog && !cursorParameters) || params.cwd !== process.cwd() || 'mcpServers' in params ||
-        params.additionalDirectories?.some((root) => !path.isAbsolute(root))) {
-        send({ id, error: { code: -32602, message: 'Unexpected preview arguments' } });
+    case 'authenticate':
+      // Yokai must never start a sign-in that needs a person.
+      if (params.methodId !== 'cached_token' || params._meta?.headless !== true) {
+        reject(id, 'Unexpected sign-in');
         break;
       }
-      {
-        previewEfforts = true;
-        afterFixtureGate('.defer-catalogs', () => reply(id, { configOptions: models() }));
-      }
+      authenticated = true;
+      reply(id, {});
       break;
     case 'session/new':
-      if (previewEfforts || settingsWorkspace || params.cwd !== process.cwd() || params.mcpServers.length > Number(supportsMcp && !titleWorkspace) ||
-        ((titleWorkspace || summaryWorkspace) && (params.mcpServers.length || params.additionalDirectories?.length || roots.length))) {
-        send({ id, error: { code: -32602, message: 'Unexpected workspace' } });
+      if (!authenticated) { reject(id, 'Authentication required', -32000); break; }
+      if (discovering || params.cwd !== process.cwd() || params.mcpServers.length > Number(supportsMcp && !titleWorkspace) ||
+        params.additionalDirectories?.length || ((titleWorkspace || summaryWorkspace) && params.mcpServers.length)) {
+        reject(id, 'Unexpected workspace');
         break;
       }
-      if (acpCatalog) roots = params.additionalDirectories ?? [];
       [mcp] = params.mcpServers;
-      reply(id, { sessionId: remote, configOptions: models() });
+      reply(id, { sessionId: remote, configOptions: configOptions() });
       notify({ sessionUpdate: 'available_commands_update', availableCommands: [
         { name: 'compact', description: 'Summarize older messages' },
         { name: 'two words', description: 'Cannot be typed as a command' },
@@ -150,58 +144,45 @@ lines.on('line', (line) => {
         ] : []),
       ] }, remote);
       break;
-    case 'session/load':
     case 'session/resume':
-      if (method !== (acpCatalog ? 'session/resume' : 'session/load') ||
-        params.sessionId !== remote || params.cwd !== process.cwd() || params.mcpServers?.length !== Number(supportsMcp)) {
-        send({ id, error: { code: -32602, message: 'Unexpected resume arguments' } });
+      if (!authenticated || params.sessionId !== remote || params.cwd !== process.cwd() ||
+        params.mcpServers?.length !== Number(supportsMcp)) {
+        reject(id, 'Unexpected resume arguments');
         break;
       }
-      if (acpCatalog) roots = params.additionalDirectories ?? [];
       [mcp] = params.mcpServers;
       resumed = true;
-      if (method === 'session/load') update('Provider replay must stay out of the saved transcript.');
-      afterFixtureGate('.defer-resume', () => reply(id, { configOptions: models() }));
+      afterFixtureGate('.defer-resume', () => reply(id, { configOptions: configOptions() }));
       break;
     case 'session/set_config_option': {
       const { configId, value } = params;
-      const config = models().find(({ id }) => id === configId);
-      if (params.sessionId !== remote || !config?.options.flatMap((item) => item.options ?? [item]).some((option) => option.value === value)) {
-        send({ id, error: { code: -32602, message: 'Unexpected config option' } });
+      const config = configOptions().find(({ id }) => id === configId);
+      if (params.sessionId !== remote || !config?.options.some((option) => option.value === value)) {
+        reject(id, 'Unexpected config option');
         break;
       }
       if (configId === 'model') {
         model = value;
         effort = 'low';
-        contextLength = '200k';
-      }
-      if (configId === 'reasoning_effort') effort = value;
-      if (configId === 'context_size' || configId === 'context') contextLength = value;
-      if (configId === 'mode') mode = value;
-      reply(id, { configOptions: models() });
+      } else effort = value;
+      reply(id, { configOptions: configOptions() });
       break;
     }
     case 'session/prompt': {
-      if (settingsWorkspace) process.exit(4);
       const text = params.prompt[0].text ?? '';
       if (params.sessionId !== remote) {
-        send({ id, error: { code: -32602, message: 'Unexpected session' } });
+        reject(id, 'Unexpected session');
         break;
       }
       if (titleWorkspace) {
-        if (!text.startsWith('Generate a short thread title') || count || mcp) {
-          send({ id, error: { code: -32602, message: 'Unexpected title request' } });
-          break;
-        }
-        if (claude && model === 'fast' && text.includes('"firstMessage":"workspace"') &&
-          text.includes('Workspace: workspace, shared')) update('Multi-folder Workspace Setup');
-        reply(id, { stopReason: 'end_turn' });
+        if (!text.startsWith('Generate a short thread title') || count || mcp) reject(id, 'Unexpected title request');
+        else reply(id, { stopReason: 'end_turn' });
         break;
       }
       if (summaryWorkspace) {
         if (!text.startsWith('Summarize the older conversation messages.') || !text.includes('Remember the violet key') ||
           text.includes('Continue with a shorter context') || count || mcp) {
-          send({ id, error: { code: -32602, message: 'Unexpected summary request' } });
+          reject(id, 'Unexpected summary request');
           break;
         }
         update('The user asked the agent to remember a violet key.');
@@ -210,17 +191,12 @@ lines.on('line', (line) => {
       }
       if (text === 'disconnect') process.exit(3);
       if (text === 'fill context window') {
-        send({ id, error: { code: -32603, message: 'The context window was exceeded' } });
+        reject(id, 'The context window was exceeded', -32603);
         break;
       }
       prompt = { id };
       update('Foreign content', 'another-session');
-      update(provider + ' turn ' + ++count + '. ');
-      if (text === 'show mode') {
-        update('Active mode is ' + mode);
-        reply(id, { stopReason: 'end_turn' });
-        break;
-      }
+      update('Grok turn ' + ++count + '. ');
       if (text === 'stop' || text === 'ignore stop') {
         prompt.ignore = text === 'ignore stop';
         break;
@@ -235,7 +211,7 @@ lines.on('line', (line) => {
           update(result.content[0].text);
           reply(id, { stopReason: 'end_turn' });
         })().catch(() => {
-          if (prompt?.id === id && !prompt.cancelled) send({ id, error: { code: -32603, message: 'Fixture MCP failed' } });
+          if (prompt?.id === id && !prompt.cancelled) reject(id, 'Fixture MCP failed', -32603);
         });
         break;
       }
@@ -247,41 +223,19 @@ lines.on('line', (line) => {
           notify({ sessionUpdate: 'tool_call', toolCallId: prompt.toolCallId, title: 'Read sample', name: 'read_file', kind: 'read',
             status: 'pending', rawInput: { path: 'sample.txt' } });
         }
-        send({ method: 'session/request_permission', id: 500 + count, params: {
-          sessionId: remote,
-          toolCall: { toolCallId: 'tool-' + count, title: 'Preview the sample', ...(text === 'approve' && { rawInput: { path: 'sample.txt' } }) },
-          options: [
-            { optionId: 'once', name: 'Allow once', kind: 'allow_once' },
-            { optionId: 'always', name: 'Always allow', kind: 'allow_always' },
-            { optionId: 'deny', name: 'Deny', kind: 'reject_once' },
-          ],
-        } });
+        askPermission({ toolCallId: 'tool-' + count, title: 'Preview the sample', ...(text === 'approve' && { rawInput: { path: 'sample.txt' } }) });
         break;
       }
       const large = { 'approve write': 'line\n'.repeat(600), 'approve huge': 'x'.repeat(200_000) }[text];
       if (large) {
-        send({ method: 'session/request_permission', id: 500 + ++count, params: {
-          sessionId: remote,
-          toolCall: { toolCallId: 'write-' + count, title: 'Write sample', rawInput: { file_path: 'sample.txt', content: large },
-            content: [{ type: 'diff', path: 'sample.txt', oldText: null, newText: large }] },
-          options: [
-            { optionId: 'once', name: 'Allow once', kind: 'allow_once' },
-            { optionId: 'deny', name: 'Deny', kind: 'reject_once' },
-          ],
-        } });
+        askPermission({ toolCallId: 'write-' + count, title: 'Write sample', rawInput: { file_path: 'sample.txt', content: large },
+          content: [{ type: 'diff', path: 'sample.txt', oldText: null, newText: large }] }, options.edit);
         break;
       }
       if (text === 'approve twice') {
         prompt.pending = 2;
         for (const command of ['first', 'second']) {
-          send({ method: 'session/request_permission', id: 500 + ++count, params: {
-            sessionId: remote,
-            toolCall: { toolCallId: 'twice-' + count, title: 'Run ' + command, rawInput: { command } },
-            options: [
-              { optionId: 'once', name: 'Allow once', kind: 'allow_once' },
-              { optionId: 'deny', name: 'Deny', kind: 'reject_once' },
-            ],
-          } });
+          askPermission({ toolCallId: 'twice-' + count, title: 'Run ' + command, rawInput: { command } });
         }
         break;
       }
@@ -300,52 +254,27 @@ lines.on('line', (line) => {
         reply(id, { stopReason: 'end_turn' });
         break;
       }
-      if (text.startsWith('ask')) {
-        if (!forms) { update('Forms are not offered.'); reply(id, { stopReason: 'end_turn' }); break; }
-        const choice = (title, description, values) => ({ type: 'string', title, description,
-          oneOf: values.map((value) => ({ const: value, title: value, description: value + ' explained' })) });
-        const custom = { type: 'string', title: 'Other' };
-        const form = text === 'ask number'
-          ? { message: 'How many?', properties: { count: { type: 'integer' } } }
-          : text === 'ask server'
-            ? { message: 'File a ticket', required: ['summary'], properties: {
-              project: { type: 'string', title: 'Project', enum: ['Workbench', 'Extensions'] },
-              summary: { type: 'string', title: 'Summary' } } }
-            : { message: 'Please answer the following questions.', properties: {
-              question_0: choice('Storage', 'Which storage?', ['In memory', 'SQLite']), question_0_custom: custom,
-              question_1: { type: 'array', title: 'Scope', description: 'What should be cached?',
-                items: { anyOf: [{ const: 'Models', title: 'Models' }, { const: 'Commands', title: 'Commands' }] } },
-              question_1_custom: custom } };
-        send({ method: 'elicitation/create', id: 700 + ++count, params: {
-          mode: 'form', sessionId: remote, message: form.message,
-          requestedSchema: { type: 'object', properties: form.properties, required: form.required },
-        } });
-        break;
-      }
       if (text === 'approve plan') {
-        send({ method: 'session/request_permission', id: 500 + ++count, params: {
-          sessionId: remote,
-          toolCall: { toolCallId: 'plan-' + count, title: 'Ready to code?', kind: 'switch_mode', rawInput: { plan: '1. First\n2. Second' } },
-          options: [
-            { optionId: 'exit-plan-auto', name: 'Yes, and use auto mode', kind: 'allow_always' },
-            { optionId: 'exit-plan-default', name: 'Yes, manually approve edits', kind: 'allow_once' },
-            { optionId: 'reject', name: 'No, keep planning', kind: 'reject_once' },
-          ],
-        } });
+        askPermission({ toolCallId: 'plan-' + count, title: 'Ready to code?', kind: 'switch_mode', rawInput: { plan: '1. First\n2. Second' } }, [
+          { optionId: 'exit-plan-auto', name: 'Yes, and use auto mode', kind: 'allow_always' },
+          { optionId: 'exit-plan-default', name: 'Yes, manually approve edits', kind: 'allow_once' },
+          { optionId: 'reject', name: 'No, keep planning', kind: 'reject_once' },
+        ]);
         break;
       }
+      const settings = model === 'configurable' ? '. Effort: ' + effort : '';
       update(text.includes('Summary of older messages:\n"The user asked the agent to remember a violet key."') &&
         !text.includes('Remember the violet key') &&
         text.endsWith('Current user message:\nContinue with a shorter context') && !resumed
         ? 'Recovered the violet key from the shorter context.'
         : text.startsWith('This is a fresh agent session continuing a saved conversation.') &&
-        text.includes('"user":"Remember the violet key"') && text.includes('"assistant":"Cursor turn 1. Reply received."') &&
+        text.includes('"user":"Remember the violet key"') && text.includes('"assistant":"Grok turn 1. Reply received."') &&
         text.endsWith('Current user message:\nWhat should you remember?') && !resumed
-        ? 'I remember the violet key from the transcript.'
-        : text === 'workspace' ? 'Workspace: ' + [process.cwd(), ...roots].map((item) => path.basename(item)).join(', ') + (acpCatalog ? '. Model: ' + model : '') + (model === 'configurable' ? '. Effort: ' + effort + '. Context: ' + contextLength : claude && effort !== 'low' ? '. Effort: ' + effort : '')
-        : text === 'model' ? 'Model: ' + model + (model === 'configurable' ? '. Effort: ' + effort + '. Context: ' + contextLength : claude && effort !== 'low' ? '. Effort: ' + effort : '')
-          : text === 'check resumed context' ? 'Resumed: ' + resumed + '. Roots: ' + roots.map((item) => path.basename(item)).join(', ')
-            : 'Reply received.');
+          ? 'I remember the violet key from the transcript.'
+          : text === 'workspace' ? 'Workspace: ' + path.basename(process.cwd()) + settings
+            : text === 'model' ? 'Model: ' + model + settings
+              : text === 'check resumed context' ? 'Resumed: ' + resumed
+                : 'Reply received.');
       reply(id, { stopReason: 'end_turn' });
       break;
     }
@@ -356,15 +285,9 @@ lines.on('line', (line) => {
       }
       break;
     default:
-      if (prompt && !prompt.cancelled && result?.action) {
-        update('Form answer: ' + JSON.stringify(result));
-        reply(prompt.id, { stopReason: 'end_turn' });
-        prompt = undefined;
-        break;
-      }
       if (prompt && !prompt.cancelled && result?.outcome) {
         if (prompt.pending && --prompt.pending) break;
-        if (prompt.toolCallId && result.outcome.optionId === 'once') {
+        if (prompt.toolCallId && result.outcome.optionId === 'allow-once') {
           notify({ sessionUpdate: 'tool_call_update', toolCallId: prompt.toolCallId, status: 'completed',
             content: [{ type: 'content', content: { type: 'text', text: 'Contents read' } }] });
           notify({ sessionUpdate: 'tool_call', toolCallId: 'read-extra-' + count, title: 'Read notes', name: 'read_file',
@@ -392,10 +315,6 @@ lines.on('line', (line) => {
               { path: path.join(process.cwd(), '..', 'outside.txt') },
             ] });
           notify({ sessionUpdate: 'plan', entries: [{ content: 'Inspect the sample', priority: 'high', status: 'completed' }] });
-        }
-        if (result.outcome.optionId === 'exit-plan-default') {
-          mode = 'default';
-          notify({ sessionUpdate: 'config_option_update', configOptions: models() });
         }
         update('Permission outcome: ' + (result.outcome.optionId ?? result.outcome.outcome));
         reply(prompt.id, { stopReason: 'end_turn' });

@@ -13,7 +13,7 @@ import { _electron as electron } from 'playwright-core';
 import type { Locator, Page } from 'playwright-core';
 import { macWindowChrome } from '@yokai/workbench-contract';
 import type { DesktopApi } from '@yokai/workbench-contract';
-import { claudeCli, codexCli, cursorAcp, lmStudioConfig, ollamaConfig } from '../src/config/constants';
+import { claudeCli, codexCli, grokAcp, lmStudioConfig, ollamaConfig } from '../src/config/constants';
 
 /** Waits for a log to reach its end, which it glides to. */
 const reachedEnd = (log: Locator) => log.evaluate((element) => new Promise<void>((resolve) => {
@@ -22,7 +22,7 @@ const reachedEnd = (log: Locator) => log.evaluate((element) => new Promise<void>
   check();
 }));
 
-async function launchWorkbench(context: TestContext, useCursorFixture: boolean | 'mcp' = false, useCodexFixture = false, localModels: {
+async function launchWorkbench(context: TestContext, useGrokFixture: boolean | 'mcp' = false, useCodexFixture = false, localModels: {
   ollamaPort?: number; lmStudioPort?: number; settingsMode?: boolean; editableLmStudio?: boolean; editableCodex?: boolean; claude?: boolean; toolsOnly?: boolean; terminal?: boolean; prepareProfile?: (profile: string) => Promise<void>;
 } = {},
 ) {
@@ -30,17 +30,17 @@ async function launchWorkbench(context: TestContext, useCursorFixture: boolean |
   const profile = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-desktop-')));
   const workspace = path.join(profile, 'workspace');
   const fixtures = [
-    { config: cursorAcp, provider: 'cursor', enabled: useCursorFixture },
+    { config: grokAcp, provider: 'grok', enabled: useGrokFixture },
     { config: codexCli, provider: 'codex', enabled: useCodexFixture },
   ];
   const executables: Record<string, string> = {};
   if (localModels.claude || fixtures.some(({ enabled }) => enabled)) await mkdir(workspace);
   for (const { config, provider, enabled } of fixtures) {
-    const name = provider === 'cursor' && useCursorFixture === 'mcp' ? 'cursor-mcp' : provider;
+    const name = provider === 'grok' && useGrokFixture === 'mcp' ? 'grok-mcp' : provider;
     const executable = path.join(profile, `${name}-fixture.mjs`);
     executables[config.executableEnv] = executable;
     if (enabled) {
-      await copyFile(path.resolve(provider === 'codex' ? 'test/fixtures/codex-server.mjs' : 'test/fixtures/cursor-acp.mjs'), executable);
+      await copyFile(path.resolve(provider === 'codex' ? 'test/fixtures/codex-server.mjs' : 'test/fixtures/grok-acp.mjs'), executable);
       await chmod(executable, 0o700);
     }
   }
@@ -63,7 +63,7 @@ async function launchWorkbench(context: TestContext, useCursorFixture: boolean |
     ANTHROPIC_API_KEY: 'fixture-key-must-not-be-forwarded',
   };
   if (settingsMode) {
-    for (const key of [cursorAcp.executableEnv, ollamaConfig.modelEnv, ollamaConfig.portEnv]) delete launchEnv[key];
+    for (const key of [grokAcp.executableEnv, ollamaConfig.modelEnv, ollamaConfig.portEnv]) delete launchEnv[key];
   }
   if (localModels.editableLmStudio) {
     delete launchEnv[lmStudioConfig.modelEnv];
@@ -186,10 +186,10 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   await application.evaluate(({ dialog }, file) => {
     dialog.showOpenDialog = async (first: Electron.BrowserWindow | Electron.OpenDialogOptions, second?: Electron.OpenDialogOptions) => {
       const options = second ?? first as Electron.OpenDialogOptions;
-      if (options.title !== 'Choose the Cursor executable' || !options.properties?.includes('openFile')) throw new Error('Unexpected picker');
+      if (options.title !== 'Choose the Grok Build executable' || !options.properties?.includes('openFile')) throw new Error('Unexpected picker');
       return { canceled: false, filePaths: [file] };
     };
-  }, path.join(profile, 'cursor-fixture.mjs'));
+  }, path.join(profile, 'grok-fixture.mjs'));
 
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   const nav = page.getByRole('navigation', { name: 'Settings pages' });
@@ -200,7 +200,7 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   assert.equal(await nav.getByRole('link', { name: 'Layout', exact: true }).getAttribute('aria-current'), null);
   // Agents and local models share one list on the Providers page; the sidebar keeps only Layout and Providers.
   const allProviders = main.getByRole('region', { name: 'All providers' });
-  await allProviders.getByRole('link', { name: 'Cursor', exact: true }).waitFor();
+  await allProviders.getByRole('link', { name: 'Grok Build', exact: true }).waitFor();
   await allProviders.getByRole('link', { name: 'Ollama', exact: true }).waitFor();
   assert.equal(await nav.getByRole('link').count(), 3);
   await allProviders.getByRole('link', { name: 'Codex', exact: true }).press('Enter');
@@ -220,14 +220,14 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   await page.waitForFunction(() => window.innerWidth === 760);
   assert.equal(await main.evaluate((element) => element.scrollWidth <= element.clientWidth), true);
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1180, 770));
-  await openProviderPage(page, 'Cursor');
-  await main.getByRole('button', { name: 'Choose Cursor executable' }).press('Enter');
-  await main.getByText(path.join(profile, 'cursor-fixture.mjs'), { exact: true }).waitFor();
+  await openProviderPage(page, 'Grok Build');
+  await main.getByRole('button', { name: 'Choose Grok Build executable' }).press('Enter');
+  await main.getByText(path.join(profile, 'grok-fixture.mjs'), { exact: true }).waitFor();
   assert.equal(await main.getByRole('button', { name: 'Restart Yokai' }).count(), 0);
-  const cursorSwitch = main.getByRole('switch', { name: 'Enable Cursor' });
-  assert.equal(await cursorSwitch.getAttribute('aria-checked'), 'true');
-  await cursorSwitch.press('Space');
-  await cursorSwitch.and(page.locator('[aria-checked="false"]:focus')).waitFor();
+  const grokSwitch = main.getByRole('switch', { name: 'Enable Grok Build' });
+  assert.equal(await grokSwitch.getAttribute('aria-checked'), 'true');
+  await grokSwitch.press('Space');
+  await grokSwitch.and(page.locator('[aria-checked="false"]:focus')).waitFor();
   await main.getByText('Off', { exact: true }).waitFor();
   await nav.getByRole('link', { name: 'Providers' }).click();
   assert.equal(await main.getByRole('switch', { name: 'Enable Codex' }).getAttribute('aria-checked'), 'true');
@@ -253,16 +253,16 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   await restored.getByRole('link', { name: 'Settings', exact: true }).click();
   assert.equal(await restored.getByRole('switch', { name: 'Show Files on Home' }).getAttribute('aria-checked'), 'false');
   const restoredNav = restored.getByRole('navigation', { name: 'Settings pages' });
-  await openProviderPage(restored, 'Cursor');
-  await restored.getByText(path.join(profile, 'cursor-fixture.mjs'), { exact: true }).waitFor();
-  assert.equal(await restored.getByRole('switch', { name: 'Enable Cursor' }).getAttribute('aria-checked'), 'false');
+  await openProviderPage(restored, 'Grok Build');
+  await restored.getByText(path.join(profile, 'grok-fixture.mjs'), { exact: true }).waitFor();
+  assert.equal(await restored.getByRole('switch', { name: 'Enable Grok Build' }).getAttribute('aria-checked'), 'false');
   assert.equal(await restored.getByRole('button', { name: 'Restart Yokai' }).count(), 0);
   await restored.getByRole('link', { name: 'Home', exact: true }).click();
   await restored.getByRole('button', { name: 'New thread', exact: true }).click();
   await restored.getByRole('button', { name: 'Model', exact: true }).click();
   const ollamaTab = restored.getByRole('tab', { name: 'Ollama', exact: true });
   await ollamaTab.waitFor();
-  assert.equal(await restored.getByRole('tab', { name: 'Cursor', exact: true }).count(), 0);
+  assert.equal(await restored.getByRole('tab', { name: 'Grok Build', exact: true }).count(), 0);
   await ollamaTab.click();
   await restored.getByRole('option', { name: /^settings-test\b/ }).click();
   await restored.getByRole('textbox', { name: 'Message' }).fill('Check provider settings');
@@ -271,36 +271,36 @@ test('Settings saves provider configuration and applies it on restart', { timeou
 
   await restored.getByRole('link', { name: 'Settings', exact: true }).click();
   await restoredNav.getByRole('link', { name: 'Providers' }).click();
-  const restoredCursorSwitch = restored.getByRole('switch', { name: 'Enable Cursor' });
-  await restoredCursorSwitch.click();
-  await restoredCursorSwitch.and(restored.locator('[aria-checked="true"]')).waitFor();
+  const restoredGrokSwitch = restored.getByRole('switch', { name: 'Enable Grok Build' });
+  await restoredGrokSwitch.click();
+  await restoredGrokSwitch.and(restored.locator('[aria-checked="true"]')).waitFor();
   assert.equal(await restored.getByRole('button', { name: 'Restart Yokai' }).count(), 0);
   await restored.getByRole('link', { name: 'Home', exact: true }).click();
   await restored.getByRole('button', { name: 'New thread', exact: true }).click();
   await restored.getByRole('button', { name: 'Model', exact: true }).click();
-  await restored.getByRole('tab', { name: 'Cursor', exact: true }).waitFor();
+  await restored.getByRole('tab', { name: 'Grok Build', exact: true }).waitFor();
   await restored.keyboard.press('Escape');
 
   await restored.getByRole('link', { name: 'Settings', exact: true }).click();
   await restoredNav.getByRole('link', { name: 'Providers' }).click();
-  await restoredCursorSwitch.click();
-  await restoredCursorSwitch.and(restored.locator('[aria-checked="false"]')).waitFor();
+  await restoredGrokSwitch.click();
+  await restoredGrokSwitch.and(restored.locator('[aria-checked="false"]')).waitFor();
   assert.equal(await restored.getByRole('button', { name: 'Restart Yokai' }).count(), 0);
   await restored.getByRole('link', { name: 'Home', exact: true }).click();
   await restored.getByRole('button', { name: 'New thread', exact: true }).click();
   await restored.getByRole('button', { name: 'Model', exact: true }).click();
   await ollamaTab.waitFor();
-  assert.equal(await restored.getByRole('tab', { name: 'Cursor', exact: true }).count(), 0);
+  assert.equal(await restored.getByRole('tab', { name: 'Grok Build', exact: true }).count(), 0);
   await restored.keyboard.press('Escape');
 
   await restored.getByRole('link', { name: 'Settings', exact: true }).click();
   await restoredNav.getByRole('link', { name: 'Providers' }).click();
-  await restoredCursorSwitch.click();
-  await restoredCursorSwitch.and(restored.locator('[aria-checked="true"]')).waitFor();
+  await restoredGrokSwitch.click();
+  await restoredGrokSwitch.and(restored.locator('[aria-checked="true"]')).waitFor();
   const reenabled = await relaunch();
   await reenabled.getByRole('button', { name: 'New thread', exact: true }).click();
   await reenabled.getByRole('button', { name: 'Model', exact: true }).click();
-  await reenabled.getByRole('tab', { name: 'Cursor', exact: true }).waitFor();
+  await reenabled.getByRole('tab', { name: 'Grok Build', exact: true }).waitFor();
 });
 
 test('Local models saves and uses Ollama and LM Studio endpoints immediately', { timeout: 30_000 }, async (context) => {
@@ -483,15 +483,15 @@ test('choosing and resetting a provider executable refreshes its models without 
   const { application, page, profile } = await launchWorkbench(context, false, false, {
     settingsMode: true,
     async prepareProfile(directory) {
-      const defaultExecutable = path.join(directory, ...cursorAcp.defaultExecutable);
+      const defaultExecutable = path.join(directory, ...grokAcp.defaultExecutable);
       await mkdir(path.dirname(defaultExecutable), { recursive: true });
-      await copyFile(path.resolve('test/fixtures/cursor-acp.mjs'), defaultExecutable);
+      await copyFile(path.resolve('test/fixtures/grok-acp.mjs'), defaultExecutable);
       await chmod(defaultExecutable, 0o700);
       const fixture = await readFile(defaultExecutable, 'utf8');
-      await writeFile(path.join(directory, 'replacement-cursor'), fixture.replace('fast - Fast', 'fast - Replacement model'), { mode: 0o700 });
+      await writeFile(path.join(directory, 'replacement-grok'), fixture.replace("const fastName = 'Fast'", "const fastName = 'Replacement model'"), { mode: 0o700 });
     },
   });
-  const replacement = path.join(profile, 'replacement-cursor');
+  const replacement = path.join(profile, 'replacement-grok');
   await application.evaluate(({ dialog }, file) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
   }, replacement);
@@ -505,8 +505,8 @@ test('choosing and resetting a provider executable refreshes its models without 
   await page.keyboard.press('Escape');
 
   await settings.click();
-  await openProviderPage(page, 'Cursor');
-  await page.getByRole('button', { name: 'Choose Cursor executable' }).click();
+  await openProviderPage(page, 'Grok Build');
+  await page.getByRole('button', { name: 'Choose Grok Build executable' }).click();
   await page.getByText(replacement, { exact: true }).waitFor();
   assert.equal(await restart.count(), 0);
   await page.getByRole('link', { name: 'Home', exact: true }).click();
@@ -516,8 +516,8 @@ test('choosing and resetting a provider executable refreshes its models without 
   await page.keyboard.press('Escape');
 
   await settings.click();
-  await openProviderPage(page, 'Cursor');
-  await page.getByRole('button', { name: 'Reset Cursor executable' }).click();
+  await openProviderPage(page, 'Grok Build');
+  await page.getByRole('button', { name: 'Reset Grok Build executable' }).click();
   await page.getByText('Default path on this device.', { exact: true }).waitFor();
   assert.equal(await restart.count(), 0);
   await page.getByRole('link', { name: 'Home', exact: true }).click();
@@ -1164,7 +1164,7 @@ test('a saved thread can continue past 24 turns when the provider loses its sess
   for (let turn = 2; turn <= 24; turn++) {
     await page.getByRole('textbox', { name: 'Message' }).fill(`Saved message ${turn}`);
     await page.getByRole('button', { name: 'Send message' }).click();
-    await originalLog.getByText(`Cursor turn ${turn}. Reply received.`, { exact: true }).waitFor();
+    await originalLog.getByText(`Grok turn ${turn}. Reply received.`, { exact: true }).waitFor();
     await page.getByText('Response complete.', { exact: true }).waitFor();
   }
 
@@ -1195,7 +1195,7 @@ test('a saved thread can continue past 24 turns when the provider loses its sess
   const send = reopened.getByRole('button', { name: 'Send message' });
   await reopenedMessage.fill('check resumed context');
   assert.equal(await send.isDisabled(), true);
-  assert.equal(await reopened.getByText(/Saved Cursor transcript|Connecting to Cursor/).count(), 0);
+  assert.equal(await reopened.getByText(/Saved Grok Build transcript|Connecting to Grok Build/).count(), 0);
   await rm(deferResume);
   await send.and(reopened.locator(':enabled')).waitFor();
   assert.equal(await reopenedMessage.inputValue(), 'check resumed context');
@@ -1214,7 +1214,7 @@ test('a saved thread can continue past 24 turns when the provider loses its sess
 
   const recovered = await relaunch();
   await recovered.getByRole('link', { name: 'Remember the violet key', exact: true }).click();
-  await recovered.getByText(/Your next message will start a fresh Cursor session/).waitFor();
+  await recovered.getByText(/Your next message will start a fresh Grok Build session/).waitFor();
   await recovered.getByRole('textbox', { name: 'Message' }).fill('Continue with a shorter context');
   await recovered.getByRole('button', { name: 'Send message' }).click();
   const recoveredLog = recovered.getByRole('log', { name: 'Agent conversation' });
@@ -1226,19 +1226,19 @@ test('a saved thread can continue past 24 turns when the provider loses its sess
   assert.equal(recovered.url(), original);
 });
 
-test('only Cursor reuses cached models while Codex checks the signed-in account after restart', { timeout: 30_000 }, async (context) => {
+test('only Grok Build reuses cached models while Codex checks the signed-in account after restart', { timeout: 30_000 }, async (context) => {
   const { page, profile, relaunch } = await launchWorkbench(context, true, true);
   async function openModels(target: typeof page) {
     await target.getByRole('button', { name: 'New thread', exact: true }).click();
     await target.getByRole('button', { name: 'Model', exact: true }).click();
   }
-  async function expectModel(target: typeof page, provider: 'Cursor' | 'Codex', model: string) {
+  async function expectModel(target: typeof page, provider: 'Grok Build' | 'Codex', model: string) {
     await target.getByRole('tab', { name: provider, exact: true }).click();
     await target.getByRole('option', { name: model, exact: true }).waitFor();
   }
 
   await openModels(page);
-  await expectModel(page, 'Cursor', 'Standard');
+  await expectModel(page, 'Grok Build', 'Standard');
   await expectModel(page, 'Codex', 'Standard');
 
   const gate = path.join(profile, '.defer-catalogs');
@@ -1246,12 +1246,12 @@ test('only Cursor reuses cached models while Codex checks the signed-in account 
   await writeFile(path.join(profile, '.updated-catalogs'), '');
   const restored = await relaunch();
   await openModels(restored);
-  await expectModel(restored, 'Cursor', 'Standard');
+  await expectModel(restored, 'Grok Build', 'Standard');
   await restored.getByRole('tab', { name: 'Codex', exact: true }).click();
   assert.equal(await restored.getByRole('option', { name: 'Standard', exact: true }).count(), 0);
   await rm(gate);
   await expectModel(restored, 'Codex', 'Updated Standard');
-  await expectModel(restored, 'Cursor', 'Updated Standard');
+  await expectModel(restored, 'Grok Build', 'Updated Standard');
 });
 
 test('Codex excludes hidden models and uses the account default before the first prompt', { timeout: 30_000 }, async (context) => {
@@ -1528,10 +1528,10 @@ test('Codex resumes a multi-folder project after restart and supports turn contr
   const search = page.getByRole('combobox', { name: 'Search agents or models' });
   await page.getByRole('tab', { name: 'Codex', exact: true }).click();
   await page.getByRole('option', { name: 'Standard', exact: true }).waitFor();
-  await page.getByRole('tab', { name: 'Cursor', exact: true }).click();
+  await page.getByRole('tab', { name: 'Grok Build', exact: true }).click();
   await search.fill('codex standard');
   await page.getByRole('tablist', { name: 'Agents' }).waitFor({ state: 'hidden' });
-  assert.equal(await page.getByRole('tab', { name: 'Cursor', exact: true, includeHidden: true }).getAttribute('aria-selected'), 'true');
+  assert.equal(await page.getByRole('tab', { name: 'Grok Build', exact: true, includeHidden: true }).getAttribute('aria-selected'), 'true');
   await page.getByRole('option').filter({ hasText: 'Standard' }).waitFor();
   assert.equal(await page.getByRole('option').count(), 1);
   const deferSettings = path.join(workspace, '.defer-model-settings');
@@ -1603,7 +1603,7 @@ test('Codex resumes a multi-folder project after restart and supports turn contr
   assert.equal(await history.getByRole('article').count(), 5);
 });
 
-test('Cursor configures effort and context before the first message', { timeout: 35_000 }, async (context) => {
+test('Grok Build takes a model before the first message and changes its effort in the thread', { timeout: 35_000 }, async (context) => {
   const { application, page, workspace } = await launchWorkbench(context, true);
   await application.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
@@ -1611,89 +1611,25 @@ test('Cursor configures effort and context before the first message', { timeout:
 
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
   const message = page.getByRole('textbox', { name: 'Message', exact: true });
-  await message.fill('model');
-  const send = page.getByRole('button', { name: 'Send message', exact: true });
   const picker = page.getByRole('button', { name: 'Model', exact: true });
   await picker.press('Enter');
-  const option = page.getByRole('option', { name: 'Configurable', exact: true });
-  await option.click();
-  const effort = page.getByRole('slider', { name: 'Effort', exact: true });
-  await effort.waitFor();
-  assert.equal(await send.isDisabled(), true);
-  await effort.press('Home');
-  assert.match(await effort.getAttribute('aria-valuetext') ?? '', /^Low/);
-  await effort.press('ArrowRight');
-  assert.match(await effort.getAttribute('aria-valuetext') ?? '', /^Extended/);
-  const length = page.getByRole('radiogroup', { name: 'Context length', exact: true });
-  await length.getByRole('radio', { name: '1M', exact: true }).click();
-  const use = page.getByRole('button', { name: 'Use model', exact: true });
-  await use.click();
+  await page.getByRole('option', { name: 'Configurable', exact: true }).click();
   await picker.getByText('Configurable', { exact: true }).waitFor();
-  await picker.getByText('Extended', { exact: true }).waitFor();
-  assert.equal(await picker.getAttribute('aria-description'), 'Configurable, Effort Extended, Context length 1M');
-
-  // The current model reopens with its settings, so changing one takes no search.
-  await picker.press('Enter');
-  await length.getByRole('radio', { name: '1M', checked: true }).waitFor();
-  await length.getByRole('radio', { name: '200K' }).click();
-  await use.press('Enter');
-  await picker.and(page.locator(':focus')).waitFor();
-  assert.equal(await picker.getAttribute('aria-description'), 'Configurable, Effort Extended, Context length 200K');
-
-  const log = page.getByRole('log', { name: 'Agent conversation' });
+  await message.fill('model');
+  const send = page.getByRole('button', { name: 'Send message', exact: true });
   await send.click();
-  await log.getByText(/Cursor turn 1\. Model: configurable\. Effort: high\. Context: 200k/).waitFor();
-  await picker.click();
-  await chooseEffort(effort, 'Low');
-  await use.click();
-  await picker.getByText('Low', { exact: true }).waitFor();
-  assert.equal(await picker.getAttribute('aria-description'), 'Configurable, Effort Low, Context length 200K');
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  await log.getByText(/Grok turn 1\. Model: configurable\. Effort: low/).waitFor();
+  await page.getByText('Response complete.', { exact: true }).waitFor();
+
+  await picker.press('Enter');
+  const effort = page.getByRole('slider', { name: 'Effort', exact: true });
+  await chooseEffort(effort, 'High');
+  await page.getByRole('button', { name: 'Use model', exact: true }).click();
+  await picker.getByText('High', { exact: true }).waitFor();
   await message.fill('model');
   await send.click();
-  await log.getByText(/Cursor turn 2\. Model: configurable\. Effort: low\. Context: 200k/).waitFor();
-});
-
-test('Cursor groups catalog variants by model and applies the advertised effort and context combination', { timeout: 35_000 }, async (context) => {
-  const { application, page, workspace } = await launchWorkbench(context, true);
-  await application.evaluate(({ dialog }, folder) => {
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
-  }, workspace);
-
-  const button = (name: string) => page.getByRole('button', { name, exact: true });
-  await button('New thread').click();
-  await button('Model').click();
-  const family = page.getByRole('option', { name: 'GPT-5.6 Sol', exact: true });
-  await family.waitFor();
-  assert.equal(await page.getByRole('option').filter({ hasText: 'GPT-5.6 Sol' }).count(), 1);
-  await family.click();
-  const effort = page.getByRole('slider', { name: 'Effort', exact: true });
-  const contextLength = page.getByRole('radiogroup', { name: 'Context length', exact: true });
-  await chooseEffort(effort, 'Low');
-  await contextLength.getByRole('radio', { name: '272K', exact: true }).waitFor();
-  assert.equal(await contextLength.getByRole('radio', { name: '1M', exact: true }).count(), 0);
-  await chooseEffort(effort, 'High');
-  await contextLength.getByRole('radio', { name: '1M', exact: true }).click();
-  const variants = page.getByRole('radiogroup', { name: 'Variant', exact: true });
-  await variants.getByRole('radio', { name: 'GPT-5.6 Sol 1M High', exact: true }).click();
-  await button('Use model').click();
-  await button('Model').getByText('GPT-5.6 Sol', { exact: true }).waitFor();
-  assert.equal(await button('Model').getAttribute('aria-description'), 'GPT-5.6 Sol, Effort High, Context length 1M');
-
-  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('model');
-  await button('Send message').click();
-  await page.getByRole('log', { name: 'Agent conversation' }).getByText('Cursor turn 1. Model: gpt-5.6-sol-high', { exact: true }).waitFor();
-  assert.equal(await button('Model').getAttribute('aria-description'), 'GPT-5.6 Sol, Effort High, Context length 1M');
-  await button('Model').click();
-  await contextLength.getByRole('radio', { name: '1M', checked: true }).waitFor();
-  await contextLength.getByRole('radio', { name: '272K' }).click();
-  await button('Use model').click();
-  await button('Model').getByText('High', { exact: true }).waitFor();
-  assert.equal(await button('Model').getAttribute('aria-description'), 'GPT-5.6 Sol, Effort High, Context length 272K');
-  await button('Model').click();
-  await chooseEffort(effort, 'Low');
-  await button('Use model').click();
-  await button('Model').getByText('Low', { exact: true }).waitFor();
-  assert.equal(await button('Model').getAttribute('aria-description'), 'GPT-5.6 Sol, Effort Low, Context length 272K');
+  await log.getByText(/Grok turn 2\. Model: configurable\. Effort: high/).waitFor();
 });
 
 test('an HTTP-capable ACP agent runs the shared Echo tool through workbench approval', { timeout: 40_000 }, async (context) => {
@@ -2299,7 +2235,7 @@ test('Codex tool calls read as short rows with their output and formatted reason
   await tools.getByLabel('Output', { exact: true }).getByText('src/a.ts:1:alpha').waitFor();
 });
 
-test('desktop can pick a catalog model before the first Cursor ACP thread', { timeout: 40_000 }, async (context) => {
+test('desktop can pick a catalog model before the first Grok ACP thread', { timeout: 40_000 }, async (context) => {
   const { application, page, workspace, relaunch } = await launchWorkbench(context, true);
   const resultPath = path.join(workspace, 'src', 'nested', 'result.ts');
   const samplePath = path.join(workspace, 'sample.txt');
@@ -2319,7 +2255,7 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
   await newThread.and(page.locator(':enabled')).press('Enter');
   assert.equal(await page.getByRole('combobox', { name: 'Agent', exact: true }).count(), 0);
   const model = page.getByRole('button', { name: 'Model', exact: true });
-  const logo = model.locator('img[src*="cursor-cube"]');
+  const logo = model.locator('img[src*="grok"]');
   await logo.evaluate((image: HTMLImageElement) => image.decode());
   assert.equal(await model.getAttribute('title'), null);
   await model.click();
@@ -2343,7 +2279,7 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
   const plan = log.getByRole('region', { name: 'Agent plan' });
   await log.locator('[data-live]').getByText('Waiting for you').waitFor();
   await page.getByRole('button', { name: 'Allow once' }).click();
-  const reply = log.getByText(/Cursor turn 1. Permission outcome: once/);
+  const reply = log.getByText(/Grok turn 1. Permission outcome: allow-once/);
   await reply.waitFor();
   const activity = log.locator('[data-turn-summary]');
   await activity.waitFor();
@@ -2528,12 +2464,12 @@ test('desktop can pick a catalog model before the first Cursor ACP thread', { ti
   assert.equal((await application.evaluate(({ clipboard }) => clipboard.readText())).trim(), 'Check complete');
   await message.fill('stop');
   await send.click();
-  await log.getByText('Cursor turn 2.', { exact: true }).waitFor();
+  await log.getByText('Grok turn 2.', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Stop response' }).click();
   await log.getByText('Response stopped.', { exact: true }).waitFor();
   await message.fill('model');
   await send.click();
-  await log.getByText(/Cursor turn 3. Model: catalog-only/).waitFor();
+  await log.getByText(/Grok turn 3. Model: catalog-only/).waitFor();
   await page.getByText('Response complete.', { exact: true }).waitFor();
   await diff.getByRole('button', { name: /^Open line 28 for removed line 29:/ }).press('Enter');
   await navigation.getByText('Change 3 of 3', { exact: true }).waitFor();
@@ -2629,9 +2565,9 @@ test('an idle thread switches agents and keeps its workspace, transcript, and tu
   await log.getByText(/Permission outcome: deny/).waitFor();
   await page.getByText('Response complete.', { exact: true }).waitFor();
 
-  await choose('Cursor', 'Standard');
+  await choose('Grok Build', 'Standard');
   await send('workspace');
-  await log.getByText(/Cursor turn 1\. Workspace: workspace/).waitFor();
+  await log.getByText(/Grok turn 1\. Workspace: workspace/).waitFor();
   await page.getByText('Response complete.', { exact: true }).waitFor();
 
   assert.equal(await log.getByRole('group', { name: 'Codex', exact: true }).getByText('Fast', { exact: true }).count(), 2);
@@ -2642,7 +2578,7 @@ test('an idle thread switches agents and keeps its workspace, transcript, and tu
 });
 
 test('Home scopes threads to a whole project and supports the unified model picker', { timeout: 40_000 }, async (context) => {
-  const { application, page, workspace } = await launchWorkbench(context, true);
+  const { application, page, workspace } = await launchWorkbench(context, false, true);
   const userData = await application.evaluate(({ app }) => app.getPath('userData'));
   assert.equal(await realpath(userData), path.dirname(workspace));
   const notes = path.join(userData, 'notes');
@@ -2652,7 +2588,7 @@ test('Home scopes threads to a whole project and supports the unified model pick
     let picks = 0;
     dialog.showOpenDialog = async (_owner, options?: Electron.OpenDialogOptions) => {
       if (options?.buttonLabel !== 'Add folders' || !options.properties?.includes('multiSelections')) {
-        throw new Error('Expected the multi-folder picker; Cursor should use all project folders.');
+        throw new Error('Expected the multi-folder picker; Codex should use all project folders.');
       }
       picks++;
       return { canceled: false, filePaths: picks === 1 ? folders.slice(0, 2) : [folders[0]!, folders[2]!] };
@@ -2755,10 +2691,11 @@ test('Home scopes threads to a whole project and supports the unified model pick
   async function choose(label: string, value: string) {
     await select(label).click();
     if (label === 'Model') {
-      const tab = value === 'Mock agent' ? 'Mock' : 'Cursor';
+      const tab = value === 'Mock agent' ? 'Mock' : 'Codex';
       await page.getByRole('tab', { name: tab, exact: true }).click();
     }
     await page.getByRole('option', { name: value, exact: true }).click();
+    if (label === 'Model' && value !== 'Mock agent') await button('Use model').and(page.locator(':enabled')).click();
   }
   const message = composer.getByRole('textbox', { name: 'Message' });
   await select('Project').getByText(projectName).waitFor();
@@ -4367,7 +4304,7 @@ test('images and text files go with a message, from the picker, a paste or a dro
   await log.getByText(/Blocks: .*"mimeType":"image\/jpeg"/).waitFor();
 });
 
-test('the meter shows the context and cost the agent reports', { timeout: 40_000 }, async (context) => {
+test('Summary shows the context and cost the agent reports', { timeout: 40_000 }, async (context) => {
   const { application, page, workspace } = await launchWorkbench(context, false, false, { claude: true });
   await application.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
@@ -4385,18 +4322,22 @@ test('the meter shows the context and cost the agent reports', { timeout: 40_000
   await button('Send message').click();
   await page.getByRole('log', { name: 'Agent conversation' }).getByText(/Counted\./).waitFor();
 
-  const meter = page.getByRole('button', { name: /^Context 35% used/ });
-  await meter.getByText('35% · $0.42', { exact: true }).waitFor();
-  // The whole reading stays inside its chip, clear of the next one.
-  assert.equal(await meter.evaluate((node) => node.scrollWidth <= node.clientWidth), true);
-  await meter.hover();
-  await page.getByRole('tooltip').getByText(/70K of 200K tokens in context · \$0\.42 this agent session, by Claude Code’s count/).waitFor();
-  // The keyboard reaches the same detail.
-  await page.mouse.move(0, 0);
-  await page.getByRole('textbox', { name: 'Message' }).click();
-  await page.getByRole('tooltip').waitFor({ state: 'hidden' });
-  for (let step = 0; step < 8 && !await meter.evaluate((node) => node === document.activeElement); step++) await page.keyboard.press('Tab');
-  await page.getByRole('tooltip').getByText(/70K of 200K tokens in context/).waitFor();
+  // The reading lives in the Summary card, not under the composer.
+  assert.equal(await page.getByRole('button', { name: /Context \d+% used/ }).count(), 0);
+  await button('Summary').click();
+  const usage = page.getByRole('region', { name: 'Usage', exact: true });
+  await usage.getByRole('heading').getByText('35%', { exact: true }).waitFor();
+  assert.equal(await usage.getByRole('progressbar', { name: 'Context window used' }).getAttribute('aria-valuenow'), '35');
+  await usage.getByText('70K of 200K tokens', { exact: true }).waitFor();
+  await usage.getByTitle('By Claude Code’s count').getByText('$0.42, by Claude Code’s count', { exact: true }).waitFor();
+
+  // Nearly full is said on the button only while the card is shut.
+  await page.getByRole('textbox', { name: 'Message' }).fill('fill context');
+  await button('Send message').click();
+  await usage.getByRole('heading').getByText('88%', { exact: true }).waitFor();
+  await button('Summary').click();
+  await button('Summary, context 88% full').click();
+  await button('Summary').waitFor();
 });
 
 test('Claude questions are answered or skipped from the card and kept in the reply', { timeout: 40_000 }, async (context) => {

@@ -6,17 +6,14 @@ import { Button, GhostIcon, PickerChoices, PickerSlider, PlusIcon, TabbedPicker 
 import type { Actions } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
 import { useModelSettings } from '../data/agent-queries';
-import { groupCursorVariants } from '../data/cursor-model-variants';
-import type { CursorVariant } from '../data/cursor-model-variants';
 import type { AgentChoices } from '../data/model-choices';
 import { AgentLogo } from './agent-logo';
 import { useHint } from '../../shortcuts';
 
-const settingLabels = { effort: 'Effort', contextLength: 'Context length', variant: 'Variant' } as const;
+const settingLabels = { effort: 'Effort', contextLength: 'Context length' } as const;
 const settingKeys = ['effort', 'contextLength'] as const;
 const providerDefault = 'provider-default';
 const choicePrefix = 'choice:';
-const cursorEffortOrder = ['Default', 'None', 'Minimal', 'Low', 'Medium', 'High', 'Extra High', 'Max', 'Ultra'];
 
 function availableSteps(models?: AgentModelConfiguration | null) {
   return settingKeys.filter((key) => (models?.[key]?.options.length ?? 0) > (key === 'effort' && models?.[key]?.current ? 1 : 0));
@@ -39,16 +36,11 @@ export function ModelPicker({ agents, value, settings, scope, switchNotice, onVa
   const [appliedSettings, setAppliedSettings] = useState<{
     model: string; configuration: AgentModelConfiguration;
   }>();
-  const cursor = groupCursorVariants(agents.find(({ provider }) => provider === 'cursor')?.items ?? []);
-  const selectedFamily = [...cursor.families.values()].find(({ variants }) => variants.some((variant) => variant.value === value));
-  const selectedVariant = selectedFamily?.variants.find((variant) => variant.value === value);
   const groups = agents.map(({ provider, items }) => ({
     id: provider,
     label: agentProviderNames[provider],
     icon: providerIcon(provider),
-    items: provider === 'cursor'
-      ? cursor.displayed.map((item) => ({ ...item, hasOptions: cursor.families.has(item.value) }))
-      : items.map((item) => ({ ...item, hasOptions: availableSteps(item.configuration ?? item.previewConfiguration).length > 0 })),
+    items: items.map((item) => ({ ...item, hasOptions: availableSteps(item.configuration ?? item.previewConfiguration).length > 0 })),
   }));
   const options = new Map(agents.flatMap(({ provider, items }) => items.map((item) => [item.value, { provider, item }] as const)));
   const active = options.get(value);
@@ -58,25 +50,23 @@ export function ModelPicker({ agents, value, settings, scope, switchNotice, onVa
   const request = active?.item.preview && isExternalAgent(active.provider)
     ? { provider: active.provider, ...(scope && { scope }), ...(active.item.modelId && { modelId: active.item.modelId }) }
     : undefined;
-  const needsOptions = !selectedVariant && !confirmed && settingKeys.some((key) =>
+  const needsOptions = !confirmed && settingKeys.some((key) =>
     settings?.[key] && !(applied?.[key] ?? catalog?.[key]));
   const { data: discovered } = useModelSettings(request, Boolean(request && needsOptions && !disabled));
   const selectionDetails = settingKeys.flatMap((key) => {
     const choices = confirmed?.[key] ?? (!confirmed ? discovered?.[key] ?? applied?.[key] ?? catalog?.[key] : undefined);
-    const id = confirmed?.[key]?.current ?? settings?.[key] ?? (!selectedVariant ? choices?.current : undefined);
-    const dimension = key === 'effort' ? 'effort' : 'context';
+    const id = confirmed?.[key]?.current ?? settings?.[key] ?? choices?.current;
     const fallback = id?.replace(/^(\d+(?:\.\d+)?)([km])$/i, (_, count: string, unit: string) => count + unit.toUpperCase());
     const formatted = key === 'effort' && fallback ? fallback.charAt(0).toUpperCase() + fallback.slice(1) : fallback;
-    const label = choices?.options.find((option) => option.id === id)?.name ?? formatted ?? selectedVariant?.[dimension];
+    const label = choices?.options.find((option) => option.id === id)?.name ?? formatted;
     return label ? [{ key, label: settingLabels[key], value: label }] : [];
   });
   const effort = selectionDetails.find(({ key }) => key === 'effort');
-  const adjustable = selectedFamily ? selectedFamily.variants.length > 1
-    : availableSteps(confirmed ?? discovered ?? applied ?? catalog).length > 0;
+  const adjustable = availableSteps(confirmed ?? discovered ?? applied ?? catalog).length > 0;
   const hint = useHint('composer.model').text;
   return <div className="inline-flex min-w-0 max-w-full items-center">
     <TabbedPicker label="Model" hint={{ text: 'Choose model', shortcut: hint }} groupLabel="Agents" searchLabel="Search agents or models"
-      value={selectedFamily?.item.value ?? value} disabled={disabled}
+      value={value} disabled={disabled}
       onValueChange={onValueChange} groups={groups} selectionDetails={selectionDetails} triggerDetail={effort?.value}
       groupChangeNotice={switchNotice}
       // Only what can answer is listed, so this is the way to the rest.
@@ -89,16 +79,9 @@ export function ModelPicker({ agents, value, settings, scope, switchNotice, onVa
         showForSelection: adjustable,
         required(next) {
           const item = options.get(next)?.item;
-          return cursor.families.has(next) || Boolean(item?.preview) || availableSteps(item?.configuration).length > 0;
+          return Boolean(item?.preview) || availableSteps(item?.configuration).length > 0;
         },
         render(next, { close, selected }) {
-          const family = cursor.families.get(next);
-          if (family) return <ModelSettingsPanel variants={family.variants} variantValue={value} selected={selected}
-            onConfigureChange={onConfigureChange} apply={(_, __, variantValue) => {
-              if (!variantValue) return;
-              close();
-              onValueChange(variantValue);
-            }} />;
           const option = options.get(next);
           if (!option) return null;
           const { item, provider } = option;
@@ -119,49 +102,21 @@ export function ModelPicker({ agents, value, settings, scope, switchNotice, onVa
 type PreviewRequest = Omit<Actions['previewAgentModel']['args'], 'requestId'>;
 
 /** Every setting of one model at once, with a single action that applies them. */
-function ModelSettingsPanel({ configuration, recommendedEffort, settings, preview, variants, variantValue, selected: current, onConfigureChange, apply }: {
+function ModelSettingsPanel({ configuration, recommendedEffort, settings, preview, selected: current, onConfigureChange, apply }: {
   configuration?: AgentModelConfiguration;
   recommendedEffort?: string;
   settings?: AgentModelSettings;
   preview?: PreviewRequest;
-  variants?: readonly CursorVariant[];
-  variantValue?: string;
   selected: boolean;
   onConfigureChange(configuring: boolean): void;
-  apply(settings?: AgentModelSettings, configuration?: AgentModelConfiguration, variantValue?: string): void;
+  apply(settings?: AgentModelSettings, configuration?: AgentModelConfiguration): void;
 }) {
   const { data: discovered, error: lookupError, isFetching, isPending, isSuccess, refetch } = useModelSettings(preview);
-  const initialVariant = variants?.find((variant) => variant.value === variantValue) ?? variants?.[0];
-  const [chosen, setChosen] = useState<AgentModelSettings>(settings ?? {
-    effort: initialVariant?.effort ?? (initialVariant && providerDefault),
-    contextLength: initialVariant?.context ?? (initialVariant && providerDefault),
-  });
-  const [pickedVariant, setPickedVariant] = useState(variantValue);
+  const [chosen, setChosen] = useState<AgentModelSettings>(settings ?? {});
   const panel = useRef<HTMLDivElement>(null);
   const applyModel = useRef(apply);
   const models = discovered ?? configuration;
-  const effortVariants = variants?.filter((variant) => (variant.effort ?? providerDefault) === chosen.effort) ?? [];
-  const contextVariant = effortVariants.find((variant) => (variant.context ?? providerDefault) === chosen.contextLength) ?? effortVariants[0];
-  const compatible = effortVariants.filter((variant) => variant.context === contextVariant?.context);
-  const variant = compatible.find((option) => option.value === pickedVariant) ?? compatible[0];
-  const kinds: (keyof typeof settingLabels)[] = variants
-    ? settingKeys.filter((key) => variants.some((option) => key === 'effort' ? option.effort : option.context))
-    : availableSteps(models);
-  if (compatible.length > 1) kinds.push('variant');
-  const variantChoices = (values: (string | undefined)[], selectedName?: string) => ({
-    options: [...new Set(values)].map((name) => ({ id: name ?? providerDefault, name: name ?? 'Default' })),
-    current: selectedName ?? providerDefault,
-  });
-  const choicesFor = (kind: keyof typeof settingLabels) => {
-    if (!variants) return kind === 'variant' ? undefined : models?.[kind];
-    if (kind === 'effort') {
-      const efforts = variantChoices(variants.map(({ effort }) => effort), chosen.effort);
-      efforts.options.sort((a, b) => cursorEffortOrder.indexOf(a.name) - cursorEffortOrder.indexOf(b.name));
-      return efforts;
-    }
-    if (kind === 'contextLength') return variantChoices(effortVariants.map(({ context }) => context), contextVariant?.context);
-    return variant && { current: variant.value, options: compatible.map(({ value, label }) => ({ id: value, name: label })) };
-  };
+  const kinds = availableSteps(models);
   const error = preview && !isFetching ? lookupError?.message : undefined;
   const pending = Boolean(preview && isPending);
   const canApplyPreview = Boolean(configuration?.effort?.current && configuration.contextLength?.current);
@@ -190,10 +145,6 @@ function ModelSettingsPanel({ configuration, recommendedEffort, settings, previe
   }, [current, ready]);
 
   function use() {
-    if (variants) {
-      if (variant) apply(undefined, undefined, variant.value);
-      return;
-    }
     if (!models) return;
     const validChoice = (key: (typeof settingKeys)[number]) => {
       if (!kinds.includes(key)) return undefined;
@@ -214,16 +165,15 @@ function ModelSettingsPanel({ configuration, recommendedEffort, settings, previe
     <div className="grid min-w-0 flex-1 basis-65 gap-1.5 text-xs">
       {error && <p role="alert" className="wrap-anywhere text-muted">{error}</p>}
       {kinds.map((kind) => {
-        const choices = choicesFor(kind);
+        const choices = models?.[kind];
         if (!choices) return null;
-        const picked = kind === 'variant' ? variant?.value : chosen[kind];
-        const checked = choices.options.find(({ id }) => id === picked)?.id ?? choices.current;
+        const checked = choices.options.find(({ id }) => id === chosen[kind])?.id ?? choices.current;
         const items = [
-          ...(!variants && !choices.current ? [{ value: providerDefault, label: 'Agent default' }] : []),
+          ...(!choices.current ? [{ value: providerDefault, label: 'Agent default' }] : []),
           ...choices.options.map(({ id, name }) => ({
             value: choicePrefix + id,
             label: name,
-            detail: !variants && id === choices.current ? 'Current' : kind === 'effort' && id === recommendedEffort ? 'Recommended' : undefined,
+            detail: id === choices.current ? 'Current' : kind === 'effort' && id === recommendedEffort ? 'Recommended' : undefined,
           })),
         ];
         // Effort is a scale. A single level has nothing to slide between.
@@ -234,8 +184,7 @@ function ModelSettingsPanel({ configuration, recommendedEffort, settings, previe
             <Control label={settingLabels[kind]} value={checked ? choicePrefix + checked : providerDefault} items={items}
               onValueChange={(value) => {
                 const id = value === providerDefault ? undefined : value.slice(choicePrefix.length);
-                if (kind === 'variant') setPickedVariant(id);
-                else setChosen((previous) => ({ ...previous, [kind]: id }));
+                setChosen((previous) => ({ ...previous, [kind]: id }));
               }} />
           </div>
         </div>;

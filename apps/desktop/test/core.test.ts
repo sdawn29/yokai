@@ -20,17 +20,18 @@ import { startAgentMcp } from '../src/agents/agent-mcp';
 import type { ExtensionManifest } from '@yokai/sdk';
 import type { AgentWork, AgentAttachment, AgentQuestion, AgentUsage } from '@yokai/workbench-contract';
 import { actionSchemas, agentActivityLimits, agentLimits, agentSessionSchema, openPaneTabs, retainTabFiles, agentSnapshotSchema, changedFiles, projectSkillLimits, YokaiError } from '@yokai/workbench-contract';
-import { modelSettingsFromCatalog, readAcpModelCatalog } from '../src/agents/acp-models';
+import { modelSettingsFromCatalog } from '../src/agents/model-settings';
 import { codexAgent } from '../src/agents/codex-adapter';
 import { previewCodex } from '../src/agents/codex-models';
 import { CodexWork, terminal } from '../src/agents/codex-work';
 import { acpThread } from '../src/agents/acp-thread';
+import { grokAgent, listGrokModels } from '../src/agents/grok-adapter';
 import { questionsFromForm } from '../src/agents/agent-questions';
 import { promptWithTranscript } from '../src/agents/transcript-context';
 import { approvalDetails } from '../src/agents/approval-details';
 import { AgentHistory, readLegacyThreads, parseStoredThreads, storedThread } from '../src/agents/history';
 import { AgentSessions } from '../src/agents/sessions';
-import { ollamaConfig } from '../src/config/constants';
+import { grokAcp, ollamaConfig } from '../src/config/constants';
 import { SettingsStore } from '../src/config/settings-store';
 import { nativeThread } from '../src/agents/native-thread';
 import type { NativeContextSummary, NativeModel } from '../src/agents/native-thread';
@@ -66,10 +67,10 @@ test('provider settings serialize writes, preserve saved values under overrides 
   const filename = path.join(directory, 'settings.json');
   const settings = new SettingsStore(filename, {});
   await settings.load();
-  assert.equal(settings.snapshot().external.cursor.enabled, true);
+  assert.equal(settings.snapshot().external.grok.enabled, true);
   assert.equal(settings.snapshot().local.ollama.enabled, true);
-  const disabled = await settings.setExternalEnabled({ provider: 'cursor', enabled: false });
-  assert.equal(disabled.external.cursor.enabled, false);
+  const disabled = await settings.setExternalEnabled({ provider: 'grok', enabled: false });
+  assert.equal(disabled.external.grok.enabled, false);
   await Promise.all([
     settings.setLocal({ provider: 'ollama', model: 'local-test' }),
     settings.setLocal({ provider: 'ollama', port: 21434 }),
@@ -84,7 +85,7 @@ test('provider settings serialize writes, preserve saved values under overrides 
   await overridden.setLocal({ provider: 'ollama', port: 21435 });
   const restored = new SettingsStore(filename, {});
   await restored.load();
-  assert.equal(restored.snapshot().external.cursor.enabled, false);
+  assert.equal(restored.snapshot().external.grok.enabled, false);
   assert.equal(restored.snapshot().external.codex.enabled, true);
   assert.equal(restored.snapshot().local.ollama.model, 'local-test');
   assert.equal(restored.snapshot().local.ollama.port, 21435);
@@ -104,7 +105,7 @@ test('an external transcript without a resume record can seed a fresh session an
   const inputs: string[] = [];
   let adapters = 0;
   const sessions = new AgentSessions(() => assert.fail('Unexpected mock thread'), () => {}, {
-    cursor: () => {
+    grok: () => {
       const firstAttempt = ++adapters === 1;
       return {
         async run({ prompt }) {
@@ -118,7 +119,7 @@ test('an external transcript without a resume record can seed a fresh session an
   context.after(() => sessions.stopAll());
   const id = randomUUID();
   const savedTurn = { id: randomUUID(), prompt: 'Use the violet key', response: 'I will remember it.', status: 'completed' } as const;
-  sessions.restore([{ id, title: 'Original thread', provider: 'cursor', historyOnly: true, turns: [savedTurn] }]);
+  sessions.restore([{ id, title: 'Original thread', provider: 'grok', historyOnly: true, turns: [savedTurn] }]);
   const input = { sessionId: id, prompt: 'Continue here', scenario: 'reply', fromTranscript: true } as const;
   const prepare = async () => [tmpdir()];
   assert.throws(() => sessions.send(input), /Start a new thread/);
@@ -146,33 +147,33 @@ test('disabling an external provider blocks new requests and lets the active tur
   const pending = new Promise<void>((resolve) => { finish = resolve; });
   let activeSignal: AbortSignal | undefined;
   const factory = () => ({
-    executable: '/configured/cursor',
+    executable: '/configured/grok',
     async run(_input: unknown, { signal }: { signal: AbortSignal }) {
       activeSignal = signal;
       await pending;
     },
     close() { finish(); },
   });
-  const sessions = new AgentSessions(() => assert.fail('Unexpected mock thread'), () => {}, { cursor: factory });
+  const sessions = new AgentSessions(() => assert.fail('Unexpected mock thread'), () => {}, { grok: factory });
   context.after(() => sessions.stopAll());
-  const id = sessions.create('cursor', [tmpdir()]);
+  const id = sessions.create('grok', [tmpdir()]);
   const input = { sessionId: id, prompt: 'Hello', scenario: 'reply' as const };
   sessions.send(input);
-  sessions.setExternalProvider('cursor', undefined);
-  assert.equal(sessions.snapshot().cursorAvailable, false);
+  sessions.setExternalProvider('grok', undefined);
+  assert.equal(sessions.snapshot().grokAvailable, false);
   assert.equal(activeSignal?.aborted, false);
-  assert.throws(() => sessions.create('cursor', [tmpdir()]), /Cursor and a workspace are required/);
+  assert.throws(() => sessions.create('grok', [tmpdir()]), /Grok Build and a workspace are required/);
   finish();
   await waitFor(() => sessions.snapshot().sessions[0]?.turns[0]?.status === 'completed');
-  assert.throws(() => sessions.send(input), /Cursor is unavailable/);
-  sessions.setExternalProvider('cursor', factory);
-  assert.equal(sessions.snapshot().cursorAvailable, true);
+  assert.throws(() => sessions.send(input), /Grok Build is unavailable/);
+  sessions.setExternalProvider('grok', factory);
+  assert.equal(sessions.snapshot().grokAvailable, true);
   sessions.send(input);
   await waitFor(() => sessions.snapshot().sessions[0]?.turns[1]?.status === 'completed');
-  sessions.setExternalProvider('cursor', () => ({ ...factory(), executable: '/replacement/cursor' }));
-  const replacementId = sessions.create('cursor', [tmpdir()]);
-  assert.equal(sessions.threadExecutable(id), '/configured/cursor');
-  assert.equal(sessions.threadExecutable(replacementId), '/replacement/cursor');
+  sessions.setExternalProvider('grok', () => ({ ...factory(), executable: '/replacement/grok' }));
+  const replacementId = sessions.create('grok', [tmpdir()]);
+  assert.equal(sessions.threadExecutable(id), '/configured/grok');
+  assert.equal(sessions.threadExecutable(replacementId), '/replacement/grok');
 });
 
 test('external recovery summarizes every older message in batches and reuses a saved checkpoint', async (context) => {
@@ -470,7 +471,7 @@ test('agent history keeps the latest checkpoint and recovers interrupted turns w
   const projectId = randomUUID();
   database.addProject({ id: projectId, name: 'Workbench', folders: [{ id: randomUUID(), root: directory }] });
   const session = {
-    id: randomUUID(), title: 'Cursor session 1', provider: 'cursor' as const, projectId,
+    id: randomUUID(), title: 'Cursor session 1', provider: 'grok' as const, projectId,
     model: { id: 'fast', name: 'Fast' },
     filesPane: { open: false, tab: 'files' as const, width: 340, expanded: [directory], file: { path: path.join(directory, 'note.txt'), line: 2 } },
     turns: [{ id: randomUUID(), prompt: 'Check the file', response: 'Partial reply', status: 'running' as const, activityOpen: true as const,
@@ -597,7 +598,7 @@ test('legacy projects and transcripts migrate once into a shared SQLite database
   const id = randomUUID();
   await writeFile(file, JSON.stringify({ version: 1, projects: [{ id, root }] }));
   const thread = {
-    id: randomUUID(), title: 'First Release', provider: 'cursor' as const, projectId: id,
+    id: randomUUID(), title: 'First Release', provider: 'grok' as const, projectId: id,
     turns: [{ id: randomUUID(), prompt: 'Check permissions', response: 'Credential rotation verified', status: 'completed' as const }],
     resume: { sessionId: 'old-session', roots: [root] },
   };
@@ -875,37 +876,87 @@ async function waitFor(predicate: () => boolean) {
   assert.ok(predicate(), 'Expected condition to become true');
 }
 
-test('Cursor reads model settings without a session and stops discovery on cancellation', async (context) => {
-  const workspace = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-model-settings-')));
-  context.after(() => rm(workspace, { recursive: true, force: true }));
-  const fixture = path.resolve('test/fixtures/cursor-acp.mjs');
-  const closed: Promise<unknown>[] = [];
-  const read = (model: string, signal: AbortSignal, cancel?: () => void) => readAcpModelCatalog('cursor', () => {
-    const child = spawn(process.execPath, [fixture, `--model=${model}`], { cwd: workspace, stdio: ['pipe', 'pipe', 'ignore'] });
-    closed.push(once(child, 'close'));
-    if (cancel) queueMicrotask(cancel);
-    return child;
-  }, workspace, [], signal);
+async function grokExecutable(context: TestContext) {
+  const directory = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-grok-')));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const executable = path.join(directory, 'grok-fixture.mjs');
+  await copyFile(path.resolve('test/fixtures/grok-acp.mjs'), executable);
+  await chmod(executable, 0o700);
+  return { directory, executable };
+}
 
+test('Grok Build lists named models from the handshake, needs a sign-in and stops on cancellation', async (context) => {
+  const { directory, executable } = await grokExecutable(context);
   const signal = new AbortController().signal;
-  const catalog = await read('configurable', signal);
-  const settings = modelSettingsFromCatalog(catalog, 'configurable');
-  assert.deepEqual(settings?.effort?.options.map(({ id }) => id), ['low', 'high']);
-  assert.deepEqual(settings?.contextLength?.options.map(({ id }) => id), ['200k', '1m']);
-  assert.equal(modelSettingsFromCatalog(catalog, 'fast'), null);
-  assert.equal(await read('standard', signal), null);
-
+  assert.deepEqual(await listGrokModels(executable, signal), [
+    { id: 'standard', name: 'Standard' }, { id: 'fast', name: 'Fast' },
+    { id: 'catalog-only', name: 'Catalog only' }, { id: 'configurable', name: 'Configurable' },
+  ]);
   const controller = new AbortController();
-  await assert.rejects(read('configurable', controller.signal, () => controller.abort()), { code: 'CANCELLED' });
-  await Promise.all(closed);
+  const cancelled = listGrokModels(executable, controller.signal);
+  controller.abort();
+  await assert.rejects(cancelled, { code: 'CANCELLED' });
+  await writeFile(path.join(directory, '.signed-out'), '');
+  await assert.rejects(listGrokModels(executable, signal), { code: 'FORBIDDEN', message: /Sign in with the Grok Build CLI/ });
+});
+
+test('Grok Build signs in with the cached token and applies the chosen model and effort', async (context) => {
+  const { directory, executable } = await grokExecutable(context);
+  const run = async () => {
+    const thread = grokAgent(executable, directory, [], () => {}, 'configurable', undefined, { effort: 'high' });
+    context.after(() => thread.close());
+    let text = '';
+    await thread.run({ prompt: 'model', scenario: 'reply' }, {
+      signal: new AbortController().signal, emitText: (chunk) => { text += chunk; }, requestApproval: async () => 'denied',
+    });
+    return text;
+  };
+  assert.equal(await run(), 'Grok turn 1. Model: configurable. Effort: high');
+  await writeFile(path.join(directory, '.signed-out'), '');
+  await assert.rejects(run(), { code: 'FORBIDDEN', message: /Sign in with the Grok Build CLI/ });
+});
+
+test('saved Cursor threads and settings move to Grok Build', async (context) => {
+  const id = randomUUID();
+  const [restored] = parseStoredThreads([{
+    id, title: 'Original thread', provider: 'cursor', model: { id: 'gpt-5', name: 'GPT-5' },
+    resume: { sessionId: 'cursor-session', roots: [tmpdir()] },
+    turns: [{ id: randomUUID(), provider: 'cursor', model: { id: 'gpt-5', name: 'GPT-5' }, prompt: 'Keep', response: 'Kept', status: 'completed' }],
+  }]);
+  assert.equal(restored!.provider, 'grok');
+  assert.equal(restored!.model, undefined);
+  assert.equal(restored!.resume, undefined);
+  assert.deepEqual([restored!.turns[0]!.provider, restored!.turns[0]!.model?.name, restored!.turns[0]!.response], ['grok', 'GPT-5', 'Kept']);
+
+  const directory = await mkdtemp(path.join(tmpdir(), 'yokai-settings-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const filename = path.join(directory, 'settings.json');
+  await writeFile(filename, JSON.stringify({
+    version: 1, external: { cursor: '/opt/bin/cursor-agent' }, externalEnabled: { cursor: false }, local: {},
+  }));
+  const settings = new SettingsStore(filename, {});
+  const { external } = await settings.load();
+  assert.equal(settings.snapshot().loadError, undefined);
+  assert.equal(external.grok.enabled, false);
+  assert.equal(external.grok.custom, false);
+  assert.match(external.grok.path, /[/\\]\.grok[/\\]bin[/\\]grok$/);
+});
+
+test('a model\u2019s settings come from the catalog entry that offers them', () => {
+  const effort = { current: 'low', options: [{ id: 'low', name: 'Low' }] };
+  const catalog = { current: 'a', options: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], effort,
+    modelEfforts: [{ modelId: 'b', options: [{ id: 'high', name: 'High' }] }] };
+  assert.deepEqual(modelSettingsFromCatalog(catalog, 'a')?.effort, effort);
+  assert.deepEqual(modelSettingsFromCatalog(catalog, 'b')?.effort?.options, [{ id: 'high', name: 'High' }]);
+  assert.equal(modelSettingsFromCatalog(catalog, 'c'), null);
 });
 
 test('an agent lists every command it offers before any prompt', async (context) => {
   const workspace = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-commands-')));
   context.after(() => rm(workspace, { recursive: true, force: true }));
   await writeFile(path.join(workspace, '.many-commands'), '');
-  const fixture = path.resolve('test/fixtures/cursor-acp.mjs');
-  const adapter = acpThread({ provider: 'cursor', workspace,
+  const fixture = path.resolve('test/fixtures/grok-acp.mjs');
+  const adapter = acpThread({ provider: 'grok', authMethods: grokAcp.authMethods, workspace,
     launch: () => spawn(process.execPath, [fixture], { cwd: workspace, stdio: ['pipe', 'pipe', 'ignore'] }) });
   context.after(() => adapter.close());
 
@@ -1174,11 +1225,11 @@ test('Codex tool calls keep their output, short names and separate rows', async 
   assert.equal(calls.get('codex-read')?.kind, 'read');
 });
 
-test('Cursor ACP negotiates, reuses the remote session, scopes approvals, cancels and handles disconnect', async (context) => {
+test('Grok ACP negotiates, reuses the remote session, scopes approvals, cancels and handles disconnect', async (context) => {
   const launches: Promise<unknown>[] = [];
   const workspace = process.cwd();
-  const adapter = acpThread({ provider: 'cursor', workspace, launch: () => {
-    const child = spawn(process.execPath, [path.join(workspace, 'test/fixtures/cursor-acp.mjs')], {
+  const adapter = acpThread({ provider: 'grok', authMethods: grokAcp.authMethods, workspace, launch: () => {
+    const child = spawn(process.execPath, [path.join(workspace, 'test/fixtures/grok-acp.mjs')], {
       cwd: workspace, stdio: ['pipe', 'pipe', 'ignore'],
     });
     launches.push(once(child, 'close'));
@@ -1209,23 +1260,23 @@ test('Cursor ACP negotiates, reuses the remote session, scopes approvals, cancel
     });
 
   await run('hello');
-  assert.equal(response, 'Cursor turn 1. Reply received.');
+  assert.equal(response, 'Grok turn 1. Reply received.');
   assert.deepEqual(commands, [{ name: 'compact', description: 'Summarize older messages' }]);
   await run('approve');
-  assert.match(response, /Cursor turn 2. Permission outcome: once/);
+  assert.match(response, /Grok turn 2. Permission outcome: allow-once/);
   assert.equal(thought, 'Fixture private reasoning');
   await run('approve', undefined, 'denied');
-  assert.match(response, /Cursor turn 3. Permission outcome: deny/);
+  assert.match(response, /Grok turn 3. Permission outcome: reject-once/);
   await run('missing details');
-  assert.match(response, /Cursor turn 4. Permission outcome: deny/);
+  assert.match(response, /Grok turn 4. Permission outcome: reject-once/);
   assert.equal(requestCount, 2);
 
   const stopped = run('stop', controller.signal);
-  await waitFor(() => response.includes('Cursor turn 5.'));
+  await waitFor(() => response.includes('Grok turn 5.'));
   controller.abort();
   await assert.rejects(stopped, { code: 'CANCELLED' });
   await run('hello');
-  assert.match(response, /Cursor turn 6. Reply received./);
+  assert.match(response, /Grok turn 6. Reply received./);
   await assert.rejects(run('disconnect'), { code: 'HOST_EXITED' });
   await assert.rejects(run('try again'), { code: 'HOST_EXITED' });
   assert.equal(launches.length, 1);
@@ -1233,8 +1284,8 @@ test('Cursor ACP negotiates, reuses the remote session, scopes approvals, cancel
 
 function fixtureThread(context: TestContext, options: Partial<Parameters<typeof acpThread>[0]> = {}, args: string[] = []) {
   const workspace = process.cwd();
-  const thread = acpThread({ provider: 'cursor', workspace, ...options, launch: () => spawn(process.execPath,
-    [path.join(workspace, 'test/fixtures/cursor-acp.mjs'), ...args], { cwd: workspace, stdio: ['pipe', 'pipe', 'ignore'] }) });
+  const thread = acpThread({ provider: 'grok', authMethods: grokAcp.authMethods, workspace, ...options, launch: () => spawn(process.execPath,
+    [path.join(workspace, 'test/fixtures/grok-acp.mjs'), ...args], { cwd: workspace, stdio: ['pipe', 'pipe', 'ignore'] }) });
   context.after(() => thread.close());
   return thread;
 }
@@ -1260,7 +1311,7 @@ test('ACP approvals show large writes and plans, and report what is too large', 
   assert.match(response, /Permission outcome: exit-plan-default/);
   await run('approve huge');
   assert.equal(approvals.length, 2);
-  assert.match(response, /Permission outcome: deny/);
+  assert.match(response, /Permission outcome: reject-once/);
   assert.match(notices[0] ?? '', /“Write sample” \(\d+ KB\).*up to 64 KB.*Nothing was run\./);
   await run('hello');
 });
@@ -1417,15 +1468,15 @@ test('attachments go to an ACP agent in the blocks it accepts', { timeout: 15_00
     });
     return JSON.parse(text.slice(text.indexOf('Blocks: ') + 8)) as unknown;
   };
-  assert.deepEqual(await send([notes]), [
+  assert.deepEqual(await send([notes], ['plain']), [
     { type: 'text', text: 'Look' }, { type: 'text', text: 'Attached file my notes.md:\n\n# Notes' },
   ]);
-  assert.deepEqual(await send([pixel, notes], ['images']), [
+  assert.deepEqual(await send([pixel, notes]), [
     { type: 'text', text: 'Look' },
     { type: 'image', mimeType: 'image/png', data: 'aGVsbG8=' },
     { type: 'resource', uri: 'attachment:///my%20notes.md', text: '# Notes' },
   ]);
-  await assert.rejects(send([pixel]), /does not take images/);
+  await assert.rejects(send([pixel], ['plain']), /does not take images/);
 });
 
 test('a thread keeps what was attached, not the files', async (context) => {
@@ -1547,9 +1598,9 @@ test('a question waits for its answer, checks it, and is saved with the thread',
   assert.equal(turn().questions![0]!.status, 'cancelled');
 });
 
-test('Cursor ACP retires a child that ignores cancellation', { timeout: 10_000 }, async (context) => {
+test('Grok ACP retires a child that ignores cancellation', { timeout: 10_000 }, async (context) => {
   const workspace = process.cwd();
-  const adapter = acpThread({ provider: 'cursor', workspace, launch: () => spawn(process.execPath, [path.join(workspace, 'test/fixtures/cursor-acp.mjs')], {
+  const adapter = acpThread({ provider: 'grok', authMethods: grokAcp.authMethods, workspace, launch: () => spawn(process.execPath, [path.join(workspace, 'test/fixtures/grok-acp.mjs')], {
     cwd: workspace, stdio: ['pipe', 'pipe', 'ignore'],
   }) });
   context.after(() => adapter.close());
@@ -1570,8 +1621,8 @@ test('Cursor ACP retires a child that ignores cancellation', { timeout: 10_000 }
 
 test('ACP rejects multi-folder setup when the agent does not advertise support', async (context) => {
   const workspace = process.cwd();
-  const adapter = acpThread({ provider: 'cursor', workspace, additionalDirectories: [path.dirname(workspace)],
-    launch: () => spawn(process.execPath, [path.join(workspace, 'test/fixtures/cursor-acp.mjs')], {
+  const adapter = acpThread({ provider: 'grok', authMethods: grokAcp.authMethods, workspace, additionalDirectories: [path.dirname(workspace)],
+    launch: () => spawn(process.execPath, [path.join(workspace, 'test/fixtures/grok-acp.mjs')], {
       cwd: workspace, stdio: ['pipe', 'pipe', 'ignore'],
     }) });
   context.after(() => adapter.close());

@@ -18,7 +18,6 @@ import { AgentReply, UserMessage } from './conversation-bubbles';
 import { MarkdownReply } from './markdown-reply';
 import { PromptActions, ReplyActions } from './message-actions';
 import { PendingApproval } from './approval-card';
-import { UsageMeter } from './usage-meter';
 import { AttachmentList } from './attachment-list';
 import { PendingQuestion, QuestionRecord } from './question-card';
 import { ChangedFiles } from './changed-files';
@@ -35,9 +34,9 @@ const scenarios = [
   { value: 'failure', label: 'Simulate failure' },
 ];
 
-export function AgentConversation({ session, cursorAvailable, codexAvailable, claudeAvailable, nativeModels, openFile }: {
+export function AgentConversation({ session, grokAvailable, codexAvailable, claudeAvailable, nativeModels, openFile }: {
   session: AgentSession;
-  cursorAvailable: boolean;
+  grokAvailable: boolean;
   codexAvailable: boolean;
   claudeAvailable: boolean;
   nativeModels?: NativeModels;
@@ -70,14 +69,14 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
   const connectionError = actions.variables?.type === 'resume' ? actions.error : null;
   const isMock = session.provider === 'mock';
   const providerName = agentProviderNames[session.provider];
-  const available = { cursor: cursorAvailable, codex: codexAvailable, claude: claudeAvailable };
+  const available = { grok: grokAvailable, codex: codexAvailable, claude: claudeAvailable };
   const providerUnavailable = isExternalAgent(session.provider) && !available[session.provider];
   const canUseTranscript = session.historyOnly && isExternalAgent(session.provider) && session.turns.length > 0;
   const usingTranscript = Boolean(canUseTranscript && connectionView === 'transcript');
   const showConnectionOptions = session.historyOnly && !usingTranscript &&
     (providerUnavailable || (!actions.isPending && (!canReconnect || connectionError)));
   const busy = Boolean(active) || actions.isPending || fork.isPending;
-  const { groups, catalogs, permissionModes } = useModelChoices({ cursorAvailable, codexAvailable, claudeAvailable, nativeModels, projectId: session.projectId,
+  const { groups, catalogs, permissionModes } = useModelChoices({ grokAvailable, codexAvailable, claudeAvailable, nativeModels, projectId: session.projectId,
     enabled: !session.historyOnly, session });
   const modelValue = modelChoiceValue(session.provider, isNativeAgent(session.provider) ? undefined : session.models?.current ?? session.model?.id);
   const modes = (session.provider === 'claude' || session.provider === 'codex') && !session.historyOnly && !providerUnavailable
@@ -329,10 +328,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
       </>}
       context={isMock && <Select label="Scenario" variant="outline" value={scenario} items={scenarios} disabled={busy}
         icon={<SlidersIcon size={14} />} side="top" onValueChange={(value) => setScenario(mockScenario.parse(value))} />}
-      mode={<>
-        {session.usage && <UsageMeter usage={session.usage} provider={providerName} />}
-        {modes && <ModeSelect mode={modes} value={session.modelSettings?.mode ?? modes.current} disabled={busy} onChange={chooseMode} />}
-      </>}
+      mode={modes && <ModeSelect mode={modes} value={session.modelSettings?.mode ?? modes.current} disabled={busy} onChange={chooseMode} />}
       options={!usingTranscript && (!isMock || groups.length > 1) ? <ModelPicker value={modelValue} disabled={busy || session.historyOnly}
         agents={groups} settings={session.modelSettings} scope={{ kind: 'thread', sessionId: session.id }}
         switchNotice={session.turns.length ? 'Switching agent starts a fresh session.' : undefined}
