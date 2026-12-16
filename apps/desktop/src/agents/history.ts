@@ -10,21 +10,6 @@ import { externalSummaryChars } from './transcript-context';
 import type { ExternalContextSummary } from './transcript-context';
 
 const storedSession = agentSessionSchema.omit({ forkableTurnIds: true, work: true, models: true, commands: true, newAgentSession: true, historyOnly: true, canResume: true });
-const retired = z.looseObject({ provider: z.unknown(), turns: z.array(z.looseObject({ provider: z.unknown().optional() })) });
-/** Cursor became Grok Build. A saved thread keeps its transcript, but not Cursor's session or model. */
-function migrateCursor(sessions: unknown) {
-  if (!Array.isArray(sessions)) return sessions;
-  return sessions.map((session: unknown) => {
-    const parsed = retired.safeParse(session);
-    if (!parsed.success) return session;
-    const turns = parsed.data.turns.map((turn) => turn.provider === 'cursor' ? { ...turn, provider: 'grok' } : turn);
-    if (parsed.data.provider !== 'cursor') return { ...parsed.data, turns };
-    const moved: Record<string, unknown> = { ...parsed.data, provider: 'grok', turns };
-    delete moved.resume;
-    delete moved.model;
-    return moved;
-  });
-}
 const resumeRecord = z.strictObject({
   sessionId: z.string().min(1).max(256),
   turnIds: z.record(z.uuid(), z.string().min(1).max(256)).optional(),
@@ -38,12 +23,12 @@ export type SavedAgentSession = AgentSession & {
   externalSummary?: ExternalContextSummary;
 };
 const historyFile = z.discriminatedUnion('version', [
-  z.strictObject({ version: z.literal(1), sessions: z.preprocess(migrateCursor, z.array(storedSession).max(agentLimits.sessions)) }),
-  z.strictObject({ version: z.literal(2), sessions: z.preprocess(migrateCursor, z.array(storedSession.extend({
+  z.strictObject({ version: z.literal(1), sessions: z.array(storedSession).max(agentLimits.sessions) }),
+  z.strictObject({ version: z.literal(2), sessions: z.array(storedSession.extend({
     resume: resumeRecord.optional(), newAgentSession: z.literal(true).optional(), standaloneRoot: z.string().min(1).max(4096).optional(),
     nativeSummary: z.strictObject({ through: z.uuid(), text: z.string().min(1).max(nativeSummaryChars) }).optional(),
     externalSummary: z.strictObject({ through: z.uuid(), text: z.string().min(1).max(externalSummaryChars) }).optional(),
-  })).max(agentLimits.sessions)) }),
+  })).max(agentLimits.sessions) }),
 ]).refine(({ sessions }) => new Set(sessions.map(({ id }) => id)).size === sessions.length &&
   sessions.every(({ turns }) => new Set(turns.map(({ id }) => id)).size === turns.length));
 

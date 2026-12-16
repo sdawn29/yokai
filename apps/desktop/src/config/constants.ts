@@ -46,9 +46,23 @@ export const grokAcp = {
   defaultExecutable: ['.grok', 'bin', 'grok'],
   // Options of `grok` go before `agent`, and options of the agent go before its transport.
   globalArgs: ['--no-auto-update'],
+  trustFlag: '--trust',
   agentArgs: ['agent', '--no-leader', 'stdio'],
   // Sign-ins that need no browser, in the order Grok Build itself prefers them.
   authMethods: ['cached_token', 'xai.api_key'],
+} as const;
+
+export const cursorAcp = {
+  executableEnv: 'YOKAI_CURSOR_AGENT',
+  configEnv: 'CURSOR_CONFIG_DIR',
+  // The installer also adds `agent`, a name other agents take too.
+  defaultExecutable: ['.local', 'bin', 'cursor-agent'],
+  args: ['acp'],
+  additionalRootFlag: '--add-dir',
+  trustFlag: '--trust',
+  // Asks for a model, its effort and its context length as separate settings.
+  clientCapabilities: { _meta: { parameterizedModelPicker: true } },
+  permissionCommands: ['auto-run', 'auto-review', 'yolo'],
 } as const;
 
 export const claudeCli = {
@@ -98,7 +112,7 @@ export const settingsStorage = {
   fileBytes: 96 * 1024,
 } as const;
 
-export const externalProviderConfig = { grok: grokAcp, codex: codexCli, claude: claudeCli } as const;
+export const externalProviderConfig = { grok: grokAcp, codex: codexCli, claude: claudeCli, cursor: cursorAcp } as const;
 export const localProviderConfig = { ollama: ollamaConfig, lmstudio: lmStudioConfig } as const;
 
 /** Everything Yokai can install or point to. The renderer only names a step. */
@@ -111,6 +125,7 @@ export const setupConfig = {
   },
   claudeCliCommand: 'curl -fsSL https://claude.ai/install.sh | bash',
   grokCliCommand: 'curl -fsSL https://x.ai/cli/install.sh | bash',
+  cursorCliCommand: 'curl https://cursor.com/install -fsS | bash',
   ollamaModel: 'qwen3:4b',
   installMs: 600_000,
   stalledMs: 120_000,
@@ -119,6 +134,7 @@ export const setupConfig = {
 
 export const setupGuides = {
   grokCli: 'https://docs.grok.com/build/cli/reference',
+  cursorCli: 'https://cursor.com/cli',
   codexCli: 'https://github.com/openai/codex',
   codexLogin: 'https://developers.openai.com/codex/auth',
   claudeCli: 'https://code.claude.com/docs/en/setup',

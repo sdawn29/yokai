@@ -12,6 +12,7 @@ import { AgentSessions } from '../agents/sessions';
 import type { ExternalAgentFactory } from '../agents/adapter';
 import { AgentHistory } from '../agents/history';
 import { grokAgent, previewGrok } from '../agents/grok-adapter';
+import { cursorAgent, previewCursor } from '../agents/cursor-adapter';
 import { previewCodex } from '../agents/codex-models';
 import { codexAgent } from '../agents/codex-adapter';
 import { claudeAgent } from '../agents/claude-adapter';
@@ -37,6 +38,7 @@ import type { Actions, AgentModel, AgentProvider, AgentSession, NativeAgentProvi
 import { SettingsStore } from '../config/settings-store';
 import { ProviderSetup } from '../setup/provider-setup';
 import { WorkbenchDatabase } from '../storage/workbench-database';
+import { FolderTrust } from '../projects/folder-trust';
 import { receive } from './ipc';
 import { desktopLimits, isWorkbenchDocument, settingsStorage, setupConfig, setupGuides, workbenchHost, workbenchOrigin, workbenchScheme, workbenchUrl } from '../config/constants';
 import { agentChanged, fullscreenChanged, terminalOutput, workbenchChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
@@ -49,6 +51,9 @@ const primary = app.requestSingleInstanceLock();
 if (!primary) app.exit(0);
 const storage = new WorkbenchDatabase(path.join(app.getPath('userData'), 'workbench'));
 const projects = new ProjectStore(storage);
+const folderTrust = new FolderTrust(path.join(app.getPath('userData'), 'trusted-folders.json'));
+/** Empty folders Yokai made itself, to ask an agent what it offers without running it in anyone's files. */
+const ownFolders = new Set<string>();
 
 let window: BrowserWindow | undefined;
 let quitting = false;
@@ -73,7 +78,25 @@ function nativeProvider(provider: NativeAgentProvider, { enabled, configured, mo
     },
   };
 }
-const externalAdapters = { grok: grokAgent, codex: codexAgent, claude: claudeAgent };
+interface AdapterStart {
+  executable: string;
+  workspace: string;
+  roots: string[];
+  modelsChanged: Parameters<ExternalAgentFactory>[2];
+  model?: string;
+  tools?: ToolRegistry;
+  settings: Parameters<ExternalAgentFactory>[5];
+  textOnly: boolean;
+  /** These are the person's folders, which they trusted, rather than one of Yokai's own. */
+  trusted: boolean;
+}
+
+const externalAdapters: Record<ExternalAgentProvider, (start: AdapterStart) => ReturnType<ExternalAgentFactory>> = {
+  grok: (s) => grokAgent(s.executable, s.workspace, s.roots, s.modelsChanged, s.model, s.tools, s.settings, s.trusted),
+  codex: (s) => codexAgent(s.executable, s.workspace, s.roots, s.modelsChanged, s.model, s.tools, s.settings, s.textOnly, s.trusted),
+  claude: (s) => claudeAgent(s.executable, s.workspace, s.roots, s.modelsChanged, s.model, s.tools, s.settings, s.textOnly),
+  cursor: (s) => cursorAgent(s.executable, s.workspace, s.roots, s.modelsChanged, s.model, s.tools, s.settings),
+};
 const activeProviders: Partial<Record<ExternalAgentProvider, {
   executable: string; controller: AbortController; factory: ExternalAgentFactory;
 }>> = {};
@@ -82,6 +105,7 @@ const catalogs = {
   grok: { models: new Map<string | undefined, ModelPreview>() },
   codex: { models: new Map<string | undefined, ModelPreview>() },
   claude: { models: new Map<string | undefined, ModelPreview>() },
+  cursor: { models: new Map<string | undefined, ModelPreview>() },
 } satisfies Record<ExternalAgentProvider, unknown>;
 let savedHistoryError: string | undefined;
 const history = new AgentHistory(storage, (message) => {
@@ -102,10 +126,15 @@ function configureExternalProvider(provider: ExternalAgentProvider, { enabled, a
     delete activeProviders[provider];
     return undefined;
   }
-  const factory: ExternalAgentFactory = (workspace, roots, modelsChanged, model, purpose, settings) => Object.assign(
-    externalAdapters[provider](executable, workspace, roots, modelsChanged, model, purpose ? undefined : agentTools, settings, Boolean(purpose)),
-    { executable },
-  );
+  const factory: ExternalAgentFactory = (workspace, roots, modelsChanged, model, purpose, settings) => {
+    const trusted = !folderTrust.untrusted([workspace, ...roots]).length;
+    // Every way of starting a thread asks first. This stops one that does not.
+    if (!trusted && !purpose && !ownFolders.has(workspace)) {
+      throw new YokaiError('FORBIDDEN', 'Yokai starts agents only in folders you trust.');
+    }
+    return Object.assign(externalAdapters[provider]({ executable, workspace, roots, modelsChanged, model,
+      tools: purpose ? undefined : agentTools, settings, textOnly: Boolean(purpose), trusted }), { executable });
+  };
   activeProviders[provider] = { executable, controller: new AbortController(), factory };
   return factory;
 }
@@ -128,6 +157,7 @@ function createAgents(config: Awaited<ReturnType<SettingsStore['load']>>) {
     grok: configureExternalProvider('grok', config.external.grok),
     claude: configureExternalProvider('claude', config.external.claude),
     codex: configureExternalProvider('codex', config.external.codex),
+    cursor: configureExternalProvider('cursor', config.external.cursor),
   }, {
     ollama: nativeProvider('ollama', config.local.ollama),
     lmstudio: nativeProvider('lmstudio', config.local.lmstudio),
@@ -253,6 +283,57 @@ async function agentRoots(provider: AgentProvider, projectId?: string, standalon
   return [root];
 }
 
+/** Asks once for each folder before any agent runs in it. */
+async function trustFolders(roots: readonly string[]) {
+  const unknown = folderTrust.untrusted(roots);
+  if (!unknown.length) return true;
+  const owner = window;
+  if (!owner || quitting) return false;
+  if (choosingPath) throw new YokaiError('BUSY', 'A dialog is already open.');
+  choosingPath = true;
+  try {
+    const { response } = await dialog.showMessageBox(owner, {
+      type: 'warning',
+      title: 'Trust this folder?',
+      message: unknown.length > 1 ? `Trust these ${unknown.length} folders?` : `Trust ${path.basename(unknown[0]!)}?`,
+      detail: `${unknown.join('\n')}\n\nAgents you start here can load the folder’s own settings, hooks and MCP servers, ` +
+        'which run with your user account. Yokai asks once for each folder, for every provider. ' +
+        'Only continue if you trust its contents.',
+      buttons: ['Cancel', 'Trust Folder'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    if (response !== 1 || owner.isDestroyed() || quitting) return false;
+    await folderTrust.trust(unknown);
+    return true;
+  } finally {
+    choosingPath = false;
+  }
+}
+
+async function requireTrustedRoots(roots: readonly string[]) {
+  if (!await trustFolders(roots)) throw new YokaiError('FORBIDDEN', 'Yokai starts agents only in folders you trust.');
+}
+
+/**
+ * Reads what an agent offers in these folders. Folders that are missing or not yet trusted are replaced by an
+ * empty one, so looking at a list never runs a project's settings and never asks.
+ */
+async function withReadableRoots<T>(roots: string[] | undefined, read: (roots: string[]) => Promise<T>) {
+  if (roots?.length && !folderTrust.untrusted(roots).length) return read(roots);
+  const temporary = await mkdtemp(path.join(tmpdir(), 'yokai-agent-discovery-'));
+  let folder: string | undefined;
+  try {
+    folder = await realpath(temporary);
+    ownFolders.add(folder);
+    return await read([folder]);
+  } finally {
+    if (folder) ownFolders.delete(folder);
+    await rm(temporary, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 async function validateAgentRoots(roots: readonly string[], projectId?: string) {
   const current = projectId ? await projects.workspaces(projectId) : await Promise.all(roots.map(async (root) => {
     if (!path.isAbsolute(root)) return undefined;
@@ -329,7 +410,7 @@ const setup = new ProviderSetup({
   env: process.env,
   executables: () => {
     const { external } = settings.snapshot();
-    return { grok: external.grok.available, codex: external.codex.available, claude: external.claude.available };
+    return { grok: external.grok.available, codex: external.codex.available, claude: external.claude.available, cursor: external.cursor.available };
   },
   ports: () => {
     const { local } = settings.snapshot();
@@ -540,35 +621,28 @@ const handlers: IpcHandlers = {
     grok: catalogs.grok.models.get(projectId) ?? cachedAgentCatalog('grok', projectId),
     codex: catalogs.codex.models.get(projectId) ?? cachedAgentCatalog('codex', projectId),
     claude: catalogs.claude.models.get(projectId) ?? cachedAgentCatalog('claude', projectId),
+    cursor: catalogs.cursor.models.get(projectId) ?? cachedAgentCatalog('cursor', projectId),
   }),
-  listAgentCommands: ({ requestId, provider, projectId }) => runExternal(requestId, provider, async (_executable, signal) => {
-    const temporary = projectId ? undefined : await mkdtemp(path.join(tmpdir(), 'yokai-agent-commands-'));
-    try {
-      const roots = projectId ? await projects.workspaces(projectId) : [await realpath(temporary!)];
+  listAgentCommands: ({ requestId, provider, projectId }) => runExternal(requestId, provider, async (_executable, signal) =>
+    withReadableRoots(projectId ? await projects.workspaces(projectId) : undefined, async (roots) => {
       signal.throwIfAborted();
-      return await agents.discoverCommands(provider, roots, signal);
-    } finally {
-      if (temporary) await rm(temporary, { recursive: true, force: true }).catch(() => {});
-    }
-  }),
+      return agents.discoverCommands(provider, roots, signal);
+    })),
   listAgentModels: ({ requestId, provider, projectId }) => runExternal(requestId, provider, async (executable, signal) => {
     const { models: cachedModels } = catalogs[provider];
-    const temporary = projectId ? undefined : await mkdtemp(path.join(tmpdir(), 'yokai-agent-models-'));
-    try {
-      const [workspace, ...additionalRoots] = projectId ? await projects.workspaces(projectId) : [await realpath(temporary!)];
+    return withReadableRoots(projectId ? await projects.workspaces(projectId) : undefined, async ([workspace, ...additionalRoots]) => {
       if (!workspace) throw new YokaiError('NOT_FOUND', 'This project is unavailable.');
       signal.throwIfAborted();
       const models = provider === 'grok' ? await previewGrok(executable, signal)
         : provider === 'codex' ? await previewCodex(executable, workspace, signal)
+        : provider === 'cursor' ? await previewCursor(executable, workspace, signal)
         : await claudeCatalog(loadClaudeSdk, executable, workspace, additionalRoots, signal);
       signal.throwIfAborted();
       const catalog = actionSchemas.listAgentModels.result.parse(models);
       cachedModels.set(projectId, catalog);
       if (provider !== 'codex') saveCatalog(provider, executable, catalog, projectId);
       return catalog;
-    } finally {
-      if (temporary) await rm(temporary, { recursive: true, force: true }).catch(() => {});
-    }
+    });
   }),
   previewAgentModel: ({ requestId, provider, modelId, scope }) => runExternal(requestId, provider, async (executable, signal) => {
     const thread = scope?.kind === 'thread' ? agents.snapshot().sessions.find(({ id }) => id === scope.sessionId) : undefined;
@@ -579,24 +653,24 @@ const handlers: IpcHandlers = {
       requestedModel(provider, modelId, projectId);
     }
     const standaloneRoot = thread && !projectId ? agents.workspace(thread.id).standaloneRoot : undefined;
-    const temporary = projectId || standaloneRoot ? undefined : await mkdtemp(path.join(tmpdir(), 'yokai-model-settings-'));
-    try {
-      const roots = projectId ? await projects.workspaces(projectId) : [await realpath(standaloneRoot ?? temporary!)];
-      const [workspace, ...additionalRoots] = roots;
-      if (!workspace || standaloneRoot && workspace !== standaloneRoot) {
-        throw new YokaiError('NOT_FOUND', 'This workspace is unavailable.');
-      }
+    let known: string[] | undefined;
+    if (projectId) known = await projects.workspaces(projectId);
+    else if (standaloneRoot) {
+      if (await realpath(standaloneRoot) !== standaloneRoot) throw new YokaiError('NOT_FOUND', 'This workspace is unavailable.');
+      known = [standaloneRoot];
+    }
+    return withReadableRoots(known, async ([workspace, ...additionalRoots]) => {
+      if (!workspace) throw new YokaiError('NOT_FOUND', 'This workspace is unavailable.');
       signal.throwIfAborted();
       const threadExecutable = thread?.provider === provider ? agents.threadExecutable(thread.id) : undefined;
       const previewExecutable = threadExecutable ?? executable;
       if (provider === 'grok') return modelSettingsFromCatalog(await previewGrok(previewExecutable, signal, modelId), modelId);
+      if (provider === 'cursor') return modelSettingsFromCatalog(await previewCursor(previewExecutable, workspace, signal, modelId), modelId);
       if (provider === 'codex') {
         return modelSettingsFromCatalog(await previewCodex(previewExecutable, workspace, signal, modelId), modelId);
       }
       return modelSettingsFromCatalog(await claudeCatalog(loadClaudeSdk, previewExecutable, workspace, additionalRoots, signal, modelId), modelId);
-    } finally {
-      if (temporary) await rm(temporary, { recursive: true, force: true }).catch(() => {});
-    }
+    });
   }),
   listProjects: () => projects.list(),
   listProjectSkills: ({ projectId, requestId }) => run(requestId, (signal) =>
@@ -622,15 +696,21 @@ const handlers: IpcHandlers = {
     const external = isExternalAgent(provider) ? requireExternalProvider(provider) : undefined;
     const model = requestedModel(provider, modelId, projectId);
     const roots = await agentRoots(provider, projectId);
-    if (!roots || quitting) return null;
+    if (!roots || quitting || external && !await trustFolders(roots)) return null;
     external?.controller.signal.throwIfAborted();
     const sessionId = agents.create(provider, roots, projectId, model, modelSettings);
     if (access) agents.setAccess({ sessionId, access });
     if (firstPrompt || attachments) agents.send({ sessionId, prompt: firstPrompt ?? '', scenario: 'reply', planMode, ...(attachments && { attachments }) });
     return sessionId;
   },
-  forkAgentSession: ({ requestId, sessionId, turnId }) => runExternal(requestId, 'codex', (_executable, signal) =>
-    agents.fork(sessionId, turnId, validateAgentRoots, signal)),
+  forkAgentSession: ({ requestId, sessionId, turnId }) => {
+    const provider = agents.snapshot().sessions.find(({ id }) => id === sessionId)?.provider;
+    if (!provider || !isExternalAgent(provider)) throw new YokaiError('FORBIDDEN', 'This reply cannot be forked.');
+    return runExternal(requestId, provider, (_executable, signal) => agents.fork(sessionId, turnId, async (roots, projectId) => {
+      await validateAgentRoots(roots, projectId);
+      await requireTrustedRoots(roots);
+    }, signal));
+  },
   resumeAgentSession: async ({ sessionId }) => {
     const owner = window;
     await agents.resume(sessionId, async (roots, projectId) => {
@@ -638,6 +718,7 @@ const handlers: IpcHandlers = {
         throw new YokaiError('CANCELLED', 'Workbench is closing');
       }
       await validateAgentRoots(roots, projectId);
+      await requireTrustedRoots(roots);
     });
     return null;
   },
@@ -671,6 +752,7 @@ const handlers: IpcHandlers = {
         external.controller.signal.throwIfAborted();
         if (quitting || window !== owner || owner.isDestroyed()) throw new YokaiError('CANCELLED', 'Workbench is closing');
         if (!roots) throw new YokaiError('CANCELLED', 'Workspace selection was cancelled.');
+        await requireTrustedRoots(roots);
         return roots;
       }, async (roots, projectId) => {
         if (quitting || !owner || window !== owner || owner.isDestroyed()) throw new YokaiError('CANCELLED', 'Workbench is closing');
@@ -695,6 +777,7 @@ const handlers: IpcHandlers = {
       const external = isExternalAgent(args.provider) ? requireExternalProvider(args.provider) : undefined;
       const model = requestedModel(args.provider, args.modelId, projectId);
       const roots = args.provider === 'mock' ? [] : await agentRoots(args.provider, projectId, standaloneRoot);
+      if (external && roots && !await trustFolders(roots)) return undefined;
       external?.controller.signal.throwIfAborted();
       return roots && !quitting && window === owner && !owner.isDestroyed() ? { roots, model } : undefined;
     });
@@ -791,7 +874,7 @@ function startupFailure(error: unknown) {
 void app.whenReady().then(async () => {
   if (!primary) return;
   const [, providers] = await Promise.all([
-    storage.initialize().catch(() => {}), settings.load(),
+    storage.initialize().catch(() => {}), settings.load(), folderTrust.load(),
   ]);
   const savedThreads = history.load();
   const savedProjects = await projects.list().catch(() => undefined);

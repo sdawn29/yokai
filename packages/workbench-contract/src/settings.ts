@@ -27,7 +27,7 @@ const settingsSnapshot = z.strictObject({
 export type SettingsSnapshot = z.infer<typeof settingsSnapshot>;
 
 export const setupStepId = z.enum([
-  'grokCli', 'grokLogin', 'codexCli', 'codexLogin', 'claudeCli', 'claudeLogin',
+  'grokCli', 'grokLogin', 'codexCli', 'codexLogin', 'claudeCli', 'claudeLogin', 'cursorCli', 'cursorLogin',
   'ollamaApp', 'ollamaModel', 'lmStudioApp',
 ]);
 const setupStep = z.strictObject({

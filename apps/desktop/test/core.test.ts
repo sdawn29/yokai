@@ -926,17 +926,15 @@ test('Grok Build signs in with the cached token and applies the chosen model and
   await assert.rejects(run(), { code: 'FORBIDDEN', message: /Sign in with the Grok Build CLI/ });
 });
 
-test('saved Cursor threads and settings move to Grok Build', async (context) => {
+test('saved Cursor threads and settings stay Cursor’s', async (context) => {
   const id = randomUUID();
   const [restored] = parseStoredThreads([{
     id, title: 'Original thread', provider: 'cursor', model: { id: 'gpt-5', name: 'GPT-5' },
     resume: { sessionId: 'cursor-session', roots: [tmpdir()] },
     turns: [{ id: randomUUID(), provider: 'cursor', model: { id: 'gpt-5', name: 'GPT-5' }, prompt: 'Keep', response: 'Kept', status: 'completed' }],
   }]);
-  assert.equal(restored!.provider, 'grok');
-  assert.equal(restored!.model, undefined);
-  assert.equal(restored!.resume, undefined);
-  assert.deepEqual([restored!.turns[0]!.provider, restored!.turns[0]!.model?.name, restored!.turns[0]!.response], ['grok', 'GPT-5', 'Kept']);
+  assert.deepEqual([restored!.provider, restored!.model?.id, restored!.resume?.sessionId, restored!.turns[0]!.provider],
+    ['cursor', 'gpt-5', 'cursor-session', 'cursor']);
 
   const directory = await mkdtemp(path.join(tmpdir(), 'yokai-settings-'));
   context.after(() => rm(directory, { recursive: true, force: true }));
@@ -947,9 +945,8 @@ test('saved Cursor threads and settings move to Grok Build', async (context) => 
   const settings = new SettingsStore(filename, {});
   const { external } = await settings.load();
   assert.equal(settings.snapshot().loadError, undefined);
-  assert.equal(external.grok.enabled, false);
-  assert.equal(external.grok.custom, false);
-  assert.match(external.grok.path, /[/\\]\.grok[/\\]bin[/\\]grok$/);
+  assert.deepEqual([external.cursor.enabled, external.cursor.custom, external.cursor.path], [false, true, '/opt/bin/cursor-agent']);
+  assert.equal(external.grok.enabled, true);
 });
 
 test('a model\u2019s settings come from the catalog entry that offers them', () => {
@@ -1023,6 +1020,19 @@ async function codexFixture(context: TestContext) {
   context.after(() => adapter.close());
   return { adapter, executable, workspace };
 }
+
+test('Codex loads project settings only for folders Yokai says are trusted', async (context) => {
+  const { executable, workspace } = await codexFixture(context);
+  await writeFile(path.join(workspace, '.trusted'), '');
+  const adapter = codexAgent(executable, workspace, [], () => {}, undefined, undefined, undefined, false, true);
+  context.after(() => adapter.close());
+  let text = '';
+  // The fake server refuses a thread whose settings do not match its marker.
+  await adapter.run({ scenario: 'reply', prompt: 'show mode' }, {
+    signal: new AbortController().signal, emitText(chunk) { text += chunk; }, requestApproval: async () => 'denied',
+  });
+  assert.match(text, /Active mode is/);
+});
 
 test('Codex is told what each access level means, and asks where managed settings rule one out', async (context) => {
   const signal = new AbortController().signal;

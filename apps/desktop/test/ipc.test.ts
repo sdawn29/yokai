@@ -21,7 +21,7 @@ function handler(tool: IpcHandlers['tool']): IpcHandlers {
     cancelSetupInstall: async () => assert.fail('Unexpected install cancellation'),
     copySetupCommand: async () => assert.fail('Unexpected clipboard write'),
     openSetupGuide: async () => assert.fail('Unexpected external link'),
-    agentSnapshot: async () => ({ revision: 0, sessions: [], grokAvailable: false, codexAvailable: false, claudeAvailable: false }),
+    agentSnapshot: async () => ({ revision: 0, sessions: [], grokAvailable: false, codexAvailable: false, claudeAvailable: false, cursorAvailable: false }),
     deleteAgentSession: async () => assert.fail('Unexpected thread deletion'),
     openTerminal: async () => assert.fail('Unexpected terminal start'),
     writeTerminal: async () => assert.fail('Unexpected terminal input'),

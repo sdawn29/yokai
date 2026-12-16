@@ -66,6 +66,7 @@ async function prepare(context: TestContext, options: { npm?: boolean; ollama?: 
       grok: Boolean(findAgentExecutable(bin('grok'))),
       codex: Boolean(findAgentExecutable(bin('codex'))),
       claude: Boolean(findAgentExecutable(bin('claude'))),
+      cursor: Boolean(findAgentExecutable(bin('cursor-agent'))),
     }),
     ports: () => ({ ollama, lmstudio: unused }),
     onInstalled: async (id) => { installed.push(id); },

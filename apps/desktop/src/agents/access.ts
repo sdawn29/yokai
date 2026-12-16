@@ -6,7 +6,7 @@ import type { AccessLevel } from '@yokai/workbench-contract';
 export type ApprovalSubject = 'plan' | 'tool' | { edits: readonly string[] };
 
 /** Editing these could widen what an agent may do, so Accept edits still asks. */
-const protectedNames = new Set(['.git', '.claude', '.codex', '.grok', '.agents', '.mcp.json']);
+const protectedNames = new Set(['.git', '.claude', '.codex', '.cursor', '.grok', '.agents', '.mcp.json']);
 const guarded = (relative: string) => relative.split(path.sep).some((part) => protectedNames.has(part.toLowerCase()));
 
 /** Where a path really is, following links. Nothing when that cannot be known. */

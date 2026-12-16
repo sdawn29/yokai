@@ -1,6 +1,6 @@
 # Yokai
 
-A desktop-first, extension-first AI agent harness. Yokai includes a desktop workbench, a local extension runtime, mock sessions, native chat through Ollama and LM Studio, Codex through App Server, Claude Code through the Claude Agent SDK, and Grok Build (formerly Cursor) over ACP. The Hello Yokai extension adds a command, a view and an echo tool.
+A desktop-first, extension-first AI agent harness. Yokai includes a desktop workbench, a local extension runtime, mock sessions, native chat through Ollama and LM Studio, Codex through App Server, Claude Code through the Claude Agent SDK, and Grok Build and Cursor over ACP. The Hello Yokai extension adds a command, a view and an echo tool.
 
 ## Run locally
 
@@ -41,6 +41,12 @@ To delete a thread, open it, choose **Delete thread** from the **•••** men
 
 Yokai stores projects and up to 12 agent threads in `workbench/workbench.sqlite` under the Electron profile. Threads have no fixed turn limit. Search matches saved titles, prompts, and replies. On first launch with SQLite, Yokai imports the existing `projects.json` and `threads.json` files and leaves them in place as backups. App settings stay in `workbench/settings.json`.
 
+### Trust a folder
+
+The first time an agent is about to run in a folder, Yokai asks whether to trust it. One answer covers Claude Code, Codex, Grok Build and Cursor, and Yokai remembers it. Trusting lets the folder's own agent settings, hooks and MCP servers run with your user account, so trust only folders whose contents you trust. **Cancel** starts nothing. Until you trust a project, the model and command lists don't include what the project itself adds.
+
+There is no control to withdraw trust yet. Quit Yokai and delete the folder from `trusted-folders.json` in `~/Library/Application Support/Yokai/`. Grok Build and Cursor also keep their own records, so remove it there too.
+
 ### Use slash commands
 
 Type `/` at the start of a message to list commands, keep typing to narrow them and press **Enter** to choose. **Escape** closes the list.
@@ -58,7 +64,7 @@ Reopen a saved mock thread from the sidebar to continue it. Yokai keeps partial 
 
 ### Connect Grok Build
 
-Cursor's CLI is now [Grok Build](https://docs.grok.com/build/cli/reference), and Yokai runs its `grok` command in place of `cursor-agent`. Saved Cursor threads keep their transcripts and move to Grok Build; the next message starts a fresh Grok session. A saved `cursor-agent` path is dropped.
+Grok Build is xAI's [`grok` command](https://docs.grok.com/build/cli/reference). Cursor's own CLI, which the same company now calls the legacy CLI, is a separate provider below. Threads that an earlier Yokai moved from Cursor to Grok Build stay with Grok Build.
 
 1. Install with `curl -fsSL https://x.ai/cli/install.sh | bash`, then sign in with `grok login`.
 2. Run `pnpm build && pnpm start`. Yokai checks `~/.grok/bin/grok` on launch. If your CLI lives elsewhere, select it under **Settings → Grok Build** or use an absolute launch override, for example `YOKAI_GROK=/path/to/grok pnpm start`.
@@ -71,6 +77,14 @@ Choose what Grok may do without asking with **Access**, and turn on **Plan mode*
 Grok Build uses its own account, configured tools and allow rules. After restarting Yokai, reopen a saved thread to resume it when the CLI still has the original session. The browser preview uses sample sessions.
 
 This adapter follows the [published Grok Build source](https://github.com/xai-org/grok-build) and is tested against a fake CLI. It was also checked against a signed-in `grok` 1.0.112; [the decision record](docs/DECISIONS.md#grok-build-feature-parity) says which parts.
+
+### Connect Cursor
+
+1. Install with `curl https://cursor.com/install -fsS | bash`, then sign in with `cursor-agent login`. The installer also adds an `agent` command, which can replace one of the same name from another tool.
+2. Run `pnpm build && pnpm start`. Yokai checks `~/.local/bin/cursor-agent`. Select another copy under **Settings → Cursor** or set `YOKAI_CURSOR_AGENT=/path/to/cursor-agent`.
+3. Choose a Cursor model from the composer's **Model** menu and send a prompt.
+
+Cursor's own settings decide what it asks about. By default it can read and edit project files without asking at any access level, and runs without asking whatever your Cursor configuration already allows, so **Ask** covers only the requests Cursor sends. **Auto** is not available. Plans arrive as cards, and Cursor's checklist shows under the reply. Approving a plan leaves Plan mode; send a message to have it carried out. Cursor may ask its questions in the reply text. Cursor cannot be steered during a reply and its replies cannot be forked. The model you pick also becomes the Cursor CLI's own default. Cursor no longer publishes documentation for this interface; see [the decision log](docs/DECISIONS.md#cursor-over-acp) for what was and was not verified.
 
 ### Connect Codex App Server
 
@@ -104,7 +118,7 @@ Yokai drives your installed `claude` through the [Claude Agent SDK](https://code
 
 ### Access levels
 
-Claude Code, Codex and Grok Build offer the same four, from the chip under the composer, the **Access** row of its **+** menu or `/access`.
+Claude Code, Codex and Grok Build offer the same four, from the chip under the composer, the **Access** row of its **+** menu or `/access`. Cursor shows them too, without Auto, and [decides for itself what to ask about](#connect-cursor).
 
 | Level | Edit inside the project | Command, or anything else |
 |---|---|---|

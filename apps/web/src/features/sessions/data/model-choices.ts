@@ -28,10 +28,11 @@ export function findModelChoice(groups: readonly AgentChoices[], value: string) 
   return undefined;
 }
 
-export function useModelChoices({ grokAvailable, codexAvailable, claudeAvailable, nativeModels, projectId, enabled = true, session }: {
+export function useModelChoices({ grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, projectId, enabled = true, session }: {
   grokAvailable: boolean;
   codexAvailable: boolean;
   claudeAvailable: boolean;
+  cursorAvailable: boolean;
   nativeModels?: NativeModels;
   projectId?: string;
   enabled?: boolean;
@@ -41,13 +42,16 @@ export function useModelChoices({ grokAvailable, codexAvailable, claudeAvailable
   const grokEnabled = grokAvailable && usesCatalog('grok');
   const codexEnabled = codexAvailable && usesCatalog('codex');
   const claudeEnabled = claudeAvailable && usesCatalog('claude');
-  const cached = useCachedModelCatalogs(grokEnabled || codexEnabled || claudeEnabled, projectId).data;
+  const cursorEnabled = cursorAvailable && usesCatalog('cursor');
+  const cached = useCachedModelCatalogs(grokEnabled || codexEnabled || claudeEnabled || cursorEnabled, projectId).data;
   const grok = useAgentModels('grok', grokEnabled, projectId);
   const codex = useAgentModels('codex', codexEnabled, projectId);
   const claude = useAgentModels('claude', claudeEnabled, projectId);
+  const cursor = useAgentModels('cursor', cursorEnabled, projectId);
   const grokModels = grok.data ?? cached?.grok;
   const codexModels = codex.isError ? undefined : codex.data;
   const claudeModels = claude.data ?? cached?.claude;
+  const cursorModels = cursor.data ?? cached?.cursor;
 
   function options(provider: ExternalAgentProvider, available: readonly AgentModel[], catalogPreview?: Actions['listAgentModels']['result']): ModelOption[] {
     const current = session?.provider === provider ? session : undefined;
@@ -86,14 +90,16 @@ export function useModelChoices({ grokAvailable, codexAvailable, claudeAvailable
   if (grokAvailable) groups.push({ provider: 'grok', items: options('grok', grokModels?.options ?? [], grokModels) });
   if (codexAvailable) groups.push({ provider: 'codex', items: options('codex', codexModels?.options ?? [], codexModels) });
   if (claudeAvailable) groups.push({ provider: 'claude', items: options('claude', claudeModels?.options ?? [], claudeModels) });
+  if (cursorAvailable) groups.push({ provider: 'cursor', items: options('cursor', cursorModels?.options ?? [], cursorModels) });
   for (const provider of nativeAgentProvider.options) {
     const model = nativeModels?.[provider];
     if (model) groups.push({ provider, items: [{ value: provider, label: model.name }] });
   }
   groups.push({ provider: 'mock', items: [{ value: 'mock', label: 'Mock agent' }] });
-  return { groups, agentCatalogs: { grok: grokModels, claude: claudeModels, codex: codexModels }, catalogs: {
+  return { groups, agentCatalogs: { grok: grokModels, claude: claudeModels, codex: codexModels, cursor: cursorModels }, catalogs: {
     [agentProviderNames.grok]: { ...grok, data: grokModels },
     Codex: { ...codex, data: codexModels },
     [agentProviderNames.claude]: { ...claude, data: claudeModels },
+    [agentProviderNames.cursor]: { ...cursor, data: cursorModels },
   } };
 }

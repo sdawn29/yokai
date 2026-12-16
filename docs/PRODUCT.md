@@ -4,7 +4,7 @@
 - Name: Yokai.
 - Desktop application is the primary interface; CLI is secondary.
 - General-purpose, not limited to coding.
-- Connect locally installed Claude Code, Codex CLI and Grok Build using supported protocols/adapters.
+- Connect locally installed Claude Code, Codex CLI, Grok Build and Cursor using supported protocols/adapters.
 - Connect directly to multiple model providers, including local inference, through replaceable adapters.
 - Developers can build and distribute plugins that extend supported UI and runtime capabilities without editing core.
 - Custom tools should be reusable across native and external agents where supported.

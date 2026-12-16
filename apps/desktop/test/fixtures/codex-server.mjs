@@ -67,6 +67,10 @@ for await (const line of createInterface({ input: process.stdin })) {
       assert.equal(params.approvalPolicy, 'on-request');
       assert.equal(params.approvalsReviewer, 'user');
       assert.equal(params.cwd, process.cwd());
+      // Project settings are switched on per thread, and only for folders the person trusted.
+      // Yokai's own empty folders, used for titles and summaries, are never trusted.
+      assert.deepEqual(params.config?.projects, marker('trusted') && !/^yokai-(acp|agent-discovery)-/.test(path.basename(process.cwd()))
+        ? Object.fromEntries(params.runtimeWorkspaceRoots.map((root) => [root, { trust_level: 'trusted' }])) : undefined);
       const fork = method === 'thread/fork';
       if (fork) {
         assert.equal(params.threadId, 'server-thread');

@@ -64,7 +64,7 @@ export class ProviderSetup {
         command: `npm install --global --prefix ~/${setupConfig.prefix} ${name}@${version}`,
       });
     };
-    const signIn = (id: 'grokLogin' | 'codexLogin' | 'claudeLogin', provider: ExternalAgentProvider, name: string, args: string) =>
+    const signIn = (id: 'grokLogin' | 'codexLogin' | 'claudeLogin' | 'cursorLogin', provider: ExternalAgentProvider, name: string, args: string) =>
       step({
         id, provider, title: 'Sign in', state: 'unchecked', command: `${this.invocation(name)} ${args}`,
         detail: 'Run this in a terminal. Yokai does not read your account.',
@@ -89,6 +89,13 @@ export class ProviderSetup {
           command: setupConfig.claudeCliCommand,
         }),
         signIn('claudeLogin', 'claude', 'claude', 'auth login'),
+        step({
+          id: 'cursorCli', provider: 'cursor', title: 'Cursor CLI', state: found(available.cursor),
+          detail: available.cursor ? 'Runs Cursor and handles sign-in. Found on this computer.'
+            : 'Runs Cursor and handles sign-in. Run Cursor’s installer in a terminal.',
+          command: setupConfig.cursorCliCommand,
+        }),
+        signIn('cursorLogin', 'cursor', 'cursor-agent', 'login'),
         step({
           id: 'ollamaApp', provider: 'ollama', title: 'Ollama', state: found(models !== undefined),
           detail: models ? `Running on port ${ports.ollama}.` : `Install and open Ollama. Yokai looks for it on port ${ports.ollama}.`,

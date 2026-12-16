@@ -100,6 +100,8 @@ Offer one-click installs only where a pinned package or a local API exists: `@op
 
 ## Grok Build replaces Cursor
 
+Partly superseded by Cursor over ACP, below: Cursor is a provider again and saved `cursor` data is no longer rewritten.
+
 Cursor's CLI is now Grok Build. On December 16, 2026 the Cursor adapter became the Grok Build adapter: provider ID `grok`, executable `~/.grok/bin/grok`, override `YOKAI_GROK`. Saved threads move to `grok` with their transcripts, without Cursor's session or model. A saved `cursor-agent` path is dropped and the provider's on/off switch carries over.
 
 Checked against the [xai-org/grok-build source](https://github.com/xai-org/grok-build) on `main`, and the handshake against an installed, signed-out `grok` 1.0.112:
@@ -126,6 +128,28 @@ Checked against a signed-in `grok` 1.0.112 through the built adapter: model and 
 
 A background task that finishes and wakes Grok between Yokai turns updates the activity list, but that unprompted reply is not shown.
 
+## Cursor over ACP
+
+On December 16, 2026 Cursor was added again, beside Grok Build. The product is now named Grok Build and calls `cursor-agent` the [legacy CLI](https://docs.grok.com/build/agents-window/cloud-agent/self-hosted/worker-reference), but it is still distributed, and the [ACP registry](https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json) lists it as Cursor, release 2026.12.14, started with `cursor-agent acp`. Cursor's ACP documentation page now redirects to Grok Build's, which describes only `grok`.
+
+The protocol details first came from Yokai's earlier Cursor adapter and from open-source clients, chiefly [niradler/orc](https://github.com/niradler/orc/pull/617) and [mrmans0n/alas](https://github.com/mrmans0n/alas/issues/1362). Release 2026.12.15-99da7c2 was then installed with Cursor's script and its ACP code read:
+
+- It reads the stored login when it starts. `authenticate` opens a browser only when there is none, so Yokai never calls it.
+- It offers `session/load` and `session/list`, HTTP MCP and images, with no embedded context and no session delete.
+- `cursor/list_available_models` returns every model with its settings and creates no session, so discovery uses it. Choosing a model in a session saves it as Cursor's own default; listing does not.
+- A Thinking on/off switch shares the `thought_level` category with effort, so an option named for effort is preferred.
+- The `cursor/` request and reply shapes match what Yokai sends. The checklist, task and image messages arrive as requests.
+- A permission request carries a title, a kind and sometimes a diff, never the input. Deletes are reported as edits.
+
+Then run signed in, in throwaway folders:
+
+- A folder not trusted in Cursor is refused with "Workspace Trust Required". Trust lets the project's own permission rules, hooks and MCP servers load, so Yokai passes `--trust` only once the person has agreed ([Folder trust](#folder-trust)).
+- Project files were written and edited without a permission request. A command off the allowlist and a delete asked. A delete is requested as an edit, so Yokai keeps the tool call's `delete` kind and Accept edits still asks.
+- Approving a plan does not leave Plan mode, so Yokai switches to Agent when that turn ends.
+- Text before and after a tool call arrives with no break, so Yokai adds one.
+- Replies, the checklist, model, effort and context settings, and resume through `session/load` worked.
+- With the default model, Cursor offered no question tool and asked in its reply text. The question card is tested only against the fake.
+
 ## Claude Code through the Agent SDK
 
 Move Claude Code from the ACP bridge to `@anthropic-ai/claude-agent-sdk` 0.3.346 with `@anthropic-ai/sdk` 1.20.0, so it is native like Codex. One streaming-input `query()` per thread drives the installed `claude` (`pathToClaudeCodeExecutable`), so the sign-in, settings and permissions stay the person's. The SDK's per-platform binary packages are in `ignoredOptionalDependencies`, so only the installed CLI runs. `YOKAI_CLAUDE` replaces `YOKAI_CLAUDE_ACP`, and a saved `claude-agent-acp` path is dropped. Verified against Claude Code 2.1.332 before building: steering with `priority: 'next'` joins the running turn; a thread started over the ACP bridge resumes under the same session ID with its context; background tasks are listable; the SDK reports no live command output because the bridge also sent it only to clients that asked for terminal output. Not verified live: that a fork point recorded from a streamed reply matches the saved transcript, and that results list steered message IDs. Open: Anthropic's terms on subscription use from a third-party app. [Agent SDK overview](https://code.claude.com/docs/en/agent-sdk/overview)
@@ -150,3 +174,14 @@ On December 16, 2026 the per-agent **Mode** lists were replaced by Ask, Accept e
 - Grok Build runs `mkdir`, `touch` and read-only commands without asking in its `default` mode (its `22-permissions-and-safety` guide), so Yokai never sees them. Only an `ask` rule changes that, and Yokai does not write agent configuration.
 
 Full access was left to the fake CLIs, as running it would have meant real agents with nothing checked.
+
+## Folder trust
+
+On December 16, 2026, at the project owner's request, Yokai asks before an agent runs in a new folder and passes the answer to each CLI. One answer per folder covers every provider. It is a native dialog owned by the main process, so every way of starting a thread goes through it and the renderer cannot answer it. Checked with the installed CLIs in throwaway folders:
+
+- `cursor-agent` 2026.12.15: `session/new` is refused without `--trust` and opens with it. A trust record was written for an `--add-dir` folder too.
+- `grok` 1.0.112: `--trust` ahead of `agent ... stdio` records the launch folder. An added folder was not recorded; its documentation says added folders contribute only `deny` and `ask` permission rules.
+- `codex-cli` 0.177.1: a project's `.codex` MCP server did not start in a plain read-only thread, and did with `projects.<folder>.trust_level` in the `thread/start` config, with nothing written to `config.toml`. A `workspace-write` `thread/start` records trust in the person's config by itself; Yokai starts threads read-only.
+- Claude Code: taken from its security, permissions and Agent SDK documentation, not probed.
+
+Not verified: Grok Build with more than one project folder, and the dialog followed by a real reply from each CLI in the app.

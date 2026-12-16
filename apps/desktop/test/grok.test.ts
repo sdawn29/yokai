@@ -40,6 +40,15 @@ async function until(predicate: () => boolean) {
   assert.ok(predicate(), 'Expected condition to become true');
 }
 
+test('Grok Build is told to trust a folder only when Yokai says it is trusted', async (context) => {
+  const { create, workspace } = await setup(context);
+  assert.match(await run(create(), 'folder trust'), /Folder trusted: false$/);
+  const executable = path.join(workspace, 'grok-fixture.mjs');
+  const trusted = grokAgent(executable, workspace, [], () => {}, undefined, undefined, undefined, true);
+  context.after(() => trusted.close());
+  assert.match(await run(trusted, 'folder trust'), /Folder trusted: true$/);
+});
+
 test('Grok Build turns its own Auto on only at that level and never turns approvals off', async (context) => {
   const { create, published } = await setup(context);
   const thread = create();

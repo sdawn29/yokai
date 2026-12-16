@@ -10,7 +10,7 @@ import { WatchingYokaiMark } from '../../../app/yokai-mark';
 import { useCreateAgentSession } from '../data/agent-mutations';
 import { findModelChoice, useModelChoices } from '../data/model-choices';
 import { useSessionPreview } from '../preview-state';
-import { catalogAsks } from './access-select';
+import { catalogAsks, cursorOwnRules } from './access-select';
 import { ModelPicker } from './model-picker';
 import { useHint } from '../../shortcuts';
 import { ModelCatalogFeedback } from './model-catalog-feedback';
@@ -18,7 +18,7 @@ import { SessionComposer } from './session-composer';
 
 const noProject = 'standalone';
 
-export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvailable, codexAvailable, claudeAvailable, nativeModels, loading }: {
+export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, loading }: {
   onCreated(id: string): void;
   projects: Project[];
   projectId?: string;
@@ -26,6 +26,7 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
   grokAvailable: boolean;
   codexAvailable: boolean;
   claudeAvailable: boolean;
+  cursorAvailable: boolean;
   nativeModels?: NativeModels;
   loading: boolean;
 }) {
@@ -43,7 +44,7 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
   const [access, setAccess] = useState<AccessLevel>('ask');
   const projectHint = useHint('composer.project').text;
   const project = projects.find(({ id }) => id === projectId);
-  const { groups, catalogs, agentCatalogs } = useModelChoices({ grokAvailable, codexAvailable, claudeAvailable, nativeModels, projectId, enabled: !projectId || Boolean(project) });
+  const { groups, catalogs, agentCatalogs } = useModelChoices({ grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, projectId, enabled: !projectId || Boolean(project) });
   const defaultChoice = groups.find(({ provider }) => provider === draftAgent)?.provider ?? groups[0]?.provider ?? 'mock';
   const choice = selectedModel?.value ?? defaultChoice;
   const selection = findModelChoice(groups, choice);
@@ -54,7 +55,7 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
   const disabled = Boolean(planMode && !canPlan) || loading || create.isPending || !selection || Boolean(projectId && !project);
   const planSwitch = external && (canPlan || planMode) ? { active: Boolean(planning), onChange: (value: boolean) => setPlanning('new', value) } : undefined;
   const accessChoice = external && !loading
-    ? { value: access, asks: catalogAsks(catalog, selection?.modelId), disabled: create.isPending, onChange: setAccess } : undefined;
+    ? { value: access, asks: catalogAsks(catalog, selection?.modelId), disabled: create.isPending, ownRules: external === 'cursor' ? cursorOwnRules : undefined, onChange: setAccess } : undefined;
 
   function setProject(project?: string) {
     setPlanning('new', undefined);

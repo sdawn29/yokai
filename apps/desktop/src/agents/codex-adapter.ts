@@ -52,7 +52,7 @@ function permissions(access: AccessLevel, limits: Awaited<ReturnType<typeof code
 
 export function codexAgent(executable: string, workspace: string, additionalDirectories: string[],
   modelsChanged: (models?: AgentModels) => void, initialModel?: string, tools?: ToolRegistry,
-  initialSettings?: AgentModelSettings, ephemeral = false): AgentThread {
+  initialSettings?: AgentModelSettings, ephemeral = false, trusted = false): AgentThread {
   const lifetime = new AbortController();
   const roots = [workspace, ...additionalDirectories];
   const work = new CodexWork();
@@ -155,8 +155,12 @@ export function codexAgent(executable: string, workspace: string, additionalDire
       if (!resumeId) selection = catalog.select(initialModel, initialSettings);
       if (tools && !mcp) mcp = await startAgentMcp(tools, lifetime.signal);
       const endpoint = mcp?.configuration;
-      const config = endpoint?.type === 'http' ? { mcp_servers: { yokai: { url: endpoint.url,
+      const bridge = endpoint?.type === 'http' ? { mcp_servers: { yokai: { url: endpoint.url,
         http_headers: { Authorization: endpoint.headers[0]!.value } } } } : undefined;
+      // Loads the folders' own `.codex` settings for this thread, without writing to the person's Codex config.
+      const config = trusted
+        ? { ...bridge, projects: Object.fromEntries(roots.map((root) => [root, { trust_level: 'trusted' }])) }
+        : bridge;
       const method = lastTurnId ? 'thread/fork' : resumeId ? 'thread/resume' : 'thread/start';
       const response = await server.request(method, {
         ...(resumeId ? { threadId: resumeId, excludeTurns: true } : { model: selection.current, ephemeral }),

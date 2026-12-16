@@ -40,7 +40,7 @@ export const browserClient: WorkbenchClient = {
     subscribe: () => () => {},
   },
   agents: {
-    getSnapshot: async () => ({ revision: 0, sessions: [], grokAvailable: false, codexAvailable: false, claudeAvailable: false }),
+    getSnapshot: async () => ({ revision: 0, sessions: [], grokAvailable: false, codexAvailable: false, claudeAvailable: false, cursorAvailable: false }),
     searchConversations: desktopOnly,
     copyReplyCode: (code) => navigator.clipboard.writeText(code),
     openReplyLink: async (url) => { window.open(url, '_blank', 'noopener,noreferrer'); },

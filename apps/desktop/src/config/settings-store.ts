@@ -11,20 +11,6 @@ import type { Actions, ExternalAgentProvider, SettingsSnapshot } from '@yokai/wo
 import { findAgentExecutable } from '../agents/executable';
 import { externalProviderConfig, localProviderConfig, settingsStorage } from './constants';
 
-/** Cursor became Grok Build. Its saved path names a CLI that Yokai no longer runs; the switch still applies. */
-function migrateCursor(saved: unknown) {
-  const parsed = z.looseObject({
-    external: z.looseObject({ cursor: z.unknown() }),
-    externalEnabled: z.looseObject({ cursor: z.unknown(), grok: z.unknown() }).partial().optional(),
-  }).safeParse(saved);
-  if (!parsed.success) return saved;
-  const external: Record<string, unknown> = { ...parsed.data.external };
-  delete external.cursor;
-  const { cursor: enabled, ...externalEnabled } = parsed.data.externalEnabled ?? {};
-  if (enabled !== undefined) externalEnabled.grok ??= enabled;
-  return { ...parsed.data, external, ...(parsed.data.externalEnabled && { externalEnabled }) };
-}
-
 const storedSettings = z.strictObject({
   version: z.literal(1),
   external: z.partialRecord(externalAgentProvider, executablePath.refine(path.isAbsolute)),
@@ -100,7 +86,7 @@ export class SettingsStore {
             length += bytesRead;
           }
           if (length !== info.size) throw new Error('Settings file changed during read');
-          this.saved = storedSettings.parse(migrateCursor(JSON.parse(buffer.toString('utf8', 0, length))));
+          this.saved = storedSettings.parse(JSON.parse(buffer.toString('utf8', 0, length)));
         } finally {
           await file.close();
         }

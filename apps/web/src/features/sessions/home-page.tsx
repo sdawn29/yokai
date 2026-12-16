@@ -127,6 +127,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   const title = overview ? project?.name ?? 'Project' : draft ? 'New thread'
     : sample ? sampleSessions[sample].title : agent?.title ?? 'Agent session';
   const grokAvailable = agents.data?.grokAvailable ?? false;
+  const cursorAvailable = agents.data?.cursorAvailable ?? false;
   const codexAvailable = agents.data?.codexAvailable ?? false;
   const claudeAvailable = agents.data?.claudeAvailable ?? false;
   const defaultSidebarOpen = useLayout((state) => state.homeRightOpen);
@@ -301,7 +302,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     </Modal>
     {agents.data?.historyError && <p role="alert" className="rule-b shrink-0 px-4 py-2 text-ui">{agents.data.historyError}</p>}
     {draft && desktop ? <NewThread onCreated={rememberComposer} projects={projects.data ?? []} projectId={projectId}
-      draftAgent={draftAgent} grokAvailable={grokAvailable} codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}
+      draftAgent={draftAgent} grokAvailable={grokAvailable} cursorAvailable={cursorAvailable} codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}
       loading={agents.isPending || projects.isPending} />
       : overview ? project
       ? <ProjectOverview key={project.id} project={project} threads={agents.data?.sessions.filter((session) => session.projectId === project.id) ?? []} />
@@ -310,7 +311,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
             : <EmptyState title="Project unavailable" description={projects.error?.message} />}
         </div>
       : sample ? <Conversation key={sample} sessionId={sample} />
-      : agent ? <AgentConversation key={agent.id} session={agent} grokAvailable={grokAvailable}
+      : agent ? <AgentConversation key={agent.id} session={agent} grokAvailable={grokAvailable} cursorAvailable={cursorAvailable}
         codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}
         openFile={openActivityFile} />
       : <div className="page-content">

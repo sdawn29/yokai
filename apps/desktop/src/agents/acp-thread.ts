@@ -5,10 +5,11 @@ import { Readable, Writable } from 'node:stream';
 import { z } from 'zod';
 import { agentActivityLimits, agentLimits, agentModelsSchema, agentProviderNames, agentUsageSchema, YokaiError } from '@yokai/workbench-contract';
 import type { AccessLevel, AgentAttachment, AgentCommand, AgentModels, AgentModelSettings, AgentUsage } from '@yokai/workbench-contract';
-import type { ClientConnection, ContentBlock, NewSessionRequest, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, ToolCallUpdate } from '@agentclientprotocol/sdk' with { "resolution-mode": "import" };
-import { acpLimits, grokAcp } from '../config/constants';
+import type { ClientCapabilities, ClientConnection, ContentBlock, NewSessionRequest, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, ToolCallUpdate } from '@agentclientprotocol/sdk' with { "resolution-mode": "import" };
+import { acpLimits, cursorAcp, grokAcp } from '../config/constants';
 import { toolPreview } from './adapter';
 import { agentCommands } from './agent-commands';
+import { cursorExtensions } from './cursor-requests';
 import { approvalDetails } from './approval-details';
 import type { AgentThread, TurnContext } from './adapter';
 import { ContextWindowError, reportsContextOverflow } from './context-window';
@@ -24,7 +25,8 @@ type Acp = typeof import('@agentclientprotocol/sdk', { with: { "resolution-mode"
 type AgentProcess = ChildProcessByStdio<Writable, Readable, null>;
 
 const selectChoices = agentModelsSchema.pick({ current: true, options: true });
-const modeCommand = new RegExp(`^\\s*/(${grokModeCommands.join('|')})(\\s|$)`);
+/** Slash commands that change what runs without asking. The Access control owns that. */
+const permissionCommands = { grok: grokModeCommands, cursor: cursorAcp.permissionCommands };
 /** Grok Build counts cost in ticks, ten billion to the dollar. */
 const ticksPerDollar = 1e10;
 /** Grok Build’s JSON-RPC code for a rate or usage limit. */
@@ -40,6 +42,8 @@ const sessionNotification = z.object({ sessionId: z.string(), update: z.record(z
 const interjected = z.object({ result: z.object({ status: z.literal('queued') }) });
 const subagentCancelled = z.object({ result: z.object({ cancelled: z.literal(true) }) });
 const taskKilled = z.object({ result: z.object({ outcome: z.enum(['killed', 'already_exited']) }) });
+
+const effortIds = ['effort', 'reasoning', 'reasoning_effort', 'thinking_effort'];
 
 function readSelect(config: SessionConfigOption | undefined) {
   if (config?.type !== 'select' || typeof config.id !== 'string' || !config.id.trim() || config.id.length > 256) return;
@@ -59,8 +63,10 @@ export function modelConfiguration(configOptions: readonly SessionConfigOption[]
   const selector = configOptions.find((option) => option.type === 'select' && option.category === 'model');
   const model = readSelect(selector);
   if (!model) return;
-  const effort = readSelect(configOptions.find((option) => option.type === 'select' &&
-    (option.category === 'thought_level' || ['effort', 'reasoning', 'reasoning_effort', 'thinking_effort'].includes(option.id))));
+  // Cursor files its Thinking on/off switch with effort, so an option named for effort comes first.
+  const effort = readSelect(
+    configOptions.find((option) => option.type === 'select' && effortIds.includes(option.id)) ??
+    configOptions.find((option) => option.type === 'select' && option.category === 'thought_level'));
   const contextLength = readSelect(configOptions.find((option) => option.type === 'select' &&
     (option.category == null || option.category === 'model_config') &&
     (/^(?:model[-_])?context(?:[-_](?:size|length|window(?:[-_](?:size|length))?))?$/.test(option.id) ||
@@ -69,6 +75,12 @@ export function modelConfiguration(configOptions: readonly SessionConfigOption[]
     model, effort, contextLength,
     models: { ...model.choices, effort: effort?.choices, contextLength: contextLength?.choices },
   };
+}
+
+/** Cursor's Agent, Plan and Ask switch, when the session offers planning. */
+export function cursorModeSelect(configOptions: readonly SessionConfigOption[]) {
+  const mode = readSelect(configOptions.find((option) => option.type === 'select' && option.category === 'mode'));
+  return mode?.choices.options.some(({ id }) => id === 'plan') ? mode : undefined;
 }
 
 export function terminateAcpProcess(process: AgentProcess) {
@@ -90,6 +102,8 @@ export function terminateAcpProcess(process: AgentProcess) {
 
 async function permission(
   params: RequestPermissionRequest, active: TurnContext | undefined, sessionId: string | undefined, providerName: string, requestSignal?: AbortSignal,
+  /** Cursor can describe a request with its title alone, such as the address it wants to fetch. */
+  titleDescribes = false,
 ): Promise<RequestPermissionResponse> {
   const cancelled = { outcome: { outcome: 'cancelled' } } as const;
   if (!active || active.signal.aborted || params.sessionId !== sessionId) return cancelled;
@@ -98,7 +112,7 @@ async function permission(
   const deny = params.options.find(({ kind }) => kind === 'reject_once');
   const reject = deny ? { outcome: { outcome: 'selected', optionId: deny.optionId } } as const : cancelled;
   const { title, rawInput, content, kind: toolKind, locations } = params.toolCall;
-  const hasDetails = rawInput != null || content?.some((item) => item.type === 'diff');
+  const hasDetails = rawInput != null || content?.some((item) => item.type === 'diff') || (titleDescribes && Boolean(title?.trim()));
   const uniqueOptionIds = new Set(params.options.map(({ optionId }) => optionId)).size === params.options.length;
   if (!hasDetails || allow.length !== 1 || !deny || !uniqueOptionIds) return reject;
 
@@ -187,7 +201,7 @@ function toolIdentity({ title, name, kind }: ToolCallUpdate) {
 
 /** One child and one remote session per Yokai thread. Context is lost if the child exits. */
 export function acpThread({ provider, workspace, additionalDirectories = [], launch, modelsChanged = () => {}, initialModel, initialSettings, tools, authMethods, promptMs = acpLimits.promptMs }: {
-  provider: 'grok';
+  provider: 'grok' | 'cursor';
   workspace: string;
   additionalDirectories?: string[];
   launch: () => AgentProcess;
@@ -200,6 +214,17 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
   promptMs?: number;
 }): AgentThread {
   const name = agentProviderNames[provider];
+  /** Grok Build and Cursor share the protocol, not their extensions. */
+  const cursor = provider === 'cursor';
+  const modeCommand = new RegExp(`^\\s*/(${permissionCommands[provider].join('|')})(\\s|$)`);
+  let modeConfig: ReturnType<typeof cursorModeSelect>;
+  /** What each Cursor tool call was given, since its permission request may leave that out. */
+  const calls = new Map<string, Pick<ToolCallUpdate, 'rawInput' | 'kind'>>();
+  /** Cursor sends the text before and after a tool call as one run, so the break is put back. */
+  let spoke = false;
+  let broken = false;
+  /** Cursor stays in Plan mode after a plan is approved, so the thread leaves it when the turn ends. */
+  let approved = false;
   const lifetime = new AbortController();
   let mcp: Awaited<ReturnType<typeof startAgentMcp>>;
   let acp: Acp | undefined;
@@ -248,24 +273,45 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     if (advertised && advertised.sessionId === sessionId) commandsChanged?.(advertised.commands);
   }
 
-  const sessionModels = () => modelConfig && grokSessionModels(modelConfig.models, planMode);
+  const sessionModels = (): AgentModels | undefined => {
+    if (!modelConfig) return;
+    if (!cursor) return grokSessionModels(modelConfig.models, planMode);
+    // Cursor has no Auto level over ACP.
+    return { ...modelConfig.models, asksAt: ['auto'], ...(modeConfig && { planMode }) };
+  };
+
+  function readConfiguration(configOptions: SessionConfigOption[]) {
+    modelConfig = modelConfiguration(configOptions);
+    if (!cursor) return;
+    modeConfig = cursorModeSelect(configOptions);
+    if (modeConfig) planMode = modeConfig.choices.current === 'plan';
+  }
 
   function publishModels(configOptions: SessionConfigOption[] = []) {
-    modelConfig = modelConfiguration(configOptions);
+    readConfiguration(configOptions);
     modelsChanged(sessionModels());
   }
 
   /** Always-approve stays off at every level: at Full access Yokai answers. Auto is off while planning. */
   async function applyAccess(plans = planMode) {
-    if (!connection || !sessionId) return;
+    if (cursor || !connection || !sessionId) return;
     const auto = access === 'auto' && !plans;
     await connection.agent.notify('_x.ai/yolo_mode_changed', { yolo_mode: false, auto_mode: auto });
     autoOn = auto;
   }
 
-  /** Plan is a session mode in Grok Build. */
+  /** Plan is a session mode in Grok Build, and a setting of the session in Cursor. */
   async function setPlan(next: boolean) {
-    if (!connection || !acp || !sessionId) throw new YokaiError('INVALID_INPUT', 'Plan mode is unavailable for the thread.');
+    const unavailable = () => new YokaiError('INVALID_INPUT', 'Plan mode is unavailable for the thread.');
+    if (!connection || !acp || !sessionId) throw unavailable();
+    if (cursor) {
+      const value = next ? 'plan' : modeConfig?.choices.options.find(({ id }) => id === 'agent')?.id;
+      if (!modeConfig || !value) throw unavailable();
+      const result = await connection.agent.request(acp.methods.agent.session.setConfigOption, { sessionId, configId: modeConfig.id, value });
+      publishModels(result.configOptions);
+      if (planMode !== next) throw new YokaiError('INVALID_OUTPUT', `${name} did not confirm the mode change.`);
+      return;
+    }
     await connection.agent.request(acp.methods.agent.session.setMode, { sessionId, modeId: next ? 'plan' : 'default' });
     await applyAccess(next);
     planMode = next;
@@ -366,15 +412,26 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     const stream = sdk.ndJsonStream(Writable.toWeb(process.stdin), Readable.toWeb(process.stdout) as unknown as ReadableStream<Uint8Array>, {
       maxMessageBytes: acpLimits.maxMessageBytes,
     });
-    connection = sdk.client({ name: 'yokai' })
+    const client = sdk.client({ name: 'yokai' })
       .onNotification(sdk.methods.client.session.update, ({ params }) => {
         const { update } = params;
         if (update.sessionUpdate === 'available_commands_update') {
-          const commands = update.availableCommands.filter((command) => !grokModeCommands.includes(command.name.replace(/^\/+/, '')));
+          const hidden: readonly string[] = permissionCommands[provider];
+          const commands = update.availableCommands.filter((command) => !hidden.includes(command.name.replace(/^\/+/, '')));
           advertised = { sessionId: params.sessionId, commands: agentCommands(commands) };
           publishCommands();
         }
         if (params.sessionId !== sessionId) return;
+        if (cursor && update.sessionUpdate === 'tool_call') broken = spoke;
+        if (cursor && update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text' && active) {
+          if (broken) active.emitText('\n\n');
+          broken = false;
+          spoke = true;
+        }
+        if (cursor && (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update')) {
+          const known = calls.get(update.toolCallId);
+          calls.set(update.toolCallId, { rawInput: update.rawInput ?? known?.rawInput, kind: update.kind ?? known?.kind });
+        }
         if (update.sessionUpdate === 'current_mode_update') {
           // Approving a plan leaves plan mode, and Grok Build can enter it itself.
           const next = update.currentModeId === 'plan';
@@ -435,7 +492,14 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         }
       })
       .onRequest(sdk.methods.client.session.requestPermission, ({ params, signal }) => {
-        return permission(params, active, sessionId, name, signal);
+        if (!cursor) return permission(params, active, sessionId, name, signal);
+        const known = calls.get(params.toolCall.toolCallId);
+        const given = [params.toolCall.rawInput, known?.rawInput].find((input) =>
+          input != null && (typeof input !== 'object' || Object.keys(input).length > 0));
+        // Cursor asks about a delete as an edit. It keeps its own kind, so Accept edits still asks.
+        const kind = known?.kind === 'delete' ? known.kind : params.toolCall.kind ?? known?.kind;
+        const toolCall = { ...params.toolCall, rawInput: given, kind };
+        return permission({ ...params, toolCall }, active, sessionId, name, signal, true);
       })
       .onRequest('_x.ai/ask_user_question', askRequest, ({ params, signal }) => {
         return active && params.sessionId === sessionId ? answerQuestions(params, active, signal) : { outcome: 'cancelled' };
@@ -451,13 +515,14 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
       })
       .onNotification('_x.ai/task_completed', sessionNotification, ({ params }) => {
         if (params.sessionId === sessionId) work.apply(params.update);
-      })
-      .connect(stream);
+      });
+    connection = (cursor ? cursorExtensions(client, () => active, () => { approved = true; }) : client).connect(stream);
     void connection.closed.then(() => close());
     const { agent } = connection;
+    const clientCapabilities: ClientCapabilities = cursor ? cursorAcp.clientCapabilities : {};
     const initialized = await agent.request(sdk.methods.agent.initialize, {
       protocolVersion: sdk.PROTOCOL_VERSION,
-      clientCapabilities: {},
+      clientCapabilities,
       clientInfo: { name: 'yokai', title: 'Yokai', version: '0.1.0' },
     });
     if (initialized.protocolVersion !== sdk.PROTOCOL_VERSION) {
@@ -483,16 +548,17 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
       }
     }
     lifetime.signal.throwIfAborted();
-    // Grok Build gets the other folders as launch flags, and is told about them or it will not look there.
-    const rules = additionalDirectories.length
+    // Both get the other folders as launch flags. Grok Build is also told about them or it will not look there.
+    const rules = !cursor && additionalDirectories.length
       ? `This project also has these source folders, which you may read and edit like the working directory: ${additionalDirectories.map((folder) => JSON.stringify(folder)).join(', ')}`
       : undefined;
     const scope: NewSessionRequest = {
       cwd: workspace,
       mcpServers: mcp ? [mcp.configuration] : [],
       // Named either way, so the person's own always-approve setting does not decide for this thread.
-      _meta: { yoloMode: false, autoMode: (autoOn = access === 'auto' && !planMode), ...(rules && { rules }) },
+      ...(!cursor && { _meta: { yoloMode: false, autoMode: (autoOn = access === 'auto' && !planMode), ...(rules && { rules }) } }),
     };
+    const wantsPlan = planMode;
     if (fork) {
       const copy = await agent.request('_x.ai/session/fork', {
         sourceSessionId: fork.sessionId, sourceCwd: workspace, newCwd: workspace, targetPromptIndex: fork.promptIndex,
@@ -507,9 +573,9 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         : await agent.request(sdk.methods.agent.session.load, request);
       // Keep provider replay separate from the durable Yokai transcript.
       sessionId = resumeId;
-      modelConfig = modelConfiguration(resumed.configOptions ?? []);
+      readConfiguration(resumed.configOptions ?? []);
       // A session saved while planning would otherwise stay there, unseen.
-      await setPlan(planMode);
+      if (!cursor || (modeConfig && planMode !== wantsPlan)) await setPlan(wantsPlan);
       publishCommands();
       return;
     }
@@ -525,7 +591,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         await setOption('model', initialModel, 'model');
       }
       await configureSettings(initialSettings);
-      if (planMode) await setPlan(true);
+      if (wantsPlan && (!cursor || !planMode)) await setPlan(true);
     } catch (error) {
       void close();
       throw error;
@@ -553,6 +619,30 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
       clearTimeout(timer);
     }
   }
+
+  const grokThread = (): Pick<AgentThread, 'watchWork' | 'stopWork' | 'fork'> => ({
+    watchWork(listener) { work.watch(listener); },
+    async stopWork(workId) {
+      await work.stop(workId, async (kind, remote) => {
+        if (!connection) return false;
+        const signal = AbortSignal.timeout(acpLimits.setupMs);
+        if (kind === 'subagent') {
+          const reply = await connection.agent.request('_x.ai/subagent/cancel', { subagentId: remote }, { cancellationSignal: signal, stopWaitingOnCancel: true });
+          return subagentCancelled.safeParse(reply).success;
+        }
+        const reply = await connection.agent.request('_x.ai/task/kill', { sessionId, taskId: remote }, { cancellationSignal: signal, stopWaitingOnCancel: true });
+        return taskKilled.safeParse(reply).success;
+      });
+    },
+    async fork(sourceId, lastTurnId) {
+      const promptIndex = Number(lastTurnId);
+      if (!/^\d+$/.test(lastTurnId) || !Number.isSafeInteger(promptIndex)) throw new YokaiError('NOT_FOUND', `${name} could not find that reply.`);
+      await open(undefined, { sessionId: sourceId, promptIndex });
+      const models = sessionModels();
+      if (!sessionId || !models) throw new YokaiError('PROTOCOL', `${name} did not report a model for the forked thread.`);
+      return { sessionId, models };
+    },
+  });
 
   return {
     setModel,
@@ -587,28 +677,9 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
       }
       return advertised && advertised.sessionId === sessionId ? advertised.commands : [];
     },
-    watchWork(listener) { work.watch(listener); },
-    async stopWork(workId) {
-      await work.stop(workId, async (kind, remote) => {
-        if (!connection) return false;
-        const signal = AbortSignal.timeout(acpLimits.setupMs);
-        if (kind === 'subagent') {
-          const reply = await connection.agent.request('_x.ai/subagent/cancel', { subagentId: remote }, { cancellationSignal: signal, stopWaitingOnCancel: true });
-          return subagentCancelled.safeParse(reply).success;
-        }
-        const reply = await connection.agent.request('_x.ai/task/kill', { sessionId, taskId: remote }, { cancellationSignal: signal, stopWaitingOnCancel: true });
-        return taskKilled.safeParse(reply).success;
-      });
-    },
     resume: (id) => open(id),
-    async fork(sourceId, lastTurnId) {
-      const promptIndex = Number(lastTurnId);
-      if (!/^\d+$/.test(lastTurnId) || !Number.isSafeInteger(promptIndex)) throw new YokaiError('NOT_FOUND', `${name} could not find that reply.`);
-      await open(undefined, { sessionId: sourceId, promptIndex });
-      const models = sessionModels();
-      if (!sessionId || !models) throw new YokaiError('PROTOCOL', `${name} did not report a model for the forked thread.`);
-      return { sessionId, models };
-    },
+    // Cursor has no way over ACP to fork a session or to stop one task of it.
+    ...(!cursor && grokThread()),
     async run({ prompt, attachments, access: level }, context) {
       if (closed) throw new YokaiError('HOST_EXITED', `${name} disconnected. Start a new thread.`);
       const { signal } = context;
@@ -638,7 +709,8 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         requestAnswers: context.requestAnswers && ((...request) => wait(() => context.requestAnswers!(...request))),
       };
       active = turn;
-      turnDiff = new GrokTurnDiff(workspace, process.env[grokAcp.homeEnv] || path.join(homedir(), '.grok'));
+      // Cursor sends whole files with an edit, which the tool rows already show.
+      turnDiff = cursor ? undefined : new GrokTurnDiff(workspace, process.env[grokAcp.homeEnv] || path.join(homedir(), '.grok'));
       const cancel = () => {
         if (!acp || !connection || !sessionId) {
           close();
@@ -652,6 +724,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         signal.throwIfAborted();
         if (modeCommand.test(prompt)) throw new YokaiError('INVALID_INPUT', `Use the Access control to change what ${name} may do without asking.`);
         access = level ?? 'ask';
+        spoke = broken = approved = false;
         if (!sessionId) {
           deadline = setTimeout(expire, acpLimits.setupMs);
           await connect();
@@ -667,20 +740,23 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
           prompt: promptBlocks(prompt, attachments),
         });
         const live = sessionId;
-        context.enableSteering?.(async (text) => {
+        // A second prompt would cancel Cursor's turn, so it cannot be steered.
+        if (!cursor) context.enableSteering?.(async (text) => {
           const reply = await connection!.agent.request('_x.ai/interject', { sessionId: live, text }, { cancellationSignal: signal, stopWaitingOnCancel: true })
             .catch(() => undefined);
           if (!interjected.safeParse(reply).success) throw new YokaiError('INTERNAL', `${name} did not take the instruction.`);
         });
         const result = await pending;
         reportTurnUsage(result._meta);
-        await recordForkPoint(live, turn, signal);
+        if (!cursor) await recordForkPoint(live, turn, signal);
         if (result.stopReason === 'cancelled') throw new YokaiError('CANCELLED', `${name} cancelled the response.`);
         if (result.stopReason !== 'end_turn') throw new YokaiError('INTERNAL', `${name} ended the response: ` + result.stopReason + '.');
+        // The reply stands even if the switch fails. The Plan chip then stays, to turn off by hand.
+        if (approved && planMode) await setPlan(false).catch(() => {});
       } catch (error) {
         if (timeoutError) throw timeoutError;
         if (!sessionId) close();
-        if (acp && error instanceof acp.RequestError && error.code === rateLimited) {
+        if (!cursor && acp && error instanceof acp.RequestError && error.code === rateLimited) {
           // A short limit and a used-up allowance share a code. Only the text tells them apart.
           throw new YokaiError('BUSY', JSON.stringify(error.data)?.includes('usage-exhausted')
             ? `You’ve used up your ${name} usage for this model for now. It resets over time, or you can change your plan with xAI.`
@@ -701,6 +777,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         clearTimeout(cancelTimer);
         signal.removeEventListener('abort', cancel);
         endToolTurn?.();
+        calls.clear();
         active = undefined;
       }
     },

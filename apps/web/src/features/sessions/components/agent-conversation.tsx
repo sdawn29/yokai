@@ -10,7 +10,7 @@ import { useAgentAction, useForkAgentSession } from '../data/agent-mutations';
 import { findModelChoice, modelChoiceValue, useModelChoices } from '../data/model-choices';
 import { useSessionPreview } from '../preview-state';
 import { ProposedPlan } from './plan-mode';
-import { catalogAsks } from './access-select';
+import { catalogAsks, cursorOwnRules } from './access-select';
 import { ModelPicker } from './model-picker';
 import { ModelCatalogFeedback } from './model-catalog-feedback';
 import { SessionComposer } from './session-composer';
@@ -34,11 +34,12 @@ const scenarios = [
   { value: 'failure', label: 'Simulate failure' },
 ];
 
-export function AgentConversation({ session, grokAvailable, codexAvailable, claudeAvailable, nativeModels, openFile }: {
+export function AgentConversation({ session, grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, openFile }: {
   session: AgentSession;
   grokAvailable: boolean;
   codexAvailable: boolean;
   claudeAvailable: boolean;
+  cursorAvailable: boolean;
   nativeModels?: NativeModels;
   openFile(turnId: string, toolCallId: string, path: string, diffLine?: number): void;
 }) {
@@ -70,14 +71,14 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const connectionError = actions.variables?.type === 'resume' ? actions.error : null;
   const isMock = session.provider === 'mock';
   const providerName = agentProviderNames[session.provider];
-  const available = { grok: grokAvailable, codex: codexAvailable, claude: claudeAvailable };
+  const available = { grok: grokAvailable, codex: codexAvailable, claude: claudeAvailable, cursor: cursorAvailable };
   const providerUnavailable = isExternalAgent(session.provider) && !available[session.provider];
   const canUseTranscript = session.historyOnly && isExternalAgent(session.provider) && session.turns.length > 0;
   const usingTranscript = Boolean(canUseTranscript && connectionView === 'transcript');
   const showConnectionOptions = session.historyOnly && !usingTranscript &&
     (providerUnavailable || (!actions.isPending && (!canReconnect || connectionError)));
   const busy = Boolean(active) || actions.isPending || fork.isPending;
-  const { groups, catalogs, agentCatalogs } = useModelChoices({ grokAvailable, codexAvailable, claudeAvailable, nativeModels, projectId: session.projectId,
+  const { groups, catalogs, agentCatalogs } = useModelChoices({ grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, projectId: session.projectId,
     enabled: !session.historyOnly, session });
   const modelValue = modelChoiceValue(session.provider, isNativeAgent(session.provider) ? undefined : session.models?.current ?? session.model?.id);
   const external = isExternalAgent(session.provider) && !providerUnavailable ? session.provider : undefined;
@@ -103,7 +104,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const canPlan = session.provider === 'codex' && !session.historyOnly && !providerUnavailable &&
     (session.models ?? catalog)?.supportsPlanMode;
   const planMode = Boolean(canPlan && (planning ?? latest?.planMode));
-  // Claude Code and Grok Build plan in their session, which can enter or leave planning on its own.
+  // Every agent but Codex plans in its session, which can enter or leave planning on its own.
   const sessionPlans = external && external !== 'codex' && !session.historyOnly && (session.models ?? catalog)?.planMode !== undefined;
   const sessionPlanning = Boolean(session.modelSettings?.planMode ?? session.models?.planMode);
   const planSwitch = canPlan ? { active: planMode, onChange: (value: boolean) => setPlanning(session.id, value) }
@@ -111,6 +112,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const accessChoice = external ? {
     value: session.access ?? 'ask', disabled: busy,
     asks: session.models?.asksAt ?? catalogAsks(catalog, session.model?.id),
+    ownRules: session.provider === 'cursor' ? cursorOwnRules : undefined,
     onChange: (access: AccessLevel) => { if (access !== (session.access ?? 'ask')) actions.mutate({ type: 'access', args: { sessionId: session.id, access } }); },
   } : undefined;
   function sendPrompt(prompt: string, files?: AgentAttachment[], plan = planMode) {

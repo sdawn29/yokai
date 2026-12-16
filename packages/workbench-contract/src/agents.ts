@@ -37,7 +37,7 @@ export function retainTabFiles<File>(files: Partial<Record<WorkspaceFilesTab, Fi
 export const conversationSearchLimits = { query: 160, results: 12, snippet: 240 } as const;
 export const agentSessionId = z.uuid();
 export const nativeAgentProvider = z.enum(['ollama', 'lmstudio']);
-export const externalAgentProvider = z.enum(['grok', 'codex', 'claude']);
+export const externalAgentProvider = z.enum(['grok', 'codex', 'claude', 'cursor']);
 export const agentProvider = z.enum(['mock', ...externalAgentProvider.options, ...nativeAgentProvider.options]);
 export type AgentProvider = z.infer<typeof agentProvider>;
 export type NativeAgentProvider = z.infer<typeof nativeAgentProvider>;
@@ -48,7 +48,7 @@ export function isNativeAgent(provider: AgentProvider): provider is NativeAgentP
 export function isExternalAgent(provider: AgentProvider): provider is ExternalAgentProvider {
   return provider !== 'mock' && !isNativeAgent(provider);
 }
-export const agentProviderNames = { mock: 'Mock', grok: 'Grok Build', codex: 'Codex', claude: 'Claude Code', ollama: 'Ollama', lmstudio: 'LM Studio' } satisfies Record<AgentProvider, string>;
+export const agentProviderNames = { mock: 'Mock', grok: 'Grok Build', codex: 'Codex', claude: 'Claude Code', cursor: 'Cursor', ollama: 'Ollama', lmstudio: 'LM Studio' } satisfies Record<AgentProvider, string>;
 export const mockScenario = z.enum(['reply', 'activity', 'approval', 'failure']);
 export type MockScenario = z.infer<typeof mockScenario>;
 const modelId = z.string().min(1).max(256);
@@ -352,6 +352,7 @@ export const agentSnapshotSchema = z.strictObject({
   grokAvailable: z.boolean(),
   codexAvailable: z.boolean(),
   claudeAvailable: z.boolean(),
+  cursorAvailable: z.boolean(),
   nativeModels: nativeModels.optional(),
   sessions: z.array(agentSessionSchema).max(agentLimits.sessions),
   historyError: z.string().max(256).optional(),
@@ -485,6 +486,7 @@ export const agentActions = {
       grok: agentModelPreviewSchema.optional(),
       codex: agentModelPreviewSchema.optional(),
       claude: agentModelPreviewSchema.optional(),
+      cursor: agentModelPreviewSchema.optional(),
     }),
   },
   listAgentCommands: {

@@ -12,6 +12,9 @@ const launch = ['--no-auto-update', 'agent', '--no-leader', 'stdio'];
 // Yokai must launch exactly this. Tests that spawn the fixture directly pass nothing, or `plain` for an
 // agent that takes neither pictures nor embedded files.
 const args = process.argv.slice(2);
+// Yokai passes `--trust` for folders the person agreed to.
+const trusted = args[1] === '--trust';
+if (trusted) args.splice(1, 1);
 // Other project folders are launch flags, ahead of `agent`.
 const folders = [];
 for (let index = 1; args[index] === '--add-dir';) folders.push(args.splice(index, 2)[1]);
@@ -394,6 +397,7 @@ lines.on('line', (line) => {
           : text === 'workspace' ? 'Workspace: ' + path.basename(process.cwd()) + settings
             : text === 'model' ? 'Model: ' + model + settings
               : text === 'check resumed context' ? 'Resumed: ' + resumed
+                : text === 'folder trust' ? 'Folder trusted: ' + trusted
                 : 'Reply received.');
       reply(id, { stopReason: 'end_turn', _meta: { totalTokens: 1_000 * prompts, usage: { costUsdTicks: 2_500_000_000 } } });
       break;

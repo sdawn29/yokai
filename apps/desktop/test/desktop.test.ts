@@ -10,10 +10,10 @@ import path from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { _electron as electron } from 'playwright-core';
-import type { Locator, Page } from 'playwright-core';
+import type { ElectronApplication, Locator, Page } from 'playwright-core';
 import { macWindowChrome } from '@yokai/workbench-contract';
 import type { DesktopApi } from '@yokai/workbench-contract';
-import { claudeCli, codexCli, grokAcp, lmStudioConfig, ollamaConfig } from '../src/config/constants';
+import { claudeCli, codexCli, cursorAcp, grokAcp, lmStudioConfig, ollamaConfig } from '../src/config/constants';
 
 /** Waits for a log to reach its end, which it glides to. */
 const reachedEnd = (log: Locator) => log.evaluate((element) => new Promise<void>((resolve) => {
@@ -23,7 +23,7 @@ const reachedEnd = (log: Locator) => log.evaluate((element) => new Promise<void>
 }));
 
 async function launchWorkbench(context: TestContext, useGrokFixture: boolean | 'mcp' = false, useCodexFixture = false, localModels: {
-  ollamaPort?: number; lmStudioPort?: number; settingsMode?: boolean; editableLmStudio?: boolean; editableCodex?: boolean; claude?: boolean; toolsOnly?: boolean; terminal?: boolean; prepareProfile?: (profile: string) => Promise<void>;
+  ollamaPort?: number; lmStudioPort?: number; settingsMode?: boolean; editableLmStudio?: boolean; editableCodex?: boolean; claude?: boolean; cursor?: boolean; askTrust?: boolean; toolsOnly?: boolean; terminal?: boolean; prepareProfile?: (profile: string) => Promise<void>;
 } = {},
 ) {
   const { ollamaPort, lmStudioPort, settingsMode, prepareProfile } = localModels;
@@ -34,7 +34,7 @@ async function launchWorkbench(context: TestContext, useGrokFixture: boolean | '
     { config: codexCli, provider: 'codex', enabled: useCodexFixture },
   ];
   const executables: Record<string, string> = {};
-  if (localModels.claude || fixtures.some(({ enabled }) => enabled)) await mkdir(workspace);
+  if (localModels.claude || localModels.cursor || fixtures.some(({ enabled }) => enabled)) await mkdir(workspace);
   for (const { config, provider, enabled } of fixtures) {
     const name = provider === 'grok' && useGrokFixture === 'mcp' ? 'grok-mcp' : provider;
     const executable = path.join(profile, `${name}-fixture.mjs`);
@@ -42,6 +42,8 @@ async function launchWorkbench(context: TestContext, useGrokFixture: boolean | '
     if (enabled) {
       await copyFile(path.resolve(provider === 'codex' ? 'test/fixtures/codex-server.mjs' : 'test/fixtures/grok-acp.mjs'), executable);
       await chmod(executable, 0o700);
+      // The fake Codex expects the folders these tests work in to be trusted.
+      if (provider === 'codex') await writeFile(path.join(profile, '.trusted'), '');
     }
   }
   if (localModels.claude) {
@@ -50,12 +52,19 @@ async function launchWorkbench(context: TestContext, useGrokFixture: boolean | '
     await chmod(claude, 0o700);
     executables[claudeCli.executableEnv] = claude;
   }
+  if (localModels.cursor) {
+    const cursor = path.join(profile, 'cursor-fixture.mjs');
+    await copyFile(path.resolve('test/fixtures/cursor-acp.mjs'), cursor);
+    await chmod(cursor, 0o700);
+    executables[cursorAcp.executableEnv] = cursor;
+  }
   const launchEnv: Record<string, string> = {
     ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
     ...(settingsMode ? { HOME: profile, USERPROFILE: profile } : {}),
     PATH: [path.dirname(process.execPath), process.env.PATH].filter(Boolean).join(path.delimiter),
     ...executables,
     [claudeCli.executableEnv]: executables[claudeCli.executableEnv] ?? path.join(profile, 'unavailable-claude'),
+    [cursorAcp.executableEnv]: executables[cursorAcp.executableEnv] ?? path.join(profile, 'unavailable-cursor'),
     [ollamaConfig.modelEnv]: ollamaPort ? 'fixture-model' : '',
     [ollamaConfig.portEnv]: String(ollamaPort ?? ollamaConfig.defaultPort),
     [lmStudioConfig.modelEnv]: lmStudioPort ? 'fixture-lm-studio' : '',
@@ -63,7 +72,7 @@ async function launchWorkbench(context: TestContext, useGrokFixture: boolean | '
     ANTHROPIC_API_KEY: 'fixture-key-must-not-be-forwarded',
   };
   if (settingsMode) {
-    for (const key of [grokAcp.executableEnv, ollamaConfig.modelEnv, ollamaConfig.portEnv]) delete launchEnv[key];
+    for (const key of [grokAcp.executableEnv, cursorAcp.executableEnv, ollamaConfig.modelEnv, ollamaConfig.portEnv]) delete launchEnv[key];
   }
   if (localModels.editableLmStudio) {
     delete launchEnv[lmStudioConfig.modelEnv];
@@ -84,7 +93,16 @@ async function launchWorkbench(context: TestContext, useGrokFixture: boolean | '
     await rm(profile, { recursive: true, force: true });
     throw error;
   });
+  // Most tests are not about folder trust, so they agree to it. Other dialogs stay as they were.
+  const trustFolders = () => localModels.askTrust ? Promise.resolve() : application.evaluate(({ dialog }) => {
+    const show = dialog.showMessageBox.bind(dialog);
+    dialog.showMessageBox = (async (first: Electron.BaseWindow | Electron.MessageBoxOptions, second?: Electron.MessageBoxOptions) => {
+      if ((second ?? first as Electron.MessageBoxOptions).title === 'Trust this folder?') return { response: 1, checkboxChecked: false };
+      return second ? show(first as Electron.BaseWindow, second) : show(first as Electron.MessageBoxOptions);
+    }) as typeof dialog.showMessageBox;
+  });
   let application = await launch();
+  await trustFolders();
   context.after(async () => {
     await application.close();
     await rm(profile, { recursive: true, force: true });
@@ -97,8 +115,9 @@ async function launchWorkbench(context: TestContext, useGrokFixture: boolean | '
   return { application, page: await currentPage(), workspace, profile, async relaunch() {
     await application.close();
     application = await launch();
+    await trustFolders();
     return currentPage();
-  } };
+  }, current: () => application };
 }
 
 /** Opens a provider's settings page through the Providers list. */
@@ -1673,6 +1692,84 @@ test('Grok Build takes a model before the first message and changes its effort i
   await log.getByText(/Permissions: auto$/).waitFor();
 });
 
+test('Yokai asks once before an agent runs in a folder, and remembers the answer', { timeout: 40_000 }, async (context) => {
+  const { application, page, workspace, profile, relaunch, current } = await launchWorkbench(context, false, false, { cursor: true, askTrust: true });
+  /** Chooses the folder in the picker, and answers each trust question with the next response. */
+  const answer = (app: ElectronApplication, responses: number[]) => app.evaluate(({ dialog }, { folder, responses }) => {
+    const asked: { title?: string; detail?: string }[] = [];
+    (globalThis as { asked?: typeof asked }).asked = asked;
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+    dialog.showMessageBox = (async (_window: Electron.BaseWindow, options: Electron.MessageBoxOptions) => {
+      asked.push({ title: options.title, detail: options.detail });
+      return { response: responses.shift() ?? 0, checkboxChecked: false };
+    }) as typeof dialog.showMessageBox;
+  }, { folder: workspace, responses });
+  const asked = (app: ElectronApplication) => app.evaluate(() => (globalThis as { asked?: { title?: string; detail?: string }[] }).asked!);
+  const send = async (target: Page) => {
+    await target.getByRole('button', { name: 'New thread', exact: true }).click();
+    await target.getByRole('textbox', { name: 'Message', exact: true }).fill('state');
+    await target.getByRole('button', { name: 'Send message', exact: true }).click();
+  };
+
+  await answer(application, [0, 1]);
+  await send(page);
+  for (let attempt = 0; attempt < 100 && !(await asked(application)).length; attempt++) await delay(50);
+  assert.equal((await asked(application))[0]!.title, 'Trust this folder?');
+  assert.ok((await asked(application))[0]!.detail?.startsWith(workspace));
+  // Cancelling starts nothing and keeps what was typed.
+  const message = page.getByRole('textbox', { name: 'Message', exact: true });
+  assert.equal(await message.inputValue(), 'state');
+  assert.equal(await page.getByRole('log', { name: 'Agent conversation' }).count(), 0);
+
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  await page.getByRole('log', { name: 'Agent conversation' }).getByText(/Mode: agent/).waitFor();
+  assert.equal((await asked(application)).length, 2);
+  const stored = JSON.parse(await readFile(path.join(profile, 'trusted-folders.json'), 'utf8'));
+  assert.deepEqual(stored, { version: 1, folders: [workspace] });
+
+  const reopened = await relaunch();
+  await answer(current(), []);
+  await send(reopened);
+  await reopened.getByRole('log', { name: 'Agent conversation' }).getByText(/Mode: agent/).waitFor();
+  assert.deepEqual(await asked(current()), []);
+});
+
+test('a Cursor thread says what Cursor decides itself and shows its plan for approval', { timeout: 40_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, false, false, { cursor: true });
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+
+  await page.getByRole('button', { name: 'New thread', exact: true }).click();
+  const message = page.getByRole('textbox', { name: 'Message', exact: true });
+  const picker = page.getByRole('button', { name: 'Model', exact: true });
+  await picker.press('Enter');
+  await page.getByRole('option', { name: 'Configurable', exact: true }).click();
+  await chooseEffort(page.getByRole('slider', { name: 'Effort', exact: true }), 'High');
+  await page.getByRole('button', { name: 'Use model', exact: true }).click();
+  const note = page.getByText('Cursor decides what to ask about. It may edit project files without asking.', { exact: true });
+  await note.waitFor();
+  const send = page.getByRole('button', { name: 'Send message', exact: true });
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  await message.fill('state');
+  await send.click();
+  await log.getByText(/Model: configurable\. Effort: high\./).waitFor();
+  await page.getByText('Response complete.', { exact: true }).waitFor();
+  await note.waitFor();
+
+  await message.fill('plan');
+  await send.click();
+  await page.getByRole('button', { name: 'Approve plan' }).click();
+  await log.getByText(/"outcome":"accepted"/).waitFor();
+  if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.YOKAI_SCREENSHOTS, 'cursor-thread.png') });
+
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await openProviderPage(page, 'Cursor');
+  await page.getByRole('switch', { name: 'Enable Cursor' }).waitFor();
+  await page.getByRole('button', { name: 'Choose Cursor executable' }).waitFor();
+  if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.YOKAI_SCREENSHOTS, 'cursor-settings.png') });
+});
+
 test('an HTTP-capable ACP agent runs the shared Echo tool through workbench approval', { timeout: 40_000 }, async (context) => {
   const { application, page, workspace } = await launchWorkbench(context, 'mcp');
   await application.evaluate(({ dialog }, folder) => {
@@ -2296,7 +2393,7 @@ test('desktop can pick a catalog model before the first Grok ACP thread', { time
   await newThread.and(page.locator(':enabled')).press('Enter');
   assert.equal(await page.getByRole('combobox', { name: 'Agent', exact: true }).count(), 0);
   const model = page.getByRole('button', { name: 'Model', exact: true });
-  const logo = model.locator('img[src*="grok"]');
+  const logo = model.locator('.picker-choice:not([aria-hidden="true"]) img[src*="grok"]');
   await logo.evaluate((image: HTMLImageElement) => image.decode());
   assert.equal(await model.getAttribute('title'), null);
   await model.click();

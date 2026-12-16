@@ -88,7 +88,7 @@ export class AgentSessions {
       if (configured) nativeModels[provider] = configured.model;
     }
     this.state = { revision: 0, sessions: [], grokAvailable: Boolean(external.grok), codexAvailable: Boolean(external.codex),
-      claudeAvailable: Boolean(external.claude), nativeModels };
+      claudeAvailable: Boolean(external.claude), cursorAvailable: Boolean(external.cursor), nativeModels };
   }
 
   snapshot() {
