@@ -41,6 +41,8 @@ export function useShortcutDispatcher() {
       const chord = chordFrom(event, mac);
       const action = chord && actionWith(chord, useShortcuts.getState().overrides);
       if (!action) return;
+      // Command and Backspace deletes a line while typing.
+      if (chord === 'mod+backspace' && event.target instanceof Element && event.target.closest('input, textarea, [contenteditable]')) return;
       const handler = preferred(useHandlers.getState()[action.id]);
       if (!handler) return;
       event.preventDefault();

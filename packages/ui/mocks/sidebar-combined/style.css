@@ -1,0 +1,57 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+@import "../../src/theme.css";
+@source "../../src";
+@source ".";
+
+@font-face {
+  font-family: Outfit;
+  src: url("../../../../apps/web/src/app/assets/outfit-bold-latin.woff2") format("woff2");
+  font-weight: 700;
+}
+
+/* Rows, headings and section buttons repeat the app's .section-link, .section-heading and .section-nav-link. */
+@layer components {
+  body { @apply m-0 bg-inset text-ui text-ink; font-family: var(--font-sans); }
+  * { corner-shape: squircle; }
+  .side { @apply flex h-full min-h-0 shrink-0 flex-col bg-sidebar; }
+  .bar { @apply rule-b flex h-toolbar shrink-0 items-center gap-1 px-2; }
+  .lights { @apply flex shrink-0 gap-2 ps-0.5; }
+  .side > .bar { @apply gap-0.5 px-1.5; }
+  .side > .bar .icon { @apply size-6.5; }
+  .lights i { @apply size-3 rounded-full bg-edge; }
+  .brand { @apply flex items-center gap-1.5 text-base leading-none font-bold; font-family: Outfit, var(--font-sans); }
+  .icon { @apply ui-focus-inside grid size-control shrink-0 place-items-center rounded-control border-0 bg-transparent p-0 text-subtle hover:bg-raised hover:text-ink aria-[current=page]:bg-selected aria-[current=page]:text-ink ui-press; }
+  .row { @apply ui-focus-inside flex min-h-[1.875rem] w-full min-w-0 shrink-0 cursor-default items-center justify-start gap-2.5 rounded-control border-0 bg-transparent px-2 py-1 text-start text-ui text-muted hover:bg-raised hover:text-ink aria-[current=page]:bg-selected aria-[current=page]:text-ink motion-safe:transition-colors; font-family: inherit; }
+  .lead { @apply grid w-4 shrink-0 place-items-center; }
+  .grow-title { @apply min-w-0 flex-1 truncate; }
+  .meta { @apply shrink-0 text-xs text-subtle tabular-nums; }
+  .label { @apply flex min-h-6 shrink-0 items-center justify-between gap-1 px-2 pt-3 pb-0.5 text-caption font-semibold text-subtle; }
+  .group { @apply grid grid-cols-[minmax(0,1fr)] gap-0.5; }
+  .inset { @apply px-2; }
+  .scroll { @apply min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-2 pb-3; }
+  .item { @apply relative flex min-w-0; }
+  .item-action { @apply absolute end-0.5 top-0.5 flex opacity-0; }
+  .item-action button { @apply h-6.5 min-h-0; }
+  .item-action button[aria-haspopup] { background: transparent !important; }
+  .item:hover > .item-action, .item:focus-within > .item-action, .item:has([data-open]) > .item-action { @apply opacity-100; }
+  .item:hover > .row, .item:has([data-open]) > .row { @apply bg-raised text-ink; }
+  .item > .row[aria-current="page"] { @apply bg-selected; }
+  .item:hover .item-end, .item:focus-within .item-end, .item:has([data-open]) .item-end { @apply invisible; }
+  .frame { @apply relative flex min-h-0 min-w-0 flex-1 overflow-hidden; }
+  /* A floating sidebar is an overlay: the level 2 surface, edge and shadow. */
+  .peek { @apply absolute bottom-2 start-2 top-12 z-20 flex overflow-hidden rounded-overlay shadow-overlay; }
+  .peek .side { @apply bg-transparent; }
+  @media (prefers-reduced-motion: no-preference) {
+    .peek { transition: translate 150ms var(--ease-out), opacity 150ms var(--ease-out); @starting-style { opacity: 0; translate: -12px 0; } }
+  }
+  .alerts { @apply w-80; }
+  .rail { @apply rule-t flex h-toolbar shrink-0 items-center gap-1 px-2; }
+  .nav-button { @apply size-main; }
+  .rail-dot { @apply absolute end-1.5 top-1.5 size-1.5 rounded-full bg-info; }
+  .update { @apply flex shrink-0 items-center gap-0.5 rounded-control bg-info-soft px-1.5 text-xs font-semibold text-info; }
+  .page { @apply mx-auto min-h-0 w-full max-w-2xl flex-1 overflow-y-auto p-8; }
+  .page-row { @apply rule-b flex min-h-12 items-center gap-3 py-2 text-ui; }
+  .home { width: auto !important; @apply shrink-0 ui-focus-inside rounded-control border-0 bg-transparent px-1 text-ink hover:bg-raised; }
+}

@@ -121,6 +121,7 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       answer: (args) => call('answerAgentApproval', args),
       answerQuestion: (args) => call('answerAgentQuestion', args),
       delete: (args) => call('deleteAgentSession', args),
+      update: (args) => call('updateAgentSession', args),
       queue: (args) => call('queueAgentPrompt', args),
     },
     workbench: {

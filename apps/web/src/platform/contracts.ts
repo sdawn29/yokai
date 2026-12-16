@@ -87,6 +87,7 @@ export interface WorkbenchClient {
     answer(args: Actions['answerAgentApproval']['args']): Promise<null>;
     answerQuestion(args: Actions['answerAgentQuestion']['args']): Promise<null>;
     delete(args: Actions['deleteAgentSession']['args']): Promise<null>;
+    update(args: Actions['updateAgentSession']['args']): Promise<null>;
     queue(args: Actions['queueAgentPrompt']['args']): Promise<null>;
   };
   workbench: {

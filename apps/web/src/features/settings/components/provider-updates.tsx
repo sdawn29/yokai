@@ -1,31 +1,19 @@
 import { agentProviderNames } from '@yokai/workbench-contract';
-import { ArrowUpIcon, Button, Modal, StatusLabel, Tooltip } from '@yokai/ui';
+import { Button, Modal, StatusLabel } from '@yokai/ui';
 import { usePreferences } from '../../../app/preferences';
 import { AgentLogo } from '../../sessions';
 import { useProviderUpdates, useSetup, useSetupAction } from '../data/settings-queries';
 import { useUpdatesDialog } from '../data/updates-dialog';
 
-/** The rail button that appears while updates are waiting, and the dialog it opens. */
-export function ProviderUpdatesNotice() {
+/** The updates worth telling about, none when notices are turned off. */
+export function useWaitingUpdates() {
   const { notifyUpdates } = usePreferences();
   const updates = useProviderUpdates().data?.updates ?? [];
-  const review = useUpdatesDialog((state) => state.review);
-  const count = updates.length;
-  const label = count === 1 ? '1 provider update' : `${count} provider updates`;
-
-  return <>
-    {notifyUpdates && count > 0 && <Tooltip text={label} side="right">
-      <button type="button" aria-label={label} aria-haspopup="dialog" onClick={() => review(updates)}
-        className="section-nav-link relative bg-info-soft! text-info!">
-        <ArrowUpIcon size={16} />
-        <span aria-hidden="true" className="absolute -end-0.5 -top-0.5 grid h-3.5 min-w-3.5 place-items-center rounded-sm bg-info px-0.5 text-[0.625rem] font-semibold tabular-nums text-canvas">{count}</span>
-      </button>
-    </Tooltip>}
-    <UpdatesDialog />
-  </>;
+  return notifyUpdates ? updates : [];
 }
 
-function UpdatesDialog() {
+/** Opened from Settings, and drawn by the frame so it survives leaving that page. */
+export function UpdatesDialog() {
   const { reviewing, close } = useUpdatesDialog();
   const open = reviewing.length > 0;
   const setup = useSetup(open).data;

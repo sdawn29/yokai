@@ -6,6 +6,9 @@ import { agentProvider, agentSessionId, projectId, workspacePaneTabs } from '@yo
 import { layoutStorageKey, sidebarLayout } from '../config/constants';
 import type { SidebarSide } from './sidebar-layout';
 
+export const peekTriggers = ['edge', 'button', 'keys'] as const;
+export type PeekTrigger = typeof peekTriggers[number];
+
 interface LayoutState {
   leftOpen: boolean;
   homeRightOpen: boolean;
@@ -27,6 +30,13 @@ interface LayoutState {
   lastProject?: string;
   setLastStart(agent: AgentProvider, project?: string): void;
   setLeftOpen(open: boolean): void;
+  sidebarSort: 'projects' | 'recent';
+  /** What shows the hidden sidebar over the workspace. */
+  peekTrigger: PeekTrigger;
+  /** Notices about threads while the sidebar is hidden. */
+  sidebarAlerts: boolean;
+  doNotDisturb: boolean;
+  setSidebarOptions(options: Partial<Pick<LayoutState, 'sidebarSort' | 'peekTrigger' | 'sidebarAlerts' | 'doNotDisturb'>>): void;
   setHomeRightOpen(open: boolean): void;
   setSummaryOpen(open: boolean): void;
   setSidebarWidth(side: SidebarSide, width: number): void;
@@ -53,6 +63,10 @@ const savedLayout = z.object({
   lastThread: agentSessionId.optional().catch(undefined),
   lastAgent: agentProvider.optional().catch(undefined),
   lastProject: projectId.optional().catch(undefined),
+  sidebarSort: z.enum(['projects', 'recent']).optional().catch(undefined),
+  peekTrigger: z.enum(peekTriggers).optional().catch(undefined),
+  sidebarAlerts: z.boolean().optional().catch(undefined),
+  doNotDisturb: z.boolean().optional().catch(undefined),
 });
 
 export const useLayout = create<LayoutState>()(persist((set) => ({
@@ -60,6 +74,11 @@ export const useLayout = create<LayoutState>()(persist((set) => ({
   homeRightOpen: true,
   summaryOpen: false,
   sidebarWidths: {},
+  sidebarSort: 'projects',
+  peekTrigger: 'edge',
+  sidebarAlerts: true,
+  doNotDisturb: false,
+  setSidebarOptions: (options) => set(options),
   utilityTab: 'browser',
   utilityFile: 'readme',
   utilityTabs: [],
@@ -83,10 +102,13 @@ export const useLayout = create<LayoutState>()(persist((set) => ({
   closeView: (id) => set(({ openViews }) => ({ openViews: openViews.filter((view) => view !== id) })),
 }), {
   name: layoutStorageKey,
-  partialize: ({ leftOpen, homeRightOpen, summaryOpen, sidebarWidths, diffView, utilityTab, lastThread, lastAgent, lastProject }) =>
-    ({ leftOpen, homeRightOpen, summaryOpen, sidebarWidths, diffView, utilityTab, lastThread, lastAgent, lastProject }),
+  partialize: ({ sidebarSort, peekTrigger, sidebarAlerts, doNotDisturb, leftOpen, homeRightOpen, summaryOpen, sidebarWidths, diffView, utilityTab, lastThread, lastAgent, lastProject }) =>
+    ({ sidebarSort, peekTrigger, sidebarAlerts, doNotDisturb, leftOpen, homeRightOpen, summaryOpen, sidebarWidths, diffView, utilityTab, lastThread, lastAgent, lastProject }),
   merge: (stored, current) => {
     const parsed = savedLayout.safeParse(stored);
-    return parsed.success ? { ...current, ...parsed.data, summaryOpen: parsed.data.summaryOpen ?? current.summaryOpen } : current;
+    if (!parsed.success) return current;
+    // A value an earlier version did not save keeps its default.
+    const saved = Object.fromEntries(Object.entries(parsed.data).filter(([, value]) => value !== undefined));
+    return { ...current, ...saved };
   },
 }));

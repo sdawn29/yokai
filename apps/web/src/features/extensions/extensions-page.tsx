@@ -1,12 +1,10 @@
 import { Link } from '@tanstack/react-router';
 import { BlocksIcon, Button, ChevronRightIcon, EmptyState, FolderIcon, PageGroup, PageHeading, StatusLabel, Disclosure } from '@yokai/ui';
 import type { ExtensionSummary, Workbench } from '@yokai/workbench-contract';
-import { useLayout } from '../../app/layout-state';
-import { SidebarAction, SidebarGroupHeading } from '../../app/sidebar';
 import { WorkspaceFrame } from '../../app/workspace-frame';
 import { paths, sampleExtension } from '../../config/constants';
 import { workbenchClient } from '../../platform/client';
-import { SearchLauncher } from '../command-palette';
+import { HomeSidebar } from '../sessions';
 import { effectLabels } from '../tools';
 import { useWorkbench } from '../workbench';
 import { useExtensionActions, useExtensionCredential } from './data/extension-mutations';
@@ -24,23 +22,6 @@ function ExtensionStatus({ status }: { status: ExtensionSummary['status'] }) {
   return <StatusLabel tint indicator={status === 'disabled' ? 'off' : status === 'active' || status === 'ready' ? 'on' : status === 'failed' ? 'failed' : 'attention'}>
     {statusLabels[status]}
   </StatusLabel>;
-}
-
-function ExtensionNavigation({ extensions, selected, onAddFolder }: {
-  extensions: ExtensionSummary[]; selected?: string; onAddFolder?: () => void;
-}) {
-  return <>
-    {onAddFolder && <SidebarAction icon={<FolderIcon size={16} />} onClick={onAddFolder}>Add folder</SidebarAction>}
-    <SearchLauncher />
-    <SidebarGroupHeading>Extensions</SidebarGroupHeading>
-    <nav className="grid gap-0.5" aria-label="Extension pages">
-      <Link to={paths.extensions} activeOptions={{ exact: true }} aria-current={!selected ? 'page' : undefined} className="section-link section-item">Installed</Link>
-      {extensions.map((extension) => <Link key={extension.id} to={paths.extension} params={{ extensionId: extension.id }}
-        aria-current={selected === extension.id ? 'page' : undefined} className="section-link section-item">
-        <BlocksIcon size={16} className="shrink-0" aria-hidden="true" /><span className="truncate">{extension.name}</span>
-      </Link>)}
-    </nav>
-  </>;
 }
 
 const ownsContribution = (extensionId: string, contributionId: string) => contributionId.startsWith(extensionId + '.');
@@ -107,7 +88,6 @@ function ExtensionCredential({ id, endpoint }: { id: string; endpoint: string })
 export function ExtensionsPage({ extensionId }: { extensionId?: string }) {
   const { data, isPending, error } = useWorkbench();
   const actions = useExtensionActions();
-  const leftOpen = useLayout((state) => state.leftOpen);
   const extension = data?.extensions.find(({ id }) => id === extensionId);
   const desktop = workbenchClient.mode === 'desktop';
   const hasOtherExtensions = Boolean(data?.extensions.length) && !data?.extensions.some(({ id }) => id === sampleExtension.id);
@@ -116,7 +96,7 @@ export function ExtensionsPage({ extensionId }: { extensionId?: string }) {
 
   return <WorkspaceFrame section="Extensions" title={extensionId ? extension?.name ?? 'Extensions' : 'Installed'}
     parent={!extensionId || extension ? 'Extensions' : undefined} heading={Boolean(extensionId && !extension)}
-    sidebar={<ExtensionNavigation extensions={data?.extensions ?? []} selected={extensionId} onAddFolder={desktop ? addFolder : undefined} />}>
+    sidebar={<HomeSidebar />}>
     <div className="page-content">
       {isPending && <p role="status" className="loading-placeholder text-ui text-muted">Loading extensions…</p>}
       {(error || actions.error) && <p role="alert" className="text-ui">{(error ?? actions.error)?.message}</p>}
@@ -143,24 +123,24 @@ export function ExtensionsPage({ extensionId }: { extensionId?: string }) {
           description={desktop ? 'Manage extensions trusted for this session.' : 'Open Yokai desktop to add and manage local extensions.'}
           actions={desktop && <>
             {hasOtherExtensions && <Button variant="secondary" disabled={actions.isPending} onClick={() => actions.mutate({ kind: 'add-example' })}>Add Hello Yokai</Button>}
-            {!leftOpen && <Button variant="secondary" disabled={actions.isPending} onClick={addFolder}>
+            <Button variant="secondary" disabled={actions.isPending} onClick={addFolder}>
               <FolderIcon size={15} aria-hidden="true" />Add folder
-            </Button>}
+            </Button>
           </>} />
         {data?.extensions.length === 0 && <EmptyState title="No extensions added." icon={<BlocksIcon size={17} />}
           description={desktop ? 'Start with Hello Yokai to try an extension command, view, and tool.' : 'The desktop app includes Hello Yokai to help you get started.'}
           action={desktop && <Button variant="primary" disabled={actions.isPending} onClick={() => actions.mutate({ kind: 'add-example' })}>Add Hello Yokai</Button>} />}
-        {Boolean(data?.extensions.length) && <ul role="list" className="ui-list">
+        {Boolean(data?.extensions.length) && <nav aria-label="Extension pages"><ul role="list" className="ui-list">
           {data?.extensions.map((item) => <li key={item.id}>
             <Link to={paths.extension} params={{ extensionId: item.id }}
-              className="ui-list-link py-2.5">
+              aria-label={item.name} aria-description={statusLabels[item.status]} className="ui-list-link py-2.5">
               <span className="min-w-0 flex-1 break-words"><strong className="block text-ui font-medium">{item.name}</strong>
                 <code className="block text-xs text-subtle">{item.id} · {item.version}</code></span>
               <ExtensionStatus status={item.status} />
               <ChevronRightIcon size={14} className="shrink-0 text-subtle" aria-hidden="true" />
             </Link>
           </li>)}
-        </ul>}
+        </ul></nav>}
       </>}
     </div>
   </WorkspaceFrame>;

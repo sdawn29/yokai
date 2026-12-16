@@ -59,6 +59,7 @@ export const workbenchChannels = {
   forkAgentSession: 'yokai:forkAgentSession',
   resumeAgentSession: 'yokai:resumeAgentSession',
   sendAgentPrompt: 'yokai:sendAgentPrompt',
+  updateAgentSession: 'yokai:updateAgentSession',
   setAgentAccess: 'yokai:setAgentAccess',
   setAgentModel: 'yokai:setAgentModel',
   switchAgent: 'yokai:switchAgent',

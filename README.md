@@ -33,7 +33,7 @@ Project names, source folders, and agent threads are remembered across launches.
 
 Between turns, open **Model** in the conversation and choose a model from another available agent's tab. The transcript and draft stay in place. The new agent begins a fresh session when you send your next message.
 
-Yokai reopens the thread you had open last. When that or another saved external-agent thread opens, you can start drafting while the provider reconnects. Send becomes available when the connection is ready. If the original session is unavailable, choose **Continue from transcript** to keep using the same thread. Your next message includes recent saved prompts and replies as context for a fresh session with the same provider. You can also choose **Retry connection** if Yokai tried to reconnect.
+Yokai reopens the thread you had open last. When that or another saved external-agent thread opens, you can start drafting while the provider reconnects. Send becomes available when the connection is ready. If reconnecting fails, choose **Continue from transcript** to keep using the same thread. A thread with no saved session does this on its next message without asking. Your next message includes recent saved prompts and replies as context for a fresh session with the same provider. You can also choose **Retry connection** if Yokai tried to reconnect.
 
 Yokai summarizes older Ollama and LM Studio messages as their context grows. When an external agent reports a context-window error that Yokai recognizes, your next message asks that provider to summarize older messages, then starts a fresh provider session with the summary and recent turns. The full saved transcript stays in the thread.
 

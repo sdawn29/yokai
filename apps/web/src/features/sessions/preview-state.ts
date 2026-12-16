@@ -17,6 +17,14 @@ interface SessionPreviewState {
   /** The thread whose deletion was asked for outside its header menu. */
   deleteRequest?: string;
   setDeleteRequest(id?: string): void;
+  renameRequest?: string;
+  setRenameRequest(id?: string): void;
+  /** Marked unread by hand while open, so opening it does not clear the mark. */
+  keptUnread?: string;
+  setKeptUnread(id?: string): void;
+  /** The thread just archived, so the sidebar can offer to bring it back. */
+  archived?: { id: string; title: string };
+  noteArchived(thread?: { id: string; title: string }): void;
   setLastHome(selection: HomeSearch): void;
   setDraft(id: HomeSessionId, draft: string): void;
   clearSentDraft(id: HomeSessionId, draft: string): void;
@@ -37,6 +45,9 @@ export const useSessionPreview = create<SessionPreviewState>()((set) => ({
   messages: {},
   projectExpansion: {},
   setDeleteRequest: (deleteRequest) => set({ deleteRequest }),
+  setRenameRequest: (renameRequest) => set({ renameRequest }),
+  noteArchived: (archived) => set({ archived }),
+  setKeptUnread: (keptUnread) => set({ keptUnread }),
   setProjectExpansion: (changes) => set(({ projectExpansion }) => ({ projectExpansion: { ...projectExpansion, ...changes } })),
   setLastHome: (lastHome) => set({ lastHome }),
   setDraft: (id, draft) => set(({ drafts }) => ({ drafts: { ...drafts, [id]: draft } })),

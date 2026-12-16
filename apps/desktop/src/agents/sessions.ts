@@ -444,6 +444,20 @@ export class AgentSessions {
     }
   }
 
+  /** Renames, pins, archives or marks a thread. */
+  organize({ sessionId, title, pinned, archived, unread }: Actions['updateAgentSession']['args']) {
+    const session = this.state.sessions.find(({ id }) => id === sessionId);
+    if (!session) throw new YokaiError('NOT_FOUND', 'This thread is unavailable.');
+    if (archived && this.running.has(sessionId)) throw new YokaiError('BUSY', 'Stop or finish the current turn before archiving this thread.');
+    this.update(sessionId, (current) => ({
+      ...current,
+      ...(title !== undefined && { title }),
+      ...(pinned !== undefined && { pinned: pinned || undefined }),
+      ...(archived !== undefined && { archived: archived || undefined }),
+      ...(unread !== undefined && { unread: unread || undefined }),
+    }));
+  }
+
   /** Holds a message until the running turn ends. Null takes it back. */
   queue({ sessionId, prompt }: Actions['queueAgentPrompt']['args']) {
     if (!this.state.sessions.some(({ id }) => id === sessionId)) throw new YokaiError('NOT_FOUND', 'This thread is unavailable.');
@@ -551,6 +565,8 @@ export class AgentSessions {
     this.update(sessionId, (current) => ({
       ...current, newAgentSession: undefined, modelSettings: undefined,
       ...(transcriptPrompt && { forkableTurnIds: undefined, historyOnly: undefined, canResume: undefined, model: current.contextLimitReached ? current.model : undefined, models: undefined }),
+      archived: undefined,
+      unread: undefined,
       title: current.turns.length === 0 ? shortThreadTitle(prompt || attachments?.[0]?.name || '') || current.title : current.title,
       turns: [...current.turns, {
         id: run.id, provider: current.provider, model: transcriptPrompt && !current.contextLimitReached ? undefined : current.model,
@@ -883,6 +899,7 @@ export class AgentSessions {
       this.updateTurn(sessionId, run, (turn) => ({
         ...turn, canSteer: undefined, status: 'completed', elapsedMs: Math.round(performance.now() - run.startedTime), toolCalls: settleTools(turn.toolCalls),
       }));
+      this.update(sessionId, (session) => ({ ...session, unread: true }));
       const firstReply = current?.turns.find((turn) => (turn.response.trim() || turn.proposedPlan?.text.trim()) && (turn.status === 'completed' || turn.id === run.id));
       if (!transcriptPrompt && current && firstReply?.id === run.id && (!isNativeAgent(current.provider) || this.native[current.provider] === native)) {
         this.generateTitle(current, firstReply);
@@ -935,7 +952,8 @@ export class AgentSessions {
       try {
         const output = external ? await externalThreadTitle(external, model, prompt, signal) : await native?.(prompt, signal);
         const title = readThreadTitle(output);
-        if (!signal.aborted && title) this.update(session.id, (current) => ({ ...current, title }));
+        // A name the person gave meanwhile stays.
+        if (!signal.aborted && title) this.update(session.id, (current) => current.title === session.title ? { ...current, title } : current);
       } catch {
         // The prompt excerpt remains usable when a provider cannot generate a title.
       }

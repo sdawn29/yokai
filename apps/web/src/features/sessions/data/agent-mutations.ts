@@ -33,6 +33,10 @@ export function useForkAgentSession() {
   });
 }
 
+export function useUpdateAgentSession() {
+  return useMutation({ mutationFn: workbenchClient.agents.update });
+}
+
 export function useDeleteAgentSession() {
   return useMutation({ mutationFn: workbenchClient.agents.delete });
 }

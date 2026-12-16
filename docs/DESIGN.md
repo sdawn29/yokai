@@ -13,18 +13,17 @@ This is the design system for Yokai's renderer (`apps/web`) and shared UI packag
 
 ## Layout
 
-The window is a row of four regions on the canvas color:
+The window is a row of three regions on the canvas color:
 
 | Region | Width | Fill | Contents |
 |---|---|---|---|
-| Section rail | 48 px | sidebar | Home, Extensions, Tools; Settings at the bottom. 32 px icon buttons, 4 px apart. |
-| Section sidebar | 232 px default, resizable | sidebar | Main action, Search, then labelled groups of rows. |
+| Left sidebar | 232 px default, resizable (208 to 400) | sidebar | New thread and Search held at the top; Extensions, Tools and the threads scroll below; a bottom bar with the Yokai mark (Home) and Settings. |
 | Workspace | Remaining | canvas | 44 px header with the breadcrumb, the page status and page actions; then the page. |
 | Utility pane (Home only) | 288 px default, resizable | canvas | Browser and Files tabs; in Files, the file header, then the preview and the tree. |
 
 - Toolbars and headers are 44 px tall. The breadcrumb names the section and the page, such as **Settings / Providers / Codex**, with the last part in ink and semibold.
 - Page content starts 32 px from the workspace edges (24 px from the header) and is capped at a readable width: 704 px for thread content inside a shared 768 px column, 760 px for detail and settings pages, 960 px for the tool runner.
-- Below 960 px the utility pane stays on the right and opens over the workspace, up to 22rem wide; it never moves under the composer. A section sidebar with no room to dock opens over the workspace too. Columns inside the pane, such as a file and its tree, stay side by side at every width, except in Changes: below 480 px its file list goes under the diff.
+- Below 960 px the utility pane stays on the right and opens over the workspace, up to 22rem wide; it never moves under the composer. A left sidebar with no room to dock opens over the workspace too. A hidden sidebar can be peeked at: it floats over the workspace as an overlay with no header of its own. Columns inside the pane, such as a file and its tree, stay side by side at every width, except in Changes: below 480 px its file list goes under the diff.
 
 ## Color
 
@@ -189,7 +188,8 @@ Details are flat `inset` blocks, never an overlay surface, with no radius of the
 
 ### Home and threads
 
-- The sidebar groups threads under projects, then **Standalone threads**. A thread row shows its status at the end: running, needs you or failed.
+- The sidebar lists **Needs you** (waiting or failed), **Pinned**, **Projects**, then standalone **Threads**, or everything under **Recent**. **Archived** is a disclosure at the end.
+- A thread row starts with a 16 px slot for its state (▲ needs you, ⊗ failed, dashed circle running, filled dot unread) or its pin, and ends with its age or project. Hovering shows its actions on a transparent button and a preview card.
 - The header shows the breadcrumb (project, thread), the turn's status label while it runs, and **Thread actions** (•••).
 - The user's message is a right-aligned `raised` bubble, at most 80% wide. The agent's reply uses the full 720 px column under a line naming the agent, its mark, the model and the effort.
 - Failures appear as notices in the reply, above the text that follows them.
@@ -207,19 +207,19 @@ The utility pane's tab row holds **Browser** and **Files** as a segmented choice
 
 ### Extensions
 
-The sidebar lists extensions with their status (On, Off, Failed) and **Add folder**. The detail page has an icon tile, the title, a metadata line (status label, version, ID, folder), a one-line description and the page actions (**Reload**, **Disable**). **What it adds** is a grouped list of contributions; **Recent logs** is an `inset` monospace block with levels in info, caution and danger; an info notice explains that extension processes are trusted code, not a security boundary.
+The page lists installed extensions with their status and **Add folder**. The detail page has an icon tile, the title, a metadata line (status label, version, ID, folder), a one-line description and the page actions (**Reload**, **Disable**). **What it adds** is a grouped list of contributions; **Recent logs** is an `inset` monospace block with levels in info, caution and danger; an info notice explains that extension processes are trusted code, not a security boundary.
 
 ### Tools
 
-The sidebar groups tools by their extension. The runner page has the title, a metadata line (side effects status, ID, extension) and a description, then **Input** and **Result** as two flat panels side by side that stack when the workspace narrows. Input has a Form/JSON segmented choice, labelled fields, **Run tool** as the primary action and **Use example**. Result shows the run's status label, a copy action and the output in an `inset` block. **Recent runs** is a grouped list of time, arguments and status.
+The runner page lists the registered tools across the top, then has the title, a metadata line (side effects status, ID, extension) and a description, then **Input** and **Result** as two flat panels side by side that stack when the workspace narrows. Input has a Form/JSON segmented choice, labelled fields, **Run tool** as the primary action and **Use example**. Result shows the run's status label, a copy action and the output in an `inset` block. **Recent runs** is a grouped list of time, arguments and status.
 
 ### Settings
 
-- Settings pages are listed in the sidebar in groups; **Providers** is under Agents.
+- Settings has its own sidebar: **Back to app**, a settings search, and pages in groups; **Providers** is under Agents.
 - **Providers** is a list and a detail side by side in one hairline box, stacking in a narrow pane. The page header counts the ready providers, says when versions were checked and offers **Check for updates**; a **Notify me about updates** switch row follows.
 - The list groups **Agents** and **Local models**. Each row is the provider mark, the name and a bare status label, at least 48 px tall, with no switch or chevron.
 - The detail has a 40 px emblem, the name, one line about it and its switch. When something stands between the provider and a thread, one panel says so with a single primary action: **Install**, **Sign in**, **Get model** or **Open download page**. **Updates**, **Executable** or **Connection**, and **Install command** follow, separated by rules. Progress is text, never a bar.
-- Waiting updates add a tinted button with a count above Settings on the rail. It opens a dialog that lists each version change and command, with **Later** and **Update** or **Update all**.
+- Waiting updates put a dot on **Settings** in the bottom bar, and a tinted count beside **Providers** in Settings. The count opens a dialog that lists each version change and command, with **Later** and **Update** or **Update all**.
 
 ### Search
 
@@ -257,7 +257,7 @@ The audit's nine changes are all in the code as of December 2026:
 8. **Composer.** The box holds the message and Send; project and model are chips (`ui-chip`) beneath it. `/` opens a short command menu (`SlashMenu`, 17rem) at the start of the draft or after any space, so it works in the middle of a message: up to three skills, then Model, Effort, Context, Access and Plan mode (each only when the agent offers it, with the current value at the row's end and its levels in the card, applied on click), Project, New thread and extension commands with their shortcuts, then All commands. A row with a chevron opens a rounded card on its right while highlighted: a skill's description (read from its file when pointed at), for Model, the models of every agent (the agent in use first, the current one checked) that switch the thread when clicked; Enter on Model still opens the full picker; or, for All skills and All commands, the full list with the description of the one in focus in a second rounded card beside it. Typing replaces the menu with matching commands in one grouped list. From the keyboard, Right enters the card of the highlighted row, Up and Down move inside it (the active choice is announced), Enter or Tab picks, and Left or Escape returns to the list. The cards hide below 44rem.
 9. **Empty and preview states.** `EmptyState` is flat at the page inset with an icon tile; preview-only commands say why they are unavailable.
 
-Thread rows in the Home sidebar show their latest turn's status after the name: **Running**, **Needs you** while an approval is pending, or **Failed**. Nothing shows once a turn completes or stops. Screen readers hear it as the link's description.
+Thread rows in the sidebar show a state shape before the name: needs you, failed, running, or unread once a reply finishes unseen. Screen readers hear it as the link's description.
 
 ## Verification
 

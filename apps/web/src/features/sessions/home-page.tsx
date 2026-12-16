@@ -19,6 +19,7 @@ import { NewThread } from './components/new-thread';
 import { SessionComposer } from './components/session-composer';
 import { SessionNavigation } from './components/session-navigation';
 import { ProjectOverview } from './components/project-overview';
+import { useUpdateAgentSession } from './data/agent-mutations';
 import { useAgentSnapshot } from './data/agent-queries';
 import { HomeUtility } from './components/home-utility';
 import { SummaryButton, SummaryPanel } from './components/summary-panel';
@@ -163,6 +164,15 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   const setLastThread = useLayout((state) => state.setLastThread);
   const openThread = overview ? undefined : agent?.id;
   useEffect(() => { if (openThread) setLastThread(openThread); }, [openThread, setLastThread]);
+
+  const { mutate: updateThread } = useUpdateAgentSession();
+  const keptUnread = useSessionPreview((state) => state.keptUnread);
+  const setKeptUnread = useSessionPreview((state) => state.setKeptUnread);
+  // Looking at a thread reads it, unless it was just marked unread by hand.
+  useEffect(() => {
+    if (keptUnread && keptUnread !== openThread) setKeptUnread(undefined);
+    else if (openThread && agent?.unread && keptUnread !== openThread) updateThread({ sessionId: openThread, unread: false });
+  }, [openThread, agent?.unread, keptUnread, setKeptUnread, updateThread]);
 
   async function updateUtility(patch: Pick<WorkspaceFilesState, 'open' | 'tab' | 'tabs' | 'width'>) {
     if (!workspaceSessionId) {

@@ -1,0 +1,46 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+@import "../../src/theme.css";
+@source "../../src";
+@source ".";
+
+@layer components {
+  body { @apply m-0 bg-inset text-ui text-ink; font-family: var(--font-sans); }
+  * { corner-shape: squircle; }
+  .side { @apply flex h-full min-h-0 shrink-0 flex-col bg-sidebar; }
+  .bar { @apply rule-b flex h-toolbar shrink-0 items-center gap-1 px-2; }
+  .lights { @apply me-1 flex gap-2 ps-1.5; }
+  .lights i { @apply size-3 rounded-full bg-edge; }
+  .icon { @apply ui-focus-inside grid size-control shrink-0 place-items-center rounded-control border-0 bg-transparent p-0 text-subtle hover:bg-raised hover:text-ink aria-[current=page]:bg-selected aria-[current=page]:text-ink ui-press; }
+  .row { @apply ui-focus-inside flex h-7 w-full min-w-0 shrink-0 cursor-default items-center gap-2 border-0 bg-transparent px-3 text-start text-ui text-muted hover:bg-raised hover:text-ink aria-[current=page]:bg-selected aria-[current=page]:text-ink; font: inherit; }
+  .inset-rows .row { @apply h-[1.875rem] gap-2.5 rounded-control px-2; }
+  .lead { @apply grid w-4 shrink-0 place-items-center; }
+  .grow-title { @apply min-w-0 flex-1 truncate; }
+  .meta { @apply shrink-0 text-caption text-subtle tabular-nums; }
+  .label { @apply flex h-7 shrink-0 items-center justify-between gap-1 ps-3 pe-1 text-caption font-semibold text-subtle; }
+  .group { @apply rule-t py-1; }
+  .scroll { @apply min-h-0 flex-1 overflow-y-auto overflow-x-hidden; }
+  .hover-action { @apply opacity-0; }
+  .project:hover .hover-action, .project:focus-within .hover-action { @apply opacity-100; }
+}
+
+@layer components {
+  .item { @apply relative flex min-w-0; }
+  .item-action { @apply absolute end-1 top-0 rounded-control bg-raised opacity-0; }
+  .item:hover > .item-action, .item:focus-within > .item-action, .item:has([data-open]) > .item-action { @apply opacity-100; }
+  .item:hover > .row, .item:has([data-open]) > .row { @apply bg-raised text-ink; }
+  .item > .row[aria-current="page"] { @apply bg-selected; }
+  .item:hover .item-end, .item:focus-within .item-end, .item:has([data-open]) .item-end { @apply invisible; }
+  .chip { @apply ui-focus-inside h-6 shrink-0 rounded-control border-0 bg-transparent px-2 text-caption text-subtle hover:bg-raised hover:text-ink aria-pressed:bg-selected aria-pressed:text-ink; font-family: inherit; }
+  .frame { @apply relative flex min-h-0 min-w-0 flex-1 overflow-hidden; }
+}
+
+@layer components {
+  .badge { @apply pointer-events-none absolute -end-1 -top-1 grid size-3.5 place-items-center rounded-sm bg-canvas text-[10px] leading-none font-bold; }
+  .peek { @apply absolute bottom-2 start-2 top-12 z-20 flex overflow-hidden rounded-surface shadow-overlay; border: 1px solid var(--color-edge); }
+  @media (prefers-reduced-motion: no-preference) {
+    .peek { transition: translate 160ms var(--ease-out), opacity 160ms var(--ease-out); @starting-style { opacity: 0; translate: -12px 0; } }
+  }
+  .alerts { @apply w-80; }
+}

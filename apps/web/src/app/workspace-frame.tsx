@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, Fragment } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
-import { Link } from '@tanstack/react-router';
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { macWindowChrome } from '@yokai/workbench-contract';
-import { BlocksIcon, Button, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightOpenIcon, SettingsIcon, Tooltip, WrenchIcon, ChevronRightIcon } from '@yokai/ui';
+import { Button, ChevronRightIcon, ComposeIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightOpenIcon, SettingsIcon, Tooltip } from '@yokai/ui';
 import { paths, sidebarLayout } from '../config/constants';
+import { SidebarExtras } from '../features/sessions';
 import { useSessionPreview } from '../features/sessions/preview-state';
-import { ProviderUpdatesNotice } from '../features/settings/components/provider-updates';
+import { UpdatesDialog, useWaitingUpdates } from '../features/settings/components/provider-updates';
 import { useHint, useShortcut } from '../features/shortcuts';
 import { nativeTrafficLights, subscribeToFullscreen, workbenchClient } from '../platform/client';
 import { YokaiMark } from './yokai-mark';
@@ -21,23 +22,9 @@ interface SidebarStyles extends CSSProperties {
   '--right-width': string;
   '--traffic-light-inset': string;
   '--collapsed-toolbar-width': string;
-  '--activity-rail-width': string;
+  '--peek-width': string;
   '--pane-left'?: string;
   '--pane-cover'?: number;
-}
-
-const sections = [
-  { name: 'Home', to: paths.home, icon: HouseIcon, action: 'nav.home' },
-  { name: 'Extensions', to: paths.extensions, icon: BlocksIcon, action: 'nav.extensions' },
-  { name: 'Tools', to: paths.tools, icon: WrenchIcon, action: 'nav.tools' },
-] as const;
-
-function SectionLink({ name, to, icon: Icon, action, current, search }: typeof sections[number] & { current: boolean; search?: object }) {
-  const hint = useHint(action);
-  return <Tooltip text={name} shortcut={hint.text} side="right"><Link to={to} search={search}
-    aria-label={name} aria-keyshortcuts={hint.aria} aria-current={current ? 'page' : undefined} className="section-nav-link">
-    <Icon size={16} />
-  </Link></Tooltip>;
 }
 
 /** Whether the right pane fills the window. `setFull` is absent when the pane is not docked. */
@@ -52,7 +39,7 @@ export interface RightPane {
 }
 
 interface WorkspaceFrameProps {
-  section: typeof sections[number]['name'] | 'Settings';
+  section: 'Home' | 'Extensions' | 'Tools' | 'Settings';
   title: string;
   /** Where this page sits, shown before the title, outermost first. */
   parent?: string | readonly string[];
@@ -65,7 +52,7 @@ interface WorkspaceFrameProps {
   ownScroll?: boolean;
 }
 
-/** Section routes own their sidebar and can supply an optional utility pane. */
+/** Section routes fill the one left sidebar and can supply an optional utility pane. */
 export function WorkspaceFrame({ section, title, parent, heading = true, actions, sidebar, rightPane, children, ownScroll = false }: WorkspaceFrameProps) {
   const Title = heading ? 'h1' : 'span';
   const leftOpen = useLayout((state) => state.leftOpen);
@@ -156,20 +143,79 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
     '--right-width': resize.right.width + 'px',
     '--traffic-light-inset': trafficLightInset + 'px',
     '--collapsed-toolbar-width': (sidebarLayout.collapsedToolbarWidth + trafficLightInset) + 'px',
-    '--activity-rail-width': sidebarLayout.activityRailWidth + 'px',
+    '--peek-width': (widths.left ?? sidebarLayout.left.defaultMax) + 'px',
     ...(drag ? { '--pane-left': drag.left + 'px', '--pane-cover': drag.cover } : {}),
   };
   const lastHome = useSessionPreview((state) => state.lastHome);
 
-  useShortcut('view.leftSidebar', () => {
-    resize.shellRef.current?.querySelector('#section-sidebar')?.removeAttribute('data-slide');
+  const panelId = 'section-sidebar';
+  /** `slide` animates the change, which only a pointer asks for. */
+  function toggleLeft(slide: boolean) {
+    const panel = resize.shellRef.current?.querySelector<HTMLElement>('#' + panelId);
+    if (panel) {
+      panel.toggleAttribute('data-slide', slide);
+      if (leftOpen) panel.style.setProperty('--closing-width', panel.offsetWidth + 'px');
+    }
+    closePeek();
     setLeftOpen(!leftOpen);
-  });
+  }
+  useShortcut('view.leftSidebar', () => toggleLeft(false));
+
+  // A hidden sidebar can be looked at over the workspace without taking its room back.
+  const trigger = useLayout((state) => state.peekTrigger);
+  const [peekState, setPeek] = useState<'pointer' | 'keys'>();
+  const peek = leftOpen ? undefined : peekState;
+  const peekTimer = useRef<number>(undefined);
+  const stopPeek = () => window.clearTimeout(peekTimer.current);
+  function closePeek() { stopPeek(); setPeek(undefined); }
+  function enterPeek(from: 'edge' | 'button') {
+    stopPeek();
+    if (leftOpen || peek || trigger === 'keys' || (from === 'edge' && trigger !== 'edge')) return;
+    peekTimer.current = window.setTimeout(() => setPeek('pointer'), 120);
+  }
+  function leavePeek() {
+    stopPeek();
+    // An open menu or preview keeps it there, as does a peek opened from the keyboard.
+    if (!peek || peek === 'keys') return;
+    peekTimer.current = window.setTimeout(() => {
+      if (!resize.shellRef.current?.querySelector('#' + panelId + ' [aria-haspopup][data-popup-open]')) setPeek(undefined);
+    }, 320);
+  }
+  useShortcut('view.peek', leftOpen ? undefined : () => (peek ? closePeek() : setPeek('keys')));
+  const href = useRouterState({ select: (state) => state.location.href });
+  // Going somewhere answers the question the peek was opened for.
+  useEffect(closePeek, [href]);
+  useEffect(() => stopPeek, []);
+  useEffect(() => {
+    if (!peek) return;
+    if (peek === 'keys') resize.shellRef.current?.querySelector<HTMLElement>('#' + panelId + ' [data-row]')?.focus();
+    function escape(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !event.defaultPrevented) closePeek();
+    }
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [peek]);
+
+  /** Up and Down move between the sidebar's rows. */
+  function arrows(event: ReactKeyboardEvent<HTMLElement>) {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-row]')].filter((row) => row.checkVisibility());
+    const at = rows.indexOf(event.target as HTMLElement);
+    if (at < 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    rows[(at + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length]?.focus();
+  }
   useShortcut('view.rightSidebar', rightPane && (() => { void (rightPane.open ? rightPane.onClose() : rightPane.onOpen()); }));
   useShortcut('view.fullView', canFull ? () => changeFull(!full, true) : undefined);
   const leftHint = useHint('view.leftSidebar');
   const rightHint = useHint('view.rightSidebar');
   const settingsHint = useHint('app.settings');
+  const newHint = useHint('thread.new');
+  const homeHint = useHint('nav.home');
+  const navigate = useNavigate();
+  const updates = useWaitingUpdates().length;
+  const settingsLabel = updates === 0 ? 'Settings' : `Settings, ${updates} provider ${updates === 1 ? 'update' : 'updates'}`;
 
   return <div className="workspace-shell" ref={resize.shellRef} style={style}
     data-native-traffic-lights={nativeTrafficLights} data-fullscreen={fullscreen} data-left-open={leftOpen}
@@ -180,41 +226,35 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
       <header className="sidebar-header">
         <div className="sidebar-toolbar">
           <div className="flex shrink-0 items-center gap-1">
-            <Tooltip text={leftOpen ? 'Collapse left sidebar' : 'Expand left sidebar'} shortcut={leftHint.text} side="bottom"><Button className="size-control shrink-0 px-0! text-muted" aria-expanded={leftOpen} aria-controls="section-sidebar" aria-keyshortcuts={leftHint.aria}
-              aria-label={leftOpen ? 'Collapse left sidebar' : 'Expand left sidebar'} onClick={(event) => {
-                const panel = resize.shellRef.current?.querySelector<HTMLElement>('#section-sidebar');
-                if (panel) {
-                  panel.toggleAttribute('data-slide', event.detail > 0);
-                  if (leftOpen) panel.style.setProperty('--closing-width', panel.offsetWidth + 'px');
-                }
-                setLeftOpen(!leftOpen);
-              }}>
+            <Tooltip text={leftOpen ? 'Collapse left sidebar' : 'Expand left sidebar'} shortcut={leftHint.text} side="bottom"><Button className="size-control shrink-0 px-0! text-muted" aria-expanded={leftOpen} aria-controls={panelId} aria-keyshortcuts={leftHint.aria}
+              aria-label={leftOpen ? 'Collapse left sidebar' : 'Expand left sidebar'} onClick={(event) => toggleLeft(event.detail > 0)}
+              onPointerEnter={() => enterPeek('button')} onPointerLeave={leavePeek}>
               {leftOpen ? <PanelLeftCloseIcon size={16} aria-hidden="true" /> : <PanelLeftOpenIcon size={16} aria-hidden="true" />}
             </Button></Tooltip>
-            <span role="img" aria-label="Yokai" className="sidebar-brand">
-              <YokaiMark />
-              yokai
-            </span>
+            {!leftOpen && <Tooltip text="New thread" shortcut={newHint.text} side="bottom"><Button className="size-control shrink-0 px-0! text-muted" aria-label="New thread"
+              aria-keyshortcuts={newHint.aria} onClick={() => { void navigate({ to: paths.home, search: { session: 'new' } }); }}>
+              <ComposeIcon size={16} aria-hidden="true" />
+            </Button></Tooltip>}
           </div>
-          <HistoryControls />
+          {leftOpen && <HistoryControls />}
         </div>
       </header>
+      {!leftOpen && <div aria-hidden="true" className="sidebar-peek-edge" onPointerEnter={() => enterPeek('edge')} onPointerLeave={leavePeek} />}
       <div className="sidebar-panes">
-        <div className="activity-rail">
-          <nav className="section-nav" aria-label="App sections">
-            {sections.map((item) => <SectionLink key={item.name} {...item} current={item.name === section}
-              search={item.name === 'Home' ? lastHome : undefined} />)}
-          </nav>
-          <footer className="activity-footer">
-            <ProviderUpdatesNotice />
-            <Tooltip text="Settings" shortcut={settingsHint.text} side="right"><Link to={paths.settings} className="section-nav-link" aria-label="Settings" aria-keyshortcuts={settingsHint.aria}
+        <div id={panelId} className="context-sidebar" data-peek={peek} inert={(!leftOpen && !peek) || (full && !sidebarShown && !peek)}
+          hidden={!leftOpen && !peek} role="region" aria-label={section + ' sidebar'} onKeyDown={arrows}
+          onPointerEnter={stopPeek} onPointerLeave={leavePeek}>
+          {sidebar}
+          <footer className="sidebar-footer">
+            <Tooltip text="Home" shortcut={homeHint.text} side="top"><Link to={paths.home} search={lastHome} className="sidebar-home" aria-label="Home" aria-keyshortcuts={homeHint.aria}>
+              <span role="img" aria-label="Yokai" className="sidebar-brand"><YokaiMark />yokai</span>
+            </Link></Tooltip>
+            <Tooltip text={settingsLabel} shortcut={settingsHint.text} side="top"><Link to={paths.settings} className="section-nav-link relative" aria-label={settingsLabel} aria-keyshortcuts={settingsHint.aria}
               aria-current={section === 'Settings' ? 'page' : undefined}>
               <SettingsIcon size={16} />
+              {updates > 0 && <span aria-hidden="true" className="absolute end-1.5 top-1.5 size-1.5 rounded-full bg-info" />}
             </Link></Tooltip>
           </footer>
-        </div>
-        <div id="section-sidebar" className="context-sidebar" inert={!leftOpen || (full && !sidebarShown)} hidden={!leftOpen} role="region" aria-label={section + ' sidebar'}>
-          <div className="context-sidebar-content">{sidebar}</div>
         </div>
       </div>
     </aside>
@@ -255,5 +295,7 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
       onResizeCommit={paneSize ? commitRight : undefined}
       keep={sidebarLayout.workspaceMin + resize.left.width} full={full} onFullChange={setFull} onDragStart={paneDrag.start} />}
     {drag?.armed && <div className="pane-fill-hint" role="status">Release for full view</div>}
+    <SidebarExtras />
+    <UpdatesDialog />
   </div>;
 }

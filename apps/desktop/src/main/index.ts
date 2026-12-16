@@ -773,6 +773,11 @@ const handlers: IpcHandlers = {
     await openInEditor(preferences.get().editor, filename, (target) => shell.showItemInFolder(target));
     return null;
   }),
+  updateAgentSession: async (args) => {
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    agents.organize(args);
+    return null;
+  },
   queueAgentPrompt: async (args) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
     agents.queue(args);

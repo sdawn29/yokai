@@ -35,11 +35,11 @@ export { EmptyState, PageGroup, PageHeading, StatusLabel } from './workbench/wor
 
 export {
   ArrowDownIcon, ArrowUpIcon, BlocksIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon,
-  CircleDashedIcon, CircleIcon, CircleXIcon, CollapseIcon, CommandIcon, ComposeIcon, CopyIcon, CornerDownLeftIcon, DiffIcon, EllipsisIcon, ExpandIcon, FileTextIcon, ImageIcon, PaperclipIcon,
-  FolderAddIcon, FolderIcon, GhostIcon, GlobeIcon, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon,
+  CircleDashedIcon, CircleIcon, CircleXIcon, CollapseIcon, CommandIcon, ComposeIcon, CopyIcon, CornerDownLeftIcon, DiffIcon, EllipsisIcon, EllipsisSolidIcon, ExpandIcon, FileTextIcon, ImageIcon, PaperclipIcon,
+  FolderAddIcon, FolderIcon, FolderOpenIcon, GhostIcon, GlobeIcon, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon,
   PanelRightOpenIcon, PlusIcon, RetryIcon, SearchIcon, SettingsIcon, SlidersIcon, StopIcon, TerminalIcon, TitleIcon, TrashIcon, TreeViewIcon, TriangleAlertIcon,
   WrenchIcon, XIcon,
   ArrowRightIcon, BranchIcon, LaptopIcon, SummaryIcon,
-  HandIcon, LightningIcon, ListChecksIcon, PencilIcon, QuestionIcon, ShieldWarningIcon,
+  HandIcon, LightningIcon, ListChecksIcon, PencilIcon, PinIcon, QuestionIcon, ShieldWarningIcon,
 } from './icons';
 export { FileTypeIcon, FolderTypeIcon } from './file-icons';

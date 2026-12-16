@@ -34,6 +34,7 @@ const api: DesktopApi = {
   copyDiagnostics: () => call('copyDiagnostics', undefined),
   testNotification: () => call('testNotification', undefined),
   openInEditor: (args) => call('openInEditor', args),
+  updateAgentSession: (args) => call('updateAgentSession', args),
   queueAgentPrompt: (args) => call('queueAgentPrompt', args),
   getSettings: () => call('getSettings', undefined),
   pickAgentExecutable: (args) => call('pickAgentExecutable', args),

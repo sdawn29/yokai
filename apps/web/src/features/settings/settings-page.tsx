@@ -3,11 +3,12 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { externalAgentProvider, nativeAgentProvider } from '@yokai/workbench-contract';
 import type { ExternalAgentProvider, NativeAgentProvider } from '@yokai/workbench-contract';
-import { Button, EmptyState, PageHeading, SearchField, TerminalIcon } from '@yokai/ui';
+import { ArrowUpIcon, Button, ArrowRightIcon, EmptyState, PageHeading, SearchField, TerminalIcon, Tooltip } from '@yokai/ui';
 import { WorkspaceFrame } from '../../app/workspace-frame';
-import { SidebarGroupHeading } from '../../app/sidebar';
+import { SidebarAction, SidebarGroupHeading } from '../../app/sidebar';
 import { paths } from '../../config/constants';
 import { workbenchClient } from '../../platform/client';
+import { useSessionPreview } from '../sessions';
 import { InstructionsField } from './components/instructions-field';
 import { ModelDefaults } from './components/model-defaults';
 import { ProjectSettings } from './components/project-settings';
@@ -16,6 +17,8 @@ import { SettingGroups } from './components/rows';
 import { SettingsSearch } from './components/settings-search';
 import { ShortcutSettings } from './components/shortcut-settings';
 import { TrustedFolders } from './components/trusted-folders';
+import { useWaitingUpdates } from './components/provider-updates';
+import { useUpdatesDialog } from './data/updates-dialog';
 import { useChangeProviderSettings, useProviderSettings } from './data/settings-queries';
 import { useSettingGroups } from './data/use-setting-groups';
 import { pages, pageSections } from './model/pages';
@@ -93,22 +96,37 @@ function SettingsNavigation({ page, selected, query, onQuery }: {
     return () => window.removeEventListener('keydown', focusSearch);
   }, []);
 
-  return <>
-    <SearchField ref={search} label="Search settings" aria-keyshortcuts="/" value={query} onValueChange={onQuery} />
+  const navigate = useNavigate();
+  const lastHome = useSessionPreview((state) => state.lastHome);
+  const updates = useWaitingUpdates();
+  const review = useUpdatesDialog((state) => state.review);
+  const updatesLabel = updates.length === 1 ? '1 provider update' : `${updates.length} provider updates`;
+
+  return <div className="context-sidebar-content grid content-start gap-0.5 pt-3">
+    <SidebarAction data-row="" icon={<ArrowRightIcon size={16} className="rotate-180" />} onClick={() => { void navigate({ to: paths.home, search: lastHome }); }}>Back to app</SidebarAction>
+    <SearchField ref={search} className="mt-2 mb-1" label="Search settings" shortcut="/" value={query} onValueChange={onQuery} />
     <nav aria-label="Settings pages" className="grid gap-0.5">
       {pageSections.map(({ label, ids }) => <div key={label} className="grid gap-0.5">
         <SidebarGroupHeading>{label}</SidebarGroupHeading>
         {ids.map((id) => {
           const Icon = pages[id].icon;
-          return <Link key={id} to={paths.settings} search={{ panel: id }} onClick={() => onQuery('')}
-            activeOptions={{ exact: true, includeSearch: true }} className="section-link section-item"
-            aria-current={page !== id ? undefined : selected ? 'true' : 'page'}>
-            <Icon size={16} className="shrink-0" />{pages[id].title}
-          </Link>;
+          return <div key={id} className="relative flex min-w-0">
+            <Link to={paths.settings} search={{ panel: id }} onClick={() => onQuery('')} data-row=""
+              activeOptions={{ exact: true, includeSearch: true }} className="section-link section-item w-full"
+              aria-current={page !== id ? undefined : selected ? 'true' : 'page'}>
+              <Icon size={16} className="shrink-0" />{pages[id].title}
+            </Link>
+            {id === 'providers' && updates.length > 0 && <Tooltip text={updatesLabel} side="right">
+              <button type="button" aria-label={updatesLabel} aria-haspopup="dialog" onClick={() => review(updates)}
+                className="ui-press absolute end-1 top-1 flex h-5.5 items-center gap-0.5 rounded-control border-0 bg-info-soft px-1.5 text-xs font-semibold text-info">
+                <ArrowUpIcon size={12} />{updates.length}
+              </button>
+            </Tooltip>}
+          </div>;
         })}
       </div>)}
     </nav>
-  </>;
+  </div>;
 }
 
 function ProviderPanel({ title, selected }: { title: string; selected: Provider }) {

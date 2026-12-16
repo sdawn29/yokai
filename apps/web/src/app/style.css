@@ -47,6 +47,14 @@
   .workspace-shell[data-native-traffic-lights="true"] .sidebar-resize {
     -webkit-app-region: no-drag;
   }
+  /* macOS sends the page no pointer events over a drag region, so a pointer that goes straight from a
+     button into one leaves its hover and hint stuck. A strip around each group of buttons stays clickable. */
+  .workspace-shell[data-native-traffic-lights="true"] :is(.sidebar-toolbar > div, .workspace-header > div:last-child) {
+    -webkit-app-region: no-drag;
+    align-self: stretch;
+    margin-inline: -0.5rem;
+    padding-inline: 0.5rem;
+  }
   .workspace-shell[data-native-traffic-lights="true"][data-fullscreen="false"] .sidebar-toolbar {
     padding-inline-start: var(--traffic-light-inset);
   }
@@ -76,18 +84,21 @@
     border-inline-end: var(--ui-rule-width) solid var(--color-line);
   }
   .sidebar-panes { @apply relative flex min-h-0 flex-1; }
-  .activity-rail {
-    @apply flex shrink-0 flex-col justify-between gap-2 bg-canvas;
-    width: calc(var(--activity-rail-width) - var(--ui-rule-width));
-  }
-  .workspace-shell[data-left-open="true"] .activity-rail { @apply bg-sidebar; }
-  .section-nav { @apply flex flex-col items-center gap-1.5 py-2; }
-  .activity-footer { @apply rule-t flex shrink-0 flex-col items-center gap-1.5 py-2; }
-  .context-sidebar {
-    @apply flex min-h-0 min-w-0 flex-1 flex-col bg-sidebar;
-    border-inline-start: var(--ui-rule-width) solid var(--color-line);
-  }
-  .context-sidebar-content { @apply min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-3; }
+  .context-sidebar { @apply flex min-h-0 min-w-0 flex-1 flex-col bg-sidebar; }
+  .sidebar-fixed { @apply grid shrink-0 gap-0.5 px-2 pt-3 pb-0.5; }
+  .context-sidebar-content { @apply min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-2 pb-3; }
+  .sidebar-footer { @apply rule-t flex min-h-toolbar shrink-0 items-center justify-between gap-1 px-2; }
+  .sidebar-home { @apply ui-focus-inside rounded-control border-0 bg-transparent px-1 py-1 text-ink no-underline; }
+  /* A thread or project row with its actions laid over the end. */
+  .thread-row { @apply relative flex min-w-0; }
+  .thread-row > .section-link { @apply min-w-0; }
+  .thread-row-actions { @apply absolute end-0.5 top-0.5 flex opacity-0; }
+  .thread-row-actions button { @apply h-6.5 min-h-0; }
+  .thread-row-actions button[aria-haspopup] { @apply bg-transparent!; }
+  .thread-row:is(:hover, :focus-within, :has([data-popup-open])) > .thread-row-actions { @apply opacity-100; }
+  .thread-row:is(:hover, :focus-within) .thread-meta { @apply invisible; }
+  .thread-meta { @apply max-w-16 shrink-0 truncate text-xs text-subtle tabular-nums; }
+  .thread-notices { @apply w-80; }
   .section-nav-link {
     @apply grid size-main shrink-0 place-items-center rounded-control border-0 bg-transparent p-0 text-muted no-underline hover:bg-raised hover:text-ink
       aria-[current=page]:bg-selected aria-[current=page]:text-ink ui-press;
@@ -217,7 +228,7 @@
     @apply absolute inset-y-0 right-0 z-[7] shadow-overlay;
     border-top: 0;
     border-inline-start: var(--ui-rule-width) solid var(--color-line);
-    width: min(22rem, calc(100dvw - var(--activity-rail-width) - 1rem));
+    width: min(22rem, calc(100dvw - 1rem));
   }
 
   /* The splitters cover the grid; only their handles take the pointer. */
@@ -255,9 +266,22 @@
     padding-inline-start: 0.75rem;
   }
   .workspace-shell[data-left-docked="false"] .context-sidebar {
-    @apply ui-overlay-surface absolute inset-y-0 z-[4] shadow-overlay;
-    inset-inline-start: var(--activity-rail-width);
-    width: min(15rem, calc(100dvw - var(--activity-rail-width) - 1rem));
+    @apply ui-overlay-surface absolute inset-y-0 start-0 z-[4] shadow-overlay;
+    width: min(15rem, calc(100dvw - 1rem));
+  }
+  /* Hidden, the sidebar takes no room, and can be looked at over the workspace. */
+  .workspace-shell[data-left-open="false"] #workbench-sidebar { border-inline-end: 0; }
+  .workspace-shell[data-left-open="false"] #workbench-sidebar:has([data-peek]) { z-index: 20; }
+  .sidebar-peek-edge { @apply absolute start-0 bottom-0 z-[5] w-2; top: var(--spacing-toolbar); }
+  .workspace-shell .context-sidebar[data-peek] {
+    @apply ui-overlay-surface ui-edge absolute start-2 top-2 bottom-2 overflow-hidden rounded-overlay shadow-overlay;
+    width: min(var(--peek-width), calc(100dvw - 1rem));
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .context-sidebar[data-peek] {
+      transition: opacity 150ms var(--ease-out), translate 150ms var(--ease-out);
+      @starting-style { opacity: 0; translate: -0.75rem; }
+    }
   }
   @media (prefers-reduced-motion: no-preference) {
     .context-sidebar[data-slide] {
@@ -266,7 +290,7 @@
       &[hidden] {
         position: absolute;
         inset-block: 0;
-        inset-inline-start: var(--activity-rail-width);
+        inset-inline-start: 0;
         width: var(--closing-width);
         z-index: 4;
         opacity: 0;

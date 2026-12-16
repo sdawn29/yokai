@@ -371,6 +371,12 @@ export const agentSessionSchema = z.strictObject({
   modelSettings: agentModelSettings.optional(),
   /** Absent is Ask. */
   access: accessLevel.optional(),
+  /** Kept at the top of the sidebar. */
+  pinned: z.literal(true).optional(),
+  /** Put away from the sidebar's lists. It still counts toward the thread limit. */
+  archived: z.literal(true).optional(),
+  /** A reply finished that has not been looked at. */
+  unread: z.literal(true).optional(),
   newAgentSession: z.literal(true).optional(),
   historyOnly: z.literal(true).optional(),
   canResume: z.literal(true).optional(),
@@ -561,6 +567,14 @@ export const agentActions = {
       sessionId: agentSessionId, prompt: message, attachments: agentAttachments.optional(),
       planMode: z.literal(true).optional(), scenario: mockScenario, fromTranscript: z.literal(true).optional(),
     }).refine((args) => Boolean(args.prompt || args.attachments)),
+    result: z.null(),
+  },
+  /** Changes only what it names. A thread that is running or asking cannot be archived. */
+  updateAgentSession: {
+    args: z.strictObject({
+      sessionId: agentSessionId, title: z.string().trim().min(1).max(120).optional(),
+      pinned: z.boolean().optional(), archived: z.boolean().optional(), unread: z.boolean().optional(),
+    }),
     result: z.null(),
   },
   setAgentAccess: { args: z.strictObject({ sessionId: agentSessionId, access: accessLevel }), result: z.null() },

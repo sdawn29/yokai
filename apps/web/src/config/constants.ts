@@ -19,12 +19,14 @@ export const agentModelCacheMs = 5 * 60_000;
 
 export const layoutStorageKey = 'yokai:layout';
 
+/** The widths the sidebar options offer. */
+export const sidebarWidthChoices = { narrow: 208, regular: 232, wide: 288 } as const;
+
 export const sidebarLayout = {
   dockRightAt: 960,
   workspaceMin: 360,
-  activityRailWidth: 48,
-  collapsedToolbarWidth: 176,
+  collapsedToolbarWidth: 80,
   keyboardStep: 16,
-  left: { min: 170, max: 400, defaultShare: 0.18, defaultMax: 224 },
+  left: { min: 208, max: 400, defaultShare: 0.18, defaultMax: 232 },
   right: { ...workspacePaneWidth, defaultShare: 0.22, defaultMax: 288 },
 } as const;

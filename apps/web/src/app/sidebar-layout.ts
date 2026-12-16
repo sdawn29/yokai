@@ -38,16 +38,16 @@ export function useSidebarLayout(leftOpen: boolean, rightOpen: boolean, widths: 
     return () => observer.disconnect();
   }, []);
 
-  const { activityRailWidth, left, right, workspaceMin } = sidebarLayout;
-  const minLeft = Math.max(left.min + activityRailWidth, nativeTrafficLights ? macWindowChrome.minimumSidebarWidth : 0);
+  const { left, right, workspaceMin } = sidebarLayout;
+  const minLeft = Math.max(left.min, nativeTrafficLights ? macWindowChrome.minimumSidebarWidth : 0);
   const leftDocked = available >= minLeft + workspaceMin;
   const rightDocked = available >= sidebarLayout.dockRightAt;
   const showRightColumn = rightDocked && rightOpen;
   const leftSpace = available - workspaceMin - (showRightColumn ? right.min : 0);
-  const preferredLeft = widths.left ?? (preferredWidth('left', available, undefined) + activityRailWidth);
+  const preferredLeft = widths.left ?? preferredWidth('left', available, undefined);
   const leftWidth = leftOpen && leftDocked
     ? clampWidth(preferredLeft, minLeft, Math.min(left.max, leftSpace))
-    : activityRailWidth;
+    : 0;
   const rightMax = Math.min(right.max, available - workspaceMin - leftWidth);
   const rightWidth = showRightColumn
     ? clampWidth(preferredWidth('right', available, widths.right), right.min, rightMax)

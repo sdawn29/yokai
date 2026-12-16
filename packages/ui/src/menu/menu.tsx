@@ -37,8 +37,8 @@ const rowClass = 'flex min-h-control cursor-pointer items-center gap-2.5 rounded
 const iconColumn = 'grid size-4 shrink-0 place-items-center';
 
 /** The end of a chosen row. Not MenuItemIndicator: web.css pins that over the leading icon. */
-function Tick({ on }: { on: boolean }) {
-  return <span aria-hidden="true" className="ms-auto grid size-3.5 shrink-0 place-items-center">{on && <CheckIcon size={12} />}</span>;
+function Tick({ on, after = false }: { on: boolean; after?: boolean }) {
+  return <span aria-hidden="true" className={`${after ? '' : 'ms-auto '}grid size-3.5 shrink-0 place-items-center`}>{on && <CheckIcon size={12} />}</span>;
 }
 
 function ChoiceRow({ item }: { item: ActionMenuItem & { choices: NonNullable<ActionMenuItem['choices']> } }) {
@@ -50,6 +50,7 @@ function ChoiceRow({ item }: { item: ActionMenuItem & { choices: NonNullable<Act
       <span>{item.label}</span>
       <span className="ms-auto ps-4 text-xs text-muted">{chosen?.label}</span>
       {/* A direct child svg: otherwise web.css adds an arrow of its own, which splits the free space. */}
+      {item.shortcut && <kbd aria-hidden="true" className="border-0 bg-transparent p-0 font-sans text-caption text-subtle">{item.shortcut}</kbd>}
       <ChevronRightIcon aria-hidden="true" size={12} className="shrink-0 text-subtle" />
     </MenuSubTrigger>
     <MenuSubContent sideOffset={4} collisionPadding={12} className={popup}>
@@ -105,7 +106,7 @@ export function ActionMenu({ label, hint, trigger, triggerId, size = 'control', 
             : <MenuCheckboxItem value={item.value} disabled={item.disabled} checked={item.checked} closeOnSelect
               onCheckedChange={() => onAction(item.value)} className={row}>
               {content}
-              <Tick on={item.checked} />
+              <Tick on={item.checked} after={Boolean(item.shortcut)} />
             </MenuCheckboxItem>}
         </Fragment>;
       })}

@@ -76,7 +76,9 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const available = { grok: grokAvailable, codex: codexAvailable, claude: claudeAvailable, cursor: cursorAvailable };
   const providerUnavailable = isExternalAgent(session.provider) && !available[session.provider];
   const canUseTranscript = session.historyOnly && isExternalAgent(session.provider) && session.turns.length > 0;
-  const usingTranscript = Boolean(canUseTranscript && connectionView === 'transcript');
+  // With no saved session to reconnect to, the transcript is the only way on, so there is nothing to ask.
+  const noSavedSession = Boolean(canUseTranscript && !session.canResume && !providerUnavailable);
+  const usingTranscript = noSavedSession || Boolean(canUseTranscript && connectionView === 'transcript');
   const showConnectionOptions = session.historyOnly && !usingTranscript &&
     (providerUnavailable || (!actions.isPending && (!canReconnect || connectionError)));
   const busy = Boolean(active) || actions.isPending || fork.isPending;
@@ -365,7 +367,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
         </p>}
         {usingTranscript && <div className="flex flex-wrap items-center justify-between gap-1 px-2 pb-1.5 text-xs text-muted">
           <p>Your next message will send recent saved prompts and replies to a fresh {providerName} session.</p>
-          <Button variant="ghost" disabled={busy} onClick={() => setConnectionView('returning')}>Connection options</Button>
+          {!noSavedSession && <Button variant="ghost" disabled={busy} onClick={() => setConnectionView('returning')}>Connection options</Button>}
         </div>}
         {providerUnavailable && !showConnectionOptions && <p role="status" className="px-2 pb-1.5 text-xs text-muted">
           {providerName} is unavailable. Choose another model or check Settings → Providers.

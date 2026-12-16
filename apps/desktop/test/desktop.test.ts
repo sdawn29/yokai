@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
 import { _electron as electron } from 'playwright-core';
 import type { ElectronApplication, Locator, Page } from 'playwright-core';
 import { macWindowChrome } from '@yokai/workbench-contract';
@@ -1078,7 +1079,7 @@ test('Search opens migrated conversations and SQLite preserves project membershi
       ]);
     },
   });
-  await page.getByRole('button', { name: 'Imported project' }).waitFor();
+  await page.getByRole('button', { name: 'Imported project', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Search', exact: true }).click();
   const search = page.getByRole('dialog', { name: 'Search' });
   await search.getByRole('combobox').fill('marigold');
@@ -1195,6 +1196,32 @@ test('project threads and interrupted approvals survive a desktop restart', { ti
   await log.getByText(/Resumed: true/).waitFor();
   assert.equal(await log.getByRole('article').count(), 2);
   assert.equal(await log.getByText(/Provider replay/).count(), 0);
+});
+
+test('a saved thread with no provider session continues from its transcript without asking', { timeout: 45_000 }, async (context) => {
+  const { application, page, workspace, profile, relaunch } = await launchWorkbench(context, true);
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  await page.getByRole('button', { name: 'New thread', exact: true }).click();
+  await page.getByRole('button', { name: 'Model', exact: true }).click();
+  await page.getByRole('option', { name: 'Fast', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Message' }).fill('Remember the violet key');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await page.getByText('Response complete.', { exact: true }).waitFor();
+
+  await application.close();
+  const database = new DatabaseSync(path.join(profile, 'workbench', 'workbench.sqlite'));
+  database.exec('UPDATE threads SET resume = NULL');
+  database.close();
+
+  const restored = await relaunch();
+  await restored.getByRole('link', { name: 'Remember the violet key', exact: true }).click();
+  await restored.getByRole('textbox', { name: 'Message' }).fill('What should you remember?');
+  assert.equal(await restored.getByRole('button', { name: 'Continue from transcript' }).count(), 0);
+  assert.equal(await restored.getByRole('button', { name: 'Connection options' }).count(), 0);
+  await restored.getByRole('button', { name: 'Send message' }).click();
+  await restored.getByRole('log', { name: 'Agent conversation' }).getByText(/I remember the violet key from the transcript/).waitFor();
 });
 
 test('a saved thread can continue past 24 turns when the provider loses its session', { timeout: 45_000 }, async (context) => {
@@ -2827,8 +2854,8 @@ test('Home scopes threads to a whole project and supports the unified model pick
   await page.keyboard.press('Tab');
   const search = button('Search');
   assert.equal(await search.evaluate((element) => element === document.activeElement), true);
-  await page.keyboard.press('Tab');
-  assert.equal(await addProject.evaluate((element) => element === document.activeElement), true);
+  // Extensions, Tools and the list's options come between Search and the new project button.
+  await addProject.focus();
   await page.keyboard.press('Enter');
   const modal = page.getByRole('dialog', { name: 'New project' });
   const name = modal.getByRole('textbox', { name: 'Project name' });
@@ -2885,7 +2912,8 @@ test('Home scopes threads to a whole project and supports the unified model pick
   async function hoverBackground(row: typeof newThread) {
     await row.hover();
     return row.evaluate(async (element) => {
-      await Promise.all(element.getAnimations().map((animation) => animation.finished));
+      // A transition replaced by another is rejected rather than finished.
+      await Promise.allSettled(element.getAnimations().map((animation) => animation.finished));
       return getComputedStyle(element).backgroundColor;
     });
   }
@@ -2979,23 +3007,22 @@ test('Home scopes threads to a whole project and supports the unified model pick
   await message.fill(standaloneTitle);
   await button('Send message').click();
   const standaloneThread = standalone.getByRole('link', { name: standaloneTitle, exact: true });
-  // The first span is the title; a running thread adds its status after it.
-  const standaloneLabel = standaloneThread.locator('span').first();
+  // The first span holds the status mark; the title follows it.
+  const standaloneLabel = standaloneThread.locator('span').nth(1);
   assert.deepEqual(await standaloneLabel.evaluate((element) => {
     const { textAlign, whiteSpace, textOverflow } = getComputedStyle(element);
     return { textAlign, whiteSpace, textOverflow, clipped: element.scrollWidth > element.clientWidth };
   }), { textAlign: 'left', whiteSpace: 'nowrap', textOverflow: 'ellipsis', clipped: true });
-  const titleTooltip = page.getByRole('tooltip').filter({ hasText: standaloneTitle });
-  assert.equal(await standaloneThread.getAttribute('aria-current'), 'page');
-  assert.equal(await hoverBackground(standaloneThread), 'rgb(51, 51, 51)');
-  await titleTooltip.waitFor();
-  assert.equal(await titleTooltip.textContent(), standaloneTitle);
-  assert.deepEqual(await titleTooltip.evaluate((element) => {
-    const { backgroundColor, color, textAlign } = getComputedStyle(element);
-    return { backgroundColor, color, textAlign };
-  }), { backgroundColor: 'rgb(32, 32, 32)', color: sidebarInk, textAlign: 'left' });
+  // The whole title is in the preview that hovering opens.
+  // A preview opens for a pointer that moves over the row.
+  const rowBox = (await standaloneThread.boundingBox())!;
+  await page.mouse.move(rowBox.x + 400, rowBox.y);
+  await page.mouse.move(rowBox.x + 60, rowBox.y + rowBox.height / 2, { steps: 8 });
+  const preview = page.getByRole('button', { name: 'Follow up' });
+  await preview.waitFor();
+  await page.getByText(standaloneTitle, { exact: true }).last().waitFor();
   await page.keyboard.press('Escape');
-  await titleTooltip.waitFor({ state: 'hidden' });
+  await preview.waitFor({ state: 'hidden' });
   assert.equal(await projectToggle.getAttribute('data-active-project'), 'false');
   assert.equal(await projectToggle.locator('span').evaluate((element) => getComputedStyle(element).color), sidebarInk);
 
@@ -3331,7 +3358,7 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   await button('Enable').click();
   await main.getByRole('link', { name: 'Hello Yokai View' }).click();
   await page.getByText('Greetings sent: 0', { exact: true }).waitFor();
-  await nav.getByRole('link', { name: 'Home' }).click();
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
   // After the reload, Home returns to the thread that was open, with its Files pane as it was left.
   await log.waitFor();
   await button('Expand right sidebar').click();
@@ -3439,7 +3466,6 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   // The sidebar shows each thread's state beside its name.
   const threadStatus = (thread: typeof firstThread) => thread.getAttribute('aria-description');
   await secondThread.and(page.locator('[aria-description="Needs you"]')).waitFor();
-  await secondThread.getByText('Needs you', { exact: true }).waitFor();
   assert.equal(await threadStatus(firstThread), null);
 
   await firstThread.click();
@@ -3475,14 +3501,10 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   assert.deepEqual(errors, []);
 });
 
-test('Yokai mark and Outfit wordmark stay beside the sidebar toggle', { timeout: 30_000 }, async (context) => {
+test('Yokai mark and Outfit wordmark sit in the sidebar footer', { timeout: 30_000 }, async (context) => {
   const { page } = await launchWorkbench(context);
   const toolbar = page.locator('.sidebar-toolbar');
-  const brand = toolbar.getByRole('img', { name: 'Yokai' });
-  const collapse = toolbar.getByRole('button', { name: 'Collapse left sidebar' });
-  const expand = toolbar.getByRole('button', { name: 'Expand left sidebar' });
-  const back = toolbar.getByRole('button', { name: 'Back' });
-
+  const brand = page.locator('#workbench-sidebar footer').getByRole('img', { name: 'Yokai' });
   await brand.waitFor();
   assert.equal((await brand.textContent())?.trim(), 'yokai');
   // The mark is drawn in the text color, so it needs no second asset for another theme.
@@ -3495,16 +3517,14 @@ test('Yokai mark and Outfit wordmark stay beside the sidebar toggle', { timeout:
     const faces = await document.fonts.load(`${fontWeight} ${fontSize} ${fontFamily}`, 'yokai');
     return faces.some((face) => face.family === 'Outfit' && face.weight === '700' && face.status === 'loaded');
   }), true);
-  assert.equal(await page.locator('#workbench-sidebar footer').getByRole('img', { name: 'Yokai' }).count(), 0);
+  assert.equal(await toolbar.getByRole('img', { name: 'Yokai' }).count(), 0);
 
-  for (const toggle of [collapse, expand]) {
-    await toggle.waitFor();
-    const [control, wordmark, history] = await Promise.all([toggle.boundingBox(), brand.boundingBox(), back.boundingBox()]);
-    assert.ok(control && wordmark && history);
-    assert.ok(control.x + control.width <= wordmark.x && wordmark.x + wordmark.width <= history.x);
-    await toggle.press('Space');
-  }
-  await collapse.waitFor();
+  // Hiding the sidebar takes the footer with it, and leaves a way back and a new thread.
+  await toolbar.getByRole('button', { name: 'Collapse left sidebar' }).press('Space');
+  await brand.waitFor({ state: 'hidden' });
+  await toolbar.getByRole('button', { name: 'New thread' }).waitFor();
+  await toolbar.getByRole('button', { name: 'Expand left sidebar' }).press('Space');
+  await brand.waitFor();
 });
 
 test('sidebar footer and history controls remain usable when collapsed', { timeout: 30_000 }, async (context) => {
@@ -3533,29 +3553,10 @@ test('sidebar footer and history controls remain usable when collapsed', { timeo
 
   const separator = page.getByRole('separator', { name: 'Resize left sidebar' });
   const appSections = sidebar.getByRole('navigation', { name: 'App sections' });
-  const homeIcon = appSections.getByRole('link', { name: 'Home', exact: true });
-  const expandedIcon = await homeIcon.boundingBox();
-  assert.ok(expandedIcon);
-  for (const iconLink of [...await appSections.getByRole('link').all(), settings]) {
-    const active = await iconLink.getAttribute('aria-current') === 'page';
-    assert.deepEqual(await iconLink.evaluate((element) => {
-      const style = getComputedStyle(element);
-      const icon = element.querySelector('svg')?.getBoundingClientRect();
-      const control = element.getBoundingClientRect();
-      return {
-        border: style.borderInlineStartWidth,
-        padding: style.paddingInlineStart,
-        filled: style.backgroundColor !== 'rgba(0, 0, 0, 0)',
-        centered: icon && Math.abs(icon.x + icon.width / 2 - control.x - control.width / 2) < 1,
-        iconWidth: icon?.width,
-      };
-    }), { border: '0px', padding: '0px', filled: active, centered: true, iconWidth: 16 });
-  }
-  assert.ok(await sidebar.locator('#section-sidebar').evaluate((element) => parseFloat(getComputedStyle(element).borderInlineStartWidth) > 0));
-  assert.equal(await homeIcon.evaluate((element) => getComputedStyle(element, '::before').content), 'none');
+  const home = footer.getByRole('link', { name: 'Home', exact: true });
   assert.equal(await page.locator('.workspace-shell [title]').count(), 0);
-  await homeIcon.hover();
-  await page.getByRole('tooltip', { name: 'Home', exact: true }).waitFor();
+  await home.hover();
+  await page.getByRole('tooltip').filter({ hasText: 'Home' }).waitFor();
   await separator.press('ArrowRight');
   await appSections.getByRole('link', { name: 'Extensions', exact: true }).click();
   await heading('Installed extensions').waitFor();
@@ -3570,25 +3571,15 @@ test('sidebar footer and history controls remain usable when collapsed', { timeo
   await utilityToggle.press('Space');
   await sidebarToggle.press('Space');
   assert.equal(await utilityToggle.getAttribute('aria-checked'), 'false');
-  assert.equal(await settings.isVisible(), true);
+  assert.equal(await settings.isVisible(), false);
   assert.equal(await button('Expand left sidebar').isVisible(), true);
-  assert.ok(await sidebar.evaluate((element) => parseFloat(getComputedStyle(element).borderInlineEndWidth) > 0));
-  const back = await button('Back').boundingBox();
-  const forward = await button('Forward').boundingBox();
+  assert.equal(await button('Back').count(), 0);
   const toggle = await button('Expand left sidebar').boundingBox();
-  const rail = await sidebar.boundingBox();
-  const section = await sidebar.getByRole('link', { name: 'Home', exact: true }).boundingBox();
   const title = await page.locator('.workspace-header').getByText('Settings', { exact: true }).boundingBox();
   const toolbar = await sidebar.locator('.sidebar-toolbar').boundingBox();
   const header = await page.locator('.workspace-header').boundingBox();
-  assert.ok(back && forward && toggle && rail && section && title && toolbar && header);
-  assert.equal(back.y, forward.y);
-  assert.equal(toggle.y, back.y);
-  assert.ok(toggle.x < back.x && back.x < forward.x);
-  assert.ok(rail.width < 64 && section.y > forward.y + forward.height);
-  assert.equal(section.x, expandedIcon.x);
-  assert.equal(section.y, expandedIcon.y);
-  assert.ok(title.x >= forward.x + forward.width);
+  assert.ok(toggle && title && toolbar && header);
+  assert.ok(title.x >= toggle.x + toggle.width);
   assert.ok(header.x >= toolbar.x + toolbar.width, 'Workspace drag area must not overlap sidebar controls');
 
   await button('Expand left sidebar').click();
@@ -3596,6 +3587,7 @@ test('sidebar footer and history controls remain usable when collapsed', { timeo
   assert.equal(await sidebarToggle.getAttribute('aria-checked'), 'true');
   await button('Collapse left sidebar').click();
   assert.equal(await sidebarToggle.getAttribute('aria-checked'), 'false');
+  await button('Expand left sidebar').click();
 
   await button('Back').click();
   await heading('General').waitFor();
@@ -3612,15 +3604,14 @@ test('sidebar footer and history controls remain usable when collapsed', { timeo
   await button('Forward').click();
   await heading('Appearance').waitFor();
   assert.equal(await button('Forward').isDisabled(), true);
-  await sidebar.getByRole('link', { name: 'Tools', exact: true }).click();
-  await heading('Tools').waitFor();
-  assert.equal(await button('Expand left sidebar').isVisible(), true);
-  assert.equal(await page.getByRole('region', { name: 'Tools sidebar' }).isVisible(), false);
-  await button('Expand left sidebar').click();
-  await page.getByRole('region', { name: 'Tools sidebar' }).waitFor();
-  await appSections.getByRole('link', { name: 'Extensions', exact: true }).click();
-  await page.getByRole('region', { name: 'Extensions sidebar' }).waitFor();
-  assert.deepEqual(await homeIcon.boundingBox(), expandedIcon);
+
+  // A hidden sidebar is peeked at with the keyboard and leaves the workspace where it was.
+  await button('Collapse left sidebar').click();
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+B' : 'Control+Shift+B');
+  await page.getByRole('region', { name: 'Settings sidebar' }).waitFor();
+  assert.equal(await page.locator('.workspace-header').evaluate((element) => element.getBoundingClientRect().x), header.x);
+  await page.keyboard.press('Escape');
+  await page.getByRole('region', { name: 'Settings sidebar' }).waitFor({ state: 'hidden' });
 });
 
 test('macOS fullscreen reclaims the traffic-light inset in both sidebar layouts',
@@ -3657,11 +3648,7 @@ test('macOS fullscreen reclaims the traffic-light inset in both sidebar layouts'
     const fullscreenTitle = await title.boundingBox();
     assert.ok(fullscreenTitle);
     assert.ok(await left('Expand left sidebar') < windowedToggle);
-    const compactBack = await button('Back').boundingBox();
-    const compactForward = await button('Forward').boundingBox();
-    assert.ok(compactBack && compactForward && compactBack.y === compactForward.y);
-    assert.ok(compactForward.x < windowedForward);
-
+    assert.equal(await button('Back').count(), 0);
     await fullscreen(false);
     const windowedTitle = await title.boundingBox();
     assert.ok(windowedTitle && windowedTitle.x > fullscreenTitle.x);
@@ -3700,8 +3687,6 @@ test('a thread is deleted only after confirmation and stays deleted after restar
 });
 
 test('the thread menu sits before the header panels and reaches the thread from one place', { timeout: 40_000 }, async (context) => {
-  // Ctrl stands where Command does outside macOS.
-  const keys = (mac: string) => process.platform === 'darwin' ? mac : 'Ctrl+' + (mac.startsWith('⇧') ? 'Shift+' : '') + mac.slice(-1);
   const { application, page } = await launchWorkbench(context);
   await application.evaluate(({ clipboard }) => {
     clipboard.writeText = async (value) => { Reflect.set(clipboard, 'testCopy', value); };
@@ -3724,8 +3709,8 @@ test('the thread menu sits before the header panels and reaches the thread from 
   assert.ok(await left('Summary') < await left('Expand right sidebar'));
 
   await button('Thread actions').click();
-  assert.deepEqual(await page.getByRole('menuitem').allInnerTexts(),
-    ['New thread\n' + keys('⌘N'), 'Review changes\n' + keys('⇧⌘D'), 'Browse files\n' + keys('⇧⌘E'), 'Copy last reply\n' + keys('⇧⌘C'), 'Copy title', 'Delete thread']);
+  assert.deepEqual((await page.getByRole('menuitem').allInnerTexts()).map((text) => text.split('\n')[0]),
+    ['New thread', 'Send follow-up', 'Rename', 'Pin', 'Mark unread', 'Review changes', 'Browse files', 'Copy last reply', 'Copy title', 'Archive', 'Delete thread']);
   assert.equal(await page.getByRole('menu').getByRole('separator').count(), 3);
   await page.keyboard.press('Escape');
 
@@ -3751,6 +3736,21 @@ test('the thread menu sits before the header panels and reaches the thread from 
   await page.getByRole('tab', { name: 'Changes', selected: true }).waitFor();
   await choose('Browse files');
   await page.getByRole('tab', { name: 'Files', selected: true }).waitFor();
+
+  // Renaming, pinning and archiving show in the sidebar, and archiving can be undone.
+  const sidebar = page.getByRole('region', { name: 'Home sidebar' });
+  await choose('Rename');
+  const rename = page.getByRole('dialog', { name: 'Rename thread' });
+  await rename.getByRole('textbox', { name: 'Title' }).fill('Renamed thread');
+  await rename.getByRole('button', { name: 'Rename' }).click();
+  await sidebar.getByRole('link', { name: 'Renamed thread', exact: true }).waitFor();
+  await choose('Pin');
+  await sidebar.getByRole('region', { name: 'Pinned' }).getByRole('link', { name: 'Renamed thread', exact: true }).waitFor();
+  await choose('Archive');
+  await sidebar.getByRole('region', { name: 'Archived threads' }).waitFor();
+  assert.equal(await sidebar.getByRole('link', { name: 'Renamed thread', exact: true }).count(), 0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await sidebar.getByRole('region', { name: 'Pinned' }).getByRole('link', { name: 'Renamed thread', exact: true }).waitFor();
 
   await choose('New thread');
   await page.getByRole('heading', { name: 'Start a conversation' }).waitFor();
@@ -3852,7 +3852,7 @@ test('the side pane fills the window up to the left sidebar and comes back', { t
   assert.equal(await leftDivider.count(), 0);
   // Shut the sidebar and the pane reaches the rail, leaving the toggle in view to bring it back.
   await page.getByRole('button', { name: 'Collapse left sidebar' }).click();
-  assert.equal(await width(), 1280 - 48);
+  assert.equal(await width(), 1280);
   const toolbarEnd = await page.locator('.sidebar-toolbar').evaluate((element) => element.getBoundingClientRect().right);
   const tabsStart = await page.locator('#home-utility [data-slot="pane-header"] button').first()
     .evaluate((element) => element.getBoundingClientRect().left);

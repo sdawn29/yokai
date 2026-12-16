@@ -2,6 +2,7 @@ import { Field, FieldError, FieldLabel } from '@ui-sdk/react/field';
 import { Input as SdkInput } from '@ui-sdk/react/input';
 import { Textarea as SdkTextarea } from '@ui-sdk/react/textarea';
 import type { ComponentProps } from 'react';
+import { SearchIcon } from '../icons';
 
 export function TextField({ label, error, className, ...props }: ComponentProps<typeof SdkInput> & { label: string; error?: string }) {
   return <Field invalid={Boolean(error)} className="grid min-w-0 gap-1.5">
@@ -38,8 +39,15 @@ export function TextareaField({ label, error, ...props }: TextareaFieldProps) {
   </Field>;
 }
 
-/** A compact search box named by `label`, without a visible one. */
-export function SearchField({ label, className, ...props }: ComponentProps<typeof SdkInput> & { label: string }) {
-  return <SdkInput {...props} type="search" aria-label={label} placeholder={label}
-    className={['ui-input h-7 min-h-7 w-full min-w-0 rounded-control px-2 text-xs', className].filter(Boolean).join(' ')} />;
+/** A compact search box named by `label`, without a visible one. `shortcut` is the key that focuses it, shown with a search icon. */
+export function SearchField({ label, className, shortcut, ...props }: ComponentProps<typeof SdkInput> & { label: string; shortcut?: string }) {
+  const input = <SdkInput {...props} type="search" aria-label={label} placeholder={label} aria-keyshortcuts={shortcut}
+    className={['ui-input h-7 min-h-7 w-full min-w-0 rounded-control text-xs', shortcut ? 'peer px-7' : 'px-2', !shortcut && className].filter(Boolean).join(' ')} />;
+  if (!shortcut) return input;
+  return <div className={['relative min-w-0', className].filter(Boolean).join(' ')}>
+    {input}
+    <SearchIcon size={13} aria-hidden="true" className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-subtle" />
+    {/* Typing needs the room, and the key does nothing once the box has focus. */}
+    <kbd aria-hidden="true" className="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 border-0 bg-transparent p-0 font-sans text-caption text-subtle peer-focus:hidden peer-[:not(:placeholder-shown)]:hidden">{shortcut}</kbd>
+  </div>;
 }
