@@ -1,7 +1,7 @@
 import { BranchIcon, Button, ComposeIcon, CopyButton, RetryIcon, Tooltip } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 
-const action = 'size-6 min-h-6! min-w-6! shrink-0 justify-center rounded-md p-0! text-subtle hover:bg-raised hover:text-ink';
+const action = 'size-6 min-h-6! min-w-6! shrink-0 justify-center rounded-control p-0! text-subtle hover:bg-raised hover:text-ink';
 const copy = (text: string) => workbenchClient.agents.copyReplyCode(text);
 
 // Each row is pulled out by the space around its end glyph, so the icon sits on the text edge.

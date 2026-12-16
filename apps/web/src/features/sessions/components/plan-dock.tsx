@@ -25,7 +25,7 @@ export function PlanDock({ plan }: { plan: Plan }) {
       <span className="shrink-0 tabular-nums text-subtle">{index + 1} of {plan.length}</span>
       <span className="min-w-0 truncate">{plan[index]?.content}</span>
       <span aria-hidden="true" className="ms-auto flex shrink-0 gap-0.5">
-        {plan.map(({ content, status }, step) => <span key={`${step}:${content}`} className={`h-1 w-3 rounded-full ${bars[status]}`} />)}
+        {plan.map(({ content, status }, step) => <span key={`${step}:${content}`} className={`h-1 w-3 rounded-sm ${bars[status]}`} />)}
       </span>
       <ChevronDownIcon size={12} className={`shrink-0 ${open ? '' : 'rotate-180'}`} />
     </Button>

@@ -71,7 +71,7 @@ export function PaneTabs<Value extends string>({ label, tabs, value, onChange, o
           {tabs.map((tab) => <TabsTab key={tab.value} value={tab.value} aria-keyshortcuts="Delete Backspace"
             data-current={tab.value === value ? '' : undefined}
             onKeyDown={(event) => { if (event.key === 'Delete' || event.key === 'Backspace') close(tab.value); }}
-            className="ui-control ui-focus-inside group/pill relative mb-0 flex h-7 min-w-14 max-w-44 shrink items-center gap-1 rounded-full border-0 px-2 text-xs aria-selected:pe-1 font-medium text-muted hover:bg-raised hover:text-ink aria-selected:bg-selected aria-selected:text-ink">
+            className="ui-control ui-focus-inside group/pill relative mb-0 flex h-7 min-w-14 max-w-44 shrink items-center gap-1 rounded-control border-0 px-2 text-xs aria-selected:pe-1 font-medium text-muted hover:bg-raised hover:text-ink aria-selected:bg-selected aria-selected:text-ink">
             <span aria-hidden="true" className="shrink-0">{tab.icon}</span>
             <span className="truncate">{tab.label}</span>
             {tab.suffix && <span className="shrink-0">{tab.suffix}</span>}
@@ -79,7 +79,7 @@ export function PaneTabs<Value extends string>({ label, tabs, value, onChange, o
             <span aria-hidden="true" data-close
               onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
               onClick={(event) => { event.stopPropagation(); close(tab.value); }}
-              className="grid size-4 shrink-0 place-items-center rounded-full text-subtle opacity-0 hover:text-ink group-hover/pill:opacity-100 group-data-current/pill:opacity-100 group-not-data-current/pill:absolute group-not-data-current/pill:end-1 group-not-data-current/pill:bg-raised group-data-current/pill:hover:bg-raised">
+              className="grid size-4 shrink-0 place-items-center rounded-sm text-subtle opacity-0 hover:text-ink group-hover/pill:opacity-100 group-data-current/pill:opacity-100 group-not-data-current/pill:absolute group-not-data-current/pill:end-1 group-not-data-current/pill:bg-raised group-data-current/pill:hover:bg-raised">
               <XIcon size={11} />
             </span>
           </TabsTab>)}
@@ -87,7 +87,7 @@ export function PaneTabs<Value extends string>({ label, tabs, value, onChange, o
       </div>
       <Menu onAction={add}>
         <MenuTrigger type="button" aria-label="Add to the side pane"
-          className="ui-press inline-flex size-7 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 text-muted hover:bg-raised hover:text-ink data-open:bg-selected data-open:text-ink">
+          className="ui-press inline-flex size-7 shrink-0 items-center justify-center rounded-control border-0 bg-transparent p-0 text-muted hover:bg-raised hover:text-ink data-open:bg-selected data-open:text-ink">
           <PlusIcon size={15} />
         </MenuTrigger>
         <MenuContent side="bottom" align="start" sideOffset={4} collisionPadding={12}

@@ -898,8 +898,32 @@ test('the slash menu offers the selected agent’s commands before a thread star
   const message = page.getByRole('textbox', { name: 'Message' });
   const menu = page.locator('[data-slot="trigger-menu-content"][data-open]');
   await message.fill('/comp');
-  await menu.getByRole('option', { name: /compact.*Summarize older messages/ }).click();
+  await menu.getByRole('option', { name: /^compact.*Summarize older messages/ }).click();
   assert.equal(await message.inputValue(), '/compact ');
+});
+
+test('the slash menu cards can be entered, moved through and chosen from with the keyboard', async (context) => {
+  const { page } = await launchWorkbench(context, true, true);
+  const message = page.getByRole('textbox', { name: 'Message' });
+  const menu = page.locator('[data-slot="trigger-menu-content"][data-open]');
+  const active = page.locator('.ui-slash-card [data-active]');
+  await message.pressSequentially('/');
+  const model = menu.getByRole('option', { name: /^Model/ });
+  await model.waitFor();
+  for (let presses = 0; presses < 8 && await model.getAttribute('data-highlighted') === null; presses++) await message.press('ArrowDown');
+  await page.locator('.ui-slash-card').waitFor();
+  await message.press('ArrowRight');
+  await active.waitFor();
+  await message.press('ArrowDown');
+  // Escape leaves the card and keeps the menu.
+  await message.press('Escape');
+  await active.waitFor({ state: 'detached' });
+  await menu.waitFor();
+  await message.press('ArrowRight');
+  await message.press('ArrowDown');
+  await message.press('Enter');
+  await menu.waitFor({ state: 'hidden' });
+  assert.equal(await message.inputValue(), '');
 });
 
 test('the slash menu inserts skills and agent commands and runs app and extension commands', { timeout: 45_000 }, async (context) => {
@@ -931,18 +955,18 @@ test('the slash menu inserts skills and agent commands and runs app and extensio
   async function choose(typed: string, name: string) {
     await message.fill('');
     await message.pressSequentially(typed);
-    await menu.getByRole('option', { name: new RegExp('^/' + name) }).click();
+    await menu.getByRole('option', { name: new RegExp('^' + name) }).click();
   }
 
   await message.pressSequentially('/');
-  await menu.getByRole('option', { name: /^\/release-notes/ }).waitFor();
-  assert.equal(await menu.getByRole('option', { name: /^\/delete/ }).count(), 0);
+  await menu.getByRole('option', { name: /^release-notes/ }).waitFor();
+  assert.equal(await menu.getByRole('option', { name: /^delete/ }).count(), 0);
   await message.press('Escape');
   await menu.waitFor({ state: 'hidden' });
 
   await message.fill('');
   await message.pressSequentially('/rel');
-  await menu.getByRole('option', { name: /^\/release-notes/ }).waitFor();
+  await menu.getByRole('option', { name: /^release-notes/ }).waitFor();
   await message.press('Enter');
   await page.waitForFunction((expected) => document.querySelector('textarea')?.value === expected, text);
 
@@ -1370,24 +1394,32 @@ test('Codex plans read-only, accepts revisions and implements with the chosen pe
   }, workspace);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const input = page.getByRole('textbox', { name: 'Message' });
-  const toggle = button('Plan mode');
+  // Plan mode is a row of the slash menu. Reading or flipping it leaves the draft as it was.
+  const planning = async (flip = false) => {
+    const draft = await input.inputValue();
+    await input.fill('/');
+    const row = page.getByRole('option', { name: /^Plan mode/ });
+    await row.waitFor();
+    const on = /\bOn$/.test((await row.innerText()).trim());
+    if (flip) await row.click();
+    await input.fill(draft);
+    return on;
+  };
   await button('New thread').click();
   await page.getByRole('combobox', { name: 'Mode', exact: true }).click();
   await page.getByRole('option', { name: /^Full access/ }).click();
-  const resting = await toggle.boundingBox();
-  assert.ok(resting && resting.height === 24 && resting.width > 60);
-  await toggle.press('Space');
-  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
-  assert.deepEqual(await toggle.boundingBox(), resting);
+  assert.equal(await button('Plan mode').count(), 0);
+  assert.equal(await planning(), false);
+  await planning(true);
+  assert.equal(await planning(), true);
   await input.fill('design');
   await button('Send message').click();
   await button('Implement plan').waitFor();
   const plans = page.getByRole('region', { name: 'Proposed plan' });
   await plans.getByText('schema', { exact: true }).waitFor();
   assert.doesNotMatch(await plans.innerText(), /Draft preview/);
-  await toggle.click();
   await button('Request changes').click();
-  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  assert.equal(await planning(), true);
   assert.ok(await input.evaluate((node) => document.activeElement === node));
   await input.fill('revise');
   await input.press('Enter');
@@ -1396,7 +1428,7 @@ test('Codex plans read-only, accepts revisions and implements with the chosen pe
   await button('Implement plan').click();
   await page.getByText('Implementation using danger-full-access').waitFor();
   assert.equal(await input.inputValue(), 'Unsent draft');
-  assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+  assert.equal(await planning(), false);
   assert.equal(await button('Implement plan').count(), 0);
   const restored = await relaunch();
   await restored.getByRole('region', { name: 'Proposed plan' }).getByText('Revised steps').waitFor();

@@ -277,7 +277,7 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
   }
   const treeToggle = <Tooltip text={treeHidden ? 'Show file tree' : 'Hide file tree'} side="bottom">
     <Button aria-label={treeHidden ? 'Show file tree' : 'Hide file tree'} aria-pressed={!treeHidden} onClick={() => showTree(treeHidden)}
-      className="size-7 min-h-7! shrink-0 justify-center rounded-full! p-0 text-muted aria-pressed:bg-selected aria-pressed:text-ink">
+      className="size-7 min-h-7! shrink-0 justify-center rounded-control! p-0 text-muted aria-pressed:bg-selected aria-pressed:text-ink">
       <TreeViewIcon size={14} />
     </Button>
   </Tooltip>;

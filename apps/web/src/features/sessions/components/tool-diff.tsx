@@ -245,7 +245,7 @@ export function DiffViewSwitch() {
     onValueChange={(value) => { if (value === 'unified' || value === 'split') setView(value); }}
     className="inline-flex shrink-0 gap-0.5">
     {(['unified', 'split'] as const).map((value) => <SegmentedControlItem key={value} value={value}
-      className="ui-control h-6 min-h-6 rounded-md px-2 text-caption text-subtle capitalize hover:text-ink
+      className="ui-control h-6 min-h-6 rounded-control px-2 text-caption text-subtle capitalize hover:text-ink
         aria-checked:bg-selected aria-checked:text-ink">{value === 'unified' ? 'Unified' : 'Split'}</SegmentedControlItem>)}
   </SegmentedControl>;
 }
@@ -372,12 +372,12 @@ export function ToolDiff({ scope, path, before, after, truncated, expandedContex
           {activeChange < 0 ? `${changeCount} ${changeCount === 1 ? 'change' : 'changes'}` : `Change ${activeChange + 1} of ${changeCount}`}
         </span>
         <Button aria-label="Previous change" title="Previous change" aria-disabled={!hasPrevious}
-          className="size-6 min-h-6! justify-center rounded-md p-0 text-muted hover:bg-raised aria-disabled:opacity-40"
+          className="size-6 min-h-6! justify-center rounded-control p-0 text-muted hover:bg-raised aria-disabled:opacity-40"
           onClick={() => { if (hasPrevious) setChange(activeChange - 1); }}>
           <ArrowUpIcon size={13} />
         </Button>
         <Button aria-label="Next change" title="Next change" aria-disabled={!hasNext}
-          className="size-6 min-h-6! justify-center rounded-md p-0 text-muted hover:bg-raised aria-disabled:opacity-40"
+          className="size-6 min-h-6! justify-center rounded-control p-0 text-muted hover:bg-raised aria-disabled:opacity-40"
           onClick={() => { if (hasNext) setChange(activeChange + 1); }}>
           <ArrowDownIcon size={13} />
         </Button>

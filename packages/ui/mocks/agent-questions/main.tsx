@@ -2,9 +2,8 @@ import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Checkbox, CheckboxGroup, CheckboxIndicator } from '@ui-sdk/react/checkbox';
 import { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
-import { QuestionIcon } from '@phosphor-icons/react';
 import {
-  ArrowUpIcon, Button, CommandIcon, CornerDownLeftIcon, FolderIcon, ListChecksIcon, SegmentedControl,
+  ArrowUpIcon, Button, CommandIcon, CornerDownLeftIcon, FolderIcon, ListChecksIcon, QuestionIcon, SegmentedControl,
   SegmentedControlItem, TextField,
 } from '../../src';
 import './style.css';

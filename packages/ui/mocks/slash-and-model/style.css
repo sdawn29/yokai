@@ -1,0 +1,14 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+@import "../../src/theme.css";
+@source "../../src";
+@source ".";
+
+.pop { max-height: none; overflow: visible; padding: 0.25rem; }
+.pop-list { max-height: 17rem; overflow-y: auto; }
+.pop-wide { width: var(--anchor-width); }
+.pop-narrow { width: 17rem; }
+.pop-row { min-height: 1.75rem; }
+.pop-row-2 { min-height: 2.75rem; }
+.pop-label { position: sticky; top: 0; z-index: 1; background: var(--color-panel); }

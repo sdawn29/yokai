@@ -47,7 +47,7 @@ function RowIcon({ children }: { children?: ReactNode }) {
 function StepMark({ status }: { status: 'pending' | 'in_progress' | 'completed' }) {
   return <RowIcon>
     {status === 'completed' ? <CheckIcon size={12} className="text-positive" />
-      : <span className={['size-[7px] rounded-full border-[1.5px]', status === 'in_progress' ? 'border-ink bg-ink' : 'border-subtle'].join(' ')} />}
+      : <span className={['size-[7px] rounded-sm border-[1.5px]', status === 'in_progress' ? 'border-ink bg-ink' : 'border-subtle'].join(' ')} />}
   </RowIcon>;
 }
 
@@ -120,7 +120,7 @@ export function SummaryPanel({ session, projectName, scope, onClose, onOpenActiv
     <header className="rule-b flex h-10 shrink-0 items-center gap-2 ps-3.5 pe-1.5">
       <h2 id="thread-summary-title" className="text-ui font-semibold">Summary</h2>
       {projectName && <span className="min-w-0 truncate text-xs text-subtle">{projectName}</span>}
-      <Button aria-label="Close summary" className="ms-auto size-7 shrink-0 justify-center rounded-full! p-0 text-muted hover:bg-selected" onClick={onClose}>
+      <Button aria-label="Close summary" className="ms-auto size-7 shrink-0 justify-center rounded-control! p-0 text-muted hover:bg-selected" onClick={onClose}>
         <XIcon size={14} />
       </Button>
     </header>
@@ -155,7 +155,7 @@ export function SummaryPanel({ session, projectName, scope, onClose, onOpenActiv
 
       {plan.length > 0 && <Section label="Progress" aside={<>{done} of {plan.length}</>}>
         <div aria-hidden="true" className="mx-3.5 mt-0.5 mb-1 grid auto-cols-fr grid-flow-col gap-[3px]">
-          {plan.map(({ status }, index) => <i key={index} className={['h-[3px] rounded-full',
+          {plan.map(({ status }, index) => <i key={index} className={['h-[3px] rounded-sm',
             status === 'completed' ? 'bg-muted' : status === 'in_progress' ? 'bg-ink' : 'bg-edge'].join(' ')} />)}
         </div>
         <div className="px-1.5">
@@ -190,7 +190,7 @@ export function SummaryPanel({ session, projectName, scope, onClose, onOpenActiv
         </ul>}
         <More count={files.length - shownRows} />
         {uncommitted !== undefined && <p data-row="" className="mx-1.5 flex min-h-7 items-center gap-2 ps-2 text-xs text-muted">
-          <RowIcon><span className={['size-2 rounded-full border-[1.5px]', uncommitted ? 'border-caution' : 'border-positive'].join(' ')} /></RowIcon>
+          <RowIcon><span className={['size-2 rounded-sm border-[1.5px]', uncommitted ? 'border-caution' : 'border-positive'].join(' ')} /></RowIcon>
           <span data-row-text="" className="tabular-nums">{!uncommitted ? 'Everything is committed'
             : `${uncommitted}${git?.limited ? '+' : ''} ${uncommitted === 1 ? 'file' : 'files'} not committed`}</span>
           {uncommitted > 0 && <Button className="ms-auto h-6 min-h-6! gap-1 px-2! text-xs hover:bg-selected" onClick={onReview}>
@@ -223,9 +223,9 @@ export function SummaryButton({ open, waiting, onToggle }: { open: boolean; wait
   const hint = useHint('view.summary');
   return <Tooltip text="Summary" shortcut={hint.text} side="bottom">
     <Button id="thread-summary-toggle" aria-keyshortcuts={hint.aria} aria-label={waiting ? 'Summary, waiting for you' : 'Summary'} aria-expanded={open} aria-controls="thread-summary"
-      className="relative size-7 shrink-0 justify-center rounded-full! p-0 text-muted aria-expanded:bg-selected aria-expanded:text-ink" onClick={onToggle}>
+      className="relative size-7 shrink-0 justify-center rounded-control! p-0 text-muted aria-expanded:bg-selected aria-expanded:text-ink" onClick={onToggle}>
       <SummaryIcon size={16} />
-      {waiting && <span aria-hidden="true" className="absolute end-1 top-1 size-1.5 rounded-full bg-caution" />}
+      {waiting && <span aria-hidden="true" className="absolute end-1 top-1 size-1.5 rounded-sm bg-caution" />}
     </Button>
   </Tooltip>;
 }

@@ -34,7 +34,7 @@ export function CommandMenu({ open, onOpenChange, items, onSelect, conversationS
     <DialogContent initialFocus={'#' + inputId}
       className="ui-dialog-surface fixed inset-auto top-[min(14dvh,7rem)] left-1/2 z-50 m-0 block w-[min(34rem,calc(100%-1.5rem))] -translate-x-1/2 overflow-hidden p-0">
       <DialogTitle className="sr-only">Search</DialogTitle>
-      <Command className="group/command w-full border-0 bg-transparent" data-modality={pointer ? 'pointer' : 'keyboard'}
+      <Command className="group/command w-full rounded-field border-0 bg-transparent" data-modality={pointer ? 'pointer' : 'keyboard'}
         onQueryChange={conversationSearch?.onQueryChange}
         onKeyDownCapture={() => setPointer(false)}>
         <div className="rule-b ui-focus-proxy flex min-w-0 items-center gap-3 px-3.5">

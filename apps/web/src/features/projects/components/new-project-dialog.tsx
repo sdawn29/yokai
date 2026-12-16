@@ -73,7 +73,7 @@ export function NewProjectDialog({ onCreated }: { onCreated(project: Project): v
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                     <span className="min-w-0 wrap-anywhere text-ui font-medium">{folder.name}</span>
-                    {index === 0 && <span className="rounded-control bg-raised px-1.5 text-caption text-muted">Working directory</span>}
+                    {index === 0 && <span className="rounded-sm bg-raised px-1.5 text-caption text-muted">Working directory</span>}
                   </div>
                   {folder.parent && <p className="wrap-anywhere text-xs text-subtle">{folder.parent}</p>}
                 </div>

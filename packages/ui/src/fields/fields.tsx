@@ -41,5 +41,5 @@ export function TextareaField({ label, error, ...props }: TextareaFieldProps) {
 /** A compact search box named by `label`, without a visible one. */
 export function SearchField({ label, className, ...props }: ComponentProps<typeof SdkInput> & { label: string }) {
   return <SdkInput {...props} type="search" aria-label={label} placeholder={label}
-    className={['ui-input h-7 min-h-7 w-full min-w-0 px-2 text-xs', className].filter(Boolean).join(' ')} />;
+    className={['ui-input h-7 min-h-7 w-full min-w-0 rounded-control px-2 text-xs', className].filter(Boolean).join(' ')} />;
 }

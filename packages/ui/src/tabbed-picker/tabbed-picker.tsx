@@ -36,7 +36,7 @@ export function PickerChoices({ label, value, items, onValueChange, disabled }: 
   return <RadioGroup aria-label={label} value={value} disabled={disabled} onValueChange={(next) => { if (next) onValueChange(next); }}
     className="flex w-fit max-w-full flex-row flex-wrap gap-0.5 rounded-control bg-canvas p-0.5">
     {items.map((item) => <Radio key={item.value} value={item.value} aria-label={item.label} aria-description={item.detail}
-      className="flex h-auto min-h-6 w-auto max-w-full cursor-pointer items-center justify-center appearance-none rounded-sm border-0 bg-transparent px-2.5 text-xs text-muted hover:text-ink aria-checked:bg-edge aria-checked:font-semibold aria-checked:text-ink data-disabled:cursor-default">
+      className="flex h-auto min-h-6 w-auto max-w-full cursor-pointer items-center justify-center appearance-none rounded-[calc(var(--radius-control)-0.125rem)] border-0 bg-transparent px-2.5 text-xs text-muted hover:text-ink aria-checked:bg-edge aria-checked:font-semibold aria-checked:text-ink data-disabled:cursor-default">
       <span className="break-words">{item.label}</span>
     </Radio>)}
   </RadioGroup>;
@@ -72,7 +72,10 @@ export function PickerSlider({ label, value, items, onValueChange, disabled }: {
         </SliderTrack>
       </SliderControl>
     </Slider>
-    <span aria-hidden="true" className="min-w-15 shrink-0 text-xs font-semibold">{items[index]?.label}</span>
+    {/* Every label shares one cell, so the widest sets the width and the slider keeps its length. */}
+    <span aria-hidden="true" className="grid shrink-0 text-xs font-semibold">
+      {items.map((item, position) => <span key={item.value} className={`col-start-1 row-start-1 whitespace-nowrap ${position === index ? '' : 'invisible'}`}>{item.label}</span>)}
+    </span>
   </div>;
 }
 
@@ -146,13 +149,13 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
       {triggerDetail && <span className="max-w-20 shrink-0 truncate text-muted">{triggerDetail}</span>}
     </PopoverTrigger></Hinted>
     <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12} initialFocus={'#' + inputId}
-      className="ui-overlay-surface ui-popup-motion ui-edge z-50 flex h-[min(18.75rem,var(--available-height,18.75rem))] w-[25rem] max-w-[min(var(--available-width,100vw),calc(100vw-1.5rem))] flex-col overflow-hidden rounded-overlay p-0 shadow-overlay">
+      className="ui-overlay-surface ui-popup-motion ui-edge z-50 flex gap-0 h-[min(18.75rem,var(--available-height,18.75rem))] w-[25rem] max-w-[min(var(--available-width,100vw),calc(100vw-1.5rem))] flex-col overflow-hidden rounded-overlay p-0 shadow-overlay">
       <PopoverTitle className="sr-only">{label}</PopoverTitle>
       <Command filter={false} query={query} onQueryChange={setQuery}
         className="group/picker flex min-h-28 w-full flex-1 flex-col border-0 bg-transparent" data-modality={pointer ? 'pointer' : 'keyboard'}
         onKeyDownCapture={() => setPointer(false)} onPointerDownCapture={() => setPointer(true)}>
-        <div className="rule-b ui-focus-proxy flex h-9 shrink-0 items-center gap-2 px-3.5">
-          <SearchIcon size={14} className="shrink-0 text-subtle" aria-hidden="true" />
+        <div className="rule-b ui-focus-proxy flex h-9 shrink-0 items-center gap-2 px-3">
+          <SearchIcon size={16} className="shrink-0 text-subtle" aria-hidden="true" />
           <CommandInput id={inputId} aria-label={searchLabel} placeholder={searchLabel + '…'} autoComplete="off"
             onKeyDown={(event) => { if (event.key === 'Enter' && results.length === 0) event.preventDefault(); }}
             className="ui-focus-delegate h-control min-w-0 flex-1 border-0 bg-transparent p-0 text-ui text-ink placeholder:text-subtle" />
@@ -199,7 +202,7 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
                       onValueChange(item.value);
                     }
                   }}>
-                  <span aria-hidden="true" className="grid w-3.5 shrink-0 place-items-center">{item.value === value && <CheckIcon size={12} />}</span>
+                  <span aria-hidden="true" className="grid w-3.5 shrink-0 place-items-center">{item.value === value && <CheckIcon size={14} />}</span>
                   <span className="min-w-0 flex-1 wrap-anywhere">{item.label}
                     {item.detail && <small className="block text-xs text-subtle">{item.detail}</small>}
                   </span>
@@ -212,7 +215,7 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
           </TabsPanel>)}
         </Tabs>
       </Command>
-      {switching && groupChangeNotice && <p className="rule-t shrink-0 px-3.5 py-1.5 text-xs text-caution">{groupChangeNotice}</p>}
+      {switching && groupChangeNotice && <p className="rule-t shrink-0 px-3 py-1.5 text-xs text-caution">{groupChangeNotice}</p>}
       {showSettings && configuring && <div key={configuring} className="min-h-0 shrink overflow-y-auto overscroll-contain">
         {settings?.render(configuring, { close, selected: configuring === value })}
       </div>}

@@ -120,7 +120,7 @@
   .after-reply:empty { display: none; }
   article:has(.stream-word) .after-reply { opacity: 0; }
   .conversation-message {
-    @apply ui-squircle min-w-0 max-w-full rounded-overlay bg-raised px-3.5 py-2 text-chat whitespace-pre-wrap wrap-anywhere;
+    @apply ui-squircle min-w-0 max-w-full rounded-surface bg-raised px-3.5 py-2 text-chat whitespace-pre-wrap wrap-anywhere;
   }
 
   .markdown-reply { @apply text-chat; }
@@ -271,7 +271,7 @@
   .workspace-shell[data-pane-drag], .workspace-shell[data-pane-drag] * { cursor: col-resize; user-select: none; }
   .workspace-shell[data-pane-armed="true"] .utility-pane { border-left-color: var(--color-ink); }
   .pane-fill-hint {
-    @apply pointer-events-none absolute z-[9] rounded-full border border-edge bg-selected px-3 py-1.5 text-xs whitespace-nowrap;
+    @apply pointer-events-none absolute z-[9] rounded-control border border-edge bg-selected px-3 py-1.5 text-xs whitespace-nowrap;
     top: 50%;
     left: calc(var(--pane-left, var(--left-width)) + 1rem);
     translate: 0 -50%;

@@ -54,7 +54,7 @@ export function ProviderOverview({ settings, setup, busy, onChange }: {
       className="flex gap-0.5 rounded-control bg-inset p-0.5">
       {([['all', 'All'], ['agents', 'Agents'], ['local', 'Local models']] as const).map(([value, label]) =>
         <SegmentedControlItem key={value} value={value}
-          className="ui-control min-h-6 rounded-md border-0 bg-transparent px-2 text-xs text-muted hover:text-ink aria-checked:bg-selected aria-checked:font-semibold aria-checked:text-ink">{label}</SegmentedControlItem>)}
+          className="ui-control min-h-6 rounded-control border-0 bg-transparent px-2 text-xs text-muted hover:text-ink aria-checked:bg-selected aria-checked:font-semibold aria-checked:text-ink">{label}</SegmentedControlItem>)}
     </SegmentedControl>}>
       <ul className="ui-list">{shown.map(row)}</ul>
     </PageGroup>

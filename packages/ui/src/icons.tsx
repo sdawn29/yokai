@@ -1,75 +1,81 @@
-import {
-  ArrowDownIcon as ArrowDown, ArrowRightIcon as ArrowRight, ArticleIcon as Article, GitBranchIcon as GitBranch, LaptopIcon as Laptop, ArrowsInSimpleIcon as ArrowsInSimple, ArrowsOutSimpleIcon as ArrowsOutSimple, ArrowClockwiseIcon as ArrowClockwise, ArrowElbowDownLeftIcon as ArrowElbowDownLeft, ArrowUpIcon as ArrowUp, CaretDownIcon as CaretDown, CaretLeftIcon as CaretLeft,
-  CaretRightIcon as CaretRight, CheckIcon as Check, CheckCircleIcon as CheckCircle, CircleIcon as Circle, CircleDashedIcon as CircleDashed,
-  CommandIcon as Command, CopyIcon as Copy, DotsThreeIcon as DotsThree, FileTextIcon as FileText, ImageIcon as Image, PaperclipIcon as Paperclip, FolderIcon as Folder,
-  FolderPlusIcon as FolderPlus, GearIcon as Gear, GhostIcon as Ghost, GitDiffIcon as GitDiff, GlobeIcon as Globe, HouseIcon as House,
-  MagnifyingGlassIcon as MagnifyingGlass, NotePencilIcon as NotePencil, PlusIcon as Plus, SidebarSimpleIcon as SidebarSimple, SlidersHorizontalIcon as SlidersHorizontal,
-  SquaresFourIcon as SquaresFour, StopIcon as Stop, TerminalWindowIcon as TerminalWindow, TreeStructureIcon as TreeStructure, WarningIcon as Warning, WrenchIcon as Wrench,
-  XIcon as X, XCircleIcon as XCircle, TextAaIcon as TextAa, TrashIcon as Trash,
-  HandPalmIcon as HandPalm, LightningIcon as Lightning, ListChecksIcon as ListChecks, PencilSimpleIcon as PencilSimple,
-  ShieldWarningIcon as ShieldWarning, QuestionIcon as Question,
-} from '@phosphor-icons/react';
-import type { Icon as Glyph, IconProps } from '@phosphor-icons/react';
+import solar from '@iconify-json/solar/icons.json';
+import type { SVGProps } from 'react';
 
-/** Workbench glyphs inherit their parent's color. Icon-only controls own the accessible name. */
-function decorate(Phosphor: Glyph, defaults?: IconProps) {
-  return function Icon({ size = 16, ...props }: IconProps) {
-    return <Phosphor aria-hidden="true" focusable="false" weight="regular" {...defaults} {...props} size={size} />;
-  };
+export type IconProps = Omit<SVGProps<SVGSVGElement>, 'children' | 'width' | 'height'> & { size?: number | string };
+
+const icons: Record<string, { body: string }> = solar.icons;
+
+/**
+ * Workbench glyphs are the Solar linear set: 1.5 px strokes with rounded caps and soft corners, which sit with the
+ * squircle surfaces. They inherit their parent's color; icon-only controls own the accessible name. The markup comes
+ * only from the pinned icon package; a name chooses an entry and never becomes part of it.
+ */
+function solarIcon(name: string) {
+  const body = icons[`${name}-linear`]?.body;
+  if (!body) throw new Error(`Solar has no linear icon named ${name}`);
+  return drawn(body);
 }
 
-/* Phosphor has one sidebar glyph, so the right-hand controls mirror it. */
-export const ArrowDownIcon = decorate(ArrowDown);
-export const ArrowUpIcon = decorate(ArrowUp);
-export const ArrowRightIcon = decorate(ArrowRight);
-export const BranchIcon = decorate(GitBranch);
-export const LaptopIcon = decorate(Laptop);
-export const SummaryIcon = decorate(Article);
-export const CollapseIcon = decorate(ArrowsInSimple);
-export const ExpandIcon = decorate(ArrowsOutSimple);
-export const RetryIcon = decorate(ArrowClockwise);
-export const DiffIcon = decorate(GitDiff);
-export const BlocksIcon = decorate(SquaresFour);
-export const CheckIcon = decorate(Check);
-export const ChevronDownIcon = decorate(CaretDown);
-export const ChevronLeftIcon = decorate(CaretLeft);
-export const ChevronRightIcon = decorate(CaretRight);
-export const CircleIcon = decorate(Circle);
-export const CircleCheckIcon = decorate(CheckCircle);
-export const CircleDashedIcon = decorate(CircleDashed);
-export const CircleXIcon = decorate(XCircle);
-export const CommandIcon = decorate(Command);
-export const CopyIcon = decorate(Copy);
-export const ComposeIcon = decorate(NotePencil);
-export const CornerDownLeftIcon = decorate(ArrowElbowDownLeft);
-export const EllipsisIcon = decorate(DotsThree);
-export const FileTextIcon = decorate(FileText);
-export const ImageIcon = decorate(Image);
-export const PaperclipIcon = decorate(Paperclip);
-export const FolderAddIcon = decorate(FolderPlus);
-export const FolderIcon = decorate(Folder);
-export const GhostIcon = decorate(Ghost);
-export const GlobeIcon = decorate(Globe);
-export const HouseIcon = decorate(House);
-export const PanelLeftCloseIcon = decorate(SidebarSimple);
-export const PanelLeftOpenIcon = decorate(SidebarSimple);
-export const PanelRightCloseIcon = decorate(SidebarSimple, { mirrored: true });
-export const PanelRightOpenIcon = decorate(SidebarSimple, { mirrored: true });
-export const PlusIcon = decorate(Plus);
-export const SearchIcon = decorate(MagnifyingGlass);
-export const SettingsIcon = decorate(Gear);
-export const SlidersIcon = decorate(SlidersHorizontal);
-export const HandIcon = decorate(HandPalm);
-export const LightningIcon = decorate(Lightning);
-export const ListChecksIcon = decorate(ListChecks);
-export const PencilIcon = decorate(PencilSimple);
-export const ShieldWarningIcon = decorate(ShieldWarning);
-export const QuestionIcon = decorate(Question);
-export const StopIcon = decorate(Stop);
-export const TerminalIcon = decorate(TerminalWindow);
-export const TreeViewIcon = decorate(TreeStructure);
-export const TriangleAlertIcon = decorate(Warning);
-export const WrenchIcon = decorate(Wrench);
-export const XIcon = decorate(X);
-export const TitleIcon = decorate(TextAa);
-export const TrashIcon = decorate(Trash);
+/** Solar has no bare plus or cross, so these two are drawn to its stroke. */
+function drawn(body: string) {
+  return function Icon({ size = 16, ...props }: IconProps) {
+    return <svg viewBox="0 0 24 24" width={size} height={size} fill="none" aria-hidden="true" focusable="false"
+      {...props} dangerouslySetInnerHTML={{ __html: body }} />;
+  };
+}
+const stroke = (d: string) => drawn(`<path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="${d}"/>`);
+
+export const ArrowDownIcon = solarIcon('arrow-down');
+export const ArrowUpIcon = solarIcon('arrow-up');
+export const ArrowRightIcon = solarIcon('arrow-right');
+export const BranchIcon = solarIcon('git-branch');
+export const LaptopIcon = solarIcon('laptop');
+export const SummaryIcon = solarIcon('document-text');
+export const CollapseIcon = solarIcon('quit-full-screen');
+export const ExpandIcon = solarIcon('full-screen');
+export const RetryIcon = solarIcon('refresh');
+export const DiffIcon = solarIcon('git-diff');
+export const BlocksIcon = solarIcon('widget');
+export const CheckIcon = solarIcon('check');
+export const ChevronDownIcon = solarIcon('alt-arrow-down');
+export const ChevronLeftIcon = solarIcon('alt-arrow-left');
+export const ChevronRightIcon = solarIcon('alt-arrow-right');
+export const CircleIcon = solarIcon('circle');
+export const CircleCheckIcon = solarIcon('check-circle');
+export const CircleDashedIcon = solarIcon('circle-dashed');
+export const CircleXIcon = solarIcon('close-circle');
+export const CommandIcon = solarIcon('command');
+export const CopyIcon = solarIcon('copy');
+export const ComposeIcon = solarIcon('pen-new-square');
+export const CornerDownLeftIcon = solarIcon('arrow-left-down');
+export const EllipsisIcon = solarIcon('menu-dots');
+export const FileTextIcon = solarIcon('document-text');
+export const ImageIcon = solarIcon('gallery');
+export const PaperclipIcon = solarIcon('paperclip');
+export const FolderAddIcon = solarIcon('folder-plus');
+export const FolderIcon = solarIcon('folder');
+export const GhostIcon = solarIcon('ghost');
+export const GlobeIcon = solarIcon('global');
+export const HouseIcon = solarIcon('home-2');
+export const PanelLeftCloseIcon = solarIcon('panel-left-close');
+export const PanelLeftOpenIcon = solarIcon('panel-left-open');
+export const PanelRightCloseIcon = solarIcon('panel-right-close');
+export const PanelRightOpenIcon = solarIcon('panel-right-open');
+export const PlusIcon = stroke('M12 5v14M5 12h14');
+export const SearchIcon = solarIcon('magnifier');
+export const SettingsIcon = solarIcon('settings');
+export const SlidersIcon = solarIcon('tuning-2');
+export const HandIcon = solarIcon('hand');
+export const LightningIcon = solarIcon('bolt');
+export const ListChecksIcon = solarIcon('list-check');
+export const PencilIcon = solarIcon('pen');
+export const ShieldWarningIcon = solarIcon('shield-warning');
+export const QuestionIcon = solarIcon('question-circle');
+export const StopIcon = solarIcon('stop');
+export const TerminalIcon = solarIcon('code-square');
+export const TreeViewIcon = solarIcon('folder-tree');
+export const TriangleAlertIcon = solarIcon('danger-triangle');
+export const WrenchIcon = solarIcon('wrench');
+export const XIcon = stroke('M6 6l12 12M18 6L6 18');
+export const TitleIcon = solarIcon('text-field');
+export const TrashIcon = solarIcon('trash-bin-minimalistic');

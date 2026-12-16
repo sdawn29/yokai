@@ -1,0 +1,14 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+@import "../../src/theme.css";
+@source "../../src";
+@source ".";
+
+/* Side cards live inside the highlighted row but are placed against the popup, so the scrolling list does not clip them. */
+.cs-pop { width: 17rem; max-height: none; overflow: visible; padding: 0.25rem; }
+.cs-list { max-height: 30rem; overflow-y: auto; }
+.cs-row { min-height: 2rem; }
+.cs-card { display: none; position: absolute; bottom: 0; inset-inline-start: calc(100% + 2px); width: 19rem; max-height: 22rem; overflow-y: auto; }
+.cs-row[data-highlighted] .cs-card, .cs-card:hover { display: flex; }
+@media (max-width: 44rem) { .cs-row[data-highlighted] .cs-card { display: none; } }

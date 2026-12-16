@@ -39,9 +39,12 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   const [surface, setSurface] = useState<HTMLFormElement | null>(null);
   const contextSlot = useRef<HTMLDivElement>(null);
   const optionsSlot = useRef<HTMLDivElement>(null);
+  const modeSlot = useRef<HTMLDivElement>(null);
   // `/model` and `/project` press the same chip the pointer would, once the menu has given focus back.
   const press = (slot: RefObject<HTMLDivElement | null>) => { requestAnimationFrame(() => slot.current?.querySelector('button')?.click()); };
-  const commands = useSlashCommands({ ...slash, draft, limit, onDraft, openModel: () => press(optionsSlot), openProject: () => press(contextSlot) });
+  const commands = useSlashCommands({ ...slash, draft, limit, onDraft, openModel: () => press(optionsSlot), openProject: () => press(contextSlot),
+    // The mode select follows the plan toggle, so it is the last button.
+    openMode: () => { requestAnimationFrame(() => [...modeSlot.current?.querySelectorAll('button') ?? []].at(-1)?.click()); } });
   const picker = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<AttachmentProblem>();
   const [reading, setReading] = useState(0);
@@ -79,7 +82,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
     {feedback}
     {commands.feedback}
     <section aria-label="Message composer" className="@container grid gap-2">
-      <SlashMenu groups={commands.groups} status={commands.status} anchor={surface} onOpenChange={commands.onOpenChange}>
+      <SlashMenu groups={commands.groups} overview={commands.overview} status={commands.status} anchor={surface} onOpenChange={commands.onOpenChange}>
       <form ref={setSurface} className="ui-input-shell ui-focus-proxy relative min-w-0 border border-solid border-line bg-sidebar" onSubmit={(event) => {
         event.preventDefault();
         if (!canSend) return;
@@ -149,11 +152,11 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
           {activeControl ?? <Button type="submit" aria-label="Send message" aria-keyshortcuts={sendHint.aria}
             variant="action" disabled={!canSend}
             className="enabled:border-transparent enabled:bg-white enabled:text-on-primary enabled:hover:bg-primary!">
-            {showEnter ? <CornerDownLeftIcon size={16} weight="bold" /> : <ArrowUpIcon size={16} weight="bold" />}
+            {showEnter ? <CornerDownLeftIcon size={16} /> : <ArrowUpIcon size={16} />}
           </Button>}
         </div>
         </div>
-        {over && attachable && <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 border border-dashed border-ink bg-sidebar/95 text-ui font-medium">
+        {over && attachable && <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 rounded-[inherit] border border-dashed border-ink bg-sidebar/95 text-ui font-medium">
           <PaperclipIcon size={16} /> Drop to attach
         </div>}
       </form>
@@ -166,7 +169,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 px-1">
         {context && <div ref={contextSlot} className="flex min-w-0 max-w-full items-center">{context}</div>}
         <span className="flex-1" />
-        {mode}
+        <div ref={modeSlot} className="contents">{mode}</div>
         <div ref={optionsSlot} className="contents">{options}</div>
       </div>
     </section>

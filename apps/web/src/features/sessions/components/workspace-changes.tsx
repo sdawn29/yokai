@@ -90,7 +90,7 @@ function IconButton({ label, children, disabled, pressed, onClick }: {
 }) {
   return <Tooltip text={label} side="bottom">
     <Button aria-label={label} aria-disabled={disabled} aria-pressed={pressed} onClick={() => { if (!disabled) onClick(); }}
-      className="size-7 min-h-7! shrink-0 justify-center rounded-full! p-0 text-muted aria-disabled:opacity-40 aria-pressed:bg-selected aria-pressed:text-ink">
+      className="size-7 min-h-7! shrink-0 justify-center rounded-control! p-0 text-muted aria-disabled:opacity-40 aria-pressed:bg-selected aria-pressed:text-ink">
       {children}
     </Button>
   </Tooltip>;
@@ -203,7 +203,7 @@ export function WorkspaceChanges({ scope, saved, turn, onOpenFile, onOpenActivit
         void remember({ source: value });
       }} className="inline-flex min-w-0 gap-0.5">
         {(['turn', 'uncommitted'] as const).map((value) => <SegmentedControlItem key={value} value={value}
-          className="ui-control h-6 min-h-6 rounded-md px-2 text-caption text-subtle hover:text-ink aria-checked:bg-selected aria-checked:text-ink">
+          className="ui-control h-6 min-h-6 rounded-control px-2 text-caption text-subtle hover:text-ink aria-checked:bg-selected aria-checked:text-ink">
           {value === 'turn' ? 'Last turn' : 'Uncommitted'}</SegmentedControlItem>)}
       </SegmentedControl>
       <span className="flex-1" />
@@ -245,7 +245,7 @@ export function WorkspaceChanges({ scope, saved, turn, onOpenFile, onOpenActivit
             <IconButton label="Next file" disabled={at === files.length - 1} onClick={() => setSelected(files[at + 1]!.path)}><ChevronRightIcon size={14} /></IconButton>
           </span>
           <Button aria-pressed={viewed.get(file.path) === file.mark} onClick={toggleViewed}
-            className="ms-auto h-7 min-h-7! gap-1 rounded-full! px-1.5! text-xs text-muted aria-pressed:bg-selected aria-pressed:text-ink">
+            className="ms-auto h-7 min-h-7! gap-1 rounded-control! px-1.5! text-xs text-muted aria-pressed:bg-selected aria-pressed:text-ink">
             <CheckIcon size={13} />Viewed
           </Button>
         </div>}

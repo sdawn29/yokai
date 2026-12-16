@@ -1,6 +1,6 @@
 # Yokai UI
 
-This workspace package provides styled UI SDK controls, Phosphor icons and the grayscale theme shared by the workbench and Storybook. Feature components live in the web app. UI SDK and Lucide imports are kept inside this package. Add new glyphs through the named exports in `src/icons.tsx` so icons inherit the grayscale theme and icon-only buttons retain accessible labels. The CSS masks UI SDK draws on parts without an icon come from `src/glyphs/`; keep them as same-origin files, because the desktop renderer's `img-src 'self'` policy blocks `data:` images.
+This workspace package provides styled UI SDK controls, Solar icons and the grayscale theme shared by the workbench and Storybook. Feature components live in the web app. UI SDK and Lucide imports are kept inside this package. Add new glyphs through the named exports in `src/icons.tsx` so icons inherit the grayscale theme and icon-only buttons retain accessible labels. The CSS masks UI SDK draws on parts without an icon come from `src/glyphs/`; keep them as same-origin files, because the desktop renderer's `img-src 'self'` policy blocks `data:` images.
 
 | Component | Usage |
 | --- | --- |

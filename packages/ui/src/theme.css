@@ -68,7 +68,7 @@
   --ui-shadow: var(--shadow-overlay);
   --ui-focus-width: 2px;
   --ui-radius: var(--radius-control);
-  /* The glyphs web.css masks onto parts that hold no icon, redrawn with Phosphor's bold paths.
+  /* The glyphs web.css masks onto parts that hold no icon, stroked like Solar (round caps, 2 px on a 24 grid so they hold up at checkbox size).
      Same-origin files: the renderer's `img-src 'self'` policy blocks data: URLs. */
   --ui-icon-chevron: url("./glyphs/chevron.svg?no-inline");
   --ui-icon-check: url("./glyphs/check.svg?no-inline");
@@ -333,13 +333,54 @@
   }
 
   .ui-keycap {
-    @apply inline-grid min-h-4.5 min-w-4.5 place-items-center rounded-control border-0 bg-raised px-1 font-sans text-caption leading-none text-ink;
+    @apply inline-grid min-h-4.5 min-w-4.5 place-items-center rounded-sm border-0 bg-raised px-1 font-sans text-caption leading-none text-ink;
   }
 }
 
-/* The slash menu spans its composer and scrolls inside the space above it. */
+/* The slash menu is a short list above its composer. The highlighted row's card opens on its right,
+   so the popup itself must not clip; the list scrolls inside it. */
 .ui-slash-menu {
-  width: var(--anchor-width);
-  max-height: min(20rem, var(--available-height));
+  width: 17rem;
+  max-height: none;
+  overflow: visible;
+  padding: 0.25rem;
+}
+
+/* Translucent like the other floating surfaces. The blur sits on a layer behind the content, not on the
+   surface itself: a blurred surface stops its child cards from blurring what is behind them. */
+.ui-slash-menu, .ui-slash-card, .ui-slash-detail {
+  isolation: isolate;
+  background-color: transparent;
+}
+.ui-slash-menu::before, .ui-slash-card::before, .ui-slash-detail::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background-color: color-mix(in oklab, var(--color-panel) 75%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+.ui-slash-list {
+  max-height: min(17rem, 50dvh);
   overflow-y: auto;
+}
+
+.ui-slash-row {
+  min-height: 2rem;
+}
+
+.ui-slash-card {
+  position: absolute;
+  bottom: 0;
+  inset-inline-start: calc(100% + 2px);
+  /* Lists inside scroll themselves; a detail card opens beside this one, so it must not clip. */
+  overflow: visible;
+}
+
+@media (max-width: 44rem) {
+  .ui-slash-card {
+    display: none;
+  }
 }

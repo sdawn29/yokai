@@ -25,8 +25,8 @@ export { Resizable, ResizableHandle, ResizablePanel } from '@ui-sdk/react/resiza
 export { Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel } from '@ui-sdk/react/tree';
 export { Tooltip } from './tooltip/tooltip';
 export { HoverCard, HoverCardContent, HoverCardTrigger } from './hover-card/hover-card';
-export { SlashMenu, SlashMenuInput } from './slash-menu/slash-menu';
-export type { SlashMenuGroup, SlashMenuItem } from './slash-menu/slash-menu';
+export { SlashMenu, SlashMenuChoices, SlashMenuInput } from './slash-menu/slash-menu';
+export type { SlashMenuChoice, SlashMenuGroup, SlashMenuItem } from './slash-menu/slash-menu';
 export { PickerChoices, PickerSlider, TabbedPicker } from './tabbed-picker/tabbed-picker';
 export type { PickerGroup, PickerItem } from './tabbed-picker/tabbed-picker';
 export { Switch, SwitchRow } from './switch/switch';

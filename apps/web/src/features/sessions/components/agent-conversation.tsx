@@ -9,7 +9,7 @@ import { YokaiMark } from '../../../app/yokai-mark';
 import { useAgentAction, useForkAgentSession } from '../data/agent-mutations';
 import { findModelChoice, modelChoiceValue, useModelChoices } from '../data/model-choices';
 import { useSessionPreview } from '../preview-state';
-import { PlanToggle, ProposedPlan } from './plan-mode';
+import { ProposedPlan } from './plan-mode';
 import { ModeSelect } from './mode-select';
 import { ModelPicker } from './model-picker';
 import { ModelCatalogFeedback } from './model-catalog-feedback';
@@ -244,7 +244,7 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
     </div>
     {away && <div className="relative h-0 shrink-0">
       <Button variant="secondary" onClick={jumpToLatest}
-        className="absolute bottom-2 left-1/2 -translate-x-1/2 gap-1.5 rounded-full text-xs shadow-overlay">
+        className="absolute bottom-2 left-1/2 -translate-x-1/2 gap-1.5 rounded-control text-xs shadow-overlay">
         <ArrowDownIcon size={13} />Jump to latest
       </Button>
     </div>}
@@ -301,6 +301,9 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
         projectId: session.projectId, agent: providerUnavailable ? undefined : session.provider, agentCommands: session.commands,
         deletableSessionId: active ? undefined : session.id,
         canChooseModel: !busy && !session.historyOnly && (!isMock || groups.length > 1),
+        models: { groups, value: modelValue, settings: session.modelSettings, onChoose: chooseModel },
+        mode: modes && !busy ? { options: modes.options, value: session.modelSettings?.mode ?? modes.current, onChoose: chooseMode } : undefined,
+        plan: canPlan && !busy && !configuringModel ? { active: planMode, onChange: (value) => setPlanning(session.id, value) } : undefined,
       }}
       draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput}
       limit={agentLimits.prompt} disabled={composerDisabled} steering={canSteer ? steering.isPending ? 'pending' : 'ready' : undefined}
@@ -328,7 +331,6 @@ export function AgentConversation({ session, cursorAvailable, codexAvailable, cl
         icon={<SlidersIcon size={14} />} side="top" onValueChange={(value) => setScenario(mockScenario.parse(value))} />}
       mode={<>
         {session.usage && <UsageMeter usage={session.usage} provider={providerName} />}
-        {canPlan && <PlanToggle active={planMode} disabled={busy || configuringModel} onChange={(value) => setPlanning(session.id, value)} />}
         {modes && <ModeSelect mode={modes} value={session.modelSettings?.mode ?? modes.current} disabled={busy} onChange={chooseMode} />}
       </>}
       options={!usingTranscript && (!isMock || groups.length > 1) ? <ModelPicker value={modelValue} disabled={busy || session.historyOnly}

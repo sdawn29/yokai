@@ -81,8 +81,8 @@ export function ModelPicker({ agents, value, settings, scope, switchNotice, onVa
       groupChangeNotice={switchNotice}
       // Only what can answer is listed, so this is the way to the rest.
       footer={(close) => <Link to={paths.settings} search={{ panel: 'providers' }} onClick={close}
-        className="ui-focus-inside flex min-h-control items-center gap-2 rounded-control px-2 text-ui text-muted no-underline hover:bg-raised hover:text-ink">
-        <span aria-hidden="true" className="grid w-3.5 shrink-0 place-items-center"><PlusIcon size={14} /></span>
+        className="ui-focus-inside flex min-h-control items-center gap-2 rounded-control pe-2 text-ui text-muted no-underline hover:bg-raised hover:text-ink">
+        <span aria-hidden="true" className="grid size-control shrink-0 place-items-center"><PlusIcon size={16} /></span>
         Add providers
       </Link>}
       settings={{
@@ -210,7 +210,7 @@ function ModelSettingsPanel({ configuration, recommendedEffort, settings, previe
   if (noSettings) return null;
 
   return <div ref={panel} tabIndex={-1} role="group" aria-label="Model settings" aria-busy={pending || undefined}
-    className="ui-focus-delegate rule-t flex flex-wrap items-end gap-x-3 gap-y-2 py-2 ps-3.5 pe-2">
+    className="ui-focus-delegate rule-t flex flex-wrap items-end gap-x-3 gap-y-2 py-2 ps-3 pe-2">
     <div className="grid min-w-0 flex-1 basis-65 gap-1.5 text-xs">
       {error && <p role="alert" className="wrap-anywhere text-muted">{error}</p>}
       {kinds.map((kind) => {

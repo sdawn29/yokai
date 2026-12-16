@@ -146,11 +146,11 @@ export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, turn
       onPaneChange({ tab: next, tabs: open.includes(next) ? open : [...open, next] });
     }}
     actions={full ? <Button id="home-utility-full" onClick={(event) => setFull?.(false, event.detail > 0)} aria-keyshortcuts="Escape"
-      className="h-7 min-h-7! shrink-0 gap-1.5 rounded-full! bg-raised px-2.5 text-xs">
+      className="h-7 min-h-7! shrink-0 gap-1.5 rounded-control! bg-raised px-2.5 text-xs">
       <CollapseIcon size={13} />Exit full view<kbd aria-hidden="true" className="border-0 bg-transparent p-0 font-sans text-caption text-subtle">Esc</kbd>
-    </Button> : <>{setFull && <Tooltip text="Full view" shortcut={fullHint.text} side="bottom"><Button id="home-utility-full" aria-label="Full view" aria-keyshortcuts={fullHint.aria} className="size-7 shrink-0 justify-center rounded-full! p-0 text-muted"
+    </Button> : <>{setFull && <Tooltip text="Full view" shortcut={fullHint.text} side="bottom"><Button id="home-utility-full" aria-label="Full view" aria-keyshortcuts={fullHint.aria} className="size-7 shrink-0 justify-center rounded-control! p-0 text-muted"
       onClick={(event) => setFull(true, event.detail > 0)}><ExpandIcon size={14} /></Button></Tooltip>}<Tooltip text="Collapse right sidebar" shortcut={closeHint.text} side="bottom"><Button id="home-utility-close" aria-label="Collapse right sidebar" aria-keyshortcuts={closeHint.aria} aria-expanded="true"
-      aria-controls="home-utility" className="size-7 shrink-0 justify-center rounded-full! p-0 text-muted" onClick={onClose}>
+      aria-controls="home-utility" className="size-7 shrink-0 justify-center rounded-control! p-0 text-muted" onClick={onClose}>
       <PanelRightCloseIcon size={16} aria-hidden="true" />
     </Button></Tooltip></>} />;
 }

@@ -14,6 +14,11 @@ const looks: Record<string, { detail: string; tone: SelectTone; Icon: typeof Han
   bypassPermissions: { detail: 'Skips every check', tone: 'danger', Icon: ShieldWarningIcon },
 };
 
+/** The words under a mode's name, when it has any. */
+export function modeDetail(id: string) {
+  return id.startsWith('permission-profile:') ? 'Custom Codex permission profile' : Object.hasOwn(looks, id) ? looks[id]!.detail : undefined;
+}
+
 export function ModeSelect({ mode, value, disabled, onChange }: {
   mode: NonNullable<AgentModels['mode']>;
   value: string;

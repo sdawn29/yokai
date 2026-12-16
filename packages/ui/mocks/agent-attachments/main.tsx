@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { FileTextIcon, ImageIcon, PaperclipIcon } from '@phosphor-icons/react';
-import { ArrowUpIcon, Button, FolderIcon, SegmentedControl, SegmentedControlItem, XIcon } from '../../src';
+import { ArrowUpIcon, Button, FileTextIcon, FolderIcon, ImageIcon, PaperclipIcon, SegmentedControl, SegmentedControlItem, XIcon } from '../../src';
 import './style.css';
 
 const limits = { count: 8, image: 5 * 1024 * 1024, text: 256 * 1024 };

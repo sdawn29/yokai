@@ -1,19 +1,7 @@
 import type { AgentTurn } from '@yokai/workbench-contract';
-import { Button, CopyButton, ListChecksIcon, Toggle, Tooltip } from '@yokai/ui';
+import { Button, CopyButton } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { MarkdownReply } from './markdown-reply';
-
-export function PlanToggle({ active, disabled, onChange }: {
-  active: boolean; disabled: boolean; onChange(value: boolean): void;
-}) {
-  return <Tooltip text="Plan with read-only access. The selected permissions apply when implementing.">
-    <Toggle aria-label="Plan mode" pressed={active} onPressedChange={onChange} disabled={disabled}
-      className="ui-press ui-chip w-auto shrink-0 font-medium enabled:aria-[pressed=false]:hover:bg-raised
-        aria-pressed:border-transparent aria-pressed:bg-info-soft aria-pressed:text-info disabled:opacity-60">
-      <ListChecksIcon size={14} weight={active ? 'bold' : 'regular'} />Plan
-    </Toggle>
-  </Tooltip>;
-}
 
 export function ProposedPlan({ proposal, running, actions }: {
   proposal: NonNullable<AgentTurn['proposedPlan']>;

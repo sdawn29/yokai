@@ -10,7 +10,6 @@ import { WatchingYokaiMark } from '../../../app/yokai-mark';
 import { useCreateAgentSession } from '../data/agent-mutations';
 import { findModelChoice, useModelChoices } from '../data/model-choices';
 import { useSessionPreview } from '../preview-state';
-import { PlanToggle } from './plan-mode';
 import { ModeSelect } from './mode-select';
 import { ModelPicker } from './model-picker';
 import { useHint } from '../../shortcuts';
@@ -59,6 +58,14 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
     void navigate({ to: paths.home, search: { session: 'new', project, agent: draftAgent }, replace: true });
   }
 
+  function chooseModel(value: string, settings?: AgentModelSettings) {
+    if (findModelChoice(groups, value)?.provider !== selection?.provider) {
+      setMode(undefined);
+      setPlanning('new', undefined);
+    }
+    setSelectedModel({ value, settings });
+  }
+
   function send() {
     if (disabled || !selection || configuringModel) return;
     const firstPrompt = draft.trim();
@@ -89,7 +96,9 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
         items: attachments ?? [], onChange: (change) => setAttachments('new', change),
         ...(selection && !isExternalAgent(selection.provider) && { refusedBy: agentProviderNames[selection.provider] }),
       }} slash={{ projectId: project?.id, agent: disabled ? undefined : selection?.provider, canChooseProject: !loading && !create.isPending,
-        canChooseModel: !loading && !create.isPending }}
+        canChooseModel: !loading && !create.isPending, models: { groups, value: choice, settings: selectedModel?.settings, onChoose: chooseModel },
+        mode: modes && !loading && !create.isPending ? { options: modes.options, value: mode ?? modes.current, onChoose: setMode } : undefined,
+        plan: (canPlan || planMode) && !loading && !create.isPending && !configuringModel ? { active: Boolean(planMode), onChange: (value) => setPlanning('new', value) } : undefined }}
       draft={draft} onDraft={(value) => setDraft('new', value)} onSend={send}
       disabled={disabled || configuringModel} limit={agentLimits.prompt} placeholder={planMode ? "Describe what to plan…" : "Describe a task…"} focusOnMount
       feedback={<>
@@ -111,17 +120,10 @@ export function NewThread({ projects, projectId, draftAgent, cursorAvailable, co
           ]}
           onValueChange={(value) => setProject(value === noProject ? undefined : value)} />}
       mode={<>
-        {(canPlan || planMode) && <PlanToggle active={Boolean(planMode)} disabled={loading || create.isPending || configuringModel} onChange={(value) => setPlanning('new', value)} />}
         {modes && <ModeSelect mode={modes} value={mode ?? modes.current} disabled={loading || create.isPending} onChange={setMode} />}
       </>}
       options={<ModelPicker key={projectId ?? noProject} scope={projectId ? { kind: 'project', projectId } : undefined} disabled={loading || create.isPending}
           value={choice} agents={groups} settings={selectedModel?.settings} onConfigureChange={setConfiguringModel}
-          onValueChange={(value, settings) => {
-            if (findModelChoice(groups, value)?.provider !== selection?.provider) {
-              setMode(undefined);
-              setPlanning('new', undefined);
-            }
-            setSelectedModel({ value, settings });
-          }} />} />
+          onValueChange={chooseModel} />} />
   </>;
 }

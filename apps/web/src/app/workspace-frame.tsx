@@ -219,7 +219,7 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
         <div className="flex shrink-0 items-center gap-1">
           {workbenchClient.mode === 'preview' && <span className="workspace-caption mr-1 text-xs text-muted">Web preview</span>}
           {actions}
-          {rightPane && !rightPane.open && <Tooltip text="Expand right sidebar" shortcut={rightHint.text} side="bottom"><Button id="home-utility-open" className="size-7 shrink-0 justify-center rounded-full! p-0 text-muted"
+          {rightPane && !rightPane.open && <Tooltip text="Expand right sidebar" shortcut={rightHint.text} side="bottom"><Button id="home-utility-open" className="size-7 shrink-0 justify-center rounded-control! p-0 text-muted"
             aria-label="Expand right sidebar" aria-expanded={false} aria-controls="home-utility" aria-keyshortcuts={rightHint.aria}
             onClick={async () => {
               await rightPane.onOpen();

@@ -18,7 +18,7 @@ export function AttachmentList({ items, onRemove, className = '' }: { items: Att
         </span>}
       {/* A plain button: the library's icon buttons are a fixed, larger square. */}
       {onRemove && <button type="button" aria-label={`Remove ${item.name}`} onClick={() => onRemove(index)}
-        className="absolute -end-1.5 -top-1.5 flex size-5 items-center justify-center rounded-control border border-solid border-edge bg-raised p-0 text-ink hover:bg-selected">
+        className="absolute -end-1.5 -top-1.5 flex size-5 items-center justify-center rounded-sm border border-solid border-edge bg-raised p-0 text-ink hover:bg-selected">
         <XIcon size={11} />
       </button>}
     </li>)}
