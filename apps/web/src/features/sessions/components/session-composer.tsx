@@ -8,7 +8,7 @@ import { addAttachments, readAttachments } from '../data/read-attachments';
 import type { AttachmentProblem } from '../data/read-attachments';
 import { AttachmentList } from './attachment-list';
 import { isShortcut, useHint, useShortcut } from '../../shortcuts';
-import { AccessSelect, accessNotice, accessOptions } from './access-select';
+import { AccessSelect, accessOptions } from './access-select';
 import type { AccessChoice } from './access-select';
 import { useSlashCommands } from './use-slash-commands';
 import type { SlashContext } from './use-slash-commands';
@@ -77,7 +77,6 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
     ...(access ? [{ value: 'access', label: 'Access', disabled: access.disabled, separated: Boolean(attachable || plan || ask),
       choices: { value: access.value, options: accessOptions(access.asks), onChoose: (level: string) => access.onChange(level as AccessChoice['value']) } }] : []),
   ];
-  const notice = access && accessNotice(access, Boolean(plan?.active || ask?.active));
   const addable = additions.length > 0;
   const canSend = !disabled && !blocked && !reading && draft.length <= limit && Boolean(draft.trim() || items.length);
   async function attach(files: File[]) {
@@ -219,7 +218,6 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
         <div ref={accessSlot} className="contents">{access && <AccessSelect {...access} />}</div>
         <div ref={optionsSlot} className="contents">{options}</div>
       </div>
-      {notice && <p role="status" className={`m-0 px-2 text-caption ${notice.danger ? 'text-danger' : 'text-muted'}`}>{notice.text}</p>}
     </section>
   </div>;
 }

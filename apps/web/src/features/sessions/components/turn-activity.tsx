@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { AgentTurn } from '@yokai/workbench-contract';
-import { ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, FileTextIcon, WrenchIcon } from '@yokai/ui';
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger, FileTextIcon, WrenchIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { CallOutcome, summarizeCalls, Timeline } from './activity-timeline';
 import { formatDuration } from './live-status';
@@ -18,6 +18,25 @@ const approvalLabels = {
 
 /** Shorter turns finish without a duration. */
 const timedTurnMs = 10_000;
+
+/** What the closed line says a finished turn did, from the most telling thing it has. */
+function describeTurn({ toolCalls, plan, elapsedMs }: AgentTurn, approvals: NonNullable<AgentTurn['approval']>[]) {
+  const time = elapsedMs !== undefined && elapsedMs >= timedTurnMs ? formatDuration(elapsedMs) : undefined;
+  if (toolCalls?.length) return { label: summarizeCalls(toolCalls), time };
+  const [approval] = approvals;
+  if (approval) {
+    const answered = approvals.every(({ status }) => status === 'approved' || status === 'denied');
+    return { time, label: approvals.length === 1 ? `${approvalLabels[approval.status]}: ${approval.description}`
+      : `${answered ? 'Answered ' : ''}${approvals.length} approval requests` };
+  }
+  if (plan?.length) {
+    const done = plan.filter(({ status }) => status === 'completed').length;
+    return { time, label: done && done < plan.length ? `Completed ${done} of ${plan.length} plan steps`
+      : `Planned ${plan.length} ${plan.length === 1 ? 'step' : 'steps'}` };
+  }
+  if (time) return { label: `Thought for ${time}` };
+  return { label: elapsedMs === undefined ? 'Thought it through' : 'Thought briefly' };
+}
 
 export function TurnActivity({ sessionId, turn, openFile }: { sessionId: string; turn: AgentTurn; openFile: OpenToolFile }) {
   const [disclosureError, setDisclosureError] = useState<string>();
@@ -59,18 +78,15 @@ export function TurnActivity({ sessionId, turn, openFile }: { sessionId: string;
         </section>}
       </div>;
   const calls = turn.toolCalls ?? [];
+  const { label, time } = describeTurn(turn, approvals);
   return <>
   {running ? <div className="-mx-2 min-w-0">{body}</div> : <Collapsible className="-mx-2 min-w-0" open={Boolean(turn.activityOpen)}
     onOpenChange={(open) => setDisclosure({ kind: 'activity' }, open)}>
-    <CollapsibleTrigger data-turn-summary className="group ui-focus-inside after:hidden flex min-h-control w-full min-w-0 flex-wrap
-      items-center gap-x-2 gap-y-0.5 rounded-control px-2 py-1 text-start text-xs text-muted hover:bg-white/4">
-      <span aria-hidden="true" className="shrink-0 text-subtle transition-transform group-aria-expanded:rotate-90 motion-reduce:transition-none">
-        <ChevronRightIcon size={14} />
-      </span>
-      <span>{calls.length ? summarizeCalls(calls) : 'Activity'}</span>
+    <CollapsibleTrigger data-turn-summary className="ui-focus-inside after:hidden flex min-h-control w-full min-w-0
+      items-center gap-x-2 rounded-control px-2 py-1 text-start text-xs text-muted hover:bg-white/4 hover:text-ink aria-expanded:text-ink">
+      <span className="min-w-0 truncate">{label}</span>
       <CallOutcome calls={calls} />
-      {turn.elapsedMs !== undefined && turn.elapsedMs >= timedTurnMs &&
-        <span className="ms-auto tabular-nums text-subtle">{formatDuration(turn.elapsedMs)}</span>}
+      {time && <span className="ms-auto shrink-0 tabular-nums text-subtle">{time}</span>}
     </CollapsibleTrigger>
     <CollapsiblePanel>{body}</CollapsiblePanel>
   </Collapsible>}

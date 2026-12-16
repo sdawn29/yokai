@@ -30,18 +30,21 @@ const statusIndicators = {
   pending: undefined, in_progress: 'running', completed: 'on', failed: 'failed', unconfirmed: 'attention',
 } as const;
 
-export function Disclosure({ label, summary, children, open, onOpenChange }: {
+/** Tool calls and their groups sit in outlined boxes and go without a chevron. */
+export function Disclosure({ label, summary, children, open, onOpenChange, variant = 'plain' }: {
   label: ReactNode; summary?: ReactNode; children: ReactNode; open?: boolean; onOpenChange?(open: boolean): void;
+  variant?: 'plain' | 'call' | 'group';
 }) {
   return <Collapsible className="min-w-0" open={open} onOpenChange={onOpenChange}>
-    <CollapsibleTrigger className="group ui-focus-inside flex min-h-7.5 w-full min-w-0 items-center gap-2
-      rounded-control px-2 py-1 text-start text-xs text-muted hover:bg-raised aria-expanded:bg-panel after:hidden">
+    <CollapsibleTrigger className={`group ui-focus-inside flex min-h-7.5 w-full min-w-0 items-center gap-2
+      px-2 py-1 text-start text-xs text-muted hover:bg-raised after:hidden ${variant === 'plain' ? 'rounded-control aria-expanded:bg-panel'
+        : variant === 'call' ? 'aria-expanded:bg-selected aria-expanded:text-ink' : ''}`}>
       {label}
       {summary && <span className="ms-auto max-w-[45%] shrink-0 text-end text-subtle wrap-anywhere">{summary}</span>}
-      <span aria-hidden="true" className={`${summary ? '' : 'ms-auto '}shrink-0 text-subtle transition-transform
+      {variant === 'plain' && <span aria-hidden="true" className={`${summary ? '' : 'ms-auto '}shrink-0 text-subtle transition-transform
         group-aria-expanded:rotate-90 motion-reduce:transition-none`}>
         <ChevronRightIcon size={12} />
-      </span>
+      </span>}
     </CollapsibleTrigger>
     <CollapsiblePanel>{children}</CollapsiblePanel>
   </Collapsible>;
@@ -53,9 +56,9 @@ function ToolIcon({ kind, title, failed }: { kind?: AgentToolCall['kind']; title
   return <Icon size={14} className={`shrink-0 ${failed ? 'text-danger' : 'text-subtle'}`} />;
 }
 
-export function DetailsBlock({ label, text }: { label: string; text: string }) {
-  return <pre tabIndex={0} aria-label={label} className="max-h-48 overflow-auto rounded-field bg-inset px-3 py-2 font-mono
-    text-xs leading-5 text-muted whitespace-pre-wrap wrap-anywhere">{text}</pre>;
+export function DetailsBlock({ label, text, flush }: { label: string; text: string; flush?: boolean }) {
+  return <pre tabIndex={0} aria-label={label} className={`max-h-48 overflow-auto font-mono text-xs leading-5 text-muted
+    whitespace-pre-wrap wrap-anywhere ${flush ? '' : 'rounded-field bg-inset px-3 py-2'}`}>{text}</pre>;
 }
 
 export function ToolLabel({ call, title = '', kind, failed = false }: {
@@ -104,7 +107,7 @@ export function ToolRow({ call, scope, openFile, setDisclosure }: ToolDetailsPro
     (call.kind === 'execute' && (call.command || call.terminalOutput));
   // A command still running or failed starts open until you choose otherwise.
   const open = call.detailsOpen ?? (call.kind === 'execute' && (call.status === 'failed' || call.status === 'in_progress'));
-  return hasDetails ? <Disclosure label={<ToolLabel call={call} />} summary={<ToolMeta call={call} />} open={open}
+  return hasDetails ? <Disclosure variant="call" label={<ToolLabel call={call} />} summary={<ToolMeta call={call} />} open={open}
       onOpenChange={(next) => setDisclosure({ kind: 'details', toolCallId: call.id }, next)}>
       <ToolDetails call={call} scope={scope} openFile={openFile} />
     </Disclosure> : <div className="flex min-h-7.5 min-w-0 items-center justify-between gap-2 px-2 py-1 text-xs text-muted">
@@ -135,8 +138,8 @@ function ToolDetails({ call, scope, openFile }: ToolDetailsProps) {
   // A search or another unclassified tool reports its result as streamed text; a file read only names its file.
   const result = kind ? output : commandOutput;
 
-  return <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 px-2 pt-1 pb-2">
-    {paths.length > 0 && <ul aria-label="File paths" className="grid grid-cols-[minmax(0,1fr)] gap-1 text-muted">
+  return <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] rule-t bg-inset *:rounded-none [&>*+*]:rule-t">
+    {paths.length > 0 && <ul aria-label="File paths" className="grid grid-cols-[minmax(0,1fr)] gap-1 px-3 py-2 text-muted">
       {paths.map(({ path, line }) => <li key={path}>
         <Button className="h-auto! max-w-full justify-start px-0 text-start whitespace-normal! text-muted hover:text-ink hover:underline"
           onClick={() => openFile(call.id, path)}>
@@ -154,8 +157,8 @@ function ToolDetails({ call, scope, openFile }: ToolDetailsProps) {
 }
 
 function ToolField({ label, text }: { label: string; text: string }) {
-  return <div>
+  return <div className="px-3 py-2">
     <p className="mb-1 text-xs text-muted">{label}</p>
-    <DetailsBlock label={label} text={text} />
+    <DetailsBlock flush label={label} text={text} />
   </div>;
 }

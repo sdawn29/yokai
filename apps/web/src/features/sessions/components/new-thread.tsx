@@ -10,7 +10,7 @@ import { WatchingYokaiMark } from '../../../app/yokai-mark';
 import { useCreateAgentSession } from '../data/agent-mutations';
 import { findModelChoice, useModelChoices } from '../data/model-choices';
 import { useSessionPreview } from '../preview-state';
-import { catalogAsks, cursorOwnRules } from './access-select';
+import { catalogAsks } from './access-select';
 import { ModelPicker } from './model-picker';
 import { useHint } from '../../shortcuts';
 import { ModelCatalogFeedback } from './model-catalog-feedback';
@@ -59,7 +59,7 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
   const askSwitch = external && catalog?.askMode !== undefined
     ? { active: asking, onChange: (value: boolean) => { setAsking(value); if (value) setPlanning('new', undefined); } } : undefined;
   const accessChoice = external && !loading
-    ? { value: access, asks: catalogAsks(catalog, selection?.modelId), disabled: create.isPending, ownRules: external === 'cursor' ? cursorOwnRules : undefined, onChange: setAccess } : undefined;
+    ? { value: access, asks: catalogAsks(catalog, selection?.modelId), disabled: create.isPending, onChange: setAccess } : undefined;
 
   function setProject(project?: string) {
     setPlanning('new', undefined);

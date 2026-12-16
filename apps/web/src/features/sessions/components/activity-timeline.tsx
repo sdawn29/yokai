@@ -2,7 +2,7 @@ import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
 import { continuesToolGroup } from '@yokai/workbench-contract';
 import type { AgentToolCall, AgentTurn } from '@yokai/workbench-contract';
-import { Button, ChevronRightIcon, StatusLabel } from '@yokai/ui';
+import { Button, StatusLabel } from '@yokai/ui';
 import { MarkdownReply } from './markdown-reply';
 import { Disclosure, ToolLabel, toolLabels, ToolRow, toolVerbs } from './tool-row';
 import type { OpenToolFile, SetDisclosure, TurnScope } from './tool-row';
@@ -48,8 +48,9 @@ function describeGroup(group: [AgentToolCall, ...AgentToolCall[]]) {
     : { title: `${verb} ${files.length} files`, counted: files.length === group.length };
 }
 
-function Step({ children }: { children: ReactNode }) {
-  return <li className="activity-step min-w-0">{children}</li>;
+/** A call or a group of them is outlined; reasoning is plain text. */
+function Step({ children, outlined }: { children: ReactNode; outlined?: boolean }) {
+  return <li className={`activity-step min-w-0 ${outlined ? 'mx-2 overflow-hidden rounded-field border border-solid border-line' : ''}`}>{children}</li>;
 }
 
 /** The newest call, any you opened and any that is running or failed stay in view; the rest fold away. */
@@ -94,10 +95,9 @@ export function Timeline({ calls, thoughts, scope, openFile, setDisclosure, comp
   return <>
   {folded.length > 0 && <Button aria-expanded={showEarlier} onClick={() => setShowEarlier(!showEarlier)}
     className="w-fit max-w-full justify-start gap-2 px-2! text-start text-xs font-normal text-subtle">
-    <ChevronRightIcon size={14} className={`shrink-0 motion-safe:transition-transform ${showEarlier ? 'rotate-90' : ''}`} />
     <span className="min-w-0 truncate">{earlier} · {summary.charAt(0).toLowerCase() + summary.slice(1)}</span>
   </Button>}
-  <ol className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5">
+  <ol className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5">
     {reasoning(inView.filter(({ after }) => !groups.some((group) => group.some(({ id }) => id === after))))}
     {groups.map((group) => {
       const [first, ...rest] = group;
@@ -110,11 +110,11 @@ export function Timeline({ calls, thoughts, scope, openFile, setDisclosure, comp
         for (const call of group) counts.set(call.status, (counts.get(call.status) ?? 0) + 1);
         const statuses = counts.size === 1 ? toolLabels[first.status]
           : [...counts].map(([value, count]) => `${count} ${toolLabels[value].toLowerCase()}`).join(' · ');
-        row = <Disclosure label={<ToolLabel title={title} kind={first.kind} failed={status === 'failed'} />}
+        row = <Disclosure variant="group" label={<ToolLabel title={title} kind={first.kind} failed={status === 'failed'} />}
           summary={status === 'completed' ? <>{!counted && `${group.length} calls`}<span className="sr-only"> {statuses}</span></>
             : `${group.length} calls · ${statuses}`}
           open={Boolean(first.groupOpen)} onOpenChange={(open) => setDisclosure({ kind: 'group', toolCallId: first.id }, open)}>
-          <ul className="grid grid-cols-[minmax(0,1fr)] gap-0.5 rounded-control bg-panel">
+          <ul className="grid grid-cols-[minmax(0,1fr)] rule-t [&>li+li]:rule-t">
             {group.map((call) => <li key={call.id} className="min-w-0">
               <ToolRow call={call} scope={scope} openFile={openFile} setDisclosure={setDisclosure} />
             </li>)}
@@ -122,7 +122,7 @@ export function Timeline({ calls, thoughts, scope, openFile, setDisclosure, comp
         </Disclosure>;
       }
       return <Fragment key={first.id}>
-        <Step>{row}</Step>
+        <Step outlined>{row}</Step>
         {reasoning(inView.filter(({ after }) => group.some(({ id }) => id === after)))}
       </Fragment>;
     })}

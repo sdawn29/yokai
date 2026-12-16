@@ -14,12 +14,8 @@ export interface AccessChoice {
   /** Levels that behave as Ask with this agent and model. */
   asks: readonly AccessLevel[];
   disabled?: boolean;
-  /** Set when the agent's own settings decide what reaches Yokai, to say what that means. */
-  ownRules?: string;
   onChange(level: AccessLevel): void;
 }
-
-export const cursorOwnRules = 'Cursor decides what to ask about. It may edit project files without asking.';
 
 /** One row per level, as the chip, the `+` menu and `/access` show it. */
 export function accessOptions(asks: readonly AccessLevel[]) {
@@ -28,14 +24,6 @@ export function accessOptions(asks: readonly AccessLevel[]) {
     const asking = asks.includes(value);
     return { value, tone, label: asking ? `${name} · asks` : name, detail: asking ? 'Not available here, so it asks' : detail, icon: <Icon size={14} /> };
   });
-}
-
-/** What needs saying under the composer while a level is chosen. */
-export function accessNotice({ value, asks, ownRules }: AccessChoice, readOnly: boolean) {
-  if (asks.includes(value)) return { danger: false, text: `${levels[value].name} isn’t available here, so the agent asks.` };
-  if (value === 'full' && !readOnly) return { danger: true, text: 'Edits files and runs commands without asking.' };
-  if (ownRules && !readOnly) return { danger: false, text: ownRules };
-  return undefined;
 }
 
 /** The levels that ask before a thread exists. A model's own answer on Auto replaces the default model's. */

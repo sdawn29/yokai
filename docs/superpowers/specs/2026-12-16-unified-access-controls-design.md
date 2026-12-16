@@ -75,8 +75,7 @@ Every agent lists **Auto**. A request its classifier still sends to Yokai is sho
 
 - Falling back means behaving exactly as **Ask**. It never falls back to a more permissive level.
 - The thread keeps Auto as its choice, so switching to an agent or model that has it turns it on again.
-- The fallback is visible: the menu line under Auto says it asks here, and a note stays under the composer while Auto
-  is chosen.
+- The fallback is visible: the menu row says it asks here.
 
 ### Plan
 
@@ -98,8 +97,7 @@ The level belongs to the thread, so switching agents keeps it. **Ask**, **Accept
 
 ### Full access
 
-Danger color and shield on the chip, and one line under the composer saying the agent edits files and runs commands
-without asking. One click, no confirmation dialog.
+Danger color and shield on the chip. One click, no confirmation dialog.
 
 The risk is accepted: at this level an agent can run any command and change any file the account can reach, including
 when a file or page it read tells it to. Because Yokai answers for the person, this covers requests that Claude Code's

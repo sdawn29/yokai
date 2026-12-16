@@ -10,7 +10,7 @@ import { useAgentAction, useForkAgentSession } from '../data/agent-mutations';
 import { findModelChoice, modelChoiceValue, useModelChoices } from '../data/model-choices';
 import { useSessionPreview } from '../preview-state';
 import { ProposedPlan } from './plan-mode';
-import { catalogAsks, cursorOwnRules } from './access-select';
+import { catalogAsks } from './access-select';
 import { ModelPicker } from './model-picker';
 import { ModelCatalogFeedback } from './model-catalog-feedback';
 import { SessionComposer } from './session-composer';
@@ -116,7 +116,6 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const accessChoice = external ? {
     value: session.access ?? 'ask', disabled: busy,
     asks: session.models?.asksAt ?? catalogAsks(catalog, session.model?.id),
-    ownRules: session.provider === 'cursor' ? cursorOwnRules : undefined,
     onChange: (access: AccessLevel) => { if (access !== (session.access ?? 'ask')) actions.mutate({ type: 'access', args: { sessionId: session.id, access } }); },
   } : undefined;
   function sendPrompt(prompt: string, files?: AgentAttachment[], plan = planMode) {

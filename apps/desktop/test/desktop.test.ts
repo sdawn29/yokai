@@ -1461,8 +1461,6 @@ test('Codex plans read-only, accepts revisions and implements at the chosen acce
   await button('New thread').click();
   await page.getByRole('combobox', { name: 'Access', exact: true }).click();
   await page.getByRole('option', { name: /^Full access/ }).click();
-  const warning = page.getByText('Edits files and runs commands without asking.', { exact: true });
-  await warning.waitFor();
   assert.equal(await button('Plan mode').count(), 0);
   assert.equal(await planning(), false);
   await planning(true);
@@ -1760,7 +1758,7 @@ test('Yokai asks once before an agent runs in a folder, and remembers the answer
   assert.equal(current().windows().length, 1);
 });
 
-test('a Cursor thread says what Cursor decides itself and shows its plan for approval', { timeout: 40_000 }, async (context) => {
+test('a Cursor thread shows its plan for approval', { timeout: 40_000 }, async (context) => {
   const { application, page, workspace } = await launchWorkbench(context, false, false, { cursor: true });
   await application.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
@@ -1773,15 +1771,12 @@ test('a Cursor thread says what Cursor decides itself and shows its plan for app
   await page.getByRole('option', { name: 'Configurable', exact: true }).click();
   await chooseEffort(page.getByRole('slider', { name: 'Effort', exact: true }), 'High');
   await page.getByRole('button', { name: 'Use model', exact: true }).click();
-  const note = page.getByText('Cursor decides what to ask about. It may edit project files without asking.', { exact: true });
-  await note.waitFor();
   const send = page.getByRole('button', { name: 'Send message', exact: true });
   const log = page.getByRole('log', { name: 'Agent conversation' });
   await message.fill('state');
   await send.click();
   await log.getByText(/Model: configurable\. Effort: high\./).waitFor();
   await page.getByText('Response complete.', { exact: true }).waitFor();
-  await note.waitFor();
 
   await message.fill('plan');
   await send.click();
@@ -4041,8 +4036,8 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   assert.equal(steps.length, 2);
   assert.match(steps[0]!, /same file/);
   assert.match(steps[1]!, /Run\s+pnpm[\s\S]*Queued/);
-  const x = async (target: Locator) => (await target.boundingBox())!.x;
-  assert.ok(Math.abs(await x(fold.locator('svg')) - await x(timeline.locator('.activity-step').last().locator('svg').first())) <= 1);
+  // Neither the fold nor the calls have a chevron.
+  assert.equal(await fold.locator('svg').count(), 0);
   await fold.press('Enter');
   steps = await timeline.locator('.activity-step').allInnerTexts();
   assert.equal(steps.length, 5);
@@ -4077,15 +4072,14 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   await timeline.getByRole('button', { name: /^Edit sample test.*Completed$/ }).press('Enter');
   await runRow.press('Enter');
   await timeline.getByLabel('Shell details').waitFor();
-  // Every row, thought and detail block starts where the reply does.
+  // Thoughts and the outlines around calls start where the reply does.
   const left = async (target: Locator) => (await target.boundingBox())!.x;
   const edge = await left(log.locator('.markdown-reply').last());
-  for (const target of [timeline.getByRole('button', { name: /^Edit sample test/ }).locator('svg').first(), runRow.locator('svg').first(),
-    timeline.getByLabel('Shell details'), timeline.getByText(/only fails on a second run/)]) {
+  for (const target of [timeline.locator('.activity-step').filter({ has: page.getByRole('button', { name: /^Run tests/ }) }), timeline.getByText(/only fails on a second run/)]) {
     assert.ok(Math.abs(await left(target) - edge) <= 1, `starts at ${await left(target)}, the reply at ${edge}`);
   }
   assert.equal(await timeline.locator('.ui-status').count(), 0);
-  // Rows end at their chevron and diff lines are one text line tall.
+  // Rows end at their status and diff lines are one text line tall.
   const editRow = timeline.getByRole('button', { name: /^Edit sample test/ });
   assert.ok(await editRow.evaluate((row) => row.getBoundingClientRect().right - row.lastElementChild!.getBoundingClientRect().right) < 12);
   assert.ok((await timeline.locator('[aria-label^="Changes to"] tbody tr').first().boundingBox())!.height <= 22);
