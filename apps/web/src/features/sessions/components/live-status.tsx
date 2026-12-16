@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { AgentTurn } from '@yokai/workbench-contract';
 import { StatusLabel } from '@yokai/ui';
 
@@ -15,17 +15,35 @@ export function formatDuration(ms: number) {
 }
 
 /** The Yokai mark with eyes that move: looking around while it thinks, scanning while it works. */
-function Spirit({ working }: { working: boolean }) {
+function Spirit({ working, mood }: { working?: boolean; mood?: 'waiting' | 'completed' | 'failed' }) {
   const mask = useId();
-  return <svg aria-hidden="true" focusable="false" data-working={working || undefined} width={16} height={16} viewBox="0 0 24 24" className="shrink-0 text-ink">
+  return <svg aria-hidden="true" focusable="false" data-working={working || undefined} data-mood={mood} width={16} height={16} viewBox="0 0 24 24" className="shrink-0 text-ink">
     <mask id={mask}>
       <rect width="24" height="24" fill="white" />
       <g className="spirit-look"><g className="spirit-blink" fill="black">
-        <ellipse cx="9" cy="11.5" rx="1.6" ry="3" /><ellipse cx="15" cy="11.5" rx="1.6" ry="3" />
+        {mood === 'completed' || mood === 'failed'
+          ? <path d={mood === 'completed' ? 'M7 12Q9 8 11 12M13 12Q15 8 17 12' : 'M7 12L10 10M14 10L17 12'}
+              stroke="black" strokeWidth="2" strokeLinecap="round" fill="none" />
+          : <><ellipse cx="9" cy="11.5" rx="1.6" ry="3" /><ellipse cx="15" cy="11.5" rx="1.6" ry="3" /></>}
       </g></g>
     </mask>
     <path mask={`url(#${mask})`} fill="currentColor" d="M12 2C20 2 22 4 22 12S20 22 12 22 2 20 2 12 4 2 12 2Z" />
   </svg>;
+}
+
+/** Only react to a turn finishing in view, never to opening saved history. */
+export function TurnReaction({ status }: { status: AgentTurn['status'] }) {
+  const previous = useRef(status);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const finished = previous.current === 'running' && (status === 'completed' || status === 'failed');
+    previous.current = status;
+    if (!finished || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    setVisible(true);
+    const timer = window.setTimeout(() => setVisible(false), 1400);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+  return visible && (status === 'completed' || status === 'failed') ? <Spirit mood={status} /> : null;
 }
 
 /** The one live status of a running turn, placed where the next thing will appear. */
@@ -54,7 +72,7 @@ export function LiveStatus({ turn }: { turn: AgentTurn }) {
   if (writing && !waiting && !working) return null;
   const elapsed = turn.startedAt === undefined ? 0 : now - turn.startedAt;
   return <p data-live className="flex min-h-control items-center gap-2 text-xs">
-    {waiting ? <StatusLabel indicator="attention">Waiting for you</StatusLabel> : <>
+    {waiting ? <><Spirit mood="waiting" /><StatusLabel indicator="attention">Waiting for you</StatusLabel></> : <>
       <Spirit working={working} />
       <span className="activity-shimmer">{working ? 'Working' : 'Thinking'}</span>
     </>}

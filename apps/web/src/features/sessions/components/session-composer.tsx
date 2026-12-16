@@ -1,6 +1,6 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import { ArrowUpIcon, Button, CornerDownLeftIcon, PaperclipIcon, SlashMenu, SlashMenuInput, Tooltip } from '@yokai/ui';
+import { ArrowUpIcon, Button, CornerDownLeftIcon, PaperclipIcon, SlashMenu, SlashMenuInput, StopIcon, Tooltip } from '@yokai/ui';
 import { attachmentBytes } from '@yokai/workbench-contract';
 import type { AgentAttachment } from '@yokai/workbench-contract';
 import { addAttachments, readAttachments } from '../data/read-attachments';
@@ -50,6 +50,16 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   const [reading, setReading] = useState(0);
   const [over, setOver] = useState(false);
   const items = attachments?.items ?? [];
+  const previousCount = useRef(items.length);
+  useLayoutEffect(() => {
+    const start = previousCount.current;
+    previousCount.current = items.length;
+    if (!surface || items.length <= start || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const easing = getComputedStyle(surface).getPropertyValue('--ease-out');
+    for (const chip of Array.from(surface.querySelectorAll('.attachment-chip > :first-child')).slice(start)) {
+      chip.animate([{ opacity: 0, transform: 'scale(0.94)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing });
+    }
+  }, [items.length, surface]);
   const blocked = items.length > 0 && Boolean(attachments?.refusedBy);
   const attachable = attachments && !attachments.refusedBy;
   const canSend = !disabled && !blocked && !reading && draft.length <= limit && Boolean(draft.trim() || items.length);
@@ -78,9 +88,11 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   const showEnter = sendHint.aria === 'Enter';
   const showHint = pending || (steering ? !reading && !disabled && !blocked : !activeControl && canSend && !showEnter && sendHint.text);
   const shortcut = sendHint.text;
-  return <div className="conversation-column shrink-0 pt-1.5 pb-3">
-    {feedback}
-    {commands.feedback}
+  return <div className="session-composer conversation-column shrink-0 pt-1.5 pb-3">
+    <div className="composer-notices">
+      {feedback}
+      {commands.feedback}
+    </div>
     <section aria-label="Message composer" className="@container grid gap-2">
       <SlashMenu groups={commands.groups} overview={commands.overview} status={commands.status} anchor={surface} onOpenChange={commands.onOpenChange}>
       <form ref={setSurface} className="ui-input-shell ui-focus-proxy relative min-w-0 border border-solid border-line bg-sidebar" onSubmit={(event) => {
@@ -149,14 +161,18 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
         <div className="flex h-8 shrink-0 items-center gap-1.5">
           {draft.length >= limit * 0.9 && <span aria-label={`${draft.length} of ${limit} characters`}
             className="text-xs tabular-nums text-muted">{draft.length}/{limit}</span>}
-          {activeControl ?? <Button type="submit" aria-label="Send message" aria-keyshortcuts={sendHint.aria}
-            variant="action" disabled={!canSend}
-            className="enabled:border-transparent enabled:bg-white enabled:text-on-primary enabled:hover:bg-primary!">
-            {showEnter ? <CornerDownLeftIcon size={16} /> : <ArrowUpIcon size={16} />}
-          </Button>}
+          <div className="composer-action relative grid size-main place-items-center" data-running={Boolean(activeControl)}>
+            <Button type="submit" aria-label="Send message" aria-keyshortcuts={sendHint.aria}
+              variant="action" disabled={!canSend || Boolean(activeControl)} inert={Boolean(activeControl)} aria-hidden={Boolean(activeControl)}
+              className="send-symbol absolute enabled:border-transparent enabled:bg-white enabled:text-on-primary enabled:hover:bg-primary!">
+              {showEnter ? <CornerDownLeftIcon size={16} /> : <ArrowUpIcon size={16} />}
+            </Button>
+            {activeControl}
+            <span aria-hidden="true" className="stop-symbol pointer-events-none absolute text-danger"><StopIcon size={15} /></span>
+          </div>
         </div>
         </div>
-        {over && attachable && <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 rounded-[inherit] border border-dashed border-ink bg-sidebar/95 text-ui font-medium">
+        {attachable && <div aria-hidden={!over} data-over={over} className="drop-target pointer-events-none absolute inset-0 flex items-center justify-center gap-2 rounded-[inherit] border border-dashed border-ink bg-sidebar/95 text-ui font-medium">
           <PaperclipIcon size={16} /> Drop to attach
         </div>}
       </form>

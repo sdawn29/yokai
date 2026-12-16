@@ -176,7 +176,7 @@ An inline notice is a soft-tinted block with 14 px radius: a tone shape, a semib
 
 ### Activity and tool calls
 
-A turn's activity collapses to one summary row, such as *Read 6 files, edited 2, ran 3 commands*, with the duration at its end from 10 s up. A running turn has one live status under its newest output, led by the Yokai mark: its eyes look around while thinking and scan while working, and hold still with reduced motion. It shows a status only when calls failed, ended unconfirmed or are still running. Each call is a 30 px row: kind icon, action (**Read**, **Edit**, **Run**), the file or command in monospace, line counts for edits (+ in positive, − in danger), a bare status and a chevron. A call that completed shows no status; screen readers still hear **Completed**. A failed call also turns its icon to danger. A listing or search has its own folder or magnifier icon and its title. A group is named for what it did (**Ran 2 commands**, **Read 3 files**, **Explored files**). An open row uses the `panel` fill; its details span the text column beneath it. Rows, reasoning and details all start at the reply's left edge: a row's fill extends 8 px past the column, and an open group sits on the `panel` fill instead of being indented. A failed or running command starts open until you close it. There is no timeline line or dot.
+A turn's activity collapses to one summary row, such as *Read 6 files, edited 2, ran 3 commands*, with the duration at its end from 10 s up. A running turn has one live status under its newest output, led by the Yokai mark: its eyes look around while thinking and scan while working, and hold still with reduced motion. It shows a status only when calls failed, ended unconfirmed or are still running. Each call is a 30 px row: kind icon, action (**Read**, **Edit**, **Run**), the file or command in monospace, line counts for edits (+ in positive, − in danger), a bare status and a chevron. A completed call shows a small check mark. Screen readers hear **Completed**. A failed call also turns its icon to danger. A listing or search has its own folder or magnifier icon and its title. A group is named for what it did (**Ran 2 commands**, **Read 3 files**, **Explored files**). An open row uses the `panel` fill; its details span the text column beneath it. Rows, reasoning and details all start at the reply's left edge: a row's fill extends 8 px past the column, and an open group sits on the `panel` fill instead of being indented. A failed or running command starts open until you close it. There is no timeline line or dot.
 
 Details are flat `inset` blocks with a 14 px radius, never an overlay surface:
 
@@ -221,6 +221,14 @@ The sidebar groups tools by their extension. The runner page has the title, a me
 ### Search
 
 Search opens as a level 2 overlay with the field on top (search icon, placeholder, **esc** hint) and result rows that name their kind (Thread, or the extension for a command) at the end.
+
+## Motion
+
+Use the shared ease-out curve. Press feedback takes 120 ms, switches and model changes take 140–150 ms, and newly sent messages rise 5 px over 180 ms. Preserve the hit area when animating attachment previews. Keep keyboard focus, typing and divider tracking immediate. Respect reduced motion on the first render and when preferences change.
+
+A draft starts near the middle of the workspace. On successful creation the composer moves to the bottom over 280 ms. Opening history skips that movement. The spirit blinks while waiting for input and briefly reacts to completion or failure. The status text carries the meaning.
+
+Command results stack at the bottom right and stay until dismissed. The stack moves over 220 ms. A running command offers Cancel until it settles.
 
 ## Accessibility and interaction
 

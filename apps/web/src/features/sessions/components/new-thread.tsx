@@ -18,7 +18,8 @@ import { SessionComposer } from './session-composer';
 
 const noProject = 'standalone';
 
-export function NewThread({ projects, projectId, draftAgent, grokAvailable, codexAvailable, claudeAvailable, nativeModels, loading }: {
+export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvailable, codexAvailable, claudeAvailable, nativeModels, loading }: {
+  onCreated(id: string): void;
   projects: Project[];
   projectId?: string;
   draftAgent?: AgentProvider;
@@ -76,6 +77,7 @@ export function NewThread({ projects, projectId, draftAgent, grokAvailable, code
     }, {
       onSuccess: (id) => {
         if (!id) return;
+        onCreated(id);
         setPlanning('new', undefined);
         clearDraft('new', firstPrompt);
         if (files) setAttachments('new', (items) => items.filter((item) => !files.includes(item)));
@@ -88,7 +90,7 @@ export function NewThread({ projects, projectId, draftAgent, grokAvailable, code
   }
 
   return <>
-    <div className="conversation-scroll flex min-h-28 flex-1 flex-col items-center justify-center gap-2.5 px-5 text-center">
+    <div className="welcome-mark flex min-h-28 flex-1 flex-col items-center justify-end gap-2.5 pb-5 px-5 text-center">
       <WatchingYokaiMark />
       <h2 className="ui-page-title">Start a conversation</h2>
     </div>
@@ -125,5 +127,6 @@ export function NewThread({ projects, projectId, draftAgent, grokAvailable, code
       options={<ModelPicker key={projectId ?? noProject} scope={projectId ? { kind: 'project', projectId } : undefined} disabled={loading || create.isPending}
           value={choice} agents={groups} settings={selectedModel?.settings} onConfigureChange={setConfiguringModel}
           onValueChange={chooseModel} />} />
+    <div aria-hidden="true" className="min-h-0 flex-1" />
   </>;
 }

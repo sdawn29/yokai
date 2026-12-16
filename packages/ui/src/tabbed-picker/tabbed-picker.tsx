@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@ui-sdk/react/command';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover';
@@ -110,6 +110,12 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
   const [query, setQuery] = useState('');
   const [pending, setPending] = useState<string>();
   const [pointer, setPointer] = useState(false);
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    if (settled === value) return;
+    const timer = window.setTimeout(() => setSettled(value), 150);
+    return () => window.clearTimeout(timer);
+  }, [settled, value]);
   const selectedGroup = groups.find((group) => group.items.some((item) => item.value === value));
   const selected = selectedGroup?.items.find((item) => item.value === value);
   const details = selected ? selectionDetails ?? [] : [];
@@ -143,9 +149,19 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
       // The highlight ring is for keyboard use, so it follows how the picker was opened.
       onPointerDown={() => setPointer(true)} onKeyDown={() => setPointer(false)} aria-description={description} disabled={disabled || !activeGroup}
       className="ui-press ui-chip max-w-full text-ink enabled:hover:bg-raised data-open:bg-selected disabled:opacity-60">
-      {selectedGroup?.icon && <span aria-hidden="true" className="grid shrink-0 place-items-center text-muted">{selectedGroup.icon}</span>}
-      {selectedGroup && <span aria-hidden="true" className="hidden shrink-0 whitespace-nowrap @lg:inline">{selectedGroup.label} <span className="text-subtle">·</span></span>}
-      <span className="min-w-0 truncate">{selected?.label ?? label}</span>
+      <span className="relative flex min-w-0">
+        {(settled === value ? [value] : [settled, value]).map((choice) => {
+          const leaving = choice !== value;
+          const group = leaving ? groups.find((entry) => entry.items.some((item) => item.value === choice)) : selectedGroup;
+          const item = leaving ? group?.items.find((entry) => entry.value === choice) : selected;
+          if (leaving && !item) return null;
+          return <span key={choice} aria-hidden={leaving} className="picker-choice flex min-w-0 items-center gap-1.5">
+            {group?.icon && <span aria-hidden="true" className="grid shrink-0 place-items-center text-muted">{group.icon}</span>}
+            {group && <span aria-hidden="true" className="hidden shrink-0 whitespace-nowrap @lg:inline">{group.label} <span className="text-subtle">·</span></span>}
+            <span className="min-w-0 truncate">{item?.label ?? label}</span>
+          </span>;
+        })}
+      </span>
       {triggerDetail && <span className="max-w-20 shrink-0 truncate text-muted">{triggerDetail}</span>}
     </PopoverTrigger></Hinted>
     <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12} initialFocus={'#' + inputId}

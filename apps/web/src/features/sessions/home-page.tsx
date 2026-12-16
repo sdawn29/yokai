@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { isFilesTab, isTerminalTab, openPaneTabs, workspaceFilesTabs } from '@yokai/workbench-contract';
 import type { AgentProvider, WorkspaceFilesState, WorkspacePaneTab, WorkspaceScope, WorkspaceTerminalTab } from '@yokai/workbench-contract';
@@ -35,6 +35,7 @@ function Conversation({ sessionId }: { sessionId: SampleSessionId }) {
   const send = useSessionPreview((state) => state.addMessage);
   const log = useRef<HTMLDivElement>(null);
   const messageCount = messages?.length ?? 0;
+  const [initialCount] = useState(messageCount);
   const canSend = Boolean(draft.trim());
 
   useEffect(() => {
@@ -71,7 +72,7 @@ function Conversation({ sessionId }: { sessionId: SampleSessionId }) {
           <h2 className="ui-page-title">New thread</h2>
           <p className="mt-1 text-ui text-muted">Try the sample composer.</p>
         </div>}
-        {messages?.map((message, index) => <UserMessage key={index}>{message}</UserMessage>)}
+        {messages?.map((message, index) => <UserMessage key={index} fresh={index >= initialCount}>{message}</UserMessage>)}
       </div>
     </div>
     <SessionComposer draft={draft} onDraft={(value) => write(sessionId, value)} onSend={submit}
@@ -102,6 +103,26 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   const overview = Boolean(projectId) && !draft;
   const sample = !desktop && !overview && parsedSample.success ? parsedSample.data : undefined;
   const agent = agents.data?.sessions.find(({ id }) => id === sessionId);
+  const launch = useRef<{ id: string; top: number } | null>(null);
+  function rememberComposer(id: string) {
+    const composer = document.querySelector('.session-composer');
+    if (composer) launch.current = { id, top: composer.getBoundingClientRect().top };
+  }
+  useLayoutEffect(() => {
+    const start = launch.current;
+    if (!start || draft) return;
+    if (start.id !== sessionId) { launch.current = null; return; }
+    if (!agent) return;
+    launch.current = null;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const composer = document.querySelector('.session-composer');
+    if (!composer) return;
+    const offset = start.top - composer.getBoundingClientRect().top;
+    const easing = getComputedStyle(composer).getPropertyValue('--ease-out');
+    composer.animate([{ transform: `translateY(${offset}px)` }, { transform: 'none' }], { duration: 280, easing });
+    document.querySelector('.conversation-message')?.animate(
+      [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing });
+  }, [agent, draft, sessionId]);
   const sessionProject = projects.data?.find(({ id }) => id === agent?.projectId);
   const title = overview ? project?.name ?? 'Project' : draft ? 'New thread'
     : sample ? sampleSessions[sample].title : agent?.title ?? 'Agent session';
@@ -279,21 +300,21 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       </div>
     </Modal>
     {agents.data?.historyError && <p role="alert" className="rule-b shrink-0 px-4 py-2 text-ui">{agents.data.historyError}</p>}
-    {draft && desktop ? <NewThread projects={projects.data ?? []} projectId={projectId}
+    {draft && desktop ? <NewThread onCreated={rememberComposer} projects={projects.data ?? []} projectId={projectId}
       draftAgent={draftAgent} grokAvailable={grokAvailable} codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}
       loading={agents.isPending || projects.isPending} />
       : overview ? project
       ? <ProjectOverview key={project.id} project={project} threads={agents.data?.sessions.filter((session) => session.projectId === project.id) ?? []} />
       : <div className="page-content">
-          {projects.isPending ? <p role="status" className="text-ui text-muted">Loading project…</p>
+          {projects.isPending ? <p role="status" className="loading-placeholder text-ui text-muted">Loading project…</p>
             : <EmptyState title="Project unavailable" description={projects.error?.message} />}
         </div>
-      : sample ? <Conversation sessionId={sample} />
+      : sample ? <Conversation key={sample} sessionId={sample} />
       : agent ? <AgentConversation key={agent.id} session={agent} grokAvailable={grokAvailable}
         codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}
         openFile={openActivityFile} />
       : <div className="page-content">
-          {agents.isPending ? <p role="status" className="text-ui text-muted">Loading session…</p>
+          {agents.isPending ? <p role="status" className="loading-placeholder text-ui text-muted">Loading session…</p>
             : <EmptyState title="Thread unavailable" description={agents.error?.message ?? 'Open a thread from the sidebar.'} />}
         </div>}
   </WorkspaceFrame>;

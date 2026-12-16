@@ -52,7 +52,7 @@ export function ExtensionViewPage({ viewId }: { viewId: string }) {
     <section className="page-content items-start gap-3">
       {!isPending && !owner && <EmptyState title="Extension view unavailable" icon={<BlocksIcon size={17} />}
         action={<Link to={paths.extensions} className="action-link">Manage extensions</Link>} />}
-      {owner && view.isPending && <p role="status" className="text-ui text-muted">Loading view…</p>}
+      {owner && view.isPending && <p role="status" className="loading-placeholder text-ui text-muted">Loading view…</p>}
       {owner && view.error && <p role="alert" className="text-ui">{view.error.message}</p>}
       {owner && view.data?.blocks.map((block, index) => block.type === 'text'
         ? <p className="whitespace-pre-wrap break-words text-ui" key={index}>{block.text}</p>

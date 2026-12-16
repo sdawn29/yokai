@@ -29,8 +29,8 @@ export function CopyButton({ label, onCopy, className = '' }: {
           setStatus('failed');
         }
       }}>
-      {status === 'copied' ? <CheckIcon size={14} className="text-positive" />
-        : status === 'failed' ? <TriangleAlertIcon size={14} className="text-danger" /> : <CopyIcon size={14} />}
+      {status === 'copied' ? <CheckIcon size={14} className="ui-feedback text-positive" />
+        : status === 'failed' ? <TriangleAlertIcon size={14} className="ui-feedback text-danger" /> : <CopyIcon size={14} />}
     </Button>
     <span role="status" className="sr-only">{feedback[status]}</span>
   </>;

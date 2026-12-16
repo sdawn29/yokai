@@ -1,5 +1,5 @@
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu';
-import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
+import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { Button } from '../button/button';
@@ -67,11 +67,12 @@ export function PaneTabs<Value extends string>({ label, tabs, value, onChange, o
   }} className="flex h-full min-w-0 flex-col">
     <div data-slot="pane-header" className="rule-b flex h-toolbar shrink-0 items-center gap-1 px-2">
       <div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
-        {tabs.length > 0 && <TabsList aria-label={label} className="flex min-w-0 gap-1 border-0 p-0">
+        {tabs.length > 0 && <TabsList aria-label={label} className="relative isolate flex min-w-0 gap-1 border-0 p-0">
+          <TabsIndicator className="pane-selection" />
           {tabs.map((tab) => <TabsTab key={tab.value} value={tab.value} aria-keyshortcuts="Delete Backspace"
             data-current={tab.value === value ? '' : undefined}
             onKeyDown={(event) => { if (event.key === 'Delete' || event.key === 'Backspace') close(tab.value); }}
-            className="ui-control ui-focus-inside group/pill relative mb-0 flex h-7 min-w-14 max-w-44 shrink items-center gap-1 rounded-control border-0 px-2 text-xs aria-selected:pe-1 font-medium text-muted hover:bg-raised hover:text-ink aria-selected:bg-selected aria-selected:text-ink">
+            className="ui-control ui-focus-inside group/pill relative mb-0 flex h-7 min-w-14 max-w-44 shrink items-center gap-1 rounded-control border-0 px-2 text-xs aria-selected:pe-1 font-medium text-muted aria-[selected=false]:hover:bg-raised hover:text-ink aria-selected:text-ink">
             <span aria-hidden="true" className="shrink-0">{tab.icon}</span>
             <span className="truncate">{tab.label}</span>
             {tab.suffix && <span className="shrink-0">{tab.suffix}</span>}
@@ -79,7 +80,7 @@ export function PaneTabs<Value extends string>({ label, tabs, value, onChange, o
             <span aria-hidden="true" data-close
               onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
               onClick={(event) => { event.stopPropagation(); close(tab.value); }}
-              className="grid size-4 shrink-0 place-items-center rounded-sm text-subtle opacity-0 hover:text-ink group-hover/pill:opacity-100 group-data-current/pill:opacity-100 group-not-data-current/pill:absolute group-not-data-current/pill:end-1 group-not-data-current/pill:bg-raised group-data-current/pill:hover:bg-raised">
+              className="ui-press grid size-4 shrink-0 place-items-center rounded-sm text-subtle opacity-0 hover:text-ink group-hover/pill:opacity-100 group-data-current/pill:opacity-100 group-not-data-current/pill:absolute group-not-data-current/pill:end-1 group-not-data-current/pill:bg-raised group-data-current/pill:hover:bg-raised">
               <XIcon size={11} />
             </span>
           </TabsTab>)}

@@ -147,11 +147,21 @@
 
 @utility ui-press {
   @media (prefers-reduced-motion: no-preference) {
-    transition-property: background-color, color, border-color, filter, scale;
+    transition-property: background-color, color, border-color, filter, opacity, scale;
     transition-duration: 120ms;
     transition-timing-function: var(--ease-out);
-    &:active:not(:disabled) {
+    &:active:not(:disabled, :focus-visible, [aria-disabled="true"]) {
       scale: 0.97;
+    }
+  }
+}
+
+@utility ui-feedback {
+  @media (prefers-reduced-motion: no-preference) {
+    transition: opacity 120ms var(--ease-out), scale 150ms var(--ease-out);
+    @starting-style {
+      opacity: 0;
+      scale: 0.85;
     }
   }
 }
@@ -297,15 +307,23 @@
   .ui-status[data-tint][data-indicator="running"] { @apply bg-info-soft; }
 
   .ui-switch {
-    @apply relative m-0 inline-flex h-5 w-9 shrink-0 items-center rounded-md border border-solid border-[#6a6a6a] bg-transparent p-px data-checked:border-primary data-checked:bg-primary;
+    @apply relative m-0 inline-flex h-5 w-9 shrink-0 items-center rounded-md border border-solid border-[#6a6a6a] bg-transparent p-px data-checked:border-primary data-checked:bg-primary motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out;
   }
 
   .ui-switch-thumb {
-    @apply size-3.5 rounded-sm bg-subtle motion-safe:transition-[margin,background-color] motion-safe:duration-120;
+    @apply size-3.5 rounded-sm bg-subtle motion-safe:transition-[translate,background-color] motion-safe:duration-150 motion-safe:ease-out;
   }
 
   .ui-switch[data-checked] .ui-switch-thumb {
-    @apply ms-auto bg-on-primary;
+    @apply ms-0 bg-on-primary;
+    /* Track minus thumb, with a 1px border and 1px padding on each side. */
+    --travel: calc(var(--spacing) * (9 - 3.5) - 4px);
+    translate: var(--travel);
+    &:dir(rtl) { translate: calc(-1 * var(--travel)); }
+  }
+
+  .ui-switch:focus-visible:not(:hover), .ui-switch:focus-visible:not(:hover) .ui-switch-thumb {
+    transition: none;
   }
 
   .ui-input {
@@ -326,6 +344,28 @@
 
   .ui-input:disabled {
     @apply cursor-not-allowed border-line bg-panel text-muted;
+  }
+
+  .pane-selection {
+    @apply pointer-events-none absolute start-0 top-0 -z-10 rounded-control bg-selected;
+    width: var(--active-tab-width);
+    height: var(--active-tab-height);
+    translate: var(--active-tab-left) var(--active-tab-top);
+    &:not([data-visible]) { visibility: hidden; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    [role="tablist"]:not(:has(:focus-visible)) > .pane-selection[data-visible] {
+      transition: translate 180ms var(--ease-out);
+    }
+
+    :is([data-slot="collapsible-panel"], [data-slot="accordion-panel"]) {
+      transition: opacity 150ms var(--ease-out), translate 180ms var(--ease-out);
+      &:is([data-starting-style], [data-ending-style]) {
+        opacity: 0;
+        translate: 0 -4px;
+      }
+    }
   }
 
   .ui-control {
@@ -382,5 +422,17 @@
 @media (max-width: 44rem) {
   .ui-slash-card {
     display: none;
+  }
+}
+
+@layer components {
+  .picker-choice[aria-hidden="true"] {
+    @apply pointer-events-none absolute inset-0 opacity-0 motion-reduce:hidden;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .picker-choice { transition: opacity 140ms var(--ease-out); }
+    @starting-style {
+      .picker-choice + .picker-choice { opacity: 0; }
+    }
   }
 }

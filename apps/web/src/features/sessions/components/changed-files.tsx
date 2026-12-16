@@ -29,13 +29,13 @@ export function PatchRow({ patch }: { patch: TurnPatch }) {
   return <li className="min-w-0">
     <Button title={patch.path} aria-label={`Changes in ${patch.path}`} aria-expanded={open} onClick={() => setOpen(!open)}
       className="w-full min-w-0 justify-start gap-2 px-2 text-start text-xs font-normal">
-      <ChevronRightIcon size={12} className={open ? 'rotate-90' : ''} />
+      <ChevronRightIcon size={12} className={`motion-safe:transition-transform ${open ? 'rotate-90' : ''}`} />
       <FileTypeIcon path={patch.path} />
       <code className="min-w-0 truncate bg-transparent p-0 font-mono">{patch.path}</code>
       {patch.status !== 'M' && <span className="text-subtle">{patch.status === 'A' ? 'New' : 'Deleted'}</span>}
       <span className="ms-auto"><Counts added={patch.added} removed={patch.removed} /></span>
     </Button>
-    {open && <div className="min-w-0">
+    {open && <div className="reveal-detail min-w-0">
       <div className="px-2 py-1"><DiffViewSwitch /></div>
       <div tabIndex={0} role="region" aria-label={`Turn diff for ${patch.path}`} className="max-h-80 overflow-auto">
         <PatchView patch={patch} />

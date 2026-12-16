@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario } from '@yokai/workbench-contract';
 import type { AgentModelSettings, AgentSession, MockScenario, NativeModels, AgentAttachment } from '@yokai/workbench-contract';
-import { ArrowDownIcon, Button, CircleXIcon, Select, SlidersIcon, StopIcon, Tooltip } from '@yokai/ui';
+import { ArrowDownIcon, Button, CircleXIcon, Select, SlidersIcon, Tooltip } from '@yokai/ui';
 import { paths } from '../../../config/constants';
 import { useHint, useShortcut } from '../../shortcuts';
 import { YokaiMark } from '../../../app/yokai-mark';
@@ -21,7 +21,7 @@ import { PendingApproval } from './approval-card';
 import { AttachmentList } from './attachment-list';
 import { PendingQuestion, QuestionRecord } from './question-card';
 import { ChangedFiles } from './changed-files';
-import { LiveStatus } from './live-status';
+import { LiveStatus, TurnReaction } from './live-status';
 import { AgentWorkDock } from './agent-work';
 import { PlanDock } from './plan-dock';
 import { TurnActivity } from './turn-activity';
@@ -60,6 +60,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const log = useRef<HTMLDivElement>(null);
   const composerInput = useRef<HTMLTextAreaElement>(null);
   const { away, follow, onScroll, onClickCapture } = useFollowEnd(log);
+  const [history] = useState(() => new Map(session.turns.map((turn) => [turn.id, turn.steers?.length ?? 0])));
   const latest = session.turns.at(-1);
   const active = latest?.status === 'running' ? latest : undefined;
   const approval = active?.approval?.status === 'pending' ? active.approval : undefined;
@@ -184,11 +185,11 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
           return <article key={turn.id} className="flex min-w-0 flex-col gap-3" aria-label="Conversation turn">
             {turn.attachments && <AttachmentList items={turn.attachments} className="max-w-[80%] justify-end self-end" />}
             {turn.prompt && <>
-              <UserMessage>{turn.prompt}</UserMessage>
+              <UserMessage fresh={!history.has(turn.id)}>{turn.prompt}</UserMessage>
               <PromptActions prompt={turn.prompt} onEdit={() => editPrompt(turn.prompt)} />
             </>}
-            {turn.steers?.map((text, index) => <UserMessage key={index} steered>{text}</UserMessage>)}
-            {hasReply && <AgentReply provider={turn.provider ?? session.provider} model={turn.model?.name}>
+            {turn.steers?.map((text, index) => <UserMessage key={index} steered fresh={index >= (history.get(turn.id) ?? 0)}>{text}</UserMessage>)}
+            {hasReply && <AgentReply provider={turn.provider ?? session.provider} model={turn.model?.name} reaction={turn === latest && <TurnReaction status={turn.status} />}>
               <TurnActivity sessionId={session.id} turn={turn} openFile={(toolCallId, path, diffLine) => openFile(turn.id, toolCallId, path, diffLine)} />
               {turn.questions?.map((request) => request.status !== 'pending' &&
                 <QuestionRecord key={request.id} request={{ ...request, status: request.status }} />)}
@@ -334,8 +335,6 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
         switchNotice={session.turns.length ? 'Switching agent starts a fresh session.' : undefined}
         onConfigureChange={setConfiguringModel} onValueChange={chooseModel} /> : undefined}
       activeControl={active && <Tooltip text="Stop response" shortcut={stopHint.text}><Button type="button" variant="danger" className="size-main! shrink-0 p-0!" disabled={actions.isPending}
-        aria-label="Stop response" aria-keyshortcuts={stopHint.aria} onClick={stop}>
-        <StopIcon size={15} />
-      </Button></Tooltip>} />
+        aria-label="Stop response" aria-keyshortcuts={stopHint.aria} onClick={stop} /></Tooltip>} />
   </>;
 }

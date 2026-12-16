@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Actions, AgentToolCall } from '@yokai/workbench-contract';
-import { Button, ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, ComposeIcon, CopyButton,
+import { Button, CheckIcon, ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, ComposeIcon, CopyButton,
   FileTextIcon, FolderIcon, SearchIcon, StatusLabel, TerminalIcon, WrenchIcon, FileTypeIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { countChanges, ToolDiff } from './tool-diff';
@@ -91,7 +91,7 @@ function ToolMeta({ call }: { call: AgentToolCall }) {
       <span className="text-positive">+{changes.reduce((total, { added }) => total + added, 0)}</span>{' '}
       <span className="text-danger">−{changes.reduce((total, { removed }) => total + removed, 0)}</span>
     </span>}
-    {call.status === 'completed' ? <span className="sr-only">Completed</span>
+    {call.status === 'completed' ? <span className="inline-flex align-middle"><CheckIcon className="ui-feedback text-positive" size={13} /><span className="sr-only">Completed</span></span>
       : <StatusLabel indicator={statusIndicators[call.status]}>{toolLabels[call.status]}</StatusLabel>}
   </>;
 }

@@ -122,11 +122,18 @@ test('built stories support keyboard navigation and pass component accessibility
   const firstTab = page.getByRole('tab', { name: 'Browser' });
   const secondTab = page.getByRole('tab', { name: 'Files' });
   await firstTab.waitFor();
+  const selection = page.locator('[data-slot="tabs-indicator"][data-visible]');
+  await selection.waitFor();
   await firstTab.focus();
   await page.keyboard.press('ArrowRight');
   await page.getByText('README.md').waitFor();
   assert.equal(await secondTab.getAttribute('aria-selected'), 'true');
   assert.equal(await secondTab.evaluate((element) => getComputedStyle(element).borderBottomWidth), '0px');
+  await page.waitForFunction(() => {
+    const selected = document.querySelector('[role="tab"][aria-selected="true"]')?.getBoundingClientRect();
+    const marker = document.querySelector('[data-slot="tabs-indicator"]')?.getBoundingClientRect();
+    return selected && marker && Math.abs(selected.x - marker.x) < 1 && Math.abs(selected.width - marker.width) < 1;
+  });
   await audit();
 
   await open('controls-command-menu--empty');
@@ -362,7 +369,8 @@ test('built stories support keyboard navigation and pass component accessibility
   assert.equal(await setting.getAttribute('aria-checked'), 'true');
   assert.ok(await setting.getAttribute('aria-describedby'));
   const track = await setting.boundingBox();
-  const thumb = await setting.locator('[data-slot="switch-thumb"]').boundingBox();
+  const knob = setting.locator('[data-slot="switch-thumb"]');
+  const thumb = await knob.boundingBox();
   const label = await page.getByText('Show left sidebar', { exact: true }).boundingBox();
   assert.ok(track && thumb && label);
   assert.ok(thumb.x > track.x && thumb.x + thumb.width < track.x + track.width);
@@ -370,6 +378,20 @@ test('built stories support keyboard navigation and pass component accessibility
   await setting.press('Space');
   assert.equal(await setting.getAttribute('aria-checked'), 'false');
   await assertFocusRing(setting, true);
+  const off = await knob.boundingBox();
+  assert.ok(off && off.x < thumb.x);
+  assert.equal(await knob.evaluate((element) => getComputedStyle(element).transitionProperty), 'none');
+  await setting.click();
+  assert.match(await knob.evaluate((element) => getComputedStyle(element).transitionProperty), /translate/);
+  await knob.evaluate(async (element) => {
+    await Promise.all(element.getAnimations().map((animation) => animation.finished));
+  });
+  assert.equal((await knob.boundingBox())?.x, thumb.x);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await setting.click();
+  assert.equal((await knob.boundingBox())?.x, off.x);
+  assert.equal(await knob.evaluate((element) => getComputedStyle(element).transitionDuration), '0s');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await audit();
   await page.emulateMedia({ forcedColors: 'active' });
   assert.equal(await setting.evaluate((element) => getComputedStyle(element).outlineWidth), '2px');

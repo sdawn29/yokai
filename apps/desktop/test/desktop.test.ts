@@ -2759,7 +2759,7 @@ test('Home scopes threads to a whole project and supports the unified model pick
   await choose('Project', 'No project');
   await choose('Model', 'Mock agent');
   await select('Model').getByText('Mock agent').waitFor();
-  assert.equal(await select('Model').locator('img').count(), 0);
+  await select('Model').locator('img').waitFor({ state: 'detached' });
   await select('Project').getByText('No project').waitFor();
   const standaloneTitle = 'Walk through wide screens and window sizing';
   await message.fill(standaloneTitle);
@@ -3058,11 +3058,24 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
   await searchInput.fill('say hello');
   await page.keyboard.press('Enter');
-  const commandNotice = page.getByText('Hello from Yokai! Greeting 1.', { exact: true });
+  const commandNotice = page.getByRole('region', { name: 'Notifications' }).getByText('Hello from Yokai! Greeting 1.', { exact: true });
   await commandNotice.waitFor();
   assert.match(await commandNotice.locator('..').evaluate((element) => getComputedStyle(element).backdropFilter), /blur\(/);
   await page.getByText('Greetings sent: 1', { exact: true }).waitFor();
+  await searchInput.waitFor({ state: 'detached' });
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+  await searchInput.fill('say hello');
+  await page.keyboard.press('Enter');
+  const nextNotice = page.getByRole('region', { name: 'Notifications' }).getByText('Hello from Yokai! Greeting 2.', { exact: true });
+  await nextNotice.waitFor();
+  await page.waitForFunction(() => {
+    const [front, previous] = Array.from(document.querySelectorAll('.command-notice'));
+    return front && previous && previous.getBoundingClientRect().bottom < front.getBoundingClientRect().top;
+  });
+  await nextNotice.locator('..').getByRole('button', { name: 'Dismiss message' }).click();
+  await nextNotice.waitFor({ state: 'detached' });
   await button('Dismiss message').click();
+  await commandNotice.waitFor({ state: 'detached' });
 
   await nav.getByRole('link', { name: 'Tools' }).click();
   assert.equal(await utility.isVisible(), false);
@@ -3956,6 +3969,7 @@ test('a running turn has one live status, with the mark, and no duration on a pl
   const live = log.locator('[data-live]');
   const eyes = () => live.locator('.spirit-look').evaluate((element) => getComputedStyle(element).animationName);
 
+  const draftTop = (await composer.boundingBox())!.y;
   await message.fill('One status');
   await send.click();
   await live.getByText('Thinking', { exact: true }).waitFor();
@@ -3969,10 +3983,13 @@ test('a running turn has one live status, with the mark, and no duration on a pl
   assert.equal(await live.count(), 0);
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.ok((await composer.boundingBox())!.y > draftTop);
   await message.fill('Stay still');
   await send.click();
   await live.getByText('Thinking', { exact: true }).waitFor();
   assert.equal(await eyes(), 'none');
+  assert.equal(await log.locator('.conversation-message').last().evaluate((node) => getComputedStyle(node).transitionDuration), '0s');
+  assert.equal(await composer.locator('.stop-symbol').evaluate((node) => getComputedStyle(node).opacity), '1');
 });
 
 test('the view glides to the end while a reply grows, and stays put once you scroll up', { timeout: 30_000 }, async (context) => {

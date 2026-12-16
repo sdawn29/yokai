@@ -76,7 +76,7 @@
   .context-sidebar-content { @apply min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-3; }
   .section-nav-link {
     @apply grid size-main shrink-0 place-items-center rounded-control border-0 bg-transparent p-0 text-muted no-underline hover:bg-raised hover:text-ink
-      aria-[current=page]:bg-selected aria-[current=page]:text-ink motion-safe:transition-colors;
+      aria-[current=page]:bg-selected aria-[current=page]:text-ink ui-press;
   }
   .utility-pane { @apply rule-t relative min-w-0 bg-canvas; grid-column: 2; }
   /* 32 px page inset (16 px when narrow), 24 px between sections, 760 px of readable content. */
@@ -86,8 +86,9 @@
     @apply ui-focus-inside flex min-h-[1.875rem] min-w-0 items-center gap-2.5 rounded-control border-0 bg-transparent px-2 py-1 text-ui text-ink no-underline
       hover:bg-raised aria-[current=page]:bg-selected aria-[current=true]:bg-selected motion-safe:transition-colors;
   }
+  .section-link:active, .ui-list-link:active { @apply bg-selected; }
   .section-item { @apply text-muted hover:text-ink aria-[current=page]:text-ink aria-[current=true]:text-ink; }
-  .action-link { @apply ui-edge inline-flex min-h-control w-fit items-center gap-1.5 rounded-control bg-raised px-3 text-ui font-medium text-ink no-underline hover:bg-selected motion-safe:transition-colors; }
+  .action-link { @apply ui-edge inline-flex min-h-control w-fit items-center gap-1.5 rounded-control bg-raised px-3 text-ui font-medium text-ink no-underline hover:bg-selected ui-press; }
   .workspace-caption { @apply hidden max-w-40 truncate rounded-control bg-sidebar px-1.5 py-0.5; }
   .activity-shimmer { color: var(--color-ink); }
   @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
@@ -217,9 +218,10 @@
   }
   .sidebar-resize[data-slot="resizable-handle"]::before { content: none; }
   .sidebar-resize[data-slot="resizable-handle"]::after {
-    @apply pointer-events-none absolute inset-y-0 left-1/2 w-px;
+    @apply pointer-events-none absolute inset-y-0 left-1/2 w-px bg-thread opacity-0 motion-safe:transition-opacity motion-safe:duration-120;
+    content: "";
   }
-  .sidebar-resize[data-slot="resizable-handle"]:is([data-hovering], [data-dragging])::after { content: ""; background: var(--color-thread); }
+  .sidebar-resize[data-slot="resizable-handle"]:is([data-hovering], [data-dragging])::after { opacity: 1; }
   .sidebar-splitter > .sidebar-resize[data-slot="resizable-handle"][data-dragging] { @apply bg-edge/60; }
   /* Pull the shared focus outline in to the middle, so it reads as one guide. */
   .sidebar-resize[data-slot="resizable-handle"]:focus-visible { outline-width: 1px !important; outline-offset: -5px !important; }
@@ -242,6 +244,22 @@
     @apply ui-overlay-surface absolute inset-y-0 z-[4] shadow-overlay;
     inset-inline-start: var(--activity-rail-width);
     width: min(15rem, calc(100dvw - var(--activity-rail-width) - 1rem));
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .context-sidebar[data-slide] {
+      transition: opacity 150ms var(--ease-out), translate 220ms var(--ease-out), display 220ms allow-discrete;
+      @starting-style { opacity: 0; translate: -1rem; }
+      &[hidden] {
+        position: absolute;
+        inset-block: 0;
+        inset-inline-start: var(--activity-rail-width);
+        width: var(--closing-width);
+        z-index: 4;
+        opacity: 0;
+        translate: -1rem;
+        pointer-events: none;
+      }
+    }
   }
   .workspace-shell[data-right-docked="true"] {
     grid-template-columns: var(--left-width) minmax(0, 1fr) var(--right-width);
@@ -329,4 +347,76 @@
 @keyframes activity-shimmer {
   from { background-position: 100% 0; }
   to { background-position: -50% 0; }
+}
+
+@layer components {
+  .composer-action[data-running="true"] .send-symbol,
+  .composer-action[data-running="false"] .stop-symbol,
+  .drop-target[data-over="false"] { opacity: 0; }
+
+  .loading-placeholder::after {
+    content: "";
+    @apply mt-3 block h-2.5 w-full max-w-64 rounded-sm;
+    background: linear-gradient(90deg, var(--color-raised), var(--color-selected), var(--color-raised));
+    background-size: 200% 100%;
+    box-shadow: 0 1rem var(--color-raised);
+    margin-bottom: 1rem;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .composer-action .stop-symbol {
+      transition: opacity 120ms var(--ease-out), scale 150ms var(--ease-out), color 120ms ease;
+    }
+    .composer-action[data-running="true"] .send-symbol,
+    .composer-action[data-running="false"] .stop-symbol { scale: 0.75; }
+    .drop-target {
+      transition: opacity 150ms var(--ease-out), scale 180ms var(--ease-out);
+      &[data-over="false"] { scale: 0.98; }
+    }
+    .conversation-message[data-fresh], .composer-notices > :is([role="status"], [role="alert"]),
+    .session-composer [role="alert"], .reveal-detail {
+      transition: opacity 150ms var(--ease-out), translate 180ms var(--ease-out);
+      @starting-style { opacity: 0; translate: 0 5px; }
+    }
+    .loading-placeholder::after { animation: activity-shimmer 1.8s linear infinite; }
+    :is(.page-content, [data-slot="resizable-panel"]):has(> .loading-placeholder) { opacity: 0.8; }
+    :is(.page-content, [data-slot="resizable-panel"]):not(:has(> .loading-placeholder)) {
+      transition: opacity 160ms var(--ease-out);
+    }
+    .welcome-mark > svg {
+      transition: scale 240ms var(--ease-out), opacity 180ms var(--ease-out);
+      @starting-style { scale: 0.92; opacity: 0; }
+    }
+    [data-mood] .spirit-look, [data-mood] .spirit-blink { animation: none; }
+    [data-mood="waiting"] .spirit-blink { animation: spirit-idle-blink 3s ease-in-out infinite; }
+    [data-mood="completed"], [data-mood="failed"] {
+      animation: spirit-reaction 1400ms var(--ease-out) both;
+    }
+  }
+}
+
+@keyframes spirit-reaction {
+  0% { opacity: 0; transform: scale(0.9); }
+  14%, 86% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
+@layer components {
+  .command-notices {
+    height: calc(var(--toast-stack-height) + (var(--toast-count) - 1) * 8px);
+    pointer-events: none;
+  }
+  .command-notice {
+    @apply pointer-events-auto absolute inset-x-0 bottom-0;
+    --stack-y: calc(-1 * (var(--toast-offset) + var(--toast-index) * 8px));
+    translate: var(--toast-swipe-x, 0px) calc(var(--stack-y) + var(--toast-swipe-y, 0px));
+    z-index: calc(10 - var(--toast-index));
+    @media (prefers-reduced-motion: no-preference) {
+      &:not([data-swiping]) { transition: translate 220ms var(--ease-out), opacity 160ms var(--ease-out); }
+      &:is([data-starting-style], [data-ending-style]) {
+        opacity: 0;
+        translate: 0 calc(var(--stack-y) + 12px);
+      }
+    }
+  }
 }

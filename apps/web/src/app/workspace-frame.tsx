@@ -160,7 +160,10 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
   };
   const lastHome = useSessionPreview((state) => state.lastHome);
 
-  useShortcut('view.leftSidebar', () => setLeftOpen(!leftOpen));
+  useShortcut('view.leftSidebar', () => {
+    resize.shellRef.current?.querySelector('#section-sidebar')?.removeAttribute('data-slide');
+    setLeftOpen(!leftOpen);
+  });
   useShortcut('view.rightSidebar', rightPane && (() => { void (rightPane.open ? rightPane.onClose() : rightPane.onOpen()); }));
   useShortcut('view.fullView', canFull ? () => changeFull(!full, true) : undefined);
   const leftHint = useHint('view.leftSidebar');
@@ -177,7 +180,14 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
         <div className="sidebar-toolbar">
           <div className="flex shrink-0 items-center gap-1">
             <Tooltip text={leftOpen ? 'Collapse left sidebar' : 'Expand left sidebar'} shortcut={leftHint.text} side="bottom"><Button className="size-control shrink-0 px-0! text-muted" aria-expanded={leftOpen} aria-controls="section-sidebar" aria-keyshortcuts={leftHint.aria}
-              aria-label={leftOpen ? 'Collapse left sidebar' : 'Expand left sidebar'} onClick={() => setLeftOpen(!leftOpen)}>
+              aria-label={leftOpen ? 'Collapse left sidebar' : 'Expand left sidebar'} onClick={(event) => {
+                const panel = resize.shellRef.current?.querySelector<HTMLElement>('#section-sidebar');
+                if (panel) {
+                  panel.toggleAttribute('data-slide', event.detail > 0);
+                  if (leftOpen) panel.style.setProperty('--closing-width', panel.offsetWidth + 'px');
+                }
+                setLeftOpen(!leftOpen);
+              }}>
               {leftOpen ? <PanelLeftCloseIcon size={16} aria-hidden="true" /> : <PanelLeftOpenIcon size={16} aria-hidden="true" />}
             </Button></Tooltip>
             <span role="img" aria-label="Yokai" className="sidebar-brand">
@@ -201,7 +211,7 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
             </Link></Tooltip>
           </footer>
         </div>
-        <div id="section-sidebar" className="context-sidebar" inert={full && !sidebarShown} hidden={!leftOpen} role="region" aria-label={section + ' sidebar'}>
+        <div id="section-sidebar" className="context-sidebar" inert={!leftOpen || (full && !sidebarShown)} hidden={!leftOpen} role="region" aria-label={section + ' sidebar'}>
           <div className="context-sidebar-content">{sidebar}</div>
         </div>
       </div>

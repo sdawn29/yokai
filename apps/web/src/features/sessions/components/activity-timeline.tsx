@@ -94,7 +94,7 @@ export function Timeline({ calls, thoughts, scope, openFile, setDisclosure, comp
   return <>
   {folded.length > 0 && <Button aria-expanded={showEarlier} onClick={() => setShowEarlier(!showEarlier)}
     className="w-fit max-w-full justify-start gap-2 px-2! text-start text-xs font-normal text-subtle">
-    <ChevronRightIcon size={14} className={`shrink-0 ${showEarlier ? 'rotate-90' : ''}`} />
+    <ChevronRightIcon size={14} className={`shrink-0 motion-safe:transition-transform ${showEarlier ? 'rotate-90' : ''}`} />
     <span className="min-w-0 truncate">{earlier} · {summary.charAt(0).toLowerCase() + summary.slice(1)}</span>
   </Button>}
   <ol className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5">

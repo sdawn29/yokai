@@ -74,7 +74,7 @@ export function ThreadActions({ session, onShow, onError }: {
   const triggerId = 'thread-actions';
 
   return <>
-    <ActionMenu label="Thread actions" triggerId={triggerId} trigger={copied ? <CheckIcon size={16} /> : <EllipsisIcon size={16} />}
+    <ActionMenu label="Thread actions" triggerId={triggerId} trigger={copied ? <CheckIcon size={16} className="ui-feedback" /> : <EllipsisIcon size={16} />}
       items={[
         { value: 'new', shortcut: shortcuts.new, label: 'New thread', icon: <ComposeIcon size={15} /> },
         { value: 'changes', shortcut: shortcuts.changes, label: 'Review changes', icon: <DiffIcon size={15} />, separated: true },

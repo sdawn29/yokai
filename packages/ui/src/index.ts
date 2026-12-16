@@ -2,6 +2,7 @@ export { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTri
 export { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible';
 export { Progress, ProgressIndicator, ProgressTrack } from '@ui-sdk/react/progress';
 export { Button as BaseButton } from '@ui-sdk/react/button';
+export { createToaster, Toast, ToastClose, ToastRegion, ToastTitle } from '@ui-sdk/react/toast';
 export { Toggle } from '@ui-sdk/react/toggle';
 export { Checkbox, CheckboxGroup, CheckboxIndicator } from '@ui-sdk/react/checkbox';
 export { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';

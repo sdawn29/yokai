@@ -16,7 +16,7 @@ export function PlanDock({ plan }: { plan: Plan }) {
   const index = next >= 0 ? next : plan.length - 1;
 
   return <section aria-label="Agent plan" className="min-w-0 rounded-field bg-panel text-xs">
-    {open && <ol className="rule-b max-h-40 list-inside list-decimal overflow-auto px-3 py-2">
+    {open && <ol className="reveal-detail rule-b max-h-40 list-inside list-decimal overflow-auto px-3 py-2">
       {plan.map(({ content, status }, step) => <li key={`${step}:${content}`} className="py-0.5 wrap-anywhere">
         {content} <span className="text-muted">· {planLabels[status]}</span>
       </li>)}
@@ -25,9 +25,9 @@ export function PlanDock({ plan }: { plan: Plan }) {
       <span className="shrink-0 tabular-nums text-subtle">{index + 1} of {plan.length}</span>
       <span className="min-w-0 truncate">{plan[index]?.content}</span>
       <span aria-hidden="true" className="ms-auto flex shrink-0 gap-0.5">
-        {plan.map(({ content, status }, step) => <span key={`${step}:${content}`} className={`h-1 w-3 rounded-sm ${bars[status]}`} />)}
+        {plan.map(({ content, status }, step) => <span key={`${step}:${content}`} className={`h-1 w-3 rounded-sm motion-safe:transition-colors ${bars[status]}`} />)}
       </span>
-      <ChevronDownIcon size={12} className={`shrink-0 ${open ? '' : 'rotate-180'}`} />
+      <ChevronDownIcon size={12} className={`shrink-0 motion-safe:transition-transform ${open ? '' : 'rotate-180'}`} />
     </Button>
   </section>;
 }
