@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { Actions, AgentToolCallView } from '@yokai/workbench-contract';
-import { Button, CheckIcon, ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, ComposeIcon, CopyButton,
+import { Button, ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, ComposeIcon, CopyButton,
   FileTextIcon, FolderIcon, SearchIcon, StatusLabel, TerminalIcon, WrenchIcon, FileTypeIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { useTurnDetails } from '../data/turn-details';
@@ -32,21 +32,20 @@ const statusIndicators = {
   pending: undefined, in_progress: 'running', completed: 'on', failed: 'failed', unconfirmed: 'attention',
 } as const;
 
-/** Tool calls and their groups sit in outlined boxes and go without a chevron. */
 export function Disclosure({ label, summary, children, open, onOpenChange, variant = 'plain' }: {
   label: ReactNode; summary?: ReactNode; children: ReactNode; open?: boolean; onOpenChange?(open: boolean): void;
-  variant?: 'plain' | 'call' | 'group';
+  variant?: 'plain' | 'call';
 }) {
   return <Collapsible className="min-w-0" open={open} onOpenChange={onOpenChange}>
     <CollapsibleTrigger className={`group ui-focus-inside flex min-h-7.5 w-full min-w-0 items-center gap-2
-      px-2 py-1 text-start text-xs text-muted hover:bg-raised after:hidden ${variant === 'plain' ? 'rounded-control aria-expanded:bg-panel'
-        : variant === 'call' ? 'aria-expanded:bg-selected aria-expanded:text-ink' : ''}`}>
+      px-2 py-1 text-start text-xs text-muted hover:bg-raised after:hidden ${variant === 'plain'
+        ? 'rounded-control aria-expanded:bg-panel' : 'aria-expanded:bg-selected aria-expanded:text-ink'}`}>
       {label}
       {summary && <span className="ms-auto max-w-[45%] shrink-0 text-end text-subtle wrap-anywhere">{summary}</span>}
-      {variant === 'plain' && <span aria-hidden="true" className={`${summary ? '' : 'ms-auto '}shrink-0 text-subtle transition-transform
+      <span aria-hidden="true" className={`${summary ? '' : 'ms-auto '}shrink-0 text-subtle transition-transform
         group-aria-expanded:rotate-90 motion-reduce:transition-none`}>
         <ChevronRightIcon size={12} />
-      </span>}
+      </span>
     </CollapsibleTrigger>
     <CollapsiblePanel>{children}</CollapsiblePanel>
   </Collapsible>;
@@ -63,20 +62,19 @@ export function DetailsBlock({ label, text, flush }: { label: string; text: stri
     whitespace-pre-wrap wrap-anywhere ${flush ? '' : 'rounded-field bg-inset px-3 py-2'}`}>{text}</pre>;
 }
 
-export function ToolLabel({ call, title = '', kind, failed = false }: {
-  call?: AgentToolCallView; title?: string; kind?: AgentToolCallView['kind']; failed?: boolean;
-}) {
-  const name = call?.title ?? title;
-  const path = call?.diffs?.[0]?.path ?? call?.paths?.[0]?.path;
-  const target = call?.kind === 'execute' ? call.command : call?.kind && path?.split(/[\\/]/).pop();
-  const icon = <ToolIcon kind={call?.kind ?? kind} title={name} failed={failed || call?.status === 'failed'} />;
-  if (!call?.kind || !target) return <span className="flex min-w-0 items-center gap-2">
+/** A bare label goes without its icon, for the turn's header. */
+export function ToolLabel({ call, bare = false }: { call: AgentToolCallView; bare?: boolean }) {
+  const name = call.title;
+  const path = call.diffs?.[0]?.path ?? call.paths?.[0]?.path;
+  const target = call.kind === 'execute' ? call.command : call.kind && path?.split(/[\\/]/).pop();
+  const icon = !bare && <ToolIcon kind={call.kind} title={name} failed={call.status === 'failed'} />;
+  if (!call.kind || !target) return <span className="flex min-w-0 items-center gap-2">
     {icon}<span className="min-w-0 truncate text-ink" title={name}>{name}</span>
   </span>;
   const verbs = toolVerbs[call.kind];
   const active = call.status === 'in_progress';
   const files = new Set([...call.paths ?? [], ...call.diffs ?? []].map((file) => file.path)).size;
-  return <span className="flex min-w-0 flex-1 items-center gap-2">
+  return <span className={`flex min-w-0 items-center gap-2 ${bare ? '' : 'flex-1'}`}>
     {icon}
     <span className="sr-only">{name}</span>
     <span className={`shrink-0 ${active ? 'activity-shimmer' : 'text-ink'}`}>
@@ -96,7 +94,7 @@ function ToolMeta({ call }: { call: AgentToolCallView }) {
       <span className="text-positive">+{changes.reduce((total, { added }) => total + (added ?? 0), 0)}</span>{' '}
       <span className="text-danger">−{changes.reduce((total, { removed }) => total + (removed ?? 0), 0)}</span>
     </span>}
-    {call.status === 'completed' ? <span className="inline-flex align-middle"><CheckIcon className="ui-feedback text-positive" size={13} /><span className="sr-only">Completed</span></span>
+    {call.status === 'completed' ? <span className="sr-only">Completed</span>
       : <StatusLabel indicator={statusIndicators[call.status]}>{toolLabels[call.status]}</StatusLabel>}
   </>;
 }

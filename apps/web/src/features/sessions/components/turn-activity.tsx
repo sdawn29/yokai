@@ -1,11 +1,12 @@
 import { useState } from 'react';
+import { changedFiles } from '@yokai/workbench-contract';
 import type { AgentTurnView } from '@yokai/workbench-contract';
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger, FileTextIcon, WrenchIcon } from '@yokai/ui';
+import { ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, FileTextIcon, WrenchIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { CallOutcome, summarizeCalls, Timeline } from './activity-timeline';
 import { formatDuration } from './live-status';
 import { planLabels } from './plan-dock';
-import { DetailsBlock, Disclosure } from './tool-row';
+import { DetailsBlock, Disclosure, ToolLabel } from './tool-row';
 import type { DisclosureTarget, OpenToolFile } from './tool-row';
 
 const approvalLabels = {
@@ -64,7 +65,7 @@ export function TurnActivity({ sessionId, turn, openFile }: { sessionId: string;
           {turn.droppedToolCalls && <p className="px-2 py-1 text-muted">
             {turn.droppedToolCalls === 1 ? '1 earlier call isn’t kept.' : `${turn.droppedToolCalls} earlier calls aren’t kept.`}
           </p>}
-          <Timeline compact={running} calls={turn.toolCalls ?? []} thoughts={turn.thoughts ?? []}
+          <Timeline streaming={running} calls={turn.toolCalls ?? []} thoughts={turn.thoughts ?? []}
             scope={scope} openFile={openFile} setDisclosure={setDisclosure} />
         </section>}
         {approvals.length > 0 && <section aria-label="Approval decisions">
@@ -82,14 +83,25 @@ export function TurnActivity({ sessionId, turn, openFile }: { sessionId: string;
       </div>;
   const calls = turn.toolCalls ?? [];
   const { label, time } = describeTurn(turn, approvals);
+  const current = running ? [...calls].reverse().find(({ status }) => status === 'in_progress') ?? calls.at(-1) : undefined;
+  const total = calls.length + (turn.droppedToolCalls ?? 0);
+  const edits = running ? [] : changedFiles(calls).filter(({ added }) => added !== undefined);
   return <>
-  {running ? <div className="-mx-2 min-w-0">{body}</div> : <Collapsible className="-mx-2 min-w-0" open={Boolean(turn.activityOpen)}
+  {running && !current ? <div className="-mx-2 min-w-0">{body}</div> : <Collapsible className="-mx-2 min-w-0" open={Boolean(turn.activityOpen)}
     onOpenChange={(open) => setDisclosure({ kind: 'activity' }, open)}>
-    <CollapsibleTrigger data-turn-summary className="ui-focus-inside after:hidden flex min-h-control w-full min-w-0
+    <CollapsibleTrigger data-turn-summary className="group ui-focus-inside after:hidden flex min-h-control w-full min-w-0
       items-center gap-x-2 rounded-control px-2 py-1 text-start text-xs text-muted hover:bg-ink/4 hover:text-ink aria-expanded:text-ink">
-      <span className="min-w-0 truncate">{label}</span>
+      {current ? <><ToolLabel call={current} bare /><span className="shrink-0 text-subtle">{total === 1 ? '1 call' : `${total} calls`}</span></>
+        : <span className="min-w-0 truncate">{label}</span>}
+      {edits.length > 0 && <span className="shrink-0 tabular-nums">
+        <span className="text-positive">+{edits.reduce((sum, { added }) => sum + (added ?? 0), 0)}</span>{' '}
+        <span className="text-danger">−{edits.reduce((sum, { removed }) => sum + (removed ?? 0), 0)}</span>
+      </span>}
       <CallOutcome calls={calls} />
-      {time && <span className="ms-auto shrink-0 tabular-nums text-subtle">{time}</span>}
+      <span aria-hidden="true" className="shrink-0 text-subtle transition-transform group-aria-expanded:rotate-90 motion-reduce:transition-none">
+        <ChevronRightIcon size={12} />
+      </span>
+      {!running && time && <span className="ms-auto shrink-0 tabular-nums text-subtle">{time}</span>}
     </CollapsibleTrigger>
     <CollapsiblePanel>{body}</CollapsiblePanel>
   </Collapsible>}

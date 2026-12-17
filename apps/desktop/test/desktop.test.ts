@@ -2678,8 +2678,6 @@ test('Codex tool calls read as short rows with their output and formatted reason
   await reasoning.waitFor();
   assert.equal(await tools.getByText('**', { exact: false }).count(), 0);
 
-  const commands = tools.getByRole('button', { name: /^Ran 2 commands/ });
-  await commands.press('Enter');
   await tools.getByRole('button', { name: /pnpm test/ }).press('Enter');
   assert.equal((await tools.getByLabel('Command output', { exact: true }).textContent())?.trim(),
     'line 1 of pnpm test\nline 2 of pnpm test');
@@ -2744,13 +2742,10 @@ test('desktop can pick a catalog model before the first Grok ACP thread', { time
   await log.getByRole('region', { name: 'Agent plan' }).getByText('Inspect the sample').waitFor();
   assert.equal(await activity.getAttribute('aria-expanded'), 'true');
   const tools = log.getByRole('region', { name: 'Tool calls' });
-  const reads = tools.getByRole('button', { name: 'Read 2 files 2 calls · 1 completed · 1 failed', exact: true });
   const edit = tools.getByRole('button', { name: /^Edit sample\b(?! again).*Completed$/ });
   const command = tools.getByRole('button', { name: /Run check.*echo Check complete.*Completed/ });
   const standaloneRead = tools.getByRole('button', { name: /^Read result\b.*Completed$/ });
   await standaloneRead.waitFor();
-  assert.equal(await reads.getAttribute('aria-expanded'), 'false');
-  await reads.press('Enter');
   await tools.getByRole('button', { name: /^Read notes\b.*Failed$/ }).waitFor();
   const tool = tools.getByRole('button', { name: /^Read sample\b.*Completed$/ });
   await tool.press('Space');
@@ -4268,16 +4263,14 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   await log.locator('[data-live]').getByText('Waiting for you').waitFor();
   await log.locator('[data-live]').getByText(/^1\ds$/).waitFor({ timeout: 15_000 });
   const timeline = log.getByRole('region', { name: 'Tool calls' });
-  const fold = timeline.getByRole('button', { name: '2 earlier steps · read 1 file, edited 1', exact: true });
-  assert.equal(await fold.getAttribute('aria-expanded'), 'false');
-  let steps = await timeline.locator('.activity-step').allInnerTexts();
-  assert.equal(steps.length, 2);
-  assert.match(steps[0]!, /same file/);
-  assert.match(steps[1]!, /Run\s+pnpm[\s\S]*Queued/);
-  // Neither the fold nor the calls have a chevron.
-  assert.equal(await fold.locator('svg').count(), 0);
-  await fold.press('Enter');
-  steps = await timeline.locator('.activity-step').allInnerTexts();
+  // One header stands for every call, and names the newest while the turn runs.
+  const header = log.locator('[data-turn-summary]').last();
+  assert.match(await header.innerText(), /Run\s+pnpm[\s\S]*3 calls$/);
+  assert.equal(await header.getAttribute('aria-expanded'), 'false');
+  assert.equal(await timeline.count(), 0);
+  await header.press('Enter');
+  await timeline.locator('.activity-step').nth(4).waitFor();
+  const steps = await timeline.locator('.activity-step').allInnerTexts();
   assert.equal(steps.length, 5);
   assert.match(steps[0]!, /only fails on a second run/);
   assert.match(steps[1]!, /Read\s+sample\.test\.ts/);
@@ -4285,14 +4278,6 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   assert.match(steps[3]!, /Edited\s+sample\.test\.ts[\s\S]*\+2 −1/);
   assert.match(steps[4]!, /Run\s+pnpm[\s\S]*Queued/);
   await timeline.getByRole('button', { name: /^Edit sample test/ }).locator('[data-file-icon="typescript-test"]').waitFor();
-  // A call you opened does not fold away from under you.
-  const readRow = timeline.getByRole('button', { name: /Read\s*sample\.test\.ts/ });
-  await readRow.press('Enter');
-  await timeline.locator('.activity-step [aria-expanded="true"]').waitFor();
-  await timeline.getByRole('button', { name: /earlier steps?/ }).press('Enter');
-  await readRow.waitFor({ timeout: 2000 });
-  await readRow.press('Enter');
-  await readRow.waitFor({ state: 'detached' });
   await card.getByRole('button', { name: 'Deny' }).focus();
   await page.keyboard.press('ControlOrMeta+Enter');
   await card.waitFor({ state: 'detached' });
@@ -4301,19 +4286,18 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   await changed.getByText('1 file changed').waitFor();
   assert.match(await changed.getByRole('button').innerText(), /sample\.test\.ts\s*\+2\s*−1/);
   const activity = log.locator('[data-turn-summary]').last();
-  assert.match(await activity.innerText(), /^Read 1 file, edited 1, ran 1 command\s+1\ds$/);
+  assert.match(await activity.innerText(), /^Read 1 file, edited 1 file, ran 1 command\s+\+2 −1\s+1\ds$/);
   assert.equal(await log.locator('[data-live]').count(), 0);
-  assert.equal(await activity.getAttribute('aria-expanded'), 'false');
-  await activity.press('Enter');
+  assert.equal(await activity.getAttribute('aria-expanded'), 'true');
   const runRow = timeline.getByRole('button', { name: /^Run tests.*Completed$/ });
   assert.equal(await runRow.getAttribute('aria-expanded'), 'false');
   await timeline.getByRole('button', { name: /^Edit sample test.*Completed$/ }).press('Enter');
   await runRow.press('Enter');
   await timeline.getByLabel('Shell details').waitFor();
-  // Thoughts and the outlines around calls start where the reply does.
+  // Thoughts and call icons start where the reply does.
   const left = async (target: Locator) => (await target.boundingBox())!.x;
   const edge = await left(log.locator('.markdown-reply').last());
-  for (const target of [timeline.locator('.activity-step').filter({ has: page.getByRole('button', { name: /^Run tests/ }) }), timeline.getByText(/only fails on a second run/)]) {
+  for (const target of [runRow.locator('svg').first(), timeline.getByText(/only fails on a second run/)]) {
     assert.ok(Math.abs(await left(target) - edge) <= 1, `starts at ${await left(target)}, the reply at ${edge}`);
   }
   assert.equal(await timeline.locator('.ui-status').count(), 0);

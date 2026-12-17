@@ -504,10 +504,6 @@ export function applyAgentUpdate(previous: AgentView, { base, changed, removed, 
 export type AgentSession = z.infer<typeof agentSessionSchema>;
 export type AgentTurn = z.infer<typeof turn>;
 export type AgentToolCall = z.infer<typeof toolCall>;
-export function continuesToolGroup(previous: Pick<AgentToolCall, 'kind' | 'name' | 'title'> | undefined, call: Pick<AgentToolCall, 'kind' | 'name' | 'title' | 'startsGroup'>) {
-  return Boolean(previous && !call.startsGroup && previous.kind === call.kind &&
-    (previous.name ?? previous.title) === (call.name ?? call.title));
-}
 /** Files a turn's completed edits touched. Counts add up every edit, and are left out if any diff was truncated. */
 export function changedFiles(calls: AgentToolCallView[]) {
   const files = new Map<string, { path: string; toolCallId: string; added?: number; removed?: number }>();
