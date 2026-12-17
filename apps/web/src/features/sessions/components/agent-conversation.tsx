@@ -330,7 +330,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
           } });
         }} />
         : question && active ? <PendingQuestion key={question.id} request={question} disabled={actions.isPending}
-          provider={agentProviderNames[active.provider ?? session.provider]}
+          provider={active.provider ?? session.provider}
           onAnswer={(answers) => {
             log.current?.focus();
             actions.mutate({ type: 'question', args: { sessionId: session.id, turnId: active.id, questionId: question.id, answers } });

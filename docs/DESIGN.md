@@ -194,6 +194,7 @@ Details are flat `inset` blocks, never an overlay surface, with no radius of the
 - The user's message is a right-aligned `raised` bubble, at most 80% wide. The agent's reply uses the full 768 px column under a line naming the agent, its mark, the model and the effort.
 - Failures appear as notices in the reply, above the text that follows them.
 - A pending approval docks above the composer, so it stays visible wherever the transcript is scrolled. While a turn runs without one, the dock holds the plan as one line that opens to every step.
+- A pending question docks in the same place as a flat `sidebar` panel: the question as its headline, one option per row split by rules with its number key at the end, and the footer under a rule. Glyphs, controls and **Back** share one 16 px leading column; labels and right edges line up. Only the question glyph is caution.
 
 ### Replies
 

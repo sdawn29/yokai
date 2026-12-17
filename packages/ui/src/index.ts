@@ -18,6 +18,7 @@ export { Modal } from './modal/modal';
 export { Select } from './select/select';
 export type { SelectTone } from './select/select';
 export { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
+export { Input } from '@ui-sdk/react/input';
 export { SearchField, Textarea, TextareaField, TextField } from './fields/fields';
 export { trackInputTabFocus } from './fields/tab-focus';
 export { PaneTabs } from './tabs/pane-tabs';

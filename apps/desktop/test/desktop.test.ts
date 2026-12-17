@@ -4628,9 +4628,14 @@ test('Claude questions are answered or skipped from the card and kept in the rep
   await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
 
   await prompt('ask');
-  await card.getByRole('heading', { name: 'Claude Code has a question', exact: true }).waitFor();
-  await card.getByText('Storage · 1 of 2', { exact: true }).waitFor();
+  await card.getByRole('heading', { name: 'Which storage?', exact: true }).waitFor();
+  await card.getByText('Claude Code has a question', { exact: true }).waitFor();
+  await card.getByText('1 of 2', { exact: true }).waitFor();
   assert.equal(await card.getByRole('button', { name: 'Next', exact: true }).isDisabled(), true);
+  // A digit picks the option beside it.
+  await card.getByRole('radio', { name: /SQLite/ }).click();
+  await page.keyboard.press('2');
+  assert.equal(await card.getByRole('radio', { name: /SQLite/ }).getAttribute('aria-checked'), 'false');
   await card.getByRole('radio', { name: /SQLite/ }).click();
   await card.getByRole('button', { name: 'Next', exact: true }).click();
   await card.getByRole('checkbox', { name: /Models/ }).click();
