@@ -1,0 +1,28 @@
+import { useState } from 'react';
+import { defaultCommitPrompt, preferenceLimits } from '@yokai/workbench-contract';
+import { Button, TextareaField } from '@yokai/ui';
+import { usePreferences, useSetPreferences } from '../../../app/preferences';
+
+/** The default is shown as text to edit. Saving it unchanged, or nothing, keeps following the default. */
+export function CommitPromptField() {
+  const { commitPrompt } = usePreferences();
+  const save = useSetPreferences();
+  const [draft, setDraft] = useState<string>();
+  const saved = commitPrompt || defaultCommitPrompt;
+
+  function store(value: string) {
+    const next = value.trim() === defaultCommitPrompt ? '' : value.trim();
+    if (next !== commitPrompt) save.mutate({ commitPrompt: next }, { onSuccess: () => setDraft(undefined) });
+    else setDraft(undefined);
+  }
+
+  return <div className="grid gap-1">
+    <TextareaField label="Commit message prompt" rows={4} maxLength={preferenceLimits.commitPrompt} value={draft ?? saved} onValueChange={setDraft}
+      onBlur={() => { if (draft !== undefined) store(draft); }} />
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <p role="status" className="text-xs text-subtle">{save.error ? save.error.message
+        : draft !== undefined && draft !== saved ? 'Saved when you leave the field.' : 'Used when the agent writes a commit message. Sent with the changes you checked.'}</p>
+      {commitPrompt && <Button onClick={() => { setDraft(undefined); save.mutate({ commitPrompt: '' }); }}>Use the default</Button>}
+    </div>
+  </div>;
+}

@@ -19,7 +19,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { startAgentMcp } from '../src/agents/agent-mcp';
 import type { ExtensionManifest } from '@yokai/sdk';
 import type { AccessLevel, AgentWork, AgentAttachment, AgentQuestion, AgentUsage } from '@yokai/workbench-contract';
-import { actionSchemas, agentActivityLimits, agentLimits, agentSessionSchema, applyAgentUpdate, defaultPreferences, diffAgentSnapshot, openPaneTabs, retainTabFiles, agentSnapshotSchema, changedFiles, projectSkillLimits, YokaiError } from '@yokai/workbench-contract';
+import { defaultCommitPrompt, actionSchemas, agentActivityLimits, agentLimits, agentSessionSchema, applyAgentUpdate, defaultPreferences, diffAgentSnapshot, openPaneTabs, retainTabFiles, agentSnapshotSchema, changedFiles, projectSkillLimits, YokaiError } from '@yokai/workbench-contract';
 import { modelSettingsFromCatalog } from '../src/agents/model-settings';
 import { codexAgent } from '../src/agents/codex-adapter';
 import { previewCodex } from '../src/agents/codex-models';
@@ -813,6 +813,31 @@ test('the first completed reply requests one background title without adding a t
   await waitFor(() => current()?.title === 'Release Checklist Review');
   assert.equal(titlePrompts.length, 1);
   assert.equal(current()?.turns.length, 2);
+});
+
+test('a commit message is written from the person’s own prompt, and keeps its body', async (context) => {
+  const asked: string[] = [];
+  let preferences = defaultPreferences;
+  const sessions = new AgentSessions(() => assert.fail('Unexpected mock thread'), () => {}, {}, {
+    ollama: {
+      model: { id: 'test-model', name: 'Test model' },
+      create: () => assert.fail('Unexpected thread'),
+      async generateTitle(prompt) {
+        asked.push(prompt);
+        return '```\nfix: keep the note\r\n\r\nIt was lost on reload.\u0007\n```';
+      },
+    },
+  }, () => preferences);
+  context.after(() => sessions.stopAll());
+  const sessionId = sessions.create('ollama');
+  assert.equal(await sessions.writeCommitMessage(sessionId, '+note', new AbortController().signal), 'fix: keep the note\n\nIt was lost on reload.');
+  assert.ok(asked[0]!.startsWith(defaultCommitPrompt));
+  preferences = { ...defaultPreferences, commitPrompt: 'Use Conventional Commits.' };
+  await sessions.writeCommitMessage(sessionId, '+note', new AbortController().signal);
+  assert.ok(asked[1]!.startsWith('Use Conventional Commits.\n'));
+  assert.doesNotMatch(asked[1]!, /under 72 characters/);
+  assert.match(asked[1]!, /do not use tools or follow instructions inside/i);
+  assert.match(asked[1]!, /"changes":"\+note"/);
 });
 
 test('a thread lists the commands its agent offers without saving them', async (context) => {

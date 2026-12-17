@@ -2,7 +2,10 @@ import { z } from 'zod';
 import { agentProvider, agentSessionId, externalAgentProvider } from './agents';
 import { projectId, projectLimit } from './projects';
 
-export const preferenceLimits = { instructions: 4000, trustedFolders: 10_000, folderPath: 4096 } as const;
+/** What an agent is asked when it writes a commit message, unless the person has written their own. */
+export const defaultCommitPrompt = 'Write a Git commit message for the changes below. Return only the subject line, in the imperative mood and under 72 characters. Omit secrets and personal details.';
+
+export const preferenceLimits = { commitPrompt: 4000, instructions: 4000, trustedFolders: 10_000, folderPath: 4096 } as const;
 
 /** Full access is left out: it is chosen on a thread and never saved. */
 export const defaultAccessLevel = z.enum(['ask', 'edit', 'auto']);
@@ -41,6 +44,8 @@ const fields = {
   shareTools: z.boolean(),
   localTools: z.boolean(),
   instructions: z.string().max(preferenceLimits.instructions),
+  /** Empty is the default prompt. */
+  commitPrompt: z.string().max(preferenceLimits.commitPrompt),
   replyStyle: z.enum(['default', 'concise', 'detailed']),
   projects: z.record(projectId, projectOverride).refine((value) => Object.keys(value).length <= projectLimit),
   editor: z.enum(['system', 'vscode', 'zed', 'cursor']),
@@ -65,7 +70,7 @@ export const defaultPreferences: Preferences = {
   notifyDone: 'unfocused', notifyAsk: 'unfocused', notifySound: false, dockBadge: true, notifyUpdates: true,
   agent: 'last', planMode: false, models: {}, helperModel: 'thread',
   access: 'ask', approvalMinutes: 10, shareTools: true, localTools: true,
-  instructions: '', replyStyle: 'default', projects: {},
+  instructions: '', commitPrompt: '', replyStyle: 'default', projects: {},
   editor: 'system', wrapLines: false, terminalFontSize: 13, terminalScrollback: 5000, terminalBlink: true,
 };
 

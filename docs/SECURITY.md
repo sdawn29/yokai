@@ -155,7 +155,7 @@ Initialize, commit, push, pull, fetch, switch, stash, discard, undo, revert and 
 
 These actions run with the person's own Git config, so the repository's hooks, filters and remote helpers run with their account. Every action but `init` needs the folder to be trusted. Git never prompts, and Yokai stores no credentials. Actions that change files are refused while an agent turn runs in the repository; commit, push and fetch are not. Discarding a file Git has no copy of moves it to the Trash. Force push and `reset --hard` are not offered. **Open pull request** opens a compare page built from the remote's host and path, without any credentials in the remote URL.
 
-An empty commit message is written by the thread's agent, or the helper model set in Settings. The diff of the checked files, cut at 12,000 characters, is sent to that provider. It is read with the repository's filters emptied.
+An empty commit message is written by the thread's agent, or the helper model set in Settings. The person's commit message prompt (or the default one) and the diff of the checked files, cut at 12,000 characters, are sent to that provider. It is read with the repository's filters emptied.
 
 ## Branch names
 

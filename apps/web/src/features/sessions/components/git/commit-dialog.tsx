@@ -6,7 +6,7 @@ import type { ChangedFile } from './types';
 
 export interface CommitRequest { message: string; push?: boolean; newBranch?: string }
 
-export function CommitDialog({ open, onClose, agentWorking, branch, defaultBranch, canPush, canWrite, pending, error, files, included, onToggle, message, onMessage, onCommit }: {
+export function CommitDialog({ open, onClose, agentWorking, branch, defaultBranch, canPush, canWrite, pending, error, files, included, onToggle, message, onMessage, onWrite, onCommit }: {
   open: boolean;
   onClose(): void;
   agentWorking: boolean;
@@ -23,6 +23,8 @@ export function CommitDialog({ open, onClose, agentWorking, branch, defaultBranc
   onToggle(file: ChangedFile): void;
   message: string;
   onMessage(value: string): void;
+  /** Has the agent put a message in the box, to read before committing. */
+  onWrite(): void;
   onCommit(request: CommitRequest): void;
 }) {
   const [naming, setNaming] = useState(false);
@@ -48,6 +50,9 @@ export function CommitDialog({ open, onClose, agentWorking, branch, defaultBranc
     <div className="mt-3"><TextareaField label={canWrite ? 'Message, optional' : 'Message'} placeholder={canWrite ? 'Leave empty to have the agent write it' : 'Describe the change'}
       rows={3} value={message} onChange={(event) => onMessage(event.currentTarget.value)}
       onKeyDown={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) commit(); }} /></div>
+    {canWrite && <div className="mt-2 flex justify-end">
+      <Button variant="secondary" disabled={Boolean(pending) || !chosen.length} onClick={onWrite}>Write message</Button>
+    </div>}
     {pending && <p role="status" className="m-0 mt-2 text-xs text-muted">{pending}</p>}
     {error && <p role="alert" className="m-0 mt-2 text-xs text-danger wrap-anywhere">{error}</p>}
     <div className="mt-4 flex flex-wrap justify-end gap-2">

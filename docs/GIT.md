@@ -20,7 +20,7 @@ Git is part of the **Changes** tab. The layout takes its structure from [t3code]
 - **Commit:** a dialog with the branch, the files and an optional message, offering **Commit**, **Commit and push** and **New branch**. It says when the branch is the default one.
 - **Keys**, only while the tab has focus and never while typing: J and K move between files, X includes or excludes, C commits.
 
-An empty message asks the thread's agent to write one. With no agent connected, the message is required.
+An empty message asks the thread's agent to write one, and **Write message** puts it in the box to read or change first. What the agent is asked can be changed in **Settings → Instructions → Commit message prompt**. With no thread, the message is required.
 
 There is no staging area. Each changed file has a checkbox, and **Commit** records the checked files as they are on disk. A file that was partly staged elsewhere is marked, because committing it includes all of it.
 

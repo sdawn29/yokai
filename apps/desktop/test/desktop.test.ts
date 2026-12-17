@@ -2389,6 +2389,8 @@ test('Changes reviews what the last turn edited and what is not committed', { ti
   await after.getByRole('checkbox', { name: 'Include notes/new.txt in the commit' }).click();
   await after.getByRole('button', { name: 'Commit', exact: true }).click();
   const dialog = restored.getByRole('dialog', { name: 'Commit changes' });
+  await dialog.getByRole('button', { name: 'Write message' }).click();
+  await dialog.getByRole('alert').filter({ hasText: 'could not write a commit message' }).waitFor();
   await dialog.getByRole('textbox', { name: 'Message, optional' }).fill('Add a note');
   await dialog.getByRole('button', { name: 'Commit', exact: true }).click();
   await after.getByText('Everything is committed').waitFor();
@@ -4721,6 +4723,19 @@ test('settings shape a new thread and a queued message, and clear trust and hist
     await page.getByRole('option', { name: option, exact: true }).click();
   };
 
+  await openSettings('Instructions');
+  const commitPrompt = page.getByRole('textbox', { name: 'Commit message prompt' });
+  const standard = await commitPrompt.inputValue();
+  assert.match(standard, /^Write a Git commit message/);
+  await commitPrompt.fill('Use Conventional Commits.');
+  await commitPrompt.blur();
+  await button('Use the default').waitFor();
+  await openSettings('General');
+  await openSettings('Instructions');
+  assert.equal(await commitPrompt.inputValue(), 'Use Conventional Commits.');
+  await button('Use the default').click();
+  await button('Use the default').waitFor({ state: 'detached' });
+  assert.equal(await commitPrompt.inputValue(), standard);
   await openSettings('Permissions');
   await choose('Access level for new threads', 'Accept edits');
   await openSettings('General');

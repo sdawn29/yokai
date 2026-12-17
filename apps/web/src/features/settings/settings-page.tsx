@@ -9,6 +9,7 @@ import { SidebarAction, SidebarGroupHeading } from '../../app/sidebar';
 import { paths } from '../../config/constants';
 import { workbenchClient } from '../../platform/client';
 import { useSessionPreview } from '../sessions';
+import { CommitPromptField } from './components/commit-prompt-field';
 import { InstructionsField } from './components/instructions-field';
 import { ModelDefaults } from './components/model-defaults';
 import { ProjectSettings } from './components/project-settings';
@@ -75,6 +76,7 @@ function Page({ page, projectId, onProject }: { page: PageId; projectId?: string
       <ModelDefaults />
       <SettingGroups groups={shown.slice(1)} />
     </> : <SettingGroups groups={shown} />}
+    {page === 'instructions' && <CommitPromptField />}
   </>;
 }
 

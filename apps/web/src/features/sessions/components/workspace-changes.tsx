@@ -239,21 +239,30 @@ export function WorkspaceChanges({ scope, saved, turn, onOpenFile, onOpenActivit
     setCommitError(undefined);
     setCommitting(true);
   }
+  async function writeMessage(paths: string[]) {
+    if (!repo || scope.kind !== 'thread') return undefined;
+    setCommitError(undefined);
+    setPending('The agent is writing the message');
+    try {
+      const written = await workbenchClient.agents.writeCommitMessage({ sessionId: scope.sessionId, folder: repo.folder, paths });
+      setMessage(written);
+      return written;
+    } catch (error) {
+      setCommitError(error instanceof Error ? error.message : 'The message could not be written.');
+      return undefined;
+    } finally {
+      setPending(undefined);
+    }
+  }
   async function commit({ message: typed, push, newBranch }: CommitRequest) {
     if (!repo) return;
     const paths = chosen.map(({ path }) => path);
     setCommitError(undefined);
     let text = typed.trim();
-    if (!text && scope.kind === 'thread') {
-      setPending('The agent is writing the message');
-      try {
-        text = await workbenchClient.agents.writeCommitMessage({ sessionId: scope.sessionId, folder: repo.folder, paths });
-        setMessage(text);
-      } catch (error) {
-        setCommitError(error instanceof Error ? error.message : 'The message could not be written.');
-        setPending(undefined);
-        return;
-      }
+    if (!text) {
+      const written = await writeMessage(paths);
+      if (!written) return;
+      text = written;
     }
     setPending('Committing');
     const done = await git.run(repo.folder, { type: 'commit', paths, message: text, push, newBranch });
@@ -455,7 +464,7 @@ export function WorkspaceChanges({ scope, saved, turn, onOpenFile, onOpenActivit
     {body}
     {repo?.repository && <CommitDialog open={committing} onClose={() => setCommitting(false)} agentWorking={repo.busy} branch={branchLabel(repo)} defaultBranch={repo.defaultBranch}
       canPush={repo.hasRemote} canWrite={scope.kind === 'thread'} pending={pending} error={commitError} files={working} included={included}
-      onToggle={toggleIncluded} message={message} onMessage={setMessage} onCommit={(request) => void commit(request)} />}
+      onToggle={toggleIncluded} message={message} onMessage={setMessage} onWrite={() => void writeMessage(chosen.map(({ path }) => path))} onCommit={(request) => void commit(request)} />}
     <Modal title="Discard changes?" open={Boolean(discarding)} onOpenChange={(open) => { if (!open) setDiscarding(undefined); }}>
       <p className="mt-2 text-ui text-muted wrap-anywhere">Your uncommitted changes to <span className="font-mono">{discarding?.name}</span> are removed.
         {discarding?.status === 'A' ? ' The file goes to the Trash.' : ' This cannot be undone.'}</p>
