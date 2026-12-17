@@ -82,8 +82,12 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const showConnectionOptions = session.historyOnly && !usingTranscript &&
     (providerUnavailable || (!actions.isPending && (!canReconnect || connectionError)));
   const busy = Boolean(active) || actions.isPending || fork.isPending;
-  const { groups, catalogs, agentCatalogs } = useModelChoices({ grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, projectId: session.projectId,
-    enabled: !session.historyOnly, session });
+  // While continuing from the transcript, any external agent can be the one that picks it up.
+  const pickingContinuation = Boolean(canUseTranscript && (usingTranscript || providerUnavailable));
+  const pickerLocked = Boolean(session.historyOnly && !pickingContinuation);
+  const { groups: allGroups, catalogs, agentCatalogs } = useModelChoices({ grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, projectId: session.projectId,
+    enabled: !pickerLocked, session: pickingContinuation ? { ...session, newAgentSession: true, models: undefined } : session });
+  const groups = pickingContinuation ? allGroups.filter(({ provider }) => isExternalAgent(provider)) : allGroups;
   const modelValue = modelChoiceValue(session.provider, isNativeAgent(session.provider) ? undefined : session.models?.current ?? session.model?.id);
   const external = isExternalAgent(session.provider) && !providerUnavailable ? session.provider : undefined;
   const catalog = external && session.newAgentSession ? agentCatalogs[external] : undefined;
@@ -156,7 +160,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
 
   function liveModelId(value: string) {
     const selection = findModelChoice(groups, value);
-    if (selection?.provider === session.provider && selection.modelId &&
+    if (!session.historyOnly && selection?.provider === session.provider && selection.modelId &&
       session.models?.options.some(({ id }) => id === selection.modelId)) return selection.modelId;
     return undefined;
   }
@@ -339,7 +343,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       }} slash={{
         projectId: session.projectId, agent: providerUnavailable ? undefined : session.provider, agentCommands: session.commands,
         deletableSessionId: active ? undefined : session.id,
-        canChooseModel: !busy && !session.historyOnly && (!isMock || groups.length > 1),
+        canChooseModel: !busy && !pickerLocked && (!isMock || groups.length > 1),
         models: { groups, value: modelValue, settings: session.modelSettings, onChoose: chooseModel },
       }}
       access={accessChoice}
@@ -372,13 +376,13 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
         {providerUnavailable && !showConnectionOptions && <p role="status" className="px-2 pb-1.5 text-xs text-muted">
           {providerName} is unavailable. Choose another model or check Settings → Providers.
         </p>}
-        {session.newAgentSession && <p role="status" className="px-2 pb-1.5 text-xs text-muted">
+        {session.newAgentSession && !session.historyOnly && <p role="status" className="px-2 pb-1.5 text-xs text-muted">
           {providerName} will answer the next message in a fresh agent session. Include any earlier context it needs.
         </p>}
       </>}
       context={isMock && <Select label="Scenario" variant="outline" value={scenario} items={scenarios} disabled={busy}
         icon={<SlidersIcon size={14} />} side="top" onValueChange={(value) => setScenario(mockScenario.parse(value))} />}
-      options={!usingTranscript && (!isMock || groups.length > 1) ? <ModelPicker value={modelValue} disabled={busy || session.historyOnly}
+      options={!isMock || groups.length > 1 ? <ModelPicker value={modelValue} disabled={busy || pickerLocked}
         agents={groups} settings={session.modelSettings} scope={{ kind: 'thread', sessionId: session.id }}
         switchNotice={session.turns.length ? 'Switching agent starts a fresh session.' : undefined}
         onConfigureChange={setConfiguringModel} onValueChange={chooseModel} /> : undefined}

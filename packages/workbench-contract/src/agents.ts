@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { projectId } from './projects';
 import { workspaceTerminalTabs } from './terminal';
 
-export const agentLimits = { sessions: 12, steers: 16, prompt: 8192, response: 8192, proposedPlan: 32768, approvalDetails: 4096, agentApprovalDetails: 65536 } as const;
+// `response` is only a backstop against a runaway agent: a turn spans many model requests, so it sits well above any one request's output.
+export const agentLimits = { sessions: 12, steers: 16, prompt: 8192, response: 4_000_000,proposedPlan: 32768, approvalDetails: 4096, agentApprovalDetails: 65536 } as const;
 export const agentActivityLimits = { turnDiff: 131072, work: 32, workText: 4096, tools: 12, approvals: 8, planSteps: 12, label: 256, toolDetails: 1024, files: 4, thoughts: 12, thought: 2048, notices: 4, notice: 512, questions: 4, images: 4 } as const;
 /** The largest picture an agent made that Yokai will show. */
 export const turnImageBytes = 8 * 1024 * 1024;

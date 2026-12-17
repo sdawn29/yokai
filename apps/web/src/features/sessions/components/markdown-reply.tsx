@@ -15,9 +15,9 @@ function CodeBlock({ children }: { children: ReactNode }) {
   const language = isValidElement<{ className?: string }>(code)
     ? code.props.className?.match(/(?:^|\s)language-([^\s]+)/u)?.[1] : undefined;
 
-  return <div className="ui-overlay-surface min-w-0 overflow-hidden rounded-field">
-    <div className="rule-b flex min-w-0 items-center justify-between gap-2 bg-ink/4 py-1 ps-3 pe-1.5">
-      <span className="min-w-0 truncate text-xs font-medium text-muted">{language ?? 'Plain text'}</span>
+  return <div className="min-w-0 overflow-hidden rounded-field border border-solid border-line bg-inset">
+    <div className="flex min-w-0 items-center justify-between gap-2 pt-1 ps-3 pe-1.5">
+      <span className="min-w-0 truncate text-xs text-subtle">{language ?? 'Plain text'}</span>
       <CopyButton label="Copy code" onCopy={() => workbenchClient.agents.copyReplyCode(pre.current?.textContent ?? '')} />
     </div>
     <pre ref={pre} tabIndex={0} aria-label={`${language ?? 'Plain text'} code block`}
@@ -47,7 +47,7 @@ const components: Components = {
   a: ReplyLink,
   pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
   img: ({ alt }) => alt ? <span>{alt}</span> : null,
-  table: ({ children }) => <section className="overflow-x-auto" tabIndex={0} aria-label="Scrollable table"><table>{children}</table></section>,
+  table: ({ children }) => <section className="reply-table" tabIndex={0} aria-label="Scrollable table"><table>{children}</table></section>,
 };
 
 export const MarkdownReply = memo(function MarkdownReply({ text, streaming = false }: { text: string; streaming?: boolean }) {

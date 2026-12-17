@@ -412,7 +412,9 @@ export class AgentSessions {
     projectId?: string, standaloneRoot?: string,
   ) => Promise<{ roots: string[]; model?: AgentModel } | undefined>) {
     const session = this.state.sessions.find(({ id }) => id === sessionId);
-    if (!session || session.historyOnly) throw new YokaiError('NOT_FOUND', 'This thread cannot switch agents.');
+    // A thread without its saved session can still pick who continues from the transcript.
+    const fromTranscript = Boolean(session?.historyOnly && isExternalAgent(session.provider) && isExternalAgent(provider) && session.turns.length);
+    if (!session || (session.historyOnly && !fromTranscript)) throw new YokaiError('NOT_FOUND', 'This thread cannot switch agents.');
     if (this.running.has(sessionId) || this.configuring.has(sessionId)) throw new YokaiError('BUSY', 'Stop or finish the current turn before switching agents.');
     if ((isExternalAgent(provider) && !this.external[provider]) || (isNativeAgent(provider) && !this.native[provider])) throw new YokaiError('NOT_FOUND', `${agentProviderNames[provider]} is unavailable.`);
     this.configuring.add(sessionId);
@@ -427,13 +429,14 @@ export class AgentSessions {
       const previous = this.threads.get(sessionId);
       const model = isNativeAgent(provider) ? this.requireNativeProvider(provider).model : setup.model;
       if (isNativeAgent(provider)) this.threads.delete(sessionId);
+      else if (fromTranscript) this.threads.delete(sessionId);
       else this.threads.set(sessionId, this.makeThread(sessionId, provider, setup.roots, session.projectId, model, modelSettings));
       this.resumable.delete(sessionId);
       this.nativeSummaries.delete(sessionId);
       this.externalSummaries.delete(sessionId);
       if (!session.projectId && setup.roots[0]) this.standaloneRoots.set(sessionId, setup.roots[0]);
       this.update(sessionId, (current) => ({
-        ...current, provider, model, forkableTurnIds: undefined, models: undefined, work: undefined, commands: undefined, modelSettings, newAgentSession: true, contextLimitReached: undefined, usage: undefined,
+        ...current, provider, model, canResume: undefined, forkableTurnIds: undefined, models: undefined, work: undefined, commands: undefined, modelSettings, newAgentSession: true, contextLimitReached: undefined, usage: undefined,
         turns: current.turns.map((turn) => turn.provider ? turn : { ...turn, provider: current.provider }),
       }));
       this.watchCommands(sessionId, this.threads.get(sessionId));
@@ -530,7 +533,9 @@ export class AgentSessions {
       }
       const create = this.external[provider];
       if (!create) throw new YokaiError('NOT_FOUND', `${agentProviderNames[provider]} is unavailable.`);
-      const thread = this.makeThread(sessionId, provider, roots, projectId, current.contextLimitReached ? current.model : undefined);
+      const keepModel = current.contextLimitReached || current.newAgentSession;
+      const thread = this.makeThread(sessionId, provider, roots, projectId, keepModel ? current.model : undefined,
+        current.newAgentSession ? current.modelSettings : undefined);
       this.threads.set(sessionId, thread);
       this.watchThread(sessionId, thread);
       this.resumable.delete(sessionId);
@@ -564,12 +569,12 @@ export class AgentSessions {
     this.running.set(sessionId, run);
     this.update(sessionId, (current) => ({
       ...current, newAgentSession: undefined, modelSettings: undefined,
-      ...(transcriptPrompt && { forkableTurnIds: undefined, historyOnly: undefined, canResume: undefined, model: current.contextLimitReached ? current.model : undefined, models: undefined }),
+      ...(transcriptPrompt && { forkableTurnIds: undefined, historyOnly: undefined, canResume: undefined, model: current.contextLimitReached || current.newAgentSession ? current.model : undefined, models: undefined }),
       archived: undefined,
       unread: undefined,
       title: current.turns.length === 0 ? shortThreadTitle(prompt || attachments?.[0]?.name || '') || current.title : current.title,
       turns: [...current.turns, {
-        id: run.id, provider: current.provider, model: transcriptPrompt && !current.contextLimitReached ? undefined : current.model,
+        id: run.id, provider: current.provider, model: transcriptPrompt && !current.contextLimitReached && !current.newAgentSession ? undefined : current.model,
         prompt, response: '', status: 'running', startedAt, ...(planMode && { planMode }),
         // The thread records what was attached; the files themselves only pass through.
         ...(attachments && { attachments: attachments.map((file) => ({

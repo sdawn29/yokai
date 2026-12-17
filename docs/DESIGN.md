@@ -6,7 +6,7 @@ This is the design system for Yokai's renderer (`apps/web`) and shared UI packag
 
 - **Flat.** Structure comes from steps of gray, not from borders and shadows. A group is either a fill step or a hairline list, never both. Only floating overlays cast a shadow.
 - **Translucency only for floating cards.** A card that floats over the chat, such as Summary, may use a blurred see-through background. It turns solid when the system asks for less transparency.
-- **Color means state.** The interface is grayscale. Color appears only to say something: a status, a warning, a failure, an addition or removal in a diff, an agent's access level, a provider's own mark, or a file's type: files and folders use the Catppuccin icons (`FileTypeIcon`, `FolderTypeIcon`), in the tree, tabs, diffs, changed files and tool rows.
+- **Color means state.** The interface is grayscale. Color appears only to say something: a link in a reply, a status, a warning, a failure, an addition or removal in a diff, an agent's access level, a provider's own mark, or a file's type: files and folders use the Catppuccin icons (`FileTypeIcon`, `FolderTypeIcon`), in the tree, tabs, diffs, changed files and tool rows.
 - **One clear hierarchy.** One page title, then headings, then body text, then metadata. Each level differs in size or weight, never both at once without reason.
 - **Shared pieces.** Every surface is built from components in `@yokai/ui`, which wrap UI SDK behaviors. A feature does not restyle a shared component or draw its own copy of one. Every copy action is `CopyButton`: a copy icon with an accessible name, which shows a check, or a warning if copying failed, for two seconds.
 - **Dense, but legible.** Compact rows and controls, a little inset padding everywhere, readable secondary text.
@@ -194,6 +194,10 @@ Details are flat `inset` blocks, never an overlay surface, with no radius of the
 - The user's message is a right-aligned `raised` bubble, at most 80% wide. The agent's reply uses the full 720 px column under a line naming the agent, its mark, the model and the effort.
 - Failures appear as notices in the reply, above the text that follows them.
 - A pending approval docks above the composer, so it stays visible wherever the transcript is scrolled. While a turn runs without one, the dock holds the plan as one line that opens to every step.
+
+### Replies
+
+Agent replies are Markdown laid out as a document. First and second level headings are 15 px with 24 px above; lower levels are 14 px semibold with 16 px above. Tables sit in a 1 px `line` group with 14 px radius, rules between rows and small subtle column labels. Code blocks are flat `inset` with the same hairline and a plain language label. Inline code has a light ink tint. Links are `info` and underline on hover: the one use of a tone that is not a state.
 
 ### Composer
 

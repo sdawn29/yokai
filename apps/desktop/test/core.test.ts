@@ -145,6 +145,31 @@ test('an external transcript without a resume record can seed a fresh session an
   assert.equal(adapters, 2);
 });
 
+test('a thread continued from its transcript can pick another agent and model', async (context) => {
+  const started: { model?: string; prompt?: string }[] = [];
+  const sessions = new AgentSessions(() => assert.fail('Unexpected mock thread'), () => {}, {
+    grok: () => assert.fail('The original agent was not chosen'),
+    codex: (_workspace, _roots, _changed, model) => {
+      const record: (typeof started)[number] = { model };
+      started.push(record);
+      return { async run({ prompt }) { record.prompt = prompt; }, close() {} };
+    },
+  });
+  context.after(() => sessions.stopAll());
+  const id = randomUUID();
+  const savedTurn = { id: randomUUID(), prompt: 'Use the violet key', response: 'I will remember it.', status: 'completed' } as const;
+  sessions.restore([{ id, title: 'Original thread', provider: 'grok', historyOnly: true, turns: [savedTurn] }]);
+  await sessions.switchAgent({ sessionId: id, provider: 'codex', modelId: 'picked' },
+    async () => ({ roots: [tmpdir()], model: { id: 'picked', name: 'Picked' } }));
+  assert.equal(sessions.snapshot().sessions[0]?.historyOnly, true);
+  await sessions.continueFromTranscript({ sessionId: id, prompt: 'Continue here', scenario: 'reply' }, async () => [tmpdir()]);
+  await waitFor(() => sessions.snapshot().sessions[0]?.turns[1]?.status === 'completed');
+  assert.equal(started.length, 1);
+  assert.equal(started[0]?.model, 'picked');
+  assert.match(started[0]?.prompt ?? '', /Use the violet key/);
+  assert.deepEqual(sessions.snapshot().sessions[0]?.turns.map(({ provider }) => provider), ['grok', 'codex']);
+});
+
 test('disabling an external provider blocks new requests and lets the active turn finish', async (context) => {
   let finish: () => void = () => {};
   const pending = new Promise<void>((resolve) => { finish = resolve; });

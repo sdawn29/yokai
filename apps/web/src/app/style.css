@@ -152,21 +152,30 @@
   .markdown-reply { @apply text-chat; }
   .markdown-reply > * + * { @apply mt-3; }
   .markdown-reply p { @apply whitespace-pre-wrap; }
-  .markdown-reply :is(h1, h2) { @apply text-sm font-semibold; }
-  .markdown-reply :is(h3, h4, h5, h6) { @apply text-sm font-semibold; }
+  .markdown-reply :is(h1, h2) { @apply mt-6 text-sm font-semibold; }
+  .markdown-reply :is(h3, h4, h5, h6) { @apply mt-4 text-ui font-semibold; }
+  .markdown-reply > :is(h1, h2, h3, h4, h5, h6):first-child { @apply mt-0; }
+  .markdown-reply > :is(h1, h2, h3, h4, h5, h6) + * { @apply mt-2; }
   .markdown-reply ul { @apply list-disc ps-5; }
   .markdown-reply ol { @apply list-decimal ps-5; }
+  .markdown-reply :is(ul, ol) ul { @apply mt-1; list-style-type: circle; }
+  .markdown-reply li::marker { @apply text-subtle; }
   .markdown-reply li + li { @apply mt-1; }
+  .markdown-reply li.task-list-item { @apply -ms-5 list-none; }
+  .markdown-reply li.task-list-item input { @apply me-1.5 accent-muted; }
   .markdown-reply blockquote { @apply border-s-2 border-edge ps-3 text-muted; }
-  .markdown-reply a { @apply underline decoration-muted underline-offset-2 hover:decoration-ink; }
-  .markdown-reply :not(pre) > code { @apply rounded-control bg-raised px-1 py-0.5 font-mono text-xs; }
+  .markdown-reply a { @apply text-info underline decoration-transparent underline-offset-2 hover:decoration-current; }
+  .markdown-reply :not(pre) > code { @apply rounded-md bg-ink/8 px-1.25 py-px font-mono text-xs; }
   .markdown-reply pre > code {
     @apply rounded-none bg-transparent p-0;
     font-size: inherit;
   }
-  .markdown-reply :is(th, td) { @apply rule-b px-2.5 py-1.5; }
-  .markdown-reply th { @apply bg-panel font-semibold; }
-  .markdown-reply hr { @apply rule-t; }
+  .markdown-reply .reply-table { @apply overflow-x-auto rounded-field border border-solid border-line; }
+  .markdown-reply table { @apply w-full border-collapse; }
+  .markdown-reply :is(th, td) { @apply rule-b px-3 py-1.5 text-start; }
+  .markdown-reply tbody tr:last-child td { @apply border-b-0; }
+  .markdown-reply th { @apply text-xs font-semibold text-subtle; }
+  .markdown-reply hr { @apply rule-t my-6; }
 
   /* Catppuccin Mocha, to match the file icons. */
   :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-selector-pseudo) { @apply text-(--syntax-keyword); }
