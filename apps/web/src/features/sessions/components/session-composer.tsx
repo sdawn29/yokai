@@ -1,9 +1,11 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { ActionMenu, ArrowUpIcon, BaseButton, Button, CornerDownLeftIcon, ListChecksIcon, PaperclipIcon, PlusIcon, QuestionIcon, SlashMenu, SlashMenuInput,
   StopIcon, XIcon } from '@yokai/ui';
 import { attachmentBytes } from '@yokai/workbench-contract';
-import type { AgentAttachment } from '@yokai/workbench-contract';
+import type { AgentAttachment, WorkspaceScope } from '@yokai/workbench-contract';
+import { mentionCodec } from '../data/mention-codec';
+import { useFileMentions } from '../data/use-file-mentions';
 import { addAttachments, readAttachments } from '../data/read-attachments';
 import type { AttachmentProblem } from '../data/read-attachments';
 import { AttachmentList } from './attachment-list';
@@ -14,7 +16,7 @@ import { useSlashCommands } from './use-slash-commands';
 import type { SlashContext } from './use-slash-commands';
 import { reducedMotion } from '../../../app/motion';
 
-export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, context, access, options, plan, ask, feedback, activeControl, followUp, sending, focusOnMount, inputRef, slash, attachments }: {
+export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, context, access, options, plan, ask, feedback, activeControl, followUp, sending, focusOnMount, inputRef, slash, attachments, files }: {
   draft: string;
   onDraft(value: string): void;
   onSend(): void;
@@ -35,7 +37,9 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   followUp?: 'steer' | 'queue';
   sending?: boolean;
   focusOnMount?: boolean;
-  inputRef?: RefObject<HTMLTextAreaElement | null>;
+  inputRef?: RefObject<HTMLDivElement | null>;
+  /** The folders `@` searches. */
+  files?: WorkspaceScope;
   slash?: Omit<SlashContext, 'plan' | 'access'>;
   attachments?: {
     items: AgentAttachment[];
@@ -44,7 +48,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
     refusedBy?: string;
   };
 }) {
-  const localInput = useRef<HTMLTextAreaElement>(null);
+  const localInput = useRef<HTMLDivElement>(null);
   const input = inputRef ?? localInput;
   const [surface, setSurface] = useState<HTMLFormElement | null>(null);
   const contextSlot = useRef<HTMLDivElement>(null);
@@ -55,6 +59,14 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   const commands = useSlashCommands({ ...slash, plan: plan?.disabled ? undefined : plan, access: access?.disabled ? undefined : access,
     draft, limit, onDraft, openModel: () => press(optionsSlot), openProject: () => press(contextSlot), openAccess: () => press(accessSlot) });
   const picker = useRef<HTMLInputElement>(null);
+  // Focus goes to the end of what is already written.
+  useEffect(() => {
+    if (!focusOnMount || !input.current) return;
+    input.current.focus();
+    window.getSelection()?.selectAllChildren(input.current);
+    window.getSelection()?.collapseToEnd();
+  }, [focusOnMount, input]);
+  const mentions = useFileMentions(files);
   const [problem, setProblem] = useState<AttachmentProblem>();
   const [reading, setReading] = useState(0);
   const [over, setOver] = useState(false);
@@ -113,7 +125,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
       {commands.feedback}
     </div>
     <section aria-label="Message composer" className="@container grid gap-2">
-      <SlashMenu groups={commands.groups} overview={commands.overview} status={commands.status} anchor={surface} onOpenChange={commands.onOpenChange}>
+      <SlashMenu field={{ value: draft, onChange: onDraft, codec: mentionCodec, limit }} files={mentions} groups={commands.groups} overview={commands.overview} status={commands.status} anchor={surface} onOpenChange={commands.onOpenChange}>
       <form ref={setSurface} className="ui-input-shell ui-focus-proxy relative min-w-0 border border-solid border-line bg-sidebar" onSubmit={(event) => {
         event.preventDefault();
         if (!canSend) return;
@@ -153,24 +165,25 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
           void attach(Array.from(event.currentTarget.files ?? []));
           event.currentTarget.value = '';
         }} />}
-        <SlashMenuInput ref={input} aria-label="Message" placeholder={placeholder} autoFocus={focusOnMount}
+        <SlashMenuInput ref={input} aria-label="Message" placeholder={placeholder}
           aria-describedby={showHint ? hintId : undefined} aria-keyshortcuts={(showHint || (canSend && showEnter)) && !pending ? sendHint.aria : undefined}
-          rows={1} maxLength={limit} value={draft} onChange={(event) => onDraft(event.currentTarget.value)}
-          onPaste={(event) => {
+          onPasteCapture={(event) => {
             const files = Array.from(event.clipboardData.files);
             const words = event.clipboardData.getData('text/plain');
             // Some apps put a picture of the copied text beside it. A copied file only brings its own name.
             if (!attachments || !files.length || (words && !files.some(({ name }) => words.includes(name)))) return;
             event.preventDefault();
+            event.stopPropagation();
             void attach(files);
           }}
-          onKeyDown={(event) => {
+          onKeyDownCapture={(event) => {
             if (event.defaultPrevented || event.nativeEvent.isComposing || (commands.open && event.key === 'Enter')) return;
             if (isShortcut('composer.send', event.nativeEvent)) {
               event.preventDefault();
-              if (canSend && !event.repeat) event.currentTarget.form?.requestSubmit();
+              event.stopPropagation();
+              if (canSend && !event.repeat) event.currentTarget.closest('form')?.requestSubmit();
             }
-          }} className={`${addable ? 'px-1' : 'px-4'} max-h-40 min-h-8 min-w-0 flex-1 py-1.5 text-ui leading-5 placeholder:text-subtle [field-sizing:content]`} />
+          }} className={`${addable ? 'px-1' : 'px-4'} max-h-40 min-h-8 min-w-0 flex-1 py-1.5 text-ui leading-5`} />
         {showHint && <span id={hintId} className={`order-last flex basis-full items-center gap-1.5 text-caption text-muted ${addable ? 'ps-11' : 'ps-4'} @lg:order-none @lg:h-8 @lg:basis-auto @lg:ps-0`}>
           {pending ? <span role="status">{followUp === 'queue' ? 'Queueing' : 'Steering'}</span> : shortcut ? <>
             <kbd aria-hidden="true" className="inline-flex items-center gap-1 font-sans leading-4 whitespace-nowrap text-ink">

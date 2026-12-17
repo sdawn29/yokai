@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { defaultPreferences, viewedChangesLimit, agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, openPaneTabs, problem, retainTabFiles, YokaiError, attachmentBytes } from '@yokai/workbench-contract';
+import { plainMentions, defaultPreferences, viewedChangesLimit, agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, openPaneTabs, problem, retainTabFiles, YokaiError, attachmentBytes } from '@yokai/workbench-contract';
 import type { AccessLevel, AgentAnswer, AgentAttachment, AgentQuestion, AgentQuestionRequest, ApprovalView, ChangesState, Actions, AgentModel, AgentModelSettings, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels, Preferences } from '@yokai/workbench-contract';
 import { approvesWithoutAsking } from './access';
 import { instructionsText, withInstructions } from './instructions';
@@ -618,7 +618,7 @@ export class AgentSessions {
       ...(transcriptPrompt && { forkableTurnIds: undefined, historyOnly: undefined, canResume: undefined, model: current.contextLimitReached || current.newAgentSession ? current.model : undefined, models: undefined }),
       archived: undefined,
       unread: undefined,
-      title: current.turns.length === 0 ? shortThreadTitle(prompt || attachments?.[0]?.name || '') || current.title : current.title,
+      title: current.turns.length === 0 ? shortThreadTitle(plainMentions(prompt) || attachments?.[0]?.name || '') || current.title : current.title,
       turns: [...current.turns, {
         id: run.id, provider: current.provider, model: transcriptPrompt && !current.contextLimitReached && !current.newAgentSession ? undefined : current.model,
         prompt, response: '', status: 'running', startedAt, ...(planMode && { planMode }),

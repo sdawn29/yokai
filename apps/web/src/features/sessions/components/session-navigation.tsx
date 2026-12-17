@@ -6,7 +6,7 @@ import {
   ChevronRightIcon, CircleDashedIcon, CircleIcon, CircleXIcon, ComposeIcon, EllipsisSolidIcon, FolderIcon, FolderOpenIcon,
   HoverCard, HoverCardContent, HoverCardTrigger, PanelLeftOpenIcon, PinIcon, PlusIcon, SlidersIcon, Tooltip, TriangleAlertIcon, WrenchIcon,
 } from '@yokai/ui';
-import { agentProviderNames } from '@yokai/workbench-contract';
+import { plainMentions, agentProviderNames } from '@yokai/workbench-contract';
 import type { AgentSessionView, Project } from '@yokai/workbench-contract';
 import { useLayout } from '../../../app/layout-state';
 import type { PeekTrigger } from '../../../app/layout-state';
@@ -64,7 +64,7 @@ interface RowProps {
 function ThreadRow({ session, current, meta, project, thread }: RowProps) {
   const status = threadStatus(session);
   const turn = session.turns.at(-1);
-  const last = turn?.response || turn?.prompt;
+  const last = turn?.response || (turn?.prompt && plainMentions(turn.prompt));
   const commands: ThreadCommand[] = ['reply', 'rename', 'pin', 'unread', 'archive', 'delete'];
 
   return <li className="thread-row" data-thread={session.id}>

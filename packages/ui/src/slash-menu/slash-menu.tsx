@@ -2,10 +2,14 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import type { ComponentProps, KeyboardEvent, ReactNode } from 'react';
 import {
   TriggerMenu, TriggerMenuContent, TriggerMenuEmpty, TriggerMenuGroup, TriggerMenuGroupLabel,
-  TriggerMenuInput, TriggerMenuItem, TriggerMenuItemIcon, TriggerMenuList, TriggerMenuStatus,
+  TriggerMenuItem, TriggerMenuItemIcon, TriggerMenuList, TriggerMenuStatus,
   createTriggerMenuController,
 } from '@ui-sdk/react/trigger-menu';
 import type { TriggerMenuController } from '@ui-sdk/react/trigger-menu';
+import { TokenInput, TokenInputEditor, TokenInputToken, fromText, toText } from '@ui-sdk/react/token-input';
+import type { TokenCodec, TokenInputValue } from '@ui-sdk/react/token-input';
+import { FileTypeIcon } from '../file-icons';
+import { FileMention } from '../file-mention';
 import { CheckIcon, ChevronRightIcon } from '../icons';
 
 export interface SlashMenuItem {
@@ -46,6 +50,39 @@ export interface SlashMenuChoice {
   run?(): void;
 }
 
+/** The message being written, kept as text. The codec says which parts of it are shown as files. */
+export interface SlashMenuField {
+  value: string;
+  onChange(value: string): void;
+  codec: TokenCodec;
+  limit: number;
+}
+
+/** What `@` offers. Without it, `@` is only a character. */
+export interface SlashMenuFiles {
+  entries: { path: string; name: string; folder: string }[];
+  /** Shown while there is nothing to choose. */
+  status: string;
+  /** What follows the `@`, or nothing while no `@` is being typed. */
+  onQuery(query: string | undefined): void;
+}
+
+/** The text of the field as chips and prose, read again only when the text is changed from outside. */
+function useTokens({ value, onChange, codec, limit }: SlashMenuField) {
+  const read = (text: string) => ({ given: text, text, tokens: fromText(text, codec) });
+  const [state, setState] = useState(() => read(value));
+  if (value !== state.given) setState(value === state.text ? { ...state, given: value } : read(value));
+  return {
+    tokens: state.tokens,
+    change(tokens: TokenInputValue, cancel: () => void) {
+      const text = toText(tokens, codec);
+      if (text.length > limit && text.length > state.text.length) return cancel();
+      setState((current) => ({ ...current, text, tokens }));
+      onChange(text);
+    },
+  };
+}
+
 type Pick1 = Pick<SlashMenuChoice, 'name' | 'run'>;
 
 interface CardNav {
@@ -59,7 +96,7 @@ interface CardNav {
 
 const Choose = createContext<(choice: Pick1) => void>(() => {});
 const Nav = createContext<CardNav>({ inCard: false, active: 0, entry: { current: null }, leave() {} });
-const Keys = createContext<(event: KeyboardEvent<HTMLTextAreaElement>) => void>(() => {});
+const Keys = createContext<(event: KeyboardEvent<HTMLDivElement>) => void>(() => {});
 
 /** The content of a card that lists commands to pick, with an optional pane that describes the one under the pointer or key. */
 export function SlashMenuChoices({ choices, detail, footer }: {
@@ -108,7 +145,9 @@ export function SlashMenuChoices({ choices, detail, footer }: {
 }
 
 /** Lists commands in a short menu, with cards beside it, and in full once something is typed. Put a `SlashMenuInput` inside. */
-export function SlashMenu({ groups, overview, anchor, status, onOpenChange, children }: {
+export function SlashMenu({ field, files, groups, overview, anchor, status, onOpenChange, children }: {
+  field: SlashMenuField;
+  files?: SlashMenuFiles;
   /** Every command, grouped. Shown once something is typed. */
   groups: SlashMenuGroup[];
   /** The short list shown first. Without it, `groups` is shown. */
@@ -120,6 +159,7 @@ export function SlashMenu({ groups, overview, anchor, status, onOpenChange, chil
   children: ReactNode;
 }) {
   const [controller] = useState<TriggerMenuController>(createTriggerMenuController);
+  const [trigger, setTrigger] = useState<string | null>('/');
   const [query, setQuery] = useState('');
   const [browse, setBrowse] = useState<string>();
   const keep = useRef(false);
@@ -141,7 +181,7 @@ export function SlashMenu({ groups, overview, anchor, status, onOpenChange, chil
   }
 
   // Focus stays in the field, so Right steps into the highlighted row's card and the arrows then move inside it.
-  function handleKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+  function handleKey(event: KeyboardEvent<HTMLDivElement>) {
     if (!controller.isOpen() || event.nativeEvent.isComposing) return;
     const choices = entry.current?.choices;
     const stop = () => { event.preventDefault(); event.stopPropagation(); };
@@ -152,8 +192,10 @@ export function SlashMenu({ groups, overview, anchor, status, onOpenChange, chil
       if (target) setAnnouncement(`${target.name}${target.selected ? ', selected' : ''}, ${active + 1} of ${choices.length}`);
     };
     if (!cardRef.current.inCard) {
-      const field = event.currentTarget;
-      const atEnd = field.selectionStart === field.value.length && field.selectionEnd === field.value.length;
+      const selection = window.getSelection();
+      const after = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined;
+      after?.setEnd(event.currentTarget, event.currentTarget.childNodes.length);
+      const atEnd = Boolean(after && selection?.isCollapsed && !after.toString().replaceAll('\u200b', '').trim());
       if (event.key === 'ArrowRight' && choices?.length && atEnd && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey) {
         move(Math.max(0, choices.findIndex(({ selected }) => selected)));
       }
@@ -170,14 +212,35 @@ export function SlashMenu({ groups, overview, anchor, status, onOpenChange, chil
     else if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) leave();
   }
 
-  return <TriggerMenu controller={controller} triggers={[{ char: '/', boundary: 'word' }]}
-    onQueryChange={setQuery}
-    onOpenChange={(open) => {
+  const message = useTokens(field);
+  const [open, setOpen] = useState(false);
+  // Told as open only while there is something to choose, so Enter still sends after an `@` that names no file.
+  const choosing = open && (trigger !== '@' || Boolean(files?.entries.length));
+  useEffect(() => onOpenChange?.(choosing), [choosing, onOpenChange]);
+  return <TokenInput value={message.tokens} onValueChange={(value, details) => message.change(value, () => details.cancel())}
+    codec={field.codec} tokenDeletion="select" submitShortcut="mod+enter" onSubmit={() => {}}
+    renderToken={(token) => <TokenInputToken title={token.value} className="ui-mention">
+      <FileMention path={token.value} name={token.label} />
+    </TokenInputToken>}>
+  <TriggerMenu controller={controller} triggers={[
+    { char: '/', boundary: 'word', insert: (item) => `/${item.label} ` },
+    ...(files ? [{ char: '@', boundary: 'word' as const, type: 'file' }] : []),
+  ]}
+    onQueryChange={(next, details) => {
+      setTrigger(details.trigger);
+      if (details.trigger === '@') files?.onQuery(next);
+      else setQuery(next);
+    }}
+    onOpenChange={(open, details) => {
+      if (open) setTrigger(details.trigger ?? '/');
+      if (details.trigger === '@') files?.onQuery(open ? '' : undefined);
       if (!open && !keep.current) setBrowse(undefined);
       if (!open) leave();
-      onOpenChange?.(open);
+      setOpen(open);
     }}
     onSelect={(id, details) => {
+      // A file becomes a chip, which the menu does by itself.
+      if (trigger === '@') return;
       const item = everything.find((candidate) => candidate.id === id);
       if (!item) return;
       if (item.browse) {
@@ -196,7 +259,20 @@ export function SlashMenu({ groups, overview, anchor, status, onOpenChange, chil
     <Keys.Provider value={handleKey}>{children}</Keys.Provider>
     <TriggerMenuStatus className="sr-only" />
     <div role="status" className="sr-only">{announcement}</div>
-    <TriggerMenuContent side="top" align="start" sideOffset={6} anchor={anchor ?? undefined} className="ui-slash-menu">
+    {trigger === '@' ? <TriggerMenuContent side="top" align="center" sideOffset={-1} anchor={anchor ?? undefined}
+      className="ui-slash-menu ui-mention-menu" style={{ width: Math.max(0, ((anchor as HTMLElement | null | undefined)?.offsetWidth ?? 640) - 32) }}>
+      <TriggerMenuEmpty className="px-2.5 py-1.5 text-xs text-muted empty:hidden">{files?.status}</TriggerMenuEmpty>
+      <TriggerMenuList className="ui-slash-list">
+        {files?.entries.map((file) => <TriggerMenuItem key={file.path} value={file.path} label={file.name}
+          keywords={[file.path, file.folder]} className="ui-slash-row">
+          <TriggerMenuItemIcon><FileTypeIcon path={file.path} /></TriggerMenuItemIcon>
+          <span className="flex min-w-0 flex-1 items-baseline gap-2 text-xs">
+            <span className="max-w-[45%] shrink-0 truncate font-medium">{file.name}</span>
+            <span className="min-w-0 flex-1 truncate text-subtle">{file.folder}</span>
+          </span>
+        </TriggerMenuItem>)}
+      </TriggerMenuList>
+    </TriggerMenuContent> : <TriggerMenuContent side="top" align="start" sideOffset={6} anchor={anchor ?? undefined} className="ui-slash-menu">
       {status && <div className="px-2.5 py-1.5 text-caption text-subtle">{status}</div>}
       <TriggerMenuEmpty className="px-2.5 py-1.5 text-ui text-muted empty:hidden">No matching command</TriggerMenuEmpty>
       <Choose.Provider value={choose}><Nav.Provider value={nav}>
@@ -223,13 +299,14 @@ export function SlashMenu({ groups, overview, anchor, status, onOpenChange, chil
           </TriggerMenuGroup>)}
         </TriggerMenuList>
       </Nav.Provider></Choose.Provider>
-    </TriggerMenuContent>
-  </TriggerMenu>;
+    </TriggerMenuContent>}
+  </TriggerMenu>
+  </TokenInput>;
 }
 
-export function SlashMenuInput({ className, onKeyDownCapture, ...props }: ComponentProps<typeof TriggerMenuInput>) {
+export function SlashMenuInput({ className, onKeyDownCapture, ...props }: ComponentProps<typeof TokenInputEditor>) {
   const keys = useContext(Keys);
-  return <TriggerMenuInput {...props}
+  return <TokenInputEditor {...props}
     onKeyDownCapture={(event) => { onKeyDownCapture?.(event); if (!event.defaultPrevented) keys(event); }}
-    className={['ui-input ui-input-embedded ui-focus-delegate block w-full resize-none leading-normal', className].filter(Boolean).join(' ')} />;
+    className={['ui-input ui-input-embedded ui-focus-delegate ui-message-field block w-full', className].filter(Boolean).join(' ')} />;
 }

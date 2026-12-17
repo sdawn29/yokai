@@ -205,3 +205,7 @@ Not verified: Grok Build with more than one project folder, and the dialog follo
 ## Git actions from the window (December 17, 2026)
 
 Writes use the installed Git's porcelain (`add`, `commit`, `switch`, `restore`, `stash`, `pull`, `push`, `revert`) with the person's own config, so hooks, signing and credential helpers behave as they do in a terminal. Reads keep the hardened plumbing above. There is no staging area: a commit takes the checked files as they are on disk, and a partly staged file is marked. Diverged branches ask for rebase or merge each time. Tested with temporary repositories and a local bare remote on Git 2.54.0, macOS; sign-in failures are recognized from Git's messages and have not been tried against a real host. [git commit](https://git-scm.com/docs/git-commit) · [git switch](https://git-scm.com/docs/git-switch) · [git restore](https://git-scm.com/docs/git-restore)
+
+## File mentions (December 17, 2026)
+
+The composer is UI SDK's `TokenInput` in place of a textarea, so a mentioned file can be a chip within the text. The draft stays a string: the token codec writes each file as a Markdown link, `[name](path)`, which every agent reads as it stands and which needs no new contract field. Only a link whose text is exactly the file's name counts as a mention, so other links and `@types/node` stay text. The agent is given the path, not the file's contents. The design follows T3 Code's chip and drawer, in gray.

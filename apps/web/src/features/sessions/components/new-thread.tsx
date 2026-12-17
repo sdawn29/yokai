@@ -143,6 +143,7 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
       access={accessChoice}
       plan={planSwitch && { ...planSwitch, disabled: loading || create.isPending || configuringModel }}
       ask={askSwitch && { ...askSwitch, disabled: loading || create.isPending || configuringModel }}
+      files={project && { kind: 'project', projectId: project.id }}
       draft={draft} onDraft={(value) => setDraft('new', value)} onSend={send}
       disabled={disabled || configuringModel} limit={agentLimits.prompt} placeholder={askSwitch?.active ? "Ask about the code" : planSwitch?.active ? "Describe what to plan" : "Describe a task"} focusOnMount
       feedback={<>

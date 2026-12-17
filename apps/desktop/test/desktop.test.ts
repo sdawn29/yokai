@@ -166,6 +166,31 @@ async function openFiles(page: Page) {
   await tab.waitFor();
 }
 
+test('@ puts a file in the message as a chip, and the sent message opens it', { timeout: 60_000 }, async (context) => {
+  const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
+  const { page } = await launchWorkbench(context, false, false, { prepareProfile: filesProfile(projectId, sessionId, secondId) });
+  await openThread(page, 'Files conversation', 'saved draft');
+  const message = page.getByRole('textbox', { name: 'Message' });
+  await message.click();
+  await message.pressSequentially('Read @dra');
+  await page.getByRole('option', { name: /draft\.txt/ }).waitFor();
+  await message.press('Enter');
+  const chip = message.locator('[title="src/nested/draft.txt"]');
+  await chip.waitFor();
+  await message.pressSequentially('now');
+  assert.match(await message.innerText(), /^Read [^@]*draft\.txt[^@]*now$/);
+  // The draft keeps the file as text, so the chip is there again after another thread is read.
+  await openThread(page, 'Another conversation', 'Another');
+  await openThread(page, 'Files conversation', 'saved draft');
+  await chip.waitFor();
+  await message.press('Enter');
+  const sent = page.getByRole('group', { name: 'You' }).last().getByRole('button', { name: 'draft.txt' });
+  await sent.waitFor();
+  assert.equal(await message.innerText(), '');
+  await sent.click();
+  await page.getByText('The last file I opened').first().waitFor();
+});
+
 async function openThread(page: Page, title: string, query: string) {
   await page.getByRole('button', { name: 'Search', exact: true }).click();
   const search = page.getByRole('dialog', { name: 'Search' });
@@ -1021,7 +1046,7 @@ test('the slash menu offers the selected agent’s commands before a thread star
   const menu = page.locator('[data-slot="trigger-menu-content"][data-open]');
   await message.fill('/comp');
   await menu.getByRole('option', { name: /^compact.*Summarize older messages/ }).click();
-  assert.equal(await message.inputValue(), '/compact ');
+  assert.equal(await message.innerText(), '/compact ');
 });
 
 test('the slash menu cards can be entered, moved through and chosen from with the keyboard', async (context) => {
@@ -1045,7 +1070,7 @@ test('the slash menu cards can be entered, moved through and chosen from with th
   await message.press('ArrowDown');
   await message.press('Enter');
   await menu.waitFor({ state: 'hidden' });
-  assert.equal(await message.inputValue(), '');
+  assert.equal(await message.innerText(), '');
 });
 
 test('the slash menu inserts skills and agent commands and runs app and extension commands', { timeout: 45_000 }, async (context) => {
@@ -1090,15 +1115,15 @@ test('the slash menu inserts skills and agent commands and runs app and extensio
   await message.pressSequentially('/rel');
   await menu.getByRole('option', { name: /^release-notes/ }).waitFor();
   await message.press('Enter');
-  await page.waitForFunction((expected) => document.querySelector('textarea')?.value === expected, text);
+  await page.waitForFunction((expected) => document.querySelector<HTMLElement>('[aria-label="Message"]')?.innerText === expected, text);
 
   await choose('/long', 'long-note');
   await page.getByText(/exceed the .* character limit/).waitFor();
-  assert.equal(await message.inputValue(), '');
+  assert.equal(await message.innerText(), '');
 
   await choose('/say', 'say-hello');
   await page.getByText(/Hello/).first().waitFor();
-  assert.equal(await message.inputValue(), '');
+  assert.equal(await message.innerText(), '');
 
   await choose('/project', 'project');
   await page.getByRole('option', { name: 'No project', exact: true }).waitFor();
@@ -1110,13 +1135,13 @@ test('the slash menu inserts skills and agent commands and runs app and extensio
   await log.getByText(/Mock response complete/).waitFor();
 
   await choose('/summ', 'summarize');
-  assert.equal(await message.inputValue(), '/summarize ');
+  assert.equal(await message.innerText(), '/summarize ');
 
   await choose('/delete', 'delete');
   const confirm = page.getByRole('dialog', { name: 'Delete thread?' });
   await confirm.getByRole('button', { name: 'Cancel' }).click();
   await confirm.waitFor({ state: 'hidden' });
-  assert.equal(await message.inputValue(), '');
+  assert.equal(await message.innerText(), '');
 
   await choose('/new', 'new');
   await page.getByRole('heading', { name: 'Start a conversation' }).waitFor();
@@ -1346,7 +1371,7 @@ test('a saved thread can continue past 24 turns when the provider loses its sess
   assert.equal(await reopened.getByText(/Saved Grok Build transcript|Connecting to Grok Build/).count(), 0);
   await rm(deferResume);
   await send.and(reopened.locator(':enabled')).waitFor();
-  assert.equal(await reopenedMessage.inputValue(), 'check resumed context');
+  assert.equal(await reopenedMessage.innerText(), 'check resumed context');
   assert.equal(await reopenedMessage.evaluate((element) => element === document.activeElement), true);
   await send.click();
   const reopenedLog = reopened.getByRole('log', { name: 'Agent conversation' });
@@ -1517,7 +1542,7 @@ test('Codex applies the chosen access level and steers only the running turn', {
   await input.fill('First line');
   await input.press('Shift+Enter');
   await input.pressSequentially('Second line');
-  assert.equal(await input.inputValue(), 'First line\nSecond line');
+  assert.equal(await input.innerText(), 'First line\nSecond line');
   const multiline = await input.boundingBox();
   const alignedStop = await stop.boundingBox();
   assert.ok(multiline && alignedStop && multiline.height > 32 &&
@@ -1532,14 +1557,14 @@ test('Codex applies the chosen access level and steers only the running turn', {
   await input.fill('too late');
   await input.press('Enter');
   await page.getByText(/Codex cannot take instructions now/).waitFor();
-  assert.equal(await input.inputValue(), 'too late');
+  assert.equal(await input.innerText(), 'too late');
   await input.fill('Focus on the README');
   await input.press('Enter');
   await log.getByText(/Adjusted in auto-review mode/).waitFor();
   await log.getByText('Steered', { exact: true }).waitFor();
   await log.getByText('Focus on the README', { exact: true }).waitFor();
   assert.equal(await log.getByRole('article').count(), 2);
-  assert.equal(await input.inputValue(), '');
+  assert.equal(await input.innerText(), '');
   await input.fill('stop');
   await button('Send message').click();
   await hint.waitFor();
@@ -1547,7 +1572,7 @@ test('Codex applies the chosen access level and steers only the running turn', {
   await input.press('Enter');
   await button('Stop response').click();
   await log.getByText('Response stopped.').waitFor();
-  assert.equal(await input.inputValue(), 'hold');
+  assert.equal(await input.innerText(), 'hold');
 });
 
 async function togglePlan(page: Page) {
@@ -1564,7 +1589,7 @@ test('Codex plans read-only, accepts revisions and implements at the chosen acce
   const input = page.getByRole('textbox', { name: 'Message' });
   // Plan mode is a row of the slash menu. Reading or flipping it leaves the draft as it was.
   const planning = async (flip = false) => {
-    const draft = await input.inputValue();
+    const draft = await input.innerText();
     await input.fill('/');
     const row = page.getByRole('option', { name: /^Plan mode/ });
     await row.waitFor();
@@ -1595,7 +1620,7 @@ test('Codex plans read-only, accepts revisions and implements at the chosen acce
   await input.fill('Unsent draft');
   await button('Implement plan').click();
   await page.getByText('Implementation using danger-full-access').waitFor();
-  assert.equal(await input.inputValue(), 'Unsent draft');
+  assert.equal(await input.innerText(), 'Unsent draft');
   assert.equal(await planning(), false);
   assert.equal(await button('Implement plan').count(), 0);
   const restored = await relaunch();
@@ -1650,7 +1675,7 @@ test('Codex forks at the selected reply, keeps the original draft and resumes th
   await fork.first().press('Enter');
   await page.getByRole('heading', { name: /^Fork · / }).waitFor();
   await input.and(page.locator(':focus')).waitFor();
-  assert.equal(await input.inputValue(), '');
+  assert.equal(await input.innerText(), '');
   assert.equal(await log.getByRole('article').count(), 1);
   await log.getByText('First question').waitFor();
   await log.getByText('Codex turn 1.').waitFor();
@@ -1661,7 +1686,7 @@ test('Codex forks at the selected reply, keeps the original draft and resumes th
   await page.setViewportSize({ width: 1180, height: 770 });
   await page.locator('a[href="' + original + '"]').click();
   await log.getByText('Second question').waitFor();
-  assert.equal(await input.inputValue(), 'Original draft');
+  assert.equal(await input.innerText(), 'Original draft');
   assert.equal(await log.getByText(/fork-thread/).count(), 0);
   await page.getByRole('link', { name: /^Fork · / }).click();
   await log.getByText(/fork-thread workspace-write/).waitFor();
@@ -1763,7 +1788,7 @@ test('Codex resumes a multi-folder project after restart and supports turn contr
   await rename(moved, shared);
   await restored.getByRole('button', { name: 'Retry connection', exact: true }).press('Enter');
   await message.and(restored.locator(':focus')).waitFor();
-  assert.equal(await message.inputValue(), 'check resumed context');
+  assert.equal(await message.innerText(), 'check resumed context');
   const restoredModel = restored.getByRole('button', { name: 'Model', exact: true });
   await restoredModel.getByText('Fast', { exact: true }).waitFor();
   await restoredModel.getByText('Medium', { exact: true }).waitFor();
@@ -1853,7 +1878,7 @@ test('Yokai asks once before an agent runs in a folder, and remembers the answer
   await closed;
   // Cancelling starts nothing and keeps what was typed.
   const message = page.getByRole('textbox', { name: 'Message', exact: true });
-  assert.equal(await message.inputValue(), 'state');
+  assert.equal(await message.innerText(), 'state');
   assert.equal(await page.getByRole('log', { name: 'Agent conversation' }).count(), 0);
 
   asked = application.waitForEvent('window');
@@ -2162,7 +2187,7 @@ test('a thread has a terminal that runs its shell in the project folder', { time
 
   await page.keyboard.press(toggle);
   assert.equal(await inTerminal(), false);
-  assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA');
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Message');
   await page.keyboard.press(toggle);
   assert.equal(await inTerminal(), true);
 
@@ -2909,7 +2934,7 @@ test('an idle thread switches agents and keeps its workspace, transcript, and tu
   await chooseEffort(page.getByRole('slider', { name: 'Effort', exact: true }), 'Medium');
   await button('Use model').and(page.locator(':enabled')).press('Enter');
   await page.getByText(/Codex will answer the next message in a fresh agent session/).waitFor();
-  assert.equal(await composer.inputValue(), 'workspace');
+  assert.equal(await composer.innerText(), 'workspace');
   await button('Send message').click();
   await log.getByText(/Codex turn 1\. Workspace: workspace\. Model: fast\. Effort: medium/).waitFor();
   await page.getByText('Response complete.', { exact: true }).waitFor();
@@ -3069,7 +3094,7 @@ test('Home scopes threads to a whole project and supports the unified model pick
   await message.and(page.locator(':focus')).waitFor();
   assert.equal(await composerBox.evaluate((element) => getComputedStyle(element).outlineStyle), 'solid');
   await message.press('x');
-  assert.equal(await message.inputValue(), 'x');
+  assert.equal(await message.innerText(), 'x');
   await message.and(page.locator(':focus')).waitFor();
   await composerBox.evaluate(async (element) => {
     const fades = element.getAnimations().filter((animation) =>
@@ -3557,7 +3582,7 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   assert.match(await clipboard(), /Prompt: First prompt/);
   await message.fill('unrelated draft');
   await action('Edit and resend').first().press('Enter');
-  assert.equal(await message.inputValue(), 'unrelated draft\n\nFirst prompt');
+  assert.equal(await message.innerText(), 'unrelated draft\n\nFirst prompt');
   assert.equal(await action('Retry').count(), 1);
   await message.fill('unrelated draft');
   const turns = await log.getByRole('article').count();
@@ -3566,11 +3591,11 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   await log.getByRole('article').nth(turns).waitFor();
   await complete.waitFor();
   assert.equal(await log.getByRole('article').count(), turns + 1);
-  assert.equal(await message.inputValue(), 'unrelated draft');
+  assert.equal(await message.innerText(), 'unrelated draft');
   await message.fill('Draft kept when switching');
 
   await button('New thread').click();
-  assert.equal(await message.inputValue(), '');
+  assert.equal(await message.innerText(), '');
   await message.fill('Second thread');
   await button('Send message').click();
   await heading('Second thread').waitFor();
@@ -3583,7 +3608,7 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   assert.equal(await threadStatus(firstThread), null);
 
   await firstThread.click();
-  assert.equal(await message.inputValue(), 'Draft kept when switching');
+  assert.equal(await message.innerText(), 'Draft kept when switching');
   await log.getByText(/Prompt: First prompt/).waitFor();
   await secondThread.click();
   await button('Deny').click();

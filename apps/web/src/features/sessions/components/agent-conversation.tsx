@@ -68,7 +68,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const forkable = new Set(session.forkableTurnIds);
   const { isIdle, mutate } = actions;
   const log = useRef<HTMLDivElement>(null);
-  const composerInput = useRef<HTMLTextAreaElement>(null);
+  const composerInput = useRef<HTMLDivElement>(null);
   const { away, follow, onScroll, onClickCapture } = useFollowEnd(log);
   // Every reply reads this, so it stays one object while the callbacks behind it change.
   const actionsForReplies = useRef({ openPath, runCommand });
@@ -365,7 +365,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       access={accessChoice}
       plan={planSwitch && { ...planSwitch, disabled: busy || (canPlan && configuringModel) }}
       ask={askSwitch && { ...askSwitch, disabled: busy }}
-      draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput}
+      draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput} files={{ kind: 'thread', sessionId: session.id }}
       limit={agentLimits.prompt} disabled={composerDisabled} followUp={queueing ? 'queue' : canSteer ? 'steer' : undefined}
       sending={steering.isPending}
       placeholder={approval ? 'Waiting for your approval above' : question ? 'Waiting for your answer above'

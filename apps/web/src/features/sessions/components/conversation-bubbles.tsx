@@ -3,11 +3,12 @@ import { agentProviderNames } from '@yokai/workbench-contract';
 import type { AgentProvider } from '@yokai/workbench-contract';
 import { CheckIcon, GhostIcon } from '@yokai/ui';
 import { AgentLogo } from './agent-logo';
+import { MentionText } from './mention-text';
 
 export function UserMessage({ children, steered, fresh, actions }: { children: string; steered?: boolean; fresh?: boolean; actions?: ReactNode }) {
   return <div className="group/message flex min-w-0 max-w-[80%] flex-col items-end self-end">
     <div role="group" aria-label="You" className="flex min-w-0 max-w-full flex-col items-end">
-      <p className="conversation-message" data-fresh={fresh || undefined}>{children}</p>
+      <p className="conversation-message" data-fresh={fresh || undefined}><MentionText text={children} /></p>
       {steered && <span className="mt-1 flex items-center gap-1 pe-2 text-xs text-muted">
         <CheckIcon size={13} className="text-positive" />Steered
       </span>}

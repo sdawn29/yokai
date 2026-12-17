@@ -17,7 +17,7 @@ export function trackInputTabFocus(document: Document) {
   }, { capture: true, signal });
 
   document.addEventListener('focusin', ({ target }) => {
-    if (tabPending && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
+    if (tabPending && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable))) {
       target.setAttribute('data-tab-focus', '');
     }
     clearTab();

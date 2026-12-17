@@ -444,6 +444,52 @@
   min-height: 2rem;
 }
 
+/* The files `@` offers sit in a drawer joined to the top of the composer. */
+.ui-slash-menu.ui-mention-menu, .ui-slash-menu.ui-mention-menu::before {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+.ui-slash-menu.ui-mention-menu { max-width: none; }
+
+.ui-message-field {
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ui-message-field[data-empty]::before {
+  content: attr(aria-placeholder);
+  float: left;
+  width: 0;
+  white-space: nowrap;
+  color: var(--color-subtle);
+  pointer-events: none;
+}
+
+/* Named twice to outweigh ui-sdk's own look for a token, which is a box. */
+.ui-mention.ui-mention {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25em;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  font-size: inherit;
+  font-weight: 500;
+  line-height: inherit;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+.ui-mention > svg {
+  align-self: center;
+  width: 1em;
+  height: 1em;
+}
+.ui-mention.ui-mention[data-selected] {
+  background: var(--color-selected);
+}
+
 .ui-slash-card {
   position: absolute;
   bottom: 0;

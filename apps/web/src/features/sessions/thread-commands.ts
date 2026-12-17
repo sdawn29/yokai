@@ -44,7 +44,7 @@ export function useThreadCommands() {
     } else {
       // The composer owns sending: it knows whether this agent can be resumed, queued or steered.
       void navigate({ to: paths.home, search: { session: sessionId } }).then(() => setTimeout(() =>
-        document.querySelector<HTMLTextAreaElement>('[aria-label="Message composer"] textarea')?.focus(), 50));
+        document.querySelector<HTMLElement>('[aria-label="Message composer"] [role="textbox"]')?.focus(), 50));
     }
   }
 

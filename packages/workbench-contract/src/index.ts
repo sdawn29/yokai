@@ -154,3 +154,5 @@ export type DesktopApi = {
   onAgentChanged: (listener: (update: AgentUpdate) => void) => () => void;
   onTerminalOutput: (listener: (event: TerminalOutput) => void) => () => void;
 };
+export { formatMention, plainMentions, splitMentions } from './mentions';
+export type { Mention } from './mentions';
