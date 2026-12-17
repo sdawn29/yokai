@@ -184,6 +184,11 @@ test('Cursor offers no steering, forking or task stopping, and resumes out of Pl
   await resumed.setModel!('standard');
   assert.equal(published.at(-1)?.planMode ?? false, false);
 
+  // A reconnected thread still offers every model, even when no mode has to change.
+  const same = await setup(context, { settings: { planMode: true } });
+  await same.create().resume!('cursor-session');
+  assert.deepEqual(same.published.at(-1)?.options.map(({ id }) => id), ['standard', 'configurable']);
+
   // A thread set to Q&A is still in it after its session is loaded again.
   const asking = (await setup(context, { settings: { askMode: true } })).create();
   await asking.resume!('cursor-session');

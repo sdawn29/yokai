@@ -633,6 +633,8 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
       // A session saved while planning would otherwise stay there, unseen.
       if (!cursor) await setPlan(wantsPlan);
       else if (modeConfig && modeConfig.choices.current !== wantsMode) await setCursorMode(wantsMode);
+      // Without this a reconnected thread offers only the model it was saved with.
+      modelsChanged(sessionModels());
       publishCommands();
       return;
     }
