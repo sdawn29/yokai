@@ -17,6 +17,8 @@ export interface TurnContext {
   emitThought?(chunk: string): void;
   emitProposedPlan?(plan: NonNullable<AgentTurn['proposedPlan']>): void;
   emitTurnDiff?(diff: string | null): void;
+  /** A page to draw in the reply. False when the reply has as many as it takes. */
+  emitVisual?(visual: { title: string; html: string }): boolean;
   /** A picture the agent saved, by its absolute path. */
   emitImage?(path: string): void;
   emitPlan?(steps: AgentPlanStep[]): void;

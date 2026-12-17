@@ -37,6 +37,7 @@ export const actions = [
   { id: 'side.previousTab', group: 'Right sidebar', label: 'Previous tab', chord: 'mod+alt+[' },
   { id: 'side.nextTab', group: 'Right sidebar', label: 'Next tab', chord: 'mod+alt+]' },
   { id: 'side.closeTab', group: 'Right sidebar', label: 'Close tab', chord: 'mod+alt+w' },
+  { id: 'thread.find', group: 'Threads', label: 'Find in thread', chord: 'mod+f' },
   { id: 'thread.new', group: 'Threads', label: 'New thread', chord: 'mod+n' },
   { id: 'project.new', group: 'Threads', label: 'New project', chord: 'mod+shift+n' },
   { id: 'thread.previous', group: 'Threads', label: 'Previous thread', chord: 'mod+shift+[' },

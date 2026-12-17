@@ -131,7 +131,8 @@ input.on('line', async (line) => {
     const { subtype } = message.request;
     if (subtype === 'initialize') {
       respond(message, { commands: [{ name: 'review', description: 'Review changes', argumentHint: '' }], agents: [], output_style: 'default',
-        available_output_styles: ['default'], models, account: {}, pid: process.pid, current_permission_mode: mode, capabilities: [] });
+        available_output_styles: ['default'], models, account: {}, pid: process.pid, current_permission_mode: mode, capabilities: [],
+        mcp_servers_applied: true, claude_code_version: '2.1.349' });
     } else if (subtype === 'get_context_usage') {
       respond(message, { categories: [], totalTokens: usage, maxTokens: 200_000, rawMaxTokens: 200_000, percentage: usage / 2000,
         gridRows: [], model, memoryFiles: [], mcpTools: [], agents: [], slashCommands: 0, skills: {} });

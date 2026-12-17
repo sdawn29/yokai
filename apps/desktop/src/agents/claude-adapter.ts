@@ -1,4 +1,5 @@
 import type { EffortLevel, ModelInfo, PermissionMode, Query, SDKControlInitializeResponse, SDKMessage, SDKUserMessage, SessionMessage } from '@anthropic-ai/claude-agent-sdk' with { 'resolution-mode': 'import' };
+import { yokaiContext } from './yokai-context';
 import { randomUUID } from 'node:crypto';
 import type { UUID } from 'node:crypto';
 import { agentProviderNames, agentUsageSchema, YokaiError } from '@yokai/workbench-contract';
@@ -93,6 +94,7 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
   let closed = false;
   const lifetime = new AbortController();
   let mcp: Awaited<ReturnType<typeof startAgentMcp>>;
+  let toolsRefused = false;
   const permissions = claudePermissions(() => active?.context);
   const plan = claudePlan();
   const work = claudeWork();
@@ -178,7 +180,7 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
     }
   }
 
-  /** Yokai's extension tools, offered to Claude over loopback. */
+  /** Yokai's own and extension tools, offered to Claude over loopback. */
   async function toolServer() {
     if (!tools) return;
     try {
@@ -205,9 +207,9 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
     if (models.length) modelsChanged();
   }
 
-  async function connect() {
+  async function connect(): Promise<Connection> {
     const sdk = await load();
-    const server = ephemeral ? undefined : await toolServer();
+    const server = ephemeral || toolsRefused ? undefined : await toolServer();
     policy = await claudePolicy(sdk, workspace);
     if (closed) throw new YokaiError('CANCELLED', `${name} session closed.`);
     const prompts = promptQueue();
@@ -215,6 +217,8 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
       prompt: prompts,
       options: {
         ...claudeOptions({ executable, workspace, additionalDirectories }),
+        ...(!ephemeral && { systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const,
+          append: yokaiContext({ agent: name, visuals: Boolean(server), folders: [workspace, ...additionalDirectories] }) } }),
         ...permissions,
         ...server,
         ...(sessionId && { resume: sessionId }),
@@ -264,6 +268,11 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
       modelsChanged(selection());
     } catch (error) {
       disconnect(opened);
+      // A Claude Code older than the SDK cannot be given a tool server. The thread works without one.
+      if (server && !toolsRefused && error instanceof Error && error.message.includes('too old to read MCP servers')) {
+        toolsRefused = true;
+        return connect();
+      }
       if (error instanceof YokaiError) throw error;
       throw new YokaiError('INTERNAL', `${name} could not start. Check the CLI sign-in and retry.`);
     }

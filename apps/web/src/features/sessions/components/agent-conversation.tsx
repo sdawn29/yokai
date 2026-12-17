@@ -26,11 +26,13 @@ import { AttachmentList } from './attachment-list';
 import { PendingQuestion, QuestionRecord } from './question-card';
 import { ChangedFiles } from './changed-files';
 import { TurnImages } from './turn-images';
+import { TurnVisuals } from './turn-visuals';
 import { LiveStatus, TurnReaction } from './live-status';
 import { AgentWorkDock } from './agent-work';
 import { PlanDock } from './plan-dock';
 import { TurnActivity } from './turn-activity';
 import { useFollowEnd } from './use-follow-end';
+import { useThreadFind } from './thread-find';
 
 const scenarios = [
   { value: 'reply', label: 'Reply' },
@@ -70,6 +72,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const log = useRef<HTMLDivElement>(null);
   const composerInput = useRef<HTMLDivElement>(null);
   const { away, follow, onScroll, onClickCapture } = useFollowEnd(log);
+  const find = useThreadFind(session.turns, log, follow);
   // Every reply reads this, so it stays one object while the callbacks behind it change.
   const actionsForReplies = useRef({ openPath, runCommand });
   useLayoutEffect(() => { actionsForReplies.current = { openPath, runCommand }; });
@@ -219,6 +222,8 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   }
 
   return <>
+    <div className="relative flex min-h-0 flex-1 flex-col">
+    {find.bar}
     <div ref={log} className="conversation-scroll flex flex-1 flex-col"
       role="log" aria-label="Agent conversation" aria-live="off" tabIndex={0}
       onScroll={onScroll} onClickCapture={onClickCapture}>
@@ -230,19 +235,19 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
             ? isNativeAgent(session.provider) ? `Yokai sends prompts to your configured ${providerName} model.` : `${providerName} handles prompts using its CLI account and permissions.`
             : 'Send a message to test streaming. Use the Scenario menu to try tool activity, an approval or a failure.'}</p>
         </div>}
-        <ReplyContext value={reply}><TurnList turns={session.turns} log={log}>{(turn) => {
-          const hasReply = Boolean(turn.status === 'running' || turn.proposedPlan || turn.response || turn.responseTruncated || turn.approval || turn.plan?.length || turn.toolCalls?.length || turn.images?.length || turn.notices?.length || turn.questions?.length || turn.error
+        <ReplyContext value={reply}><TurnList turns={session.turns} log={log} reveal={find.reveal}>{(turn) => {
+          const hasReply = Boolean(turn.status === 'running' || turn.proposedPlan || turn.response || turn.responseTruncated || turn.approval || turn.plan?.length || turn.toolCalls?.length || turn.images?.length || turn.visuals?.length || turn.notices?.length || turn.questions?.length || turn.error
             || turn.startedAt !== undefined || turn.elapsedMs !== undefined || turn.status === 'stopped' || turn.status === 'interrupted');
           const forkTarget = fork.variables?.turnId === turn.id;
           const canFork = isExternalAgent(session.provider) && available[session.provider] && !session.historyOnly && !active &&
             !configuringModel && !actions.isPending && turn.status === 'completed' && forkable.has(turn.id);
-          return <article key={turn.id} className="flex min-w-0 flex-col gap-3" aria-label="Conversation turn">
+          return <article key={turn.id} className="flex min-w-0 flex-col gap-3" aria-label="Conversation turn" data-turn={turn.id}>
             {turn.attachments && <AttachmentList items={turn.attachments} className="max-w-[80%] justify-end self-end" />}
-            {turn.prompt && <UserMessage fresh={!history.has(turn.id)}
+            {turn.prompt && <UserMessage find="prompt" fresh={!history.has(turn.id)}
               actions={<PromptActions prompt={turn.prompt} sentAt={turn.startedAt} onEdit={() => editPrompt(turn.prompt)} />}>
               {turn.prompt}
             </UserMessage>}
-            {turn.steers?.map((text, index) => <UserMessage key={index} steered fresh={index >= (history.get(turn.id) ?? 0)}>{text}</UserMessage>)}
+            {turn.steers?.map((text, index) => <UserMessage key={index} find={`steer-${index}`} steered fresh={index >= (history.get(turn.id) ?? 0)}>{text}</UserMessage>)}
             {hasReply && <AgentReply provider={turn.provider ?? session.provider} model={turn.model?.name} reaction={turn === latest && <TurnReaction status={turn.status} />}>
               <TurnActivity sessionId={session.id} turn={turn} openFile={(toolCallId, path, diffLine) => openFile(turn.id, toolCallId, path, diffLine)} />
               {turn.questions?.map((request) => request.status !== 'pending' &&
@@ -254,7 +259,9 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
                   <p className="text-xs leading-5 wrap-anywhere">{typeof notice === 'string' ? notice : notice.text}</p>
                 </div>
               </div>)}
-              {(turn.response || turn.status === 'running') && <MarkdownReply text={turn.response} streaming={turn.status === 'running'} />}
+              {(turn.response || turn.status === 'running') && <div className="contents" data-find="reply">
+                <MarkdownReply text={turn.response} streaming={turn.status === 'running'} />
+              </div>}
               {turn.proposedPlan && <ProposedPlan proposal={turn.proposedPlan} running={turn.status === 'running'}
                 actions={canPlan && canFork && turn === latest && !session.contextLimitReached && !composerDisabled ? {
                   implement: () => {
@@ -266,6 +273,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
                     composerInput.current?.focus();
                   },
                 } : undefined} />}
+              <TurnVisuals sessionId={session.id} turn={turn} />
               <TurnImages sessionId={session.id} turn={turn} />
               {turn.status === 'running' && <LiveStatus turn={turn} />}
               {turn.responseTruncated && <p className="text-xs text-muted">The response exceeded the transcript display limit.</p>}
@@ -298,6 +306,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
         }}</TurnList></ReplyContext>
         {actions.error && !connectionError && <p role="alert" className="text-ui">{actions.error.message}</p>}
       </div>
+    </div>
     </div>
     {away && <div className="relative h-0 shrink-0">
       <Button variant="secondary" onClick={jumpToLatest}

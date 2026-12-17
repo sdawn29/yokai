@@ -91,6 +91,7 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       readTurnDetails: (args, options) => run((requestId) => call('readTurnDetails', { ...args, requestId }), options),
       readReplyImage: (args, options) => run((requestId) => call('readReplyImage', { ...args, requestId }), options),
       fetchReplyImage: (args, options) => run((requestId) => call('fetchReplyImage', { ...args, requestId }), options),
+      readTurnVisual: (args, options) => run((requestId) => call('readTurnVisual', { ...args, requestId }), options),
       readTurnImage: (args, options) => run((requestId) => call('readTurnImage', { ...args, requestId }), options),
       setActivityDiffContext: (args) => call('setActivityDiffContext', args),
       setActivityDiffPosition: (args) => call('setActivityDiffPosition', args),

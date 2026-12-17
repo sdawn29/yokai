@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { plainMentions, defaultPreferences, viewedChangesLimit, agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, openPaneTabs, problem, retainTabFiles, YokaiError, attachmentBytes } from '@yokai/workbench-contract';
+import { plainMentions, defaultPreferences, viewedChangesLimit, visualLimits, agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, openPaneTabs, problem, retainTabFiles, YokaiError, attachmentBytes } from '@yokai/workbench-contract';
 import type { AccessLevel, AgentAnswer, AgentAttachment, AgentQuestion, AgentQuestionRequest, ApprovalView, ChangesState, Actions, AgentModel, AgentModelSettings, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels, Preferences } from '@yokai/workbench-contract';
 import { approvesWithoutAsking } from './access';
 import { instructionsText, withInstructions } from './instructions';
@@ -170,6 +170,13 @@ export class AgentSessions {
   }
 
   /** Only a picture listed on the reply can be read. */
+  turnVisual({ sessionId, turnId, visualId }: Actions['readTurnVisual']['args']) {
+    const turn = this.state.sessions.find(({ id }) => id === sessionId)?.turns.find(({ id }) => id === turnId);
+    const visual = turn?.visuals?.find(({ id }) => id === visualId);
+    if (!visual) throw new YokaiError('NOT_FOUND', 'This page is no longer in the reply.');
+    return { html: visual.html };
+  }
+
   turnImage({ sessionId, turnId, path }: Actions['readTurnImage']['args']) {
     const turn = this.state.sessions.find(({ id }) => id === sessionId)?.turns.find(({ id }) => id === turnId);
     if (!turn?.images?.includes(path)) throw new YokaiError('NOT_FOUND', 'This picture is no longer listed in the reply.');
@@ -930,6 +937,15 @@ export class AgentSessions {
         },
         emitTurnDiff: (turnDiff) => {
           if (!signal.aborted) this.updateTurn(sessionId, run, (turn) => ({ ...turn, turnDiff }));
+        },
+        emitVisual: (visual) => {
+          let added = false;
+          if (!signal.aborted) this.updateTurn(sessionId, run, (turn) => {
+            if ((turn.visuals?.length ?? 0) >= visualLimits.perTurn) return turn;
+            added = true;
+            return { ...turn, visuals: [...turn.visuals ?? [], { id: randomUUID(), ...visual }] };
+          });
+          return added;
         },
         emitImage: (image) => {
           if (signal.aborted) return;

@@ -58,6 +58,7 @@ const api: DesktopApi = {
   readActivityFile: (args) => call('readActivityFile', args),
   readTurnDetails: (args) => call('readTurnDetails', args),
   readTurnImage: (args) => call('readTurnImage', args),
+  readTurnVisual: (args) => call('readTurnVisual', args),
   readReplyImage: (args) => call('readReplyImage', args),
   fetchReplyImage: (args) => call('fetchReplyImage', args),
   setActivityDiffContext: (args) => call('setActivityDiffContext', args),

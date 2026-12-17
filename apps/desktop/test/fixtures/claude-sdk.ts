@@ -17,6 +17,8 @@ export interface FakeAccount {
   /** What `resolveSettings` reports as in force. */
   settings?: object;
   stopFails?: boolean;
+  /** A Claude Code too old to be given a tool server. */
+  refusesTools?: boolean;
   /** What the saved session holds. Empty when the session is gone. */
   transcript?: object[];
   usage?: { totalTokens: number; maxTokens: number };
@@ -52,7 +54,10 @@ export function fakeClaudeSdk(account: FakeAccount = {}) {
         record.calls.push(`stopTask:${taskId}`);
         if (account.stopFails) throw new Error('no');
       },
-      async initializationResult() { return { models, commands: account.commands ?? [] }; },
+      async initializationResult() {
+        if (account.refusesTools && options.mcpServers) throw new Error('This Claude Code is too old to read MCP servers over stdin.');
+        return { models, commands: account.commands ?? [] };
+      },
       async setModel(model?: string) { record.calls.push(`setModel:${model}`); },
       async applyFlagSettings(settings: object) { record.calls.push(`flags:${JSON.stringify(settings)}`); },
       async setPermissionMode(mode: string) { record.calls.push(`mode:${mode}`); },

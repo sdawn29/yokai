@@ -1,4 +1,5 @@
 import { homedir } from 'node:os';
+import { yokaiContext } from './yokai-context';
 import path from 'node:path';
 import type { ChildProcessByStdio } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
@@ -239,6 +240,8 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
   let connection: ClientConnection | undefined;
   let child: AgentProcess | undefined;
   let sessionId: string | undefined;
+  /** The session that has been told about Yokai. ACP has no place for instructions, so they lead its first prompt. */
+  let briefed: string | undefined;
   let supportsResume = false;
   let planMode = Boolean(initialSettings?.planMode);
   /** Cursor's read-only question mode, which it keeps in the same setting as Plan. */
@@ -252,6 +255,12 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
   let spent: number | undefined;
   let turnDiff: GrokTurnDiff | CursorTurnDiff | undefined;
   let takes: { image?: boolean; embeddedContext?: boolean } = {};
+
+  function brief(): ContentBlock {
+    briefed = sessionId;
+    return { type: 'text', text: yokaiContext({ agent: cursor ? 'Cursor' : 'Grok Build', visuals: Boolean(mcp),
+      folders: [workspace, ...additionalDirectories] }) };
+  }
 
   function promptBlocks(prompt: string, attachments: AgentAttachment[] = []): ContentBlock[] {
     const blocks: ContentBlock[] = prompt ? [{ type: 'text', text: prompt }] : [];
@@ -798,7 +807,8 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         endToolTurn = mcp?.beginTurn(turn);
         const pending = connection.agent.request(acp.methods.agent.session.prompt, {
           sessionId,
-          prompt: promptBlocks(prompt, attachments),
+          // A leading slash is a command, which has to come first.
+          prompt: [...(briefed === sessionId || prompt.startsWith('/') ? [] : [brief()]), ...promptBlocks(prompt, attachments)],
         });
         const live = sessionId;
         // A second prompt would cancel Cursor's turn, so it cannot be steered.

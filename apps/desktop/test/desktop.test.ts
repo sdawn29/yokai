@@ -5,6 +5,7 @@ import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rename, r
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -191,6 +192,62 @@ test('@ puts a file in the message as a chip, and the sent message opens it', { 
   await page.getByText('The last file I opened').first().waitFor();
 });
 
+test('a page from an agent runs its scripts but reaches neither the app nor the network', { timeout: 60_000 }, async (context) => {
+  const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
+  let requests = 0;
+  const server = createServer((_, response) => { requests++; response.end(); });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  context.after(() => server.close());
+  const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const html = `<div style="height:300px;color:var(--foreground)"><p id="ran">still</p><p id="net">waiting</p></div>
+<a href="${address}/link">A link</a><img src="${address}/image"><script>
+document.getElementById('ran').textContent = 'script ran';
+let reach = 'app reached';
+try { parent.document.title; } catch { reach = 'app hidden'; }
+fetch('${address}/fetch').then(() => 'network reached', () => 'network refused').then((net) => {
+  document.getElementById('net').textContent = net + ', ' + reach + ', ' + (window.workbench ? 'bridge' : 'no bridge');
+});
+
+</script>`;
+  const { page } = await launchWorkbench(context, false, false, { prepareProfile: async (profile) => {
+    await filesProfile(projectId, sessionId, secondId)(profile);
+    const file = path.join(profile, 'workbench', 'threads.json');
+    const saved = JSON.parse(await readFile(file, 'utf8')) as { sessions: { turns: unknown[] }[] };
+    saved.sessions[0]!.turns = [{ id: randomUUID(), prompt: 'Draw the saved draft', response: 'Here it is.', status: 'completed',
+      visuals: [{ id: randomUUID(), title: 'Draft map', html }] }];
+    await writeFile(file, JSON.stringify(saved));
+  } });
+  await openThread(page, 'Files conversation', 'saved draft');
+  const figure = page.getByRole('figure', { name: 'Draft map' });
+  const drawn = figure.frameLocator('iframe');
+  await drawn.getByText('script ran').waitFor();
+  await drawn.getByText('network refused, app hidden, no bridge').waitFor();
+  await page.waitForFunction(() => document.querySelector('figure iframe')!.getBoundingClientRect().height >= 300);
+  // A link does nothing, rather than blanking the page.
+  await drawn.getByText('A link').click();
+  await delay(500);
+  await drawn.getByText('script ran').waitFor();
+  assert.equal(requests, 0);
+  await drawn.locator('body').evaluate((_, url) => { location.href = url; }, `${address}/navigate`);
+  await delay(500);
+  assert.equal(requests, 0);
+  await figure.getByRole('button', { name: 'Show source' }).click();
+  await figure.getByText('script ran', { exact: false }).waitFor();
+});
+
+/** Waits until the current find match is inside the conversation's view, in the line that reads `line`. */
+async function foundInView(page: Page, line: string) {
+  await page.waitForFunction((wanted) => {
+    const highlights = CSS.highlights as unknown as Map<string, Set<Range>>;
+    const [range] = highlights.get('yokai-find-current') ?? [];
+    if (!(range instanceof Range) || range.startContainer.parentElement?.closest('p')?.textContent !== wanted) return false;
+    const view = document.querySelector('[role="log"]')!.getBoundingClientRect();
+    const match = range.getBoundingClientRect();
+    return match.top >= view.top && match.bottom <= view.bottom;
+  }, line);
+}
+
 async function openThread(page: Page, title: string, query: string) {
   await page.getByRole('button', { name: 'Search', exact: true }).click();
   const search = page.getByRole('dialog', { name: 'Search' });
@@ -296,6 +353,22 @@ test('a long thread mounts only the turns near the view and stays at its end', {
   assert.ok(await log.getByRole('article').count() < 60);
   await log.evaluate((element) => { element.scrollTop = 0; element.dispatchEvent(new Event('scroll')); });
   await log.getByText('Answer 0', { exact: true }).waitFor();
+  // Find searches the turns that are not mounted, and brings the chosen match into view.
+  await page.keyboard.press('ControlOrMeta+f');
+  const find = page.getByRole('search', { name: 'Find in thread' });
+  const field = find.getByRole('searchbox', { name: 'Find in thread' });
+  await field.fill('Answer 14');
+  await find.getByText('1/11', { exact: true }).waitFor();
+  await foundInView(page, 'Answer 14');
+  await field.press('Shift+Enter');
+  await find.getByText('11/11', { exact: true }).waitFor();
+  await foundInView(page, 'Answer 149');
+  await find.getByRole('list', { name: 'Matches' }).getByRole('button').nth(3).click();
+  await find.getByText('4/11', { exact: true }).waitFor();
+  await foundInView(page, 'Answer 142');
+  await field.press('Escape');
+  await find.waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => (CSS.highlights as unknown as Map<string, Set<Range>>).size), 0);
 });
 
 test('Settings saves provider configuration and applies it on restart', { timeout: 40_000 }, async (context) => {
@@ -960,6 +1033,9 @@ test('LM Studio switches from Ollama and returns approved tools to their streame
         return;
       }
 
+      // Every reply starts with what the model is told about Yokai.
+      const briefing = chat.messages.shift();
+      assert.match(String(briefing?.content), /running in Yokai/);
       assert.equal(req.url, '/v1/chat/completions');
       assert.equal(chat.model, 'fixture-lm-studio');
       res.setHeader('Content-Type', 'text/event-stream');

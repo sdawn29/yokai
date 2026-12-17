@@ -41,6 +41,7 @@ const notify = (update, sessionId = remote) => send({ method: 'session/update', 
 const update = (text, sessionId = remote) =>
   notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }, sessionId);
 let prompt;
+let briefed = false;
 let count = 0;
 let requests = 0;
 let authenticated = false;
@@ -228,6 +229,12 @@ lines.on('line', (line) => {
       break;
     }
     case 'session/prompt': {
+      // Yokai leads a session's first prompt with what it is running in.
+      if (params.prompt[0]?.text?.startsWith('<yokai_context>')) {
+        if (briefed) { reject(id, 'Briefed twice'); break; }
+        briefed = true;
+        params.prompt.shift();
+      }
       const text = params.prompt[0].text ?? '';
       if (params.sessionId !== remote) {
         reject(id, 'Unexpected session');

@@ -36,6 +36,7 @@ import { AgentHistory, readLegacyThreads, parseStoredThreads, storedThread } fro
 import { AgentSessions, liveThreadLimit } from '../src/agents/sessions';
 import { createAgentFeed } from '../src/agents/agent-feed';
 import { agentView } from '../src/agents/agent-view';
+import { yokaiContext } from '../src/agents/yokai-context';
 import { fetchWebImage } from '../src/projects/web-image';
 import { grokAcp, ollamaConfig } from '../src/config/constants';
 import { SettingsStore } from '../src/config/settings-store';
@@ -271,7 +272,8 @@ test('native context compacts older turns, retries one input overflow and persis
   let saved: NativeContextSummary | undefined;
   const model: NativeModel = {
     supportsTools: async () => false,
-    async reply(messages, tools, { emitText }) {
+    async reply(sent, tools, { emitText }) {
+      const messages = sent.filter(({ role }) => role !== 'system');
       const [message] = messages;
       if (message?.text.startsWith('Update the conversation summary')) {
         assert.deepEqual(tools, []);
@@ -329,7 +331,7 @@ test('the native loop excludes write tools, rejects invalid calls and bounds rep
     supportsTools: async () => true,
     async reply(messages, tools) {
       rounds++;
-      if (rounds <= 2) assert.deepEqual(tools.map(({ name }) => name), ['yokai_tool_1']);
+      if (rounds <= 2) assert.deepEqual(tools.map(({ name }) => name), ['yokai_tool_1', 'show_html']);
       if (rounds === 2) {
         assert.deepEqual(messages.slice(-3).map(({ text }) => text), ['Invalid tool arguments.', 'Tool unavailable.', '{"ok":true}']);
       }
@@ -390,8 +392,8 @@ test('ACP MCP scopes catalog and calls to the authenticated session and active t
   context.after(() => client.close());
   await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: requestHeaders } }));
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(({ title }) => title), ['Echo']);
-  const call = (text: string | number) => client.callTool({ name: tools[0]!.name, arguments: { text } });
+  assert.deepEqual(tools.map(({ title }) => title), ['Show HTML', 'Echo']);
+  const call = (text: string | number) => client.callTool({ name: tools[1]!.name, arguments: { text } });
   assert.equal((await call('idle')).isError, true);
 
   const approvals: unknown[] = [];
@@ -407,12 +409,28 @@ test('ACP MCP scopes catalog and calls to the authenticated session and active t
   assert.equal((await call('first')).isError, undefined);
   assert.equal((await call('second')).isError, undefined);
   enabled = false;
-  assert.deepEqual((await client.listTools()).tools, []);
+  assert.deepEqual((await client.listTools()).tools.map(({ name }) => name), ['show_html']);
   assert.equal((await call('disabled')).isError, true);
   enabled = true;
   assert.equal((await call('over budget')).isError, true);
   end();
   assert.equal((await call('idle again')).isError, true);
+  // Yokai's own tool draws a page without an approval, as many times as the reply takes.
+  const pages: unknown[] = [];
+  const endPages = mcp.beginTurn({
+    signal: lifetime.signal,
+    emitText: () => {},
+    emitVisual: (page) => pages.push(page) < 2,
+    requestApproval: async () => assert.fail('A page needs no approval'),
+  });
+  const show = (html: string) => client.callTool({ name: 'show_html', arguments: { title: 'Map', html } });
+  // Far past what another tool may send.
+  const large = `<p>${'x'.repeat(100_000)}</p>`;
+  assert.equal((await show(large)).isError, undefined);
+  assert.equal((await show('<p>One too many</p>')).isError, true);
+  assert.equal((await show('x'.repeat(200_001))).isError, true);
+  assert.deepEqual(pages.slice(0, 1), [{ title: 'Map', html: large }]);
+  endPages();
   assert.deepEqual(calls, [{ text: 'first' }, { text: 'second' }]);
   assert.deepEqual(approvals, [
     { tool: IDs.tool, input: { text: 'first' } },
@@ -420,6 +438,39 @@ test('ACP MCP scopes catalog and calls to the authenticated session and active t
   ]);
   lifetime.abort();
   await assert.rejects(fetch(url, { headers: requestHeaders }));
+});
+
+test('a page an agent shows is kept with its reply and read apart from the view', async () => {
+  const added: boolean[] = [];
+  const sessions = new AgentSessions(() => assert.fail('Unexpected mock thread'), () => {}, {}, {
+    ollama: {
+      model: { id: 'llama3', name: 'Llama 3' },
+      create: () => ({
+        async run(_, context) {
+          for (let index = 0; index < 5; index++) added.push(context.emitVisual!({ title: `Page ${index}`, html: `<p>${index}</p>` }));
+        },
+        close() {},
+      }),
+    },
+  });
+  const sessionId = sessions.create('ollama');
+  sessions.send({ sessionId, prompt: 'Draw it', scenario: 'reply' });
+  await waitFor(() => sessions.snapshot().sessions[0]?.turns[0]?.status === 'completed');
+  assert.deepEqual(added, [true, true, true, true, false]);
+  const turn = sessions.snapshot().sessions[0]!.turns[0]!;
+  const view = agentViewSchema.parse(agentView(sessions.snapshot())).sessions[0]!.turns[0]!;
+  assert.deepEqual(view.visuals?.[0], { id: turn.visuals![0]!.id, title: 'Page 0' });
+  assert.deepEqual(sessions.turnVisual({ sessionId, turnId: turn.id, visualId: view.visuals![0]!.id, requestId: randomUUID() }), { html: '<p>0</p>' });
+  assert.throws(() => sessions.turnVisual({ sessionId, turnId: turn.id, visualId: randomUUID(), requestId: randomUUID() }), /no longer/);
+});
+
+test('the briefing names the tool only for an agent that has it, and folders only when there are several', () => {
+  const plain = yokaiContext({ agent: 'Codex', visuals: false, folders: ['/one'] });
+  assert.doesNotMatch(plain, /show_html|several folders/);
+  const full = yokaiContext({ agent: 'Codex', visuals: true, folders: ['/one', '/two "x"\n'] });
+  assert.match(full, /show_html/);
+  // A folder name cannot add a line of its own.
+  assert.ok(full.includes(JSON.stringify('/two "x"\n')));
 });
 
 test('saved native threads can continue only with their original configured model', () => {

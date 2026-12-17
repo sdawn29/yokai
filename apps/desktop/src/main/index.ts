@@ -60,6 +60,9 @@ import type { IpcHandlers } from './ipc';
 const csp = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; frame-src 'self'; form-action 'none'";
 /** Mermaid styles its drawing inline, so it has a page that may do that and can load nothing but its own scripts. */
 const diagramCsp = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'self'; form-action 'none'";
+/** A page an agent drew: its scripts run, sandboxed to no origin, and it loads nothing. */
+const visualCsp = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; base-uri 'none'; frame-ancestors 'self'; form-action 'none'";
+const framePolicies: Record<string, string> = { '/diagram.html': diagramCsp, '/visual.html': visualCsp };
 protocol.registerSchemesAsPrivileged([{ scheme: workbenchScheme, privileges: { standard: true, secure: true } }]);
 app.setName('Yokai');
 const primary = app.requestSingleInstanceLock();
@@ -88,6 +91,8 @@ const localTools: ToolRegistry = {
   list: () => preferences.get().localTools ? agentTools.list() : [],
   invoke: agentTools.invoke,
 };
+/** An agent not offered extension tools still gets Yokai's own, `show_html`. */
+const noTools: ToolRegistry = { list: () => [], invoke: agentTools.invoke };
 const localAdapters = { ollama, lmstudio: lmStudio };
 function nativeProvider(provider: NativeAgentProvider, { enabled, configured, model, port }: SettingsSnapshot['local'][NativeAgentProvider]) {
   if (!enabled || !configured) return undefined;
@@ -157,7 +162,7 @@ function configureExternalProvider(provider: ExternalAgentProvider, { enabled, a
       throw new YokaiError('FORBIDDEN', 'Yokai starts agents only in folders you trust.');
     }
     return Object.assign(externalAdapters[provider]({ executable, workspace, roots, modelsChanged, model,
-      tools: purpose || !preferences.get().shareTools ? undefined : agentTools, settings, textOnly: Boolean(purpose), trusted }), { executable });
+      tools: purpose ? undefined : preferences.get().shareTools ? agentTools : noTools, settings, textOnly: Boolean(purpose), trusted }), { executable });
   };
   activeProviders[provider] = { executable, controller: new AbortController(), factory };
   return factory;
@@ -863,6 +868,7 @@ const handlers: IpcHandlers = {
     });
   }),
   readTurnDetails: (args) => run(args.requestId, async () => agents.turnDetails(args)),
+  readTurnVisual: (args) => run(args.requestId, async () => agents.turnVisual(args)),
   readTurnImage: (args) => run(args.requestId, async (signal) => {
     const image = agents.turnImage(args);
     // Cursor saves the pictures it makes in its own project folder, not in the workspace.
@@ -1145,7 +1151,7 @@ const handlers: IpcHandlers = {
 async function loadWorkbenchAssets() {
   const directory = path.resolve(app.getAppPath(), '../web/dist');
   const assets = await readdir(path.join(directory, 'assets'), { withFileTypes: true });
-  const files = ['index.html', 'confirm.html', 'diagram.html', ...assets.filter((file) => file.isFile()).map((file) => `assets/${file.name}`)];
+  const files = ['index.html', 'confirm.html', 'diagram.html', 'visual.html', ...assets.filter((file) => file.isFile()).map((file) => `assets/${file.name}`)];
   const allowed = new Map<string, { body: Uint8Array<ArrayBuffer>; type: string }>();
   const mime: Record<string, string> = {
     '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
@@ -1160,7 +1166,7 @@ async function loadWorkbenchAssets() {
     const asset = request.method === 'GET' && url.host === workbenchHost && !url.search && allowed.get(url.pathname);
     if (!asset) return new Response(null, { status: 404 });
     return new Response(asset.body, {
-      headers: { 'Content-Type': asset.type, 'Content-Security-Policy': url.pathname === '/diagram.html' ? diagramCsp : csp, 'X-Content-Type-Options': 'nosniff' },
+      headers: { 'Content-Type': asset.type, 'Content-Security-Policy': framePolicies[url.pathname] ?? csp, 'X-Content-Type-Options': 'nosniff', 'X-DNS-Prefetch-Control': 'off' },
     });
   });
 }
@@ -1192,9 +1198,13 @@ async function createWindow() {
     owner.on('leave-full-screen', () => publishFullscreen(false));
   }
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  // The one frame the workbench holds is the page that draws diagrams.
+  // A page from an agent must not reach the network around its policy.
+  contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
+  // The only frames the workbench holds draw diagrams and agents' pages, and neither may go anywhere else.
   contents.on('will-frame-navigate', (event) => {
-    if (event.isMainFrame || event.url !== workbenchOrigin + '/diagram.html') event.preventDefault();
+    if (event.isMainFrame || !Object.hasOwn(framePolicies, event.url.slice(workbenchOrigin.length)) || !event.url.startsWith(workbenchOrigin)) {
+      event.preventDefault();
+    }
   });
   contents.on('will-attach-webview', (event) => event.preventDefault());
   contents.on('render-process-gone', () => { void cancelOperations(); });

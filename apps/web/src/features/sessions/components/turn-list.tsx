@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { AgentTurnView } from '@yokai/workbench-contract';
@@ -8,14 +8,15 @@ const virtualFrom = 30;
 /** Low on purpose: a row that turns out taller moves the view down, which keeps it following the end. */
 const estimatedPx = 80;
 
-type Props = { turns: AgentTurnView[]; log: RefObject<HTMLDivElement | null>; children(turn: AgentTurnView): ReactNode };
+type Props = { turns: AgentTurnView[]; log: RefObject<HTMLDivElement | null>; /** A turn to bring into view, a new object each time. */
+  reveal?: { turnId: string } | undefined; children(turn: AgentTurnView): ReactNode };
 
 /** The turns of a thread. A long one mounts only those near the view, with space in place of the rest. */
 export function TurnList(props: Props) {
   return props.turns.length < virtualFrom ? <>{props.turns.map(props.children)}</> : <VirtualTurns {...props} />;
 }
 
-function VirtualTurns({ turns, log, children }: Props) {
+function VirtualTurns({ turns, log, reveal, children }: Props) {
   const [zoom, setZoom] = useState(1);
   const virtualizer = useVirtualizer({
     count: turns.length,
@@ -28,6 +29,11 @@ function VirtualTurns({ turns, log, children }: Props) {
     overscan: 6,
     gap: 20,
   });
+  useEffect(() => {
+    const index = turns.findIndex(({ id }) => id === reveal?.turnId);
+    if (index >= 0) virtualizer.scrollToIndex(index, { align: 'center' });
+    // Only a new request moves the view, not the thread growing.
+  }, [reveal]);
   const items = virtualizer.getVirtualItems();
   const before = items[0]?.start ?? 0;
   const after = virtualizer.getTotalSize() - (items.at(-1)?.end ?? 0);

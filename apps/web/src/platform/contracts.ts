@@ -62,6 +62,7 @@ export interface WorkbenchClient {
     readTurnDetails(args: Omit<Actions['readTurnDetails']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readTurnDetails']['result']>;
     readReplyImage(args: Omit<Actions['readReplyImage']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readReplyImage']['result']>;
     fetchReplyImage(args: Omit<Actions['fetchReplyImage']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['fetchReplyImage']['result']>;
+    readTurnVisual(args: Omit<Actions['readTurnVisual']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readTurnVisual']['result']>;
     readTurnImage(args: Omit<Actions['readTurnImage']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readTurnImage']['result']>;
     setActivityDiffContext(args: Actions['setActivityDiffContext']['args']): Promise<null>;
     setActivityDiffPosition(args: Actions['setActivityDiffPosition']['args']): Promise<null>;

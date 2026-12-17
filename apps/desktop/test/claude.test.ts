@@ -331,6 +331,19 @@ test('Claude SDK shows a server’s form and declines one it cannot show', async
   assert.equal(notices.length, 2);
 });
 
+test('a Claude Code too old for a tool server still starts, without one', async (context) => {
+  const sdk = fakeClaudeSdk({ refusesTools: true });
+  const thread = claudeAgent('/opt/claude', '/work', [], () => {}, undefined, { list: () => [], invoke: async () => ({}) }, undefined, false, sdk.load);
+  context.after(() => thread.close());
+  const done = thread.run({ prompt: 'Go', scenario: 'reply' },
+    { signal: new AbortController().signal, emitText: () => {}, requestApproval: async () => 'approved' });
+  while (!sdk.queries[1]?.prompts.length) await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(sdk.queries[0]!.options.mcpServers);
+  assert.equal(sdk.queries[1]!.options.mcpServers, undefined);
+  sdk.queries[1]!.emit(result());
+  await done;
+});
+
 test('Claude SDK offers Yokai’s tools without asking twice', async (context) => {
   const registry: ToolRegistry = {
     list: () => [{ id: 'test.echo', title: 'Echo', sideEffects: 'none', inputSchema: { type: 'object', properties: {} } }] as never,
@@ -342,6 +355,10 @@ test('Claude SDK offers Yokai’s tools without asking twice', async (context) =
   assert.equal(server.type, 'http');
   assert.match(server.url, /^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
   assert.match(server.headers.Authorization!, /^Bearer /);
+  const told = query.options.systemPrompt as { preset: string; append: string };
+  assert.equal(told.preset, 'claude_code');
+  assert.match(told.append, /running in Yokai.*through Claude Code/);
+  assert.match(told.append, /show_html/);
 });
 
 type ToolUpdate = Pick<AgentToolCall, 'id'> & Partial<AgentToolCall>;

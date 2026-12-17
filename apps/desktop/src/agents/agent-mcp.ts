@@ -12,10 +12,12 @@ import { fitsJsonBudget } from '../shared/validation';
 import type { TurnContext } from './adapter';
 import { callAgentTool, toolOptions } from './agent-tools';
 import type { ToolRegistry } from './agent-tools';
+import { callShowHtml, showHtml } from './show-html';
 
 const host = '127.0.0.1';
 const path = '/mcp';
-const requestBytes = 16 * 1024;
+/** Room for a whole page sent to `show_html`, escaped. */
+const requestBytes = 1024 * 1024;
 
 async function readBody(request: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
@@ -48,7 +50,6 @@ export async function startAgentMcp(registry: ToolRegistry, lifetime: AbortSigna
     const name: string = `tool_${hash}`;
     return [name, option] as const;
   }));
-  if (!options.size) return undefined;
   lifetime.throwIfAborted();
   const authorization = 'Bearer ' + randomBytes(32).toString('hex');
   const credential = Buffer.from(authorization);
@@ -85,7 +86,8 @@ export async function startAgentMcp(registry: ToolRegistry, lifetime: AbortSigna
       const tools = [...options].filter(([, { tool }]) => available.has(tool.id)).map(([name, { definition, tool }]) => ({
         name, title: tool.title, description: definition.description, inputSchema: definition.schema,
       }));
-      return { tools };
+      return { tools: [{ name: showHtml.name, title: 'Show HTML', description: showHtml.description, inputSchema: showHtml.schema,
+        annotations: { readOnlyHint: true, openWorldHint: false } }, ...tools] };
     });
     mcp.setRequestHandler(CallToolRequestSchema, async ({ params }, { signal: requestSignal }) => {
       const active = receivedDuring;
@@ -97,8 +99,8 @@ export async function startAgentMcp(registry: ToolRegistry, lifetime: AbortSigna
       active.remaining--;
       active.busy = true;
       try {
-        const target = options.get(params.name);
-        const result = await callAgentTool(target, params.arguments ?? {}, registry, active.context, signal);
+        const result = params.name === showHtml.name ? callShowHtml(params.arguments, active.context)
+          : await callAgentTool(options.get(params.name), params.arguments ?? {}, registry, active.context, signal);
         return result.error ? toolError(result.error) : { content: [{ type: 'text', text: result.text }] };
       } catch {
         return toolError(signal.aborted ? 'Tool call cancelled.' : 'Tool call could not be approved.');

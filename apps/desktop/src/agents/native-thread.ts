@@ -1,4 +1,6 @@
-import { YokaiError } from '@yokai/workbench-contract';
+import { agentProviderNames, YokaiError } from '@yokai/workbench-contract';
+import { yokaiContext } from './yokai-context';
+import { callShowHtml, showHtml } from './show-html';
 import type { AgentTurn, NativeAgentProvider } from '@yokai/workbench-contract';
 import type { Json } from '@yokai/sdk';
 import { nativeLimits } from '../config/constants';
@@ -16,6 +18,7 @@ export interface ToolCall {
 }
 
 type ConversationMessage =
+  | { role: 'system'; text: string }
   | { role: 'user'; text: string }
   | { role: 'assistant'; text: string; thinking?: string; calls?: ToolCall[] }
   | { role: 'tool'; text: string; call: ToolCall };
@@ -120,8 +123,13 @@ export function nativeThread(model: NativeModel, registry: ToolRegistry, previou
         let messages = await modelContext(model, history, summary, signal, helper);
         messages.push({ role: 'user', text: prompt });
         const available = toolOptions(registry);
-        const options = available.length && await model.supportsTools(signal) ? available : [];
-        const definitions = options.map(({ definition }) => definition);
+        // With no extension tools there is only `show_html`, which is not worth failing a reply over.
+        const capable = await model.supportsTools(signal).catch((error: unknown) => {
+          if (available.length || signal.aborted) throw error;
+          return false;
+        });
+        const options = capable ? available : [];
+        const definitions = capable ? [...options.map(({ definition }) => definition), showHtml] : [];
         let remaining: number = nativeLimits.toolCalls;
         for (let round = 0; round < nativeLimits.rounds; round++) {
           signal.throwIfAborted();
@@ -129,19 +137,22 @@ export function nativeThread(model: NativeModel, registry: ToolRegistry, previou
           let emitted = false;
           const replyContext = { signal, emitText: (text: string) => { emitted = true; context.emitText(text); },
             emitThought: (text: string) => { context.emitThought?.(text); } };
-          const response = await model.reply(messages, tools, replyContext).catch(async (error: unknown) => {
+          // Added at the call, so it is not counted as history or saved in a summary.
+          const system: ConversationMessage = { role: 'system', text: yokaiContext({
+            agent: agentProviderNames[provider], visuals: tools.some(({ name }) => name === showHtml.name) }) };
+          const response = await model.reply([system, ...messages], tools, replyContext).catch(async (error: unknown) => {
             if (!(error instanceof ContextWindowError) || round !== 0 || emitted || messages.length <= 1) throw error;
             messages = await modelContext(model, history, summary, signal, helper, true);
             messages.push({ role: 'user', text: prompt });
-            return model.reply(messages, tools, replyContext);
+            return model.reply([system, ...messages], tools, replyContext);
           });
           if (!response.calls?.length) return;
           if (!tools.length || response.calls.length > remaining) throw new YokaiError('FORBIDDEN', 'The model reached its tool-call limit.');
           remaining -= response.calls.length;
           messages.push(response);
           for (const call of response.calls) {
-            const target = options.find(({ definition }) => definition.name === call.name);
-            const result = await callAgentTool(target, call.args, registry, context, signal);
+            const result = call.name === showHtml.name ? callShowHtml(call.args, context)
+              : await callAgentTool(options.find(({ definition }) => definition.name === call.name), call.args, registry, context, signal);
             messages.push({ role: 'tool', call, text: result.text ?? result.error });
           }
         }

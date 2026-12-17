@@ -209,3 +209,15 @@ Writes use the installed Git's porcelain (`add`, `commit`, `switch`, `restore`, 
 ## File mentions (December 17, 2026)
 
 The composer is UI SDK's `TokenInput` in place of a textarea, so a mentioned file can be a chip within the text. The draft stays a string: the token codec writes each file as a Markdown link, `[name](path)`, which every agent reads as it stands and which needs no new contract field. Only a link whose text is exactly the file's name counts as a mention, so other links and `@types/node` stay text. The agent is given the path, not the file's contents. The design follows T3 Code's chip and drawer, in gray.
+
+## Find in thread (December 17, 2026)
+
+The browser's own search cannot see turns that a long thread has not mounted, so the search reads the turns' stored text and the list mounts the chosen turn. Matches on screen are painted with the CSS Custom Highlight API, which leaves the rendered Markdown untouched. The stored Markdown is only roughly what is rendered, so in a message where the two differ (math or a diagram, for instance) the count can be higher than what is marked, and the last mark stands in.
+
+## Pages in replies (December 17, 2026)
+
+A visual in a reply is a tool call, not a format one agent's own app understands, so it works the same for every provider: `show_html` is served to Codex, Claude Code, Cursor and Grok Build over Yokai's loopback MCP server and given to local models directly. The HTML is stored with the turn and left out of what the window is sent until the page is shown. It runs in a sandboxed frame with no network; loading libraries from a CDN, and Codex's own `visualize` directive, are not supported.
+
+## One briefing for every agent (December 17, 2026)
+
+What an agent must know to write for Yokai is one text (`yokai-context.ts`), so no provider is a special case, and each adapter sends it by the best channel its agent has. It names a tool only when that agent was given it. Codex's developer instructions for the thread take the place of a `developer_instructions` set in the person's Codex config. ACP has no instruction field, so Cursor and Grok Build get it once, ahead of the first prompt, and a long session that compacts its history may lose it.

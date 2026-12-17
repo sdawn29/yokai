@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { yokaiContext } from './yokai-context';
 import { YokaiError } from '@yokai/workbench-contract';
 import type { AccessLevel, AgentModels, AgentModelSettings, AgentUsage } from '@yokai/workbench-contract';
 import { acpLimits } from '../config/constants';
@@ -165,6 +166,7 @@ export function codexAgent(executable: string, workspace: string, additionalDire
       const response = await server.request(method, {
         ...(resumeId ? { threadId: resumeId, excludeTurns: true } : { model: selection.current, ephemeral }),
         ...(lastTurnId && { lastTurnId, deferGoalContinuation: true }),
+        ...(!ephemeral && { developerInstructions: yokaiContext({ agent: 'Codex', visuals: Boolean(bridge), folders: roots }) }),
         cwd: workspace, runtimeWorkspaceRoots: roots, sandbox: 'read-only', approvalPolicy: 'on-request', approvalsReviewer: 'user', config,
       }, threadResponse);
       const confirmed = response.runtimeWorkspaceRoots ?? [response.cwd];

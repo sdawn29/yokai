@@ -224,6 +224,8 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     }
     case 'session/prompt': {
       prompt = id;
+      // Yokai leads a session's first prompt with what it is running in.
+      if (params.prompt[0]?.text?.startsWith('<yokai_context>')) params.prompt.shift();
       const text = params.prompt[0]?.text ?? '';
       const known = Object.hasOwn(prompts, text) && prompts[text];
       if (known) return known();

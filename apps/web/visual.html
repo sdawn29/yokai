@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Page from the agent</title>
+</head>
+<body>
+  <!--
+    The frame a page from `show_html` is drawn in. It is sandboxed to an origin of its own and served with a policy that
+    loads nothing, so the page's scripts run but reach neither the app nor the network. Not a module: its origin could
+    not fetch one.
+  -->
+  <script>
+    // Connections the policy does not cover.
+    delete window.RTCPeerConnection;
+    delete window.webkitRTCPeerConnection;
+    addEventListener('message', function draw(event) {
+      if (event.source !== parent || typeof event.data?.html !== 'string') return;
+      removeEventListener('message', draw);
+      document.open();
+      document.write('<!doctype html><meta charset="utf-8"><style>' + event.data.style + '</style>'
+        + '<script>new ResizeObserver(function () { parent.postMessage({ height: Math.ceil(document.documentElement.getBoundingClientRect().height) }, "*"); })'
+        + '.observe(document.documentElement);'
+        // A link that left the page would be refused and leave the frame blank.
+        + 'addEventListener("click", function (click) { var link = click.target.closest && click.target.closest("a[href], area[href]");'
+        + 'if (link && link.getAttribute("href").charAt(0) !== "#") click.preventDefault(); }, true);<\/script>' + event.data.html);
+      document.close();
+    });
+  </script>
+</body>
+</html>

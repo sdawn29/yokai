@@ -5,6 +5,8 @@ import { workspaceTerminalTabs } from './terminal';
 // `response` is only a backstop against a runaway agent: a turn spans many model requests, so it sits well above any one request's output.
 export const agentLimits = { steers: 16, prompt: 8192, response: 4_000_000,proposedPlan: 32768, approvalDetails: 4096, agentApprovalDetails: 65536 } as const;
 export const agentActivityLimits = { turnDiff: 131072, work: 32, workText: 4096, tools: 200, approvals: 8, planSteps: 12, label: 256, toolDetails: 1024, toolOutput: 32768, files: 4, thoughts: 64, thought: 2048, notices: 4, notice: 512, questions: 4, images: 4 } as const;
+/** Pages an agent draws in its reply with `show_html`. */
+export const visualLimits = { perTurn: 4, html: 200_000, title: 120 } as const;
 /** The largest picture an agent made that Yokai will show. */
 export const turnImageBytes = 8 * 1024 * 1024;
 /** A form past any of these is declined: a question is never shown in part. */
@@ -220,6 +222,10 @@ const turn = z.strictObject({
     text: z.string().max(agentLimits.proposedPlan), complete: z.boolean(), truncated: z.literal(true).optional(),
   }).optional(),
   turnDiff: z.string().max(agentActivityLimits.turnDiff).nullable().optional(),
+  /** Pages the agent drew in this reply. Its scripts run only in a sandboxed frame. */
+  visuals: z.array(z.strictObject({
+    id: z.uuid(), title: z.string().min(1).max(visualLimits.title), html: z.string().min(1).max(visualLimits.html),
+  })).max(visualLimits.perTurn).optional(),
   /** Pictures the agent made for this reply, by the path it saved each one to. */
   images: z.array(toolPath).max(agentActivityLimits.images).optional(),
   plan: z.array(planStep).max(agentActivityLimits.planSteps).optional(),
@@ -424,7 +430,9 @@ const toolCallView = toolCall.omit({ input: true, output: true, terminalOutput: 
     created: z.literal(true).optional(),
   })).max(agentActivityLimits.files).optional(),
 });
-const turnView = turn.omit({ toolCalls: true, turnDiff: true }).extend({
+const turnView = turn.omit({ toolCalls: true, turnDiff: true, visuals: true }).extend({
+  /** A page's HTML is read with `readTurnVisual`. */
+  visuals: z.array(z.strictObject({ id: z.uuid(), title: z.string().max(visualLimits.title) })).max(visualLimits.perTurn).optional(),
   toolCalls: z.array(toolCallView).max(agentActivityLimits.tools).optional(),
   /** The files of the turn's diff. Its lines are read with `readTurnDetails`. */
   patches: z.array(patchSummary).max(128).optional(),
@@ -562,6 +570,10 @@ export const agentActions = {
     result: z.strictObject({
       dataUrl: z.string().max(Math.ceil(turnImageBytes / 3) * 4 + 64).regex(/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/),
     }),
+  },
+  readTurnVisual: {
+    args: z.strictObject({ ...turnTarget, visualId: z.uuid(), requestId: z.uuid() }),
+    result: z.strictObject({ html: z.string().max(visualLimits.html) }),
   },
   /** A picture a reply names in the thread's own folders. */
   readReplyImage: {
