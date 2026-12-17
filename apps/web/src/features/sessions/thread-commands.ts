@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router';
-import type { AgentSession } from '@yokai/workbench-contract';
+import type { AgentSessionView } from '@yokai/workbench-contract';
 import { paths } from '../../config/constants';
 import { useHint } from '../shortcuts';
 import { useUpdateAgentSession } from './data/agent-mutations';
@@ -9,7 +9,7 @@ import { isAsking } from './thread-status';
 export type ThreadCommand = 'reply' | 'rename' | 'pin' | 'unread' | 'archive' | 'delete';
 
 /** Why a command cannot act on this thread now. */
-export function threadCommandBlock(session: AgentSession, command: ThreadCommand): string | undefined {
+export function threadCommandBlock(session: AgentSessionView, command: ThreadCommand): string | undefined {
   const turn = session.turns.at(-1);
   const running = turn?.status === 'running';
   if (command === 'reply' && isAsking(turn)) return 'Answer the request first';
@@ -27,7 +27,7 @@ export function useThreadCommands() {
     unread: useHint('thread.unread').text, archive: useHint('thread.archive').text, delete: useHint('thread.delete').text,
   };
 
-  function run(session: AgentSession, command: ThreadCommand) {
+  function run(session: AgentSessionView, command: ThreadCommand) {
     if (threadCommandBlock(session, command)) return;
     const { setRenameRequest, setDeleteRequest, noteArchived } = useSessionPreview.getState();
     const sessionId = session.id;

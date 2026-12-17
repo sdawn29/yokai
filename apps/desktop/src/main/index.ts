@@ -9,6 +9,8 @@ import type { ToolRegistry } from '../agents/agent-tools';
 import { lmStudio } from '../agents/lm-studio';
 import { ollama } from '../agents/ollama';
 import { mockAgent } from '../agents/mock-adapter';
+import { createAgentFeed } from '../agents/agent-feed';
+import { agentView } from '../agents/agent-view';
 import { AgentSessions } from '../agents/sessions';
 import type { ExternalAgentFactory } from '../agents/adapter';
 import { AgentHistory } from '../agents/history';
@@ -35,8 +37,8 @@ import { spawn as spawnPty } from 'node-pty';
 import { shellEnv, Terminals, userShell } from '../terminal/terminals';
 import type { WorkspaceScope } from '@yokai/workbench-contract';
 import { ProjectStore } from '../projects/project-store';
-import { actionSchemas, agentProviderNames, diffAgentSnapshot, externalAgentProvider, isExternalAgent, macWindowChrome, YokaiError } from '@yokai/workbench-contract';
-import type { Actions, AgentModel, AgentProvider, AgentSession, AgentSnapshot, NativeAgentProvider, ExternalAgentProvider, ProviderId, SettingsSnapshot, SetupJobKind } from '@yokai/workbench-contract';
+import { actionSchemas, agentProviderNames, externalAgentProvider, isExternalAgent, macWindowChrome, YokaiError } from '@yokai/workbench-contract';
+import type { Actions, AgentModel, AgentProvider, AgentSession, NativeAgentProvider, ExternalAgentProvider, ProviderId, SettingsSnapshot, SetupJobKind } from '@yokai/workbench-contract';
 import { SettingsStore } from '../config/settings-store';
 import { PreferencesStore } from '../config/preferences-store';
 import { needingAnswer, notices, running } from '../agents/attention';
@@ -163,19 +165,18 @@ function requireExternalProvider(provider: ExternalAgentProvider) {
   return active;
 }
 
-/** The snapshot the last update was made from. A window that missed one asks for the whole state. */
-let pushed: AgentSnapshot | undefined;
+const agentFeed = createAgentFeed((update) => {
+  const contents = window?.webContents;
+  if (contents && !contents.isDestroyed() && isWorkbenchDocument(contents.getURL())) contents.send(agentChanged, update);
+}, desktopLimits.agentUpdateDelayMs);
 
 function createAgents(config: Awaited<ReturnType<SettingsStore['load']>>) {
   return new AgentSessions(mockAgent, (snapshot) => {
-    const previous = pushed ?? { ...snapshot, revision: 0, sessions: [] };
-    pushed = snapshot;
     if (checkpointed !== snapshot.sessions) {
       checkpointed = snapshot.sessions;
       history.checkpoint(agents.savedSessions());
     }
-    const contents = window?.webContents;
-    if (contents && !contents.isDestroyed() && isWorkbenchDocument(contents.getURL())) contents.send(agentChanged, diffAgentSnapshot(previous, snapshot));
+    agentFeed.push(snapshot);
     react(snapshot.sessions);
   }, {
     grok: configureExternalProvider('grok', config.external.grok),
@@ -844,7 +845,10 @@ const handlers: IpcHandlers = {
     await shell.openExternal(downloadPages[provider]);
     return null;
   },
-  agentSnapshot: async () => agents.snapshot(),
+  agentSnapshot: async () => {
+    agentFeed.flush();
+    return agentView(agents.snapshot());
+  },
   copyReplyCode: async ({ code }) => { await clipboard.writeText(code); return null; },
   openReplyLink: async ({ url }) => { await shell.openExternal(new URL(url).href); return null; },
   readActivityFile: (args) => run(args.requestId, async (signal) => {
@@ -854,6 +858,7 @@ const handlers: IpcHandlers = {
       return { ...file, line, ancestors: workspaceAncestors(roots, file.path) };
     });
   }),
+  readTurnDetails: (args) => run(args.requestId, async () => agents.turnDetails(args)),
   readTurnImage: (args) => run(args.requestId, async (signal) => {
     const image = agents.turnImage(args);
     // Cursor saves the pictures it makes in its own project folder, not in the workspace.

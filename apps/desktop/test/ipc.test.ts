@@ -50,6 +50,7 @@ function handler(tool: IpcHandlers['tool']): IpcHandlers {
     copyReplyCode: async () => assert.fail('Unexpected clipboard write'),
     openReplyLink: async () => assert.fail('Unexpected external link'),
     readActivityFile: async () => assert.fail('Unexpected activity file read'),
+    readTurnDetails: async () => assert.fail('Unexpected detail read'),
     readTurnImage: async () => assert.fail('Unexpected picture read'),
     setActivityDiffContext: async () => assert.fail('Unexpected diff context update'),
     setActivityDiffPosition: async () => assert.fail('Unexpected diff position update'),

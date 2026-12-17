@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { AgentTurn } from '@yokai/workbench-contract';
+import type { AgentTurnView } from '@yokai/workbench-contract';
 import { workbenchClient } from '../../../platform/client';
 
 function TurnImage({ sessionId, turnId, path }: { sessionId: string; turnId: string; path: string }) {
@@ -18,6 +18,6 @@ function TurnImage({ sessionId, turnId, path }: { sessionId: string; turnId: str
   </figure>;
 }
 
-export function TurnImages({ sessionId, turn }: { sessionId: string; turn: AgentTurn }) {
+export function TurnImages({ sessionId, turn }: { sessionId: string; turn: AgentTurnView }) {
   return turn.images?.map((path) => <TurnImage key={path} sessionId={sessionId} turnId={turn.id} path={path} />);
 }

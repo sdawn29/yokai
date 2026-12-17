@@ -19,7 +19,9 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { startAgentMcp } from '../src/agents/agent-mcp';
 import type { ExtensionManifest } from '@yokai/sdk';
 import type { AccessLevel, AgentWork, AgentAttachment, AgentQuestion, AgentUsage } from '@yokai/workbench-contract';
-import { defaultCommitPrompt, actionSchemas, agentActivityLimits, agentLimits, agentSessionSchema, applyAgentUpdate, defaultPreferences, diffAgentSnapshot, openPaneTabs, retainTabFiles, agentSnapshotSchema, changedFiles, projectSkillLimits, YokaiError } from '@yokai/workbench-contract';
+import type { AgentUpdate } from '@yokai/workbench-contract';
+import type { AgentTurn } from '@yokai/workbench-contract';
+import { defaultCommitPrompt, actionSchemas, agentActivityLimits, agentLimits, agentSessionSchema, agentUpdateSchema, agentViewSchema, applyAgentUpdate, defaultPreferences, diffAgentSnapshot, openPaneTabs, retainTabFiles, agentSnapshotSchema, changedFiles, projectSkillLimits, YokaiError } from '@yokai/workbench-contract';
 import { modelSettingsFromCatalog } from '../src/agents/model-settings';
 import { codexAgent } from '../src/agents/codex-adapter';
 import { previewCodex } from '../src/agents/codex-models';
@@ -32,6 +34,8 @@ import { approvalDetails } from '../src/agents/approval-details';
 import { acpApprovalView, claudeApprovalView, codexChangesView, codexCommandView, shownView } from '../src/agents/approval-view';
 import { AgentHistory, readLegacyThreads, parseStoredThreads, storedThread } from '../src/agents/history';
 import { AgentSessions, liveThreadLimit } from '../src/agents/sessions';
+import { createAgentFeed } from '../src/agents/agent-feed';
+import { agentView } from '../src/agents/agent-view';
 import { grokAcp, ollamaConfig } from '../src/config/constants';
 import { SettingsStore } from '../src/config/settings-store';
 import { nativeThread } from '../src/agents/native-thread';
@@ -471,10 +475,77 @@ test('changed files sum edits and drop counts for truncated diffs', () => {
     diffs: [{ path: file, before: 'a', after: 'b', ...(extra.truncated && { truncated: true as const }) }],
   });
   const calls = [edit('1', 'a.ts'), edit('2', 'a.ts'), edit('3', 'b.ts', { truncated: true }), edit('4', 'c.ts', { status: 'failed' })];
-  assert.deepEqual(changedFiles(calls, () => ({ added: 2, removed: 1 })), [
-    { path: 'a.ts', toolCallId: '2', added: 4, removed: 2 },
+  const turns = [{ id: randomUUID(), prompt: 'Edit', response: '', status: 'completed' as const, toolCalls: calls }];
+  const [session] = agentView({ revision: 1, grokAvailable: false, codexAvailable: false, claudeAvailable: false,
+    cursorAvailable: false, sessions: [{ id: randomUUID(), title: 'Thread', provider: 'mock', turns }] }).sessions;
+  assert.deepEqual(changedFiles(session!.turns[0]!.toolCalls!), [
+    { path: 'a.ts', toolCallId: '2', added: 2, removed: 2 },
     { path: 'b.ts', toolCallId: '3' },
   ]);
+});
+
+test('a turn keeps its newest calls and counts the ones it let go', async () => {
+  const total = agentActivityLimits.tools + 3;
+  const long = 'x'.repeat(agentActivityLimits.toolOutput);
+  const sessions = new AgentSessions(() => ({
+    async run({ prompt }, context) {
+      for (let index = 0; index < total; index++) {
+        context.emitTool?.({ id: `call-${index}`, title: 'Run', kind: 'execute', status: 'completed',
+          ...(index === total - 1 && { output: long }) });
+      }
+      context.emitText(prompt);
+    },
+    close() {},
+  }), () => {});
+  const sessionId = sessions.create();
+  sessions.send({ sessionId, prompt: 'Run them', scenario: 'reply' });
+  await waitFor(() => sessions.snapshot().sessions[0]?.turns[0]?.status === 'completed');
+  const [turn] = sessions.snapshot().sessions[0]!.turns;
+  assert.equal(turn!.toolCalls!.length, agentActivityLimits.tools);
+  assert.equal(turn!.toolCalls![0]!.id, 'call-3');
+  assert.equal(turn!.droppedToolCalls, 3);
+  assert.equal(turn!.toolCalls!.at(-1)!.output, long);
+  assert.equal(agentSessionSchema.safeParse(sessions.snapshot().sessions[0]).success, true);
+  // Reading a turn for its changes leaves input and output behind.
+  const whole = sessions.turnDetails({ sessionId, turnId: turn!.id });
+  assert.equal(whole.calls.at(-1)!.output, undefined);
+});
+
+test('the window view leaves out tool bodies, which are read on request', () => {
+  const sessions = new AgentSessions(() => assert.fail('Restore must not start an agent'), () => {});
+  const sessionId = randomUUID();
+  const turnId = randomUUID();
+  const turnDiff = '--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-secret old\n+secret new\n';
+  sessions.restore([{ id: sessionId, title: 'Saved', provider: 'mock', turns: [{ id: turnId, prompt: 'Check', response: '',
+    status: 'completed', turnDiff, toolCalls: [
+      { id: 'run', title: 'Run', kind: 'execute', status: 'completed', command: 'ls', input: 'secret in', output: 'secret out' },
+      { id: 'edit', title: 'Edit', kind: 'edit', status: 'completed', diffs: [{ path: 'b.ts', before: null, after: 'secret text\n' }] },
+      { id: 'read', title: 'Read', kind: 'read', status: 'completed', terminalOutput: 'secret unshown' },
+    ] }] }]);
+  const view = agentViewSchema.parse(agentView(sessions.snapshot()));
+  assert.doesNotMatch(JSON.stringify(view), /secret/);
+  const turn = view.sessions[0]!.turns[0]!;
+  assert.deepEqual(turn.patches, [{ path: 'a.ts', status: 'M', added: 1, removed: 1 }]);
+  const [run, edit, read] = turn.toolCalls!;
+  assert.ok(run!.bodyKey && edit!.bodyKey);
+  assert.equal(read!.bodyKey, undefined);
+  assert.deepEqual(edit!.diffs, [{ path: 'b.ts', created: true, added: 1, removed: 0 }]);
+  // An unchanged thread keeps its view, so an update leaves it out.
+  assert.equal(agentView(sessions.snapshot()).sessions[0], agentView(sessions.snapshot()).sessions[0]);
+
+  const one = actionSchemas.readTurnDetails.result.parse(sessions.turnDetails({ sessionId, turnId, toolCallId: 'run' }));
+  assert.equal(one.calls.length, 1);
+  assert.equal(one.calls[0]!.output, 'secret out');
+  assert.equal(one.turnDiff, undefined);
+  const whole = sessions.turnDetails({ sessionId, turnId });
+  assert.equal(whole.turnDiff, turnDiff);
+  assert.equal(whole.calls[0]!.output, undefined);
+  assert.equal(whole.calls[1]!.diffs![0]!.after, 'secret text\n');
+  assert.throws(() => sessions.turnDetails({ sessionId, turnId, toolCallId: 'gone' }), { code: 'NOT_FOUND' });
+
+  // Opening a row changes the call but not its bodies.
+  sessions.setActivityDisclosure({ sessionId, turnId, target: { kind: 'details', toolCallId: 'run' }, open: true });
+  assert.equal(agentView(sessions.snapshot()).sessions[0]!.turns[0]!.toolCalls![0]!.bodyKey, run!.bodyKey);
 });
 
 test('a closed call detail is remembered as a choice', () => {
@@ -2294,12 +2365,51 @@ test('an update carries only the changed threads and rebuilds the snapshot', asy
   await agents.delete(third, () => {});
   const fourth = agents.create();
   const update = diffAgentSnapshot(before, agents.snapshot());
-  assert.deepEqual(update.changed.map(({ id }) => id), [second, fourth]);
+  assert.deepEqual(update.changed.map(({ session }) => session.id), [second, fourth]);
   assert.deepEqual(update.removed, [third]);
   const applied = applyAgentUpdate(before, update);
   assert.deepEqual(applied, agents.snapshot());
   assert.equal(applied?.sessions[0], before.sessions[0]);
   assert.equal(applyAgentUpdate(agents.snapshot(), update), undefined);
+});
+
+test('a known thread sends only its changed turns, and the feed batches them', (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const turn = (response: string) => ({ id: randomUUID(), prompt: 'Hello', response, status: 'completed' as const });
+  const [first, second] = [turn('One'), turn('Two')];
+  const session = { id: randomUUID(), title: 'Thread', provider: 'mock' as const, turns: [first, second] };
+  const snapshot = (revision: number, turns: AgentTurn[]) => agentSnapshotSchema.parse({
+    revision, grokAvailable: false, codexAvailable: false, claudeAvailable: false, cursorAvailable: false,
+    sessions: [{ ...session, turns }],
+  });
+  const updates: AgentUpdate[] = [];
+  const feed = createAgentFeed((update) => updates.push(update), 50);
+
+  const start = snapshot(1, [first, second]);
+  feed.push(start);
+  feed.flush();
+  let held = applyAgentUpdate({ ...start, revision: 0, sessions: [] }, updates[0]!)!;
+  assert.deepEqual(held, start);
+
+  // Parsing made copies, so build on the parsed turns as sessions do.
+  const [kept, streaming] = start.sessions[0]!.turns as [AgentTurn, AgentTurn];
+  const change = (revision: number, turns: AgentTurn[]) => ({ ...start, revision, sessions: [{ ...start.sessions[0]!, turns }] });
+  feed.push(change(2, [kept, { ...streaming, response: 'Two more' }]));
+  const added = turn('Three');
+  const latest = change(3, [kept, { ...streaming, response: 'Two more words' }, added]);
+  feed.push(latest);
+  assert.equal(updates.length, 1);
+  context.mock.timers.tick(50);
+  assert.equal(updates.length, 2);
+  assert.deepEqual(updates[1]!.changed[0]!.session.turns.map(({ id }) => id), [streaming.id, added.id]);
+  const applied = applyAgentUpdate(held, agentUpdateSchema.parse(updates[1]))!;
+  assert.deepEqual(applied, latest);
+  assert.equal(applied.sessions[0]!.turns[0], held.sessions[0]!.turns[0]);
+  // A window that lacks a turn the update relies on asks for everything.
+  held = { ...held, sessions: [{ ...held.sessions[0]!, turns: [] }] };
+  assert.equal(applyAgentUpdate(held, updates[1]!), undefined);
+  feed.flush();
+  assert.equal(updates.length, 2);
 });
 
 test('idle agent sessions past the limit are closed and reconnect on demand', async (context) => {

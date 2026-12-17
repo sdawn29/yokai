@@ -1,7 +1,7 @@
 import type { ToolCallUpdate } from '@agentclientprotocol/sdk' with { "resolution-mode": "import" };
 import { agentActivityLimits } from '@yokai/workbench-contract';
 import type { AgentToolCall } from '@yokai/workbench-contract';
-import { toolPreview } from './adapter';
+import { outputPreview } from './adapter';
 import { outputTail, windowDiff } from './tool-output';
 
 /* Turns the fixed shapes release 2026.12.15 puts in `rawInput` and `rawOutput` into text to read. */
@@ -33,12 +33,12 @@ function fields(values: Record<string, unknown>) {
     if (shown === undefined) return [];
     return [`${fieldName(key)}:${shown.includes('\n') ? '\n' : ' '}${shown}`];
   });
-  return lines.length ? toolPreview(lines.join('\n')) : undefined;
+  return lines.length ? outputPreview(lines.join('\n')) : undefined;
 }
 
 function readableInput(rawInput: unknown) {
   const input = record(rawInput);
-  if (!input) return text(rawInput) && toolPreview(rawInput as string);
+  if (!input) return text(rawInput) && outputPreview(rawInput as string);
   // An MCP call's title already names the server and tool.
   if ('providerIdentifier' in input) return fields(record(input.args) ?? {});
   return Object.keys(input).every((key) => shownElsewhere.includes(key)) ? undefined : fields(input);
@@ -96,7 +96,7 @@ export function cursorToolView(update: ToolCallUpdate, rawInput: unknown, detail
     ...(update.title?.startsWith('Read Lints') && { kind: undefined }),
     ...(update.rawInput !== undefined && { input: readableInput(update.rawInput) }),
     ...(update.rawOutput !== undefined && {
-      output: result === undefined ? undefined : toolPreview(result),
+      output: result === undefined ? undefined : outputPreview(result),
       terminalOutput: shell ? outputTail(streams.join('\n') || 'No output') : undefined,
     }),
     ...(details.diffs && { diffs: readableDiffs(update, details.diffs) }),

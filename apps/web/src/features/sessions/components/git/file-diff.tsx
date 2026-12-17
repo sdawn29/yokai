@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { PatchView } from '../changed-files';
-import { contextSections, diffLines, diffSyntax, DiffTable, textLines } from '../tool-diff';
+import { diffLines, textLines } from '@yokai/workbench-contract';
+import { contextSections, diffSyntax, DiffTable } from '../tool-diff';
 import type { ChangedFile, FileDiff as Edit } from './types';
 
 /** Longer files are cut here; their diff says so. */

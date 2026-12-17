@@ -65,7 +65,7 @@ export function codexEvents(context: TurnContext, work: CodexWork, usage?: (usag
       if (method === 'item/commandExecution/outputDelta' && id.safeParse(itemId).success) {
         work.commandOutput(thread, itemId, delta);
         if (!main) return;
-        const terminalOutput = ((output.get(itemId) ?? '') + delta).slice(-limits.toolDetails);
+        const terminalOutput = ((output.get(itemId) ?? '') + delta).slice(-limits.toolOutput);
         output.set(itemId, terminalOutput);
         context.emitTool?.({ id: itemId, terminalOutput });
       }
@@ -121,7 +121,7 @@ export function codexEvents(context: TurnContext, work: CodexWork, usage?: (usag
         ...(command ? { kind: 'execute', name: 'exec_command', command: toolPreview(item.command) } as const
           : read && action?.path && !action.path.includes('\0') && action.path.length <= limits.toolDetails
             ? { kind: 'read', paths: [{ path: action.path }] } as const : {}),
-        terminalOutput: item.aggregatedOutput?.slice(-limits.toolDetails) || output.get(item.id) });
+        terminalOutput: item.aggregatedOutput?.slice(-limits.toolOutput) || output.get(item.id) });
       if (done) output.delete(item.id);
     } else if (main) {
       const title = item.type === 'webSearch' ? 'Search ' + item.query : item.server + ' · ' + item.tool;

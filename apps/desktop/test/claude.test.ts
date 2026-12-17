@@ -368,7 +368,7 @@ async function activity(context: TestContext, messages: object[]) {
 test('Claude SDK shows a command, how it went and what it printed', async (context) => {
   const { rows, statuses } = await activity(context, [
     toolUse('a', 'Bash', { command: 'pnpm test' }), toolResult('a', [{ type: 'text', text: 'ok' }]),
-    toolUse('b', 'Bash', { command: 'false' }), toolResult('b', 'x'.repeat(2000) + 'failed here', { is_error: true }),
+    toolUse('b', 'Bash', { command: 'false' }), toolResult('b', 'x'.repeat(agentActivityLimits.toolOutput) + 'failed here', { is_error: true }),
   ]);
   const [ok, failed] = rows;
   assert.deepEqual([ok!.kind, ok!.title, ok!.command, ok!.terminalOutput, ok!.status], ['execute', 'pnpm test', 'pnpm test', 'ok', 'completed']);

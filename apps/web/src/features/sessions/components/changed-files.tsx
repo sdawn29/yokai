@@ -1,11 +1,10 @@
-import { changedFiles } from '@yokai/workbench-contract';
+import { changedFiles, turnPatches } from '@yokai/workbench-contract';
 import { useMemo, useState } from 'react';
-import type { AgentTurn } from '@yokai/workbench-contract';
+import type { AgentTurnView, TurnPatch } from '@yokai/workbench-contract';
 import { Button, ChevronRightIcon, FileTypeIcon } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
-import { turnPatches } from './turn-diff';
-import type { TurnPatch } from './turn-diff';
-import { countChanges, DiffTable, DiffViewSwitch } from './tool-diff';
+import { turnStamp, useTurnDetails } from '../data/turn-details';
+import { DiffTable, DiffViewSwitch } from './tool-diff';
 
 function Counts({ added, removed }: { added: number; removed: number }) {
   return <span className="shrink-0 tabular-nums">
@@ -25,7 +24,20 @@ export function PatchView({ patch, view: forced }: { patch: TurnPatch; view?: 'u
   </>;
 }
 
-export function PatchRow({ patch }: { patch: TurnPatch }) {
+type PatchSummary = NonNullable<AgentTurnView['patches']>[number];
+
+function PatchLines({ sessionId, turn, path }: { sessionId: string; turn: AgentTurnView; path: string }) {
+  const details = useTurnDetails({ sessionId, turnId: turn.id }, turnStamp(turn), true);
+  const patch = useMemo(() => turnPatches(details.data?.turnDiff)?.find((entry) => entry.path === path), [details.data, path]);
+  if (!patch) return <p role="status" className="px-3 py-1 text-muted">
+    {details.error ? `Couldn’t load these changes. ${details.error.message}` : 'Loading changes'}
+  </p>;
+  return <div tabIndex={0} role="region" aria-label={`Turn diff for ${path}`} className="max-h-80 overflow-auto">
+    <PatchView patch={patch} />
+  </div>;
+}
+
+export function PatchRow({ sessionId, turn, patch }: { sessionId: string; turn: AgentTurnView; patch: PatchSummary }) {
   const [open, setOpen] = useState(false);
   return <li className="min-w-0">
     <Button title={patch.path} aria-label={`Changes in ${patch.path}`} aria-expanded={open} onClick={() => setOpen(!open)}
@@ -38,18 +50,16 @@ export function PatchRow({ patch }: { patch: TurnPatch }) {
     </Button>
     {open && <div className="reveal-detail min-w-0">
       <div className="px-2 py-1"><DiffViewSwitch /></div>
-      <div tabIndex={0} role="region" aria-label={`Turn diff for ${patch.path}`} className="max-h-80 overflow-auto">
-        <PatchView patch={patch} />
-      </div>
+      <PatchLines sessionId={sessionId} turn={turn} path={patch.path} />
     </div>}
   </li>;
 }
 
-export function ChangedFiles({ turn, onOpen }: { turn: AgentTurn; onOpen(toolCallId: string, path: string): void }) {
-  const patches = useMemo(() => turnPatches(turn.turnDiff), [turn.turnDiff]);
-  const fallback = patches ? [] : changedFiles(turn.toolCalls ?? [], countChanges);
+export function ChangedFiles({ sessionId, turn, onOpen }: { sessionId: string; turn: AgentTurnView; onOpen(toolCallId: string, path: string): void }) {
+  const patches = turn.patches;
+  const fallback = patches ? [] : changedFiles(turn.toolCalls ?? []);
   const files = patches ?? fallback;
-  const limited = turn.turnDiff !== undefined && !patches;
+  const limited = turn.patchesUnavailable;
   if (!files.length) return limited ? <p className="text-xs text-muted">Turn diff unavailable.</p> : null;
   const counted = files.filter((file) => file.added !== undefined);
   return <section aria-label="Changed files" className="min-w-0 overflow-hidden rounded-field bg-panel text-xs">
@@ -59,7 +69,7 @@ export function ChangedFiles({ turn, onOpen }: { turn: AgentTurn; onOpen(toolCal
         removed={counted.reduce((total, file) => total + file.removed!, 0)} />}
     </p>
     {limited && <p className="px-3 py-1 text-muted">Turn diff unavailable. Showing recorded edits.</p>}
-    <ul className="p-1">{patches ? patches.map((patch) => <PatchRow key={patch.path} patch={patch} />) : fallback.map(({ path, toolCallId, added, removed }) => {
+    <ul className="p-1">{patches ? patches.map((patch) => <PatchRow key={patch.path} sessionId={sessionId} turn={turn} patch={patch} />) : fallback.map(({ path, toolCallId, added, removed }) => {
       const name = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1;
       return <li key={path} className="min-w-0">
         <Button title={path} className="w-full min-w-0 justify-start gap-2 px-2 text-start text-xs font-normal"

@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import type { AgentTurn } from '@yokai/workbench-contract';
+import type { AgentTurnView } from '@yokai/workbench-contract';
 import { Button, ChevronDownIcon } from '@yokai/ui';
 
-type Plan = NonNullable<AgentTurn['plan']>;
+type Plan = NonNullable<AgentTurnView['plan']>;
 
 export const planLabels = { pending: 'Pending', in_progress: 'In progress', completed: 'Completed' };
 

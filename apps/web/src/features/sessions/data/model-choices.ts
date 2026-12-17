@@ -1,5 +1,5 @@
 import { agentProviderNames, nativeAgentProvider } from '@yokai/workbench-contract';
-import type { Actions, AgentModel, AgentModelConfiguration, AgentModels, AgentProvider, AgentSession, ExternalAgentProvider, NativeModels } from '@yokai/workbench-contract';
+import type { Actions, AgentModel, AgentModelConfiguration, AgentModels, AgentProvider, AgentSessionView, ExternalAgentProvider, NativeModels } from '@yokai/workbench-contract';
 import type { PickerItem } from '@yokai/ui';
 import { useAgentModels, useCachedModelCatalogs } from './agent-queries';
 
@@ -36,7 +36,7 @@ export function useModelChoices({ grokAvailable, codexAvailable, claudeAvailable
   nativeModels?: NativeModels;
   projectId?: string;
   enabled?: boolean;
-  session?: AgentSession;
+  session?: AgentSessionView;
 }) {
   const usesCatalog = (provider: ExternalAgentProvider) => enabled && (session?.provider !== provider || Boolean(session.newAgentSession));
   const grokEnabled = grokAvailable && usesCatalog('grok');

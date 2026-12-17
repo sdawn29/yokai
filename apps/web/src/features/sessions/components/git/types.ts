@@ -1,5 +1,4 @@
-import type { WorkspaceChange } from '@yokai/workbench-contract';
-import type { TurnPatch } from '../turn-diff';
+import type { TurnPatch, WorkspaceChange } from '@yokai/workbench-contract';
 
 export type FileDiff = { before?: string | null; after: string; truncated?: boolean; startLine?: number };
 export type ChangedFile = {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { ActionMenu, CheckIcon, ComposeIcon, CopyIcon, DiffIcon, EllipsisSolidIcon, FileTextIcon, TitleIcon } from '@yokai/ui';
-import type { AgentSession } from '@yokai/workbench-contract';
+import type { AgentSessionView } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
 import { useHint, useShortcut } from '../../shortcuts';
 import { workbenchClient } from '../../../platform/client';
@@ -10,7 +10,7 @@ import type { ThreadCommand } from '../thread-commands';
 import { threadMenuItem } from './thread-menu';
 
 export function ThreadActions({ session, onShow, onError }: {
-  session: AgentSession;
+  session: AgentSessionView;
   onShow(tab: 'changes' | 'files'): void;
   onError(message: string): void;
 }) {

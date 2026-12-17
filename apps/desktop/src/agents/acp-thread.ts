@@ -7,7 +7,7 @@ import { agentActivityLimits, agentLimits, agentModelsSchema, agentProviderNames
 import type { AccessLevel, AgentAttachment, AgentCommand, AgentModels, AgentModelSettings, AgentUsage } from '@yokai/workbench-contract';
 import type { ClientCapabilities, ClientConnection, ContentBlock, NewSessionRequest, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, ToolCallUpdate } from '@agentclientprotocol/sdk' with { "resolution-mode": "import" };
 import { acpLimits, cursorAcp, grokAcp } from '../config/constants';
-import { toolPreview } from './adapter';
+import { outputPreview, toolPreview } from './adapter';
 import { agentCommands } from './agent-commands';
 import { cursorExtensions, withSubagentUpdates } from './cursor-requests';
 import { approvalDetails } from './approval-details';
@@ -185,7 +185,7 @@ function activityToolDetails({ rawInput, rawOutput, kind, locations, content }: 
     paths: paths.length ? paths : undefined,
     diffs: diffs?.length ? diffs : undefined,
     command: command ? toolPreview(command) : undefined,
-    terminalOutput: terminalOutput ? toolPreview(terminalOutput) : undefined,
+    terminalOutput: terminalOutput ? outputPreview(terminalOutput) : undefined,
   };
 }
 
@@ -529,10 +529,10 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
             kind: identity.kind === 'read' || identity.kind === 'edit' || identity.kind === 'execute'
               ? identity.kind : details.diffs ? 'edit' : undefined,
             status: update.status ?? (update.sessionUpdate === 'tool_call' ? 'pending' : undefined),
-            input: update.rawInput == null ? undefined : toolPreview(JSON.stringify(update.rawInput, null, 2)),
-            output: output === undefined ? undefined : toolPreview(output),
+            input: update.rawInput == null ? undefined : outputPreview(JSON.stringify(update.rawInput, null, 2)),
+            output: output === undefined ? undefined : outputPreview(output),
             ...details,
-            terminalOutput: streamed ?? details.terminalOutput ?? (contentText ? toolPreview(contentText) : undefined),
+            terminalOutput: streamed ?? details.terminalOutput ?? (contentText ? outputPreview(contentText) : undefined),
             ...(cursor && cursorToolView(update, update.rawInput ?? calls.get(update.toolCallId)?.rawInput, details)),
           });
         }

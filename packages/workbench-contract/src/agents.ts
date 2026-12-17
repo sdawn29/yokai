@@ -4,7 +4,7 @@ import { workspaceTerminalTabs } from './terminal';
 
 // `response` is only a backstop against a runaway agent: a turn spans many model requests, so it sits well above any one request's output.
 export const agentLimits = { steers: 16, prompt: 8192, response: 4_000_000,proposedPlan: 32768, approvalDetails: 4096, agentApprovalDetails: 65536 } as const;
-export const agentActivityLimits = { turnDiff: 131072, work: 32, workText: 4096, tools: 12, approvals: 8, planSteps: 12, label: 256, toolDetails: 1024, files: 4, thoughts: 12, thought: 2048, notices: 4, notice: 512, questions: 4, images: 4 } as const;
+export const agentActivityLimits = { turnDiff: 131072, work: 32, workText: 4096, tools: 200, approvals: 8, planSteps: 12, label: 256, toolDetails: 1024, toolOutput: 32768, files: 4, thoughts: 64, thought: 2048, notices: 4, notice: 512, questions: 4, images: 4 } as const;
 /** The largest picture an agent made that Yokai will show. */
 export const turnImageBytes = 8 * 1024 * 1024;
 /** A form past any of these is declined: a question is never shown in part. */
@@ -106,8 +106,8 @@ const toolCall = z.strictObject({
   groupOpen: z.literal(true).optional(),
   startsGroup: z.literal(true).optional(),
   status: z.enum(['pending', 'in_progress', 'completed', 'failed', 'unconfirmed']),
-  input: z.string().max(agentActivityLimits.toolDetails).optional(),
-  output: z.string().max(agentActivityLimits.toolDetails).optional(),
+  input: z.string().max(agentActivityLimits.toolOutput).optional(),
+  output: z.string().max(agentActivityLimits.toolOutput).optional(),
   paths: z.array(z.strictObject({ path: toolPath, line: fileLine.optional() })).max(agentActivityLimits.files).optional(),
   diffs: z.array(z.strictObject({
     path: toolPath,
@@ -124,7 +124,7 @@ const toolCall = z.strictObject({
     }).optional(),
   })).max(agentActivityLimits.files).optional(),
   command: z.string().max(agentActivityLimits.toolDetails).optional(),
-  terminalOutput: z.string().max(agentActivityLimits.toolDetails).optional(),
+  terminalOutput: z.string().max(agentActivityLimits.toolOutput).optional(),
 });
 const planStep = z.strictObject({
   content: z.string().min(1).max(agentActivityLimits.label),
@@ -213,6 +213,8 @@ const turn = z.strictObject({
   approval: approval.optional(),
   earlierApprovals: z.array(approval).max(agentActivityLimits.approvals - 1).optional(),
   toolCalls: z.array(toolCall).max(agentActivityLimits.tools).optional(),
+  /** Earlier calls of this turn that were let go to stay within the limit. */
+  droppedToolCalls: z.number().int().positive().optional(),
   planMode: z.literal(true).optional(),
   proposedPlan: z.strictObject({
     text: z.string().max(agentLimits.proposedPlan), complete: z.boolean(), truncated: z.literal(true).optional(),
@@ -408,31 +410,81 @@ export const agentSnapshotSchema = z.strictObject({
   historyError: z.string().max(256).optional(),
 });
 export type AgentSnapshot = z.infer<typeof agentSnapshotSchema>;
+
+const fileDiff = toolCall.shape.diffs.unwrap().element;
+const patchSummary = z.strictObject({ path: z.string().max(1024), status: z.enum(['A', 'D', 'M']), added: z.number().int().nonnegative(), removed: z.number().int().nonnegative() });
+/** A tool call as the window holds it: what a closed row shows, without its input, output or diff text. */
+const toolCallView = toolCall.omit({ input: true, output: true, terminalOutput: true, diffs: true }).extend({
+  /** Present when `readTurnDetails` has something to show for this call. It changes when that does. */
+  bodyKey: z.string().max(64).optional(),
+  diffs: z.array(fileDiff.omit({ before: true, after: true }).extend({
+    /** Absent when the preview was cut short. */
+    added: z.number().int().nonnegative().optional(),
+    removed: z.number().int().nonnegative().optional(),
+    created: z.literal(true).optional(),
+  })).max(agentActivityLimits.files).optional(),
+});
+const turnView = turn.omit({ toolCalls: true, turnDiff: true }).extend({
+  toolCalls: z.array(toolCallView).max(agentActivityLimits.tools).optional(),
+  /** The files of the turn's diff. Its lines are read with `readTurnDetails`. */
+  patches: z.array(patchSummary).max(128).optional(),
+  patchKey: z.string().max(64).optional(),
+  patchesUnavailable: z.literal(true).optional(),
+});
+const sessionView = agentSessionSchema.extend({ turns: z.array(turnView) });
+export const agentViewSchema = agentSnapshotSchema.extend({ sessions: z.array(sessionView) });
+export type AgentView = z.infer<typeof agentViewSchema>;
+export type AgentSessionView = z.infer<typeof sessionView>;
+export type AgentTurnView = z.infer<typeof turnView>;
+export type AgentToolCallView = z.infer<typeof toolCallView>;
 /** What changed between two snapshots, so a push costs what changed and not what is stored. */
-export const agentUpdateSchema = agentSnapshotSchema.omit({ sessions: true }).extend({
+export const agentUpdateSchema = agentViewSchema.omit({ sessions: true }).extend({
   /** The revision this applies to. A window holding any other asks for the whole snapshot. */
   base: z.number().int().nonnegative(),
-  changed: z.array(agentSessionSchema),
+  changed: z.array(z.strictObject({
+    session: sessionView,
+    /** Every turn of a thread the window holds, in order; `session.turns` then has only the changed ones. */
+    turnIds: z.array(turn.shape.id).optional(),
+  })),
   removed: z.array(agentSessionId),
 });
 export type AgentUpdate = z.infer<typeof agentUpdateSchema>;
 
-/** Sessions are immutable, so a changed one is a different object. New ones go at the end. */
-export function diffAgentSnapshot(previous: AgentSnapshot, next: AgentSnapshot): AgentUpdate {
+/** Sessions and turns are immutable, so a changed one is a different object. New sessions go at the end. */
+export function diffAgentSnapshot(previous: AgentView, next: AgentView): AgentUpdate {
   const { sessions, ...state } = next;
   const before = new Map(previous.sessions.map((session) => [session.id, session]));
   const kept = new Set(sessions.map(({ id }) => id));
   return {
     ...state, base: previous.revision,
-    changed: sessions.filter((session) => before.get(session.id) !== session),
+    changed: sessions.flatMap((session) => {
+      const old = before.get(session.id);
+      if (old === session) return [];
+      if (!old) return [{ session }];
+      const held = new Set(old.turns);
+      return [{ session: { ...session, turns: session.turns.filter((entry) => !held.has(entry)) }, turnIds: session.turns.map(({ id }) => id) }];
+    }),
     removed: previous.sessions.filter(({ id }) => !kept.has(id)).map(({ id }) => id),
   };
 }
 
 /** Undefined when the update does not follow the snapshot it is given. */
-export function applyAgentUpdate(previous: AgentSnapshot, { base, changed, removed, ...state }: AgentUpdate): AgentSnapshot | undefined {
+export function applyAgentUpdate(previous: AgentView, { base, changed, removed, ...state }: AgentUpdate): AgentView | undefined {
   if (previous.revision !== base) return undefined;
-  const replaced = new Map(changed.map((session) => [session.id, session]));
+  const held = new Map(previous.sessions.map((session) => [session.id, session]));
+  const replaced = new Map<string, AgentSessionView>();
+  for (const { session, turnIds } of changed) {
+    if (!turnIds) {
+      replaced.set(session.id, session);
+      continue;
+    }
+    const old = held.get(session.id);
+    if (!old) return undefined;
+    const byId = new Map([...old.turns, ...session.turns].map((entry) => [entry.id, entry]));
+    const turns = turnIds.flatMap((id) => byId.get(id) ?? []);
+    if (turns.length !== turnIds.length) return undefined;
+    replaced.set(session.id, { ...session, turns });
+  }
   const gone = new Set(removed);
   const sessions = previous.sessions.filter(({ id }) => !gone.has(id)).map((session) => {
     const next = replaced.get(session.id);
@@ -444,22 +496,21 @@ export function applyAgentUpdate(previous: AgentSnapshot, { base, changed, remov
 export type AgentSession = z.infer<typeof agentSessionSchema>;
 export type AgentTurn = z.infer<typeof turn>;
 export type AgentToolCall = z.infer<typeof toolCall>;
-export function continuesToolGroup(previous: AgentToolCall | undefined, call: AgentToolCall) {
+export function continuesToolGroup(previous: Pick<AgentToolCall, 'kind' | 'name' | 'title'> | undefined, call: Pick<AgentToolCall, 'kind' | 'name' | 'title' | 'startsGroup'>) {
   return Boolean(previous && !call.startsGroup && previous.kind === call.kind &&
     (previous.name ?? previous.title) === (call.name ?? call.title));
 }
 /** Files a turn's completed edits touched. Counts add up every edit, and are left out if any diff was truncated. */
-export function changedFiles(calls: AgentToolCall[],
-  count: (diff: NonNullable<AgentToolCall['diffs']>[number]) => { added: number; removed: number }) {
+export function changedFiles(calls: AgentToolCallView[]) {
   const files = new Map<string, { path: string; toolCallId: string; added?: number; removed?: number }>();
   for (const call of calls) {
     if (call.kind !== 'edit' || call.status !== 'completed') continue;
-    for (const diff of call.diffs ?? []) {
-      const previous = files.get(diff.path);
-      const counts = diff.truncated || (previous && previous.added === undefined) ? undefined : count(diff);
-      files.set(diff.path, {
-        path: diff.path, toolCallId: call.id,
-        ...(counts && { added: (previous?.added ?? 0) + counts.added, removed: (previous?.removed ?? 0) + counts.removed }),
+    for (const { path, added, removed } of call.diffs ?? []) {
+      const previous = files.get(path);
+      const counted = added !== undefined && removed !== undefined && !(previous && previous.added === undefined);
+      files.set(path, {
+        path, toolCallId: call.id,
+        ...(counted && { added: (previous?.added ?? 0) + added, removed: (previous?.removed ?? 0) + removed }),
       });
     }
   }
@@ -480,7 +531,7 @@ export type WorkspaceEntry = z.infer<typeof workspaceEntry>;
 const workspaceFile = { path: workspacePath, text: z.string().max(activityFileBytes) };
 const message = z.string().trim().max(agentLimits.prompt);
 export const agentActions = {
-  agentSnapshot: { args: z.undefined(), result: agentSnapshotSchema },
+  agentSnapshot: { args: z.undefined(), result: agentViewSchema },
   deleteAgentSession: { args: z.strictObject({ sessionId: agentSessionId }), result: z.null() },
   copyReplyCode: { args: z.strictObject({ code: z.string().max(agentLimits.proposedPlan + 1) }), result: z.null() },
   openReplyLink: {
@@ -495,6 +546,16 @@ export const agentActions = {
       diffLine: fileLine.max(activityDiffLineLimit).optional(),
     }),
     result: z.strictObject({ ...workspaceFile, line: fileLine.optional(), ancestors: workspaceAncestors }),
+  },
+  /** The bodies the window's view leaves out: of one tool call, or a whole turn's edit diffs without their input and output. */
+  readTurnDetails: {
+    args: z.strictObject({ ...turnTarget, toolCallId: toolCallId.optional(), requestId: z.uuid() }),
+    result: z.strictObject({
+      calls: z.array(toolCall.pick({ id: true, input: true, output: true, terminalOutput: true }).extend({
+        diffs: z.array(fileDiff.pick({ path: true, before: true, after: true })).max(agentActivityLimits.files).optional(),
+      })).max(agentActivityLimits.tools),
+      turnDiff: z.string().max(agentActivityLimits.turnDiff).optional(),
+    }),
   },
   readTurnImage: {
     args: z.strictObject({ ...turnTarget, path: toolPath, requestId: z.uuid() }),

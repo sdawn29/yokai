@@ -57,6 +57,7 @@ export const browserClient: WorkbenchClient = {
     copyReplyCode: (code) => navigator.clipboard.writeText(code),
     openReplyLink: async (url) => { window.open(url, '_blank', 'noopener,noreferrer'); },
     readActivityFile: desktopOnly,
+    readTurnDetails: desktopOnly,
     readTurnImage: desktopOnly,
     setActivityDiffContext: desktopOnly,
     setActivityDiffPosition: desktopOnly,

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { AgentTurn } from '@yokai/workbench-contract';
+import type { AgentTurnView } from '@yokai/workbench-contract';
 import { StatusLabel } from '@yokai/ui';
 import { reducedMotion } from '../../../app/motion';
 
@@ -33,7 +33,7 @@ function Spirit({ working, mood }: { working?: boolean; mood?: 'waiting' | 'comp
 }
 
 /** Only react to a turn finishing in view, never to opening saved history. */
-export function TurnReaction({ status }: { status: AgentTurn['status'] }) {
+export function TurnReaction({ status }: { status: AgentTurnView['status'] }) {
   const previous = useRef(status);
   const [visible, setVisible] = useState(false);
   useEffect(() => {
@@ -48,7 +48,7 @@ export function TurnReaction({ status }: { status: AgentTurn['status'] }) {
 }
 
 /** The one live status of a running turn, placed where the next thing will appear. */
-export function LiveStatus({ turn }: { turn: AgentTurn }) {
+export function LiveStatus({ turn }: { turn: AgentTurnView }) {
   const [now, setNow] = useState(Date.now);
   const written = turn.response.length + (turn.proposedPlan?.text.length ?? 0);
   const [seen, setSeen] = useState(written);

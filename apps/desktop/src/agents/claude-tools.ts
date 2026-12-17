@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { agentActivityLimits as limits } from '@yokai/workbench-contract';
 import type { AgentPlanStep, AgentToolCall } from '@yokai/workbench-contract';
-import { toolPreview } from './adapter';
+import { outputPreview, toolPreview } from './adapter';
 import type { TurnContext } from './adapter';
 import { outputTail } from './tool-output';
 
@@ -90,7 +90,7 @@ export function claudeTools(context: TurnContext, plan: ReturnType<typeof claude
         ...row, id: block.id, status: 'in_progress',
         title: row.title?.trim().slice(0, limits.label) || 'Tool call',
         name: tool.trim().slice(0, limits.label) || undefined,
-        input: toolPreview(JSON.stringify(input, null, 2)),
+        input: outputPreview(JSON.stringify(input, null, 2)),
       });
     },
     result(block: { tool_use_id: string; content?: unknown; is_error?: boolean }, output: unknown) {
@@ -113,7 +113,7 @@ export function claudeTools(context: TurnContext, plan: ReturnType<typeof claude
       context.emitTool?.({
         id: block.tool_use_id,
         status: failed ? 'failed' : 'completed',
-        output: text ? toolPreview(text) : undefined,
+        output: text ? outputPreview(text) : undefined,
         terminalOutput: call.tool === 'Bash' && text ? outputTail(text) : undefined,
         diffs: replaced,
       });

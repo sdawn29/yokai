@@ -7,7 +7,7 @@ import {
   HoverCard, HoverCardContent, HoverCardTrigger, PanelLeftOpenIcon, PinIcon, PlusIcon, SlidersIcon, Tooltip, TriangleAlertIcon, WrenchIcon,
 } from '@yokai/ui';
 import { agentProviderNames } from '@yokai/workbench-contract';
-import type { AgentSession, Project } from '@yokai/workbench-contract';
+import type { AgentSessionView, Project } from '@yokai/workbench-contract';
 import { useLayout } from '../../../app/layout-state';
 import type { PeekTrigger } from '../../../app/layout-state';
 import { SidebarAction, SidebarGroupHeading } from '../../../app/sidebar';
@@ -54,7 +54,7 @@ function useNow() {
 }
 
 interface RowProps {
-  session: AgentSession;
+  session: AgentSessionView;
   current: boolean;
   meta?: string;
   project?: string;
@@ -135,11 +135,11 @@ function ProjectDetails({ project, title, threadCount, current, onOpenOverview }
 }
 
 function ProjectThreadGroup({ project, title, threads, rest, open, active, overview, row, onNewThread }: {
-  project: Project; title: string; threads: AgentSession[];
+  project: Project; title: string; threads: AgentSessionView[];
   /** The threads listed here: those no group above already lists. */
-  rest: AgentSession[];
+  rest: AgentSessionView[];
   open: boolean; active: boolean; overview: boolean;
-  row(session: AgentSession): ReactNode;
+  row(session: AgentSessionView): ReactNode;
   onNewThread(): void;
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -182,7 +182,7 @@ function ProjectThreadGroup({ project, title, threads, rest, open, active, overv
 export function SessionNavigation({ sessionId, sessions, projects, projectId, projectsError }: {
   sessionId?: HomeSessionId;
   projectId?: string;
-  sessions: AgentSession[];
+  sessions: AgentSessionView[];
   projects: Project[];
   projectsError?: Error | null;
 }) {
@@ -209,8 +209,8 @@ export function SessionNavigation({ sessionId, sessions, projects, projectId, pr
     const folder = project.folders[0];
     return duplicate && folder ? project.name + ' · ' + projectFolderLabel(folder) : project.name;
   };
-  const projectName = (session: AgentSession) => projects.find(({ id }) => id === session.projectId)?.name;
-  const age = (session: AgentSession) => {
+  const projectName = (session: AgentSessionView) => projects.find(({ id }) => id === session.projectId)?.name;
+  const age = (session: AgentSessionView) => {
     const at = threadActivity(session);
     return at === undefined ? undefined : threadAge(at, now);
   };
@@ -305,9 +305,9 @@ export function SessionNavigation({ sessionId, sessions, projects, projectId, pr
       { value: 'quiet', label: 'Do not disturb', shortcut: hints.quiet, checked: quiet },
     ]} />;
 
-  const row = (meta: (session: AgentSession) => string | undefined) => (session: AgentSession) =>
+  const row = (meta: (session: AgentSessionView) => string | undefined) => (session: AgentSessionView) =>
     <ThreadRow key={session.id} session={session} current={session.id === sessionId} meta={meta(session)} project={projectName(session)} thread={thread} />;
-  const list = (items: AgentSession[], meta: (session: AgentSession) => string | undefined, children?: ReactNode) =>
+  const list = (items: AgentSessionView[], meta: (session: AgentSessionView) => string | undefined, children?: ReactNode) =>
     <ul role="list" className="grid grid-cols-[minmax(0,1fr)] gap-0.5">{items.map(row(meta))}{children}</ul>;
   const samples = desktop ? null : sessionThreads.map((id) => <li key={id}>
     <Link to={paths.home} search={{ session: id }} activeOptions={{ exact: true }} data-row="" aria-current={id === sessionId ? 'page' : undefined}

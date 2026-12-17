@@ -2,12 +2,10 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { agentProviderNames, changedFiles } from '@yokai/workbench-contract';
-import type { AgentSession, AgentTurn, AgentUsage, WorkspaceEntry, WorkspaceScope } from '@yokai/workbench-contract';
+import type { AgentSessionView, AgentTurnView, AgentUsage, WorkspaceEntry, WorkspaceScope } from '@yokai/workbench-contract';
 import { ArrowRightIcon, BranchIcon, Button, CheckIcon, ChevronRightIcon, FileTypeIcon, FolderTypeIcon, GhostIcon, LaptopIcon, Progress, ProgressIndicator, ProgressTrack, SummaryIcon, Tooltip, XIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { PatchRow } from './changed-files';
-import { turnPatches } from './turn-diff';
-import { countChanges } from './tool-diff';
 import { AgentLogo } from './agent-logo';
 import { useHint } from '../../shortcuts';
 import { nameIn, splitName } from './workspace-names';
@@ -52,15 +50,15 @@ function StepMark({ status }: { status: 'pending' | 'in_progress' | 'completed' 
 }
 
 /** What the last turn edited, with the first edit telling whether the agent made the file. */
-function turnChanges(turn: AgentTurn) {
+function turnChanges(turn: AgentTurnView) {
   const calls = turn.toolCalls ?? [];
   const firstDiff = (path: string) => calls.find((call) => call.kind === 'edit' && call.status === 'completed' &&
     call.diffs?.some((diff) => diff.path === path))?.diffs?.find((diff) => diff.path === path);
-  return changedFiles(calls, countChanges).map((file) => ({ ...file, added: file.added ?? 0, removed: file.removed ?? 0, made: firstDiff(file.path)?.before === null }));
+  return changedFiles(calls).map((file) => ({ ...file, added: file.added ?? 0, removed: file.removed ?? 0, made: firstDiff(file.path)?.created }));
 }
 
 /** What the last turn read and did not go on to change, project instructions first. */
-function turnSources(turn: AgentTurn, edited: Set<string>) {
+function turnSources(turn: AgentTurnView, edited: Set<string>) {
   const found = new Map<string, string>();
   for (const call of turn.toolCalls ?? []) {
     if (call.kind !== 'read' || call.status !== 'completed') continue;
@@ -120,7 +118,7 @@ function Usage({ usage, provider }: { usage: AgentUsage; provider: string }) {
  * It floats over the chat, and the chat makes room for it when the right sidebar is shut and there is space.
  */
 export function SummaryPanel({ session, projectName, scope, onClose, onOpenActivity, onReview }: {
-  session: AgentSession;
+  session: AgentSessionView;
   projectName?: string;
   scope: WorkspaceScope;
   onClose(): void;
@@ -141,7 +139,7 @@ export function SummaryPanel({ session, projectName, scope, onClose, onOpenActiv
     gcTime: 0, placeholderData: keepPreviousData, retry: false,
   }).data;
 
-  const patches = turnPatches(turn?.turnDiff);
+  const patches = turn?.patches;
   const edits = turn && !patches ? turnChanges(turn) : [];
   const files = patches ?? edits;
   const sources = turn ? turnSources(turn, new Set(files.map(({ path }) => path))) : [];
@@ -218,7 +216,7 @@ export function SummaryPanel({ session, projectName, scope, onClose, onOpenActiv
       {turn && (files.length > 0 || uncommitted !== undefined) && <Section label={files.length ? `Changes · ${files.length === 1 ? '1 file' : `${files.length} files`}` : 'Changes'}
         aside={files.length > 0 && <Counts added={files.reduce((total, file) => total + file.added, 0)} removed={files.reduce((total, file) => total + file.removed, 0)} />}>
         {files.length > 0 && <ul className="px-1.5">
-          {patches ? patches.slice(0, shownRows).map((patch) => <PatchRow key={patch.path} patch={patch} />)
+          {patches ? patches.slice(0, shownRows).map((patch) => <PatchRow key={patch.path} sessionId={session.id} turn={turn} patch={patch} />)
             : edits.slice(0, shownRows).map(({ path, toolCallId, added, removed, made }) => <li key={path}>
             <Button data-row="" title={path} className={buttonRowClass} onClick={() => onOpenActivity(turn.id, toolCallId, path)}>
               <RowIcon><FileTypeIcon path={path} /></RowIcon>

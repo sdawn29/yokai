@@ -155,6 +155,20 @@ export class AgentSessions {
       : session) : sessions);
   }
 
+  turnDetails({ sessionId, turnId, toolCallId }: Omit<Actions['readTurnDetails']['args'], 'requestId'>): Actions['readTurnDetails']['result'] {
+    const turn = this.state.sessions.find(({ id }) => id === sessionId)?.turns.find(({ id }) => id === turnId);
+    const calls = turn?.toolCalls?.filter(({ id }) => toolCallId === undefined || id === toolCallId) ?? [];
+    if (!turn || (toolCallId !== undefined && !calls.length)) throw new YokaiError('NOT_FOUND', 'These details are no longer listed in Activity.');
+    return {
+      // A whole turn is read for its changes, and its calls' input and output could run to megabytes.
+      calls: calls.map(({ id, input, output, terminalOutput, diffs }) => ({
+        id, ...(toolCallId !== undefined && { input, output, terminalOutput }),
+        diffs: diffs?.map(({ path, before, after }) => ({ path, before, after })),
+      })),
+      ...(toolCallId === undefined && turn.turnDiff && { turnDiff: turn.turnDiff }),
+    };
+  }
+
   /** Only a picture listed on the reply can be read. */
   turnImage({ sessionId, turnId, path }: Actions['readTurnImage']['args']) {
     const turn = this.state.sessions.find(({ id }) => id === sessionId)?.turns.find(({ id }) => id === turnId);
@@ -945,7 +959,9 @@ export class AgentSessions {
             const previous = calls.at(-1);
             const call = { ...update, title: update.title, status: update.status,
               startsGroup: previous && turn.thoughts?.some(({ after }) => after === previous.id) ? true as const : update.startsGroup };
-            return { ...turn, toolCalls: [...calls, call].slice(-agentActivityLimits.tools) };
+            const excess = Math.max(0, calls.length + 1 - agentActivityLimits.tools);
+            return { ...turn, toolCalls: [...calls, call].slice(excess),
+              ...(excess && { droppedToolCalls: (turn.droppedToolCalls ?? 0) + excess }) };
           });
         },
         emitText: (chunk) => {

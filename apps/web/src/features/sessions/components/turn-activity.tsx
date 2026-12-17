@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { AgentTurn } from '@yokai/workbench-contract';
+import type { AgentTurnView } from '@yokai/workbench-contract';
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger, FileTextIcon, WrenchIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { CallOutcome, summarizeCalls, Timeline } from './activity-timeline';
@@ -20,9 +20,9 @@ const approvalLabels = {
 const timedTurnMs = 10_000;
 
 /** What the closed line says a finished turn did, from the most telling thing it has. */
-function describeTurn({ toolCalls, plan, elapsedMs }: AgentTurn, approvals: NonNullable<AgentTurn['approval']>[]) {
+function describeTurn({ toolCalls, droppedToolCalls, plan, elapsedMs }: AgentTurnView, approvals: NonNullable<AgentTurnView['approval']>[]) {
   const time = elapsedMs !== undefined && elapsedMs >= timedTurnMs ? formatDuration(elapsedMs) : undefined;
-  if (toolCalls?.length) return { label: summarizeCalls(toolCalls), time };
+  if (toolCalls?.length) return { label: droppedToolCalls ? `${summarizeCalls(toolCalls)}, ${droppedToolCalls} earlier not kept` : summarizeCalls(toolCalls), time };
   const [approval] = approvals;
   if (approval) {
     const answered = approvals.every(({ status }) => status === 'approved' || status === 'denied');
@@ -38,7 +38,7 @@ function describeTurn({ toolCalls, plan, elapsedMs }: AgentTurn, approvals: NonN
   return { label: elapsedMs === undefined ? 'Thought it through' : 'Thought briefly' };
 }
 
-export function TurnActivity({ sessionId, turn, openFile }: { sessionId: string; turn: AgentTurn; openFile: OpenToolFile }) {
+export function TurnActivity({ sessionId, turn, openFile }: { sessionId: string; turn: AgentTurnView; openFile: OpenToolFile }) {
   const [disclosureError, setDisclosureError] = useState<string>();
   const running = turn.status === 'running';
   const approvals = [...(turn.earlierApprovals ?? []), ...(turn.approval ? [turn.approval] : [])]
@@ -61,6 +61,9 @@ export function TurnActivity({ sessionId, turn, openFile }: { sessionId: string;
           </ol>
         </section>}
         {Boolean(turn.toolCalls?.length || turn.thoughts?.length) && <section className="min-w-0" aria-label={turn.toolCalls?.length ? 'Tool calls' : 'Reasoning'}>
+          {turn.droppedToolCalls && <p className="px-2 py-1 text-muted">
+            {turn.droppedToolCalls === 1 ? '1 earlier call isn’t kept.' : `${turn.droppedToolCalls} earlier calls aren’t kept.`}
+          </p>}
           <Timeline compact={running} calls={turn.toolCalls ?? []} thoughts={turn.thoughts ?? []}
             scope={scope} openFile={openFile} setDisclosure={setDisclosure} />
         </section>}

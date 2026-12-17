@@ -1,4 +1,4 @@
-import type { Actions, AgentSnapshot, AgentUpdate, Json, Preferences, PreferencesPatch, Project, TerminalOutput, Workbench } from '@yokai/workbench-contract';
+import type { Actions, AgentView, AgentUpdate, Json, Preferences, PreferencesPatch, Project, TerminalOutput, Workbench } from '@yokai/workbench-contract';
 
 export interface RequestOptions {
   signal?: AbortSignal;
@@ -55,10 +55,11 @@ export interface WorkbenchClient {
     subscribe(listener: (event: TerminalOutput) => void): () => void;
   };
   agents: {
-    getSnapshot(): Promise<AgentSnapshot>;
+    getSnapshot(): Promise<AgentView>;
     copyReplyCode(code: string): Promise<void | null>;
     openReplyLink(url: string): Promise<void | null>;
     readActivityFile(args: Omit<Actions['readActivityFile']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readActivityFile']['result']>;
+    readTurnDetails(args: Omit<Actions['readTurnDetails']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readTurnDetails']['result']>;
     readTurnImage(args: Omit<Actions['readTurnImage']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readTurnImage']['result']>;
     setActivityDiffContext(args: Actions['setActivityDiffContext']['args']): Promise<null>;
     setActivityDiffPosition(args: Actions['setActivityDiffPosition']['args']): Promise<null>;

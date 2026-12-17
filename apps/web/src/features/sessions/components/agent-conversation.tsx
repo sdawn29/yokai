@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario } from '@yokai/workbench-contract';
-import type { AccessLevel, AgentModelSettings, AgentSession, MockScenario, NativeModels, AgentAttachment } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentModelSettings, AgentSessionView, MockScenario, NativeModels, AgentAttachment } from '@yokai/workbench-contract';
 import { ArrowDownIcon, Button, CircleXIcon, Select, SlidersIcon, Tooltip } from '@yokai/ui';
 import { paths } from '../../../config/constants';
 import { useHint, useShortcut } from '../../shortcuts';
@@ -38,7 +38,7 @@ const scenarios = [
 ];
 
 export function AgentConversation({ session, grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, openFile }: {
-  session: AgentSession;
+  session: AgentSessionView;
   grokAvailable: boolean;
   codexAvailable: boolean;
   claudeAvailable: boolean;
@@ -259,7 +259,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
               {turn.error && <p className="text-ui wrap-anywhere text-danger">{turn.error}</p>}
               {/* Arrives once the text above has finished appearing. */}
               {turn.status !== 'running' && <div className="after-reply grid min-w-0 gap-2.5">
-                <ChangedFiles turn={turn}
+                <ChangedFiles sessionId={session.id} turn={turn}
                   onOpen={(toolCallId, path) => openFile(turn.id, toolCallId, path)} />
                 <ReplyActions response={turn.response}
                   // When the reply finished.

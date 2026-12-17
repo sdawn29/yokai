@@ -1,9 +1,11 @@
+import { useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
-import type { Actions, AgentToolCall } from '@yokai/workbench-contract';
+import type { Actions, AgentToolCallView } from '@yokai/workbench-contract';
 import { Button, CheckIcon, ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, ComposeIcon, CopyButton,
   FileTextIcon, FolderIcon, SearchIcon, StatusLabel, TerminalIcon, WrenchIcon, FileTypeIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
-import { countChanges, ToolDiff } from './tool-diff';
+import { useTurnDetails } from '../data/turn-details';
+import { ToolDiff } from './tool-diff';
 
 export type OpenToolFile = (toolCallId: string, path: string, diffLine?: number) => void;
 export type TurnScope = { sessionId: string; turnId: string };
@@ -50,7 +52,7 @@ export function Disclosure({ label, summary, children, open, onOpenChange, varia
   </Collapsible>;
 }
 
-function ToolIcon({ kind, title, failed }: { kind?: AgentToolCall['kind']; title: string; failed: boolean }) {
+function ToolIcon({ kind, title, failed }: { kind?: AgentToolCallView['kind']; title: string; failed: boolean }) {
   const Icon = kind ? toolIcons[kind]
     : title.startsWith('List files') ? FolderIcon : title.startsWith('Search') ? SearchIcon : WrenchIcon;
   return <Icon size={14} className={`shrink-0 ${failed ? 'text-danger' : 'text-subtle'}`} />;
@@ -62,7 +64,7 @@ export function DetailsBlock({ label, text, flush }: { label: string; text: stri
 }
 
 export function ToolLabel({ call, title = '', kind, failed = false }: {
-  call?: AgentToolCall; title?: string; kind?: AgentToolCall['kind']; failed?: boolean;
+  call?: AgentToolCallView; title?: string; kind?: AgentToolCallView['kind']; failed?: boolean;
 }) {
   const name = call?.title ?? title;
   const path = call?.diffs?.[0]?.path ?? call?.paths?.[0]?.path;
@@ -86,34 +88,46 @@ export function ToolLabel({ call, title = '', kind, failed = false }: {
   </span>;
 }
 
-function ToolMeta({ call }: { call: AgentToolCall }) {
+function ToolMeta({ call }: { call: AgentToolCallView }) {
   const changes = call.status === 'completed' && !call.diffs?.some(({ truncated }) => truncated)
-    ? call.diffs?.map(countChanges) : undefined;
+    ? call.diffs : undefined;
   return <>
     {changes && changes.length > 0 && <span className="me-1.5 tabular-nums">
-      <span className="text-positive">+{changes.reduce((total, { added }) => total + added, 0)}</span>{' '}
-      <span className="text-danger">−{changes.reduce((total, { removed }) => total + removed, 0)}</span>
+      <span className="text-positive">+{changes.reduce((total, { added }) => total + (added ?? 0), 0)}</span>{' '}
+      <span className="text-danger">−{changes.reduce((total, { removed }) => total + (removed ?? 0), 0)}</span>
     </span>}
     {call.status === 'completed' ? <span className="inline-flex align-middle"><CheckIcon className="ui-feedback text-positive" size={13} /><span className="sr-only">Completed</span></span>
       : <StatusLabel indicator={statusIndicators[call.status]}>{toolLabels[call.status]}</StatusLabel>}
   </>;
 }
 
-type ToolDetailsProps = { call: AgentToolCall; scope: TurnScope; openFile: OpenToolFile };
+type ToolDetailsProps = { call: AgentToolCallView; scope: TurnScope; openFile: OpenToolFile };
 
 export function ToolRow({ call, scope, openFile, setDisclosure }: ToolDetailsProps & { setDisclosure: SetDisclosure }) {
-  const hasDetails = call.input || call.output || call.diffs?.length || (!call.kind && call.terminalOutput) ||
-    ((call.kind === 'read' || call.kind === 'edit') && call.paths?.length) ||
-    (call.kind === 'execute' && (call.command || call.terminalOutput));
+  const hasDetails = call.bodyKey || ((call.kind === 'read' || call.kind === 'edit') && call.paths?.length) ||
+    (call.kind === 'execute' && call.command);
   // A command still running or failed starts open until you choose otherwise.
   const open = call.detailsOpen ?? (call.kind === 'execute' && (call.status === 'failed' || call.status === 'in_progress'));
   return hasDetails ? <Disclosure variant="call" label={<ToolLabel call={call} />} summary={<ToolMeta call={call} />} open={open}
       onOpenChange={(next) => setDisclosure({ kind: 'details', toolCallId: call.id }, next)}>
-      <ToolDetails call={call} scope={scope} openFile={openFile} />
+      <ToolDetails call={call} scope={scope} openFile={openFile} open={open} />
     </Disclosure> : <div className="flex min-h-7.5 min-w-0 items-center justify-between gap-2 px-2 py-1 text-xs text-muted">
       <ToolLabel call={call} />
       <span className="shrink-0"><ToolMeta call={call} /></span>
     </div>;
+}
+
+/** Opens at the end, where a command reports how it went, and follows new output while you stay there. */
+function ShellOutput({ output, ruled }: { output: string; ruled: boolean }) {
+  const element = useRef<HTMLPreElement>(null);
+  const following = useRef(true);
+  useLayoutEffect(() => {
+    if (following.current && element.current) element.current.scrollTop = element.current.scrollHeight;
+  }, [output]);
+  return <pre ref={element} tabIndex={0} aria-label="Command output" onScroll={(event) => {
+    const { scrollTop, scrollHeight, clientHeight } = event.currentTarget;
+    following.current = scrollHeight - clientHeight - scrollTop < 8;
+  }} className={`max-h-48 overflow-auto px-3 py-2 font-mono text-muted whitespace-pre ${ruled ? 'rule-t' : ''}`}>{output}</pre>;
 }
 
 function ShellDetails({ command, output }: { command?: string; output?: string }) {
@@ -124,13 +138,15 @@ function ShellDetails({ command, output }: { command?: string; output?: string }
       {output && <CopyButton label="Copy command output" className="ms-auto"
         onCopy={() => workbenchClient.agents.copyReplyCode(output)} />}
     </div>
-    {output && <pre tabIndex={0} aria-label="Command output" className={`max-h-48 overflow-auto px-3 py-2 font-mono
-      text-muted whitespace-pre ${command ? 'rule-t' : ''}`}>{output}</pre>}
+    {output && <ShellOutput output={output} ruled={Boolean(command)} />}
   </section>;
 }
 
-function ToolDetails({ call, scope, openFile }: ToolDetailsProps) {
-  const { kind, input, output, diffs, command, terminalOutput } = call;
+function ToolDetails({ call, scope, openFile, open }: ToolDetailsProps & { open: boolean }) {
+  const { kind, diffs, command } = call;
+  const details = useTurnDetails({ ...scope, toolCallId: call.id }, call.bodyKey ?? '', open && Boolean(call.bodyKey));
+  const body = details.data?.calls[0];
+  const { input, output, terminalOutput } = body ?? {};
   const paths = (kind === 'read' || kind === 'edit' ? call.paths ?? [] : [])
     .filter(({ path }) => !diffs?.some((diff) => diff.path === path));
   const terminal = kind === 'execute';
@@ -148,8 +164,14 @@ function ToolDetails({ call, scope, openFile }: ToolDetailsProps) {
         </Button>
       </li>)}
     </ul>}
-    {diffs?.map((diff) => <ToolDiff key={diff.path} scope={{ ...scope, toolCallId: call.id }} {...diff}
-      line={call.paths?.find(({ path }) => path === diff.path)?.line} onOpen={(diffLine) => openFile(call.id, diff.path, diffLine)} />)}
+    {call.bodyKey && !body && <p role="status" className="px-3 py-2 text-muted">
+      {details.error ? `Couldn’t load these details. ${details.error.message}` : 'Loading details'}
+    </p>}
+    {diffs?.map((diff) => {
+      const text = body?.diffs?.find(({ path }) => path === diff.path);
+      return text && <ToolDiff key={diff.path} scope={{ ...scope, toolCallId: call.id }} {...diff} {...text}
+        line={call.paths?.find(({ path }) => path === diff.path)?.line} onOpen={(diffLine) => openFile(call.id, diff.path, diffLine)} />;
+    })}
     {input && !(terminal && command) && <ToolField label="Input" text={input} />}
     {terminal ? (command || commandOutput) && <ShellDetails command={command} output={commandOutput} />
       : result && <ToolField label="Output" text={result} />}

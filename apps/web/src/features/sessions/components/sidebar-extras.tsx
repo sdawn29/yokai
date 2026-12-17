@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { Button, createToaster, Modal, Toast, ToastClose, ToastRegion, ToastTitle, XIcon } from '@yokai/ui';
-import type { AgentSession } from '@yokai/workbench-contract';
+import type { AgentSessionView } from '@yokai/workbench-contract';
 import { useLayout } from '../../../app/layout-state';
 import { paths } from '../../../config/constants';
 import { useShortcut } from '../../shortcuts';
@@ -28,7 +28,7 @@ export function SidebarExtras() {
   </>;
 }
 
-function RecentThreads({ sessions }: { sessions: AgentSession[] }) {
+function RecentThreads({ sessions }: { sessions: AgentSessionView[] }) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const recent = sessions.filter(({ archived }) => !archived)
@@ -54,7 +54,7 @@ function RecentThreads({ sessions }: { sessions: AgentSession[] }) {
   </Modal>;
 }
 
-function Notices({ sessions }: { sessions?: AgentSession[] }) {
+function Notices({ sessions }: { sessions?: AgentSessionView[] }) {
   const navigate = useNavigate();
   const update = useUpdateAgentSession();
   const hidden = useLayout((state) => !state.leftOpen);

@@ -7,7 +7,7 @@ import { workbenchClient } from '../../../platform/client';
 import { sampleFiles, samplePreviewUrl } from '../session-preview';
 import { useEffect, useRef, useState } from 'react';
 import { isFilesTab, isTerminalTab, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
-import type { AgentTurn, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope } from '@yokai/workbench-contract';
+import type { AgentTurnView, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope } from '@yokai/workbench-contract';
 import { useHint } from '../../shortcuts';
 import { focusTerminal, TerminalView } from '../../terminal';
 import { WorkspaceChanges } from './workspace-changes';
@@ -68,7 +68,7 @@ export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, turn
   scope?: WorkspaceScope;
   savedFilesPane?: WorkspaceFilesState;
   /** The thread's last turn, whose edits the Changes tab lists. */
-  turn?: AgentTurn;
+  turn?: AgentTurnView;
   onOpenActivity(turnId: string, toolCallId: string, path: string): void;
   onActivityHandled(revision: number): void;
   tabs: readonly WorkspacePaneTab[];

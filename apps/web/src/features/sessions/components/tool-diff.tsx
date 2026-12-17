@@ -1,29 +1,19 @@
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { Actions, AgentToolCall } from '@yokai/workbench-contract';
-import { activityDiffLineLimit } from '@yokai/workbench-contract';
+import type { Actions, AgentToolCallView, DiffLine } from '@yokai/workbench-contract';
+import { activityDiffLineLimit, diffLines, textLines } from '@yokai/workbench-contract';
 import { ArrowDownIcon, ArrowUpIcon, Button, SegmentedControl, SegmentedControlItem, FileTypeIcon } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import { workbenchClient } from '../../../platform/client';
 import { lineSyntax } from './file-syntax';
 import type { Segment } from './file-syntax';
 
-type FileDiff = NonNullable<AgentToolCall['diffs']>[number];
+type FileDiff = NonNullable<AgentToolCallView['diffs']>[number] & { before: string | null; after: string };
 type OpenDiffLine = (diffLine: number, change?: number) => void;
 type DiffView = ReturnType<typeof useLayout.getState>['diffView'];
 
 const lineStyle = { ' ': '', '-': 'bg-danger/10', '+': 'bg-positive/10' };
 const signStyle = { ' ': 'text-subtle', '-': 'text-danger', '+': 'text-positive' };
-
-export type DiffLine = {
-  sign: keyof typeof lineStyle;
-  text: string;
-  key: string;
-  old?: number;
-  next?: number;
-  target?: number;
-  change?: number;
-};
 
 /** Each side of a diff, coloured by line. */
 export type DiffSyntax = { before: Segment[][]; after: Segment[][] };
@@ -33,62 +23,6 @@ export const diffSyntax = (path: string, before: string[], after: string[]): Dif
 
 type DiffSection = { key: string; lines: DiffLine[]; fold?: boolean };
 type DiffContext = { sections: DiffSection[]; expanded: ReadonlySet<string>; toggle(key: string): void };
-
-export const textLines = (text: string) => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
-
-export function diffLines(before: string[], after: string[]) {
-  const columns = after.length + 1;
-  const common = new Uint16Array((before.length + 1) * columns);
-  // Lines shared at the start and end need no table, which keeps a small edit to a long file cheap.
-  let start = 0;
-  while (start < before.length && start < after.length && before[start] === after[start]) start++;
-  let tail = 0;
-  while (tail < before.length - start && tail < after.length - start && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
-  for (let index = 0; index <= tail; index++) common[(before.length - index) * columns + after.length - index] = index;
-  for (let oldLine = before.length - tail - 1; oldLine >= start; oldLine--) {
-    common[oldLine * columns + after.length - tail] = tail;
-  }
-  for (let newLine = after.length - tail - 1; newLine >= start; newLine--) {
-    common[(before.length - tail) * columns + newLine] = tail;
-  }
-  for (let oldLine = before.length - tail - 1; oldLine >= start; oldLine--) {
-    for (let newLine = after.length - tail - 1; newLine >= start; newLine--) {
-      const cell = oldLine * columns + newLine;
-      common[cell] = before[oldLine] === after[newLine] ? 1 + common[cell + columns + 1]!
-        : Math.max(common[cell + columns]!, common[cell + 1]!);
-    }
-  }
-
-  const lines: DiffLine[] = [];
-  let oldLine = 0;
-  let newLine = 0;
-  let change = -1;
-  while (oldLine < before.length || newLine < after.length) {
-    if (oldLine < before.length && before[oldLine] === after[newLine]) {
-      lines.push({ sign: ' ', text: before[oldLine]!, key: `before-${oldLine}`, old: oldLine + 1, next: newLine + 1 });
-      oldLine++;
-      newLine++;
-    } else {
-      if (lines.at(-1)?.change === undefined) change++;
-      if (oldLine < before.length && (newLine === after.length ||
-        common[(oldLine + 1) * columns + newLine]! >= common[oldLine * columns + newLine + 1]!)) {
-        lines.push({ sign: '-', text: before[oldLine]!, key: `before-${oldLine}`, old: oldLine + 1,
-          target: Math.min(newLine + 1, Math.max(1, after.length)), change });
-        oldLine++;
-      } else {
-        lines.push({ sign: '+', text: after[newLine]!, key: `after-${newLine}`, next: newLine + 1, target: newLine + 1, change });
-        newLine++;
-      }
-    }
-  }
-  return { lines, changeCount: change + 1 };
-}
-
-export function countChanges({ before, after }: Pick<FileDiff, 'before' | 'after'>) {
-  const split = (text: string) => textLines(text).slice(0, activityDiffLineLimit);
-  const { lines } = diffLines(split(before ?? ''), split(after));
-  return { added: lines.filter(({ sign }) => sign === '+').length, removed: lines.filter(({ sign }) => sign === '-').length };
-}
 
 function splitRows(lines: DiffLine[]) {
   const rows: { key: string; before?: DiffLine; after?: DiffLine }[] = [];

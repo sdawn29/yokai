@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { turnPatches } from './turn-diff.ts';
+import { turnPatches } from '@yokai/workbench-contract';
 
 test('preserves hunk coordinates and counts changes across files without counting headers', () => {
   const files = turnPatches(`diff --git a/example file b/example file

@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { changedFiles, workspaceTreeWidth } from '@yokai/workbench-contract';
-import type { Actions, AgentTurn, ChangesState, GitAction, GitRepository, WorkspaceScope } from '@yokai/workbench-contract';
+import { changedFiles, diffLines, textLines, turnPatches, workspaceTreeWidth } from '@yokai/workbench-contract';
+import type { Actions, AgentTurnView, ChangesState, GitAction, GitRepository, WorkspaceScope } from '@yokai/workbench-contract';
 import { ActionMenu, ArrowDownIcon, ArrowUpIcon, BranchIcon, Button, CheckIcon, Checkbox, CheckboxIndicator, Chevron, CollapseIcon,
   EllipsisIcon, EmptyState, ExpandIcon, FilesPanelIcon, FileTypeIcon, FolderTypeIcon, ListIcon, Modal, Resizable, ResizableHandle,
   ResizablePanel, RetryIcon, StatusLabel, Tooltip, TreeIcon } from '@yokai/ui';
-import { turnPatches } from './turn-diff';
+import { turnStamp, useTurnDetails } from '../data/turn-details';
 import { useLayout } from '../../../app/layout-state';
 import { workbenchClient } from '../../../platform/client';
 import { useListMinShare } from './use-list-min-share';
 import { nameIn, splitName } from './workspace-names';
-import { countChanges, diffLines, textLines } from './tool-diff';
 import { BranchControl } from './git/branch-control';
 import { CommitDialog } from './git/commit-dialog';
 import type { CommitRequest } from './git/commit-dialog';
@@ -43,8 +42,10 @@ function fingerprint({ status, diffs, patch, skipped }: Found) {
 }
 
 /** What the turn's completed edits touched, with each file's edits in the order they happened. */
-function turnFiles(turn: AgentTurn | undefined): Found[] {
-  const patches = turnPatches(turn?.turnDiff);
+function turnFiles(turn: AgentTurnView | undefined, details: Actions['readTurnDetails']['result'] | undefined): Found[] {
+  // Without the bodies a file's diff, and so whether it was viewed, cannot be told.
+  if (!details) return [];
+  const patches = turnPatches(details.turnDiff);
   const calls = turn?.toolCalls ?? [];
   if (patches) return patches.map((patch) => {
     const edit = calls.find((call) => call.kind === 'edit' && call.status === 'completed' &&
@@ -53,9 +54,12 @@ function turnFiles(turn: AgentTurn | undefined): Found[] {
       status: patch.status, patch, diffs: [] };
   });
   const edits = calls.filter((call) => call.kind === 'edit' && call.status === 'completed').flatMap((call) => call.diffs ?? []);
-  return changedFiles(calls, countChanges).map((file) => {
-    const diffs = edits.filter(({ path }) => path === file.path);
-    return { ...file, status: diffs[0]?.before == null ? 'A' : 'M', diffs };
+  const texts = details.calls.filter(({ id }) => calls.some((call) => call.id === id && call.kind === 'edit' && call.status === 'completed'))
+    .flatMap((call) => call.diffs ?? []);
+  return changedFiles(calls).map((file) => {
+    const reported = edits.filter(({ path }) => path === file.path);
+    const diffs = texts.filter(({ path }) => path === file.path).map((text, index) => ({ ...reported[index], ...text }));
+    return { ...file, status: reported[0]?.created ? 'A' : 'M', diffs };
   });
 }
 
@@ -116,7 +120,7 @@ function NoRepository({ busy, onInit }: { busy: boolean; onInit(): void }) {
 export function WorkspaceChanges({ scope, saved, turn, onOpenFile, onOpenActivity }: {
   scope: WorkspaceScope;
   saved?: ChangesState;
-  turn?: AgentTurn;
+  turn?: AgentTurnView;
   onOpenFile(path: string): void;
   onOpenActivity(turnId: string, toolCallId: string, path: string): void;
 }) {
@@ -168,7 +172,10 @@ export function WorkspaceChanges({ scope, saved, turn, onOpenFile, onOpenActivit
     queryFn: ({ signal }) => workbenchClient.agents.readWorkspaceChanges({ scope }, { signal }),
     enabled: source === 'uncommitted' || committing, gcTime: 0, placeholderData: keepPreviousData, retry: false,
   });
-  const recorded = useMemo(() => turnFiles(turn), [turn]);
+  const edited = Boolean(turn?.patches || turn?.toolCalls?.some((call) => call.kind === 'edit' && call.diffs?.length));
+  const details = useTurnDetails({ sessionId: scope.kind === 'thread' ? scope.sessionId : '', turnId: turn?.id ?? '' },
+    turnStamp(turn), source === 'turn' && scope.kind === 'thread' && edited);
+  const recorded = useMemo(() => turnFiles(turn, details.data), [turn, details.data]);
   const read = useMemo(() => uncommittedFiles(uncommitted.data), [uncommitted.data]);
   const named = (list: Found[]): ChangedFile[] => list.map((file) => ({ ...file, name: nameIn(roots ?? [], file.path), mark: fingerprint(file) }))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -326,7 +333,8 @@ export function WorkspaceChanges({ scope, saved, turn, onOpenFile, onOpenActivit
   const command = problem?.action === 'pull' ? 'git pull' : problem?.action === 'fetch' ? 'git fetch' : 'git push';
 
   const empty = source === 'turn'
-    ? !turn ? 'No turn yet.' : !files.length ? 'The last turn edited no files.' : undefined
+    ? !turn ? 'No turn yet.' : files.length ? undefined : !edited || details.data ? 'The last turn edited no files.'
+      : details.error ? `Couldn’t load these changes. ${details.error.message}` : 'Loading changes'
     : uncommitted.error ? uncommitted.error.message : !uncommitted.data || !repositories ? 'Reading changes' : undefined;
 
   const diffs = <div className="h-full min-h-0 overflow-auto overscroll-contain">{files.map((entry) => {

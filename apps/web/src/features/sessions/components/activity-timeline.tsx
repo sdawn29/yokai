@@ -1,14 +1,14 @@
 import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
 import { continuesToolGroup } from '@yokai/workbench-contract';
-import type { AgentToolCall, AgentTurn } from '@yokai/workbench-contract';
+import type { AgentToolCallView, AgentTurnView } from '@yokai/workbench-contract';
 import { Button, StatusLabel } from '@yokai/ui';
 import { MarkdownReply } from './markdown-reply';
 import { Disclosure, ToolLabel, toolLabels, ToolRow, toolVerbs } from './tool-row';
 import type { OpenToolFile, SetDisclosure, TurnScope } from './tool-row';
 
-export function summarizeCalls(calls: AgentToolCall[]) {
-  const count = (kind: AgentToolCall['kind']) => calls.filter((call) => call.kind === kind).length;
+export function summarizeCalls(calls: AgentToolCallView[]) {
+  const count = (kind: AgentToolCallView['kind']) => calls.filter((call) => call.kind === kind).length;
   const plural = (value: number, noun: string) => `${value} ${noun}${value === 1 ? '' : 's'}`;
   const [reads, edits, commands] = [count('read'), count('edit'), count('execute')];
   const others = calls.length - reads - edits - commands;
@@ -19,8 +19,8 @@ export function summarizeCalls(calls: AgentToolCall[]) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-export function CallOutcome({ calls }: { calls: AgentToolCall[] }) {
-  const having = (...statuses: AgentToolCall['status'][]) => calls.filter(({ status }) => statuses.includes(status)).length;
+export function CallOutcome({ calls }: { calls: AgentToolCallView[] }) {
+  const having = (...statuses: AgentToolCallView['status'][]) => calls.filter(({ status }) => statuses.includes(status)).length;
   const failed = having('failed');
   const unconfirmed = having('unconfirmed');
   const running = having('pending', 'in_progress');
@@ -31,7 +31,7 @@ export function CallOutcome({ calls }: { calls: AgentToolCall[] }) {
 }
 
 /** A group says what it did, because agents do not all give their tools readable names. */
-function describeGroup(group: [AgentToolCall, ...AgentToolCall[]]) {
+function describeGroup(group: [AgentToolCallView, ...AgentToolCallView[]]) {
   const [first] = group;
   if (!first.kind) {
     const title = group.every((call) => call.title === first.title) ? first.title : first.name ?? first.title;
@@ -54,15 +54,15 @@ function Step({ children, outlined }: { children: ReactNode; outlined?: boolean 
 }
 
 /** The newest call, any you opened and any that is running or failed stay in view; the rest fold away. */
-export function foldCalls(calls: AgentToolCall[]) {
-  const inView = (call: AgentToolCall, index: number) =>
+export function foldCalls(calls: AgentToolCallView[]) {
+  const inView = (call: AgentToolCallView, index: number) =>
     index === calls.length - 1 || call.detailsOpen === true || call.status === 'in_progress' || call.status === 'failed';
   return { shown: calls.filter(inView), folded: calls.filter((call, index) => !inView(call, index)) };
 }
 
 /** Reasoning and tool calls in the order the agent reported them. */
 export function Timeline({ calls, thoughts, scope, openFile, setDisclosure, compact = false }: {
-  calls: AgentToolCall[]; thoughts: NonNullable<AgentTurn['thoughts']>;
+  calls: AgentToolCallView[]; thoughts: NonNullable<AgentTurnView['thoughts']>;
   scope: TurnScope; openFile: OpenToolFile; setDisclosure: SetDisclosure; compact?: boolean;
 }) {
   const [showEarlier, setShowEarlier] = useState(false);
@@ -72,7 +72,7 @@ export function Timeline({ calls, thoughts, scope, openFile, setDisclosure, comp
   const hidden = new Set(showEarlier ? [] : folded);
   const latestThought = thoughts.at(-1);
 
-  const groups: [AgentToolCall, ...AgentToolCall[]][] = [];
+  const groups: [AgentToolCallView, ...AgentToolCallView[]][] = [];
   for (const call of calls) {
     if (hidden.has(call)) continue;
     const group = groups.at(-1);
@@ -106,7 +106,7 @@ export function Timeline({ calls, thoughts, scope, openFile, setDisclosure, comp
       let row = <ToolRow call={first} scope={scope} openFile={openFile} setDisclosure={setDisclosure} />;
       if (rest.length) {
         const { title, counted } = describeGroup(group);
-        const counts = new Map<AgentToolCall['status'], number>();
+        const counts = new Map<AgentToolCallView['status'], number>();
         for (const call of group) counts.set(call.status, (counts.get(call.status) ?? 0) + 1);
         const statuses = counts.size === 1 ? toolLabels[first.status]
           : [...counts].map(([value, count]) => `${count} ${toolLabels[value].toLowerCase()}`).join(' · ');

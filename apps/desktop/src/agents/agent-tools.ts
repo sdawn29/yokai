@@ -5,7 +5,7 @@ import type { Workbench } from '@yokai/workbench-contract';
 import type { Json } from '@yokai/sdk';
 import { agentToolLimits } from '../config/constants';
 import { fitsJsonBudget } from '../shared/validation';
-import { toolPreview } from './adapter';
+import { outputPreview } from './adapter';
 import type { TurnContext } from './adapter';
 import { toolApprovalView } from './approval-view';
 
@@ -62,7 +62,7 @@ export async function callAgentTool(target: ToolOption | undefined, args: unknow
       return { error };
     }
     const text = JSON.stringify(result);
-    context.emitTool?.({ id, status: 'completed', output: toolPreview(text) });
+    context.emitTool?.({ id, status: 'completed', output: outputPreview(text) });
     return { text };
   } catch {
     signal.throwIfAborted();

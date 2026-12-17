@@ -1,10 +1,10 @@
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Button, ChevronRightIcon, FolderIcon, PageGroup, PageHeading } from '@yokai/ui';
-import type { AgentSession, Project } from '@yokai/workbench-contract';
+import type { AgentSessionView, Project } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
 import { projectFolderLabel, useRemoveProject } from '../../projects';
 
-export function ProjectOverview({ project, threads }: { project: Project; threads: AgentSession[] }) {
+export function ProjectOverview({ project, threads }: { project: Project; threads: AgentSessionView[] }) {
   const navigate = useNavigate();
   const remove = useRemoveProject();
 

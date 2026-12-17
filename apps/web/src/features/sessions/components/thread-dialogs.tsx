@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Button, Modal, TextField } from '@yokai/ui';
-import type { AgentSession } from '@yokai/workbench-contract';
+import type { AgentSessionView } from '@yokai/workbench-contract';
 import { usePreferences } from '../../../app/preferences';
 import { paths } from '../../../config/constants';
 import { useDeleteAgentSession, useUpdateAgentSession } from '../data/agent-mutations';
@@ -9,7 +9,7 @@ import { useSessionPreview } from '../preview-state';
 import type { HomeSessionId } from '../session-preview';
 
 /** Renaming and deleting, asked for from a thread's menu or by key. */
-export function ThreadDialogs({ sessions, current }: { sessions: AgentSession[]; current?: HomeSessionId }) {
+export function ThreadDialogs({ sessions, current }: { sessions: AgentSessionView[]; current?: HomeSessionId }) {
   const deleteId = useSessionPreview((state) => state.deleteRequest);
   const renameId = useSessionPreview((state) => state.renameRequest);
   const deleting = sessions.find(({ id }) => id === deleteId);
@@ -20,7 +20,7 @@ export function ThreadDialogs({ sessions, current }: { sessions: AgentSession[];
   </>;
 }
 
-function DeleteThread({ session, open }: { session: AgentSession; open: boolean }) {
+function DeleteThread({ session, open }: { session: AgentSessionView; open: boolean }) {
   const navigate = useNavigate();
   const remove = useDeleteAgentSession();
   const setDeleteRequest = useSessionPreview((state) => state.setDeleteRequest);
@@ -55,7 +55,7 @@ function DeleteThread({ session, open }: { session: AgentSession; open: boolean 
   </Modal>;
 }
 
-function RenameThread({ session }: { session: AgentSession }) {
+function RenameThread({ session }: { session: AgentSessionView }) {
   const update = useUpdateAgentSession();
   const setRenameRequest = useSessionPreview((state) => state.setRenameRequest);
   const [title, setTitle] = useState(session.title);

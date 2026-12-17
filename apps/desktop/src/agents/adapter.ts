@@ -49,7 +49,10 @@ export interface AgentThread {
   close(): void | Promise<void>;
 }
 
-export function toolPreview(text: string) {
-  const limit = agentActivityLimits.toolDetails;
+/** A tool's input or output, which is only kept while Yokai runs and so can be longer. */
+export const outputPreview = (text: string) => toolPreview(text, agentActivityLimits.toolOutput);
+
+/** Cuts a command or one side of a diff, which are saved. */
+export function toolPreview(text: string, limit: number = agentActivityLimits.toolDetails) {
   return text.length > limit ? `${text.slice(0, limit - 2)}\n…` : text;
 }

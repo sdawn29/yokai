@@ -1,4 +1,4 @@
-import type { DiffLine } from './tool-diff';
+import type { DiffLine } from './diff';
 
 export type TurnPatch = {
   path: string;

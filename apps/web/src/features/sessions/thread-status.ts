@@ -1,4 +1,4 @@
-import type { AgentSession, AgentTurn } from '@yokai/workbench-contract';
+import type { AgentSessionView, AgentTurnView } from '@yokai/workbench-contract';
 
 export type ThreadState = 'needs' | 'failed' | 'running' | 'unread';
 export interface ThreadStatus { state: ThreadState; label: 'Needs you' | 'Failed' | 'Running' | 'Unread' }
@@ -7,11 +7,11 @@ export interface ThreadStatus { state: ThreadState; label: 'Needs you' | 'Failed
 export const threadStates = ['needs', 'failed', 'running', 'unread'] as const satisfies readonly ThreadState[];
 const labels = { needs: 'Needs you', failed: 'Failed', running: 'Running', unread: 'Unread' } as const;
 
-export const isAsking = (turn: AgentTurn | undefined) =>
+export const isAsking = (turn: AgentTurnView | undefined) =>
   turn?.approval?.status === 'pending' || Boolean(turn?.questions?.some(({ status }) => status === 'pending'));
 
 /** What a thread asks of the user, if anything: shown beside its name in the sidebar. */
-export function threadStatus(session: Pick<AgentSession, 'turns' | 'unread'>): ThreadStatus | undefined {
+export function threadStatus(session: Pick<AgentSessionView, 'turns' | 'unread'>): ThreadStatus | undefined {
   const turn = session.turns.at(-1);
   const state = turn?.status === 'running' ? (isAsking(turn) ? 'needs' : 'running')
     : turn?.status === 'failed' ? 'failed' : session.unread ? 'unread' : undefined;
@@ -19,7 +19,7 @@ export function threadStatus(session: Pick<AgentSession, 'turns' | 'unread'>): T
 }
 
 /** When a thread was last worked on, or nothing for one that has not started. */
-export function threadActivity(session: Pick<AgentSession, 'turns'>) {
+export function threadActivity(session: Pick<AgentSessionView, 'turns'>) {
   const turn = session.turns.at(-1);
   return turn?.startedAt === undefined ? undefined : turn.startedAt + (turn.elapsedMs ?? 0);
 }

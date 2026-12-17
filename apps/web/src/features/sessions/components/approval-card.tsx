@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { AgentProvider, AgentTurn } from '@yokai/workbench-contract';
+import type { AgentProvider, AgentTurnView } from '@yokai/workbench-contract';
 import { agentProviderNames } from '@yokai/workbench-contract';
 import { Button, ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, CommandIcon, CornerDownLeftIcon,
   FileTypeIcon, TriangleAlertIcon } from '@yokai/ui';
@@ -9,7 +9,7 @@ import { AgentLogo } from './agent-logo';
 import { MarkdownReply } from './markdown-reply';
 import { DetailsBlock } from './tool-row';
 
-type Approval = NonNullable<AgentTurn['approval']>;
+type Approval = NonNullable<AgentTurnView['approval']>;
 type View = NonNullable<Approval['view']>;
 
 export function PendingApproval({ approval, provider, disabled, onAnswer }: {
