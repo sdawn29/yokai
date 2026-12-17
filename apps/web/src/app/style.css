@@ -174,7 +174,8 @@
   .markdown-reply table { @apply w-full border-collapse; }
   .markdown-reply :is(th, td) { @apply rule-b px-3 py-1.5 text-start; }
   .markdown-reply tbody tr:last-child td { @apply border-b-0; }
-  .markdown-reply th { @apply text-xs leading-5.5 font-semibold text-subtle; }
+  /* A header stays on one line; a table too wide for the reply scrolls sideways. */
+  .markdown-reply th { @apply text-xs leading-5.5 font-semibold whitespace-nowrap text-subtle; }
   .markdown-reply hr { @apply rule-t my-6; }
 
   /* Catppuccin Mocha, to match the file icons. */
