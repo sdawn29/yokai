@@ -202,6 +202,77 @@ function filesProfile(projectId: string, sessionId: string, secondId: string) {
   };
 }
 
+test('a reply renders math, diagrams, callouts, pictures, file links and runnable commands', {
+  timeout: 60_000, skip: process.platform === 'win32',
+}, async (context) => {
+  const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
+  const response = [
+    'Energy is $E = mc^2$ and it costs $5 or $10.', '$$\\sum_{i=1}^n i$$', '> [!WARNING]\n> Mind the gap.',
+    '<details><summary>More</summary>\n\nHidden words.\n\n</details>', '<img src="x" onerror="window.pwned=1"><script>window.pwned=2</script>',
+    '```mermaid\ngraph TD\n  Start --> Finish\n```', '![a dot](dot.png)', '![far](https://example.com/far.png)',
+    'Read [the draft](src/nested/draft.txt:3).', '- [x] shipped', '| a | b |\n|---|---|\n| 1 | 2 |', 'Noted[^1].\n\n[^1]: A footnote.', '```bash\necho ran-$((40+2))\n```',
+  ].join('\n\n');
+  const { page } = await launchWorkbench(context, false, false, { terminal: true, prepareProfile: async (profile) => {
+    await filesProfile(projectId, sessionId, secondId)(profile);
+    await writeFile(path.join(profile, 'source', 'dot.png'), Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpJ8QAAAABJRU5ErkJggg==', 'base64'));
+    const file = path.join(profile, 'workbench', 'threads.json');
+    const saved = JSON.parse(await readFile(file, 'utf8')) as { sessions: { turns: { response: string }[] }[] };
+    saved.sessions[0]!.turns[0]!.response = response;
+    await writeFile(file, JSON.stringify(saved));
+  } });
+  await openThread(page, 'Files conversation', 'saved draft');
+  const reply = page.locator('.markdown-reply');
+  await reply.locator('svg[role="img"]').first().waitFor();
+  assert.equal(await reply.locator('svg[role="img"]').count(), 2);
+  assert.equal(await reply.locator('li.task-list-item input:checked').count(), 1);
+  assert.equal(await reply.locator('table td').count(), 2);
+  await reply.getByText('A footnote.').waitFor();
+  assert.equal(await reply.locator('.hljs').count(), 1);
+  await reply.getByText('it costs $5 or $10.', { exact: false }).waitFor();
+  assert.equal(await reply.locator('blockquote[data-alert="warning"]').count(), 1);
+  await reply.getByText('More').click();
+  await reply.getByText('Hidden words.').waitFor();
+  assert.equal(await page.evaluate(() => (window as unknown as { pwned?: number }).pwned), undefined);
+  assert.equal(await reply.locator('script, [onerror]').count(), 0);
+  assert.equal(await reply.getByText('window.pwned').count(), 0);
+
+  const diagram = reply.getByRole('region', { name: 'Diagram' }).locator('img');
+  await diagram.waitFor({ timeout: 20_000 });
+  await waitForImage(diagram);
+  // A small diagram keeps its own size.
+  assert.ok((await diagram.boundingBox())!.width < 300);
+  await diagram.scrollIntoViewIfNeeded();
+  await waitForImage(reply.getByRole('img', { name: 'a dot' }));
+  // A picture from the web is not asked for until you say so.
+  await reply.getByRole('button', { name: 'Load picture' }).waitFor();
+
+  await reply.getByRole('button', { name: 'the draft' }).click();
+  await sidePane(page).getByText('The last file I opened').waitFor();
+
+  await reply.getByRole('button', { name: 'Run', exact: true }).click();
+  await sidePane(page).locator('.xterm-rows').filter({ hasText: 'ran-42' }).waitFor();
+});
+
+test('a long thread mounts only the turns near the view and stays at its end', { timeout: 60_000 }, async (context) => {
+  const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
+  const { page } = await launchWorkbench(context, false, false, { prepareProfile: async (profile) => {
+    await filesProfile(projectId, sessionId, secondId)(profile);
+    const file = path.join(profile, 'workbench', 'threads.json');
+    const saved = JSON.parse(await readFile(file, 'utf8')) as { sessions: { turns: unknown[] }[] };
+    saved.sessions[0]!.turns = Array.from({ length: 150 }, (_, index) => ({ id: randomUUID(), prompt: `Question ${index}`,
+      response: `Answer ${index}\n\n${'Some words in a paragraph. '.repeat(index % 7 * 8 + 1)}`, status: 'completed' }));
+    await writeFile(file, JSON.stringify(saved));
+  } });
+  await openThread(page, 'Files conversation', 'Question 3');
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  await log.getByText('Answer 149', { exact: true }).waitFor();
+  await reachedEnd(log);
+  assert.ok(await log.getByRole('article').count() < 60);
+  await log.evaluate((element) => { element.scrollTop = 0; element.dispatchEvent(new Event('scroll')); });
+  await log.getByText('Answer 0', { exact: true }).waitFor();
+});
+
 test('Settings saves provider configuration and applies it on restart', { timeout: 40_000 }, async (context) => {
   const server = createServer((request, response) => {
     if (request.url === '/api/tags') return void response.end(JSON.stringify({ models: [] }));

@@ -76,7 +76,7 @@ export async function readActivityFile(roots: readonly string[], reportedPath: s
 }
 
 /** The type a picture's first bytes give it. A file's name is not trusted to say. */
-function imageType(bytes: Buffer) {
+export function imageType(bytes: Buffer) {
   const starts = (at: number, ...expected: number[]) => expected.every((byte, index) => bytes[at + index] === byte);
   if (starts(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png';
   if (starts(0, 0xff, 0xd8, 0xff)) return 'image/jpeg';

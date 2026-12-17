@@ -61,10 +61,13 @@ const kinds = {
 
 const nameOf = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
 
-export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, turn, onOpenActivity, onActivityHandled, tabs, tab, onPaneChange, onCloseTab, view: { full, setFull } }: {
+export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile, scope, savedFilesPane, turn, onOpenActivity, onActivityHandled, tabs, tab, onPaneChange, onCloseTab, view: { full, setFull } }: {
   view: PaneView;
   onClose(): void;
   activityFile?: ActivitySelection;
+  /** A file a reply linked to, waiting to be shown. */
+  linkedFile?: { path: string; line?: number };
+  onLinkedHandled(): void;
   scope?: WorkspaceScope;
   savedFilesPane?: WorkspaceFilesState;
   /** The thread's last turn, whose edits the Changes tab lists. */
@@ -79,7 +82,12 @@ export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, turn
   const [paths, setPaths] = useState<Partial<Record<WorkspaceFilesTab, string>>>(() => Object.fromEntries(
     Object.entries({ files: savedFilesPane?.file, ...savedFilesPane?.tabFiles }).flatMap(([id, file]) => file ? [[id, file.path]] : [])));
   const [opened, setOpened] = useState<OpenedFile>();
-  const openings = useRef(0);
+  const [linked, setLinked] = useState<typeof linkedFile>();
+  if (linkedFile && linkedFile !== linked) {
+    setLinked(linkedFile);
+    setOpened((current) => ({ ...linkedFile, revision: (current?.revision ?? 0) + 1 }));
+  }
+  useEffect(() => { if (linkedFile) onLinkedHandled(); }, [linkedFile, onLinkedHandled]);
   const wasFull = useRef(full);
   const fullHint = useHint('view.fullView');
   const closeHint = useHint('view.rightSidebar');
@@ -112,7 +120,7 @@ export function HomeUtility({ onClose, activityFile, scope, savedFilesPane, turn
 
   /** Shows a workspace file in the Files tab being read, else the first one. */
   function openWorkspaceFile(path: string) {
-    setOpened({ path, revision: ++openings.current });
+    setOpened((current) => ({ path, revision: (current?.revision ?? 0) + 1 }));
     onPaneChange({ tab: filesTab, tabs: open.includes(filesTab) ? open : [...open, filesTab] });
   }
   const changes = scope

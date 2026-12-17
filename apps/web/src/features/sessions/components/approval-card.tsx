@@ -6,7 +6,7 @@ import { Button, ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTri
   FileTypeIcon, TriangleAlertIcon } from '@yokai/ui';
 import { nativeTrafficLights } from '../../../platform/client';
 import { AgentLogo } from './agent-logo';
-import { MarkdownReply } from './markdown-reply';
+import { MarkdownReply } from './markdown/markdown-reply';
 import { DetailsBlock } from './tool-row';
 
 type Approval = NonNullable<AgentTurnView['approval']>;

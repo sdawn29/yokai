@@ -52,6 +52,8 @@ function handler(tool: IpcHandlers['tool']): IpcHandlers {
     readActivityFile: async () => assert.fail('Unexpected activity file read'),
     readTurnDetails: async () => assert.fail('Unexpected detail read'),
     readTurnImage: async () => assert.fail('Unexpected picture read'),
+    readReplyImage: async () => assert.fail('Unexpected reply picture read'),
+    fetchReplyImage: async () => assert.fail('Unexpected picture fetch'),
     setActivityDiffContext: async () => assert.fail('Unexpected diff context update'),
     setActivityDiffPosition: async () => assert.fail('Unexpected diff position update'),
     setActivityDisclosure: async () => assert.fail('Unexpected activity disclosure update'),

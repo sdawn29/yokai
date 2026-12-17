@@ -1,7 +1,7 @@
 import type { AgentTurnView } from '@yokai/workbench-contract';
 import { Button, CopyButton } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
-import { MarkdownReply } from './markdown-reply';
+import { MarkdownReply } from './markdown/markdown-reply';
 
 export function ProposedPlan({ proposal, running, actions }: {
   proposal: NonNullable<AgentTurnView['proposedPlan']>;

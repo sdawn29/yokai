@@ -29,6 +29,7 @@ import { promptForCredential } from './credential-prompt';
 import { ExtensionManager } from '../extension/manager';
 import { listProjectSkills, readProjectSkill } from '../projects/project-skills';
 import { readActivityFile, readImageFile, workspaceAncestors, workspacePath } from '../projects/activity-file';
+import { fetchWebImage } from '../projects/web-image';
 import { listWorkspaceDirectory } from '../projects/workspace-directory';
 import { readWorkspaceChanges } from '../projects/workspace-changes';
 import { blockedWhileRunning, commitDiff, findRepository, pullRequestUrl, readBranches, readHistory, readRepositories, runGitAction } from '../projects/workspace-git';
@@ -55,7 +56,10 @@ import { cursorAcp, desktopLimits, isWorkbenchDocument, settingsStorage, setupCo
 import { agentChanged, fullscreenChanged, terminalOutput, workbenchChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
 import type { IpcHandlers } from './ipc';
 
-const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
+// The Markdown parser is WebAssembly, which 'wasm-unsafe-eval' lets compile without allowing eval.
+const csp = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; frame-src 'self'; form-action 'none'";
+/** Mermaid styles its drawing inline, so it has a page that may do that and can load nothing but its own scripts. */
+const diagramCsp = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'self'; form-action 'none'";
 protocol.registerSchemesAsPrivileged([{ scheme: workbenchScheme, privileges: { standard: true, secure: true } }]);
 app.setName('Yokai');
 const primary = app.requestSingleInstanceLock();
@@ -868,6 +872,9 @@ const handlers: IpcHandlers = {
       return readImageFile(saved ? [...roots, saved] : roots, image, signal);
     });
   }),
+  readReplyImage: (args) => run(args.requestId, (signal) =>
+    withWorkspace({ kind: 'thread', sessionId: args.sessionId }, (roots) => readImageFile(roots, args.path, signal))),
+  fetchReplyImage: (args) => run(args.requestId, (signal) => fetchWebImage(args.url, signal)),
   setActivityDiffContext: async (args) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
     agents.setActivityDiffContext(args);
@@ -1138,7 +1145,7 @@ const handlers: IpcHandlers = {
 async function loadWorkbenchAssets() {
   const directory = path.resolve(app.getAppPath(), '../web/dist');
   const assets = await readdir(path.join(directory, 'assets'), { withFileTypes: true });
-  const files = ['index.html', 'confirm.html', ...assets.filter((file) => file.isFile()).map((file) => `assets/${file.name}`)];
+  const files = ['index.html', 'confirm.html', 'diagram.html', ...assets.filter((file) => file.isFile()).map((file) => `assets/${file.name}`)];
   const allowed = new Map<string, { body: Uint8Array<ArrayBuffer>; type: string }>();
   const mime: Record<string, string> = {
     '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
@@ -1153,7 +1160,7 @@ async function loadWorkbenchAssets() {
     const asset = request.method === 'GET' && url.host === workbenchHost && !url.search && allowed.get(url.pathname);
     if (!asset) return new Response(null, { status: 404 });
     return new Response(asset.body, {
-      headers: { 'Content-Type': asset.type, 'Content-Security-Policy': csp, 'X-Content-Type-Options': 'nosniff' },
+      headers: { 'Content-Type': asset.type, 'Content-Security-Policy': url.pathname === '/diagram.html' ? diagramCsp : csp, 'X-Content-Type-Options': 'nosniff' },
     });
   });
 }
@@ -1185,7 +1192,10 @@ async function createWindow() {
     owner.on('leave-full-screen', () => publishFullscreen(false));
   }
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  contents.on('will-frame-navigate', (event) => event.preventDefault());
+  // The one frame the workbench holds is the page that draws diagrams.
+  contents.on('will-frame-navigate', (event) => {
+    if (event.isMainFrame || event.url !== workbenchOrigin + '/diagram.html') event.preventDefault();
+  });
   contents.on('will-attach-webview', (event) => event.preventDefault());
   contents.on('render-process-gone', () => { void cancelOperations(); });
   // Closing the only window quits, so it is asked about before the window goes.

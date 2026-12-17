@@ -59,6 +59,8 @@ export const browserClient: WorkbenchClient = {
     readActivityFile: desktopOnly,
     readTurnDetails: desktopOnly,
     readTurnImage: desktopOnly,
+    readReplyImage: desktopOnly,
+    fetchReplyImage: desktopOnly,
     setActivityDiffContext: desktopOnly,
     setActivityDiffPosition: desktopOnly,
     setActivityDisclosure: desktopOnly,

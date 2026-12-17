@@ -182,6 +182,18 @@ The Terminal tab is the one place where the renderer sends text that runs: keyst
 
 A shell is not sandboxed, and a program it leaves running in the background can outlive Yokai.
 
+**Run** on a shell code block in a reply opens a new terminal and runs the block at once, with no further confirmation. The text comes from an agent and may have been steered by what it read, so read it before pressing. The button appears only in a finished reply, and refuses a block holding control characters or marks that reorder text.
+
+## Agent replies
+
+A reply is untrusted text. The WebAssembly parser keeps only listed raw HTML tags, and the result is cut again to an allow list (`hast-util-sanitize`, GitHub's schema), so scripts, handlers and styles are removed. The parser's math is SVG, held to its drawing elements, with no links or handlers.
+
+The workbench policy includes `'wasm-unsafe-eval'` so the parser can compile. It does not allow `eval` or running text as JavaScript, but code already running in the window could compile WebAssembly of its own.
+
+Mermaid styles its drawing inline, which the workbench's policy refuses. It runs in `diagram.html`, the one frame the workbench holds, under a policy of its own that allows inline styles and its own scripts and nothing else. The SVG it returns is shown as a picture, so nothing in it runs. That frame shares the window's origin and is trusted code of the app; it is not a sandbox.
+
+A picture in the thread's folders is read by Electron main under the file preview rules. A picture on the web is fetched only when **Load picture** is pressed, after its address is shown, because an address can carry what an agent has read. Main fetches it without cookies, over https, up to 8 MiB, following at most three redirects, and refuses loopback and private network addresses. A name that changes its address between that check and the request is not guarded against.
+
 ## Preferences and app actions
 
 Main owns preferences in `workbench/preferences.json` and validates every change against a strict schema. Full access cannot be saved as a default.

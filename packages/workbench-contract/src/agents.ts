@@ -563,6 +563,20 @@ export const agentActions = {
       dataUrl: z.string().max(Math.ceil(turnImageBytes / 3) * 4 + 64).regex(/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/),
     }),
   },
+  /** A picture a reply names in the thread's own folders. */
+  readReplyImage: {
+    args: z.strictObject({ sessionId: z.uuid(), path: toolPath, requestId: z.uuid() }),
+    result: z.strictObject({
+      dataUrl: z.string().max(Math.ceil(turnImageBytes / 3) * 4 + 64).regex(/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/),
+    }),
+  },
+  /** A picture a reply names on the web, asked for by the person looking at it. */
+  fetchReplyImage: {
+    args: z.strictObject({ url: z.url({ protocol: /^https$/ }).max(2048), requestId: z.uuid() }),
+    result: z.strictObject({
+      dataUrl: z.string().max(Math.ceil(turnImageBytes / 3) * 4 + 64).regex(/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/),
+    }),
+  },
   setActivityDiffContext: {
     args: z.strictObject({
       ...activityFileTarget,

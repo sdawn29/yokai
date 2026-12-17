@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario } from '@yokai/workbench-contract';
 import type { AccessLevel, AgentModelSettings, AgentSessionView, MockScenario, NativeModels, AgentAttachment } from '@yokai/workbench-contract';
@@ -17,7 +17,9 @@ import { ModelCatalogFeedback } from './model-catalog-feedback';
 import { ComposerBranch } from './git/composer-branch';
 import { SessionComposer } from './session-composer';
 import { AgentReply, UserMessage } from './conversation-bubbles';
-import { MarkdownReply } from './markdown-reply';
+import { ReplyContext } from './markdown/context';
+import { MarkdownReply } from './markdown/markdown-reply';
+import { TurnList } from './turn-list';
 import { PromptActions, ReplyActions } from './message-actions';
 import { PendingApproval } from './approval-card';
 import { AttachmentList } from './attachment-list';
@@ -37,7 +39,7 @@ const scenarios = [
   { value: 'failure', label: 'Simulate failure' },
 ];
 
-export function AgentConversation({ session, grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, openFile }: {
+export function AgentConversation({ session, grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, openFile, openPath, runCommand }: {
   session: AgentSessionView;
   grokAvailable: boolean;
   codexAvailable: boolean;
@@ -45,6 +47,10 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   cursorAvailable: boolean;
   nativeModels?: NativeModels;
   openFile(turnId: string, toolCallId: string, path: string, diffLine?: number): void;
+  /** Opens a file a reply links to. */
+  openPath(path: string, line?: number): void;
+  /** Absent where there is no terminal. */
+  runCommand?(command: string): Promise<void>;
 }) {
   const draft = useSessionPreview((state) => state.drafts[session.id] ?? '');
   const attachments = useSessionPreview((state) => state.attachments[session.id]);
@@ -64,6 +70,15 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const log = useRef<HTMLDivElement>(null);
   const composerInput = useRef<HTMLTextAreaElement>(null);
   const { away, follow, onScroll, onClickCapture } = useFollowEnd(log);
+  // Every reply reads this, so it stays one object while the callbacks behind it change.
+  const actionsForReplies = useRef({ openPath, runCommand });
+  useLayoutEffect(() => { actionsForReplies.current = { openPath, runCommand }; });
+  const canRun = Boolean(runCommand);
+  const reply = useMemo(() => ({
+    sessionId: session.id,
+    openFile: (path: string, line?: number) => actionsForReplies.current.openPath(path, line),
+    ...(canRun && { run: (command: string) => actionsForReplies.current.runCommand!(command) }),
+  }), [session.id, canRun]);
   const [history] = useState(() => new Map(session.turns.map((turn) => [turn.id, turn.steers?.length ?? 0])));
   const latest = session.turns.at(-1);
   const active = latest?.status === 'running' ? latest : undefined;
@@ -215,7 +230,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
             ? isNativeAgent(session.provider) ? `Yokai sends prompts to your configured ${providerName} model.` : `${providerName} handles prompts using its CLI account and permissions.`
             : 'Send a message to test streaming. Use the Scenario menu to try tool activity, an approval or a failure.'}</p>
         </div>}
-        {session.turns.map((turn) => {
+        <ReplyContext value={reply}><TurnList turns={session.turns} log={log}>{(turn) => {
           const hasReply = Boolean(turn.status === 'running' || turn.proposedPlan || turn.response || turn.responseTruncated || turn.approval || turn.plan?.length || turn.toolCalls?.length || turn.images?.length || turn.notices?.length || turn.questions?.length || turn.error
             || turn.startedAt !== undefined || turn.elapsedMs !== undefined || turn.status === 'stopped' || turn.status === 'interrupted');
           const forkTarget = fork.variables?.turnId === turn.id;
@@ -280,7 +295,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
               </div>}
             </AgentReply>}
           </article>;
-        })}
+        }}</TurnList></ReplyContext>
         {actions.error && !connectionError && <p role="alert" className="text-ui">{actions.error.message}</p>}
       </div>
     </div>

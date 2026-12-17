@@ -177,6 +177,18 @@
   /* A header stays on one line; a table too wide for the reply scrolls sideways. */
   .markdown-reply th { @apply text-xs leading-5.5 font-semibold whitespace-nowrap text-subtle; }
   .markdown-reply hr { @apply rule-t my-6; }
+  .markdown-reply .reply-file { @apply inline-flex max-w-full items-center gap-1 rounded-md bg-ink/8 px-1.25 align-bottom text-info hover:bg-selected; }
+  .markdown-reply > svg[role="img"] { @apply max-w-full; }
+  .markdown-reply details > summary { @apply cursor-pointer text-muted; }
+  .markdown-reply details > summary ~ * { @apply mt-2; }
+  .markdown-reply blockquote[data-alert]::before { @apply block text-xs font-semibold text-ink; }
+  .markdown-reply blockquote[data-alert="note"]::before { content: "Note"; }
+  .markdown-reply blockquote[data-alert="tip"]::before { content: "Tip"; }
+  .markdown-reply blockquote[data-alert="important"]::before { content: "Important"; }
+  .markdown-reply blockquote[data-alert="warning"]::before { content: "Warning"; }
+  .markdown-reply blockquote[data-alert="caution"]::before { content: "Caution"; }
+  .markdown-reply blockquote[data-alert] > p:empty { @apply hidden; }
+  .diagram-frame { @apply pointer-events-none fixed top-0 h-150 w-200 border-0 opacity-0; inset-inline-start: -10000px; }
 
   /* Catppuccin Mocha, to match the file icons. */
   :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-selector-pseudo) { @apply text-(--syntax-keyword); }

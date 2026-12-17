@@ -37,6 +37,8 @@ export const workbenchChannels = {
   readActivityFile: 'yokai:readActivityFile',
   readTurnDetails: 'yokai:readTurnDetails',
   readTurnImage: 'yokai:readTurnImage',
+  readReplyImage: 'yokai:readReplyImage',
+  fetchReplyImage: 'yokai:fetchReplyImage',
   setActivityDiffContext: 'yokai:setActivityDiffContext',
   setActivityDiffPosition: 'yokai:setActivityDiffPosition',
   setActivityDisclosure: 'yokai:setActivityDisclosure',

@@ -199,7 +199,7 @@ Details are flat `inset` blocks, never an overlay surface, with no radius of the
 
 ### Replies
 
-Agent replies are Markdown laid out as a document. First and second level headings are 15 px with 24 px above; lower levels are 14 px semibold with 16 px above. Tables sit in a 1 px `line` group with 14 px radius, rules between rows and small subtle column labels. Code blocks are flat `inset` with the same hairline and a plain language label. Inline code has a light ink tint. Links are `info` and underline on hover: the one use of a tone that is not a state.
+Agent replies are Markdown laid out as a document. First and second level headings are 15 px with 24 px above; lower levels are 14 px semibold with 16 px above. Tables sit in a 1 px `line` group with 14 px radius, rules between rows and small subtle column labels. Code blocks are flat `inset` with the same hairline, a plain language label and quiet **Run**, **Wrap** and copy actions. Callouts are quotes with a bold label, and diagrams are grayscale at their own size inside a hairline. Inline code has a light ink tint. Links are `info` and underline on hover: the one use of a tone that is not a state.
 
 ### Composer
 

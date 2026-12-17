@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { continuesToolGroup } from '@yokai/workbench-contract';
 import type { AgentToolCallView, AgentTurnView } from '@yokai/workbench-contract';
 import { Button, StatusLabel } from '@yokai/ui';
-import { MarkdownReply } from './markdown-reply';
+import { MarkdownReply } from './markdown/markdown-reply';
 import { Disclosure, ToolLabel, toolLabels, ToolRow, toolVerbs } from './tool-row';
 import type { OpenToolFile, SetDisclosure, TurnScope } from './tool-row';
 

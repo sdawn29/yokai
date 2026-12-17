@@ -11,7 +11,7 @@ import type { ActivityFileRequest } from './activity-file-preview';
 
 export type ActivitySelection = { request: ActivityFileRequest; revision: number };
 /** A workspace file to show and point out in the tree. */
-export type OpenedFile = { path: string; revision: number };
+export type OpenedFile = { path: string; line?: number; revision: number };
 type Directory = Actions['listWorkspaceDirectory']['result'];
 type Preview = { file?: Actions['readWorkspaceFile']['result'] & { line?: number }; error?: string };
 type PaneUpdate = Omit<Actions['setWorkspaceFilesState']['args'], 'sessionId'>;
@@ -73,7 +73,7 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
     ...Object.fromEntries(Object.entries({ ...(savedPane?.file ? { files: savedPane.file } : {}), ...savedPane?.tabFiles })
       .map(([id, file]) => [id, { kind: 'workspace', ...file, restored: true }])),
     ...(activity ? { [tab]: { kind: 'activity', activity } } : {}),
-    ...(opened ? { [tab]: { kind: 'workspace', path: opened.path, reveal: true } } : {}),
+    ...(opened ? { [tab]: { kind: 'workspace', path: opened.path, line: opened.line, reveal: true } } : {}),
   }));
   const selection = selections[tab];
   const [preview, setPreview] = useState<Preview & { of: Selection }>();
@@ -164,7 +164,7 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
   useEffect(() => {
     if (!opened || opened.revision === seenOpened.current) return;
     seenOpened.current = opened.revision;
-    setSelections((current) => ({ ...current, [tab]: { kind: 'workspace', path: opened.path, reveal: true } }));
+    setSelections((current) => ({ ...current, [tab]: { kind: 'workspace', path: opened.path, line: opened.line, reveal: true } }));
   }, [opened, tab]);
 
   useEffect(() => {

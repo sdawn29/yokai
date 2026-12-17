@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { isFilesTab, isTerminalTab, openPaneTabs, workspaceFilesTabs } from '@yokai/workbench-contract';
+import { isFilesTab, isTerminalTab, openPaneTabs, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
 import type { AgentProvider, WorkspaceFilesState, WorkspacePaneTab, WorkspaceScope, WorkspaceTerminalTab } from '@yokai/workbench-contract';
 import { Button, CheckIcon, ChevronRightIcon, EmptyState, Modal, TerminalIcon, Disclosure } from '@yokai/ui';
 import { useLayout } from '../../app/layout-state';
@@ -14,7 +14,7 @@ import { focusTerminal } from '../terminal';
 import { AgentConversation } from './components/agent-conversation';
 import { ThreadActions } from './components/thread-actions';
 import { AgentReply, UserMessage } from './components/conversation-bubbles';
-import { MarkdownReply } from './components/markdown-reply';
+import { MarkdownReply } from './components/markdown/markdown-reply';
 import { NewThread } from './components/new-thread';
 import { SessionComposer } from './components/session-composer';
 import { SessionNavigation } from './components/session-navigation';
@@ -144,6 +144,8 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   const [busyTerminal, setBusyTerminal] = useState<{ sessionId: string; slot: WorkspaceTerminalTab }>();
   const [activityFile, setActivityFile] = useState<{ request: ActivityFileRequest; revision: number }>();
   const activityRevision = useRef(0);
+  const [linkedFile, setLinkedFile] = useState<{ sessionId: string; path: string; line?: number }>();
+  const onLinkedHandled = useCallback(() => setLinkedFile(undefined), []);
   const onActivityHandled = useCallback((revision: number) => {
     setActivityFile((current) => current?.revision === revision ? undefined : current);
   }, []);
@@ -198,6 +200,23 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     // The file opens in the Files tab being read, else the first one.
     const target = isFilesTab(utilityTab) && utilityTabs.includes(utilityTab) ? utilityTab : utilityTabs.find(isFilesTab) ?? 'files';
     void updateUtility({ open: true, tab: target, tabs: utilityTabs.includes(target) ? utilityTabs : [...utilityTabs, target] });
+  }
+
+  function openLinkedFile(path: string, line?: number) {
+    if (!agent) return;
+    setLinkedFile({ sessionId: agent.id, path, ...(line !== undefined && { line }) });
+    const target = isFilesTab(utilityTab) && utilityTabs.includes(utilityTab) ? utilityTab : utilityTabs.find(isFilesTab) ?? 'files';
+    void updateUtility({ open: true, tab: target, tabs: utilityTabs.includes(target) ? utilityTabs : [...utilityTabs, target] });
+  }
+
+  /** Runs a command in a terminal tab of its own, so it is never typed into a program already running in one. */
+  async function runInTerminal(sessionId: string, command: string) {
+    const slot = workspaceTerminalTabs.find((id) => !utilityTabs.includes(id));
+    if (!slot) throw new Error('Close a terminal first.');
+    await workbenchClient.terminals.open({ sessionId, slot, cols: 80, rows: 24 });
+    await workbenchClient.terminals.write({ sessionId, slot, data: `${command.replace(/\n/g, '\r')}\r` });
+    focusTerminal(slot);
+    addTab(slot);
   }
 
   /** Opens Changes on what is not committed. */
@@ -293,7 +312,8 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       size: workspaceSessionId ? { sessionId: workspaceSessionId, width: savedPane?.width, onCommit: (width) => updateUtility({ width }) } : undefined,
       content: (view) => sidebarOpen && <HomeUtility view={view} key={workspaceProjectId ?? (workspaceSessionId && `${workspaceSessionId}:${agent?.projectId ?? agent?.provider}`)}
         scope={scope} savedFilesPane={savedPane} turn={workspaceSessionId ? agent?.turns.at(-1) : undefined} onOpenActivity={openActivityFile} tabs={utilityTabs} tab={utilityTab} onPaneChange={(patch) => void updateUtility(patch)} onCloseTab={(closed) => void closeTab(closed)}
-        onActivityHandled={onActivityHandled} activityFile={agent && activityFile?.request.sessionId === agent.id ? activityFile : undefined}
+        onActivityHandled={onActivityHandled} onLinkedHandled={onLinkedHandled}
+        linkedFile={agent && linkedFile?.sessionId === agent.id ? linkedFile : undefined} activityFile={agent && activityFile?.request.sessionId === agent.id ? activityFile : undefined}
         onClose={async () => {
           await updateUtility({ open: false });
           requestAnimationFrame(() => document.getElementById('home-utility-open')?.focus());
@@ -324,7 +344,8 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       : sample ? <Conversation key={sample} sessionId={sample} />
       : agent ? <AgentConversation key={agent.id} session={agent} grokAvailable={grokAvailable} cursorAvailable={cursorAvailable}
         codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}
-        openFile={openActivityFile} />
+        openFile={openActivityFile} openPath={openLinkedFile}
+        runCommand={desktop ? (command) => runInTerminal(agent.id, command) : undefined} />
       : <div className="page-content">
           {agents.isPending ? <p role="status" className="loading-placeholder text-ui text-muted">Loading session</p>
             : <EmptyState title="Thread unavailable" description={agents.error?.message ?? 'Open a thread from the sidebar.'} />}

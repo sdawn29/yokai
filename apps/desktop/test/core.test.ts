@@ -36,6 +36,7 @@ import { AgentHistory, readLegacyThreads, parseStoredThreads, storedThread } fro
 import { AgentSessions, liveThreadLimit } from '../src/agents/sessions';
 import { createAgentFeed } from '../src/agents/agent-feed';
 import { agentView } from '../src/agents/agent-view';
+import { fetchWebImage } from '../src/projects/web-image';
 import { grokAcp, ollamaConfig } from '../src/config/constants';
 import { SettingsStore } from '../src/config/settings-store';
 import { nativeThread } from '../src/agents/native-thread';
@@ -2824,4 +2825,20 @@ test('a thread is answered for only as far as its access level goes', async (con
   models = { asksAt: ['full'] };
   assert.equal(await at('full'), 'denied denied');
   assert.throws(() => sessions.setAccess({ sessionId: sessions.create('mock'), access: 'full' }), { code: 'INVALID_INPUT' });
+});
+
+test('a reply picture comes only from a public https address', async () => {
+  const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
+  const asked: string[] = [];
+  const request = (responses: Response[]) => (async (url: URL) => { asked.push(url.href); return responses.shift()!; }) as unknown as typeof fetch;
+  const resolve = async (host: string) => [{ address: host === 'inside.example' ? '192.168.1.4' : '93.184.215.14', family: 4 }];
+  const get = (url: string, ...responses: Response[]) => fetchWebImage(url, new AbortController().signal, request(responses), resolve);
+
+  assert.match((await get('https://example.com/a.png', new Response(png))).dataUrl, /^data:image\/png;base64,/);
+  for (const url of ['http://example.com/a.png', 'https://127.0.0.1/a', 'https://[::1]/a', 'https://inside.example/a', 'https://a:b@example.com/a']) {
+    await assert.rejects(get(url), { code: 'FORBIDDEN' }, url);
+  }
+  await assert.rejects(get('https://example.com/a', new Response(null, { status: 302, headers: { location: 'https://inside.example/b' } })), { code: 'FORBIDDEN' });
+  await assert.rejects(get('https://example.com/a', new Response('<svg/>')), { code: 'INVALID_OUTPUT' });
+  assert.ok(!asked.some((url) => url.includes('inside') || url.includes('127.')));
 });
