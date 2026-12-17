@@ -126,7 +126,7 @@ export function ToolRunner({ tool }: { tool: Workbench['tools'][number] }) {
           <div className="ui-inset min-h-28">
             {error && <p role="alert" className="wrap-break-word p-2.5 text-ui leading-relaxed">{'code' in error ? String(error.code) + ' · ' : ''}{error.message}</p>}
             <p role="status" className={data !== undefined || error ? 'sr-only' : 'p-2.5 text-ui text-muted'}>
-              {isPending ? 'Running tool…' : data !== undefined ? 'Tool finished.' : error ? '' : 'Run the tool to see its output here.'}
+              {isPending ? 'Running tool' : data !== undefined ? 'Tool finished.' : error ? '' : 'Run the tool to see its output here.'}
             </p>
             {data !== undefined && <pre aria-label="Tool result" tabIndex={0}
               className="max-h-96 overflow-auto whitespace-pre-wrap wrap-break-word p-2.5 text-xs leading-5">{JSON.stringify(metadata, null, 2)}</pre>}
@@ -144,7 +144,7 @@ export function ToolRunner({ tool }: { tool: Workbench['tools'][number] }) {
         {isPending && <Button type="button" onClick={() => operation.current?.abort()}>Cancel</Button>}
         {example && <Button type="button" variant="secondary" disabled={(!showFields && input === example) || isPending}
           onClick={useExample}>Use example</Button>}
-        <Button type="submit" variant="primary" disabled={!canRun || isPending}>{isPending ? 'Running…' : 'Run tool'}</Button>
+        <Button type="submit" variant="primary" disabled={!canRun || isPending}>{isPending ? 'Running' : 'Run tool'}</Button>
       </div>
     </form>
     <Disclosure summary="Input schema" className="-mt-4 text-xs" triggerClassName="px-3 text-muted hover:text-ink">

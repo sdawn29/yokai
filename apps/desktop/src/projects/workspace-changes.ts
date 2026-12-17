@@ -11,7 +11,7 @@ const run = promisify(execFile);
 /** A repository's own config can name programs to run. These, and `filtersOff`, leave it nothing to run while reading. */
 const hardening = ['--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.allow=never'];
 
-async function git(folder: string, args: string[], signal: AbortSignal, maxBuffer = 1024 * 1024, config: NodeJS.ProcessEnv = {}) {
+export async function git(folder: string, args: string[], signal: AbortSignal, maxBuffer = 1024 * 1024, config: NodeJS.ProcessEnv = {}) {
   // GIT_DIR and its like would point these commands at another repository.
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
   const { stdout } = await run('git', ['-C', folder, ...hardening, ...args], {
@@ -37,7 +37,7 @@ function text(bytes: Buffer) {
  * The person's own filters, outside the repository, stay. Passed through the environment because a
  * filter's name may hold a `=`, which `-c` cannot carry.
  */
-async function filtersOff(folder: string, signal: AbortSignal): Promise<NodeJS.ProcessEnv> {
+export async function filtersOff(folder: string, signal: AbortSignal): Promise<NodeJS.ProcessEnv> {
   // Git answers with status 1 when nothing matches.
   const output = await git(folder, ['config', '--show-scope', '--null', '--name-only', '--get-regexp',
     '^filter\\..*\\.(clean|smudge|process|required)$'], signal).catch((error: { code?: unknown }) => {
@@ -53,7 +53,7 @@ async function filtersOff(folder: string, signal: AbortSignal): Promise<NodeJS.P
 }
 
 /** Relative paths and their status in one folder of a repository, or nothing outside one. */
-async function statuses(folder: string, signal: AbortSignal) {
+export async function statuses(folder: string, signal: AbortSignal) {
   try {
     await git(folder, ['rev-parse', '--is-inside-work-tree'], signal);
   } catch (error) {
@@ -76,6 +76,10 @@ async function statuses(folder: string, signal: AbortSignal) {
   const untracked = committed ? ['--others'] : ['--cached', '--others'];
   for (const name of names(await git(folder, ['ls-files', ...untracked, '--exclude-standard', '-z'], signal, 4 * 1024 * 1024))) {
     found.set(name, 'A');
+  }
+  // A conflicted file is listed once for each side; its name follows the tab.
+  for (const entry of names(await git(folder, ['ls-files', '--unmerged', '-z'], signal, 4 * 1024 * 1024))) {
+    found.set(entry.slice(entry.indexOf('\t') + 1), 'U');
   }
   return found;
 }
@@ -105,10 +109,25 @@ async function currentContents(folder: string, filename: string, signal: AbortSi
 }
 
 /** The branch checked out, or nothing on a detached head. */
-async function branchOf(folder: string, signal: AbortSignal) {
+export async function branchOf(folder: string, signal: AbortSignal) {
   const name = await git(folder, ['symbolic-ref', '--quiet', '--short', 'HEAD'], signal).then((output) => output.toString('utf8').trim(), () => '');
   signal.throwIfAborted();
   return name && name.length <= 256 ? name : undefined;
+}
+
+/** Which new files Git has never seen, and which files are staged with further edits on top. */
+async function flagsOf(folder: string, found: ReadonlyMap<string, WorkspaceChange['status']>, signal: AbortSignal) {
+  const list = async (args: string[], config?: NodeJS.ProcessEnv) => names(await git(folder, args, signal, 4 * 1024 * 1024, config));
+  const flags = new Map<string, Pick<WorkspaceChange, 'untracked' | 'partlyStaged'>>();
+  for (const name of await list(['ls-files', '--others', '--exclude-standard', '-z'])) flags.set(name, { untracked: true });
+  if (![...found.keys()].some((name) => !flags.has(name))) return flags;
+  const config = await filtersOff(folder, signal);
+  const staged = new Set(await list(['diff-index', '--cached', '--name-only', '--ignore-submodules=all', '--relative', '-z', 'HEAD'], config)
+    .catch(() => { signal.throwIfAborted(); return []; }));
+  for (const name of await list(['diff-files', '--name-only', '--ignore-submodules=all', '--relative', '-z'], config)) {
+    if (staged.has(name) && found.get(name) !== 'U') flags.set(name, { partlyStaged: true });
+  }
+  return flags;
 }
 
 export async function readWorkspaceChanges(roots: readonly string[], signal: AbortSignal): Promise<WorkspaceChanges> {
@@ -124,6 +143,7 @@ export async function readWorkspaceChanges(roots: readonly string[], signal: Abo
     const found = await statuses(root, signal);
     if (!found) continue;
     repository = true;
+    const flags = await flagsOf(root, found, signal);
     const branch = await branchOf(root, signal);
     branches.push({ path: root, ...(branch ? { branch } : {}) });
     for (const [name, status] of [...found].sort(([a], [b]) => a.localeCompare(b))) {
@@ -136,7 +156,7 @@ export async function readWorkspaceChanges(roots: readonly string[], signal: Abo
       }
       const before = status === 'A' ? {} : await committedContents(root, name, signal);
       const after = status === 'D' || before.skipped ? {} : await currentContents(root, filename, signal);
-      const file: WorkspaceChange = { path: filename, status, ...before, ...after };
+      const file: WorkspaceChange = { path: filename, status, ...flags.get(name), ...before, ...after };
       if (file.skipped) {
         delete file.before;
         delete file.after;

@@ -172,7 +172,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
             }
           }} className={`${addable ? 'px-1' : 'px-4'} max-h-40 min-h-8 min-w-0 flex-1 py-1.5 text-ui leading-5 placeholder:text-subtle [field-sizing:content]`} />
         {showHint && <span id={hintId} className={`order-last flex basis-full items-center gap-1.5 text-caption text-muted ${addable ? 'ps-11' : 'ps-4'} @lg:order-none @lg:h-8 @lg:basis-auto @lg:ps-0`}>
-          {pending ? <span role="status">{followUp === 'queue' ? 'Queueing…' : 'Steering…'}</span> : shortcut ? <>
+          {pending ? <span role="status">{followUp === 'queue' ? 'Queueing' : 'Steering'}</span> : shortcut ? <>
             <kbd aria-hidden="true" className="inline-flex items-center gap-1 font-sans leading-4 whitespace-nowrap text-ink">
               {shortcut.endsWith('↵') ? <>{shortcut.slice(0, -1)}<CornerDownLeftIcon size={13} /></> : shortcut}
             </kbd>
@@ -205,7 +205,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
           <p className="text-xs text-muted">{problem.text}</p>
         </div>}
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 px-1">
-        {context && <div ref={contextSlot} className="flex min-w-0 max-w-full items-center">{context}</div>}
+        {context && <div ref={contextSlot} className="flex min-w-0 max-w-full items-center gap-1.5">{context}</div>}
         {/* The switch sits in a menu, so an active plan stays in view here. */}
         {plan?.active && <BaseButton type="button" aria-label="Turn off Plan mode" disabled={plan.disabled}
           className="ui-chip ui-press text-info enabled:hover:bg-raised disabled:opacity-60"

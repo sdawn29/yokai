@@ -78,7 +78,7 @@ function Conversation({ sessionId }: { sessionId: SampleSessionId }) {
       </div>
     </div>
     <SessionComposer draft={draft} onDraft={(value) => write(sessionId, value)} onSend={submit}
-      limit={inputLimits.sampleMessage} placeholder={sessionId === 'new' ? 'Describe a task…' : 'Send a follow-up…'}
+      limit={inputLimits.sampleMessage} placeholder={sessionId === 'new' ? 'Describe a task' : 'Send a follow-up'}
       context={<span className="px-1.5 text-xs text-muted">Messages stay in this preview.</span>} />
   </>;
 }
@@ -318,7 +318,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       : overview ? project
       ? <ProjectOverview key={project.id} project={project} threads={agents.data?.sessions.filter((session) => session.projectId === project.id) ?? []} />
       : <div className="page-content">
-          {projects.isPending ? <p role="status" className="loading-placeholder text-ui text-muted">Loading project…</p>
+          {projects.isPending ? <p role="status" className="loading-placeholder text-ui text-muted">Loading project</p>
             : <EmptyState title="Project unavailable" description={projects.error?.message} />}
         </div>
       : sample ? <Conversation key={sample} sessionId={sample} />
@@ -326,7 +326,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
         codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}
         openFile={openActivityFile} />
       : <div className="page-content">
-          {agents.isPending ? <p role="status" className="loading-placeholder text-ui text-muted">Loading session…</p>
+          {agents.isPending ? <p role="status" className="loading-placeholder text-ui text-muted">Loading session</p>
             : <EmptyState title="Thread unavailable" description={agents.error?.message ?? 'Open a thread from the sidebar.'} />}
         </div>}
   </WorkspaceFrame>;

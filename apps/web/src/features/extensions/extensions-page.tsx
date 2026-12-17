@@ -98,7 +98,7 @@ export function ExtensionsPage({ extensionId }: { extensionId?: string }) {
     parent={!extensionId || extension ? 'Extensions' : undefined} heading={Boolean(extensionId && !extension)}
     sidebar={<HomeSidebar />}>
     <div className="page-content">
-      {isPending && <p role="status" className="loading-placeholder text-ui text-muted">Loading extensions…</p>}
+      {isPending && <p role="status" className="loading-placeholder text-ui text-muted">Loading extensions</p>}
       {(error || actions.error) && <p role="alert" className="text-ui">{(error ?? actions.error)?.message}</p>}
       {extensionId ? (extension && data ? <>
         <PageHeading title={extension.name} metadata={<>

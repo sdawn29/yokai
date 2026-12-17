@@ -14,6 +14,7 @@ import { ProposedPlan } from './plan-mode';
 import { catalogAsks } from './access-select';
 import { ModelPicker } from './model-picker';
 import { ModelCatalogFeedback } from './model-catalog-feedback';
+import { ComposerBranch } from './git/composer-branch';
 import { SessionComposer } from './session-composer';
 import { AgentReply, UserMessage } from './conversation-bubbles';
 import { MarkdownReply } from './markdown-reply';
@@ -352,8 +353,8 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput}
       limit={agentLimits.prompt} disabled={composerDisabled} followUp={queueing ? 'queue' : canSteer ? 'steer' : undefined}
       sending={steering.isPending}
-      placeholder={approval ? 'Waiting for your approval above…' : question ? 'Waiting for your answer above…'
-        : queueing ? 'Queue a message for after this response…' : canSteer ? 'Guide the current response…' : askSwitch?.active ? 'Ask about the code…' : planSwitch?.active ? 'Describe what to plan or revise…' : !isMock ? `Message ${providerName}…` : 'Message the mock agent…'}
+      placeholder={approval ? 'Waiting for your approval above' : question ? 'Waiting for your answer above'
+        : queueing ? 'Queue a message for after this response' : canSteer ? 'Guide the current response' : askSwitch?.active ? 'Ask about the code' : planSwitch?.active ? 'Describe what to plan or revise' : !isMock ? `Message ${providerName}` : 'Message the mock agent'}
       feedback={<>
         {steering.error && (steering.variables?.type === 'steer' || steering.variables?.type === 'queue') && <p role="alert" className="px-2 pb-1.5 text-xs text-danger">{steering.error.message}</p>}
         {(canSteer || queueing) && Boolean(attachments?.length) && <p className="px-2 pb-1.5 text-xs text-muted">Remove files to send a message now, or send them after this response.</p>}
@@ -380,8 +381,9 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
           {providerName} will answer the next message in a fresh agent session. Include any earlier context it needs.
         </p>}
       </>}
-      context={isMock && <Select label="Scenario" variant="outline" value={scenario} items={scenarios} disabled={busy}
+      context={(isMock || session.projectId) && <>{isMock && <Select label="Scenario" variant="outline" value={scenario} items={scenarios} disabled={busy}
         icon={<SlidersIcon size={14} />} side="top" onValueChange={(value) => setScenario(mockScenario.parse(value))} />}
+        {session.projectId && <ComposerBranch scope={{ kind: 'thread', sessionId: session.id }} stamp={`${active?.id ?? ''}:${busy}`} />}</>}
       options={!isMock || groups.length > 1 ? <ModelPicker value={modelValue} disabled={busy || pickerLocked}
         agents={groups} settings={session.modelSettings} scope={{ kind: 'thread', sessionId: session.id }}
         switchNotice={session.turns.length ? 'Switching agent starts a fresh session.' : undefined}

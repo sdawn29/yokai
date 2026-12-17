@@ -141,7 +141,7 @@ function ProviderPanel({ title, selected }: { title: string; selected: Provider 
 
   if (workbenchClient.mode === 'preview') return notice(<EmptyState title="Available in Yokai desktop" icon={<TerminalIcon size={17} />}
     description="Open the desktop app to set up providers on this device." />);
-  if (query.isPending) return notice(<p className="loading-placeholder ui-surface p-4 text-ui text-muted" role="status">Loading provider settings…</p>);
+  if (query.isPending) return notice(<p className="loading-placeholder ui-surface p-4 text-ui text-muted" role="status">Loading provider settings</p>);
   if (query.isError || !settings) return notice(<div className="ui-surface flex flex-wrap items-center gap-2 p-4">
     <p role="alert" className="text-ui">{query.error?.message ?? 'Provider settings are unavailable.'}</p>
     <Button variant="secondary" onClick={() => { void query.refetch(); }}>Retry</Button>

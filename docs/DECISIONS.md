@@ -201,3 +201,7 @@ On December 16, 2026, at the project owner's request, Yokai asks before an agent
 - Claude Code: taken from its security, permissions and Agent SDK documentation, not probed.
 
 Not verified: Grok Build with more than one project folder, and the dialog followed by a real reply from each CLI in the app.
+
+## Git actions from the window (December 17, 2026)
+
+Writes use the installed Git's porcelain (`add`, `commit`, `switch`, `restore`, `stash`, `pull`, `push`, `revert`) with the person's own config, so hooks, signing and credential helpers behave as they do in a terminal. Reads keep the hardened plumbing above. There is no staging area: a commit takes the checked files as they are on disk, and a partly staged file is marked. Diverged branches ask for rebase or merge each time. Tested with temporary repositories and a local bare remote on Git 2.54.0, macOS; sign-in failures are recognized from Git's messages and have not been tried against a real host. [git commit](https://git-scm.com/docs/git-commit) · [git switch](https://git-scm.com/docs/git-switch) · [git restore](https://git-scm.com/docs/git-restore)

@@ -281,7 +281,10 @@ export const workspaceSearchLimits = { results: 100, scanned: 20_000 } as const;
 export const workspaceChangeLimits = { files: 100, scanned: 500, bytes: 2 * 1024 * 1024 } as const;
 const workspaceChange = z.strictObject({
   path: workspacePath,
-  status: z.enum(['A', 'M', 'D']),
+  /** `U` is a file a merge or rebase left in conflict. */
+  status: z.enum(['A', 'M', 'D', 'U']),
+  untracked: z.boolean().optional(),
+  partlyStaged: z.boolean().optional(),
   before: z.string().max(activityFileBytes).optional(),
   after: z.string().max(activityFileBytes).optional(),
   /** Why the contents are not here. */
@@ -303,8 +306,10 @@ const workspaceSelection = z.strictObject({ path: workspacePath, line: fileLine.
 const workspacePaneTab = z.enum(workspacePaneTabs);
 export type WorkspacePaneTab = z.infer<typeof workspacePaneTab>;
 const changesView = {
-  source: z.enum(['turn', 'uncommitted']).optional(),
+  source: z.enum(['turn', 'uncommitted', 'history']).optional(),
   listHidden: z.boolean().optional(),
+  /** The changed files as one list instead of their folders. */
+  flat: z.boolean().optional(),
   listWidthPercent: z.number().min(workspaceTreeWidth.min).max(workspaceTreeWidth.max).optional(),
 };
 /** `mark` stands for the file's diff as it was when viewed, so a further edit makes it unviewed again. */

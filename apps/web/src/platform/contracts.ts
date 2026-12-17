@@ -66,6 +66,11 @@ export interface WorkbenchClient {
     listWorkspaceDirectory(args: Omit<Actions['listWorkspaceDirectory']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['listWorkspaceDirectory']['result']>;
     readWorkspaceFile(args: Omit<Actions['readWorkspaceFile']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readWorkspaceFile']['result']>;
     readWorkspaceChanges(args: Omit<Actions['readWorkspaceChanges']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readWorkspaceChanges']['result']>;
+    readRepositories(args: Omit<Actions['readRepositories']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readRepositories']['result']>;
+    readBranches(args: Omit<Actions['readGitBranches']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readGitBranches']['result']>;
+    readHistory(args: Omit<Actions['readGitHistory']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readGitHistory']['result']>;
+    runGit(args: Omit<Actions['runGitAction']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['runGitAction']['result']>;
+    writeCommitMessage(args: Omit<Actions['writeCommitMessage']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['writeCommitMessage']['result']>;
     searchWorkspaceFiles(args: Omit<Actions['searchWorkspaceFiles']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['searchWorkspaceFiles']['result']>;
     setWorkspaceFilesState(args: Actions['setWorkspaceFilesState']['args']): Promise<null>;
     searchConversations(query: string): Promise<Actions['searchConversations']['result']>;

@@ -159,7 +159,6 @@ function DiffBody({ sections, expanded, toggle, columns, renderRows }: DiffConte
             <Button aria-expanded={open} aria-controls={groupId} onClick={() => toggle(key)}
               className="min-h-6! w-full justify-start gap-3 rounded-none px-3 py-0 font-sans text-caption!
                 text-subtle hover:bg-raised hover:text-ink">
-              <span aria-hidden="true">⋯</span>
               <span>{open ? 'Hide' : <span className="sr-only">Show</span>} {lines.length} unchanged lines</span>
             </Button>
           </td>

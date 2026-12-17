@@ -9,6 +9,7 @@ This is the design system for Yokai's renderer (`apps/web`) and shared UI packag
 - **Color means state.** The interface is grayscale. Color appears only to say something: a link in a reply, a status, a warning, a failure, an addition or removal in a diff, an agent's access level, a provider's own mark, or a file's type: files and folders use the Catppuccin icons (`FileTypeIcon`, `FolderTypeIcon`), in the tree, tabs, diffs, changed files and tool rows.
 - **One clear hierarchy.** One page title, then headings, then body text, then metadata. Each level differs in size or weight, never both at once without reason.
 - **Shared pieces.** Every surface is built from components in `@yokai/ui`, which wrap UI SDK behaviors. A feature does not restyle a shared component or draw its own copy of one. Every copy action is `CopyButton`: a copy icon with an accessible name, which shows a check, or a warning if copying failed, for two seconds.
+- **No ellipses.** UI text never uses `…`, `...` or `⋯`, including menu items that open a dialog and loading messages. Text the user wrote may be marked where it is cut short. The `EllipsisIcon` menu button is an icon, not text.
 - **Dense, but legible.** Compact rows and controls, a little inset padding everywhere, readable secondary text.
 
 ## Layout
@@ -125,7 +126,7 @@ Use these from `@yokai/ui`. Each wraps a UI SDK primitive; follow the `ui-sdk` s
 | Variant | Look | Use |
 |---|---|---|
 | `primary` | Light gray fill, dark semibold text | The one main action on a screen: **Allow once**, **Run tool**, **Install** |
-| `secondary` | `raised` fill, no border | Other actions: **Edit JSON**, **Check again**, **Choose…** |
+| `secondary` | `raised` fill, no border | Other actions: **Edit JSON**, **Check again**, **Choose** |
 | `ghost` | Text only, `raised` on hover | Low-emphasis and icon actions: **Cancel**, **Guide**, ••• |
 | `danger` | Danger tint, danger text | Destructive actions: **Delete thread** |
 
@@ -140,7 +141,7 @@ Use these from `@yokai/ui`. Each wraps a UI SDK primitive; follow the `ui-sdk` s
 - `SegmentedControl` (and `PickerChoices` in the model picker) chooses between two to four options: an `inset` track with the selected segment in `selected` and semibold.
 - `PickerSlider` chooses along an ordered scale, such as effort.
 - `Switch` and `SwitchRow` change settings that apply at once.
-- `Select` and `ActionMenu` open floating lists; their triggers use a label or chip with no chevron.
+- `Select` and `ActionMenu` open floating lists; their triggers use a label or chip with no chevron. The **Changes** tab is the exception: its folder, branch, scope and Git action dropdowns sit among plain text and show a 12 px `Chevron`.
 
 ### Status label
 

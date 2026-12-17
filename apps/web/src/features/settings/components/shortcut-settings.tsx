@@ -73,7 +73,7 @@ export function ShortcutSettings() {
                 aria-label={`Change shortcut for ${label}, ${chord ? formatChord(chord, mac) : 'not set'}`}
                 onClick={() => start(id)} onBlur={() => setRecording((current) => current === id ? undefined : current)}
                 onKeyDown={recording === id ? (event) => record(id, event) : undefined}>
-                {recording === id ? 'Press keys…' : chord ? formatChord(chord, mac) : <span className="text-subtle">Not set</span>}
+                {recording === id ? 'Press keys' : chord ? formatChord(chord, mac) : <span className="text-subtle">Not set</span>}
               </Button>
             </div>
             {notice?.id === id && <div className="flex basis-full flex-wrap items-center justify-end gap-2">

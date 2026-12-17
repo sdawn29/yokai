@@ -98,7 +98,7 @@ Turn on **Plan mode** from the composer's **+** menu to have Codex explore a tas
 
 While Codex is working, type a follow-up and press **Enter**. Confirmed instructions appear in the same turn. Steering takes text only. If the turn has finished, your draft stays in the composer.
 
-Expand a file under a Codex reply to review the net changes for that turn in **Unified** or **Split** view. The **Changes** tab shows the latest turn as Codex reports updates. Use **Uncommitted** for a separate review of the working tree.
+Expand a file under a Codex reply to review the net changes for that turn in **Unified** or **Split** view. The **Changes** tab shows the latest turn as Codex reports updates. Use **Uncommitted** for a separate review of the working tree, and commit, push, switch branch, undo or open a pull request from the same tab. See [Git](docs/GIT.md).
 
 To explore a different direction, wait for Codex to finish and choose **Fork conversation** beside **Copy reply**. The new thread includes the selected reply and everything before it. It opens at **Ask** with an empty composer. Later messages and your draft stay in the original. Both threads use the same working files. Resume an older thread first. Forking is available only for replies Yokai can match to Codex history.
 

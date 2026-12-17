@@ -143,14 +143,14 @@ function Updates({ provider, custom, setup, state }: {
   const failure = setup.failures.find((entry) => entry.provider === provider && entry.kind === 'update');
   const { version, latest, updateCommand, updatable } = state;
 
-  return <Block title="Updates" hint={setup.checking ? 'Checking for a new version…' : checkedText(setup.checkedAt)}>
+  return <Block title="Updates" hint={setup.checking ? 'Checking for a new version' : checkedText(setup.checkedAt)}>
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <div className="grid min-w-0 flex-1 basis-40 gap-0.5">
         <p className="text-ui font-medium tabular-nums">
           {updatable ? <>{version} <span aria-label="to" className="text-subtle">→</span> {latest}</> : version ? `Version ${version}` : 'Version unknown'}
         </p>
         <p role="status" className={'text-xs ' + (failure ? 'text-danger' : 'text-muted')}>
-          {failure?.message ?? (job ? 'Updating…' : updatable ? 'A new version is available.'
+          {failure?.message ?? (job ? 'Updating' : updatable ? 'A new version is available.'
             : version && latest ? 'Up to date.' : 'No newer version is known.')}
         </p>
       </div>

@@ -36,7 +36,7 @@ export function ModelDefaults() {
     const listed = catalog?.options.map(({ id, name }) => ({ value: id, label: name })) ?? [];
     return {
       id: provider, label: name,
-      description: catalog ? undefined : 'Reading its model list…',
+      description: catalog ? undefined : 'Reading its model list',
       reset: chosen ? () => choose(provider) : undefined,
       control: <div className="flex flex-wrap justify-end gap-1">
         <Choice label={`${name} model`} value={chosen?.modelId ?? none}

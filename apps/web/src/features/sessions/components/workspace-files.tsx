@@ -328,7 +328,7 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
     <ResizableHandle aria-label="Resize file preview and tree" className="relative z-10 w-px shrink-0 cursor-col-resize bg-line hover:bg-edge data-dragging:bg-edge before:absolute before:inset-y-0 before:-inset-x-1" />
     <ResizablePanel minSize={minShare} maxSize={workspaceTreeWidth.max} collapsible
       className="flex min-h-0 min-w-0 flex-col gap-1.5 overflow-hidden p-0!">
-    {!roots ? !treeError && <p role="status" className="loading-placeholder p-2 text-xs text-muted">Loading workspace…</p>
+    {!roots ? !treeError && <p role="status" className="loading-placeholder p-2 text-xs text-muted">Loading workspace</p>
         : !roots.length ? <p className="p-2 text-xs text-muted">This thread has no workspace folder.</p>
           : <><FileSearch scope={scope} roots={roots} query={query} onQueryChange={setQuery} onOpen={openFound} />
           <div ref={tree} hidden={Boolean(query.trim())} className="min-h-0 flex-1 overflow-auto p-2 overscroll-contain [overflow-anchor:none]" onScroll={(event) => {

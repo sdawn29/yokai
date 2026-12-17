@@ -13,7 +13,7 @@ export function ToolsPage({ toolId }: { toolId?: string }) {
 
   return <WorkspaceFrame section="Tools" title={selected?.title ?? 'Tools'} parent={selected ? 'Tools' : undefined} heading={!selected} sidebar={<HomeSidebar />}>
     <div className="page-content max-w-[63.5rem]">
-      {isPending && <p role="status" className="text-ui text-muted">Loading tools…</p>}
+      {isPending && <p role="status" className="text-ui text-muted">Loading tools</p>}
       {error && <p role="alert" className="text-ui">{error.message}</p>}
       {tools.length > 0 && <nav aria-label="Registered tools" className="flex flex-wrap gap-1">
         {tools.map(({ id, title }) => <Link key={id} to={paths.tool} params={{ toolId: id }}

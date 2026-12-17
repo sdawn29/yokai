@@ -41,7 +41,7 @@ export function ReplyActions({ response, sentAt, onRetry, onFork, forking }: {
         <BranchIcon size={14} />
       </Button>
     </Tooltip>}
-    {forking && <span role="status" className="text-xs text-muted">Forking…</span>}
+    {forking && <span role="status" className="text-xs text-muted">Forking</span>}
     {onRetry && <Button type="button" aria-label="Retry" title="Retry" className={action} onClick={onRetry}>
       <RetryIcon size={14} />
     </Button>}

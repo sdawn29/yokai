@@ -2286,7 +2286,10 @@ test('Changes reviews what the last turn edited and what is not committed', { ti
       root = path.join(profile, 'source');
       const git = (...args: string[]) => execFileSync('git', ['-C', root, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
         '-c', 'commit.gpgsign=false', ...args], { stdio: 'ignore' });
-      git('init', '--quiet');
+      git('init', '--quiet', '--initial-branch=main');
+      git('config', 'user.name', 'Test');
+      git('config', 'user.email', 'test@example.invalid');
+      git('config', 'commit.gpgsign', 'false');
       git('add', '.');
       git('commit', '--quiet', '-m', 'first');
       await writeFile(path.join(root, 'notes', 'note.txt'), 'Another folder, changed');
@@ -2302,39 +2305,54 @@ test('Changes reviews what the last turn edited and what is not committed', { ti
   await pane.getByRole('button', { name: 'Full view', exact: true }).click();
   await pane.getByText('The last turn edited no files.').waitFor();
 
-  await pane.getByRole('radio', { name: 'Uncommitted' }).click();
+  const show = async (within: typeof pane, window: typeof page, name: string) => {
+    await within.getByRole('button', { name: 'Changes shown' }).click();
+    await window.getByRole('menuitemcheckbox', { name, exact: true }).click();
+  };
+  const fileMenu = async (name: string, item: string, role: 'menuitem' | 'menuitemcheckbox' = 'menuitem') => {
+    await pane.getByRole('button', { name: `Actions for ${name}` }).click();
+    await page.getByRole(role, { name: item, exact: true }).click();
+  };
+  await show(pane, page, 'Uncommitted');
   const list = pane.getByRole('navigation', { name: 'Files changed' });
+  // The tree fills its panel, and a folder still closes while the files are filtered.
+  const tree = list.getByRole('tree', { name: 'Changed file tree' });
+  await tree.waitFor();
+  assert.ok((await list.boundingBox())!.width - (await tree.boundingBox())!.width <= 16);
+  await pane.getByRole('searchbox', { name: 'Filter files' }).fill('new');
+  await tree.getByText('notes', { exact: true }).click();
+  await tree.getByText('new.txt').waitFor({ state: 'hidden' });
+  await pane.getByRole('searchbox', { name: 'Filter files' }).fill('');
+  await tree.getByText('note.txt').waitFor();
+  await pane.getByRole('button', { name: 'List', exact: true }).click();
   await list.getByRole('button', { name: /new\.txt/ }).waitFor();
   assert.deepEqual(await list.getByRole('button').evaluateAll((rows) => rows.map((row) => row.getAttribute('aria-label'))),
     ['notes/new.txt, added', 'notes/note.txt, modified']);
   await pane.getByText('0/2 viewed').waitFor();
   assert.equal(await list.locator('[data-file-icon="text"]').count(), 2);
-  await pane.getByRole('heading', { level: 2 }).locator('[data-file-icon="text"]').waitFor();
   await pane.getByRole('region', { name: 'Changes to notes/new.txt' }).getByText('A new note').waitFor();
-  await pane.getByRole('button', { name: 'Previous file' }).and(page.locator('[aria-disabled="true"]')).waitFor();
-  await pane.getByRole('button', { name: 'Next file' }).click();
   const diff = pane.getByRole('region', { name: 'Changes to notes/note.txt' });
   await diff.getByText('Another folder, changed').waitFor();
-  await pane.getByText('2/2', { exact: true }).waitFor();
-  // The list sits to the right of the diff.
+  // The list sits to the right of the diffs.
   const [diffBounds, listBounds] = [await diff.boundingBox(), await list.boundingBox()];
   assert.ok(diffBounds && listBounds && diffBounds.x < listBounds.x);
+  // A file Git has never seen is left out of the commit until it is included.
+  assert.equal(await pane.getByRole('checkbox', { name: 'Include notes/new.txt in the commit' }).getAttribute('aria-checked'), 'false');
+  assert.equal(await pane.getByRole('checkbox', { name: 'Include notes/note.txt in the commit' }).getAttribute('aria-checked'), 'true');
 
-  const viewed = pane.getByRole('button', { name: 'Viewed', exact: true });
-  await viewed.click();
+  await fileMenu('notes/note.txt', 'Viewed', 'menuitemcheckbox');
   await pane.getByText('1/2 viewed').waitFor();
-  assert.equal(await viewed.getAttribute('aria-pressed'), 'true');
+  await diff.waitFor({ state: 'detached' });
   // A further edit makes the file unviewed again.
   await writeFile(path.join(root, 'notes', 'note.txt'), 'Another folder, changed twice');
   await pane.getByRole('button', { name: 'Refresh changes' }).click();
-  await diff.getByText('Another folder, changed twice').waitFor();
   await pane.getByText('0/2 viewed').waitFor();
-  await viewed.click();
+  await fileMenu('notes/note.txt', 'Viewed', 'menuitemcheckbox');
   await pane.getByText('1/2 viewed').waitFor();
 
   await pane.getByRole('button', { name: 'Hide file list' }).click();
   await pane.getByRole('button', { name: 'Show file list' }).waitFor();
-  await pane.getByRole('button', { name: 'Open in Files' }).click();
+  await fileMenu('notes/note.txt', 'Open in Files');
   await pane.getByRole('tab', { name: 'note.txt' }).waitFor();
   await pane.getByLabel('Selected file preview').getByText('Another folder, changed twice').waitFor();
 
@@ -2343,32 +2361,55 @@ test('Changes reviews what the last turn edited and what is not committed', { ti
   const after = sidePane(restored);
   await after.getByRole('tab', { name: 'Changes', exact: true }).click();
   await after.getByRole('button', { name: 'Show file list' }).click();
-  await after.getByRole('radio', { name: 'Uncommitted' }).and(restored.locator('[aria-checked="true"]')).waitFor();
+  await after.getByRole('button', { name: 'Changes shown' }).filter({ hasText: 'Uncommitted' }).waitFor();
   await after.getByText('1/2 viewed').waitFor();
   // Changes opens once.
   await after.getByRole('button', { name: 'Add to the side pane' }).click();
   await restored.getByRole('menuitem', { name: 'Changes' }).click();
   assert.equal(await after.getByRole('tab', { name: 'Changes', exact: true }).count(), 1);
 
-  const [docked, listed] = [await after.getByRole('region', { name: 'Changes to notes/new.txt' }).boundingBox(),
-    await after.getByRole('navigation', { name: 'Files changed' }).boundingBox()];
-  // The docked pane is too narrow for two columns, so the list goes under a diff as wide as the pane.
-  assert.ok(docked && listed && listed.y >= docked.y + docked.height && Math.abs(docked.width - listed.width) < 2);
-  await after.getByRole('radio', { name: 'Last turn' }).click();
+  // The docked pane is too narrow for two columns, so the list takes the diffs' place until a file is chosen.
+  const newFile = after.getByRole('region', { name: 'Changes to notes/new.txt' });
+  assert.equal(await newFile.count(), 0);
+  await after.getByRole('navigation', { name: 'Files changed' }).getByRole('button', { name: 'notes/new.txt, added' }).click();
+  await newFile.getByText('A new note').waitFor();
+  await show(after, restored, 'Last turn');
   await restored.getByRole('combobox', { name: 'Scenario' }).click();
   await restored.getByRole('option', { name: 'Tool activity', exact: true }).click();
   await restored.getByRole('textbox', { name: 'Message' }).fill('edit something');
   await restored.getByRole('button', { name: 'Send message' }).click();
-  await after.getByRole('navigation', { name: 'Files changed' }).getByRole('button', { name: 'sample.test.ts, modified' }).waitFor();
-  await after.getByRole('region', { name: 'Changes to sample.test.ts' }).getByText('const dir = await makeTempDir();').waitFor();
+  const sample = after.getByRole('region', { name: 'Changes to sample.test.ts' });
+  await sample.getByText('const dir = await makeTempDir();').waitFor();
   // Both sides of a diff are highlighted as the file's language.
-  assert.equal(await after.getByRole('region', { name: 'Changes to sample.test.ts' }).locator('.hljs-keyword').filter({ hasText: 'const' }).count(), 3);
-  await after.getByRole('navigation', { name: 'Files changed' }).locator('[data-file-icon="typescript-test"]').waitFor();
+  assert.equal(await sample.locator('.hljs-keyword').filter({ hasText: 'const' }).count(), 3);
+
+  // The mock turn waits for an answer, and switching waits for the turn.
+  await restored.getByRole('button', { name: 'Allow once' }).click();
+  await show(after, restored, 'Uncommitted');
+  await after.getByRole('checkbox', { name: 'Include notes/new.txt in the commit' }).click();
+  await after.getByRole('button', { name: 'Commit', exact: true }).click();
+  const dialog = restored.getByRole('dialog', { name: 'Commit changes' });
+  await dialog.getByRole('textbox', { name: 'Message, optional' }).fill('Add a note');
+  await dialog.getByRole('button', { name: 'Commit', exact: true }).click();
+  await after.getByText('Everything is committed').waitFor();
+  const read = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
+  assert.equal(read('log', '--format=%s', '-1'), 'Add a note');
+
+  await restored.getByRole('button', { name: 'Branch main', exact: true }).first().click();
+  await restored.getByRole('combobox', { name: 'Find or create a branch' }).fill('feature/note');
+  await restored.getByRole('option', { name: /Create/ }).click();
+  await restored.getByRole('button', { name: 'Branch feature/note' }).first().waitFor();
+  assert.equal(read('symbolic-ref', '--short', 'HEAD'), 'feature/note');
+
+  await show(after, restored, 'Commits');
+  await after.getByRole('list', { name: 'Commits' }).getByText('Add a note').waitFor();
 
   await rm(path.join(root, '.git'), { recursive: true });
-  await after.getByRole('radio', { name: 'Uncommitted' }).click();
+  await show(after, restored, 'Uncommitted');
   await after.getByRole('button', { name: 'Refresh changes' }).click();
-  await after.getByText('This folder is not a Git repository.').waitFor();
+  await after.getByText('Not a Git repository').waitFor();
+  await after.getByRole('button', { name: 'Initialize Git' }).click();
+  await after.getByRole('button', { name: /^Commit/ }).first().waitFor();
 });
 
 test('Summary shows where the thread works and what its last turn did', { timeout: 60_000 }, async (context) => {
@@ -2435,8 +2476,8 @@ test('Summary shows where the thread works and what its last turn did', { timeou
   await changes.getByRole('button', { name: /^Review/ }).click();
   const pane = sidePane(page);
   await pane.getByRole('tab', { name: 'Changes', exact: true }).and(page.locator('[aria-selected="true"]')).waitFor();
-  await pane.getByRole('radio', { name: 'Uncommitted' }).and(page.locator('[aria-checked="true"]')).waitFor();
-  await pane.getByRole('navigation', { name: 'Files changed' }).getByRole('button', { name: 'notes/new.txt, added' }).waitFor();
+  await pane.getByRole('button', { name: 'Changes shown' }).filter({ hasText: 'Uncommitted' }).waitFor();
+  await pane.getByRole('button', { name: 'notes/new.txt, added' }).waitFor();
 
   // Escape closes it and gives focus back to its button.
   await card.getByRole('button', { name: 'Close summary' }).focus();

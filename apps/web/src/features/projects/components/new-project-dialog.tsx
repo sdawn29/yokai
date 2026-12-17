@@ -93,7 +93,7 @@ export function NewProjectDialog({ onCreated }: { onCreated(project: Project): v
         <div className="rule-t flex flex-wrap justify-end gap-1.5 pt-3">
           <Button type="button" className="enabled:text-muted enabled:hover:text-ink" disabled={pending} onClick={close}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={!ready}>
-            {add.isPending ? 'Creating project…' : 'Create project'}
+            {add.isPending ? 'Creating project' : 'Create project'}
           </Button>
         </div>
       </form>

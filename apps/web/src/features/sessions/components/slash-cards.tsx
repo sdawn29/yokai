@@ -17,7 +17,7 @@ export function SkillCard({ projectId, skill }: { projectId: string; skill: Proj
       <span className="shrink-0 text-caption text-subtle">{projectFolderLabel(skill.folder)}</span>
     </span>
     <span className="line-clamp-6 text-caption text-muted">
-      {text.isPending ? 'Reading the skill…' : description ?? 'This skill has no description.'}
+      {text.isPending ? 'Reading the skill' : description ?? 'This skill has no description.'}
     </span>
   </div>;
 }

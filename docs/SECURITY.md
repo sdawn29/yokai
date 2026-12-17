@@ -145,9 +145,17 @@ Project registration accepts only directory selections made through the native p
 
 ## Uncommitted changes
 
-The Changes tab runs the installed `git` in the main process, only in the thread's or project's own folders, and only when **Uncommitted** is shown. The renderer names a thread or project, never a folder or a Git argument. A repository is untrusted data whose config can name programs to run, so Yokai uses `rev-parse`, `config`, `diff-index --name-status`, `ls-files` and `cat-file` only, with fsmonitor, hooks, transports and lazy fetching off, inherited `GIT_*` variables removed, submodules not entered, and every content filter the repository itself configures emptied. Filters from the person's own global or system config still run. No command writes to the repository. Working files are read through the same bounded reader as previews: links are not followed, and only UTF-8 text is returned. A response holds at most 100 files, 256 KiB a file and 2 MiB in all, and each command times out after 10 seconds.
+The Changes tab runs the installed `git` in the main process, only in the thread's or project's own folders. This section is about reading; see [Git actions](#git-actions) for writing. The renderer names a thread or project, never a folder or a Git argument. A repository is untrusted data whose config can name programs to run, so Yokai reads with plumbing and listing commands (`rev-parse`, `config`, `diff-index`, `diff-files`, `ls-files`, `cat-file`, `symbolic-ref`, `for-each-ref`, `rev-list`, `log`, `remote`), with fsmonitor, hooks, transports and lazy fetching off, inherited `GIT_*` variables removed, submodules not entered, and every content filter the repository itself configures emptied. Filters from the person's own global or system config still run. No command here writes to the repository. Working files are read through the same bounded reader as previews: links are not followed, and only UTF-8 text is returned. A response holds at most 100 files, 256 KiB a file and 2 MiB in all, and each command times out after 10 seconds.
 
 This narrows what reading a repository can do. It is not a sandbox: a flaw in Git itself would run with the desktop app's rights.
+
+## Git actions
+
+Initialize, commit, push, pull, fetch, switch, stash, discard, undo, revert and conflict steps run only when the person asks in the window. No agent or extension is offered them. The renderer sends a thread or project, one of its repositories, a named action, file paths, branch names, commit hashes and a message, never Git arguments. Paths must be inside the repository and one of the workspace's folders and are read literally; branch names are checked by Git and cannot start with `-`.
+
+These actions run with the person's own Git config, so the repository's hooks, filters and remote helpers run with their account. Every action but `init` needs the folder to be trusted. Git never prompts, and Yokai stores no credentials. Actions that change files are refused while an agent turn runs in the repository; commit, push and fetch are not. Discarding a file Git has no copy of moves it to the Trash. Force push and `reset --hard` are not offered. **Open pull request** opens a compare page built from the remote's host and path, without any credentials in the remote URL.
+
+An empty commit message is written by the thread's agent, or the helper model set in Settings. The diff of the checked files, cut at 12,000 characters, is sent to that provider. It is read with the repository's filters emptied.
 
 ## Branch names
 

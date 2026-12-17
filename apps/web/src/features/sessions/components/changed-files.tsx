@@ -13,8 +13,9 @@ function Counts({ added, removed }: { added: number; removed: number }) {
   </span>;
 }
 
-export function PatchView({ patch }: { patch: TurnPatch }) {
-  const view = useLayout((state) => state.diffView);
+export function PatchView({ patch, view: forced }: { patch: TurnPatch; view?: 'unified' | 'split' }) {
+  const chosen = useLayout((state) => state.diffView);
+  const view = forced ?? chosen;
   return <>
     {patch.metadata.map((line) => <p key={line} className="px-3 py-1 text-xs wrap-anywhere text-muted">{line}</p>)}
     {patch.hunks.map(({ key, lines }) => <div key={key}>

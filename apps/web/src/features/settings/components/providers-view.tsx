@@ -32,14 +32,14 @@ export function ProvidersView({ settings, selected, busy, saved, error, onChange
   const preferences = useSetPreferences();
   const checking = check.isPending || Boolean(setup?.checking);
   const ready = setup?.providers.filter((state) => isReady(settings, state)).length;
-  const checked = checking ? 'Checking for updates…'
+  const checked = checking ? 'Checking for updates'
     : setup?.checkFailed ? 'Some versions could not be checked.' : checkedText(setup?.checkedAt);
 
   return <>
     <PageHeading title="Providers" id="settings-panel"
-      description={ready === undefined ? 'Checking this computer…' : `${ready} of ${setup?.providers.length} ready. ${checked}`}
+      description={ready === undefined ? 'Checking this computer' : `${ready} of ${setup?.providers.length} ready. ${checked}`}
       actions={<Button variant="secondary" disabled={checking} onClick={() => check.mutate({ kind: 'check' })}>
-        {checking ? 'Checking…' : 'Check for updates'}
+        {checking ? 'Checking' : 'Check for updates'}
       </Button>} />
     {[error, query.error?.message, check.error?.message].map((message) => message &&
       <p key={message} role="alert" className="ui-surface p-3 text-ui">{message}</p>)}

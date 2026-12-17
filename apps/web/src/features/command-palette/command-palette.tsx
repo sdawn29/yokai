@@ -47,7 +47,7 @@ export function CommandPalette() {
     if (operation.current) return;
     const controller = new AbortController();
     operation.current = controller;
-    const message = toast.loading('Running command…', { dismissible: false });
+    const message = toast.loading('Running command', { dismissible: false });
     command.mutate({ id, signal: controller.signal }, {
       onSettled: (result, error) => {
         operation.current = undefined;

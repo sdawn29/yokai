@@ -39,7 +39,7 @@ export function FileSearch({ scope, roots, query, onQueryChange, onOpen }: {
     </div>
     {wanted && <div className="min-h-0 flex-1 overflow-auto overscroll-contain p-2">
       {error ? <p role="alert" className="px-1.5 text-xs wrap-anywhere">{error.message}</p>
-        : !data ? <p role="status" className="px-1.5 text-xs text-muted">Searching…</p>
+        : !data ? <p role="status" className="px-1.5 text-xs text-muted">Searching</p>
           : !data.entries.length ? <p role="status" className="px-1.5 text-xs text-muted">No matching files.</p>
             : <ul aria-label="Matching files">{data.entries.map(({ path }) => {
               const name = nameIn(roots, path);

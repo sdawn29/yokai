@@ -9,7 +9,7 @@ export function providerEnabled(settings: SettingsSnapshot, provider: ProviderId
 export function jobLabel(job: { kind: SetupJobKind; percent?: number }) {
   const percent = job.percent === undefined ? '' : ` ${job.percent}%`;
   return {
-    install: 'Installing…', signIn: 'Signing in', update: 'Updating…', model: 'Downloading…' + percent,
+    install: 'Installing', signIn: 'Signing in', update: 'Updating', model: 'Downloading' + percent,
   }[job.kind];
 }
 
@@ -30,7 +30,7 @@ export function providerStatus(settings: SettingsSnapshot, setup: SetupSnapshot 
   if (failure) return { indicator: 'failed', label: failed[failure.kind] } as const;
   if (!providerEnabled(settings, provider)) return { indicator: 'off', label: 'Off' } as const;
   const state = setup?.providers.find((entry) => entry.provider === provider);
-  if (!state) return { indicator: 'off', label: 'Checking…' } as const;
+  if (!state) return { indicator: 'off', label: 'Checking' } as const;
   const external = externalAgentProvider.safeParse(provider).success;
   if (!state.installed) return { indicator: 'off', label: external ? 'Not installed' : 'Not running' } as const;
   if (state.signIn === 'out') return { indicator: 'attention', label: 'Sign in needed' } as const;

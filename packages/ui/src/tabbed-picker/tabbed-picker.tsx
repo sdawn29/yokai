@@ -172,7 +172,7 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
         onKeyDownCapture={() => setPointer(false)} onPointerDownCapture={() => setPointer(true)}>
         <div className="rule-b ui-focus-proxy flex h-9 shrink-0 items-center gap-2 px-3">
           <SearchIcon size={16} className="shrink-0 text-subtle" aria-hidden="true" />
-          <CommandInput id={inputId} aria-label={searchLabel} placeholder={searchLabel + '…'} autoComplete="off"
+          <CommandInput id={inputId} aria-label={searchLabel} placeholder={searchLabel} autoComplete="off"
             onKeyDown={(event) => { if (event.key === 'Enter' && results.length === 0) event.preventDefault(); }}
             className="ui-focus-delegate h-control min-w-0 flex-1 border-0 bg-transparent p-0 text-ui text-ink placeholder:text-subtle" />
           <span aria-hidden="true" className="shrink-0 text-caption text-subtle">esc</span>

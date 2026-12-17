@@ -15,6 +15,7 @@ import { catalogAsks } from './access-select';
 import { ModelPicker } from './model-picker';
 import { useHint } from '../../shortcuts';
 import { ModelCatalogFeedback } from './model-catalog-feedback';
+import { ComposerBranch } from './git/composer-branch';
 import { SessionComposer } from './session-composer';
 
 const noProject = 'standalone';
@@ -143,7 +144,7 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
       plan={planSwitch && { ...planSwitch, disabled: loading || create.isPending || configuringModel }}
       ask={askSwitch && { ...askSwitch, disabled: loading || create.isPending || configuringModel }}
       draft={draft} onDraft={(value) => setDraft('new', value)} onSend={send}
-      disabled={disabled || configuringModel} limit={agentLimits.prompt} placeholder={askSwitch?.active ? "Ask about the code…" : planSwitch?.active ? "Describe what to plan…" : "Describe a task…"} focusOnMount
+      disabled={disabled || configuringModel} limit={agentLimits.prompt} placeholder={askSwitch?.active ? "Ask about the code" : planSwitch?.active ? "Describe what to plan" : "Describe a task"} focusOnMount
       feedback={<>
         {planMode && !canPlan && <p role="status" className="px-2 pb-1.5 text-xs text-muted">
           Plan mode is unavailable. Turn it off to send a regular message.
@@ -154,14 +155,15 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
         {!loading && projectId && !project &&
           <p role="status" className="px-2 pb-1.5 text-xs text-muted">Choose an available project or No project.</p>}
       </>}
-      context={<Select label="Project" hint={{ text: 'Choose project', shortcut: projectHint }} variant="outline" value={projectId ?? noProject} disabled={loading || create.isPending}
+      context={<><Select label="Project" hint={{ text: 'Choose project', shortcut: projectHint }} variant="outline" value={projectId ?? noProject} disabled={loading || create.isPending}
           icon={<FolderIcon size={14} />} side="top"
           items={[
             { value: noProject, label: 'No project' },
             ...projects.map(({ id, name }) => ({ value: id, label: name })),
             ...(projectId && !project ? [{ value: projectId, label: 'Unavailable project' }] : []),
           ]}
-          onValueChange={(value) => setProject(value === noProject ? undefined : value)} />}
+          onValueChange={(value) => setProject(value === noProject ? undefined : value)} />
+        {project && <ComposerBranch key={project.id} scope={{ kind: 'project', projectId: project.id }} />}</>}
       options={<ModelPicker key={projectId ?? noProject} scope={projectId ? { kind: 'project', projectId } : undefined} disabled={loading || create.isPending}
           value={choice} agents={groups} settings={chosenSettings} onConfigureChange={setConfiguringModel}
           onValueChange={chooseModel} />} />

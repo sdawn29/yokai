@@ -2494,11 +2494,11 @@ test('uncommitted changes list what differs from the last commit', async (contex
   assert.equal(changes.repository, true);
   assert.equal(changes.limited, false);
   assert.deepEqual(summary(changes, root), [
-    { name: 'big.txt', status: 'A', skipped: 'large' },
-    { name: 'blob.bin', status: 'A', skipped: 'binary' },
+    { name: 'big.txt', status: 'A', untracked: true, skipped: 'large' },
+    { name: 'blob.bin', status: 'A', untracked: true, skipped: 'binary' },
     { name: 'gone.txt', status: 'D', before: 'bye\n' },
-    { name: 'link', status: 'A', skipped: 'unreadable' },
-    { name: 'new.txt', status: 'A', after: 'hello\n' },
+    { name: 'link', status: 'A', untracked: true, skipped: 'unreadable' },
+    { name: 'new.txt', status: 'A', untracked: true, after: 'hello\n' },
     { name: path.join('src', 'edit.ts'), status: 'M', before: 'one\ntwo\n', after: 'one\nthree\n' },
     { name: 'staged.txt', status: 'M', before: 'before\n', after: 'after\n' },
   ]);
@@ -2510,7 +2510,7 @@ test('uncommitted changes cover only the folder asked for, and say when it is no
   await Promise.all([write('outside.txt', 'a\n'), write('inner/in.txt', 'b\n')]);
   // Before the first commit everything is new.
   const inner = path.join(root, 'inner');
-  assert.deepEqual(summary(await readWorkspaceChanges([inner], signal), inner), [{ name: 'in.txt', status: 'A', after: 'b\n' }]);
+  assert.deepEqual(summary(await readWorkspaceChanges([inner], signal), inner), [{ name: 'in.txt', status: 'A', untracked: true, after: 'b\n' }]);
   git('add', '.');
   git('commit', '--quiet', '-m', 'first');
   await write('outside.txt', 'changed\n');

@@ -8,7 +8,7 @@ import type { ApprovalSubject } from './access';
 import type { AgentThread, ExternalAgentFactory } from './adapter';
 import { interruptTurn } from './history';
 import type { AgentResumeRecord, SavedAgentSession } from './history';
-import { externalThreadTitle, readThreadTitle, shortThreadTitle, threadTitlePrompt } from './thread-title';
+import { commitMessagePrompt, externalThreadTitle, readCommitMessage, readThreadTitle, shortThreadTitle, threadTitlePrompt } from './thread-title';
 import { promptWithSummary, promptWithTranscript } from './transcript-context';
 import type { ExternalContextSummary } from './transcript-context';
 import { ContextWindowError } from './context-window';
@@ -231,6 +231,26 @@ export class AgentSessions {
       updated = { ...turn, toolCalls: turn.toolCalls?.map((item) => item === call ? { ...item, ...disclosure } : item) };
     }
     this.update(sessionId, (current) => ({ ...current, turns: current.turns.map((item) => item === turn ? updated : item) }));
+  }
+
+  runningSessions() {
+    return [...this.running.keys()];
+  }
+
+  /** Asks the thread's agent to name these changes, as it names threads. */
+  async writeCommitMessage(sessionId: string, diff: string, requestSignal: AbortSignal) {
+    const session = this.state.sessions.find(({ id }) => id === sessionId);
+    if (!session) throw new YokaiError('NOT_FOUND', 'This thread is unavailable.');
+    const model = session.models?.current ?? session.model?.id;
+    const helper = this.helper();
+    const external = !helper && isExternalAgent(session.provider) ? this.external[session.provider] : undefined;
+    const native = helper ?? (isNativeAgent(session.provider) ? this.native[session.provider]?.generateTitle : undefined);
+    const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(threadTitleTimeoutMs)]);
+    const prompt = commitMessagePrompt(diff);
+    const output = external ? await externalThreadTitle(external, model, prompt, signal) : await native?.(prompt, signal);
+    const message = readCommitMessage(output);
+    if (!message) throw new YokaiError('NOT_FOUND', 'This agent could not write a commit message. Type one instead.');
+    return message;
   }
 
   workspace(sessionId: string) {

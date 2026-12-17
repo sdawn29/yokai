@@ -1,44 +1,41 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { changedFiles, workspaceTreeWidth } from '@yokai/workbench-contract';
-import type { Actions, AgentTurn, ChangesState, WorkspaceChange, WorkspaceScope } from '@yokai/workbench-contract';
-import { Button, CheckIcon, ChevronLeftIcon, ChevronRightIcon, FileTextIcon, Resizable, ResizableHandle,
-  ResizablePanel, RetryIcon, SegmentedControl, SegmentedControlItem, Tooltip, TreeViewIcon, FileTypeIcon } from '@yokai/ui';
-import type { ReactNode } from 'react';
-import { PatchView } from './changed-files';
+import type { Actions, AgentTurn, ChangesState, GitAction, GitRepository, WorkspaceScope } from '@yokai/workbench-contract';
+import { ActionMenu, ArrowDownIcon, ArrowUpIcon, BranchIcon, Button, CheckIcon, Checkbox, CheckboxIndicator, Chevron, CollapseIcon,
+  EllipsisIcon, EmptyState, ExpandIcon, FilesPanelIcon, FileTypeIcon, FolderTypeIcon, ListIcon, Modal, Resizable, ResizableHandle,
+  ResizablePanel, RetryIcon, StatusLabel, Tooltip, TreeIcon } from '@yokai/ui';
 import { turnPatches } from './turn-diff';
-import type { TurnPatch } from './turn-diff';
 import { useLayout } from '../../../app/layout-state';
 import { workbenchClient } from '../../../platform/client';
 import { useListMinShare } from './use-list-min-share';
 import { nameIn, splitName } from './workspace-names';
-import { contextSections, countChanges, diffLines, diffSyntax, DiffTable, DiffViewSwitch, textLines } from './tool-diff';
+import { countChanges, diffLines, textLines } from './tool-diff';
+import { BranchControl } from './git/branch-control';
+import { CommitDialog } from './git/commit-dialog';
+import type { CommitRequest } from './git/commit-dialog';
+import { Counts, Totals } from './git/counts';
+import { FileDiff, lineLimit } from './git/file-diff';
+import { FileList } from './git/file-list';
+import { GitNotice } from './git/git-notice';
+import { History } from './git/history';
+import { statusName, statusStyle } from './git/types';
+import type { ChangedFile } from './git/types';
+import { branchLabel, useGitActions, useRepositories } from './git/use-git';
+import type { GitProblem } from './git/use-git';
 
-/** Longer files are cut here; their diff says so. */
-const lineLimit = 2000;
-/** Below this many pixels the file list goes under the diff, which then has the pane's full width. */
+/** Below this many pixels the file list takes the diffs' place, and they are drawn unified. */
 const stackBelow = 480;
+/** More files than this start collapsed, so a large change stays quick to open. */
+const openAtFirst = 20;
 
 type Source = NonNullable<ChangesState['source']>;
-type FileDiff = { before?: string | null; after: string; truncated?: boolean; startLine?: number };
-type ChangedFile = {
-  path: string;
-  status: WorkspaceChange['status'];
-  diffs: FileDiff[];
-  patch?: TurnPatch;
-  added?: number;
-  removed?: number;
-  skipped?: WorkspaceChange['skipped'];
-  /** Set for a file an agent edited: the call that did it, which can read the file. */
-  toolCallId?: string;
-};
-
-const statusName = { A: 'added', M: 'modified', D: 'deleted' };
-const statusStyle = { A: 'text-positive', M: 'text-subtle', D: 'text-danger' };
-const skippedText = { binary: 'Binary file, not shown.', large: 'Too large to show.', unreadable: 'This file could not be read.' };
+type Found = Omit<ChangedFile, 'name' | 'mark'>;
+const sourceNames: Record<Source, string> = { turn: 'Last turn', uncommitted: 'Uncommitted', history: 'Commits' };
 
 /** Stands for a file's diff, so a viewed mark lasts until the diff is a different one. */
-function fingerprint({ status, diffs, patch, skipped }: ChangedFile) {
+function fingerprint({ status, diffs, patch, skipped }: Found) {
   const text = JSON.stringify([status, skipped, patch, diffs.map(({ before, after }) => [before, after])]);
   let hash = 2166136261;
   for (let index = 0; index < text.length; index++) hash = Math.imul(hash ^ text.charCodeAt(index), 16777619);
@@ -46,7 +43,7 @@ function fingerprint({ status, diffs, patch, skipped }: ChangedFile) {
 }
 
 /** What the turn's completed edits touched, with each file's edits in the order they happened. */
-function turnFiles(turn: AgentTurn | undefined): ChangedFile[] {
+function turnFiles(turn: AgentTurn | undefined): Found[] {
   const patches = turnPatches(turn?.turnDiff);
   const calls = turn?.toolCalls ?? [];
   if (patches) return patches.map((patch) => {
@@ -62,33 +59,27 @@ function turnFiles(turn: AgentTurn | undefined): ChangedFile[] {
   });
 }
 
-function uncommittedFiles(result: Actions['readWorkspaceChanges']['result'] | undefined): ChangedFile[] {
-  return (result?.files ?? []).map(({ path, status, before, after, skipped }) => {
-    if (skipped) return { path, status, skipped, diffs: [] };
+function uncommittedFiles(result: Actions['readWorkspaceChanges']['result'] | undefined): Found[] {
+  return (result?.files ?? []).map(({ path, status, untracked, partlyStaged, before, after, skipped }) => {
+    const flags = { path, status, untracked, partlyStaged };
+    if (skipped) return { ...flags, skipped, diffs: [] };
     const previous = textLines(before ?? '');
     const current = textLines(after ?? '');
     const truncated = previous.length > lineLimit || current.length > lineLimit;
     const { lines } = diffLines(previous.slice(0, lineLimit), current.slice(0, lineLimit));
     return {
-      path, status, diffs: [{ before, after: after ?? '', truncated }],
+      ...flags, diffs: [{ before, after: after ?? '', truncated }],
       ...(!truncated && { added: lines.filter(({ sign }) => sign === '+').length, removed: lines.filter(({ sign }) => sign === '-').length }),
     };
   });
 }
 
-;
+const inside = (folder: string, path: string) => path.startsWith(folder.endsWith('/') ? folder : `${folder}/`);
 
-function Counts({ added, removed }: { added?: number; removed?: number }) {
-  if (added === undefined || removed === undefined) return null;
-  return <span className="shrink-0 tabular-nums">
-    <span className="text-positive">+{added}</span> <span className="text-danger">−{removed}</span>
-  </span>;
-}
-
-function IconButton({ label, children, disabled, pressed, onClick }: {
-  label: string; children: ReactNode; disabled?: boolean; pressed?: boolean; onClick(): void;
+function IconButton({ label, shortcut, children, disabled, pressed, onClick }: {
+  label: string; shortcut?: string; children: ReactNode; disabled?: boolean; pressed?: boolean; onClick(): void;
 }) {
-  return <Tooltip text={label} side="bottom">
+  return <Tooltip text={label} shortcut={shortcut} side="bottom">
     <Button aria-label={label} aria-disabled={disabled} aria-pressed={pressed} onClick={() => { if (!disabled) onClick(); }}
       className="size-7 min-h-7! shrink-0 justify-center rounded-control! p-0 text-muted aria-disabled:opacity-40 aria-pressed:bg-selected aria-pressed:text-ink">
       {children}
@@ -96,26 +87,30 @@ function IconButton({ label, children, disabled, pressed, onClick }: {
   </Tooltip>;
 }
 
-/** One recorded or uncommitted edit, with its unchanged lines folded. */
-function Diff({ path, before, after, truncated, startLine }: FileDiff & { path: string }) {
-  const view = useLayout((state) => state.diffView);
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
-  const { lines, changeCount, limited } = useMemo(() => {
-    const previous = textLines(before ?? '');
-    const current = textLines(after);
-    return { ...diffLines(previous.slice(0, lineLimit), current.slice(0, lineLimit)), limited: previous.length > lineLimit || current.length > lineLimit };
-  }, [before, after]);
-  const sections = useMemo(() => contextSections(lines, changeCount > 0), [lines, changeCount]);
-  const syntax = useMemo(() => diffSyntax(path, textLines(before ?? '').slice(0, lineLimit), textLines(after).slice(0, lineLimit)),
-    [path, before, after]);
-  return <>
-    {lines.length ? <DiffTable view={view} sections={sections} expanded={expanded} activeChange={-1} syntax={syntax} startLine={startLine} toggle={(key) => setExpanded((current) => {
-      const next = new Set(current);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    })} /> : <p className="px-3 py-1 text-xs text-muted">This file is empty.</p>}
-    {(truncated || limited) && <p className="rule-t px-3 py-1 text-xs text-muted">Diff preview truncated.</p>}
-  </>;
+/** Each layout drawn as it looks: removed lines in danger, added lines in positive. */
+function ViewIcon({ view }: { view: 'unified' | 'split' }) {
+  return <svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true">
+    {view === 'unified' ? <><rect x="1" y="1" width="12" height="5.5" rx="1.5" className="fill-danger" /><rect x="1" y="7.5" width="12" height="5.5" rx="1.5" className="fill-positive" /></>
+      : <><rect x="1" y="1" width="5.5" height="12" rx="1.5" className="fill-danger" /><rect x="7.5" y="1" width="5.5" height="12" rx="1.5" className="fill-positive" /></>}
+  </svg>;
+}
+
+const Divider = () => <span aria-hidden="true" className="mx-1 h-4 w-px shrink-0 bg-line" />;
+
+function problemTitle({ action, outcome }: GitProblem) {
+  if (outcome === 'rejected') return 'Push rejected: the remote has new commits';
+  if (outcome === 'sign-in') return 'Sign-in needed';
+  if (outcome === 'dirty') return 'Uncommitted changes are in the way';
+  if (outcome === 'conflict') return 'Git stopped on a conflict';
+  const names: Partial<Record<GitAction['type'], string>> = { init: 'Initialize Git', commit: 'Commit', push: 'Push', pull: 'Pull', fetch: 'Fetch',
+    switch: 'Switch', createBranch: 'New branch', discard: 'Discard', stash: 'Stash', unstash: 'Apply stash', undo: 'Undo', revert: 'Revert', openPullRequest: 'Open pull request' };
+  return `${names[action] ?? 'The action'} did not finish`;
+}
+
+function NoRepository({ busy, onInit }: { busy: boolean; onInit(): void }) {
+  return <section aria-label="Set up Git" className="p-3"><EmptyState icon={<BranchIcon size={16} />} title="Not a Git repository"
+    description="Set up Git in this folder to track and commit changes."
+    action={<Button variant="primary" disabled={busy} onClick={onInit}>Initialize Git</Button>} /></section>;
 }
 
 export function WorkspaceChanges({ scope, saved, turn, onOpenFile, onOpenActivity }: {
@@ -129,14 +124,40 @@ export function WorkspaceChanges({ scope, saved, turn, onOpenFile, onOpenActivit
   // Another surface, such as the Summary card, can ask for a source while this one is open.
   const askedSource = saved?.source;
   useEffect(() => { if (askedSource) setSource(askedSource); }, [askedSource]);
-  const [listHidden, setListHidden] = useState(saved?.listHidden ?? false);
+  // Until the person says, a wide pane has the list beside the diffs and a narrow one does not.
+  const [listOpen, setListOpen] = useState(saved?.listHidden === undefined ? undefined : !saved.listHidden);
+  const [flat, setFlat] = useState(saved?.flat ?? false);
   const [measure, minShare, stacked] = useListMinShare(stackBelow);
   const [listShare, setListShare] = useState(saved?.listWidthPercent ?? workspaceTreeWidth.initial);
   const shownShare = Math.max(listShare, minShare);
   const [viewed, setViewed] = useState(() => new Map(saved?.viewed?.map(({ path, mark }) => [path, mark])));
   const [selected, setSelected] = useState<string>();
   const [saveError, setSaveError] = useState<string>();
+  const [chosenFolder, setChosenFolder] = useState<string>();
+  /** Where the person's choice differs from the file's default. */
+  const [includedChoice, setIncludedChoice] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [openChoice, setOpenChoice] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [committing, setCommitting] = useState(false);
+  const [message, setMessage] = useState('');
+  const [pending, setPending] = useState<string>();
+  const [commitError, setCommitError] = useState<string>();
+  const [discarding, setDiscarding] = useState<ChangedFile>();
+  const section = useRef<HTMLElement | null>(null);
+  const layout = useLayout((state) => state.diffView);
+  const setLayout = useLayout((state) => state.setDiffView);
+  const view = stacked ? 'unified' : layout;
+  const attach = useCallback((element: HTMLElement | null) => {
+    section.current = element;
+    return measure(element);
+  }, [measure]);
+  const git = useGitActions(scope);
 
+  const found = useRepositories(scope, `${turn?.id ?? ''}:${turn?.status ?? ''}`);
+  const repositories = found.data;
+  const several = (repositories?.length ?? 0) > 1;
+  const repo: GitRepository | undefined = repositories?.find(({ folder }) => folder === chosenFolder)
+    ?? repositories?.find((entry) => entry.repository) ?? repositories?.[0];
+  const noneHaveGit = repositories?.every((entry) => !entry.repository) ?? false;
   const roots = useQuery({
     queryKey: ['workspace-roots', scope],
     queryFn: ({ signal }) => workbenchClient.agents.listWorkspaceDirectory({ scope }, { signal }),
@@ -145,17 +166,29 @@ export function WorkspaceChanges({ scope, saved, turn, onOpenFile, onOpenActivit
     // A turn starting or ending is when the folder is most likely to have changed.
     queryKey: ['workspace-changes', scope, turn?.id, turn?.status],
     queryFn: ({ signal }) => workbenchClient.agents.readWorkspaceChanges({ scope }, { signal }),
-    enabled: source === 'uncommitted', gcTime: 0, placeholderData: keepPreviousData, retry: false,
+    enabled: source === 'uncommitted' || committing, gcTime: 0, placeholderData: keepPreviousData, retry: false,
   });
   const recorded = useMemo(() => turnFiles(turn), [turn]);
   const read = useMemo(() => uncommittedFiles(uncommitted.data), [uncommitted.data]);
-  const files = useMemo(() => (source === 'turn' ? recorded : read)
-    .map((file) => ({ ...file, name: nameIn(roots ?? [], file.path), mark: fingerprint(file) }))
-    .sort((a, b) => a.name.localeCompare(b.name)), [source, recorded, read, roots]);
-  const at = Math.max(0, files.findIndex(({ path }) => path === selected));
-  const file = files[at];
+  const named = (list: Found[]): ChangedFile[] => list.map((file) => ({ ...file, name: nameIn(roots ?? [], file.path), mark: fingerprint(file) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const working = useMemo(() => named(read.filter((file) => !several || Boolean(repo?.folders.some((root) => inside(root, file.path))))),
+    [read, roots, several, repo?.folder]);
+  const turned = useMemo(() => named(recorded), [recorded, roots]);
+  const files = source === 'turn' ? turned : source === 'uncommitted' && repo?.repository !== false ? working : [];
+  const file = files.find(({ path }) => path === selected) ?? files[0];
   const seen = files.filter(({ path, mark }) => viewed.get(path) === mark).length;
-  const counted = files.filter(({ added }) => added !== undefined);
+
+  const busy = Boolean(git.running) || Boolean(repo?.busy);
+  const writing = source === 'uncommitted' && Boolean(repo?.repository) && !repo?.operation;
+  const included = (entry: ChangedFile) => includedChoice.get(entry.path) ?? !(entry.untracked && repo?.hasCommits);
+  const chosen = working.filter(included);
+  const listed = source !== 'history' && files.length > 0;
+  const showList = listOpen ?? !stacked;
+  const isOpen = (entry: ChangedFile) => openChoice.get(entry.path) ?? files.indexOf(entry) < openAtFirst;
+  const allClosed = files.every((entry) => !isOpen(entry));
+  const quiet = (entry: ChangedFile) => writing && !included(entry) ? 'text-subtle line-through'
+    : viewed.get(entry.path) === entry.mark ? 'text-subtle' : '';
 
   async function remember(changes: NonNullable<Actions['setWorkspaceFilesState']['args']['changes']>) {
     if (scope.kind !== 'thread') return;
@@ -166,125 +199,270 @@ export function WorkspaceChanges({ scope, saved, turn, onOpenFile, onOpenActivit
       setSaveError(error instanceof Error ? error.message : 'Could not save the Changes tab.');
     }
   }
-  function toggleViewed() {
-    if (!file) return;
-    const mark = viewed.get(file.path) === file.mark ? null : file.mark;
+  function choose(next: Source) {
+    setSource(next);
+    setSelected(undefined);
+    void remember({ source: next });
+  }
+  function toggleViewed(entry: ChangedFile) {
+    const mark = viewed.get(entry.path) === entry.mark ? null : entry.mark;
     setViewed((current) => {
       const next = new Map(current);
-      if (mark === null) next.delete(file.path);
-      else next.set(file.path, mark);
+      if (mark === null) next.delete(entry.path);
+      else next.set(entry.path, mark);
       return next;
     });
-    void remember({ viewed: { path: file.path, mark } });
+    // A file marked as viewed is done with, so it folds away.
+    setOpenChoice((current) => new Map(current).set(entry.path, mark === null));
+    void remember({ viewed: { path: entry.path, mark } });
   }
-  function showList(shown: boolean) {
-    setListHidden(!shown);
+  const toggleIncluded = (entry: ChangedFile) => setIncludedChoice((current) => new Map(current).set(entry.path, !included(entry)));
+  function setList(shown: boolean) {
+    setListOpen(shown);
     void remember({ listHidden: !shown });
   }
+  function reveal(path: string) {
+    setSelected(path);
+    setOpenChoice((current) => new Map(current).set(path, true));
+    // In a narrow pane the list is in the diffs' place, so choosing a file puts them back.
+    if (stacked && showList) setListOpen(false);
+    requestAnimationFrame(() => section.current?.querySelector(`[data-file="${CSS.escape(path)}"]`)?.scrollIntoView({ block: 'nearest' }));
+  }
+  function step(by: number) {
+    const at = files.findIndex(({ path }) => path === file?.path);
+    const next = files[Math.max(0, Math.min(files.length - 1, at + by))];
+    if (next) reveal(next.path);
+  }
 
-  const listToggle = <IconButton label={listHidden ? 'Show file list' : 'Hide file list'} pressed={!listHidden} onClick={() => showList(listHidden)}>
-    <TreeViewIcon size={14} />
-  </IconButton>;
-  const state = source === 'turn'
+  function startCommit() {
+    if (source !== 'uncommitted') choose('uncommitted');
+    setCommitError(undefined);
+    setCommitting(true);
+  }
+  async function commit({ message: typed, push, newBranch }: CommitRequest) {
+    if (!repo) return;
+    const paths = chosen.map(({ path }) => path);
+    setCommitError(undefined);
+    let text = typed.trim();
+    if (!text && scope.kind === 'thread') {
+      setPending('The agent is writing the message');
+      try {
+        text = await workbenchClient.agents.writeCommitMessage({ sessionId: scope.sessionId, folder: repo.folder, paths });
+        setMessage(text);
+      } catch (error) {
+        setCommitError(error instanceof Error ? error.message : 'The message could not be written.');
+        setPending(undefined);
+        return;
+      }
+    }
+    setPending('Committing');
+    const done = await git.run(repo.folder, { type: 'commit', paths, message: text, push, newBranch });
+    setPending(undefined);
+    setCommitting(false);
+    if (done) {
+      setMessage('');
+      setIncludedChoice(new Map());
+    }
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLElement>) {
+    const target = event.target as HTMLElement;
+    if (event.metaKey || event.ctrlKey || event.altKey || target.closest('textarea, input, [role="menu"], [role="dialog"]')) return;
+    if (event.key === 'j') step(1);
+    else if (event.key === 'k') step(-1);
+    else if (event.key === '/' && listed) {
+      setList(true);
+      requestAnimationFrame(() => section.current?.querySelector<HTMLInputElement>('[aria-label="Filter files"]')?.focus());
+    } else if (event.key === 'x' && writing && file) toggleIncluded(file);
+    else if (event.key === 'c' && writing && chosen.length && !busy) startCommit();
+    else return;
+    event.preventDefault();
+  }
+
+  /* One button whose label follows the repository, with the rest in its menu. */
+  const unpublished = Boolean(repo?.hasRemote && repo.hasCommits && repo.branch && !repo.upstream);
+  const run = (action: GitAction) => { if (repo) void git.run(repo.folder, action); };
+  const primary = !repo?.repository ? undefined
+    : repo.conflicts ? { label: 'Resolve', disabled: false, run: () => { const first = working.find(({ status }) => status === 'U'); choose('uncommitted'); if (first) onOpenFile(first.path); } }
+    : repo.operation ? { label: 'Continue', disabled: busy, run: () => run({ type: 'continue' }) }
+    : repo.changes ? { label: 'Commit', disabled: Boolean(git.running) || Boolean(source === 'uncommitted' && uncommitted.data && !chosen.length), run: startCommit }
+    : repo.ahead && repo.behind ? { label: 'Sync', disabled: busy, run: () => run({ type: 'pull', mode: 'rebase' }) }
+    : repo.behind ? { label: 'Sync', disabled: busy, run: () => run({ type: 'pull', mode: 'ff' }) }
+    : repo.ahead || unpublished ? { label: repo.ahead ? `Push ${repo.ahead}` : 'Publish', disabled: Boolean(git.running), run: () => run({ type: 'push' }) }
+    : repo.hasRemote && !repo.defaultBranch && repo.branch ? { label: 'Open PR', disabled: Boolean(git.running), run: () => run({ type: 'openPullRequest' }) }
+    : { label: 'Commit', disabled: true, run: () => {} };
+  const menu = repo?.repository ? [
+    { value: 'commit', label: 'Commit', disabled: !repo.changes || Boolean(repo.operation) || Boolean(git.running) },
+    { value: 'push', label: 'Push', disabled: !repo.hasRemote || !repo.hasCommits || Boolean(git.running) },
+    { value: 'pull', label: 'Pull', disabled: !repo.upstream || busy },
+    { value: 'fetch', label: 'Fetch', disabled: !repo.hasRemote || Boolean(git.running) },
+    { value: 'openPullRequest', label: 'Open pull request', separated: true, disabled: !repo.hasRemote || !repo.branch || repo.defaultBranch },
+    { value: 'stash', label: 'Stash changes', disabled: !repo.changes || !repo.hasCommits || busy },
+    { value: 'unstash', label: 'Apply latest stash', disabled: !repo.hasCommits || busy },
+  ] : [];
+  function onMenu(value: string) {
+    if (value === 'commit') startCommit();
+    else if (value === 'pull') run({ type: 'pull', mode: 'ff' });
+    else run({ type: value as 'push' | 'fetch' | 'openPullRequest' | 'stash' | 'unstash' });
+  }
+
+  const about = (entry: GitRepository) => !entry.repository ? 'No Git'
+    : `${branchLabel(entry)}, ${!entry.changes ? 'no changes' : entry.changes === 1 ? '1 change' : `${entry.changes} changes`}`;
+  const picker = several && repo && <ActionMenu label="Folder" align="start" onAction={(value) => { setChosenFolder(value); setSelected(undefined); git.setProblem(undefined); }}
+    trigger={<span className="flex min-w-0 items-center gap-1.5 text-xs text-ink"><FolderTypeIcon path={repo.name} open={false} /><span className="truncate font-mono">{repo.name}</span><Chevron /></span>}
+    items={repositories!.map((entry) => ({ value: entry.folder, label: entry.name, detail: about(entry), checked: entry.folder === repo.folder }))} />;
+
+  const problem = git.problem && repo && git.problem.folder === repo.folder ? git.problem : undefined;
+  const dismiss = <Button onClick={() => git.setProblem(undefined)}>Dismiss</Button>;
+  const command = problem?.action === 'pull' ? 'git pull' : problem?.action === 'fetch' ? 'git fetch' : 'git push';
+
+  const empty = source === 'turn'
     ? !turn ? 'No turn yet.' : !files.length ? 'The last turn edited no files.' : undefined
-    : uncommitted.error ? uncommitted.error.message
-      : !uncommitted.data ? 'Reading changes…'
-        : !uncommitted.data.repository ? 'This folder is not a Git repository.'
-          : !files.length ? 'Nothing is uncommitted.' : undefined;
-  const folders = [...new Set(files.map(({ name }) => splitName(name).folder))];
+    : uncommitted.error ? uncommitted.error.message : !uncommitted.data || !repositories ? 'Reading changes' : undefined;
 
-  return <section ref={measure} aria-label="Changes" className="flex h-full min-h-72 min-w-0 flex-col">
-    {saveError && <p role="alert" className="rule-b shrink-0 px-3 py-1.5 text-xs wrap-anywhere">{saveError}</p>}
-    <div className="rule-b flex h-10 shrink-0 items-center gap-1 px-2">
-      <SegmentedControl aria-label="Changes from" value={source} onValueChange={(value) => {
-        if (value !== 'turn' && value !== 'uncommitted') return;
-        setSource(value);
-        setSelected(undefined);
-        void remember({ source: value });
-      }} className="inline-flex min-w-0 gap-0.5">
-        {(['turn', 'uncommitted'] as const).map((value) => <SegmentedControlItem key={value} value={value}
-          className="ui-control h-6 min-h-6 rounded-control px-2 text-caption text-subtle hover:text-ink aria-checked:bg-selected aria-checked:text-ink">
-          {value === 'turn' ? 'Last turn' : 'Uncommitted'}</SegmentedControlItem>)}
-      </SegmentedControl>
-      <span className="flex-1" />
-      {source === 'uncommitted' && <IconButton label="Refresh changes" disabled={uncommitted.isFetching} onClick={() => void uncommitted.refetch()}>
-        <RetryIcon size={14} />
-      </IconButton>}
-      {listToggle}
-    </div>
-    <Resizable orientation={stacked ? 'vertical' : 'horizontal'} className="min-h-0 min-w-0 flex-1 rounded-none! border-0"
-      layout={listHidden ? [100, 0] : [100 - shownShare, shownShare]}
-      onLayoutChange={([, share], details) => {
-        if (details.reason === 'resize' || share === undefined) return;
-        setListHidden(share === 0);
-        if (share) setListShare(share);
-      }}
+  const diffs = <div className="h-full min-h-0 overflow-auto overscroll-contain">{files.map((entry) => {
+    const open = isOpen(entry);
+    const toolCall = entry.toolCallId;
+    return <section key={`${source}:${entry.path}`} data-file={entry.path} className="rule-b">
+      <div className={`sticky top-0 z-10 flex min-h-9 items-center gap-2 ps-1.5 pe-2 text-xs ${open ? 'rule-b' : ''} ${entry.path === file?.path ? 'bg-selected' : 'bg-sidebar'}`}>
+        <Button aria-expanded={open} aria-label={`${entry.name}, ${statusName[entry.status]}`}
+          onClick={() => { setSelected(entry.path); setOpenChoice((current) => new Map(current).set(entry.path, !open)); }}
+          className="min-w-0 flex-1 justify-start! gap-1.5 px-1.5! text-xs! font-normal enabled:hover:bg-transparent!">
+          <span className="shrink-0 text-muted"><Chevron open={open} /></span>
+          <FileTypeIcon path={entry.name} />
+          <span className={`min-w-0 truncate font-mono ${quiet(entry)}`}>{splitName(entry.name).base}</span>
+          {!stacked && <span className="min-w-0 shrink-[9999] truncate font-mono text-subtle">{splitName(entry.name).folder}</span>}
+          <span aria-hidden="true" className={`shrink-0 font-mono ${statusStyle[entry.status]}`}>{entry.status}</span>
+        </Button>
+        <Counts added={entry.added} removed={entry.removed} />
+        <ActionMenu label={`Actions for ${entry.name}`} trigger={<EllipsisIcon size={16} />}
+          onAction={(value) => {
+            if (value === 'viewed') toggleViewed(entry);
+            else if (value === 'discard') setDiscarding(entry);
+            else if (value === 'copy') void workbenchClient.agents.copyReplyCode(entry.path);
+            else if (toolCall && turn) onOpenActivity(turn.id, toolCall, entry.path);
+            else onOpenFile(entry.path);
+          }}
+          items={[
+            { value: 'viewed', label: 'Viewed', checked: viewed.get(entry.path) === entry.mark },
+            { value: 'open', label: 'Open in Files', disabled: entry.status === 'D' || Boolean(entry.patch && !toolCall) },
+            { value: 'copy', label: 'Copy path' },
+            ...(source === 'uncommitted' ? [{ value: 'discard', label: 'Discard changes', danger: true, separated: true, disabled: busy }] : []),
+          ]} />
+        {writing && <span className="grid size-7 shrink-0 place-items-center">
+          <Checkbox aria-label={`Include ${entry.name} in the commit`} checked={included(entry)} onCheckedChange={() => toggleIncluded(entry)}><CheckboxIndicator /></Checkbox>
+        </span>}
+      </div>
+      {open && <FileDiff file={entry} view={view} />}
+    </section>;
+  })}</div>;
+
+  const list = <FileList files={files} selected={file?.path} flat={flat} quiet={quiet} seen={seen} onSelect={reveal}
+    limited={source === 'uncommitted' && Boolean(uncommitted.data?.limited)} />;
+
+  const body = source !== 'turn' && repo && !repo.repository
+    ? <div className="min-h-0 flex-1 overflow-auto">{noneHaveGit && several
+      ? <section aria-label="Set up Git" className="p-3">
+        <EmptyState icon={<BranchIcon size={16} />} title="No Git repositories" description="Set up Git in the folders whose changes you want to track." />
+        <ul className="m-0 mt-3 list-none p-0">{repositories!.map((entry) => <li key={entry.folder} className="rule-t flex min-h-11 items-center gap-2">
+          <FolderTypeIcon path={entry.name} open={false} /><span className="min-w-0 flex-1 truncate font-mono text-xs">{entry.name}</span>
+          <Button variant="secondary" aria-label={`Initialize Git in ${entry.name}`} disabled={Boolean(git.running)}
+            onClick={() => { setChosenFolder(entry.folder); void git.run(entry.folder, { type: 'init' }); }}>Initialize Git</Button>
+        </li>)}</ul>
+      </section> : <NoRepository busy={Boolean(git.running)} onInit={() => run({ type: 'init' })} />}</div>
+    : source === 'history' ? repo ? <History key={repo.folder} scope={scope} folder={repo.folder} busy={busy} onAction={run} />
+      : <p role="status" className="m-auto p-3 text-xs text-muted">Reading commits</p>
+    : empty ? <p role="status" className="m-auto p-3 text-center text-xs text-muted">{empty}</p>
+    : !files.length ? <div className="p-3"><EmptyState icon={<CheckIcon size={16} />} title="Everything is committed"
+      description={repo?.upstream && !repo.ahead && !repo.behind ? `${branchLabel(repo)} matches ${repo.upstream}.` : 'Nothing is uncommitted.'} /></div>
+    : !showList ? <div className="min-h-0 flex-1">{diffs}</div>
+    : stacked ? <div className="flex min-h-0 flex-1 flex-col">{list}</div>
+    : <Resizable orientation="horizontal" className="min-h-0 min-w-0 flex-1 rounded-none! border-0" layout={[100 - shownShare, shownShare]}
+      onLayoutChange={([, share], details) => { if (details.reason !== 'resize' && share) setListShare(share); }}
       onLayoutCommit={([, share]) => {
-        if (share === undefined) return;
-        const listWidthPercent = Math.max(workspaceTreeWidth.min, Math.min(workspaceTreeWidth.max, Math.round(share * 100) / 100));
-        void remember(share ? { listHidden: false, listWidthPercent } : { listHidden: true });
+        if (share) void remember({ listWidthPercent: Math.max(workspaceTreeWidth.min, Math.min(workspaceTreeWidth.max, Math.round(share * 100) / 100)) });
       }}>
-      <ResizablePanel minSize={100 - workspaceTreeWidth.max} className="@container flex min-h-0 min-w-0 flex-col overflow-hidden p-0!">
-        <div className="rule-b flex h-10 shrink-0 items-center gap-1.5 ps-3 pe-2 text-xs">
-          {file ? <h2 className="flex min-w-0 flex-1 items-baseline gap-1.5">
-            <FileTypeIcon path={file.name} className="hidden self-center @min-[15rem]:block" />
-            <span className="truncate font-mono font-semibold">{splitName(file.name).base}</span>
-            <span className="hidden truncate text-subtle @min-[15rem]:inline">{splitName(file.name).folder}</span>
-            <span className="hidden @min-[15rem]:inline"><Counts added={file.added} removed={file.removed} /></span>
-          </h2> : <span className="flex-1" />}
-          {file && (!file.patch || file.toolCallId) && <IconButton label="Open in Files" disabled={file.status === 'D'} onClick={() => {
-            if (file.toolCallId && turn) onOpenActivity(turn.id, file.toolCallId, file.path);
-            else onOpenFile(file.path);
-          }}><FileTextIcon size={14} /></IconButton>}
-        </div>
-        {file && <div className="rule-b flex shrink-0 flex-wrap items-center gap-x-1 gap-y-1 py-1 ps-2 pe-1 text-xs">
-          <DiffViewSwitch />
-          <span className="flex items-center">
-            <IconButton label="Previous file" disabled={at === 0} onClick={() => setSelected(files[at - 1]!.path)}><ChevronLeftIcon size={14} /></IconButton>
-            <span className="text-caption text-subtle tabular-nums">{at + 1}/{files.length}</span>
-            <IconButton label="Next file" disabled={at === files.length - 1} onClick={() => setSelected(files[at + 1]!.path)}><ChevronRightIcon size={14} /></IconButton>
-          </span>
-          <Button aria-pressed={viewed.get(file.path) === file.mark} onClick={toggleViewed}
-            className="ms-auto h-7 min-h-7! gap-1 rounded-control! px-1.5! text-xs text-muted aria-pressed:bg-selected aria-pressed:text-ink">
-            <CheckIcon size={13} />Viewed
-          </Button>
-        </div>}
-        {file ? <div key={`${source}:${file.path}`} role="region" tabIndex={0} aria-label={`Changes to ${file.name}`}
-          className="min-h-0 flex-1 overflow-auto overscroll-contain py-1">
-          {file.patch ? <PatchView patch={file.patch} /> : file.skipped ? <p className="px-3 py-1 text-xs text-muted">{skippedText[file.skipped]}</p>
-            : file.diffs.map((diff, index) => <div key={index} className={index ? 'rule-t' : undefined}>
-              {file.diffs.length > 1 && <p className="px-3 py-1 text-caption text-subtle">Edit {index + 1} of {file.diffs.length}</p>}
-              <Diff {...diff} path={file.path} />
-            </div>)}
-        </div> : <p role="status" className="m-auto p-3 text-center text-xs text-muted">{state}</p>}
-      </ResizablePanel>
-      <ResizableHandle aria-label="Resize diff and file list" className={['relative z-10 shrink-0 bg-line before:absolute hover:bg-edge data-dragging:bg-edge',
-        stacked ? 'h-px cursor-row-resize before:inset-x-0 before:-inset-y-1' : 'w-px cursor-col-resize before:inset-y-0 before:-inset-x-1'].join(' ')} />
-      <ResizablePanel minSize={minShare} maxSize={workspaceTreeWidth.max} collapsible
-        className="@container flex min-h-0 min-w-0 flex-col overflow-hidden p-0!">
-        {files.length > 0 && <p className="flex shrink-0 flex-wrap items-center gap-x-2 px-3 pt-2 text-caption text-subtle">
-          <span>{files.length === 1 ? '1 file' : `${files.length} files`}</span>
-          {counted.length > 0 && <Counts added={counted.reduce((total, entry) => total + entry.added!, 0)}
-            removed={counted.reduce((total, entry) => total + entry.removed!, 0)} />}
-          <span className="ms-auto tabular-nums">{seen}/{files.length} viewed</span>
-        </p>}
-        <nav aria-label="Files changed" className="min-h-0 flex-1 overflow-auto overscroll-contain p-2">
-          {folders.map((folder) => <div key={folder}>
-            {folder && <p className="truncate px-1.5 pt-1.5 pb-0.5 text-caption text-subtle">{folder}</p>}
-            <ul>{files.filter(({ name }) => splitName(name).folder === folder).map((entry) => <li key={entry.path}>
-              <Button aria-label={`${entry.name}, ${statusName[entry.status]}`} aria-current={entry.path === file?.path ? 'true' : undefined}
-                onClick={() => setSelected(entry.path)}
-                className="w-full min-w-0 justify-start gap-2 rounded-control px-1.5 text-start text-xs font-normal aria-current:bg-selected">
-                <span aria-hidden="true" className={`w-3 shrink-0 text-center font-mono ${statusStyle[entry.status]}`}>{entry.status}</span>
-                <FileTypeIcon path={entry.name} />
-                <span className={`min-w-0 truncate ${viewed.get(entry.path) === entry.mark ? 'text-subtle' : ''}`}>{splitName(entry.name).base}</span>
-                <span className="ms-auto hidden @min-[12rem]:inline"><Counts added={entry.added} removed={entry.removed} /></span>
-              </Button>
-            </li>)}</ul>
-          </div>)}
-        </nav>
-        {source === 'uncommitted' && uncommitted.data?.limited && <p className="px-3 pb-1.5 text-xs text-muted">Only some changes are shown.</p>}
-      </ResizablePanel>
-    </Resizable>
+      <ResizablePanel minSize={100 - workspaceTreeWidth.max} className="min-h-0 min-w-0 overflow-hidden p-0!">{diffs}</ResizablePanel>
+      <ResizableHandle aria-label="Resize diff and file list" className="relative z-10 w-px shrink-0 cursor-col-resize bg-line before:absolute before:inset-y-0 before:-inset-x-1 hover:bg-edge data-dragging:bg-edge" />
+      <ResizablePanel minSize={minShare} maxSize={workspaceTreeWidth.max} className="flex min-h-0 min-w-0 flex-col overflow-hidden p-0!">{list}</ResizablePanel>
+    </Resizable>;
+
+  const off = primary?.disabled;
+  return <section ref={attach} aria-label="Changes" tabIndex={-1}
+    onKeyDown={onKeyDown} className="flex h-full min-h-72 min-w-0 flex-col outline-none">
+    {saveError && <p role="alert" className="rule-b shrink-0 px-3 py-1.5 text-xs wrap-anywhere">{saveError}</p>}
+    {repo && (repo.repository ? <div className={`rule-b flex h-toolbar min-w-0 shrink-0 items-center ps-1.5 pe-2 ${several ? 'gap-1 [&>button]:min-w-0 [&>button]:shrink' : 'gap-2'}`}>
+      {picker}
+      <BranchControl key={repo.folder} scope={scope} repositories={[repo]} actions={git} variant="bar" side="bottom" />
+      {(repo.ahead > 0 || repo.behind > 0) && <span aria-label={`${repo.ahead} to push, ${repo.behind} to pull`} className="flex shrink-0 items-center gap-1 text-xs text-caution">
+        <ArrowUpIcon size={16} />{repo.ahead} <ArrowDownIcon size={16} />{repo.behind}</span>}
+      {repo.operation && <StatusLabel indicator="attention">{repo.operation === 'merge' ? 'Merging' : 'Rebasing'}</StatusLabel>}
+      {listed && !stacked && !several && !repo.operation && !repo.ahead && !repo.behind && <span className="flex min-w-0 items-center gap-2 text-xs text-subtle">
+        <span className="truncate">{writing && chosen.length !== files.length ? `${chosen.length} of ${files.length} files` : files.length === 1 ? '1 file' : `${files.length} files`}</span>
+        <Totals files={files} /></span>}
+      <span className="flex-1" />
+      {primary && <div className={`flex shrink-0 items-stretch [&>button:last-of-type]:w-7 [&>button:last-of-type]:min-w-7 [&>button:last-of-type]:rounded-s-none [&>button:last-of-type]:border-s [&>button:last-of-type]:border-solid [&>button:last-of-type]:border-on-primary/25 [&>button:last-of-type]:bg-primary [&>button:last-of-type]:p-0 [&>button:last-of-type]:text-on-primary ${off ? '[&>button]:opacity-50' : ''}`}>
+        <Button variant="primary" className="rounded-e-none" disabled={off} onClick={primary.run}>
+          {primary.label.startsWith('Push') || primary.label === 'Publish' ? <ArrowUpIcon size={16} /> : <CheckIcon size={16} />}{primary.label}</Button>
+        <ActionMenu label="Git actions" trigger={<Chevron />} onAction={onMenu} items={menu} />
+      </div>}
+    </div> : picker && <div className="rule-b flex h-toolbar shrink-0 items-center ps-1.5 pe-2">{picker}</div>)}
+    <div className="rule-b flex h-10 shrink-0 items-center gap-1 ps-1.5 pe-2">
+      <ActionMenu label="Changes shown" align="start" onAction={(value) => choose(value as Source)}
+        trigger={<span className="flex items-center gap-1.5 text-xs text-ink">{sourceNames[source]}<Chevron /></span>}
+        items={(Object.keys(sourceNames) as Source[]).map((value) => ({ value, label: sourceNames[value], checked: source === value }))} />
+      <span className="flex-1" />
+      {source === 'uncommitted' && <IconButton label="Refresh changes" disabled={uncommitted.isFetching} onClick={() => { void found.refetch(); void uncommitted.refetch(); }}>
+        <RetryIcon size={16} />
+      </IconButton>}
+      {listed && <>
+        {!stacked && <><div role="group" aria-label="Diff view" className="flex shrink-0 gap-0.5">
+          <IconButton label="Unified" pressed={layout === 'unified'} onClick={() => setLayout('unified')}><ViewIcon view="unified" /></IconButton>
+          <IconButton label="Split" pressed={layout === 'split'} onClick={() => setLayout('split')}><ViewIcon view="split" /></IconButton>
+        </div><Divider /></>}
+        {showList && <><div role="group" aria-label="Show files as" className="flex shrink-0 gap-0.5">
+          <IconButton label="Tree" pressed={!flat} onClick={() => { setFlat(false); void remember({ flat: false }); }}><TreeIcon size={16} /></IconButton>
+          <IconButton label="List" pressed={flat} onClick={() => { setFlat(true); void remember({ flat: true }); }}><ListIcon size={16} /></IconButton>
+        </div><Divider /></>}
+        <IconButton label={allClosed ? 'Expand all files' : 'Collapse all files'}
+          onClick={() => setOpenChoice(new Map(files.map((entry) => [entry.path, allClosed])))}>
+          {allClosed ? <ExpandIcon size={16} /> : <CollapseIcon size={16} />}
+        </IconButton>
+        <IconButton label={showList ? 'Hide file list' : 'Show file list'} shortcut="/" pressed={showList} onClick={() => setList(!showList)}><FilesPanelIcon size={16} /></IconButton>
+      </>}
+    </div>
+    {problem && problem.outcome !== 'conflict' && <GitNotice tone={problem.outcome === 'dirty' || problem.outcome === 'rejected' ? 'caution' : 'danger'} title={problemTitle(problem)}
+      detail={problem.detail} command={problem.outcome === 'sign-in' ? command : undefined}>
+      {problem.outcome === 'rejected' && <><Button variant="secondary" disabled={busy} onClick={() => run({ type: 'pull', mode: 'rebase' })}>Pull with rebase</Button>
+        <Button disabled={busy} onClick={() => run({ type: 'pull', mode: 'merge' })}>Merge</Button></>}
+      {problem.outcome === 'dirty' && <Button variant="secondary" disabled={busy} onClick={() => run({ type: 'stash' })}>Stash changes</Button>}
+      {dismiss}
+    </GitNotice>}
+    {repo?.repository && !repo.operation && repo.ahead > 0 && repo.behind > 0 && !problem && <GitNotice tone="caution"
+      title={`${branchLabel(repo)} and ${repo.upstream} have both moved`} body={`${repo.ahead} to push and ${repo.behind} to pull.`}>
+      <Button variant="secondary" disabled={busy} onClick={() => run({ type: 'pull', mode: 'rebase' })}>Rebase my commits</Button>
+      <Button disabled={busy} onClick={() => run({ type: 'pull', mode: 'merge' })}>Merge</Button>
+    </GitNotice>}
+    {repo && (repo.operation || repo.conflicts > 0) && <GitNotice tone="caution"
+      title={repo.conflicts ? repo.conflicts === 1 ? '1 file has conflicts' : `${repo.conflicts} files have conflicts` : 'Conflicts are resolved'}
+      body={repo.conflicts ? 'Fix the conflict markers, then mark the files resolved.' : `Continue to finish the ${repo.operation}.`}>
+      {repo.conflicts > 0 && <Button variant="secondary" disabled={Boolean(git.running)} onClick={() => {
+        if (source !== 'uncommitted') return choose('uncommitted');
+        run({ type: 'resolve', paths: working.filter(({ status }) => status === 'U').map(({ path }) => path) });
+      }}>Mark resolved</Button>}
+      {repo.operation && <Button disabled={busy} onClick={() => run({ type: 'abort' })}>Abort {repo.operation}</Button>}
+    </GitNotice>}
+    {body}
+    {repo?.repository && <CommitDialog open={committing} onClose={() => setCommitting(false)} agentWorking={repo.busy} branch={branchLabel(repo)} defaultBranch={repo.defaultBranch}
+      canPush={repo.hasRemote} canWrite={scope.kind === 'thread'} pending={pending} error={commitError} files={working} included={included}
+      onToggle={toggleIncluded} message={message} onMessage={setMessage} onCommit={(request) => void commit(request)} />}
+    <Modal title="Discard changes?" open={Boolean(discarding)} onOpenChange={(open) => { if (!open) setDiscarding(undefined); }}>
+      <p className="mt-2 text-ui text-muted wrap-anywhere">Your uncommitted changes to <span className="font-mono">{discarding?.name}</span> are removed.
+        {discarding?.status === 'A' ? ' The file goes to the Trash.' : ' This cannot be undone.'}</p>
+      <div className="mt-4 flex justify-end gap-2">
+        <Button onClick={() => setDiscarding(undefined)}>Cancel</Button>
+        <Button variant="danger" onClick={() => { run({ type: 'discard', paths: [discarding!.path] }); setDiscarding(undefined); }}>Discard</Button>
+      </div>
+    </Modal>
   </section>;
 }

@@ -1,4 +1,7 @@
 import { settingsActions } from './settings';
+import { gitActions } from './git';
+export { gitLimits } from './git';
+export type { GitAction, GitBranch, GitCommit, GitRepository, GitResult } from './git';
 import { preferenceActions } from './preferences';
 export { defaultAccessLevel, defaultPreferences, preferenceLimits, preferencesSchema, readPreferences } from './preferences';
 export type { DefaultAccessLevel, Preferences, PreferencesPatch, ProjectOverride } from './preferences';
@@ -107,6 +110,7 @@ export { isTerminalTab, terminalLimits, terminalOutputSchema, workspaceTerminalT
 export type { TerminalOutput, WorkspaceTerminalTab } from './terminal';
 
 const actions = {
+  ...gitActions,
   ...agentActions,
   ...projectActions,
   ...settingsActions,

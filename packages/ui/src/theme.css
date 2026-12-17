@@ -469,3 +469,10 @@
     }
   }
 }
+
+@layer components {
+  /* A tree here fills its panel; web.css caps it for a tree standing alone on a page. */
+  [data-slot="tree"] {
+    max-width: none;
+  }
+}

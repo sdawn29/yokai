@@ -102,7 +102,7 @@ export function PendingQuestion({ request, provider, disabled, onAnswer }: {
       {question.options && <Choices question={question} answer={answer} onChange={change} />}
       {question.options && question.otherKey && <div className="ui-focus-proxy rule-t flex min-h-8 items-center gap-2.5 px-3 has-[input:focus]:bg-raised">
         <Lead><PlusIcon size={14} aria-hidden="true" className="text-subtle" /></Lead>
-        <Input aria-label="Other" placeholder="Something else…" value={answer.text ?? ''} maxLength={questionLimits.answer}
+        <Input aria-label="Other" placeholder="Something else" value={answer.text ?? ''} maxLength={questionLimits.answer}
           className="ui-focus-delegate min-w-0 flex-1 border-0 bg-transparent px-0! py-1.5 text-ui placeholder:text-subtle"
           onChange={(event) => change({ picks: question.multiple ? answer.picks : [], text: event.currentTarget.value })} />
       </div>}

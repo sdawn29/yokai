@@ -118,6 +118,6 @@ export function ActivityFilePreview({ path, file, error, focusPreview, scroll, o
           </code>
         </span>
       </pre>
-        : <p role="status" className="p-2.5 text-xs text-muted">Opening file…</p>}
+        : <p role="status" className="p-2.5 text-xs text-muted">Opening file</p>}
   </section>;
 }

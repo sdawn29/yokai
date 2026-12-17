@@ -41,7 +41,7 @@ export function CommandMenu({ open, onOpenChange, items, onSelect, conversationS
           <SearchIcon size={17} className="shrink-0 text-muted" />
           <CommandInput id={inputId}
             aria-label={conversationSearch ? 'Search conversations and commands' : 'Search commands'}
-            placeholder={conversationSearch ? 'Search conversations and commands…' : 'Search commands…'}
+            placeholder={conversationSearch ? 'Search conversations and commands' : 'Search commands'}
             maxLength={conversationSearch?.maxLength}
             autoComplete="off" className="ui-focus-delegate h-12 min-w-0 flex-1 border-0 bg-transparent p-0 text-ui text-ink placeholder:text-muted" />
           <DialogClose aria-label="Close search"
@@ -51,7 +51,7 @@ export function CommandMenu({ open, onOpenChange, items, onSelect, conversationS
         </div>
         <CommandEmpty className="hidden px-3.5 py-4 data-empty:block">
           {conversationSearch
-            ? <p className="text-ui text-muted">{conversationSearch.pending ? 'Searching conversations…'
+            ? <p className="text-ui text-muted">{conversationSearch.pending ? 'Searching conversations'
               : conversationSearch.hasQuery ? 'No matching conversations or commands.' : 'Find a past conversation by its title or messages.'}</p>
             : <>
               <p className="text-ui font-medium">{items.length ? 'No matching commands.' : 'No commands available.'}</p>

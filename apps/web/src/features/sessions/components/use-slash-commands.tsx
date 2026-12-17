@@ -187,14 +187,14 @@ export function useSlashCommands({ projectId, agent, agentCommands: reported, de
   ];
 
   const commandStatus = external && desktop && !reported && (offered.isPending
-    ? `Loading ${agentProviderNames[external]} commands…` : offered.error?.message);
-  const skillStatus = projectId && desktop && (skills.isPending ? 'Looking for project skills…'
+    ? `Loading ${agentProviderNames[external]} commands` : offered.error?.message);
+  const skillStatus = projectId && desktop && (skills.isPending ? 'Looking for project skills'
     : skills.error ? skills.error.message : skills.data?.limited ? 'Showing a limited set of project skills.' : undefined);
   const status = [commandStatus, skillStatus].filter(Boolean).join(' ');
   const notice = problem ?? command.error?.message ?? command.data?.message;
   const feedback = (notice || command.isPending) && <div role={problem || command.error ? 'alert' : 'status'}
     className="flex items-center justify-between gap-2 px-2 pb-1.5 text-xs text-muted">
-    <span className="min-w-0 wrap-anywhere">{command.isPending ? 'Running command…' : notice}</span>
+    <span className="min-w-0 wrap-anywhere">{command.isPending ? 'Running command' : notice}</span>
     {command.isPending
       ? <Button variant="ghost" onClick={() => operation.current?.abort()}>Cancel</Button>
       : <Button variant="ghost" onClick={() => { setProblem(undefined); command.reset(); }}>Dismiss</Button>}

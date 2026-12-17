@@ -1,0 +1,65 @@
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { GitAction, GitRepository, GitResult, WorkspaceScope } from '@yokai/workbench-contract';
+import { workbenchClient } from '../../../../platform/client';
+
+/** What the last action left to tell the person. */
+export interface GitProblem {
+  folder: string;
+  action: GitAction['type'];
+  outcome: Exclude<GitResult['outcome'], 'done'>;
+  detail: string;
+}
+
+export function useRepositories(scope: WorkspaceScope, stamp?: string, enabled = true) {
+  return useQuery({
+    queryKey: ['git', 'repositories', scope, stamp],
+    queryFn: ({ signal }) => workbenchClient.agents.readRepositories({ scope }, { signal }),
+    enabled, retry: false, refetchOnWindowFocus: true, placeholderData: (previous) => previous,
+  });
+}
+
+export function useBranches(scope: WorkspaceScope, folder: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ['git', 'branches', scope, folder],
+    queryFn: ({ signal }) => workbenchClient.agents.readBranches({ scope, folder: folder! }, { signal }),
+    enabled: enabled && Boolean(folder), retry: false, gcTime: 0,
+  });
+}
+
+/** Runs one action at a time and refreshes everything that reads the repository. */
+export function useGitActions(scope: WorkspaceScope) {
+  const client = useQueryClient();
+  const [running, setRunning] = useState<GitAction['type']>();
+  const [problem, setProblem] = useState<GitProblem>();
+
+  async function run(folder: string, action: GitAction): Promise<boolean> {
+    setRunning(action.type);
+    setProblem(undefined);
+    try {
+      // The bridge refuses a field that is present but undefined.
+      const sent = Object.fromEntries(Object.entries(action).filter(([, value]) => value !== undefined)) as GitAction;
+      const result = await workbenchClient.agents.runGit({ scope, folder, action: sent });
+      if (result.outcome !== 'done') setProblem({ folder, action: action.type, outcome: result.outcome, detail: result.detail ?? '' });
+      return result.outcome === 'done';
+    } catch (error) {
+      setProblem({ folder, action: action.type, outcome: 'failed', detail: error instanceof Error ? error.message : 'The action did not finish.' });
+      return false;
+    } finally {
+      setRunning(undefined);
+      await Promise.all([client.invalidateQueries({ queryKey: ['git'] }), client.invalidateQueries({ queryKey: ['workspace-changes'] })]);
+    }
+  }
+
+  return { run, running, problem, setProblem };
+}
+
+export const branchLabel = ({ branch, head }: GitRepository) => branch ?? head ?? 'No branch';
+
+export function age(time: number) {
+  const seconds = Math.max(0, Date.now() / 1000 - time);
+  if (seconds < 60) return 'now';
+  const [amount, unit] = seconds < 3600 ? [seconds / 60, 'min'] : seconds < 86400 ? [seconds / 3600, 'h']
+    : seconds < 604800 ? [seconds / 86400, 'd'] : [seconds / 604800, 'w'];
+  return `${Math.floor(amount)} ${unit} ago`;
+}

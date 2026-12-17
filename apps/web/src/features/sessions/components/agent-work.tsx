@@ -6,7 +6,7 @@ import { workbenchClient } from '../../../platform/client';
 import { DetailsBlock, Disclosure } from './tool-row';
 
 const states = {
-  running: 'Running', paused: 'Paused', stopping: 'Stopping…', completed: 'Completed',
+  running: 'Running', paused: 'Paused', stopping: 'Stopping', completed: 'Completed',
   failed: 'Failed', stopped: 'Stopped', disconnected: 'Disconnected',
 };
 

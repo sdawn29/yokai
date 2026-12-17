@@ -29,6 +29,7 @@ import { listProjectSkills, readProjectSkill } from '../projects/project-skills'
 import { readActivityFile, readImageFile, workspaceAncestors, workspacePath } from '../projects/activity-file';
 import { listWorkspaceDirectory } from '../projects/workspace-directory';
 import { readWorkspaceChanges } from '../projects/workspace-changes';
+import { blockedWhileRunning, commitDiff, findRepository, pullRequestUrl, readBranches, readHistory, readRepositories, runGitAction } from '../projects/workspace-git';
 import { searchWorkspaceFiles } from '../projects/workspace-search';
 import { spawn as spawnPty } from 'node-pty';
 import { shellEnv, Terminals, userShell } from '../terminal/terminals';
@@ -365,7 +366,7 @@ async function trustFolders(roots: readonly string[]) {
     const agreed = await confirmOver(owner, {
       title: several ? `Trust these ${unknown.length} folders?` : `Trust ${path.basename(unknown[0]!)}?`,
       details: unknown,
-      body: 'Agents you start here can load the folder’s own settings, hooks and MCP servers, which run with your user account. ' +
+      body: 'Agents you start here, and Git actions you take, can run the folder’s own settings, hooks and MCP servers with your user account. ' +
         'Yokai asks once for each folder, for every provider. Only continue if you trust its contents.',
       confirm: several ? 'Trust folders' : 'Trust folder',
     });
@@ -688,6 +689,18 @@ async function terminalFolder(sessionId: string) {
   return folder;
 }
 
+const workspaceRoots = (scope: WorkspaceScope) => withWorkspace(scope, async (roots) => roots);
+
+/** The folders agents are working in now. */
+async function runningRoots() {
+  const found = await Promise.all(agents.runningSessions().map((sessionId) => workspaceRoots({ kind: 'thread', sessionId }).catch(() => [])));
+  return found.flat();
+}
+
+async function gitRepository(scope: WorkspaceScope, folder: string, signal: AbortSignal) {
+  return findRepository(await workspaceRoots(scope), folder, signal);
+}
+
 function withWorkspace<T>(scope: WorkspaceScope, inspect: (roots: string[]) => Promise<T>) {
   const workspace = scope.kind === 'project' ? { projectId: scope.projectId, standaloneRoot: undefined } : agents.workspace(scope.sessionId);
   return workspace.projectId
@@ -874,6 +887,34 @@ const handlers: IpcHandlers = {
     })),
   readWorkspaceChanges: ({ scope, requestId }) => run(requestId, (signal) =>
     withWorkspace(scope, (roots) => readWorkspaceChanges(roots, signal))),
+  readRepositories: ({ scope, requestId }) => run(requestId, async (signal) =>
+    readRepositories(await workspaceRoots(scope), await runningRoots(), signal)),
+  readGitBranches: ({ scope, folder, requestId }) => run(requestId, async (signal) =>
+    readBranches((await gitRepository(scope, folder, signal)).folder, signal)),
+  readGitHistory: ({ scope, folder, requestId }) => run(requestId, async (signal) =>
+    readHistory((await gitRepository(scope, folder, signal)).folder, signal)),
+  runGitAction: ({ scope, folder, action, requestId }) => run(requestId, async (signal) => {
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    const roots = await workspaceRoots(scope);
+    const repository = await findRepository(roots, folder, signal);
+    if (action.type === 'openPullRequest') {
+      await shell.openExternal(await pullRequestUrl(repository.folder, signal));
+      return { outcome: 'done' as const };
+    }
+    // Writing runs the repository's hooks, filters and remote helpers.
+    if (action.type !== 'init' && !await trustFolders([repository.folder])) {
+      throw new YokaiError('FORBIDDEN', 'Yokai changes repositories only in folders you trust.');
+    }
+    if (blockedWhileRunning.has(action.type)) {
+      const state = await readRepositories(roots, await runningRoots(), signal);
+      if (state.find((entry) => entry.folder === folder)?.busy) throw new YokaiError('BUSY', 'Stop the agent working in this folder first.');
+    }
+    return runGitAction(repository, action, (filename) => shell.trashItem(filename), signal);
+  }),
+  writeCommitMessage: ({ sessionId, folder, paths, requestId }) => run(requestId, async (signal) => {
+    const repository = await gitRepository({ kind: 'thread', sessionId }, folder, signal);
+    return agents.writeCommitMessage(sessionId, await commitDiff(repository, paths, signal), signal);
+  }),
   searchWorkspaceFiles: ({ scope, query, requestId }) => run(requestId, (signal) =>
     withWorkspace(scope, (roots) => searchWorkspaceFiles(roots, query, signal))),
   setWorkspaceFilesState: async ({ sessionId, expanded, file, previewScroll, ...pane }) => {

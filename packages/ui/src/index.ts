@@ -40,7 +40,10 @@ export {
   FolderAddIcon, FolderIcon, FolderOpenIcon, GhostIcon, GlobeIcon, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon,
   PanelRightOpenIcon, PlusIcon, RetryIcon, SearchIcon, SettingsIcon, SlidersIcon, StopIcon, TerminalIcon, TitleIcon, TrashIcon, TreeViewIcon, TriangleAlertIcon,
   WrenchIcon, XIcon,
-  ArrowRightIcon, BranchIcon, LaptopIcon, SummaryIcon,
+  ArrowRightIcon, BranchIcon, LaptopIcon, SummaryIcon, FilesPanelIcon, ListIcon, TreeIcon,
   HandIcon, LightningIcon, ListChecksIcon, PencilIcon, PinIcon, QuestionIcon, ShieldWarningIcon,
 } from './icons';
 export { FileTypeIcon, FolderTypeIcon } from './file-icons';
+export { BranchPicker } from './branch-picker/branch-picker';
+export type { BranchChoice, BranchFolder } from './branch-picker/branch-picker';
+export { Chevron } from './chevron/chevron';

@@ -44,7 +44,7 @@ export function UpdatesDialog() {
               <span className="text-ui font-medium">{agentProviderNames[provider]}</span>
               <span className="text-xs tabular-nums text-muted">{version} <span aria-label="to" className="text-subtle">→</span> {latest}</span>
             </div>
-            {running ? <StatusLabel indicator="running">Updating…</StatusLabel>
+            {running ? <StatusLabel indicator="running">Updating</StatusLabel>
               : queued ? <StatusLabel indicator="off">Waiting</StatusLabel>
               : updated ? <StatusLabel indicator="on">Updated</StatusLabel>
               : <>

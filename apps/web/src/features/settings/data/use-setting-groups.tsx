@@ -67,7 +67,7 @@ export function useSettingGroups(page: PageId | 'search') {
   const button = (id: string, label: string, description: string, text: string, run: () => Promise<string | undefined>,
     disabled = false): SettingRow => ({
     id, label, description,
-    control: <Button variant="secondary" aria-label={`${text.replace('…', '')}: ${label}`} disabled={!desktop || disabled || action.isPending}
+    control: <Button variant="secondary" aria-label={`${text}: ${label}`} disabled={!desktop || disabled || action.isPending}
       onClick={() => action.mutate(run)}>{text}</Button>,
   });
 
@@ -202,11 +202,11 @@ export function useSettingGroups(page: PageId | 'search') {
               await workbenchClient.app.showFolder('data');
               return undefined;
             })}>Show folder</Button></span> },
-        button('export', 'Export threads', 'One Markdown file per thread, in a new folder.', 'Export…', async () => {
+        button('export', 'Export threads', 'One Markdown file per thread, in a new folder.', 'Export', async () => {
           const result = await workbenchClient.app.exportThreads();
           return result ? `Exported ${result.count} threads.` : undefined;
         }),
-        button('wipe', 'Delete all threads', 'Cannot be undone.', 'Delete…', async () => {
+        button('wipe', 'Delete all threads', 'Cannot be undone.', 'Delete', async () => {
           const result = await workbenchClient.app.deleteAllThreads();
           return result ? `Deleted ${result.count} threads.` : undefined;
         }),
@@ -232,7 +232,7 @@ export function useSettingGroups(page: PageId | 'search') {
           await workbenchClient.app.showFolder('logs');
           return undefined;
         }),
-        button('reset', 'Reset all settings', 'Keeps threads, projects, provider setup and tokens.', 'Reset…', resetAll),
+        button('reset', 'Reset all settings', 'Keeps threads, projects, provider setup and tokens.', 'Reset', resetAll),
       ] },
     ],
   };
