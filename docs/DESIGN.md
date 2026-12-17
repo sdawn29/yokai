@@ -22,7 +22,7 @@ The window is a row of three regions on the canvas color:
 | Utility pane (Home only) | 288 px default, resizable | canvas | Browser and Files tabs; in Files, the file header, then the preview and the tree. |
 
 - Toolbars and headers are 44 px tall. The breadcrumb names the section and the page, such as **Settings / Providers / Codex**, with the last part in ink and semibold.
-- Page content starts 32 px from the workspace edges (24 px from the header) and is capped at a readable width: 704 px for thread content inside a shared 768 px column, 760 px for detail and settings pages, 960 px for the tool runner.
+- Page content starts 32 px from the workspace edges (24 px from the header) and is capped at a readable width: 768 px for thread content inside a shared 832 px column, 760 px for detail and settings pages, 960 px for the tool runner.
 - Below 960 px the utility pane stays on the right and opens over the workspace, up to 22rem wide; it never moves under the composer. A left sidebar with no room to dock opens over the workspace too. A hidden sidebar can be peeked at: it floats over the workspace as an overlay with no header of its own. Columns inside the pane, such as a file and its tree, stay side by side at every width, except in Changes: below 480 px its file list goes under the diff.
 
 ## Color
@@ -191,7 +191,7 @@ Details are flat `inset` blocks, never an overlay surface, with no radius of the
 - The sidebar lists **Needs you** (waiting or failed), **Pinned**, **Projects**, then standalone **Threads**, or everything under **Recent**. **Archived** is a disclosure at the end.
 - A thread row starts with a 16 px slot for its state (▲ needs you, ⊗ failed, dashed circle running, filled dot unread) or its pin, and ends with its age or project. Hovering shows its actions on a transparent button and a preview card.
 - The header shows the breadcrumb (project, thread), the turn's status label while it runs, and **Thread actions** (•••).
-- The user's message is a right-aligned `raised` bubble, at most 80% wide. The agent's reply uses the full 720 px column under a line naming the agent, its mark, the model and the effort.
+- The user's message is a right-aligned `raised` bubble, at most 80% wide. The agent's reply uses the full 768 px column under a line naming the agent, its mark, the model and the effort.
 - Failures appear as notices in the reply, above the text that follows them.
 - A pending approval docks above the composer, so it stays visible wherever the transcript is scrolled. While a turn runs without one, the dock holds the plan as one line that opens to every step.
 

@@ -4000,7 +4000,7 @@ test('a narrow window keeps the composer and the side pane on screen', { timeout
   const wide = await composer.boundingBox();
   const turn = await page.getByRole('article', { name: 'Conversation turn' }).boundingBox();
   assert.ok(wide && turn);
-  assert.equal(wide.width, 704);
+  assert.equal(wide.width, 768);
   assert.equal(turn.width, wide.width);
   assert.equal(turn.x, wide.x);
 });
