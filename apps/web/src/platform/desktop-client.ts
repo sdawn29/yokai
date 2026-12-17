@@ -1,4 +1,4 @@
-import { actionSchemas, agentSnapshotSchema, problemSchema, terminalOutputSchema, YokaiError, workbenchSnapshotSchema } from '@yokai/workbench-contract';
+import { actionSchemas, agentUpdateSchema, problemSchema, terminalOutputSchema, YokaiError, workbenchSnapshotSchema } from '@yokai/workbench-contract';
 import type { Actions, DesktopApi } from '@yokai/workbench-contract';
 import { z } from 'zod';
 import type { RequestOptions, WorkbenchClient } from './contracts';
@@ -105,7 +105,7 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       ),
       previewModel: (args, options) => run((requestId) => call('previewAgentModel', { ...args, requestId }), options),
       subscribe: (listener) => api.onAgentChanged((value) => {
-        const parsed = agentSnapshotSchema.safeParse(value);
+        const parsed = agentUpdateSchema.safeParse(value);
         if (parsed.success) listener(parsed.data);
       }),
       create: (args) => call('createAgentSession', args),

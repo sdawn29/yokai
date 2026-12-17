@@ -30,6 +30,8 @@ type SearchResults = Actions['searchConversations']['result'];
 
 export class WorkbenchDatabase {
   private database?: DatabaseSync;
+  /** Snapshots already on disk. They are immutable, so seeing one again means nothing changed. */
+  private readonly written = new WeakSet<SavedAgentSession>();
 
   constructor(private readonly directory: string) {}
 
@@ -123,7 +125,11 @@ export class WorkbenchDatabase {
   }
 
   saveThreads(sessions: readonly SavedAgentSession[]) {
-    this.transaction(() => this.writeThreads(sessions));
+    const changed = sessions.filter((session) => !this.written.has(session));
+    if (!changed.length) return;
+    this.transaction(() => this.writeThreads(changed));
+    // Only after the commit, so a failed save is tried again.
+    for (const session of changed) this.written.add(session);
   }
 
   deleteThread(id: string) {
@@ -137,10 +143,17 @@ export class WorkbenchDatabase {
     const terms = query.match(/[\p{L}\p{N}\p{M}]+/gu)?.slice(0, 16);
     if (!terms?.length) return [];
     const match = terms.map((term) => '"' + term + '"*').join(' AND ');
+    // Rank first. A snippet reads the whole transcript, so only the results shown get one.
     return this.db.prepare(`
-      SELECT threads.id, threads.title, snippet(conversation_search, 2, '', '', '…', 14) AS snippet
-      FROM conversation_search JOIN threads ON threads.id = conversation_search.thread_id
-      WHERE conversation_search MATCH ? ORDER BY bm25(conversation_search, 0, 5, 1), threads.rowid DESC LIMIT ?
+      WITH best AS MATERIALIZED (
+        SELECT conversation_search.rowid AS entry, threads.id AS id, threads.title AS title,
+          bm25(conversation_search, 0, 5, 1) AS score, threads.rowid AS age
+        FROM conversation_search JOIN threads ON threads.id = conversation_search.thread_id
+        WHERE conversation_search MATCH ?1 ORDER BY score, age DESC LIMIT ?2
+      )
+      SELECT best.id, best.title, snippet(conversation_search, 2, '', '', '…', 14) AS snippet
+      FROM best JOIN conversation_search ON conversation_search.rowid = best.entry
+      WHERE conversation_search MATCH ?1 ORDER BY best.score, best.age DESC
     `).all(match, conversationSearchLimits.results).map(({ id, title, snippet }) => ({
       id: String(id), title: String(title), snippet: String(snippet).slice(0, conversationSearchLimits.snippet),
     }));

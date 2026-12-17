@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
+import { applyAgentUpdate } from '@yokai/workbench-contract';
 import type { Actions, ExternalAgentProvider } from '@yokai/workbench-contract';
 import { agentModelCacheMs } from '../../../config/constants';
 import { workbenchClient } from '../../../platform/client';
@@ -87,7 +88,13 @@ export function useModelSettings(request?: ModelSettingsRequest, enabled = Boole
 /** Keep streaming updates alive while users navigate outside Home. */
 export function useAgentUpdates() {
   const cache = useQueryClient();
-  useEffect(() => workbenchClient.agents.subscribe((snapshot) => {
-    cache.setQueryData(agentOptions().queryKey, (previous) => revision(previous) >= snapshot.revision ? previous : snapshot);
+  useEffect(() => workbenchClient.agents.subscribe((update) => {
+    const { queryKey } = agentOptions();
+    const previous = cache.getQueryData(queryKey);
+    if (revision(previous) >= update.revision) return;
+    const next = previous && applyAgentUpdate(previous, update);
+    if (next) cache.setQueryData(queryKey, next);
+    // An update was missed, so read everything once. A read already under way is left to finish.
+    else void cache.refetchQueries({ queryKey, exact: true }, { cancelRefetch: false });
   }), [cache]);
 }

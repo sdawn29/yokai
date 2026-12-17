@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { agentChanged, fullscreenChanged, terminalOutput, workbenchBridge, workbenchChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
-import type { Actions, AgentSnapshot, DesktopApi, TerminalOutput, Workbench } from '@yokai/workbench-contract';
+import type { Actions, AgentUpdate, DesktopApi, TerminalOutput, Workbench } from '@yokai/workbench-contract';
 import type { Result } from '@yokai/workbench-contract';
 
 function call<K extends keyof Actions>(action: K, args: Actions[K]['args']): Promise<Result<Actions[K]['result']>> {
@@ -112,7 +112,7 @@ const api: DesktopApi = {
     return () => ipcRenderer.removeListener(terminalOutput, receive);
   },
   onAgentChanged(listener) {
-    const receive = (_event: Electron.IpcRendererEvent, value: AgentSnapshot) => listener(value);
+    const receive = (_event: Electron.IpcRendererEvent, value: AgentUpdate) => listener(value);
     ipcRenderer.on(agentChanged, receive);
     return () => ipcRenderer.removeListener(agentChanged, receive);
   },

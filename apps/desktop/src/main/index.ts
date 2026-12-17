@@ -34,8 +34,8 @@ import { spawn as spawnPty } from 'node-pty';
 import { shellEnv, Terminals, userShell } from '../terminal/terminals';
 import type { WorkspaceScope } from '@yokai/workbench-contract';
 import { ProjectStore } from '../projects/project-store';
-import { actionSchemas, agentProviderNames, externalAgentProvider, isExternalAgent, macWindowChrome, YokaiError } from '@yokai/workbench-contract';
-import type { Actions, AgentModel, AgentProvider, AgentSession, NativeAgentProvider, ExternalAgentProvider, ProviderId, SettingsSnapshot, SetupJobKind } from '@yokai/workbench-contract';
+import { actionSchemas, agentProviderNames, diffAgentSnapshot, externalAgentProvider, isExternalAgent, macWindowChrome, YokaiError } from '@yokai/workbench-contract';
+import type { Actions, AgentModel, AgentProvider, AgentSession, AgentSnapshot, NativeAgentProvider, ExternalAgentProvider, ProviderId, SettingsSnapshot, SetupJobKind } from '@yokai/workbench-contract';
 import { SettingsStore } from '../config/settings-store';
 import { PreferencesStore } from '../config/preferences-store';
 import { needingAnswer, notices, running } from '../agents/attention';
@@ -162,14 +162,19 @@ function requireExternalProvider(provider: ExternalAgentProvider) {
   return active;
 }
 
+/** The snapshot the last update was made from. A window that missed one asks for the whole state. */
+let pushed: AgentSnapshot | undefined;
+
 function createAgents(config: Awaited<ReturnType<SettingsStore['load']>>) {
   return new AgentSessions(mockAgent, (snapshot) => {
+    const previous = pushed ?? { ...snapshot, revision: 0, sessions: [] };
+    pushed = snapshot;
     if (checkpointed !== snapshot.sessions) {
       checkpointed = snapshot.sessions;
       history.checkpoint(agents.savedSessions());
     }
     const contents = window?.webContents;
-    if (contents && !contents.isDestroyed() && isWorkbenchDocument(contents.getURL())) contents.send(agentChanged, snapshot);
+    if (contents && !contents.isDestroyed() && isWorkbenchDocument(contents.getURL())) contents.send(agentChanged, diffAgentSnapshot(previous, snapshot));
     react(snapshot.sessions);
   }, {
     grok: configureExternalProvider('grok', config.external.grok),
@@ -753,10 +758,10 @@ const handlers: IpcHandlers = {
     });
     if (!agreed || quitting) return null;
     busy();
-    for (const { id } of agents.snapshot().sessions) {
-      await agents.delete(id, () => history.remove(id));
+    await agents.deleteMany(agents.snapshot().sessions.map(({ id }) => id), (id) => {
+      history.remove(id);
       terminals.closeSession(id);
-    }
+    });
     return { count };
   }),
   copyDiagnostics: async () => { await clipboard.writeText(await diagnostics()); return null; },

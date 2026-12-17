@@ -6,12 +6,12 @@ import { terminalActions } from './terminal';
 import type { TerminalOutput } from './terminal';
 import { z } from 'zod';
 import { agentActions } from './agents';
-import type { AgentSnapshot } from './agents';
+import type { AgentUpdate } from './agents';
 import { projectActions } from './projects';
 export { projectFolderId, projectFolderLimit, projectId, projectLimit, projectName, projectNameLimit, projectSkillLimits, projectSkillName } from './projects';
 export type { Project, ProjectFolder, ProjectSkill } from './projects';
-export { accessLevel, activityDiffLineLimit, approvalView, approvalViewLimits, activityFileBytes, turnImageBytes, agentActivityLimits, agentCommandLimits, agentCommandSchema, agentLimits, agentModelCatalogSchema, agentModelsSchema, agentProvider, agentProviderNames, agentQuestionsSchema, agentSessionId, agentSessionSchema, agentSnapshotSchema, agentUsageSchema, attachmentBytes, attachmentLimits, imageTypes, questionLimits, changedFiles, continuesToolGroup, conversationSearchLimits, externalAgentProvider, isExternalAgent, isFilesTab, isNativeAgent, mockScenario, nativeAgentProvider, openPaneTabs, retainTabFiles, viewedChangesLimit, workspaceChangeLimits, workspaceSearchLimits, workspaceDirectoryLimit, workspaceExpandedLimit, workspaceFilesTabs, workspacePaneTabs, workspacePaneWidth, workspaceTreeWidth } from './agents';
-export type { AccessLevel, ChangesState, AgentAnswer, AgentCommand, AgentQuestion, AgentQuestionRequest, AgentUsage, ApprovalView, AgentWork, AgentAttachment, AttachedFile, AgentModel, AgentModelConfiguration, AgentModelSettings, AgentModels, AgentPlanStep, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, MockScenario, NativeAgentProvider, NativeModels, WorkspaceChange, WorkspaceChanges, WorkspaceEntry, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope, WorkspaceScroll } from './agents';
+export { accessLevel, activityDiffLineLimit, approvalView, approvalViewLimits, activityFileBytes, turnImageBytes, agentActivityLimits, agentCommandLimits, agentCommandSchema, agentLimits, agentModelCatalogSchema, agentModelsSchema, agentProvider, agentProviderNames, agentQuestionsSchema, agentSessionId, agentSessionSchema, agentSnapshotSchema, agentUpdateSchema, applyAgentUpdate, diffAgentSnapshot, agentUsageSchema, attachmentBytes, attachmentLimits, imageTypes, questionLimits, changedFiles, continuesToolGroup, conversationSearchLimits, externalAgentProvider, isExternalAgent, isFilesTab, isNativeAgent, mockScenario, nativeAgentProvider, openPaneTabs, retainTabFiles, viewedChangesLimit, workspaceChangeLimits, workspaceSearchLimits, workspaceDirectoryLimit, workspaceExpandedLimit, workspaceFilesTabs, workspacePaneTabs, workspacePaneWidth, workspaceTreeWidth } from './agents';
+export type { AccessLevel, ChangesState, AgentAnswer, AgentCommand, AgentQuestion, AgentQuestionRequest, AgentUsage, ApprovalView, AgentWork, AgentAttachment, AttachedFile, AgentModel, AgentModelConfiguration, AgentModelSettings, AgentModels, AgentPlanStep, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, AgentUpdate, ExternalAgentProvider, MockScenario, NativeAgentProvider, NativeModels, WorkspaceChange, WorkspaceChanges, WorkspaceEntry, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope, WorkspaceScroll } from './agents';
 
 export const macWindowChrome = {
   trafficLightPosition: { x: 12, y: 15 },
@@ -143,6 +143,6 @@ export type DesktopApi = {
   readonly nativeTrafficLights: boolean;
   onFullscreenChanged: (listener: (fullscreen: boolean) => void) => () => void;
   onChanged: (listener: (workbench: Workbench) => void) => () => void;
-  onAgentChanged: (listener: (snapshot: AgentSnapshot) => void) => () => void;
+  onAgentChanged: (listener: (update: AgentUpdate) => void) => () => void;
   onTerminalOutput: (listener: (event: TerminalOutput) => void) => () => void;
 };

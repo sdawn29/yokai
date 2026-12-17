@@ -1,4 +1,4 @@
-import type { Actions, AgentSnapshot, Json, Preferences, PreferencesPatch, Project, TerminalOutput, Workbench } from '@yokai/workbench-contract';
+import type { Actions, AgentSnapshot, AgentUpdate, Json, Preferences, PreferencesPatch, Project, TerminalOutput, Workbench } from '@yokai/workbench-contract';
 
 export interface RequestOptions {
   signal?: AbortSignal;
@@ -73,7 +73,7 @@ export interface WorkbenchClient {
     listCommands(args: Omit<Actions['listAgentCommands']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['listAgentCommands']['result']>;
     listAgentModels(provider: Actions['listAgentModels']['args']['provider'], projectId?: string, options?: RequestOptions): Promise<Actions['listAgentModels']['result']>;
     previewModel(args: Omit<Actions['previewAgentModel']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['previewAgentModel']['result']>;
-    subscribe(listener: (snapshot: AgentSnapshot) => void): () => void;
+    subscribe(listener: (update: AgentUpdate) => void): () => void;
     create(args: Actions['createAgentSession']['args']): Promise<string | null>;
     fork(args: Omit<Actions['forkAgentSession']['args'], 'requestId'>, options?: RequestOptions): Promise<string>;
     resume(args: Actions['resumeAgentSession']['args']): Promise<null>;

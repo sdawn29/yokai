@@ -17,6 +17,8 @@ import type { nativeThread, NativeContextSummary } from './native-thread';
 type ApprovalDecision = 'approved' | 'denied' | 'expired' | 'cancelled';
 
 const threadTitleTimeoutMs = 20_000;
+/** Agent sessions kept connected. Any thread past this reconnects when it is next opened. */
+export const liveThreadLimit = 8;
 
 interface Run {
   id: string;
@@ -74,6 +76,7 @@ export class AgentSessions {
   private readonly resumable = new Map<string, AgentResumeRecord>();
   private readonly nativeSummaries = new Map<string, NativeContextSummary>();
   private readonly externalSummaries = new Map<string, ExternalContextSummary>();
+  private readonly saved = new WeakMap<AgentSession, SavedAgentSession>();
   private readonly bindings = new WeakMap<AgentThread, { roots: string[]; projectId?: string }>();
   private readonly configuring = new Set<string>();
   private readonly titleRequests = new Map<AbortController, Promise<void>>();
@@ -287,12 +290,20 @@ export class AgentSessions {
     }));
   }
 
+  /** A thread with nothing new to save keeps the same object, so storage can skip it. */
   savedSessions(): SavedAgentSession[] {
-    return this.state.sessions.map((session) => ({
-      ...session, resume: this.resumable.get(session.id), standaloneRoot: this.standaloneRoots.get(session.id),
-      nativeSummary: this.nativeSummaries.get(session.id),
-      externalSummary: this.externalSummaries.get(session.id),
-    }));
+    return this.state.sessions.map((session) => {
+      const resume = this.resumable.get(session.id);
+      const standaloneRoot = this.standaloneRoots.get(session.id);
+      const nativeSummary = this.nativeSummaries.get(session.id);
+      const externalSummary = this.externalSummaries.get(session.id);
+      const last = this.saved.get(session);
+      if (last && last.resume === resume && last.standaloneRoot === standaloneRoot &&
+        last.nativeSummary === nativeSummary && last.externalSummary === externalSummary) return last;
+      const next = { ...session, resume, standaloneRoot, nativeSummary, externalSummary };
+      this.saved.set(session, next);
+      return next;
+    });
   }
 
   async resume(sessionId: string, validate: (roots: readonly string[], projectId?: string) => Promise<void>) {
@@ -318,6 +329,7 @@ export class AgentSessions {
       if (turnIds && !record.turnIds) this.resumable.set(sessionId, { ...record, turnIds });
       this.update(sessionId, (current) => ({ ...current, historyOnly: undefined, canResume: undefined,
         forkableTurnIds: thread?.fork && turnIds ? Object.keys(turnIds) : undefined }));
+      this.closeIdle(sessionId);
     } catch (error) {
       this.threads.delete(sessionId);
       await thread?.close();
@@ -349,7 +361,6 @@ export class AgentSessions {
       signal.throwIfAborted();
       this.requireExternalProvider(source.provider);
       if (this.resumable.get(sessionId) !== record) throw new YokaiError('CANCELLED', 'The source thread or workspace changed.');
-      if (this.state.sessions.length >= agentLimits.sessions) throw new YokaiError('BUSY', 'Delete a thread to make room for a fork.');
     };
     check();
     this.configuring.add(sessionId);
@@ -381,6 +392,7 @@ export class AgentSessions {
       this.publish([...this.state.sessions, { id, title, provider: source.provider, projectId: source.projectId, turns,
         model, models: fork.models, forkableTurnIds: Object.keys(turnIds) }]);
       this.watchThread(id, thread);
+      this.closeIdle(id);
       return id;
     } catch (error) {
       await thread?.close();
@@ -392,7 +404,6 @@ export class AgentSessions {
   }
 
   create(provider: AgentProvider = 'mock', roots: string[] = [], projectId?: string, model?: AgentModel, modelSettings?: AgentModelSettings) {
-    if (this.state.sessions.length >= agentLimits.sessions) throw new YokaiError('BUSY', `Yokai keeps up to ${agentLimits.sessions} threads. Delete a thread to start another.`);
     const id = randomUUID();
     if (isNativeAgent(provider)) model = this.requireNativeProvider(provider).model;
     else this.threads.set(id, this.makeThread(id, provider, roots, projectId, model, modelSettings));
@@ -567,6 +578,7 @@ export class AgentSessions {
     const startedAt = Date.now();
     const run: Run = { id: randomUUID(), controller: new AbortController(), startedTime: performance.now() };
     this.running.set(sessionId, run);
+    this.touch(sessionId);
     this.update(sessionId, (current) => ({
       ...current, newAgentSession: undefined, modelSettings: undefined,
       ...(transcriptPrompt && { forkableTurnIds: undefined, historyOnly: undefined, canResume: undefined, model: current.contextLimitReached || current.newAgentSession ? current.model : undefined, models: undefined }),
@@ -608,6 +620,7 @@ export class AgentSessions {
     if (!thread?.setModel) throw new YokaiError('NOT_FOUND', 'This thread does not support model selection.');
     if (this.running.has(sessionId) || this.configuring.has(sessionId)) throw new YokaiError('BUSY', 'The thread is busy.');
     this.configuring.add(sessionId);
+    this.touch(sessionId);
     try {
       await thread.setModel(modelId, modelSettings);
       return this.state.sessions.find(({ id }) => id === sessionId)?.models ?? null;
@@ -618,20 +631,31 @@ export class AgentSessions {
 
   /** `forget` removes the saved copy first, so a failed disk delete keeps the thread. */
   async delete(sessionId: string, forget: () => void) {
-    if (!this.state.sessions.some(({ id }) => id === sessionId)) throw new YokaiError('NOT_FOUND', 'This thread is unavailable.');
-    if (this.running.has(sessionId)) throw new YokaiError('BUSY', 'Stop or finish the current turn before deleting this thread.');
-    forget();
-    const thread = this.threads.get(sessionId);
-    this.threads.delete(sessionId);
-    this.standaloneRoots.delete(sessionId);
-    this.resumable.delete(sessionId);
-    this.nativeSummaries.delete(sessionId);
-    this.externalSummaries.delete(sessionId);
-    this.publish(this.state.sessions.filter(({ id }) => id !== sessionId));
+    await this.deleteMany([sessionId], forget);
+  }
+
+  /** One update to the window however many threads go. A failure keeps that thread and the ones after it. */
+  async deleteMany(sessionIds: readonly string[], forget: (sessionId: string) => void) {
+    const gone = new Set<string>();
+    const closing: AgentThread[] = [];
     try {
-      await thread?.close();
-    } catch {
-      // The thread is already deleted.
+      for (const sessionId of sessionIds) {
+        if (!this.state.sessions.some(({ id }) => id === sessionId)) throw new YokaiError('NOT_FOUND', 'This thread is unavailable.');
+        if (this.running.has(sessionId)) throw new YokaiError('BUSY', 'Stop or finish the current turn before deleting this thread.');
+        forget(sessionId);
+        const thread = this.threads.get(sessionId);
+        if (thread) closing.push(thread);
+        this.threads.delete(sessionId);
+        this.standaloneRoots.delete(sessionId);
+        this.resumable.delete(sessionId);
+        this.nativeSummaries.delete(sessionId);
+        this.externalSummaries.delete(sessionId);
+        gone.add(sessionId);
+      }
+    } finally {
+      if (gone.size) this.publish(this.state.sessions.filter(({ id }) => !gone.has(id)));
+      // The threads are already deleted, whatever closing them says.
+      await Promise.allSettled(closing.map(async (thread) => thread.close()));
     }
   }
 
@@ -712,6 +736,36 @@ export class AgentSessions {
       ...this.titleRequests.values(),
       ...[...this.threads.values()].map(async (thread) => thread.close()),
     ]);
+  }
+
+  /** Keeps the order of `threads` from least to most recently used. */
+  private touch(sessionId: string) {
+    const thread = this.threads.get(sessionId);
+    if (!thread) return;
+    this.threads.delete(sessionId);
+    this.threads.set(sessionId, thread);
+  }
+
+  /**
+   * Closes the least recently used agent sessions past the limit. Only one that can be reconnected
+   * and has nothing under way goes; it resumes when its thread is opened again.
+   */
+  private closeIdle(keep: string) {
+    let excess = this.threads.size - liveThreadLimit;
+    for (const [sessionId, thread] of this.threads) {
+      if (excess <= 0) return;
+      const session = this.state.sessions.find(({ id }) => id === sessionId);
+      if (sessionId === keep || !session || !isExternalAgent(session.provider) || !this.external[session.provider] ||
+        !this.resumable.has(sessionId) || this.running.has(sessionId) || this.configuring.has(sessionId) ||
+        // Reconnecting would leave Plan or Q&A mode, and start a full history over.
+        session.models?.planMode || session.models?.askMode || session.contextLimitReached ||
+        session.work?.some(({ status }) => status === 'running' || status === 'paused' || status === 'stopping')) continue;
+      excess--;
+      this.threads.delete(sessionId);
+      this.update(sessionId, (current) => ({ ...current, historyOnly: true, canResume: true,
+        forkableTurnIds: undefined, models: undefined, work: undefined, commands: undefined }));
+      void Promise.resolve().then(() => thread.close()).catch(() => {});
+    }
   }
 
   private publish(sessions: AgentSession[]) {
@@ -932,6 +986,7 @@ export class AgentSessions {
       this.running.delete(sessionId);
       if (native && this.threads.get(sessionId) === thread) this.threads.delete(sessionId);
       this.sendQueued(sessionId);
+      this.closeIdle(sessionId);
     }
   }
 

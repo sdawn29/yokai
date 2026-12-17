@@ -3,7 +3,7 @@ import { projectId } from './projects';
 import { workspaceTerminalTabs } from './terminal';
 
 // `response` is only a backstop against a runaway agent: a turn spans many model requests, so it sits well above any one request's output.
-export const agentLimits = { sessions: 12, steers: 16, prompt: 8192, response: 4_000_000,proposedPlan: 32768, approvalDetails: 4096, agentApprovalDetails: 65536 } as const;
+export const agentLimits = { steers: 16, prompt: 8192, response: 4_000_000,proposedPlan: 32768, approvalDetails: 4096, agentApprovalDetails: 65536 } as const;
 export const agentActivityLimits = { turnDiff: 131072, work: 32, workText: 4096, tools: 12, approvals: 8, planSteps: 12, label: 256, toolDetails: 1024, files: 4, thoughts: 12, thought: 2048, notices: 4, notice: 512, questions: 4, images: 4 } as const;
 /** The largest picture an agent made that Yokai will show. */
 export const turnImageBytes = 8 * 1024 * 1024;
@@ -376,7 +376,7 @@ export const agentSessionSchema = z.strictObject({
   access: accessLevel.optional(),
   /** Kept at the top of the sidebar. */
   pinned: z.literal(true).optional(),
-  /** Put away from the sidebar's lists. It still counts toward the thread limit. */
+  /** Put away from the sidebar's lists. */
   archived: z.literal(true).optional(),
   /** A reply finished that has not been looked at. */
   unread: z.literal(true).optional(),
@@ -399,10 +399,43 @@ export const agentSnapshotSchema = z.strictObject({
   claudeAvailable: z.boolean(),
   cursorAvailable: z.boolean(),
   nativeModels: nativeModels.optional(),
-  sessions: z.array(agentSessionSchema).max(agentLimits.sessions),
+  sessions: z.array(agentSessionSchema),
   historyError: z.string().max(256).optional(),
 });
 export type AgentSnapshot = z.infer<typeof agentSnapshotSchema>;
+/** What changed between two snapshots, so a push costs what changed and not what is stored. */
+export const agentUpdateSchema = agentSnapshotSchema.omit({ sessions: true }).extend({
+  /** The revision this applies to. A window holding any other asks for the whole snapshot. */
+  base: z.number().int().nonnegative(),
+  changed: z.array(agentSessionSchema),
+  removed: z.array(agentSessionId),
+});
+export type AgentUpdate = z.infer<typeof agentUpdateSchema>;
+
+/** Sessions are immutable, so a changed one is a different object. New ones go at the end. */
+export function diffAgentSnapshot(previous: AgentSnapshot, next: AgentSnapshot): AgentUpdate {
+  const { sessions, ...state } = next;
+  const before = new Map(previous.sessions.map((session) => [session.id, session]));
+  const kept = new Set(sessions.map(({ id }) => id));
+  return {
+    ...state, base: previous.revision,
+    changed: sessions.filter((session) => before.get(session.id) !== session),
+    removed: previous.sessions.filter(({ id }) => !kept.has(id)).map(({ id }) => id),
+  };
+}
+
+/** Undefined when the update does not follow the snapshot it is given. */
+export function applyAgentUpdate(previous: AgentSnapshot, { base, changed, removed, ...state }: AgentUpdate): AgentSnapshot | undefined {
+  if (previous.revision !== base) return undefined;
+  const replaced = new Map(changed.map((session) => [session.id, session]));
+  const gone = new Set(removed);
+  const sessions = previous.sessions.filter(({ id }) => !gone.has(id)).map((session) => {
+    const next = replaced.get(session.id);
+    replaced.delete(session.id);
+    return next ?? session;
+  });
+  return { ...state, sessions: [...sessions, ...replaced.values()] };
+}
 export type AgentSession = z.infer<typeof agentSessionSchema>;
 export type AgentTurn = z.infer<typeof turn>;
 export type AgentToolCall = z.infer<typeof toolCall>;

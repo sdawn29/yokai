@@ -1,5 +1,5 @@
 import { open } from 'node:fs/promises';
-import { agentLimits, agentSessionSchema, isExternalAgent, isNativeAgent, projectFolderLimit, YokaiError } from '@yokai/workbench-contract';
+import { agentSessionSchema, isExternalAgent, isNativeAgent, projectFolderLimit, YokaiError } from '@yokai/workbench-contract';
 import type { AgentSession, AgentToolCall, AgentTurn } from '@yokai/workbench-contract';
 import { z } from 'zod';
 import { agentHistoryStorage } from '../config/constants';
@@ -23,12 +23,12 @@ export type SavedAgentSession = AgentSession & {
   externalSummary?: ExternalContextSummary;
 };
 const historyFile = z.discriminatedUnion('version', [
-  z.strictObject({ version: z.literal(1), sessions: z.array(storedSession).max(agentLimits.sessions) }),
+  z.strictObject({ version: z.literal(1), sessions: z.array(storedSession) }),
   z.strictObject({ version: z.literal(2), sessions: z.array(storedSession.extend({
     resume: resumeRecord.optional(), newAgentSession: z.literal(true).optional(), standaloneRoot: z.string().min(1).max(4096).optional(),
     nativeSummary: z.strictObject({ through: z.uuid(), text: z.string().min(1).max(nativeSummaryChars) }).optional(),
     externalSummary: z.strictObject({ through: z.uuid(), text: z.string().min(1).max(externalSummaryChars) }).optional(),
-  })).max(agentLimits.sessions) }),
+  })) }),
 ]).refine(({ sessions }) => new Set(sessions.map(({ id }) => id)).size === sessions.length &&
   sessions.every(({ turns }) => new Set(turns.map(({ id }) => id)).size === turns.length));
 

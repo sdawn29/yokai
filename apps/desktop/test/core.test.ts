@@ -19,7 +19,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { startAgentMcp } from '../src/agents/agent-mcp';
 import type { ExtensionManifest } from '@yokai/sdk';
 import type { AccessLevel, AgentWork, AgentAttachment, AgentQuestion, AgentUsage } from '@yokai/workbench-contract';
-import { actionSchemas, agentActivityLimits, agentLimits, agentSessionSchema, openPaneTabs, retainTabFiles, agentSnapshotSchema, changedFiles, projectSkillLimits, YokaiError } from '@yokai/workbench-contract';
+import { actionSchemas, agentActivityLimits, agentLimits, agentSessionSchema, applyAgentUpdate, defaultPreferences, diffAgentSnapshot, openPaneTabs, retainTabFiles, agentSnapshotSchema, changedFiles, projectSkillLimits, YokaiError } from '@yokai/workbench-contract';
 import { modelSettingsFromCatalog } from '../src/agents/model-settings';
 import { codexAgent } from '../src/agents/codex-adapter';
 import { previewCodex } from '../src/agents/codex-models';
@@ -31,7 +31,7 @@ import { promptWithTranscript } from '../src/agents/transcript-context';
 import { approvalDetails } from '../src/agents/approval-details';
 import { acpApprovalView, claudeApprovalView, codexChangesView, codexCommandView, shownView } from '../src/agents/approval-view';
 import { AgentHistory, readLegacyThreads, parseStoredThreads, storedThread } from '../src/agents/history';
-import { AgentSessions } from '../src/agents/sessions';
+import { AgentSessions, liveThreadLimit } from '../src/agents/sessions';
 import { grokAcp, ollamaConfig } from '../src/config/constants';
 import { SettingsStore } from '../src/config/settings-store';
 import { nativeThread } from '../src/agents/native-thread';
@@ -2197,17 +2197,16 @@ function replyingThread(reply = 'Credential rotation verified') {
   return { run: async (_input: unknown, turn: { emitText(chunk: string): void }) => turn.emitText(reply), close: async () => {} };
 }
 
-test('deleting a thread removes it from memory, search and disk, and frees a slot', async (context) => {
+test('deleting a thread removes it from memory, search and disk', async (context) => {
   const directory = await mkdtemp(path.join(tmpdir(), 'yokai-delete-'));
   context.after(() => rm(directory, { recursive: true, force: true }));
   const database = await openWorkbenchDatabase(context, directory);
   const history = new AgentHistory(database, () => {});
   history.load();
   const agents: AgentSessions = new AgentSessions(() => replyingThread(), () => history.checkpoint(agents.savedSessions()));
-  const ids = Array.from({ length: agentLimits.sessions }, () => agents.create());
+  const ids = Array.from({ length: 20 }, () => agents.create());
   const [first] = ids;
   assert.ok(first);
-  assert.throws(() => agents.create(), /Delete a thread/);
   agents.send({ sessionId: first, prompt: 'Check permissions', scenario: 'reply' });
   await setTimeout(10);
   history.flush();
@@ -2220,7 +2219,89 @@ test('deleting a thread removes it from memory, search and disk, and frees a slo
   assert.deepEqual(database.searchConversations('rotation'), []);
   const reopened = await openWorkbenchDatabase(context, directory);
   assert.deepEqual(reopened.loadThreads().map(({ id }) => id), ids.slice(1));
-  assert.ok(agents.create());
+});
+
+test('deleting many threads publishes once and keeps those after a failed disk delete', async () => {
+  let published = 0;
+  const agents = new AgentSessions(() => replyingThread(), () => { published++; });
+  const ids = Array.from({ length: 4 }, () => agents.create());
+  published = 0;
+  await assert.rejects(agents.deleteMany(ids, (id) => { if (id === ids[2]) throw new Error('disk full'); }), /disk full/);
+  assert.equal(published, 1);
+  assert.deepEqual(agents.snapshot().sessions.map(({ id }) => id), ids.slice(2));
+});
+
+test('only a changed thread is saved again, and a failed save is retried', async (context) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'yokai-changed-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const database = await openWorkbenchDatabase(context, directory);
+  const agents = new AgentSessions(() => replyingThread(), () => {});
+  const first = agents.create();
+  const second = agents.create();
+  const before = agents.savedSessions();
+  database.saveThreads(before);
+  agents.organize({ sessionId: second, title: 'Renamed' });
+  const after = agents.savedSessions();
+  assert.equal(after[0], before[0]);
+  assert.notEqual(after[1], before[1]);
+
+  // A thread removed behind the database's back shows whether it is written again.
+  database.deleteThread(first);
+  database.deleteThread(second);
+  database.saveThreads(after);
+  assert.deepEqual(database.loadThreads().map(({ id }) => id), [second]);
+
+  agents.organize({ sessionId: first, title: 'Not yet saved' });
+  const pending = agents.savedSessions();
+  database.close();
+  assert.throws(() => database.saveThreads(pending));
+  await database.initialize();
+  database.saveThreads(pending);
+  assert.deepEqual(database.loadThreads().map(({ title }) => title).sort(), ['Not yet saved', 'Renamed']);
+});
+
+test('an update carries only the changed threads and rebuilds the snapshot', async () => {
+  const agents = new AgentSessions(() => replyingThread(), () => {});
+  const [first, second, third] = Array.from({ length: 3 }, () => agents.create());
+  assert.ok(first && second && third);
+  const before = agents.snapshot();
+  agents.organize({ sessionId: second, title: 'Renamed' });
+  await agents.delete(third, () => {});
+  const fourth = agents.create();
+  const update = diffAgentSnapshot(before, agents.snapshot());
+  assert.deepEqual(update.changed.map(({ id }) => id), [second, fourth]);
+  assert.deepEqual(update.removed, [third]);
+  const applied = applyAgentUpdate(before, update);
+  assert.deepEqual(applied, agents.snapshot());
+  assert.equal(applied?.sessions[0], before.sessions[0]);
+  assert.equal(applyAgentUpdate(agents.snapshot(), update), undefined);
+});
+
+test('idle agent sessions past the limit are closed and reconnect on demand', async (context) => {
+  let created = 0;
+  const closed: string[] = [];
+  const sessions = new AgentSessions(() => assert.fail('Unexpected mock thread'), () => {}, {
+    grok: () => {
+      const remote = `remote-${++created}`;
+      return { ...replyingThread(), resume: async () => {}, resumableSession: () => remote, close: async () => { closed.push(remote); } };
+    },
+  }, {}, () => ({ ...defaultPreferences, threadTitles: 'prompt' }));
+  context.after(() => sessions.stopAll());
+  const ids: string[] = [];
+  for (let index = 0; index < liveThreadLimit + 2; index++) {
+    const sessionId = sessions.create('grok', [tmpdir()]);
+    ids.push(sessionId);
+    sessions.send({ sessionId, prompt: 'Hello', scenario: 'reply' });
+    await waitFor(() => sessions.snapshot().sessions[index]?.turns[0]?.status === 'completed');
+  }
+  await waitFor(() => closed.length === 2);
+  assert.deepEqual(closed, ['remote-1', 'remote-2']);
+  assert.deepEqual(sessions.snapshot().sessions.filter(({ historyOnly }) => historyOnly).map(({ id }) => id), ids.slice(0, 2));
+  assert.equal(sessions.snapshot().sessions[0]?.canResume, true);
+  await sessions.resume(ids[0]!, async () => {});
+  assert.equal(sessions.snapshot().sessions[0]?.historyOnly, undefined);
+  await waitFor(() => closed.length === 3);
+  assert.equal(closed[2], 'remote-3');
 });
 
 test('a thread with a running response or a failed disk delete is kept', async () => {

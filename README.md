@@ -39,7 +39,7 @@ Yokai summarizes older Ollama and LM Studio messages as their context grows. Whe
 
 To delete a thread, open it, choose **Delete thread** from the **•••** menu in the header and confirm. This permanently removes its saved messages from the workbench database and leaves project files alone. It does not remove the agent provider's own session history, or the `threads.json` backup from an earlier version. Stop a running response first.
 
-Yokai stores projects and up to 12 agent threads in `workbench/workbench.sqlite` under the Electron profile. Threads have no fixed turn limit. Search matches saved titles, prompts, and replies. On first launch with SQLite, Yokai imports the existing `projects.json` and `threads.json` files and leaves them in place as backups. App settings stay in `workbench/settings.json`.
+Yokai stores projects and agent threads in `workbench/workbench.sqlite` under the Electron profile. There is no fixed limit on threads or turns. Yokai keeps the eight most recently used agent sessions connected; an older thread reconnects when you open it, and permissions you allowed for that agent session are asked again. A thread in Plan or Q&A mode, with a background task, or without a session to resume stays connected. Search matches saved titles, prompts, and replies. On first launch with SQLite, Yokai imports the existing `projects.json` and `threads.json` files and leaves them in place as backups. App settings stay in `workbench/settings.json`.
 
 ### Trust a folder
 
