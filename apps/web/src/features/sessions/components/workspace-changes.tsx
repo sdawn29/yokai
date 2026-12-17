@@ -20,7 +20,7 @@ const lineLimit = 2000;
 const stackBelow = 480;
 
 type Source = NonNullable<ChangesState['source']>;
-type FileDiff = { before?: string | null; after: string; truncated?: boolean };
+type FileDiff = { before?: string | null; after: string; truncated?: boolean; startLine?: number };
 type ChangedFile = {
   path: string;
   status: WorkspaceChange['status'];
@@ -97,7 +97,7 @@ function IconButton({ label, children, disabled, pressed, onClick }: {
 }
 
 /** One recorded or uncommitted edit, with its unchanged lines folded. */
-function Diff({ path, before, after, truncated }: FileDiff & { path: string }) {
+function Diff({ path, before, after, truncated, startLine }: FileDiff & { path: string }) {
   const view = useLayout((state) => state.diffView);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const { lines, changeCount, limited } = useMemo(() => {
@@ -109,7 +109,7 @@ function Diff({ path, before, after, truncated }: FileDiff & { path: string }) {
   const syntax = useMemo(() => diffSyntax(path, textLines(before ?? '').slice(0, lineLimit), textLines(after).slice(0, lineLimit)),
     [path, before, after]);
   return <>
-    {lines.length ? <DiffTable view={view} sections={sections} expanded={expanded} activeChange={-1} syntax={syntax} toggle={(key) => setExpanded((current) => {
+    {lines.length ? <DiffTable view={view} sections={sections} expanded={expanded} activeChange={-1} syntax={syntax} startLine={startLine} toggle={(key) => setExpanded((current) => {
       const next = new Set(current);
       if (!next.delete(key)) next.add(key);
       return next;

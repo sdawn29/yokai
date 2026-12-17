@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import type { TestContext } from 'node:test';
-import type { AgentModels, AgentModelSettings, AgentPlanStep, AgentWork } from '@yokai/workbench-contract';
+import type { AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, AgentWork } from '@yokai/workbench-contract';
 import type { AgentThread, TurnContext } from '../src/agents/adapter';
 import { cursorAgent, previewCursor } from '../src/agents/cursor-adapter';
 import { lineChanges } from '../src/agents/line-diff';
@@ -126,6 +126,35 @@ test('a Cursor delete asks even under Accept edits, and text around a tool call 
   assert.deepEqual(subjects.map(Boolean), [true, false]);
   assert.equal(await run(thread, 'segments'), 'Running it.\n\nDone.');
   assert.equal(await run(thread, 'segments'), 'Running it.\n\nDone.');
+});
+
+test('Cursor tool calls are shown as text, with failures marked and long edits cut to the change', async (context) => {
+  const thread = (await setup(context)).create();
+  const calls = new Map<string, Partial<AgentToolCall>>();
+  await run(thread, 'tools', { emitTool: (update) => {
+    const defined = Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined));
+    calls.set(update.id, { ...calls.get(update.id), ...defined });
+  } });
+  const call = (id: string) => calls.get(id)!;
+
+  assert.equal(call('t-shell').title, 'npm test');
+  assert.equal(call('t-shell').status, 'failed');
+  assert.equal(call('t-shell').terminalOutput, 'ran\nfailed\nExit code 1');
+  assert.equal(call('t-shell').input, undefined);
+  assert.equal(call('t-quiet').terminalOutput, 'No output');
+  assert.equal(call('t-grep').title, 'Search for "needle"');
+  assert.equal(call('t-grep').input, 'Pattern: needle\nPath: src');
+  assert.equal(call('t-grep').output, '2 results');
+  assert.equal(call('t-read').output, 'one\ntwo\n');
+  assert.equal(call('t-mcp').input, 'Topic: setup');
+  assert.equal(call('t-mcp').output, undefined);
+  assert.equal(call('t-web').output, 'Not found');
+  assert.equal(call('t-web').status, 'failed');
+  const [diff] = call('t-edit').diffs!;
+  assert.equal(diff!.startLine, 147);
+  assert.equal(diff!.before, 'line 147\nline 148\nline 149\nline 150\nline 151\nline 152\nline 153\n');
+  assert.equal(diff!.after, diff!.before!.replace('line 150', 'changed'));
+  assert.equal(diff!.truncated, undefined);
 });
 
 test('an approved plan takes a Cursor thread out of Plan mode, and a rejected one does not', async (context) => {

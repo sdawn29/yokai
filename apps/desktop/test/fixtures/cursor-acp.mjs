@@ -134,6 +134,24 @@ const prompts = {
       (second) => { say(JSON.stringify([first.result, second.result])); end(); })),
   extension: () => ask('cursor/brand_new_extension', {}),
   fetch: () => permission({ toolCallId: 'fetch-1', title: 'Fetch https://example.com', kind: 'fetch', status: 'pending' }),
+  // The titles, input and output release 2026.12.15 sends for its own tools.
+  tools: () => {
+    const call = (toolCallId, title, kind, rawInput, rawOutput, content) => {
+      notify({ sessionUpdate: 'tool_call', toolCallId, title, kind, status: 'pending', rawInput });
+      notify({ sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', rawOutput, content });
+    };
+    const long = Array.from({ length: 200 }, (_, line) => `line ${line + 1}\n`).join('');
+    call('t-shell', '`npm test`', 'execute', { command: 'npm test' }, { exitCode: 1, stdout: 'ran\n', stderr: 'failed\n' });
+    call('t-quiet', '`true`', 'execute', { command: 'true' }, { exitCode: 0, stdout: '', stderr: '' });
+    call('t-grep', 'grep -i "needle"', 'search', { pattern: 'needle', path: 'src' }, { totalMatches: 2, truncated: false });
+    call('t-read', 'Read a.txt', 'read', { path: 'a.txt' }, { content: 'one\ntwo\n' });
+    call('t-mcp', 'docs: find', 'other', { providerIdentifier: 'docs', toolName: 'find', args: { topic: 'setup' } }, { success: true });
+    call('t-web', 'Web Fetch: https://example.com', 'fetch', { url: 'https://example.com' }, { error: 'Not found' });
+    call('t-edit', 'Edit `long.txt`', 'edit', { path: 'long.txt' }, undefined,
+      [{ type: 'diff', path: path.join(process.cwd(), 'long.txt'), oldText: long, newText: long.replace('line 150\n', 'changed\n') }]);
+    say('Used them.');
+    end();
+  },
   command: () => {
     notify({ sessionUpdate: 'tool_call', toolCallId: 'shell-1', title: '`npm test`', kind: 'execute', status: 'pending', rawInput: { command: 'npm test' } });
     permission({ toolCallId: 'shell-1' });

@@ -114,6 +114,8 @@ const toolCall = z.strictObject({
     before: z.string().max(agentActivityLimits.toolDetails).nullable(),
     after: z.string().max(agentActivityLimits.toolDetails),
     truncated: z.literal(true).optional(),
+    /** The line of the file that `before` and `after` begin at, when they are not from its start. */
+    startLine: fileLine.optional(),
     expandedContext: expandedDiffContext.optional(),
     position: z.strictObject({
       change: selectedDiffChange.optional(),

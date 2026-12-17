@@ -170,15 +170,15 @@ function DiffBody({ sections, expanded, toggle, columns, renderRows }: DiffConte
   });
 }
 
-function LineNumber({ line, value }: { line?: DiffLine; value?: number }) {
+function LineNumber({ line, value, offset }: { line?: DiffLine; value?: number; offset: number }) {
   return <td className={`ps-2 pe-1 text-end align-top whitespace-nowrap tabular-nums select-none
     ${line ? `${lineStyle[line.sign]} ${signStyle[line.sign]}` : 'bg-ink/3'}`}>
-    {value}{line && line.sign !== ' ' && <span className="ms-1.5 inline-block w-2 text-start">{line.sign === '-' ? '−' : '+'}</span>}
+    {value === undefined ? value : value + offset}{line && line.sign !== ' ' && <span className="ms-1.5 inline-block w-2 text-start">{line.sign === '-' ? '−' : '+'}</span>}
     {line?.sign === ' ' && <span aria-hidden="true" className="ms-1.5 inline-block w-2" />}
   </td>;
 }
 
-function LineContent({ line, syntax, onOpen }: { line: DiffLine; syntax?: DiffSyntax; onOpen?: OpenDiffLine }) {
+function LineContent({ line, syntax, onOpen, offset }: { line: DiffLine; syntax?: DiffSyntax; onOpen?: OpenDiffLine; offset: number }) {
   const { text, sign, old, next, target } = line;
   const segments = next === undefined ? syntax?.before[old! - 1] : syntax?.after[next - 1];
   const content = segments?.length ? segments.map((segment, index) => <span key={index} className={segment.className}>{segment.text}</span>)
@@ -187,15 +187,15 @@ function LineContent({ line, syntax, onOpen }: { line: DiffLine; syntax?: DiffSy
   return <Button className="min-h-0! w-full justify-start rounded-none px-2 py-0! text-start font-mono
     text-xs! leading-5! font-normal text-inherit! h-auto! [white-space:inherit]! hover:bg-ink/8!"
     onClick={() => onOpen(target, line.change)}>
-    <span className="sr-only">{sign === '-' ? `Open line ${target} for removed line ${old}:` : `Open added line ${target}:`}</span>
+    <span className="sr-only">{sign === '-' ? `Open line ${target + offset} for removed line ${old! + offset}:` : `Open added line ${target + offset}:`}</span>
     <code className="min-w-0 bg-transparent p-0">{content}</code>
   </Button>;
 }
 
 const currentChangeStyle = 'data-current-change:[&>td]:bg-raised';
 
-function SplitDiff({ activeChange, syntax, onOpen, ...context }: DiffContext & {
-  activeChange: number; syntax?: DiffSyntax; onOpen?: OpenDiffLine;
+function SplitDiff({ activeChange, syntax, onOpen, offset, ...context }: DiffContext & {
+  activeChange: number; syntax?: DiffSyntax; onOpen?: OpenDiffLine; offset: number;
 }) {
   const cell = 'p-0 align-top whitespace-pre-wrap wrap-anywhere';
   return <table className="diff-source w-full min-w-[28rem] table-fixed border-collapse font-mono text-xs leading-5 text-ink">
@@ -206,23 +206,24 @@ function SplitDiff({ activeChange, syntax, onOpen, ...context }: DiffContext & {
     <DiffBody {...context} columns={4} renderRows={(lines) =>
       splitRows(lines).map(({ key, before, after }) => <tr key={key} className={currentChangeStyle}
         data-current-change={(before?.change ?? after?.change) === activeChange ? '' : undefined}>
-        <LineNumber line={before} value={before?.old} />
+        <LineNumber line={before} value={before?.old} offset={offset} />
         <td className={`${cell} ${before ? lineStyle[before.sign] : 'bg-ink/3'}`}>
-          {before && <LineContent line={before} syntax={syntax} onOpen={onOpen} />}
+          {before && <LineContent line={before} syntax={syntax} onOpen={onOpen} offset={offset} />}
         </td>
-        <LineNumber line={after} value={after?.next} />
+        <LineNumber line={after} value={after?.next} offset={offset} />
         <td className={`${cell} ${after ? lineStyle[after.sign] : 'bg-ink/3'}`}>
-          {after && <LineContent line={after} syntax={syntax} onOpen={onOpen} />}
+          {after && <LineContent line={after} syntax={syntax} onOpen={onOpen} offset={offset} />}
         </td>
       </tr>)} />
   </table>;
 }
 
 /** The lines of one diff, side by side or in one column. Without `onOpen` they are only read. */
-export function DiffTable({ view, sections, expanded, toggle, activeChange, syntax, onOpen }: DiffContext & {
-  view: DiffView; activeChange: number; syntax?: DiffSyntax; onOpen?: OpenDiffLine;
+export function DiffTable({ view, sections, expanded, toggle, activeChange, syntax, onOpen, startLine = 1 }: DiffContext & {
+  view: DiffView; activeChange: number; syntax?: DiffSyntax; onOpen?: OpenDiffLine; startLine?: number;
 }) {
-  if (view === 'split') return <SplitDiff sections={sections} expanded={expanded} toggle={toggle} activeChange={activeChange} syntax={syntax} onOpen={onOpen} />;
+  const offset = startLine - 1;
+  if (view === 'split') return <SplitDiff sections={sections} expanded={expanded} toggle={toggle} activeChange={activeChange} syntax={syntax} onOpen={onOpen} offset={offset} />;
   return <table className="diff-source w-max min-w-full border-collapse font-mono text-xs leading-5 whitespace-pre text-ink">
     <thead className="sr-only">
       <tr><th scope="col">Line</th><th scope="col">Change</th></tr>
@@ -230,9 +231,9 @@ export function DiffTable({ view, sections, expanded, toggle, activeChange, synt
     <DiffBody sections={sections} expanded={expanded} toggle={toggle} columns={2} renderRows={(lines) =>
       lines.map((row) => <tr key={row.key} className={`${lineStyle[row.sign]} ${currentChangeStyle}`}
         data-current-change={row.change === activeChange ? '' : undefined}>
-        <LineNumber line={row} value={row.next ?? row.old} />
+        <LineNumber line={row} value={row.next ?? row.old} offset={offset} />
         <td className="w-full p-0">
-          <LineContent line={row} syntax={syntax} onOpen={onOpen} />
+          <LineContent line={row} syntax={syntax} onOpen={onOpen} offset={offset} />
         </td>
       </tr>)} />
   </table>;
@@ -253,7 +254,7 @@ export function DiffViewSwitch() {
 type ContextAction = Actions['setActivityDiffContext']['args'];
 type PositionAction = Actions['setActivityDiffPosition']['args'];
 
-export function ToolDiff({ scope, path, before, after, truncated, expandedContext, position, line, onOpen }: FileDiff & {
+export function ToolDiff({ scope, path, before, after, truncated, startLine, expandedContext, position, line, onOpen }: FileDiff & {
   scope: Omit<ContextAction, 'path' | 'change'>; line?: number; onOpen(diffLine?: number): void;
 }) {
   const view = useLayout((state) => state.diffView);
@@ -388,7 +389,7 @@ export function ToolDiff({ scope, path, before, after, truncated, expandedContex
     {rows.length > 0 && <div ref={viewport} role="region" tabIndex={0} aria-label={`Changes to ${path}`}
       onScroll={(event) => recordPosition(event.currentTarget)}
       className="max-h-52 overflow-auto overscroll-x-contain py-1 [overflow-anchor:none]">
-      <DiffTable view={view} sections={sections} expanded={expanded} toggle={toggle} activeChange={activeChange} syntax={syntax} onOpen={openLine} />
+      <DiffTable view={view} sections={sections} expanded={expanded} toggle={toggle} activeChange={activeChange} syntax={syntax} onOpen={openLine} startLine={startLine} />
     </div>}
     {(truncated || limited) &&
       <p className="rule-t px-3 py-1 text-muted">Diff preview truncated.</p>}

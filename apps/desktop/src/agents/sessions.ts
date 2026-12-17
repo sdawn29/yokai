@@ -170,7 +170,7 @@ export class AgentSessions {
     if (diffLine !== undefined && (!diff || diffLine > Math.max(1, diff.after.match(/[^\n]*\n|[^\n]+$/g)?.length ?? 0))) {
       throw new YokaiError('INVALID_INPUT', 'This line is outside the Activity diff preview.');
     }
-    return diffLine ?? location?.line;
+    return diffLine === undefined ? location?.line : diffLine + (diff?.startLine ?? 1) - 1;
   }
 
   private updateActivityDiff({ sessionId, turnId, toolCallId, path }: Omit<Actions['setActivityDiffContext']['args'], 'change'>,

@@ -23,6 +23,7 @@ import { answerQuestions, askRequest, planRequest, reviewPlan } from './grok-req
 import { GrokWork } from './grok-work';
 import { CursorWork } from './cursor-work';
 import { CursorTurnDiff } from './cursor-diff';
+import { cursorToolView } from './cursor-tools';
 
 type Acp = typeof import('@agentclientprotocol/sdk', { with: { "resolution-mode": "import" } });
 type AgentProcess = ChildProcessByStdio<Writable, Readable, null>;
@@ -532,6 +533,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
             output: output === undefined ? undefined : toolPreview(output),
             ...details,
             terminalOutput: streamed ?? details.terminalOutput ?? (contentText ? toolPreview(contentText) : undefined),
+            ...(cursor && cursorToolView(update, update.rawInput ?? calls.get(update.toolCallId)?.rawInput, details)),
           });
         }
       })
