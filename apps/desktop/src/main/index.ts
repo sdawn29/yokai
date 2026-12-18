@@ -1173,7 +1173,7 @@ async function loadWorkbenchAssets() {
 
 async function createWindow() {
   const owner = new BrowserWindow({
-    width: 1180, height: 770, minWidth: 720, minHeight: 520, backgroundColor: nativeTheme.shouldUseDarkColors ? '#151515' : '#fbfbfb',
+    width: 1180, height: 770, minWidth: 720, minHeight: 520, backgroundColor: nativeTheme.shouldUseDarkColors ? '#0f0f0f' : '#fbfbfb',
     title: 'Yokai',
     ...(process.platform === 'darwin' && {
       titleBarStyle: 'hidden',

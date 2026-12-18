@@ -3141,7 +3141,7 @@ test('Home scopes threads to a whole project and supports the unified model pick
   }
   assert.equal(await standalone.getByRole('link').count(), 0);
   const hoveredBackground = await hoverBackground(projectToggle);
-  assert.equal(hoveredBackground, 'rgb(42, 42, 42)');
+  assert.equal(hoveredBackground, 'rgb(37, 37, 37)');
   assert.equal(await hoverBackground(newThread), hoveredBackground);
   const sidebarInk = await newThread.evaluate((element) => getComputedStyle(element).color);
   const fontSize = (row: typeof newThread) => row.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
@@ -3198,7 +3198,7 @@ test('Home scopes threads to a whole project and supports the unified model pick
     return getComputedStyle(element).backgroundColor;
   });
   // The composer box uses the sidebar fill, a step above the canvas.
-  assert.equal(await background(composerBox), 'rgb(27, 27, 27)');
+  assert.equal(await background(composerBox), 'rgb(22, 22, 22)');
   assert.equal(await send.isDisabled(), true);
   assert.equal(await send.evaluate((element) => getComputedStyle(element).color), 'rgb(148, 148, 148)');
   const idleIcon = await send.locator('svg').innerHTML();
@@ -3266,7 +3266,7 @@ test('Home scopes threads to a whole project and supports the unified model pick
   const sidebarThread = project.getByRole('link', { name: 'workspace', exact: true });
   await sidebarThread.waitFor();
   assert.equal(await sidebarThread.getAttribute('aria-current'), 'page');
-  assert.equal(await hoverBackground(sidebarThread), 'rgb(51, 51, 51)');
+  assert.equal(await hoverBackground(sidebarThread), 'rgb(46, 46, 46)');
   assert.equal(await standaloneThread.evaluate((element) => getComputedStyle(element).backgroundColor), idleBackground);
   await projectToggle.press('Enter');
   assert.equal(await projectToggle.getAttribute('aria-expanded'), 'false');

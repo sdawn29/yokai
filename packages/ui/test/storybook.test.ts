@@ -110,7 +110,7 @@ test('built stories support keyboard navigation and pass component accessibility
     return { backgroundColor, borderTopWidth, color, opacity };
   });
   await open('controls-button--secondary');
-  assert.deepEqual(await buttonLook(), { backgroundColor: 'rgb(42, 42, 42)', borderTopWidth: '0px', color: 'rgb(242, 242, 242)', opacity: '1' });
+  assert.deepEqual(await buttonLook(), { backgroundColor: 'rgb(37, 37, 37)', borderTopWidth: '0px', color: 'rgb(242, 242, 242)', opacity: '1' });
   await audit();
   await open('controls-button--danger');
   assert.deepEqual(await buttonLook(), { backgroundColor: 'rgba(232, 147, 140, 0.14)', borderTopWidth: '0px', color: 'rgb(238, 154, 147)', opacity: '1' });

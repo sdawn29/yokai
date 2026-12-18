@@ -34,14 +34,14 @@ All colors are tokens in `packages/ui/src/theme.css`, available as Tailwind util
 
 | Token | Value | Use |
 |---|---|---|
-| `canvas` | `#141414` | Workspace ground, utility pane, the collapsed header |
-| `sidebar` | `#1b1b1b` | Rail, left sidebar, composer, grouped panels |
-| `panel` | `#202020` | Overlays |
-| `inset` | `#171717` | Fields, code, logs, command output |
-| `raised` | `#2a2a2a` | Hover, secondary buttons, the user's message |
-| `selected` | `#333333` | Selected row, active tab or segment |
-| `line` | `#2e2e2e` | Hairlines between rows and around grouped lists |
-| `edge` | `#3d3d3d` | Overlay edge, slider fill |
+| `canvas` | `#0f0f0f` | Workspace ground, utility pane, the collapsed header |
+| `sidebar` | `#161616` | Rail, left sidebar, composer, grouped panels |
+| `panel` | `#1b1b1b` | Overlays |
+| `inset` | `#121212` | Fields, code, logs, command output |
+| `raised` | `#252525` | Hover, secondary buttons, the user's message |
+| `selected` | `#2e2e2e` | Selected row, active tab or segment |
+| `line` | `#292929` | Hairlines between rows and around grouped lists |
+| `edge` | `#383838` | Overlay edge, slider fill |
 | `ink` | `#f2f2f2` | Primary text |
 | `muted` | `#b4b4b4` | Secondary text, descriptions |
 | `subtle` | `#949494` | Metadata, labels, placeholders, icons at rest |

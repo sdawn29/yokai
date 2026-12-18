@@ -3,8 +3,8 @@ import mermaid from 'mermaid';
 
 /** The workbench is grayscale, so its diagrams are too. */
 const colors = {
-  dark: { darkMode: true, background: '#151515', primaryColor: '#222222', primaryTextColor: '#ededed', primaryBorderColor: '#4a4a4a',
-    secondaryColor: '#2b2b2b', tertiaryColor: '#1c1c1c', lineColor: '#8a8a8a', textColor: '#ededed' },
+  dark: { darkMode: true, background: '#0f0f0f', primaryColor: '#1b1b1b', primaryTextColor: '#ededed', primaryBorderColor: '#4a4a4a',
+    secondaryColor: '#252525', tertiaryColor: '#161616', lineColor: '#8a8a8a', textColor: '#ededed' },
   light: { darkMode: false, background: '#fbfbfb', primaryColor: '#f0f0f0', primaryTextColor: '#1a1a1a', primaryBorderColor: '#c4c4c4',
     secondaryColor: '#e8e8e8', tertiaryColor: '#f6f6f6', lineColor: '#6e6e6e', textColor: '#1a1a1a' },
 };

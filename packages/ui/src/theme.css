@@ -1,19 +1,19 @@
 @theme {
-  --color-canvas: #141414;
-  --color-sidebar: #1b1b1b;
-  --color-panel: #202020;
-  --color-raised: #2a2a2a;
-  --color-inset: #171717;
-  --color-selected: #333333;
-  --color-line: #2e2e2e;
-  --color-edge: #3d3d3d;
+  --color-canvas: #0f0f0f;
+  --color-sidebar: #161616;
+  --color-panel: #1b1b1b;
+  --color-raised: #252525;
+  --color-inset: #121212;
+  --color-selected: #2e2e2e;
+  --color-line: #292929;
+  --color-edge: #383838;
   --color-ink: #f2f2f2;
   --color-muted: #b4b4b4;
   --color-subtle: #949494;
   --color-primary: #ececec;
   --color-primary-hover: #ffffff;
   --color-on-primary: #141414;
-  --color-thread: #3d3d3d;
+  --color-thread: #383838;
   /* Context tones: the strong value is for text and shapes, the soft tint sits behind status labels and notices. */
   --color-positive: #9abd9e;
   --color-positive-soft: #9abd9e1f;
