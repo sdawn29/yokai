@@ -99,6 +99,11 @@ const expandedDiffContext = z.array(diffContextKey).max(activityDiffLineLimit);
 const diffScroll = z.strictObject({ top: z.int().min(0).max(100_000), left: z.int().min(0).max(100_000) });
 const selectedDiffChange = z.int().min(0).max(activityDiffLineLimit * 2 - 1);
 const fileLine = z.int().positive().max(0xffffffff);
+const responseOffset = z.int().min(0).max(agentLimits.response).optional();
+const activityPosition = {
+  responseOffset,
+  precedingPages: z.int().min(0).max(visualLimits.perTurn).optional(),
+};
 const toolCall = z.strictObject({
   id: z.string().min(1).max(agentActivityLimits.label),
   title: z.string().min(1).max(agentActivityLimits.label),
@@ -106,6 +111,7 @@ const toolCall = z.strictObject({
   kind: z.enum(['read', 'edit', 'execute']).optional(),
   detailsOpen: z.boolean().optional(),
   groupOpen: z.literal(true).optional(),
+  ...activityPosition,
   startsGroup: z.literal(true).optional(),
   status: z.enum(['pending', 'in_progress', 'completed', 'failed', 'unconfirmed']),
   input: z.string().max(agentActivityLimits.toolOutput).optional(),
@@ -134,6 +140,7 @@ const planStep = z.strictObject({
 });
 /** Reasoning an agent chose to report. `after` names the tool call it followed. */
 const thought = z.strictObject({
+  ...activityPosition,
   text: z.string().min(1).max(agentActivityLimits.thought),
   after: z.string().min(1).max(agentActivityLimits.label).optional(),
 });
@@ -224,7 +231,7 @@ const turn = z.strictObject({
   turnDiff: z.string().max(agentActivityLimits.turnDiff).nullable().optional(),
   /** Pages the agent drew in this reply. Its scripts run only in a sandboxed frame. */
   visuals: z.array(z.strictObject({
-    id: z.uuid(), title: z.string().min(1).max(visualLimits.title), html: z.string().min(1).max(visualLimits.html),
+    responseOffset, id: z.uuid(), title: z.string().min(1).max(visualLimits.title), html: z.string().min(1).max(visualLimits.html),
   })).max(visualLimits.perTurn).optional(),
   /** Pictures the agent made for this reply, by the path it saved each one to. */
   images: z.array(toolPath).max(agentActivityLimits.images).optional(),
@@ -432,7 +439,7 @@ const toolCallView = toolCall.omit({ input: true, output: true, terminalOutput: 
 });
 const turnView = turn.omit({ toolCalls: true, turnDiff: true, visuals: true }).extend({
   /** A page's HTML is read with `readTurnVisual`. */
-  visuals: z.array(z.strictObject({ id: z.uuid(), title: z.string().max(visualLimits.title) })).max(visualLimits.perTurn).optional(),
+  visuals: z.array(z.strictObject({ responseOffset, id: z.uuid(), title: z.string().max(visualLimits.title) })).max(visualLimits.perTurn).optional(),
   toolCalls: z.array(toolCallView).max(agentActivityLimits.tools).optional(),
   /** The files of the turn's diff. Its lines are read with `readTurnDetails`. */
   patches: z.array(patchSummary).max(128).optional(),

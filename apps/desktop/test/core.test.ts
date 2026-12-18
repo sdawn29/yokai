@@ -447,7 +447,12 @@ test('a page an agent shows is kept with its reply and read apart from the view'
       model: { id: 'llama3', name: 'Llama 3' },
       create: () => ({
         async run(_, context) {
+          context.emitText('Start');
+          context.emitTool?.({ id: 'a', title: 'Draw', status: 'in_progress' });
           for (let index = 0; index < 5; index++) added.push(context.emitVisual!({ title: `Page ${index}`, html: `<p>${index}</p>` }));
+          context.emitTool?.({ id: 'b', title: 'Check', status: 'completed' });
+          context.emitText('End');
+          context.emitTool?.({ id: 'a', status: 'completed' });
         },
         close() {},
       }),
@@ -459,7 +464,9 @@ test('a page an agent shows is kept with its reply and read apart from the view'
   assert.deepEqual(added, [true, true, true, true, false]);
   const turn = sessions.snapshot().sessions[0]!.turns[0]!;
   const view = agentViewSchema.parse(agentView(sessions.snapshot())).sessions[0]!.turns[0]!;
-  assert.deepEqual(view.visuals?.[0], { id: turn.visuals![0]!.id, title: 'Page 0' });
+  assert.deepEqual(view.visuals?.[0], { id: turn.visuals![0]!.id, title: 'Page 0', responseOffset: 5 });
+  assert.deepEqual(view.toolCalls?.map(({ responseOffset, precedingPages }) => [responseOffset, precedingPages]), [[5, 0], [5, 4]]);
+  assert.equal(storedThread(sessions.savedSessions()[0]!).turns[0]?.visuals?.[0]?.responseOffset, 5);
   assert.deepEqual(sessions.turnVisual({ sessionId, turnId: turn.id, visualId: view.visuals![0]!.id, requestId: randomUUID() }), { html: '<p>0</p>' });
   assert.throws(() => sessions.turnVisual({ sessionId, turnId: turn.id, visualId: randomUUID(), requestId: randomUUID() }), /no longer/);
 });

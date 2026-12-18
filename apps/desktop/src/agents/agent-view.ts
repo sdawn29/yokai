@@ -59,7 +59,7 @@ function patchView(diff: string) {
 
 const turnView = remembered<AgentTurn, AgentTurnView>(({ toolCalls, turnDiff, visuals, ...turn }) => ({
   ...turn,
-  ...(visuals && { visuals: visuals.map(({ id, title }) => ({ id, title })) }),
+  ...(visuals && { visuals: visuals.map(({ id, title, responseOffset }) => ({ id, title, responseOffset })) }),
   ...(toolCalls && { toolCalls: toolCalls.map(callView) }),
   // Null says an agent's diff was too large to keep; absent says it reported none.
   ...(turnDiff === null ? { patchesUnavailable: true as const } : turnDiff !== undefined && patchView(turnDiff)),

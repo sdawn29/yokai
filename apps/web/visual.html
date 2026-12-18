@@ -21,6 +21,7 @@
       document.write('<!doctype html><meta charset="utf-8"><style>' + event.data.style + '</style>'
         + '<script>new ResizeObserver(function () { parent.postMessage({ height: Math.ceil(document.documentElement.getBoundingClientRect().height) }, "*"); })'
         + '.observe(document.documentElement);'
+        + 'addEventListener("keydown", function (e) { if (e.key === "Escape" && !e.defaultPrevented) parent.postMessage({ action: "close-expanded-page" }, "*"); });'
         // A link that left the page would be refused and leave the frame blank.
         + 'addEventListener("click", function (click) { var link = click.target.closest && click.target.closest("a[href], area[href]");'
         + 'if (link && link.getAttribute("href").charAt(0) !== "#") click.preventDefault(); }, true);<\/script>' + event.data.html);

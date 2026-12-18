@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario } from '@yokai/workbench-contract';
+import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario, replyParts } from '@yokai/workbench-contract';
 import type { AccessLevel, AgentModelSettings, AgentSessionView, MockScenario, NativeModels, AgentAttachment } from '@yokai/workbench-contract';
 import { ArrowDownIcon, Button, CircleXIcon, Select, SlidersIcon, Tooltip } from '@yokai/ui';
 import { paths } from '../../../config/constants';
@@ -26,7 +26,7 @@ import { AttachmentList } from './attachment-list';
 import { PendingQuestion, QuestionRecord } from './question-card';
 import { ChangedFiles } from './changed-files';
 import { TurnImages } from './turn-images';
-import { TurnVisuals } from './turn-visuals';
+import { TurnVisual } from './turn-visuals';
 import { LiveStatus, TurnReaction } from './live-status';
 import { AgentWorkDock } from './agent-work';
 import { PlanDock } from './plan-dock';
@@ -243,8 +243,10 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
             : 'Send a message to test streaming. Use the Scenario menu to try tool activity, an approval or a failure.'}</p>
         </div>}
         <ReplyContext value={reply}><TurnList turns={session.turns} log={log} reveal={find.reveal}>{(turn) => {
-          const hasReply = Boolean(turn.status === 'running' || turn.proposedPlan || turn.response || turn.responseTruncated || turn.approval || turn.plan?.length || turn.toolCalls?.length || turn.images?.length || turn.visuals?.length || turn.notices?.length || turn.questions?.length || turn.error
+          const hasReply = Boolean(turn.status === 'running' || turn.proposedPlan || turn.response || turn.responseTruncated || turn.approval || turn.plan?.length || turn.thoughts?.length || turn.toolCalls?.length || turn.images?.length || turn.visuals?.length || turn.notices?.length || turn.questions?.length || turn.error
             || turn.startedAt !== undefined || turn.elapsedMs !== undefined || turn.status === 'stopped' || turn.status === 'interrupted');
+          const parts = replyParts(turn);
+          const firstActivity = parts.find((part) => part.kind === 'activity');
           const forkTarget = fork.variables?.turnId === turn.id;
           const canFork = isExternalAgent(session.provider) && available[session.provider] && !session.historyOnly && !active &&
             !configuringModel && !actions.isPending && turn.status === 'completed' && forkable.has(turn.id);
@@ -256,7 +258,6 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
             </UserMessage>}
             {turn.steers?.map((text, index) => <UserMessage key={index} find={`steer-${index}`} steered fresh={index >= (history.get(turn.id) ?? 0)}>{text}</UserMessage>)}
             {hasReply && <AgentReply provider={turn.provider ?? session.provider} model={turn.model?.name} reaction={turn === latest && <TurnReaction status={turn.status} />}>
-              <TurnActivity sessionId={session.id} turn={turn} openFile={(toolCallId, path, diffLine) => openFile(turn.id, toolCallId, path, diffLine)} />
               {turn.questions?.map((request) => request.status !== 'pending' &&
                 <QuestionRecord key={request.id} request={{ ...request, status: request.status }} />)}
               {turn.notices?.map((notice, index) => <div key={index} role="status" className="flex items-start gap-2 rounded-field bg-danger-soft p-3">
@@ -266,9 +267,15 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
                   <p className="text-xs leading-5 wrap-anywhere">{typeof notice === 'string' ? notice : notice.text}</p>
                 </div>
               </div>)}
-              {(turn.response || turn.status === 'running') && <div className="contents" data-find="reply">
-                <MarkdownReply text={turn.response} streaming={turn.status === 'running'} />
-              </div>}
+              {parts.map((part) => {
+                if (part.kind === 'visual') return <TurnVisual key={part.visual.id} sessionId={session.id} turnId={turn.id} visual={part.visual} />;
+                if (part.kind === 'text') return <div key={part.key} className="contents" data-find={part.key}>
+                  <MarkdownReply text={part.text} streaming={turn.status === 'running'} />
+                </div>;
+                return <TurnActivity key={part.key} sessionId={session.id} primary={part === firstActivity}
+                  turn={{ ...turn, toolCalls: part.calls, thoughts: part.thoughts }}
+                  openFile={(toolCallId, path, diffLine) => openFile(turn.id, toolCallId, path, diffLine)} />;
+              })}
               {turn.proposedPlan && <ProposedPlan proposal={turn.proposedPlan} running={turn.status === 'running'}
                 actions={canPlan && canFork && turn === latest && !session.contextLimitReached && !composerDisabled ? {
                   implement: () => {
@@ -280,7 +287,6 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
                     composerInput.current?.focus();
                   },
                 } : undefined} />}
-              <TurnVisuals sessionId={session.id} turn={turn} />
               <TurnImages sessionId={session.id} turn={turn} />
               {turn.status === 'running' && <LiveStatus turn={turn} />}
               {turn.responseTruncated && <p className="text-xs text-muted">The response exceeded the transcript display limit.</p>}

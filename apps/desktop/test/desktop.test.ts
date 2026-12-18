@@ -284,6 +284,19 @@ function filesProfile(projectId: string, sessionId: string, secondId: string) {
   };
 }
 
+async function checkViewerOverlay(dialog: Locator) {
+  assert.ok(await dialog.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return Math.abs(rect.width - innerWidth * 0.84) < 1 && Math.abs(rect.height - innerHeight * 0.84) < 1 &&
+      Math.abs(rect.left - innerWidth * 0.08) < 1 && Math.abs(rect.top - innerHeight * 0.08) < 1 &&
+      getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0)';
+  }));
+  assert.ok(await dialog.locator('header').evaluate((header) => {
+    const style = getComputedStyle(header);
+    return style.backdropFilter.includes('blur') && style.backgroundColor.includes('0.75');
+  }));
+}
+
 test('a reply renders math, diagrams, callouts, pictures, file links and runnable commands', {
   timeout: 60_000, skip: process.platform === 'win32',
 }, async (context) => {
@@ -324,7 +337,119 @@ test('a reply renders math, diagrams, callouts, pictures, file links and runnabl
   await waitForImage(diagram);
   // A small diagram keeps its own size.
   assert.ok((await diagram.boundingBox())!.width < 300);
-  await diagram.scrollIntoViewIfNeeded();
+  const original = (await diagram.boundingBox())!.width;
+  const frame = reply.getByRole('region', { name: 'Diagram' });
+  await reply.getByRole('button', { name: 'Zoom in', exact: true }).click();
+  await reply.getByRole('button', { name: 'Reset zoom, currently 125%' }).waitFor();
+  assert.ok((await diagram.boundingBox())!.width > original);
+  await frame.press('+');
+  await frame.press('+');
+  await reply.getByRole('button', { name: 'Reset zoom, currently 200%' }).waitFor();
+  assert.ok(Math.abs((await diagram.boundingBox())!.width - original * 2) < 2);
+  const reset = reply.getByRole('button', { name: 'Reset zoom, currently 200%' });
+  assert.ok(await reset.evaluate((button) => button.scrollHeight <= button.clientHeight));
+  await frame.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({
+    path: path.join(process.env.YOKAI_SCREENSHOTS, 'mermaid-zoom.png'), animations: 'disabled', scale: 'css',
+  });
+  await reply.getByRole('button', { name: 'Show source', exact: true }).click();
+  await reply.getByRole('button', { name: 'Show diagram' }).click();
+  await waitForImage(diagram);
+  await reset.waitFor();
+  for (let i = 0; i < 6; i++) await frame.press('=');
+  assert.ok(await reply.getByRole('button', { name: 'Zoom in', exact: true }).isDisabled());
+  assert.ok(await frame.evaluate((box) => box.scrollWidth > box.clientWidth && box.scrollHeight > box.clientHeight));
+  await frame.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  const bounds = (await frame.boundingBox())!;
+  const x = Math.round(bounds.x + bounds.width / 2);
+  const y = Math.round(bounds.y + bounds.height / 2);
+  const offset = () => frame.evaluate((box) => [box.scrollLeft, box.scrollTop] as const);
+  const [left, top] = await offset();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 60, y - 45, { steps: 5 });
+  await page.mouse.up();
+  assert.deepEqual(await offset(), [left + 60, top + 45]);
+  await page.mouse.move(x, y);
+  assert.deepEqual(await offset(), [left + 60, top + 45]);
+  await page.mouse.wheel(0, 40);
+  await page.waitForFunction((previous) => document.querySelector('[aria-label="Diagram"]')!.scrollTop > previous, top + 45);
+  await reply.getByRole('button', { name: 'Reset zoom, currently 800%' }).waitFor();
+  const client = await page.context().newCDPSession(page);
+  await client.send('Input.synthesizePinchGesture', { x, y, scaleFactor: 0.75, gestureSourceType: 'mouse' });
+  await page.waitForFunction(() => {
+    const img = document.querySelector<HTMLImageElement>('[aria-label="Diagram"] img')!;
+    return img.width < img.naturalWidth * 7;
+  });
+  await frame.press('0');
+  await frame.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  const normal = (await frame.boundingBox())!;
+  const touchPoints = (gap: number) => [-1, 1].map((side, id) => ({ x: x + gap * side, y: normal.y + 70, id }));
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: touchPoints(30) });
+  await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: touchPoints(60) });
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await reset.waitFor();
+  const expand = reply.getByRole('button', { name: 'Expand diagram' });
+  await expand.click();
+  const modal = page.getByRole('dialog', { name: 'Mermaid diagram' });
+  const full = modal.getByRole('region', { name: 'Diagram' });
+  await full.waitFor();
+  await waitForImage(full.locator('img'));
+  await checkViewerOverlay(modal);
+  assert.ok(await full.evaluate((box) => box.scrollWidth === box.clientWidth && box.scrollHeight === box.clientHeight));
+  await page.waitForFunction(() => document.activeElement?.hasAttribute('data-expanded-diagram'));
+  if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({
+    path: path.join(process.env.YOKAI_SCREENSHOTS, 'mermaid-overlay.png'), animations: 'disabled', scale: 'css',
+  });
+  const overlayWidth = async () => (await full.locator('img').boundingBox())!.width;
+  const fitted = await overlayWidth();
+  const zoomIn = modal.getByRole('button', { name: 'Zoom in', exact: true });
+  const zoomOut = modal.getByRole('button', { name: 'Zoom out', exact: true });
+  await zoomIn.click();
+  assert.ok(Math.abs(await overlayWidth() - fitted * 1.25) < 1);
+  await zoomIn.click();
+  assert.ok(Math.abs(await overlayWidth() - fitted * 1.5) < 1);
+  if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({
+    path: path.join(process.env.YOKAI_SCREENSHOTS, 'mermaid-overlay-150.png'), animations: 'disabled', scale: 'css',
+  });
+  await zoomOut.click();
+  assert.ok(Math.abs(await overlayWidth() - fitted * 1.25) < 1);
+  await modal.getByRole('button', { name: 'Reset zoom, currently 125%' }).click();
+  assert.equal(await overlayWidth(), fitted);
+  const area = (await full.boundingBox())!;
+  const center = { x: Math.round(area.x + area.width / 2), y: Math.round(area.y + area.height / 2) };
+  await client.send('Input.synthesizePinchGesture', { ...center, scaleFactor: 2.5, gestureSourceType: 'mouse' });
+  await client.detach();
+  await page.waitForFunction(() => {
+    const box = document.querySelector('[data-expanded-diagram]')!;
+    return box.scrollWidth > box.clientWidth && box.scrollHeight > box.clientHeight;
+  });
+  const position = await full.evaluate((box) => [box.scrollLeft, box.scrollTop] as const);
+  await page.mouse.move(center.x, center.y);
+  await page.mouse.down();
+  await page.mouse.move(center.x - 40, center.y - 30, { steps: 4 });
+  await page.mouse.up();
+  assert.deepEqual(await full.evaluate((box) => [box.scrollLeft, box.scrollTop]), [position[0] + 40, position[1] + 30]);
+  const pinched = await overlayWidth();
+  await zoomOut.click();
+  assert.ok(await overlayWidth() < pinched);
+  await modal.getByRole('button', { name: 'Reset zoom' }).click();
+  assert.equal(await overlayWidth(), fitted);
+  await page.keyboard.press('Escape');
+  await modal.waitFor({ state: 'hidden' });
+  assert.ok(await expand.evaluate((button) => button === document.activeElement));
+  await expand.click();
+  await modal.getByRole('button', { name: 'Reset zoom, currently 100%' }).waitFor();
+  await zoomOut.click();
+  assert.ok(Math.abs(await overlayWidth() - fitted * 0.75) < 1);
+  await modal.getByRole('button', { name: 'Close expanded diagram' }).click();
+  await modal.waitFor({ state: 'hidden' });
+  await reset.click();
+  assert.equal((await diagram.boundingBox())!.width, original);
+  await reply.getByRole('button', { name: 'Zoom out', exact: true }).click();
+  assert.ok((await diagram.boundingBox())!.width < original);
+  await frame.press('0');
+  assert.equal((await diagram.boundingBox())!.width, original);
   await waitForImage(reply.getByRole('img', { name: 'a dot' }));
   // A picture from the web is not asked for until you say so.
   await reply.getByRole('button', { name: 'Load picture' }).waitFor();
@@ -890,6 +1015,106 @@ test('the Jira read tool displays issue details and description as text', {
   assert.match(await metadata.textContent() ?? '', /DEMO-42/);
   assert.match(await metadata.textContent() ?? '', /Open/);
   assert.equal(await page.getByLabel('Description', { exact: true }).textContent(), 'Show <draft> after reopening.');
+});
+
+test('interleaved reply keeps text, tool calls and HTML in order after relaunch', { timeout: 45_000 }, async (context) => {
+  const server = createServer(async (req, res) => {
+    if (req.url === '/api/show') return void res.end(JSON.stringify({ capabilities: ['completion', 'tools'] }));
+    const body: Buffer[] = [];
+    for await (const chunk of req) body.push(chunk as Buffer);
+    const { messages, tools } = JSON.parse(Buffer.concat(body).toString()) as {
+      messages: { role: string; content: string }[]; tools: { function: { name: string } }[];
+    };
+    const round = messages.filter(({ role }) => role === 'tool').length;
+    const title = messages.at(-1)?.content.startsWith('Generate a short thread title');
+    const content = title ? 'Progress check' : [
+      'I’ll check the current count.', 'Three of four tasks are complete.',
+      'I’ll confirm the remaining task.', 'One task remains: review the release notes.',
+    ][round];
+    const call = round === 1 ? { name: 'show_html', arguments: {
+      title: 'Task progress',
+      html: '<div style="display:flex;align-items:center;gap:12px"><progress style="flex:1" value="3" max="4"></progress><b>75%</b></div><label><input type="checkbox"> Reviewed</label>',
+    } } : { name: tools[0]?.function.name, arguments: { text: round ? 'Review the release notes' : '3 of 4' } };
+    res.setHeader('Content-Type', 'application/x-ndjson');
+    res.end(JSON.stringify({ message: { role: 'assistant', content,
+      ...(!title && round < 3 && { tool_calls: [{ function: call }] }) }, done: true, done_reason: 'stop' }) + '\n');
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  context.after(() => { server.closeAllConnections(); server.close(); });
+  const { page, relaunch } = await launchWorkbench(context, false, false, { ollamaPort: (server.address() as AddressInfo).port });
+  await page.getByRole('link', { name: 'Extensions', exact: true }).click();
+  await page.getByRole('button', { name: 'Add Hello Yokai' }).click();
+  await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).waitFor();
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await page.getByRole('button', { name: 'New thread', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Message' }).fill('Show progress and check what remains.');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  for (let i = 0; i < 2; i++) {
+    await page.getByLabel('Arguments').getByText('example.hello.echo', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Allow once' }).click();
+    if (!i) await page.frameLocator('iframe[title="Task progress"]').getByText('75%').waitFor();
+  }
+
+  async function verify(window: Page, name: string) {
+    const log = window.getByRole('log', { name: 'Agent conversation' });
+    await log.getByText('One task remains: review the release notes.').waitFor();
+    await log.frameLocator('iframe[title="Task progress"]').getByText('75%').waitFor();
+    await reachedEnd(log);
+    const items = log.locator('.markdown-reply, [data-turn-summary], iframe');
+    const rows = await items.evaluateAll((nodes) => nodes.map((node) => ({
+      y: node.getBoundingClientRect().top, label: node.matches('button') ? 'tool' : node.getAttribute('title') ?? node.textContent?.trim(),
+    })));
+    assert.deepEqual(rows.sort((a, b) => a.y - b.y).map(({ label }) => label), [
+      'I’ll check the current count.', 'tool', 'Three of four tasks are complete.', 'Task progress',
+      'I’ll confirm the remaining task.', 'tool', 'One task remains: review the release notes.',
+    ]);
+    if (process.env.YOKAI_SCREENSHOTS) await window.screenshot({
+      path: path.join(process.env.YOKAI_SCREENSHOTS, name), animations: 'disabled', scale: 'css',
+    });
+  }
+  await page.getByRole('heading', { name: 'Progress check', exact: true }).waitFor();
+  await verify(page, 'interleaved.png');
+  const expand = page.getByRole('button', { name: 'Expand page' });
+  const checkbox = page.frameLocator('iframe[title="Task progress"]').getByRole('checkbox');
+  await checkbox.check();
+  await expand.click();
+  const dialog = page.getByRole('dialog', { name: 'Task progress' });
+  const frame = dialog.locator('iframe');
+  await frame.waitFor();
+  assert.equal(await frame.getAttribute('sandbox'), 'allow-scripts');
+  assert.ok(await checkbox.isChecked());
+  await checkViewerOverlay(dialog);
+  assert.ok(await frame.evaluate((el) => el.clientWidth >= innerWidth * 0.84 - 3 && el.clientHeight >= innerHeight * 0.84 - 52));
+  if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({
+    path: path.join(process.env.YOKAI_SCREENSHOTS, 'html-overlay.png'), animations: 'disabled', scale: 'css',
+  });
+  await checkbox.uncheck();
+  await checkbox.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  assert.ok(await expand.evaluate((button) => button === document.activeElement));
+  assert.equal(await checkbox.isChecked(), false);
+  await expand.click();
+  const pan = dialog.getByRole('button', { name: 'Pan', exact: true });
+  await pan.click();
+  const client = await page.context().newCDPSession(page);
+  await client.send('Input.synthesizePinchGesture', { x: 450, y: 300, scaleFactor: 2, gestureSourceType: 'mouse' });
+  await client.detach();
+  await page.waitForFunction(() => document.querySelector('[data-expanded-page] iframe')!.getBoundingClientRect().width > innerWidth * 1.5);
+  const surface = dialog.getByRole('region', { name: 'Page' });
+  const start = await surface.evaluate((box) => box.scrollLeft);
+  await page.mouse.move(450, 300);
+  await page.mouse.down();
+  await page.mouse.move(390, 300, { steps: 4 });
+  await page.mouse.up();
+  assert.equal(await surface.evaluate((box) => box.scrollLeft), start + 60);
+  await dialog.getByRole('button', { name: 'Reset zoom' }).click();
+  await pan.click();
+  await checkbox.check();
+  await dialog.getByRole('button', { name: 'Close expanded page' }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.ok(await checkbox.isChecked());
+  await verify(await relaunch(), 'interleaved-restored.png');
 });
 
 test('native Ollama thread approves Echo, respects denial, and cancels streaming', { timeout: 45_000 }, async (context) => {

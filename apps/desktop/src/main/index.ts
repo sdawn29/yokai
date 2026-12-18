@@ -65,6 +65,7 @@ const visualCsp = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe
 const framePolicies: Record<string, string> = { '/diagram.html': diagramCsp, '/visual.html': visualCsp };
 protocol.registerSchemesAsPrivileged([{ scheme: workbenchScheme, privileges: { standard: true, secure: true } }]);
 app.setName('Yokai');
+const appIcon = path.join(app.getAppPath(), 'assets', 'yokai.png');
 const primary = app.requestSingleInstanceLock();
 if (!primary) app.exit(0);
 const storage = new WorkbenchDatabase(path.join(app.getPath('userData'), 'workbench'));
@@ -1175,6 +1176,7 @@ async function createWindow() {
   const owner = new BrowserWindow({
     width: 1180, height: 770, minWidth: 720, minHeight: 520, backgroundColor: nativeTheme.shouldUseDarkColors ? '#0f0f0f' : '#fbfbfb',
     title: 'Yokai',
+    icon: appIcon,
     ...(process.platform === 'darwin' && {
       titleBarStyle: 'hidden',
       trafficLightPosition: macWindowChrome.trafficLightPosition,
@@ -1229,6 +1231,7 @@ function startupFailure(error: unknown) {
 
 void app.whenReady().then(async () => {
   if (!primary) return;
+  app.dock?.setIcon(appIcon);
   const [, providers] = await Promise.all([
     storage.initialize().catch(() => {}), settings.load(), folderTrust.load(), preferences.load(),
   ]);

@@ -39,7 +39,14 @@ function describeTurn({ toolCalls, droppedToolCalls, plan, elapsedMs }: AgentTur
   return { label: elapsedMs === undefined ? 'Thought it through' : 'Thought briefly' };
 }
 
-export function TurnActivity({ sessionId, turn, openFile }: { sessionId: string; turn: AgentTurnView; openFile: OpenToolFile }) {
+export function TurnActivity({ sessionId, turn: source, primary, openFile }: {
+  sessionId: string; turn: AgentTurnView; primary: boolean; openFile: OpenToolFile;
+}) {
+  const turn = primary ? source : { ...source, plan: undefined, approval: undefined, earlierApprovals: undefined,
+    droppedToolCalls: undefined, elapsedMs: undefined };
+  const [thoughtOpen, setThoughtOpen] = useState(false);
+  const firstCall = turn.toolCalls?.[0];
+  const expanded = primary ? turn.activityOpen : firstCall ? firstCall.groupOpen : thoughtOpen;
   const [disclosureError, setDisclosureError] = useState<string>();
   const running = turn.status === 'running';
   const approvals = [...(turn.earlierApprovals ?? []), ...(turn.approval ? [turn.approval] : [])]
@@ -87,8 +94,12 @@ export function TurnActivity({ sessionId, turn, openFile }: { sessionId: string;
   const total = calls.length + (turn.droppedToolCalls ?? 0);
   const edits = running ? [] : changedFiles(calls).filter(({ added }) => added !== undefined);
   return <>
-  {running && !current ? <div className="-mx-2 min-w-0">{body}</div> : <Collapsible className="-mx-2 min-w-0" open={Boolean(turn.activityOpen)}
-    onOpenChange={(open) => setDisclosure({ kind: 'activity' }, open)}>
+  {running && !current ? <div className="-mx-2 min-w-0">{body}</div> : <Collapsible className="-mx-2 min-w-0" open={Boolean(expanded)}
+    onOpenChange={(open) => {
+      if (primary) setDisclosure({ kind: 'activity' }, open);
+      else if (firstCall) setDisclosure({ kind: 'group', toolCallId: firstCall.id }, open);
+      else setThoughtOpen(open);
+    }}>
     <CollapsibleTrigger data-turn-summary className="group ui-focus-inside after:hidden flex min-h-control w-full min-w-0
       items-center gap-x-2 rounded-control px-2 py-1 text-start text-xs text-muted hover:bg-ink/4 hover:text-ink aria-expanded:text-ink">
       {current ? <><span key={current.id} className="motion-change flex min-w-0 items-center gap-2">

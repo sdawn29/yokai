@@ -39,6 +39,10 @@ interface NativeProvider {
   generateTitle?(prompt: string, signal: AbortSignal): Promise<string | undefined>;
 }
 
+function activityPosition(turn: AgentTurn) {
+  return { responseOffset: turn.response.length, precedingPages: turn.visuals?.length ?? 0 };
+}
+
 function settleTools(calls: AgentToolCall[] | undefined): AgentToolCall[] | undefined {
   return calls?.map((call) => call.status === 'pending' || call.status === 'in_progress'
     ? { ...call, status: 'unconfirmed' } : call);
@@ -926,10 +930,12 @@ export class AgentSessions {
             const thoughts = turn.thoughts ?? [];
             const after = turn.toolCalls?.at(-1)?.id;
             const last = thoughts.at(-1);
-            const open = last && last.after === after ? last : undefined;
+            const position = activityPosition(turn);
+            const open = last && last.after === after && last.responseOffset === position.responseOffset &&
+              last.precedingPages === position.precedingPages ? last : undefined;
             const text = ((open?.text ?? '') + chunk).slice(0, agentActivityLimits.thought);
             if (!text.trim() || text === open?.text) return turn;
-            return { ...turn, thoughts: [...(open ? thoughts.slice(0, -1) : thoughts), { text, after }].slice(-agentActivityLimits.thoughts) };
+            return { ...turn, thoughts: [...(open ? thoughts.slice(0, -1) : thoughts), { text, after, ...position }].slice(-agentActivityLimits.thoughts) };
           });
         },
         emitProposedPlan: (proposedPlan) => {
@@ -943,7 +949,7 @@ export class AgentSessions {
           if (!signal.aborted) this.updateTurn(sessionId, run, (turn) => {
             if ((turn.visuals?.length ?? 0) >= visualLimits.perTurn) return turn;
             added = true;
-            return { ...turn, visuals: [...turn.visuals ?? [], { id: randomUUID(), ...visual }] };
+            return { ...turn, visuals: [...turn.visuals ?? [], { id: randomUUID(), ...visual, responseOffset: turn.response.length }] };
           });
           return added;
         },
@@ -973,7 +979,7 @@ export class AgentSessions {
             }
             if (!update.title || !update.status) return turn;
             const previous = calls.at(-1);
-            const call = { ...update, title: update.title, status: update.status,
+            const call = { ...update, ...activityPosition(turn), title: update.title, status: update.status,
               startsGroup: previous && turn.thoughts?.some(({ after }) => after === previous.id) ? true as const : update.startsGroup };
             const excess = Math.max(0, calls.length + 1 - agentActivityLimits.tools);
             return { ...turn, toolCalls: [...calls, call].slice(excess),

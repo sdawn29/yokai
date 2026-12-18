@@ -1,4 +1,4 @@
-import { plainMentions } from '@yokai/workbench-contract';
+import { plainMentions, replyParts } from '@yokai/workbench-contract';
 import type { AgentTurnView } from '@yokai/workbench-contract';
 
 /** More than anyone steps through, and a single letter in a long thread has no end of them. */
@@ -50,7 +50,8 @@ export function findMatches(turns: AgentTurnView[], query: string): FindMatch[] 
     const parts: [string, FindMatch['author'], string][] = [
       ['prompt', 'You', plainMentions(turn.prompt)],
       ...(turn.steers ?? []).map((text, index): [string, FindMatch['author'], string] => [`steer-${index}`, 'You', plainMentions(text)]),
-      ['reply', 'Agent', plain(turn.response)],
+      ...replyParts(turn).flatMap((part): [string, 'Agent', string][] =>
+        part.kind === 'text' ? [[part.key, 'Agent', plain(part.text)]] : []),
     ];
     for (const [part, author, text] of parts) {
       let nth = 0;

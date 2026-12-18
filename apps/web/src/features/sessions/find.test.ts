@@ -23,3 +23,13 @@ test('reads a query literally and ignores link addresses', () => {
 test('stops at the limit', () => {
   assert.equal(findMatches([turn('a', 'x', 'x'.repeat(findLimit * 2))], 'x').length, findLimit);
 });
+
+test('find targets the text on each side of inline activity and pages', () => {
+  const reply: AgentTurnView = {
+    ...turn('a', '', 'onetwoone'),
+    toolCalls: [{ id: 'read', title: 'Read', status: 'completed', responseOffset: 3 }],
+    visuals: [{ id: 'page', title: 'one', responseOffset: 6 }],
+  };
+  assert.deepEqual(findMatches([reply], 'one').map(({ part, nth }) => [part, nth]), [['reply', 0], ['reply-6', 0]]);
+  assert.deepEqual(findMatches([reply], 'twoone'), []);
+});

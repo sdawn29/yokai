@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
+import { ExpandIcon, Modal, Toggle } from '@yokai/ui';
+import { useViewerZoom, ViewerHeader } from './viewer-zoom';
 import { useQuery } from '@tanstack/react-query';
-import type { AgentTurnView } from '@yokai/workbench-contract';
 import { workbenchClient } from '../../../platform/client';
 
 const tallest = 720;
@@ -25,26 +27,70 @@ function themeStyle() {
   return `:root{color-scheme:${scheme};${variables}}body{margin:0;color:var(--foreground);font:14px/1.5 system-ui,sans-serif}a{color:var(--foreground)}`;
 }
 
-function VisualFrame({ id, title, html, style }: { id: string; title: string; html: string; style: string }) {
+// Electron 45 supports state-preserving moves. TypeScript 5.9 lacks the DOM declaration.
+function moveFrame(target: HTMLElement, frame: HTMLIFrameElement) {
+  const parent = target as HTMLElement & { moveBefore(node: Node, before: Node | null): void };
+  if (typeof parent.moveBefore === 'function') parent.moveBefore(frame, null);
+  else parent.append(frame);
+}
+
+function ExpandedPage({ title, frame, close }: { title: string; frame: React.RefObject<HTMLIFrameElement | null>; close(): void }) {
+  const controls = useViewerZoom<HTMLDivElement>(true);
+  const { content, setFrame, onKeyDown } = controls;
+  const [pan, setPan] = useState(false);
+  useLayoutEffect(() => {
+    const page = frame.current;
+    const inline = page?.parentElement;
+    if (!page || !inline || !content.current) return;
+    moveFrame(content.current, page);
+    return () => { if (inline.isConnected) moveFrame(inline, page); };
+  }, [frame, content]);
+
+  return <>
+    <ViewerHeader title={title} controls={controls} close={close} closeLabel="Close expanded page">
+      <Toggle pressed={pan} onPressedChange={setPan} title="Pinch to zoom and drag to pan"
+        className="h-6 rounded-control px-2 text-xs text-subtle hover:bg-raised data-pressed:bg-selected data-pressed:text-ink">Pan</Toggle>
+    </ViewerHeader>
+    <div data-expanded-page ref={setFrame} tabIndex={0} role="region" aria-label="Page" onKeyDown={onKeyDown}
+      className={`relative flex min-h-0 flex-1 overflow-auto bg-canvas [container-type:size] ${pan ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}>
+      <div ref={content} inert={pan} className="m-auto size-full shrink-0 overflow-clip [&>iframe]:h-[100cqh]! [&>iframe]:w-[100cqw]
+        [&>iframe]:origin-top-left [&>iframe]:scale-(--page-scale) [--page-scale:1]" />
+    </div>
+  </>;
+}
+
+function VisualFrame({ id, title, html, style, trigger, open, setOpen }: {
+  id: string; title: string; html: string; style: string; trigger: string; open: boolean; setOpen(open: boolean): void;
+}) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(() => heights.get(id) ?? 160);
   useEffect(() => {
     function receive({ source, data }: MessageEvent) {
-      if (source !== frame.current?.contentWindow || typeof data?.height !== 'number' || !Number.isFinite(data.height)) return;
+      if (!frame.current || source !== frame.current.contentWindow) return;
+      if (data?.action === 'close-expanded-page') return setOpen(false);
+      if (open || typeof data?.height !== 'number' || !Number.isFinite(data.height)) return;
       const next = Math.min(Math.max(data.height, 24), tallest);
       heights.set(id, next);
       setHeight(next);
     }
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [id]);
-  return <iframe ref={frame} title={title} sandbox="allow-scripts" src={new URL('visual.html', document.baseURI).href}
-    className="block w-full border-0" style={{ height }}
-    // Its origin is its own, so it can only be addressed as any.
-    onLoad={() => frame.current?.contentWindow?.postMessage({ html, style }, '*')} />;
+  }, [id, open, setOpen]);
+  return <div style={{ height }}>
+    <iframe ref={frame} title={title} sandbox="allow-scripts" src={new URL('visual.html', document.baseURI).href}
+      className="block size-full border-0"
+      // Its origin is its own, so it can only be addressed as any.
+      onLoad={() => frame.current?.contentWindow?.postMessage({ html, style }, '*')} />
+    {createPortal(<Modal title={title} layout="expanded" open={open} onOpenChange={setOpen}
+      initialFocus="[data-expanded-page]" finalFocus={`#${CSS.escape(trigger)}`}>
+      <ExpandedPage title={title} frame={frame} close={() => setOpen(false)} />
+    </Modal>, document.body)}
+  </div>;
 }
 
-function TurnVisual({ sessionId, turnId, visual }: { sessionId: string; turnId: string; visual: { id: string; title: string } }) {
+export function TurnVisual({ sessionId, turnId, visual }: { sessionId: string; turnId: string; visual: { id: string; title: string } }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useId();
   const [source, setSource] = useState(false);
   const style = useSyncExternalStore(themeChanges, themeStyle);
   const page = useQuery({
@@ -58,14 +104,13 @@ function TurnVisual({ sessionId, turnId, visual }: { sessionId: string; turnId: 
       <span title={visual.title} className="min-w-0 flex-1 truncate">{visual.title}</span>
       {page.data && <button type="button" className="rounded-control px-1.5 text-subtle hover:bg-raised hover:text-ink"
         onClick={() => setSource(!source)}>{source ? 'Show page' : 'Show source'}</button>}
+      {page.data && !source && <button id={trigger} type="button" aria-label="Expand page" title="Expand page"
+        aria-haspopup="dialog" className="grid size-6 shrink-0 place-items-center rounded-control text-subtle hover:bg-raised hover:text-ink"
+        onClick={() => setOpen(true)}><ExpandIcon size={15} /></button>}
     </figcaption>
     {!page.data ? <p role="status" className="m-0 text-xs text-muted">{page.error ? `Couldn’t show this page. ${page.error.message}` : 'Loading page'}</p>
       : source ? <pre className="m-0 max-h-128 overflow-auto rounded-field border border-solid border-line p-3 text-xs">{page.data.html}</pre>
       // A new theme is a new frame: the page is written into it once.
-      : <VisualFrame key={style} id={visual.id} title={visual.title} html={page.data.html} style={style} />}
+      : <VisualFrame key={style} open={open} setOpen={setOpen} trigger={trigger} id={visual.id} title={visual.title} html={page.data.html} style={style} />}
   </figure>;
-}
-
-export function TurnVisuals({ sessionId, turn }: { sessionId: string; turn: AgentTurnView }) {
-  return turn.visuals?.map((visual) => <TurnVisual key={visual.id} sessionId={sessionId} turnId={turn.id} visual={visual} />);
 }

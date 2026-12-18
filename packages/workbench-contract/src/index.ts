@@ -156,3 +156,4 @@ export type DesktopApi = {
 };
 export { formatMention, plainMentions, splitMentions } from './mentions';
 export type { Mention } from './mentions';
+export { replyParts } from './reply-parts';
