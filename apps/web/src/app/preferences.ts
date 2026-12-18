@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useSyncExternalStore } from 'react';
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { defaultPreferences } from '@yokai/workbench-contract';
 import type { Preferences, PreferencesPatch } from '@yokai/workbench-contract';
@@ -51,5 +51,17 @@ export function useResolvedTheme(): 'dark' | 'light' {
 export function useAppearance() {
   const { textSize, motion }: Preferences = usePreferences();
   const theme = useResolvedTheme();
-  useEffect(() => { Object.assign(document.documentElement.dataset, { theme, textSize, motion }); }, [theme, textSize, motion]);
+  useLayoutEffect(() => {
+    Object.assign(document.documentElement.dataset, { theme, textSize, motion });
+    const system = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const settle = () => {
+      if (!system.matches && motion !== 'reduced') return;
+      for (const animation of document.getAnimations()) {
+        if (animation.id === 'workbench-change') animation.cancel();
+      }
+    };
+    settle();
+    system.addEventListener('change', settle);
+    return () => system.removeEventListener('change', settle);
+  }, [theme, textSize, motion]);
 }

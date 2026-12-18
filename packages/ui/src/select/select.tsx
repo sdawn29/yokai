@@ -41,11 +41,11 @@ export function Select({ label, hint, value, items, onValueChange, disabled, ico
       data-tone={chosen?.tone}
       className={[
         'ui-press min-w-0 max-w-48 justify-start font-medium after:content-none enabled:hover:bg-raised enabled:hover:text-ink data-open:bg-selected data-open:text-ink disabled:opacity-60',
-        variant === 'outline' ? 'ui-chip'
+        variant === 'outline' ? 'ui-chip data-[tone=info]:bg-info-soft data-[tone=caution]:bg-caution-soft data-[tone=violet]:bg-violet-soft data-[tone=danger]:bg-danger-soft'
           : 'inline-flex h-control items-center gap-1.5 rounded-control border-0 px-2.5 text-xs ' + (variant === 'filled' ? 'bg-selected text-ink' : 'bg-transparent text-muted'),
       ].join(' ')}>
-      {triggerIcon && <span className={'grid shrink-0 place-items-center ' + (tone ?? 'text-muted')} aria-hidden="true">{triggerIcon}</span>}
-      <SelectValue className={'min-w-0 truncate ' + (tone ?? '')} />
+      {triggerIcon && <span key={value} className={'ui-feedback grid shrink-0 place-items-center ' + (tone ?? 'text-muted')} aria-hidden="true">{triggerIcon}</span>}
+      <SelectValue className={'min-w-0 truncate motion-safe:transition-colors ' + (tone ?? '')} />
     </SelectTrigger></Hinted>
     <SelectContent side={side} align={align} sideOffset={5} collisionPadding={12}
       className={[

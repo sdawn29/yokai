@@ -86,7 +86,7 @@ export function ActivityFilePreview({ path, file, error, focusPreview, scroll, o
       : file && wrapLines ? <pre ref={preview} aria-label="Selected file preview" tabIndex={0}
         onScroll={(event) => onScroll(event.currentTarget)}
         className="file-source relative min-h-0 flex-1 overflow-auto overscroll-contain [overflow-anchor:none] font-mono text-xs leading-5">
-        <code className="hljs block min-h-full py-2.5">
+        <code key={file.path} className="motion-change hljs block min-h-full py-2.5">
           {rows.map((row, index) => <span key={index} ref={index + 1 === selected ? target : undefined}
             className={`grid grid-cols-[3rem_minmax(0,1fr)] ${index + 1 === selected ? 'bg-selected' : ''}`}>
             <span aria-hidden="true" data-line-numbers className="border-e border-edge px-2 text-end text-subtle tabular-nums select-none">{index + 1}</span>
@@ -98,7 +98,7 @@ export function ActivityFilePreview({ path, file, error, focusPreview, scroll, o
         onScroll={(event) => onScroll(event.currentTarget)}
         className="file-source relative min-h-0 flex-1 overflow-auto overscroll-contain [overflow-anchor:none]
           font-mono text-xs leading-5 whitespace-pre">
-        <span className="grid w-max min-w-full grid-cols-[auto_1fr]">
+        <span key={file.path} className="motion-change grid w-max min-w-full grid-cols-[auto_1fr]">
           <span aria-hidden="true" data-line-numbers
             className="sticky start-0 z-10 min-w-9 border-e border-edge bg-panel px-2 py-2.5 text-end text-subtle tabular-nums select-none">
             {selected ? <>

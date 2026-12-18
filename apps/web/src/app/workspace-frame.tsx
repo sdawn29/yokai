@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, Fragment } from 'react';
+import { animateChange } from './workbench-motion';
+import { useLayoutEffect, useEffect, useRef, useState, Fragment } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { macWindowChrome } from '@yokai/workbench-contract';
@@ -146,6 +147,16 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
     '--peek-width': (widths.left ?? sidebarLayout.left.defaultMax) + 'px',
     ...(drag ? { '--pane-left': drag.left + 'px', '--pane-cover': drag.cover } : {}),
   };
+  const previous = useRef({ leftOpen, width: resize.left.width });
+  useLayoutEffect(() => {
+    const before = previous.current;
+    previous.current = { leftOpen, width: resize.left.width };
+    // Keep window controls and the native drag region at their final coordinates.
+    const main = resize.shellRef.current?.querySelector<HTMLElement>('.workspace-body');
+    if (!main || before.leftOpen === leftOpen || !resize.leftDocked) return;
+    const motion = animateChange(main, [{ marginInlineStart: (before.width - resize.left.width) + 'px' }, { marginInlineStart: '0px' }], 220);
+    return () => motion?.cancel();
+  }, [leftOpen, resize.left.width, resize.leftDocked, resize.shellRef]);
   const lastHome = useSessionPreview((state) => state.lastHome);
 
   const panelId = 'section-sidebar';

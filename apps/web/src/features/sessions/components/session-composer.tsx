@@ -14,6 +14,7 @@ import { AccessSelect, accessOptions } from './access-select';
 import type { AccessChoice } from './access-select';
 import { useSlashCommands } from './use-slash-commands';
 import type { SlashContext } from './use-slash-commands';
+import { useComposerMotion } from '../../../app/workbench-motion';
 import { reducedMotion } from '../../../app/motion';
 
 export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, context, access, options, plan, ask, feedback, activeControl, followUp, sending, focusOnMount, inputRef, slash, attachments, files }: {
@@ -50,6 +51,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
 }) {
   const localInput = useRef<HTMLDivElement>(null);
   const input = inputRef ?? localInput;
+  useComposerMotion(input);
   const [surface, setSurface] = useState<HTMLFormElement | null>(null);
   const contextSlot = useRef<HTMLDivElement>(null);
   const optionsSlot = useRef<HTMLDivElement>(null);

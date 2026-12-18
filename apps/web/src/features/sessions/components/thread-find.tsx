@@ -1,3 +1,4 @@
+import { useSelectionMotion } from '../../../app/workbench-motion';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, RefObject } from 'react';
 import type { AgentTurnView } from '@yokai/workbench-contract';
@@ -63,6 +64,7 @@ export function useThreadFind(turns: AgentTurnView[], log: RefObject<HTMLDivElem
   const searched = useDeferredValue(query);
   const matches = useMemo(() => open ? findMatches(turns, searched) : [], [open, turns, searched]);
   const index = Math.min(active, Math.max(matches.length - 1, 0));
+  useSelectionMotion(list, index);
   const match = matches[index];
   const latest = useRef(match);
   latest.current = match;

@@ -6,12 +6,14 @@ import { reducedMotion } from '../../../app/motion';
 const nearPx = 64;
 /** Time constant of the glide towards the end. */
 const glideMs = 120;
+// Keep only reading positions, never the messages or DOM nodes.
+const positions = new Map<string, number>();
 
 /**
  * Keeps a scrolling log at its end as its content grows, gliding rather than jumping a line at a time, until the reader
  * scrolls up. The log's first child is its content.
  */
-export function useFollowEnd(log: RefObject<HTMLDivElement | null>) {
+export function useFollowEnd(log: RefObject<HTMLDivElement | null>, sessionId: string) {
   const following = useRef(true);
   const lastTop = useRef(0);
   const frame = useRef(0);
@@ -46,10 +48,20 @@ export function useFollowEnd(log: RefObject<HTMLDivElement | null>) {
     if (value) glide();
   }, [glide]);
 
-  // A thread opens at its end without moving.
   useLayoutEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [log]);
+    const element = log.current;
+    if (!element) return;
+    const saved = positions.get(sessionId);
+    following.current = saved === undefined;
+    setAway(!following.current);
+    element.scrollTop = saved ?? element.scrollHeight;
+    lastTop.current = element.scrollTop;
+    return () => {
+      positions.delete(sessionId);
+      if (!following.current) positions.set(sessionId, element.scrollTop);
+      if (positions.size > 100) positions.delete(positions.keys().next().value!);
+    };
+  }, [log, sessionId]);
 
   useEffect(() => {
     const element = log.current;

@@ -16,6 +16,8 @@ Yokai is a clean-slate, general-purpose desktop harness with a public extension 
 
 ## Dependency API checks
 
+- Workbench motion uses the existing React and browser animation APIs. The installed `@ui-sdk/react` 0.1.0-beta.24 component guides document `--collapsible-panel-height`, `--tree-group-height` and the popup and panel starting and ending style attributes. The SDK owns mounting, focus and dismissal. Only the presentation changes.
+
 Versions resolved in `pnpm-lock.yaml` are the reproducible baseline. Development was verified with Node.js 24.14.1 and pnpm 12.9.1.
 
 - Parse agent Markdown with `@pierre/words` 0.3.0, the WebAssembly parser T3 Code uses, with CommonMark, GFM and its own math drawn as SVG. Its HTML is read with `hast-util-from-html` 2.0.3, cut down with `hast-util-sanitize`, highlighted with `lowlight` and turned into React elements with `hast-util-to-jsx-runtime`. Compiling it needs `'wasm-unsafe-eval'` in the workbench policy. It gives no source positions, so the word fade counts characters. Open web links through a validated desktop action on click. Diagrams use `mermaid` 13.0.0 in a page of their own, and a thread of 30 turns or more is virtualized with `@tanstack/react-virtual` 3.15.3. [Words](https://diffs.com/docs#words)

@@ -237,6 +237,10 @@ Search opens as a level 2 overlay with the field on top (search icon, placeholde
 
 Use the shared ease-out curve. Press feedback takes 120 ms, switches and model changes take 140–150 ms, and newly sent messages rise 5 px over 180 ms. Preserve the hit area when animating attachment previews. Keep keyboard focus, typing and divider tracking immediate. Respect reduced motion on the first render and when preferences change.
 
+Use the shared motion durations in the UI theme. Hover feedback takes 80 ms, small controls 120 ms, selections 160 ms, layout changes 220 ms and the initial composer move 280 ms. A changed file can hold a highlight that fades over 600 ms. Keep the native title bar stationary when changing the workspace width. Focus and selection take effect immediately, even when a highlight is moving.
+
+The spirit scans on reads, moves in short steps on edits and looks down toward a pending request. A running command moves its progress ring while the eyes rest. Completion gets one nod. Never replay the completion reaction on opening history. Use the operating system and the Appearance setting to decide when to skip motion.
+
 A draft starts near the middle of the workspace. On successful creation the composer moves to the bottom over 280 ms. Opening history skips that movement. The spirit blinks while waiting for input and briefly reacts to completion or failure. The status text carries the meaning.
 
 Command results stack at the bottom right and stay until dismissed. The stack moves over 220 ms. A running command offers Cancel until it settles.

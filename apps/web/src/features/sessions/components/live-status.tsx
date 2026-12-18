@@ -16,7 +16,7 @@ export function formatDuration(ms: number) {
 }
 
 /** The Yokai mark with eyes that move: looking around while it thinks, scanning while it works. */
-function Spirit({ working, mood }: { working?: boolean; mood?: 'waiting' | 'completed' | 'failed' }) {
+function Spirit({ working, mood }: { working?: 'read' | 'edit' | 'execute' | 'other'; mood?: 'waiting' | 'completed' | 'failed' }) {
   const mask = useId();
   return <svg aria-hidden="true" focusable="false" data-working={working || undefined} data-mood={mood} width={16} height={16} viewBox="0 0 24 24" className="shrink-0 text-ink">
     <mask id={mask}>
@@ -68,14 +68,14 @@ export function LiveStatus({ turn }: { turn: AgentTurnView }) {
   }, [writing, seen]);
 
   const waiting = turn.approval?.status === 'pending' || Boolean(turn.questions?.some(({ status }) => status === 'pending'));
-  const working = Boolean(turn.toolCalls?.some(({ status }) => status === 'in_progress'));
+  const working = [...turn.toolCalls ?? []].reverse().find(({ status }) => status === 'in_progress');
   // Text that is arriving says more than a label beside it would.
   if (writing && !waiting && !working) return null;
   const elapsed = turn.startedAt === undefined ? 0 : now - turn.startedAt;
   return <p data-live className="flex min-h-control items-center gap-2 text-xs">
     {waiting ? <><Spirit mood="waiting" /><StatusLabel indicator="attention">Waiting for you</StatusLabel></> : <>
-      <Spirit working={working} />
-      <span className="activity-shimmer">{working ? 'Working' : 'Thinking'}</span>
+      <Spirit working={working && (working.kind ?? 'other')} />
+      <span className={working ? 'text-muted' : 'activity-shimmer'}>{working ? 'Working' : 'Thinking'}</span>
     </>}
     {elapsed >= clockAfterMs && <span className="tabular-nums text-subtle">{formatDuration(elapsed)}</span>}
   </p>;

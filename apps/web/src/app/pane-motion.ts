@@ -14,7 +14,6 @@ export async function slidePane(shell: HTMLElement, from: number, to: number, ap
   const fade = () => pane.firstElementChild?.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
   if (reducedMotion()) {
     flushSync(apply);
-    fade();
     return;
   }
   // Clipping takes the pane's own rule with it, so a line travels at the edge in its place.

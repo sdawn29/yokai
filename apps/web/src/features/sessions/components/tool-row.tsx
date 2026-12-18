@@ -77,7 +77,7 @@ export function ToolLabel({ call, bare = false }: { call: AgentToolCallView; bar
   return <span className={`flex min-w-0 items-center gap-2 ${bare ? '' : 'flex-1'}`}>
     {icon}
     <span className="sr-only">{name}</span>
-    <span className={`shrink-0 ${active ? 'activity-shimmer' : 'text-ink'}`}>
+    <span className={`shrink-0 ${active && !bare ? 'activity-shimmer' : 'text-ink'}`}>
       {active ? verbs.active : call.status === 'completed' ? verbs.done : verbs.other}
     </span>
     {call.kind !== 'execute' && <FileTypeIcon path={target} />}

@@ -91,8 +91,10 @@ export function TurnActivity({ sessionId, turn, openFile }: { sessionId: string;
     onOpenChange={(open) => setDisclosure({ kind: 'activity' }, open)}>
     <CollapsibleTrigger data-turn-summary className="group ui-focus-inside after:hidden flex min-h-control w-full min-w-0
       items-center gap-x-2 rounded-control px-2 py-1 text-start text-xs text-muted hover:bg-ink/4 hover:text-ink aria-expanded:text-ink">
-      {current ? <><ToolLabel call={current} bare /><span className="shrink-0 text-subtle">{total === 1 ? '1 call' : `${total} calls`}</span></>
-        : <span className="min-w-0 truncate">{label}</span>}
+      {current ? <><span key={current.id} className="motion-change flex min-w-0 items-center gap-2">
+        {current.kind === 'execute' && current.status === 'in_progress' && turn.approval?.status !== 'pending' && <span aria-hidden="true" className="command-progress size-3 shrink-0 rounded-full border border-info border-t-transparent" />}
+        <ToolLabel call={current} bare /></span><span className="shrink-0 text-subtle">{total === 1 ? '1 call' : `${total} calls`}</span></>
+        : <span className="motion-change min-w-0 truncate">{label}</span>}
       {edits.length > 0 && <span className="shrink-0 tabular-nums">
         <span className="text-positive">+{edits.reduce((sum, { added }) => sum + (added ?? 0), 0)}</span>{' '}
         <span className="text-danger">−{edits.reduce((sum, { removed }) => sum + (removed ?? 0), 0)}</span>

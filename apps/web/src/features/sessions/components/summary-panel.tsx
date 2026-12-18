@@ -44,8 +44,8 @@ function RowIcon({ children }: { children?: ReactNode }) {
 
 function StepMark({ status }: { status: 'pending' | 'in_progress' | 'completed' }) {
   return <RowIcon>
-    {status === 'completed' ? <CheckIcon size={12} className="text-positive" />
-      : <span className={['size-[7px] rounded-sm border-[1.5px]', status === 'in_progress' ? 'border-ink bg-ink' : 'border-subtle'].join(' ')} />}
+    {status === 'completed' ? <CheckIcon size={12} className="plan-check text-positive" />
+      : <span className={['size-[7px] rounded-sm border-[1.5px] motion-safe:transition-colors', status === 'in_progress' ? 'border-ink bg-ink' : 'border-subtle'].join(' ')} />}
   </RowIcon>;
 }
 
@@ -217,7 +217,7 @@ export function SummaryPanel({ session, projectName, scope, onClose, onOpenActiv
         aside={files.length > 0 && <Counts added={files.reduce((total, file) => total + file.added, 0)} removed={files.reduce((total, file) => total + file.removed, 0)} />}>
         {files.length > 0 && <ul className="px-1.5">
           {patches ? patches.slice(0, shownRows).map((patch) => <PatchRow key={patch.path} sessionId={session.id} turn={turn} patch={patch} />)
-            : edits.slice(0, shownRows).map(({ path, toolCallId, added, removed, made }) => <li key={path}>
+            : edits.slice(0, shownRows).map(({ path, toolCallId, added, removed, made }) => <li key={path} className={turn.status === 'running' ? 'live-file rounded-control' : undefined}>
             <Button data-row="" title={path} className={buttonRowClass} onClick={() => onOpenActivity(turn.id, toolCallId, path)}>
               <RowIcon><FileTypeIcon path={path} /></RowIcon>
               <span data-row-text="" className="min-w-0 flex-1 truncate">{label(path).base}</span>

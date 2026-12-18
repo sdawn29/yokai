@@ -22,6 +22,7 @@
 :root[data-text-size="large"] .conversation-scroll .conversation-column { zoom: 1.12; }
 :root[data-motion="reduced"] *, :root[data-motion="reduced"] *::before, :root[data-motion="reduced"] *::after {
   animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
@@ -64,7 +65,7 @@
   .workspace-shell[data-native-traffic-lights="true"] .sidebar-header {
     @apply sticky top-0 z-[5] bg-sidebar;
   }
-  .workspace-main { @apply flex min-w-0 flex-col; container-type: inline-size; }
+  .workspace-main { @apply flex min-w-0 flex-col overflow-clip; container-type: inline-size; }
   .workspace-header { @apply shrink-0 px-3 md:px-4; }
   /* The right sidebar's toggle sits where the pane's own does, so it stays put between the two. */
   .workspace-header:has(#home-utility-open) { @apply pe-2; }
@@ -479,4 +480,65 @@
       }
     }
   }
+}
+
+@keyframes file-emphasis {
+  from { background-color: var(--color-edge); }
+}
+@keyframes selection-move {
+  from { translate: 0 var(--selection-offset); }
+}
+@keyframes spirit-write {
+  0%, 100% { transform: translate(-2px, 1px); }
+  80% { transform: translate(2px, 1px); }
+}
+@keyframes spirit-nod {
+  0%, 100% { translate: 0; }
+  45% { translate: 0 2px; }
+}
+@keyframes command-turn { to { rotate: 1turn; } }
+@keyframes draw-check { from { stroke-dashoffset: 24; } }
+
+.thread-exit {
+  @apply pointer-events-none absolute inset-x-2 truncate ps-8 text-ui text-muted;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .moving-selection {
+    position: relative;
+    isolation: isolate;
+    background-color: transparent !important;
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+      background: var(--color-selected);
+      animation: selection-move var(--motion-normal) var(--ease-out);
+    }
+  }
+  .motion-change {
+    animation: stream-in 140ms var(--ease-out);
+  }
+  .live-file { animation: file-emphasis var(--motion-emphasis) var(--ease-out); }
+  .thread-row-actions { transition: opacity var(--motion-instant); }
+  .utility-pane {
+    transition: translate var(--motion-moderate) var(--ease-out), opacity var(--motion-normal) var(--ease-out);
+    @starting-style { translate: 24px; opacity: 0; }
+  }
+  .plan-check path {
+    stroke-dasharray: 24;
+    animation: draw-check var(--motion-moderate) var(--ease-out);
+  }
+  .conversation-scroll:has([data-live]) .activity-step .activity-shimmer {
+    animation: none;
+    background: none;
+    color: var(--color-ink);
+  }
+  .command-progress { animation: command-turn 1s linear infinite; }
+  [data-working="edit"] .spirit-look { animation: spirit-write 1s steps(4) infinite; }
+  [data-working="execute"] :is(.spirit-look, .spirit-blink) { animation: none; }
+  [data-mood="waiting"] .spirit-look { transform: translate(1.5px, 2px); }
+  [data-mood="completed"] { animation: spirit-reaction 1400ms var(--ease-out) both, spirit-nod var(--motion-slow) ease-in-out 160ms; }
 }

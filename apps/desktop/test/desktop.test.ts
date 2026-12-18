@@ -2576,7 +2576,8 @@ test('Changes reviews what the last turn edited and what is not committed', { ti
   await dialog.getByRole('alert').filter({ hasText: 'could not write a commit message' }).waitFor();
   await dialog.getByRole('textbox', { name: 'Message, optional' }).fill('Add a note');
   await dialog.getByRole('button', { name: 'Commit', exact: true }).click();
-  await after.getByText('Everything is committed').waitFor();
+  // Local Git hooks may run longer than the default five-second UI timeout.
+  await after.getByText('Everything is committed').waitFor({ timeout: 20_000 });
   const read = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
   assert.equal(read('log', '--format=%s', '-1'), 'Add a note');
 
@@ -3352,6 +3353,13 @@ test('overflowing conversations keep space above the composer at the bottom', { 
   assert.equal(await log.evaluate((element) => element.scrollTop), 0);
   await jump.waitFor();
 
+  // Leaving a thread mid-read should keep its position and following mode.
+  await page.getByRole('button', { name: 'New thread', exact: true }).click();
+  await page.getByRole('heading', { name: 'Start a conversation' }).waitFor();
+  await page.locator('[data-thread] [data-row]').first().click();
+  await jump.waitFor();
+  assert.equal(await log.evaluate((element) => element.scrollTop), 0);
+
   async function checkGap(name: string) {
     const log = page.getByRole('log', { name });
     await reachedEnd(log);
@@ -3977,6 +3985,33 @@ test('the thread menu sits before the header panels and reaches the thread from 
   await page.getByRole('heading', { name: 'Start a conversation' }).waitFor();
 });
 
+test('sidebar movement follows the motion preference without delaying focus', { timeout: 30_000 }, async (context) => {
+  const { page } = await launchWorkbench(context);
+  await page.getByRole('heading', { name: 'New thread' }).waitFor();
+  const main = page.locator('.workspace-body');
+  const toggle = async (action: string) => {
+    const button = page.getByRole('button', { name: action + ' left sidebar', exact: true });
+    await button.focus();
+    await button.click();
+    assert.ok(await page.locator('#workbench-sidebar [aria-controls="section-sidebar"]').evaluate((node) => node === document.activeElement));
+  };
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await main.evaluate((node) => {
+    const animate = node.animate.bind(node);
+    node.animate = (frames, options) => {
+      const animation = animate(frames, options);
+      if (animation.id === 'workbench-change') node.setAttribute('data-observed-motion', 'true');
+      return animation;
+    };
+  });
+  await toggle('Collapse');
+  assert.equal(await main.getAttribute('data-observed-motion'), 'true');
+  await main.evaluate((node) => node.removeAttribute('data-observed-motion'));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await toggle('Expand');
+  assert.equal(await main.getAttribute('data-observed-motion'), null);
+});
+
 test('the eyes on a new conversation follow the pointer and blink', { timeout: 40_000 }, async (context) => {
   const { page } = await launchWorkbench(context);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -4292,6 +4327,7 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   await card.getByRole('button', { name: 'Deny' }).focus();
   await page.keyboard.press('ControlOrMeta+Enter');
   await card.waitFor({ state: 'detached' });
+  await page.getByText('Request approved', { exact: true }).waitFor();
   await timeline.getByLabel('Shell details').waitFor();
   await log.getByText(/Mock activity complete/).waitFor();
   await changed.getByText('1 file changed').waitFor();

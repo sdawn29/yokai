@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
+import { usePreferences } from './preferences';
 
 const body = 'M12 2C20 2 22 4 22 12S20 22 12 22 2 20 2 12 4 2 12 2Z';
 
@@ -14,6 +15,7 @@ const gaze = { x: 2.4, y: 2, reach: 160 };
 
 /** The mark on an empty conversation: its eyes follow the pointer and blink now and then. */
 export function WatchingYokaiMark({ size = 40 }: { size?: number }) {
+  const { motion } = usePreferences();
   const mask = useId();
   const mark = useRef<SVGSVGElement>(null);
   const eyes = useRef<SVGGElement>(null);
@@ -22,6 +24,7 @@ export function WatchingYokaiMark({ size = 40 }: { size?: number }) {
   useEffect(() => {
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
     const rest = () => { eyes.current?.style.removeProperty('transform'); };
+    if (motion === 'reduced') return rest();
     const look = ({ clientX, clientY }: PointerEvent) => {
       if (still.matches) return rest();
       const box = mark.current?.getBoundingClientRect();
@@ -40,7 +43,7 @@ export function WatchingYokaiMark({ size = 40 }: { size?: number }) {
       document.documentElement.removeEventListener('pointerleave', rest);
       still.removeEventListener('change', rest);
     };
-  }, []);
+  }, [motion]);
 
   return <svg ref={mark} aria-hidden="true" focusable="false" width={size} height={size} viewBox="0 0 24 24" className="shrink-0">
     <mask id={mask}>

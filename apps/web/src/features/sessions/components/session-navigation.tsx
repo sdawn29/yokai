@@ -1,3 +1,4 @@
+import { useThreadMotion } from './use-thread-motion';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
@@ -40,7 +41,7 @@ const triggerNames: Record<PeekTrigger, string> = { edge: 'Edge and button', but
 
 function Mark({ state }: { state: ThreadState }) {
   const { Shape, color } = marks[state];
-  return <Shape size={14} className={color} />;
+  return <Shape key={state} size={14} className={`ui-feedback ${color}`} />;
 }
 
 /** Re-reads ages once a minute. */
@@ -238,6 +239,7 @@ export function SessionNavigation({ sessionId, sessions, projects, projectId, pr
     ]).map(({ id }) => id),
     ...(desktop ? [] : sessionThreads),
   ];
+  const threadList = useThreadMotion(JSON.stringify([sort, ordered, needs.length, pinned.length, openProjects, archiveOpen]));
   function step(by: 1 | -1) {
     const at = sessionId ? ordered.indexOf(sessionId) : -1;
     const id = ordered[at < 0 ? (by > 0 ? 0 : ordered.length - 1) : (at + by + ordered.length) % ordered.length];
@@ -321,7 +323,7 @@ export function SessionNavigation({ sessionId, sessions, projects, projectId, pr
       </SidebarAction>
       <SearchLauncher />
     </div>
-    <div className="context-sidebar-content">
+    <div ref={threadList} className="context-sidebar-content relative">
       <nav aria-label="App sections" className="grid gap-0.5">
         <Link to={paths.extensions} data-row="" className="section-link" activeProps={{ 'aria-current': 'page' }}>
           <BlocksIcon size={16} className="shrink-0" />Extensions

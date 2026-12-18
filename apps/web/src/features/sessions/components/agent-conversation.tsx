@@ -72,7 +72,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const { isIdle, mutate } = actions;
   const log = useRef<HTMLDivElement>(null);
   const composerInput = useRef<HTMLDivElement>(null);
-  const { away, follow, onScroll, onClickCapture } = useFollowEnd(log);
+  const { away, follow, onScroll, onClickCapture } = useFollowEnd(log, session.id);
   const find = useThreadFind(session.turns, log, follow);
   // Every reply reads this, so it stays one object while the callbacks behind it change.
   const actionsForReplies = useRef({ openPath, runCommand });
@@ -87,6 +87,12 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const latest = session.turns.at(-1);
   const active = latest?.status === 'running' ? latest : undefined;
   const approval = active?.approval?.status === 'pending' ? active.approval : undefined;
+  const [decision, setDecision] = useState<string>();
+  useEffect(() => {
+    if (!decision) return;
+    const timeout = window.setTimeout(() => setDecision(undefined), 1600);
+    return () => window.clearTimeout(timeout);
+  }, [decision]);
   const question = active?.questions?.find(({ status }) => status === 'pending');
   const plan = !approval && !question && active?.plan?.length ? active.plan : undefined;
   const canReconnect = Boolean(session.historyOnly && session.canResume);
@@ -225,7 +231,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   return <>
     <div className="relative flex min-h-0 flex-1 flex-col">
     {find.bar}
-    <div ref={log} className="conversation-scroll flex flex-1 flex-col"
+    <div ref={log} className="motion-change conversation-scroll flex flex-1 flex-col"
       role="log" aria-label="Agent conversation" aria-live="off" tabIndex={0}
       onScroll={onScroll} onClickCapture={onClickCapture}>
       <div className="conversation-column flex min-h-40 shrink-0 grow flex-col gap-5 pt-3 pb-6">
@@ -310,7 +316,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
     </div>
     {away && <div className="relative h-0 shrink-0">
       <Button variant="secondary" onClick={jumpToLatest}
-        className="absolute bottom-2 left-1/2 -translate-x-1/2 gap-1.5 rounded-control text-xs shadow-overlay">
+        className="reveal-detail absolute bottom-2 left-1/2 -translate-x-1/2 gap-1.5 rounded-control text-xs shadow-overlay">
         <ArrowDownIcon size={13} />Jump to latest
       </Button>
     </div>}
@@ -345,6 +351,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       </div>
     </div>}
     {session.work?.length ? <AgentWorkDock sessionId={session.id} work={session.work} /> : null}
+    {decision && !approval && !question && <p role="status" className="conversation-column motion-change text-xs text-muted">{decision}</p>}
     {(approval || question || plan) && <div className="conversation-column flex min-h-0 flex-col pt-1.5">
       {approval && active ? <PendingApproval key={approval.id} approval={approval} disabled={actions.isPending}
         provider={active.provider ?? session.provider}
@@ -352,7 +359,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
           log.current?.focus();
           actions.mutate({ type: 'answer', args: {
             sessionId: session.id, turnId: active.id, approvalId: approval.id, approve, ...(acceptEdits && { acceptEdits }),
-          } });
+          } }, { onSuccess: () => setDecision(approve ? 'Request approved' : 'Request denied') });
         }} />
         : question && active ? <PendingQuestion key={question.id} request={question} disabled={actions.isPending}
           provider={active.provider ?? session.provider}

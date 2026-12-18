@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { emphasize, useSelectionMotion } from '../../../../app/workbench-motion';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Button, Chevron, FileTypeIcon, FolderTypeIcon, SearchField, Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel } from '@yokai/ui';
 import { splitName } from '../workspace-names';
 import { statusName, statusStyle } from './types';
@@ -33,7 +34,7 @@ const treeRow = `flex min-h-control min-w-0 cursor-default items-center gap-1.5 
   hover:bg-selected/65 data-selected:bg-selected group-focus-visible/file:ui-focus-ring`;
 
 function Status({ file }: { file: ChangedFile }) {
-  return <span aria-hidden="true" className={`ms-auto w-3 shrink-0 text-center font-mono ${statusStyle[file.status]}`}>{file.status}</span>;
+  return <span data-change-path={file.path} aria-hidden="true" className={`ms-auto w-3 shrink-0 text-center font-mono ${statusStyle[file.status]}`}>{file.status}</span>;
 }
 
 type Quiet = (file: ChangedFile) => string;
@@ -68,6 +69,19 @@ export function FileList({ files, selected, flat, quiet, seen, limited, onSelect
   limited: boolean;
   onSelect(path: string): void;
 }) {
+  const list = useRef<HTMLElement>(null);
+  useSelectionMotion(list, selected);
+  const marks = useRef<Map<string, string>>(undefined);
+  useLayoutEffect(() => {
+    const previous = marks.current;
+    const next = new Map(files.map(({ path, mark }) => [path, mark]));
+    marks.current = next;
+    if (!previous) return;
+    for (const label of list.current?.querySelectorAll<HTMLElement>('[data-change-path]') ?? []) {
+      const path = label.dataset.changePath!;
+      if (previous.get(path) !== next.get(path) && label.parentElement) emphasize(label.parentElement);
+    }
+  }, [files]);
   const [filter, setFilter] = useState('');
   const [shut, setShut] = useState<string[]>([]);
   // Filtering starts with every match open; what is closed meanwhile is forgotten with the filter.
@@ -90,7 +104,7 @@ export function FileList({ files, selected, flat, quiet, seen, limited, onSelect
       <span>{shown.length === 1 ? '1 file' : `${shown.length} files`}</span>
       <span className="ms-auto tabular-nums">{seen}/{files.length} viewed</span>
     </p>
-    <nav aria-label="Files changed" className="min-h-0 flex-1 overflow-auto overscroll-contain px-1.5 py-2">
+    <nav ref={list} aria-label="Files changed" className="min-h-0 flex-1 overflow-auto overscroll-contain px-1.5 py-2">
       {!shown.length ? <p role="status" className="m-0 px-1.5 text-xs text-muted">No files match.</p>
         : flat ? <ul className="m-0 list-none p-0">{shown.map((file) => <li key={file.path}>
           <Button aria-label={`${file.name}, ${statusName[file.status]}`} aria-current={file.path === selected ? 'true' : undefined} title={file.name}

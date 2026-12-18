@@ -1,3 +1,4 @@
+import { useSelectionMotion } from '../../../app/workbench-motion';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { FileSearch } from './file-search';
 import { retainTabFiles, workspaceExpandedLimit, workspaceTreeWidth } from '@yokai/workbench-contract';
@@ -93,6 +94,7 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
   const request = selection?.kind === 'activity' ? selection.activity.request : undefined;
   const previewPath = request?.path ?? (selection?.kind === 'workspace' ? selection.path : undefined);
   const selected = shown?.file?.path ?? (selection?.kind === 'workspace' ? selection.path : null);
+  useSelectionMotion(tree, selected);
 
   useEffect(() => onPathsChange(Object.fromEntries(Object.entries(selections).map(([id, entry]) =>
     [id, entry.kind === 'activity' ? entry.activity.request.path : entry.path]))), [selections, onPathsChange]);

@@ -1,3 +1,5 @@
+import { emphasize } from '../../../app/workbench-motion';
+import { reducedMotion } from '../../../app/motion';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -236,7 +238,11 @@ export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn
     setOpenChoice((current) => new Map(current).set(path, true));
     // In a narrow pane the list is in the diffs' place, so choosing a file puts them back.
     if (stacked && showList) setListOpen(false);
-    requestAnimationFrame(() => section.current?.querySelector(`[data-file="${CSS.escape(path)}"]`)?.scrollIntoView({ block: 'nearest' }));
+    requestAnimationFrame(() => {
+      const target = section.current?.querySelector<HTMLElement>(`[data-file="${CSS.escape(path)}"]`);
+      target?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'instant' : 'smooth' });
+      if (target?.firstElementChild instanceof HTMLElement) emphasize(target.firstElementChild);
+    });
   }
   function step(by: number) {
     const at = files.findIndex(({ path }) => path === file?.path);

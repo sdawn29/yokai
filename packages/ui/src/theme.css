@@ -50,6 +50,12 @@
   --radius-field: 0.875rem;
   --radius-surface: 1.125rem;
   --radius-overlay: 1.375rem;
+  --motion-instant: 80ms;
+  --motion-fast: 120ms;
+  --motion-normal: 160ms;
+  --motion-moderate: 220ms;
+  --motion-slow: 280ms;
+  --motion-emphasis: 600ms;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
@@ -181,7 +187,7 @@
 @utility ui-press {
   @media (prefers-reduced-motion: no-preference) {
     transition-property: background-color, color, border-color, filter, opacity, scale;
-    transition-duration: 120ms;
+    transition-duration: var(--motion-fast);
     transition-timing-function: var(--ease-out);
     &:active:not(:disabled, :focus-visible, [aria-disabled="true"]) {
       scale: 0.97;
@@ -204,6 +210,7 @@
 }
 
 @utility ui-dialog-motion {
+  &[data-ending-style] { transition-duration: var(--motion-fast); }
   @apply transition-[opacity,scale] duration-200 ease-out data-starting-style:scale-97 data-starting-style:opacity-0 data-ending-style:scale-97 data-ending-style:opacity-0 motion-reduce:transition-none;
 }
 
@@ -389,10 +396,21 @@
 
   @media (prefers-reduced-motion: no-preference) {
     [role="tablist"]:not(:has(:focus-visible)) > .pane-selection[data-visible] {
-      transition: translate 180ms var(--ease-out);
+      transition: translate var(--motion-normal) var(--ease-out), width var(--motion-normal) var(--ease-out);
     }
 
-    :is([data-slot="collapsible-panel"], [data-slot="accordion-panel"]) {
+    [data-slot="collapsible-panel"], [data-slot="tree-group"] {
+      height: var(--collapsible-panel-height);
+      &[data-slot="tree-group"] { height: var(--tree-group-height); }
+      overflow: clip;
+      transition: height 180ms var(--ease-out), opacity var(--motion-normal) var(--ease-out);
+      &:is([data-starting-style], [data-ending-style]) {
+        height: 0;
+        opacity: 0;
+      }
+    }
+
+    [data-slot="accordion-panel"] {
       transition: opacity 150ms var(--ease-out), translate 180ms var(--ease-out);
       &:is([data-starting-style], [data-ending-style]) {
         opacity: 0;
