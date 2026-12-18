@@ -5,9 +5,9 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { changedFiles, diffLines, textLines, turnPatches, workspaceTreeWidth } from '@yokai/workbench-contract';
 import type { Actions, AgentTurnView, ChangesState, GitAction, GitRepository, WorkspaceScope } from '@yokai/workbench-contract';
-import { ActionMenu, ArrowDownIcon, ArrowUpIcon, BranchIcon, Button, CheckIcon, Checkbox, CheckboxIndicator, Chevron, CollapseIcon,
-  EllipsisIcon, EmptyState, ExpandIcon, FilesPanelIcon, FileTypeIcon, FolderTypeIcon, ListIcon, Modal, Resizable, ResizableHandle,
-  ResizablePanel, RetryIcon, StatusLabel, Tooltip, TreeIcon } from '@yokai/ui';
+import { ActionMenu, ArrowDownIcon, ArrowUpIcon, BranchIcon, Button, CheckIcon, Checkbox, CheckboxIndicator, Chevron, CircleCheckIcon, CollapseIcon,
+  EllipsisIcon, EmptyState, ExpandIcon, FilesPanelIcon, FileTypeIcon, FlatTabs, FolderTypeIcon, ListIcon, Modal, Resizable, ResizableHandle,
+  ResizablePanel, RetryIcon, SlidersIcon, StatusLabel, Tooltip, TreeIcon } from '@yokai/ui';
 import { turnStamp, useTurnDetails } from '../data/turn-details';
 import { useLayout } from '../../../app/layout-state';
 import { workbenchClient } from '../../../platform/client';
@@ -21,7 +21,7 @@ import { FileDiff, lineLimit } from './git/file-diff';
 import { FileList } from './git/file-list';
 import { GitNotice } from './git/git-notice';
 import { History } from './git/history';
-import { statusName, statusStyle } from './git/types';
+import { statusName } from './git/types';
 import type { ChangedFile } from './git/types';
 import { branchLabel, useGitActions, useRepositories } from './git/use-git';
 import type { GitProblem } from './git/use-git';
@@ -100,8 +100,6 @@ function ViewIcon({ view }: { view: 'unified' | 'split' }) {
       : <><rect x="1" y="1" width="5.5" height="12" rx="1.5" className="fill-danger" /><rect x="7.5" y="1" width="5.5" height="12" rx="1.5" className="fill-positive" /></>}
   </svg>;
 }
-
-const Divider = () => <span aria-hidden="true" className="mx-1 h-4 w-px shrink-0 bg-line" />;
 
 function problemTitle({ action, outcome }: GitProblem) {
   if (outcome === 'rejected') return 'Push rejected: the remote has new commits';
@@ -199,7 +197,8 @@ export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn
   const showList = listOpen ?? !stacked;
   const isOpen = (entry: ChangedFile) => openChoice.get(entry.path) ?? files.indexOf(entry) < openAtFirst;
   const allClosed = files.every((entry) => !isOpen(entry));
-  const quiet = (entry: ChangedFile) => writing && !included(entry) ? 'text-subtle line-through'
+  // A struck name is a deleted file. A file left out of the commit is only dimmed: its checkbox already says so.
+  const quiet = (entry: ChangedFile) => entry.status === 'D' ? 'text-danger line-through' : writing && !included(entry) ? 'text-subtle'
     : viewed.get(entry.path) === entry.mark ? 'text-subtle' : '';
 
   async function remember(changes: NonNullable<Actions['setWorkspaceFilesState']['args']['changes']>) {
@@ -349,8 +348,11 @@ export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn
   const diffs = <div className="h-full min-h-0 overflow-auto overscroll-contain">{files.map((entry) => {
     const open = isOpen(entry);
     const toolCall = entry.toolCallId;
-    return <section key={`${source}:${entry.path}`} data-file={entry.path} className="rule-b">
-      <div className={`sticky top-0 z-10 flex min-h-9 items-center gap-2 ps-1.5 pe-2 text-xs ${open ? 'rule-b' : ''} ${entry.path === file?.path ? 'bg-selected' : 'bg-sidebar'}`}>
+    return <section key={`${source}:${entry.path}`} data-file={entry.path}>
+      <div className={`sticky top-0 z-10 flex min-h-9 items-center gap-1 ps-1 pe-1 text-xs ${entry.path === file?.path ? 'bg-selected' : 'bg-sidebar'}`}>
+        {writing && <span className="grid size-7 shrink-0 place-items-center">
+          <Checkbox aria-label={`Include ${entry.name} in the commit`} checked={included(entry)} onCheckedChange={() => toggleIncluded(entry)}><CheckboxIndicator /></Checkbox>
+        </span>}
         <Button aria-expanded={open} aria-label={`${entry.name}, ${statusName[entry.status]}`}
           onClick={() => { setSelected(entry.path); setOpenChoice((current) => new Map(current).set(entry.path, !open)); }}
           className="min-w-0 flex-1 justify-start! gap-1.5 px-1.5! text-xs! font-normal enabled:hover:bg-transparent!">
@@ -358,26 +360,22 @@ export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn
           <FileTypeIcon path={entry.name} />
           <span className={`min-w-0 truncate font-mono ${quiet(entry)}`}>{splitName(entry.name).base}</span>
           {!stacked && <span className="min-w-0 shrink-[9999] truncate font-mono text-subtle">{splitName(entry.name).folder}</span>}
-          <span aria-hidden="true" className={`shrink-0 font-mono ${statusStyle[entry.status]}`}>{entry.status}</span>
         </Button>
         <Counts added={entry.added} removed={entry.removed} />
+        <IconButton label="Viewed" pressed={viewed.get(entry.path) === entry.mark}
+          onClick={() => toggleViewed(entry)}><CircleCheckIcon size={16} /></IconButton>
         <ActionMenu label={`Actions for ${entry.name}`} trigger={<EllipsisIcon size={16} />}
           onAction={(value) => {
-            if (value === 'viewed') toggleViewed(entry);
-            else if (value === 'discard') setDiscarding(entry);
+            if (value === 'discard') setDiscarding(entry);
             else if (value === 'copy') void workbenchClient.agents.copyReplyCode(entry.path);
             else if (toolCall && turn) onOpenActivity(turn.id, toolCall, entry.path);
             else onOpenFile(entry.path);
           }}
           items={[
-            { value: 'viewed', label: 'Viewed', checked: viewed.get(entry.path) === entry.mark },
             { value: 'open', label: 'Open in Files', disabled: entry.status === 'D' || Boolean(entry.patch && !toolCall) },
             { value: 'copy', label: 'Copy path' },
             ...(source === 'uncommitted' ? [{ value: 'discard', label: 'Discard changes', danger: true, separated: true, disabled: busy }] : []),
           ]} />
-        {writing && <span className="grid size-7 shrink-0 place-items-center">
-          <Checkbox aria-label={`Include ${entry.name} in the commit`} checked={included(entry)} onCheckedChange={() => toggleIncluded(entry)}><CheckboxIndicator /></Checkbox>
-        </span>}
       </div>
       {open && <FileDiff file={entry} view={view} />}
     </section>;
@@ -414,49 +412,58 @@ export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn
     </Resizable>;
 
   const off = primary?.disabled;
+  const ahead = repo?.repository ? repo.ahead : 0;
+  const tabs = [
+    { value: 'turn' as const, label: source === 'turn' && earlierTurn ? 'Earlier turn' : sourceNames.turn, suffix: turned.length ? String(turned.length) : undefined },
+    { value: 'uncommitted' as const, label: sourceNames.uncommitted, suffix: repo?.repository && repo.changes ? String(repo.changes) : undefined },
+    { value: 'history' as const, label: sourceNames.history, suffix: ahead ? <span role="img" aria-label={`${ahead} to push`} className="flex items-center gap-0.5 text-caution"><ArrowUpIcon size={12} />{ahead}</span> : undefined },
+  ];
+  const gitButton = primary && <div className="flex shrink-0 items-center gap-1">
+    <Button variant="primary" disabled={off} className="disabled:bg-raised disabled:text-subtle disabled:opacity-100" onClick={primary.run}>
+      {primary.label.startsWith('Push') || primary.label === 'Publish' ? <ArrowUpIcon size={16} /> : <CheckIcon size={16} />}{primary.label}</Button>
+    <ActionMenu label="Git actions" trigger={<Chevron />} onAction={onMenu} items={menu} />
+  </div>;
+  const refresh = () => { void found.refetch(); void uncommitted.refetch(); };
+  const allChosen = working.length > 0 && chosen.length === working.length;
   return <section ref={attach} aria-label="Changes" tabIndex={-1}
     onKeyDown={onKeyDown} className="flex h-full min-h-72 min-w-0 flex-col outline-none">
     {saveError && <p role="alert" className="rule-b shrink-0 px-3 py-1.5 text-xs wrap-anywhere">{saveError}</p>}
-    {repo && (repo.repository ? <div className={`rule-b flex h-toolbar min-w-0 shrink-0 items-center ps-1.5 pe-2 ${several ? 'gap-1 [&>button]:min-w-0 [&>button]:shrink' : 'gap-2'}`}>
-      {picker}
-      <BranchControl key={repo.folder} scope={scope} repositories={[repo]} actions={git} variant="bar" side="bottom" />
-      {(repo.ahead > 0 || repo.behind > 0) && <span aria-label={`${repo.ahead} to push, ${repo.behind} to pull`} className="flex shrink-0 items-center gap-1 text-xs text-caution">
-        <ArrowUpIcon size={16} />{repo.ahead} <ArrowDownIcon size={16} />{repo.behind}</span>}
-      {repo.operation && <StatusLabel indicator="attention">{repo.operation === 'merge' ? 'Merging' : 'Rebasing'}</StatusLabel>}
-      {listed && !stacked && !several && !repo.operation && !repo.ahead && !repo.behind && <span className="flex min-w-0 items-center gap-2 text-xs text-subtle">
-        <span className="truncate">{writing && chosen.length !== files.length ? `${chosen.length} of ${files.length} files` : files.length === 1 ? '1 file' : `${files.length} files`}</span>
-        <Totals files={files} /></span>}
+    <div className="rule-b flex h-toolbar min-w-0 shrink-0 items-center gap-1 ps-2 pe-2">
+      <FlatTabs label="Changes shown" tabs={tabs} value={source} compact={stacked}
+        onChange={(value) => { if (value === 'turn') onLatestTurn(); choose(value); }} />
       <span className="flex-1" />
-      {primary && <div className={`flex shrink-0 items-stretch [&>button:last-of-type]:w-7 [&>button:last-of-type]:min-w-7 [&>button:last-of-type]:rounded-s-none [&>button:last-of-type]:border-s [&>button:last-of-type]:border-solid [&>button:last-of-type]:border-on-primary/25 [&>button:last-of-type]:bg-primary [&>button:last-of-type]:p-0 [&>button:last-of-type]:text-on-primary ${off ? '[&>button]:opacity-50' : ''}`}>
-        <Button variant="primary" className="rounded-e-none" disabled={off} onClick={primary.run}>
-          {primary.label.startsWith('Push') || primary.label === 'Publish' ? <ArrowUpIcon size={16} /> : <CheckIcon size={16} />}{primary.label}</Button>
-        <ActionMenu label="Git actions" trigger={<Chevron />} onAction={onMenu} items={menu} />
-      </div>}
-    </div> : picker && <div className="rule-b flex h-toolbar shrink-0 items-center ps-1.5 pe-2">{picker}</div>)}
-    <div className="rule-b flex h-10 shrink-0 items-center gap-1 ps-1.5 pe-2">
-      <ActionMenu label="Changes shown" align="start" onAction={(value) => { if (value === 'turn') onLatestTurn(); choose(value as Source); }}
-        trigger={<span className="flex items-center gap-1.5 text-xs text-ink">{source === 'turn' && earlierTurn ? 'Earlier turn' : sourceNames[source]}<Chevron /></span>}
-        items={(Object.keys(sourceNames) as Source[]).map((value) => ({ value, label: sourceNames[value], checked: source === value && !(value === 'turn' && earlierTurn) }))} />
-      <span className="flex-1" />
-      {source === 'uncommitted' && <IconButton label="Refresh changes" disabled={uncommitted.isFetching} onClick={() => { void found.refetch(); void uncommitted.refetch(); }}>
-        <RetryIcon size={16} />
-      </IconButton>}
-      {listed && <>
-        {!stacked && <><div role="group" aria-label="Diff view" className="flex shrink-0 gap-0.5">
-          <IconButton label="Unified" pressed={layout === 'unified'} onClick={() => setLayout('unified')}><ViewIcon view="unified" /></IconButton>
-          <IconButton label="Split" pressed={layout === 'split'} onClick={() => setLayout('split')}><ViewIcon view="split" /></IconButton>
-        </div><Divider /></>}
-        {showList && <><div role="group" aria-label="Show files as" className="flex shrink-0 gap-0.5">
-          <IconButton label="Tree" pressed={!flat} onClick={() => { setFlat(false); void remember({ flat: false }); }}><TreeIcon size={16} /></IconButton>
-          <IconButton label="List" pressed={flat} onClick={() => { setFlat(true); void remember({ flat: true }); }}><ListIcon size={16} /></IconButton>
-        </div><Divider /></>}
-        <IconButton label={allClosed ? 'Expand all files' : 'Collapse all files'}
-          onClick={() => setOpenChoice(new Map(files.map((entry) => [entry.path, allClosed])))}>
-          {allClosed ? <ExpandIcon size={16} /> : <CollapseIcon size={16} />}
-        </IconButton>
-        <IconButton label={showList ? 'Hide file list' : 'Show file list'} shortcut="/" pressed={showList} onClick={() => setList(!showList)}><FilesPanelIcon size={16} /></IconButton>
-      </>}
+      {source === 'uncommitted' && !stacked && <IconButton label="Refresh changes" disabled={uncommitted.isFetching} onClick={refresh}><RetryIcon size={16} /></IconButton>}
+      {source !== 'history' && <ActionMenu label="View options" trigger={<SlidersIcon size={16} />}
+        onAction={(value) => {
+          if (value === 'refresh') refresh();
+          else if (value === 'unified' || value === 'split') setLayout(value);
+          else if (value === 'tree' || value === 'list') { setFlat(value === 'list'); void remember({ flat: value === 'list' }); }
+          else setOpenChoice(new Map(files.map((entry) => [entry.path, allClosed])));
+        }}
+        items={[
+          ...(source === 'uncommitted' && stacked ? [{ value: 'refresh', label: 'Refresh changes', icon: <RetryIcon size={16} />, disabled: uncommitted.isFetching }] : []),
+          { value: 'unified', label: 'Unified', icon: <ViewIcon view="unified" />, checked: view === 'unified', disabled: stacked || !listed, separated: source === 'uncommitted' && stacked },
+          { value: 'split', label: 'Split', icon: <ViewIcon view="split" />, checked: view === 'split', disabled: stacked || !listed },
+          { value: 'tree', label: 'Tree', icon: <TreeIcon size={16} />, checked: !flat, disabled: !listed || !showList, separated: true },
+          { value: 'list', label: 'List', icon: <ListIcon size={16} />, checked: flat, disabled: !listed || !showList },
+          { value: 'all', label: allClosed ? 'Expand all files' : 'Collapse all files', icon: allClosed ? <ExpandIcon size={16} /> : <CollapseIcon size={16} />, separated: true, disabled: !listed },
+        ]} />}
+      {listed && <IconButton label={showList ? 'Hide file list' : 'Show file list'} shortcut="/" pressed={showList} onClick={() => setList(!showList)}><FilesPanelIcon size={16} /></IconButton>}
     </div>
+    {repo && <div className={`flex h-8 min-w-0 shrink-0 items-center gap-3 ps-3 pe-2 text-xs text-subtle ${several ? '[&>button]:min-w-0 [&>button]:shrink' : ''}`}>
+      {picker}
+      {repo.repository && <>
+        <BranchControl key={repo.folder} scope={scope} repositories={[repo]} actions={git} variant="bar" side="bottom" />
+        {(repo.ahead > 0 || repo.behind > 0) && <span aria-label={`${repo.ahead} to push, ${repo.behind} to pull`} className="flex shrink-0 items-center gap-1 text-caution">
+          <ArrowUpIcon size={16} />{repo.ahead} <ArrowDownIcon size={16} />{repo.behind}</span>}
+        {repo.operation && <StatusLabel indicator="attention">{repo.operation === 'merge' ? 'Merging' : 'Rebasing'}</StatusLabel>}
+        {listed && <span className="flex min-w-0 items-center gap-3 whitespace-nowrap">
+          <span>{files.length === 1 ? '1 file' : `${files.length} files`}</span><Totals files={files} /></span>}
+        <span className="flex-1" />
+        {source === 'history' && ahead > 0 && <Button variant="secondary" disabled={Boolean(git.running)} onClick={() => run({ type: 'push' })}><ArrowUpIcon size={16} />Push {ahead}</Button>}
+        {source === 'turn' && primary && !off && primary.label !== 'Commit' && gitButton}
+      </>}
+    </div>}
     {problem && problem.outcome !== 'conflict' && <GitNotice tone={problem.outcome === 'dirty' || problem.outcome === 'rejected' ? 'caution' : 'danger'} title={problemTitle(problem)}
       detail={problem.detail} command={problem.outcome === 'sign-in' ? command : undefined}>
       {problem.outcome === 'rejected' && <><Button variant="secondary" disabled={busy} onClick={() => run({ type: 'pull', mode: 'rebase' })}>Pull with rebase</Button>
@@ -479,6 +486,17 @@ export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn
       {repo.operation && <Button disabled={busy} onClick={() => run({ type: 'abort' })}>Abort {repo.operation}</Button>}
     </GitNotice>}
     {body}
+    {repo?.repository && source === 'uncommitted' && primary && (writing && files.length > 0 || !off) && <div className="rule-t flex h-12 shrink-0 items-center gap-2 ps-1 pe-2">
+      {writing && files.length > 0 && <>
+        <span className="grid size-7 shrink-0 place-items-center">
+          <Checkbox aria-label="Include all files in the commit" checked={allChosen ? true : chosen.length ? 'indeterminate' : false}
+            onCheckedChange={() => setIncludedChoice(new Map(working.map((entry) => [entry.path, !allChosen])))}><CheckboxIndicator /></Checkbox>
+        </span>
+        <span className="text-xs text-muted">{chosen.length} of {files.length} selected</span>
+      </>}
+      <span className="flex-1" />
+      {gitButton}
+    </div>}
     {repo?.repository && <CommitDialog open={committing} onClose={() => setCommitting(false)} agentWorking={repo.busy} branch={branchLabel(repo)} defaultBranch={repo.defaultBranch}
       canPush={repo.hasRemote} canWrite={scope.kind === 'thread'} pending={pending} error={commitError} files={working} included={included}
       onToggle={toggleIncluded} message={message} onMessage={setMessage} onWrite={() => void writeMessage(chosen.map(({ path }) => path))} onCommit={(request) => void commit(request)} />}

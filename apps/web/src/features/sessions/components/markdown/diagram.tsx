@@ -68,11 +68,19 @@ function ExpandedDiagram({ url, source, close }: { url: string; source: string; 
 function DiagramFrame({ controls: { setFrame, onKeyDown, content, onLoad }, url, source, expanded }: {
   controls: Controls; url: string; source: string; expanded?: boolean;
 }) {
-  return <div ref={setFrame} tabIndex={0} role="region" aria-label="Diagram" aria-keyshortcuts="+ - 0"
+  const frame = <div ref={setFrame} tabIndex={0} role="region" aria-label="Diagram" aria-keyshortcuts="+ - 0"
     data-expanded-diagram={expanded || undefined}
-    className={`relative cursor-grab touch-none overflow-auto select-none active:cursor-grabbing ${expanded
-      ? 'flex min-h-0 flex-1 bg-canvas p-6 [container-type:size]' : 'max-h-128 rounded-field border border-solid border-line p-3'}`}
+    className={`cursor-grab touch-none overflow-auto select-none active:cursor-grabbing ${expanded
+      ? 'relative flex min-h-0 flex-1 bg-canvas p-6 [container-type:size]' : 'absolute inset-0 rounded-field border border-solid border-line p-3'}`}
     onKeyDown={onKeyDown}>
     <img ref={content} src={url} alt={source} draggable={false} className="m-auto block h-auto max-w-none shrink-0" onLoad={onLoad} />
+  </div>;
+  if (expanded) return frame;
+  // The frame is exactly as tall as the diagram at 100%, however much it is zoomed or panned inside. An unseen copy gives it that height.
+  return <div className="relative">
+    <div aria-hidden="true" className="invisible border border-solid border-transparent p-3">
+      <img src={url} alt="" className="mx-auto block h-auto max-w-full" />
+    </div>
+    {frame}
   </div>;
 }

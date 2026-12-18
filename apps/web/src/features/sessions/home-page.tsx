@@ -146,7 +146,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   const activityRevision = useRef(0);
   // A reply's View changes, held until another turn starts.
   const [viewedTurn, setViewedTurn] = useState<{ sessionId: string; turnId: string; latestId: string }>();
-  const [linkedFile, setLinkedFile] = useState<{ sessionId: string; path: string; line?: number }>();
+  const [linkedFile, setLinkedFile] = useState<{ scope: WorkspaceScope; path: string; line?: number }>();
   const onLinkedHandled = useCallback(() => setLinkedFile(undefined), []);
   const onActivityHandled = useCallback((revision: number) => {
     setActivityFile((current) => current?.revision === revision ? undefined : current);
@@ -205,11 +205,19 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   }
 
   function openLinkedFile(path: string, line?: number) {
-    if (!agent) return;
-    setLinkedFile({ sessionId: agent.id, path, ...(line !== undefined && { line }) });
+    if (!scope) return;
+    setLinkedFile({ scope, path, ...(line !== undefined && { line }) });
     const target = isFilesTab(utilityTab) && utilityTabs.includes(utilityTab) ? utilityTab : utilityTabs.find(isFilesTab) ?? 'files';
     void updateUtility({ open: true, tab: target, tabs: utilityTabs.includes(target) ? utilityTabs : [...utilityTabs, target] });
   }
+
+  const openFile = useRef(openLinkedFile);
+  useLayoutEffect(() => { openFile.current = openLinkedFile; });
+  useLayoutEffect(() => {
+    if (!desktop || !scope) return;
+    useSessionPreview.setState({ fileTarget: { scope, open: path => openFile.current(path) } });
+    return () => useSessionPreview.setState({ fileTarget: undefined });
+  }, [desktop, scope]);
 
   /** Runs a command in a terminal tab of its own, so it is never typed into a program already running in one. */
   async function runInTerminal(sessionId: string, command: string) {
@@ -328,7 +336,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
         scope={scope} savedFilesPane={savedPane} turn={earlierTurn ?? latestTurn}
         earlierTurn={Boolean(earlierTurn)} onLatestTurn={() => setViewedTurn(undefined)} onOpenActivity={openActivityFile} tabs={utilityTabs} tab={utilityTab} onPaneChange={(patch) => void updateUtility(patch)} onCloseTab={(closed) => void closeTab(closed)}
         onActivityHandled={onActivityHandled} onLinkedHandled={onLinkedHandled}
-        linkedFile={agent && linkedFile?.sessionId === agent.id ? linkedFile : undefined} activityFile={agent && activityFile?.request.sessionId === agent.id ? activityFile : undefined}
+        linkedFile={scope && linkedFile?.scope === scope ? linkedFile : undefined} activityFile={agent && activityFile?.request.sessionId === agent.id ? activityFile : undefined}
         onClose={async () => {
           await updateUtility({ open: false });
           requestAnimationFrame(() => document.getElementById('home-utility-open')?.focus());

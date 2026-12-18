@@ -17,6 +17,28 @@
 :root[data-theme="light"] { --syntax-keyword: #8839ef; --syntax-string: #2f7d1f; --syntax-number: #b4540a; --syntax-title: #1e5fd9; --syntax-type: #8f6400; --syntax-attr: #04737f; --syntax-variable: #b0303f; --syntax-tag: #c00f36; --syntax-meta: #a83d8c; --syntax-operator: #0f7a70; --syntax-comment: #6c6f85; }
 :root:not([data-theme="light"]) .logo-dark, :root[data-theme="light"] .logo-light { filter: invert(1); }
 
+/* Scroll bars float over the content and take no room: the native ones are off and overlayScrollbars draws a pill while an area scrolls. */
+* { scrollbar-width: none; }
+.scroll-layer {
+  position: fixed; inset: 0; width: 100vw; height: 100vh; margin: 0; padding: 0; border: 0; overflow: visible; background: transparent;
+  pointer-events: none; opacity: 0; transition: opacity 240ms var(--ease-out);
+}
+.scroll-layer[data-shown] { opacity: 1; }
+.scroll-thumb { position: fixed; pointer-events: auto; touch-action: none; cursor: default; }
+.scroll-thumb[hidden] { display: none; }
+.scroll-thumb-y { width: 12px; height: var(--length); }
+.scroll-thumb-x { height: 12px; width: var(--length); }
+.scroll-thumb::before {
+  content: ""; position: absolute; border-radius: 6px; background: color-mix(in srgb, var(--color-ink) 24%, transparent);
+  transition: background-color 120ms var(--ease-out), inset 120ms var(--ease-out);
+}
+.scroll-thumb-y::before { inset: 0 4px 0 4px; }
+.scroll-thumb-x::before { inset: 4px 0 4px 0; }
+.scroll-thumb-y:hover::before, [data-dragging] .scroll-thumb-y::before { inset: 0 2px 0 2px; }
+.scroll-thumb-x:hover::before, [data-dragging] .scroll-thumb-x::before { inset: 2px 0 2px 0; }
+.scroll-thumb:hover::before { background: color-mix(in srgb, var(--color-ink) 44%, transparent); }
+[data-dragging] .scroll-thumb::before { background: color-mix(in srgb, var(--color-ink) 60%, transparent); }
+
 /* Appearance choices from Settings. */
 :root[data-text-size="small"] .conversation-scroll .conversation-column { zoom: 0.92; }
 :root[data-text-size="large"] .conversation-scroll .conversation-column { zoom: 1.12; }
@@ -89,7 +111,7 @@
   .sidebar-fixed { @apply grid shrink-0 gap-0.5 px-2 pt-3 pb-0.5; }
   .context-sidebar-content { @apply min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-2 pb-3; }
   .sidebar-footer { @apply rule-t flex min-h-toolbar shrink-0 items-center justify-between gap-1 px-2; }
-  .sidebar-home { @apply ui-focus-inside rounded-control border-0 bg-transparent px-1 py-1 text-ink no-underline; }
+  .sidebar-home { @apply rounded-control border-0 bg-transparent px-1 py-1 text-ink no-underline; }
   /* A thread or project row with its actions laid over the end. */
   .thread-row { @apply relative flex min-w-0; }
   .thread-row > .section-link { @apply min-w-0; }
@@ -106,10 +128,12 @@
   }
   .utility-pane { @apply rule-t relative min-w-0 bg-canvas; grid-column: 2; }
   /* 32 px page inset (16 px when narrow), 24 px between sections, 760 px of readable content. */
-  .page-content { @apply mx-auto flex w-full max-w-[51.5rem] flex-col gap-6 px-4 py-6 md:px-8; }
+  .page-content { @apply me-auto flex w-full max-w-[51.5rem] flex-col gap-6 px-4 py-6 md:px-8; }
+  /* Settings, Extensions and Tools sit in the middle of the workspace. */
+  .page-content.page-centered { @apply mx-auto; }
   .section-heading { @apply flex min-h-6 items-center justify-between gap-1 px-2 pt-3 pb-0.5; }
   .section-link {
-    @apply ui-focus-inside flex min-h-[1.875rem] min-w-0 items-center gap-2.5 rounded-control border-0 bg-transparent px-2 py-1 text-ui text-ink no-underline
+    @apply flex min-h-[1.875rem] min-w-0 items-center gap-2.5 rounded-control border-0 bg-transparent px-2 py-1 text-ui text-ink no-underline
       hover:bg-raised aria-[current=page]:bg-selected aria-[current=true]:bg-selected motion-safe:transition-colors;
   }
   .section-link:active, .ui-list-link:active { @apply bg-selected; }
@@ -178,7 +202,9 @@
   /* A header stays on one line; a table too wide for the reply scrolls sideways. */
   .markdown-reply th { @apply text-xs leading-5.5 font-semibold whitespace-nowrap text-subtle; }
   .markdown-reply hr { @apply rule-t my-6; }
-  .markdown-reply .reply-file { @apply inline-flex max-w-full items-center gap-1 rounded-md bg-ink/8 px-1.25 align-bottom text-info hover:bg-selected; }
+  /* A file is its icon and a monospace name in the link color; a long name wraps instead of widening the table. */
+  .markdown-reply .reply-file { @apply text-start break-all text-info hover:underline; }
+  .markdown-reply .reply-file > svg { @apply relative -top-px me-1 inline-block align-middle; }
   .markdown-reply > svg[role="img"] { @apply max-w-full; }
   .markdown-reply details > summary { @apply cursor-pointer text-muted; }
   .markdown-reply details > summary ~ * { @apply mt-2; }
@@ -218,6 +244,10 @@
   .workspace-shell :is(.workspace-main, #workbench-sidebar, .utility-pane) { @apply min-h-0; }
   .conversation-column { @apply mx-auto w-full max-w-208 px-4 sm:px-5 md:px-8; }
   .workspace-body, .conversation-scroll { @apply relative min-h-0 overflow-y-auto overscroll-contain; }
+  /* The scroll bar (12 px) takes width the composer, which sits outside the scroller, does not lose. Reserve it on both
+     edges so the thread's centre matches the composer's, and take it back from the padding and the 52 rem cap, so the text edges match too. */
+  .conversation-scroll { scrollbar-gutter: stable both-edges; }
+  .conversation-scroll .conversation-column { @apply max-w-[calc(52rem-24px)] px-1 sm:px-2 md:px-5; }
   .workspace-body[data-own-scroll="true"] { @apply overflow-hidden; }
   /* The Summary card floats over the thread. Its background lets the chat show through, blurred, unless
      the system asks for less transparency. */
@@ -269,10 +299,10 @@
     @apply pointer-events-none absolute inset-y-0 left-1/2 w-px bg-thread opacity-0 motion-safe:transition-opacity motion-safe:duration-120;
     content: "";
   }
-  .sidebar-resize[data-slot="resizable-handle"]:is([data-hovering], [data-dragging])::after { opacity: 1; }
+  .sidebar-resize[data-slot="resizable-handle"]:is([data-hovering], [data-dragging], :focus-visible)::after { opacity: 1; }
   .sidebar-splitter > .sidebar-resize[data-slot="resizable-handle"][data-dragging] { @apply bg-edge/60; }
-  /* Pull the shared focus outline in to the middle, so it reads as one guide. */
-  .sidebar-resize[data-slot="resizable-handle"]:focus-visible { outline-width: 1px !important; outline-offset: -5px !important; }
+  /* Focus shows the same single guide as hover, not a filled strip. */
+  .sidebar-resize[data-slot="resizable-handle"]:focus-visible { background: none; outline: none; }
 
   .workspace-shell:is([data-left-docked="false"], [data-left-open="false"]) .sidebar-header {
     @apply sticky top-0 z-[6];

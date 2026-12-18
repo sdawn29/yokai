@@ -9,6 +9,8 @@ export const preferenceLimits = { commitPrompt: 4000, instructions: 4000, truste
 
 /** Full access is left out: it is chosen on a thread and never saved. */
 export const defaultAccessLevel = z.enum(['ask', 'edit', 'auto']);
+/** The editors a file can be opened in, besides the system's own. */
+export const editorId = z.enum(['system', 'vscode', 'cursor', 'zed', 'windsurf', 'sublime', 'xcode']);
 const notify = z.enum(['unfocused', 'always', 'never']);
 const modelDefault = z.strictObject({ modelId: z.string().min(1).max(256), effort: z.string().min(1).max(256).optional() });
 const projectOverride = z.strictObject({
@@ -48,7 +50,7 @@ const fields = {
   commitPrompt: z.string().max(preferenceLimits.commitPrompt),
   replyStyle: z.enum(['default', 'concise', 'detailed']),
   projects: z.record(projectId, projectOverride).refine((value) => Object.keys(value).length <= projectLimit),
-  editor: z.enum(['system', 'vscode', 'zed', 'cursor']),
+  editor: editorId,
   wrapLines: z.boolean(),
   terminalFontSize: z.union([z.literal(12), z.literal(13), z.literal(14), z.literal(16)]),
   terminalScrollback: z.union([z.literal(5000), z.literal(10_000), z.literal(50_000)]),
@@ -110,5 +112,8 @@ export const preferenceActions = {
   deleteAllThreads: { args: z.undefined(), result: count },
   copyDiagnostics: { args: z.undefined(), result: z.null() },
   testNotification: { args: z.undefined(), result: z.null() },
-  openInEditor: { args: z.strictObject({ scope, path: z.string().min(1).max(preferenceLimits.folderPath) }), result: z.null() },
+  /** `editor` defaults to the saved one; `folder` shows the file in the system's file manager. */
+  openInEditor: { args: z.strictObject({ scope, path: z.string().min(1).max(preferenceLimits.folderPath), editor: z.union([editorId, z.literal('folder')]).optional() }), result: z.null() },
+  /** The editors found on this computer, besides the system's own. */
+  listEditors: { args: z.undefined(), result: z.array(z.strictObject({ id: editorId, /** The app's own icon as a PNG, when the system can give it. */ icon: z.string().startsWith('data:image/png;base64,').max(200_000).optional() })) },
 };

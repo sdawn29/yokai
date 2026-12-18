@@ -1448,6 +1448,66 @@ test('the slash menu inserts skills and agent commands and runs app and extensio
   await page.getByRole('heading', { name: 'Start a conversation' }).waitFor();
 });
 
+test('Command palette opens projects and files, shares thread pins and restores saved choices', { timeout: 40_000 }, async context => {
+  const project = randomUUID();
+  const { page, relaunch } = await launchWorkbench(context, false, false, {
+    prepareProfile: filesProfile(project, randomUUID(), randomUUID()),
+  });
+  const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
+  const dialog = page.getByRole('dialog', { name: 'Search', exact: true });
+  const field = dialog.getByRole('combobox');
+  const filter = (name: string) => dialog.getByRole('button', { name, exact: true }).click();
+  const option = (name: string) => dialog.getByRole('option', { name });
+  const open = async () => {
+    await page.keyboard.press(mod + '+k');
+    await field.and(page.locator(':focus')).waitFor();
+  };
+  await page.getByRole('button', { name: 'File project', exact: true }).waitFor();
+  await open();
+  await dialog.getByText('Quick actions').waitFor();
+  await filter('Actions');
+  await field.fill('Keyboard shortcuts');
+  await field.press(mod + '+p');
+  await dialog.getByRole('button', { name: /Unpin/ }).click();
+  await dialog.getByRole('button', { name: /^Pin/ }).waitFor();
+  await filter('Projects');
+  await dialog.getByRole('button', { name: 'Search all' }).click();
+  await option('Keyboard shortcuts').waitFor();
+  await field.fill('');
+  await filter('Projects');
+  await field.press(mod + '+p');
+  await dialog.getByRole('button', { name: /Unpin/ }).waitFor();
+  await field.press('Enter');
+  await page.waitForURL(url => url.hash.includes(project));
+  await open();
+  await filter('Files');
+  await field.fill('draft.txt');
+  await option('draft.txt').waitFor();
+  await field.press(mod + '+p');
+  await dialog.getByRole('button', { name: /Unpin/ }).waitFor();
+  await field.press('Enter');
+  await sidePane(page).getByLabel('Selected file preview').getByText('The last file I opened').waitFor();
+  await open();
+  await filter('Threads');
+  await field.fill('saved draft');
+  await option('Files conversation').waitFor();
+  await field.press(mod + '+p');
+  await dialog.getByRole('button', { name: /Unpin/ }).waitFor();
+  await field.press('Enter');
+  await page.getByRole('log', { name: 'Agent conversation' }).waitFor();
+  await open();
+  await dialog.getByText('Pinned', { exact: true }).waitFor();
+  await option('draft.txt').click();
+  await sidePane(page).getByLabel('Selected file preview').getByText('The last file I opened').waitFor();
+  const restored = await relaunch();
+  await restored.getByRole('button', { name: 'Search', exact: true }).click();
+  const pinned = restored.getByRole('dialog', { name: 'Search' }).getByRole('group', { name: 'Pinned' });
+  await pinned.getByText('File project', { exact: true }).first().waitFor();
+  assert.equal(await pinned.getByRole('option').count(), 3);
+  await pinned.getByRole('option', { name: 'Files conversation' }).waitFor();
+  await pinned.getByRole('option', { name: 'draft.txt' }).waitFor();
+});
+
 test('Search opens migrated conversations and SQLite preserves project membership across restart', { timeout: 35_000 }, async (context) => {
   const projectId = randomUUID();
   const threadId = randomUUID();
@@ -1956,11 +2016,11 @@ test('Codex shows only the latest turn patch and restores its line numbers after
   await restored.getByRole('button', { name: 'Send message' }).click();
   const view = restored.getByRole('log').getByRole('button', { name: 'View changes', exact: true });
   await view.nth(1).waitFor();
-  const shown = sidePane(restored).getByRole('button', { name: 'Changes shown', exact: true });
+  const shown = sidePane(restored).getByRole('tablist', { name: 'Changes shown', exact: true });
   await view.first().press('Enter');
-  await shown.getByText('Earlier turn', { exact: true }).waitFor();
+  await shown.getByRole('tab', { name: /^Earlier turn/ }).waitFor();
   await view.nth(1).press('Enter');
-  await shown.getByText('Last turn', { exact: true }).waitFor();
+  await shown.getByRole('tab', { name: /^Last turn/ }).waitFor();
 });
 
 test('Codex forks at the selected reply, keeps the original draft and resumes the fork', { timeout: 35_000 }, async (context) => {
@@ -2713,15 +2773,21 @@ test('Changes reviews what the last turn edited and what is not committed', { ti
   await pane.getByRole('button', { name: 'Full view', exact: true }).click();
   await pane.getByText('The last turn edited no files.').waitFor();
 
-  const show = async (within: typeof pane, window: typeof page, name: string) => {
-    await within.getByRole('button', { name: 'Changes shown' }).click();
-    await window.getByRole('menuitemcheckbox', { name, exact: true }).click();
+  const show = async (within: typeof pane, name: string) => {
+    await within.getByRole('tab', { name: new RegExp(`^${name}`) }).click();
+  };
+  // A narrow pane has Refresh in the View options menu instead of the bar.
+  const refresh = async (within: typeof pane, window: typeof page) => {
+    const button = within.getByRole('button', { name: 'Refresh changes' });
+    if (await button.count()) return button.click();
+    await within.getByRole('button', { name: 'View options', exact: true }).click();
+    await window.getByRole('menuitem', { name: 'Refresh changes', exact: true }).click();
   };
   const fileMenu = async (name: string, item: string, role: 'menuitem' | 'menuitemcheckbox' = 'menuitem') => {
     await pane.getByRole('button', { name: `Actions for ${name}` }).click();
     await page.getByRole(role, { name: item, exact: true }).click();
   };
-  await show(pane, page, 'Uncommitted');
+  await show(pane, 'Uncommitted');
   const list = pane.getByRole('navigation', { name: 'Files changed' });
   // The tree fills its panel, and a folder still closes while the files are filtered.
   const tree = list.getByRole('tree', { name: 'Changed file tree' });
@@ -2732,7 +2798,8 @@ test('Changes reviews what the last turn edited and what is not committed', { ti
   await tree.getByText('new.txt').waitFor({ state: 'hidden' });
   await pane.getByRole('searchbox', { name: 'Filter files' }).fill('');
   await tree.getByText('note.txt').waitFor();
-  await pane.getByRole('button', { name: 'List', exact: true }).click();
+  await pane.getByRole('button', { name: 'View options', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'List', exact: true }).click();
   await list.getByRole('button', { name: /new\.txt/ }).waitFor();
   assert.deepEqual(await list.getByRole('button').evaluateAll((rows) => rows.map((row) => row.getAttribute('aria-label'))),
     ['notes/new.txt, added', 'notes/note.txt, modified']);
@@ -2748,14 +2815,14 @@ test('Changes reviews what the last turn edited and what is not committed', { ti
   assert.equal(await pane.getByRole('checkbox', { name: 'Include notes/new.txt in the commit' }).getAttribute('aria-checked'), 'false');
   assert.equal(await pane.getByRole('checkbox', { name: 'Include notes/note.txt in the commit' }).getAttribute('aria-checked'), 'true');
 
-  await fileMenu('notes/note.txt', 'Viewed', 'menuitemcheckbox');
+  await pane.locator('[data-file$="notes/note.txt"]').getByRole('button', { name: 'Viewed', exact: true }).click();
   await pane.getByText('1/2 viewed').waitFor();
   await diff.waitFor({ state: 'detached' });
   // A further edit makes the file unviewed again.
   await writeFile(path.join(root, 'notes', 'note.txt'), 'Another folder, changed twice');
-  await pane.getByRole('button', { name: 'Refresh changes' }).click();
+  await refresh(pane, page);
   await pane.getByText('0/2 viewed').waitFor();
-  await fileMenu('notes/note.txt', 'Viewed', 'menuitemcheckbox');
+  await pane.locator('[data-file$="notes/note.txt"]').getByRole('button', { name: 'Viewed', exact: true }).click();
   await pane.getByText('1/2 viewed').waitFor();
 
   await pane.getByRole('button', { name: 'Hide file list' }).click();
@@ -2769,7 +2836,7 @@ test('Changes reviews what the last turn edited and what is not committed', { ti
   const after = sidePane(restored);
   await after.getByRole('tab', { name: 'Changes', exact: true }).click();
   await after.getByRole('button', { name: 'Show file list' }).click();
-  await after.getByRole('button', { name: 'Changes shown' }).filter({ hasText: 'Uncommitted' }).waitFor();
+  await after.getByRole('tab', { name: /^Uncommitted/ }).and(restored.locator('[aria-selected="true"]')).waitFor();
   await after.getByText('1/2 viewed').waitFor();
   // Changes opens once.
   await after.getByRole('button', { name: 'Add to the side pane' }).click();
@@ -2781,7 +2848,7 @@ test('Changes reviews what the last turn edited and what is not committed', { ti
   assert.equal(await newFile.count(), 0);
   await after.getByRole('navigation', { name: 'Files changed' }).getByRole('button', { name: 'notes/new.txt, added' }).click();
   await newFile.getByText('A new note').waitFor();
-  await show(after, restored, 'Last turn');
+  await show(after, 'Last turn');
   await restored.getByRole('combobox', { name: 'Scenario' }).click();
   await restored.getByRole('option', { name: 'Tool activity', exact: true }).click();
   await restored.getByRole('textbox', { name: 'Message' }).fill('edit something');
@@ -2793,7 +2860,7 @@ test('Changes reviews what the last turn edited and what is not committed', { ti
 
   // The mock turn waits for an answer, and switching waits for the turn.
   await restored.getByRole('button', { name: 'Allow once' }).click();
-  await show(after, restored, 'Uncommitted');
+  await show(after, 'Uncommitted');
   await after.getByRole('checkbox', { name: 'Include notes/new.txt in the commit' }).click();
   await after.getByRole('button', { name: 'Commit', exact: true }).click();
   const dialog = restored.getByRole('dialog', { name: 'Commit changes' });
@@ -2812,12 +2879,12 @@ test('Changes reviews what the last turn edited and what is not committed', { ti
   await restored.getByRole('button', { name: 'Branch feature/note' }).first().waitFor();
   assert.equal(read('symbolic-ref', '--short', 'HEAD'), 'feature/note');
 
-  await show(after, restored, 'Commits');
+  await show(after, 'Commits');
   await after.getByRole('list', { name: 'Commits' }).getByText('Add a note').waitFor();
 
   await rm(path.join(root, '.git'), { recursive: true });
-  await show(after, restored, 'Uncommitted');
-  await after.getByRole('button', { name: 'Refresh changes' }).click();
+  await show(after, 'Uncommitted');
+  await refresh(after, restored);
   await after.getByText('Not a Git repository').waitFor();
   await after.getByRole('button', { name: 'Initialize Git' }).click();
   await after.getByRole('button', { name: /^Commit/ }).first().waitFor();
@@ -2887,7 +2954,7 @@ test('Summary shows where the thread works and what its last turn did', { timeou
   await changes.getByRole('button', { name: /^Review/ }).click();
   const pane = sidePane(page);
   await pane.getByRole('tab', { name: 'Changes', exact: true }).and(page.locator('[aria-selected="true"]')).waitFor();
-  await pane.getByRole('button', { name: 'Changes shown' }).filter({ hasText: 'Uncommitted' }).waitFor();
+  await pane.getByRole('tab', { name: /^Uncommitted/ }).and(page.locator('[aria-selected="true"]')).waitFor();
   await pane.getByRole('button', { name: 'notes/new.txt, added' }).waitFor();
 
   // Escape closes it and gives focus back to its button.
@@ -3770,7 +3837,11 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   await button('Dismiss message').click();
   await commandNotice.waitFor({ state: 'detached' });
 
-  await nav.getByRole('link', { name: 'Tools' }).click();
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+  await searchDialog.getByRole('group', { name: 'Recent' }).getByRole('option', { name: 'Say hello' }).waitFor();
+  await searchDialog.getByRole('button', { name: 'Extensions', exact: true }).click();
+  await searchDialog.getByRole('option', { name: 'Echo' }).click();
+  await page.waitForURL(url => url.hash.includes('/tools/example.hello.echo'));
   assert.equal(await utility.isVisible(), false);
   await button('Edit JSON').click();
   await button('Use example').click();
@@ -3802,7 +3873,11 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   await button('Enable').waitFor();
   assert.equal(await button('Search').count(), 1);
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
-  await page.getByText('Find a past conversation by its title or messages.').waitFor();
+  await searchDialog.getByText('Quick actions').waitFor();
+  await searchDialog.getByRole('button', { name: 'Extensions', exact: true }).click();
+  await searchInput.fill('example.hello.greet');
+  await searchDialog.getByText('No matches in extensions.').waitFor();
+  assert.equal(await searchDialog.getByRole('option', { name: 'Say hello' }).count(), 0);
   await page.keyboard.press('Escape');
   await nav.getByRole('link', { name: 'Tools' }).click();
   await page.getByText('No tools available.').waitFor();
@@ -3818,6 +3893,7 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   await button('Expand right sidebar').click();
   await openFiles(page);
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(800, 600));
+  await page.locator('.workspace-shell[data-right-docked="false"] #home-utility').waitFor();
   const floating = await page.locator('#home-utility').boundingBox();
   assert.ok(floating && floating.y <= 1 && Math.abs(floating.x + floating.width - 800) <= 1);
   assert.deepEqual(rendererErrors, []);
@@ -3925,7 +4001,9 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   await firstThread.click();
   assert.equal(await message.innerText(), 'Draft kept when switching');
   await log.getByText(/Prompt: First prompt/).waitFor();
-  await secondThread.click();
+  await button('Search').click();
+  const attention = page.getByRole('dialog', { name: 'Search' }).getByRole('group', { name: 'Needs you' });
+  await attention.getByRole('option', { name: /Second thread.*Approval needed/ }).click();
   await button('Deny').click();
   await log.getByText(/Approval denied. The simulated check was skipped/).waitFor();
   await complete.waitFor();

@@ -81,7 +81,7 @@ export function ActionMenu({ label, hint, trigger, triggerId, size = 'control', 
   onAction(value: string): void;
 }) {
   const button = <MenuTrigger id={triggerId} type="button" aria-label={label}
-    className={`ui-press inline-flex shrink-0 items-center justify-center rounded-control border-0 bg-transparent text-muted hover:bg-raised hover:text-ink data-open:bg-selected data-open:text-ink ${size === 'main' ? 'size-main p-0' : 'h-control min-w-control px-1.5'}`}>
+    className={`ui-press inline-flex shrink-0 items-center justify-center rounded-control border-0 bg-transparent text-muted hover:bg-raised hover:text-ink data-open:bg-selected data-open:text-ink ${size === 'main' ? 'size-main p-0' : 'h-control min-w-control px-1.5 has-[>svg:only-child]:w-control has-[>svg:only-child]:px-0'}`}>
     {trigger}
   </MenuTrigger>;
   return <Menu onAction={onAction}>
@@ -91,7 +91,7 @@ export function ActionMenu({ label, hint, trigger, triggerId, size = 'control', 
         const danger = item.danger && !item.disabled;
         const row = `${rowClass} ${danger ? 'text-danger' : ''}`;
         const content = <>
-            {item.icon && <span aria-hidden="true" className={`grid size-4 shrink-0 place-items-center ${danger ? '' : 'text-subtle'}`}>{item.icon}</span>}
+            {(item.icon || items.some((other) => other.icon)) && <span aria-hidden="true" className={`grid size-4 shrink-0 place-items-center ${danger ? '' : 'text-subtle'}`}>{item.icon}</span>}
             <span className="flex min-w-0 flex-col">
               <span>{item.label}</span>
               {item.detail && <span className="text-xs text-subtle">{item.detail}</span>}

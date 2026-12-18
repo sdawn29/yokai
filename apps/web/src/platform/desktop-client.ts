@@ -47,6 +47,7 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       copyDiagnostics: () => call('copyDiagnostics', undefined),
       testNotification: () => call('testNotification', undefined),
       openInEditor: (args) => call('openInEditor', args),
+      listEditors: () => call('listEditors', undefined),
     },
     settings: {
       get: () => call('getSettings', undefined),

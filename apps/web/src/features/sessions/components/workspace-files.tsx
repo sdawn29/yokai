@@ -1,12 +1,14 @@
 import { useSelectionMotion } from '../../../app/workbench-motion';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { FileSearch } from './file-search';
 import { retainTabFiles, workspaceExpandedLimit, workspaceTreeWidth } from '@yokai/workbench-contract';
 import type { Actions, WorkspaceEntry, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope, WorkspaceScroll } from '@yokai/workbench-contract';
-import { Button, ChevronDownIcon, CopyButton, Resizable, ResizableHandle, ResizablePanel, Tooltip, LaptopIcon,
+import { Button, ChevronDownIcon, CopyButton, EmptyState, FileTextIcon, Resizable, ResizableHandle, ResizablePanel, Tooltip,
   TreeViewIcon, Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel, FileTypeIcon, FolderTypeIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { ActivityFilePreview, FileHeader } from './activity-file-preview';
+import { EditorMenu } from './editor-menu';
 import { useListMinShare } from './use-list-min-share';
 import type { ActivityFileRequest } from './activity-file-preview';
 
@@ -21,15 +23,21 @@ function scrollPosition(element: HTMLElement): WorkspaceScroll {
   return { top: Math.max(0, Math.round(element.scrollTop)), left: Math.max(0, Math.round(element.scrollLeft)) };
 }
 
-function FileItems({ items, directories, expanded }: {
-  items: WorkspaceEntry[]; directories: Record<string, Directory>; expanded: readonly string[];
+/** A changed file's letter and the color that goes with it; the letter is there so color never stands alone. */
+const markStyles = { M: 'text-positive', A: 'text-positive', D: 'text-danger', U: 'text-caution', '?': 'text-caution' } as const;
+type Mark = keyof typeof markStyles;
+const markTitles: Record<Mark, string> = { M: 'Modified', A: 'Added', D: 'Deleted', U: 'Conflict', '?': 'Untracked' };
+
+function FileItems({ items, directories, expanded, marks }: {
+  items: WorkspaceEntry[]; directories: Record<string, Directory>; expanded: readonly string[]; marks: ReadonlyMap<string, Mark>;
 }) {
   return items.map((item) => {
     const folder = item.kind === 'directory';
     const children = directories[item.path];
+    const mark = folder ? undefined : marks.get(item.path);
     return <TreeItem key={item.path} value={item.path} label={item.name} branch={folder}
       className="ui-focus-delegate group/file rounded-control">
-      <TreeItemLabel className="flex min-h-control min-w-0 cursor-default items-center gap-1.5 rounded-control px-1.5 py-1
+      <TreeItemLabel className="flex min-h-control min-w-0 cursor-default items-center gap-1 rounded-control px-1 py-1
         text-xs text-ink hover:bg-selected/65 data-selected:bg-selected group-focus-visible/file:ui-focus-ring">
         {folder ? <>
           <TreeItemIndicator className="shrink-0 text-muted transition-transform motion-reduce:transition-none">
@@ -37,10 +45,11 @@ function FileItems({ items, directories, expanded }: {
           </TreeItemIndicator>
           <FolderTypeIcon path={item.name} open={expanded.includes(item.path)} />
         </> : <FileTypeIcon path={item.name} className="ms-3" />}
-        <span className="min-w-0 truncate" title={item.name}>{item.name}</span>
+        <span className="min-w-0 flex-1 truncate" title={item.name}>{item.name}</span>
+        {mark && <span aria-hidden="true" title={markTitles[mark]} className={`w-4 shrink-0 text-center text-caption font-semibold ${markStyles[mark]}`}>{mark}</span>}
       </TreeItemLabel>
-      {children && <TreeGroup className="ps-3">
-        <FileItems items={children.entries} directories={directories} expanded={expanded} />
+      {children && <TreeGroup className="ps-2">
+        <FileItems items={children.entries} directories={directories} expanded={expanded} marks={marks} />
       </TreeGroup>}
     </TreeItem>;
   });
@@ -67,6 +76,11 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
   const [measure, minShare] = useListMinShare();
   const shownShare = Math.max(treeShare, minShare);
   const [roots, setRoots] = useState<WorkspaceEntry[]>();
+  const changes = useQuery({
+    queryKey: ['workspace-tree-changes', scope], staleTime: 15_000, retry: false,
+    queryFn: ({ signal }) => workbenchClient.agents.readWorkspaceChanges({ scope }, { signal }),
+  }).data;
+  const marks = useMemo(() => new Map<string, Mark>((changes?.files ?? []).map(({ path, status, untracked }) => [path, untracked ? '?' : status])), [changes]);
   const [directories, setDirectories] = useState<Record<string, Directory>>({});
   const [expanded, setExpanded] = useState(initialFolders.current);
   const expandedRef = useRef(initialFolders.current);
@@ -289,14 +303,9 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
   return <section ref={measure} aria-label="Workspace files" className="flex h-full min-h-72 min-w-0 flex-col">
     {previewPath ? <FileHeader path={shown?.file?.path ?? previewPath} display={root ? previewPath.slice(root.path.length + 1) : previewPath}
       actions={<>
-        {workbenchClient.mode === 'desktop' && shown?.file && <Tooltip text="Open in editor" side="bottom">
-          <Button aria-label="Open in editor" className="size-7 min-h-7! shrink-0 justify-center rounded-control! p-0 text-muted"
-            onClick={() => {
-              setEditorError(undefined);
-              void workbenchClient.app.openInEditor({ scope, path: shown.file!.path })
-                .catch((error: unknown) => setEditorError(error instanceof Error ? error.message : 'Could not open the file.'));
-            }}><LaptopIcon size={14} /></Button>
-        </Tooltip>}
+        {workbenchClient.mode === 'desktop' && shown?.file && <EditorMenu
+          open={(editor) => { setEditorError(undefined); return workbenchClient.app.openInEditor({ scope, path: shown.file!.path, editor }); }}
+          onError={(error) => setEditorError(error instanceof Error ? error.message : 'Could not open the file.')} />}
         <CopyButton label="Copy path" onCopy={() => navigator.clipboard.writeText(shown?.file?.path ?? previewPath)} />
         {treeToggle}
       </>} />
@@ -325,15 +334,16 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
           if (previous?.path === path && previous.scroll?.top === scroll.top && previous.scroll.left === scroll.left) return;
           lastPreviewScroll.current[tab] = { path, scroll };
           queueScroll({ fileTab: tab, previewScroll: { path, scroll } });
-        }} /> : <p className="m-auto p-3 text-center text-xs text-muted">{treeHidden ? 'Show the file tree to pick a file.' : 'Select a file to preview.'}</p>}
+        }} /> : <div className="m-auto p-3"><EmptyState icon={<FileTextIcon size={17} />} title="No file open"
+          description={treeHidden ? 'Show the file tree to pick a file.' : 'Choose a file from the tree to preview it.'} /></div>}
     </ResizablePanel>
     <ResizableHandle aria-label="Resize file preview and tree" className="relative z-10 w-px shrink-0 cursor-col-resize bg-line hover:bg-edge data-dragging:bg-edge before:absolute before:inset-y-0 before:-inset-x-1" />
     <ResizablePanel minSize={minShare} maxSize={workspaceTreeWidth.max} collapsible
-      className="flex min-h-0 min-w-0 flex-col gap-1.5 overflow-hidden p-0!">
+      className="flex min-h-0 min-w-0 flex-col gap-1 overflow-hidden p-0!">
     {!roots ? !treeError && <p role="status" className="loading-placeholder p-2 text-xs text-muted">Loading workspace</p>
         : !roots.length ? <p className="p-2 text-xs text-muted">This thread has no workspace folder.</p>
           : <><FileSearch scope={scope} roots={roots} query={query} onQueryChange={setQuery} onOpen={openFound} />
-          <div ref={tree} hidden={Boolean(query.trim())} className="min-h-0 flex-1 overflow-auto p-2 overscroll-contain [overflow-anchor:none]" onScroll={(event) => {
+          <div ref={tree} hidden={Boolean(query.trim())} className="min-h-0 flex-1 overflow-auto p-1 overscroll-contain [overflow-anchor:none]" onScroll={(event) => {
             const scroll = scrollPosition(event.currentTarget);
             const previous = lastTreeScroll.current;
             if (previous?.top === scroll.top && previous.left === scroll.left) return;
@@ -362,7 +372,7 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
                   throw error;
                 }
               }}>
-              <FileItems items={roots} directories={directories} expanded={expanded} />
+              <FileItems items={roots} directories={directories} expanded={expanded} marks={marks} />
             </Tree>
           </div></>}
     {Object.values(directories).some(({ limited }) => limited) &&

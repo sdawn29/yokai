@@ -32,7 +32,7 @@ export function NewProjectDialog({ onCreated }: { onCreated(project: Project): v
 
   return <>
     <Tooltip text="Add project" shortcut={hint.text} side="right">
-      <BaseButton type="button" className="grid size-6 shrink-0 place-items-center rounded-control border-0 bg-transparent p-0 text-muted hover:text-ink motion-safe:transition-colors"
+      <BaseButton type="button" className="grid size-control shrink-0 place-items-center rounded-control border-0 bg-transparent p-0 text-muted hover:bg-raised hover:text-ink motion-safe:transition-colors"
         aria-label="Add project" aria-haspopup="dialog" aria-keyshortcuts={hint.aria} onClick={() => setOpen(true)}>
         <FolderAddIcon size={14} className="size-3.5" />
       </BaseButton>

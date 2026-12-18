@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Mock: combined open in editor button</title>
+<style>
+:root{--canvas:#fbfbfb;--panel:#fff;--raised:#ebebeb;--selected:#e2e2e2;--line:#e4e4e4;--edge:#d4d4d4;--ink:#161616;--muted:#4a4a4a;--subtle:#666;--control:10px;--field:14px;--sans:-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+:root.dark{--canvas:#0f0f0f;--panel:#1b1b1b;--raised:#252525;--selected:#2e2e2e;--line:#292929;--edge:#383838;--ink:#f2f2f2;--muted:#b4b4b4;--subtle:#949494}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:14px/20px var(--sans);padding:32px}
+h1{font-size:20px;line-height:28px;margin:0 0 4px}.lead{margin:0 0 24px;color:var(--muted);max-width:75ch}
+.theme{position:fixed;top:16px;right:16px;height:28px;padding:0 12px;border:0;border-radius:var(--control);background:var(--raised);color:var(--ink);font:inherit;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:32px;align-items:start}
+h2{font-size:13px;line-height:18px;margin:0 0 4px}.why{font-size:13px;line-height:18px;color:var(--subtle);margin:0 0 12px;min-height:54px}
+.pane{border:1px solid var(--line);border-radius:var(--field);background:var(--canvas)}
+.head{height:40px;display:flex;align-items:center;gap:4px;padding:0 12px}
+.head .ft{flex:1;display:flex;gap:8px;align-items:center;font-size:13px;min-width:0}.head .ft b{font-weight:600}.head .ft span{color:var(--subtle)}
+.states{display:flex;gap:24px;padding:8px 12px 12px;align-items:center;font-size:12px;color:var(--subtle)}
+.states figure{margin:0;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.ib{all:unset;box-sizing:border-box;width:28px;height:28px;border-radius:var(--control);display:grid;place-items:center;color:var(--muted);cursor:pointer}
+.ib:hover{background:var(--selected);color:var(--ink)}.ib svg{width:16px;height:16px}
+.logo{width:16px;height:16px;border-radius:4px;background:linear-gradient(135deg,#3b82f6,#1d4ed8);display:block;flex:none}
+.chev{width:12px;height:12px;flex:none}
+/* shared */
+.combo{display:inline-flex;align-items:stretch;height:28px;border-radius:var(--control);overflow:hidden;color:var(--muted)}
+.combo .main,.combo .more{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;cursor:pointer;color:inherit}
+.combo .main:hover,.combo .more:hover{color:var(--ink)}
+/* A: one fill, hairline between */
+.a .combo{background:var(--raised)}
+.a .main{width:28px}.a .more{width:24px;border-inline-start:1px solid var(--line)}
+.a .main:hover,.a .more:hover{background:var(--selected)}
+.a .more.on{background:var(--selected);color:var(--ink)}
+/* B: no resting fill, one outline when hovered, chevron tucked in */
+.b .combo{background:transparent}.b .main{width:28px}.b .more{width:16px;margin-inline-start:-4px}
+.b .combo:hover{background:var(--raised)}
+.b .more.on{background:var(--selected)}
+/* C: with the editor name */
+.c .combo{background:var(--raised)}.c .main{gap:6px;padding:0 8px;font-size:13px;color:var(--ink)}.c .more{width:24px;border-inline-start:1px solid var(--line)}
+.c .main:hover,.c .more:hover{background:var(--selected)}
+.c .more.on{background:var(--selected)}
+.tip{position:absolute;background:var(--ink);color:var(--canvas);font-size:12px;line-height:16px;padding:4px 8px;border-radius:6px;margin-top:34px;white-space:nowrap}
+figure{position:relative}
+.menu{width:200px;background:var(--panel);border:1px solid var(--edge);border-radius:var(--field);box-shadow:0 12px 32px #00000040;padding:4px;font-size:13px;margin-top:6px}
+.mi{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border-radius:var(--control)}.mi.hot{background:var(--selected)}.mi .t{flex:1}
+</style></head><body>
+<button class="theme" onclick="document.documentElement.classList.toggle('dark')">Toggle theme</button>
+<h1>Open in editor as one combined button</h1>
+<p class="lead">Today the logo and the chevron are two separate 28 px buttons with a gap. Three ways to join them. In each, the left part opens the file in the last used editor and the chevron opens the menu of editors. The logo here is a placeholder; the app shows the editor's real icon.</p>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="chev" viewBox="0 0 12 12"><path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5" fill="none" stroke="currentColor" stroke-width="1.3"/></symbol>
+<symbol id="tree" viewBox="0 0 16 16"><path d="M3 3h10M6 8h7M6 13h7M3 3v10M3 8h3M3 13h3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
+</defs></svg>
+<div class="grid">
+
+<section class="a"><h2>A. One fill, hairline between</h2><p class="why">Both halves share one filled shape with a thin divider. Reads as a single control at rest. 28 px logo half, 24 px chevron half.</p>
+<div class="pane"><div class="head"><div class="ft"><b>diagram.tsx</b><span>apps/web/src/markdown</span></div>
+<div class="combo"><button class="main" aria-label="Open in Cursor"><span class="logo"></span></button><button class="more" aria-label="Choose editor"><svg class="chev"><use href="#chev"/></svg></button></div>
+<button class="ib"><svg><use href="#copy"/></svg></button><button class="ib"><svg><use href="#tree"/></svg></button></div>
+<div class="states"><figure>Rest<div class="combo" style="background:var(--raised)"><span class="main" style="width:28px"><span class="logo"></span></span><span class="more" style="width:24px;border-inline-start:1px solid var(--line)"><svg class="chev"><use href="#chev"/></svg></span></div></figure>
+<figure>Hover on the logo<div class="combo" style="background:var(--raised)"><span class="main" style="width:28px;background:var(--selected);color:var(--ink)"><span class="logo"></span></span><span class="more" style="width:24px;border-inline-start:1px solid var(--line)"><svg class="chev"><use href="#chev"/></svg></span><span class="tip">Open in Cursor</span></div></figure>
+<figure>Menu open<div class="combo" style="background:var(--raised)"><span class="main" style="width:28px"><span class="logo"></span></span><span class="more on" style="width:24px;border-inline-start:1px solid var(--line);background:var(--selected);color:var(--ink)"><svg class="chev"><use href="#chev"/></svg></span></div></figure></div></div></section>
+
+<section class="b"><h2>B. No resting fill</h2><p class="why">Just the logo with a small chevron tucked beside it. Nothing draws until you hover, then both halves light up together. Quietest in the header, but the chevron is easy to miss.</p>
+<div class="pane"><div class="head"><div class="ft"><b>diagram.tsx</b><span>apps/web/src/markdown</span></div>
+<div class="combo"><button class="main" aria-label="Open in Cursor"><span class="logo"></span></button><button class="more" aria-label="Choose editor"><svg class="chev"><use href="#chev"/></svg></button></div>
+<button class="ib"><svg><use href="#copy"/></svg></button><button class="ib"><svg><use href="#tree"/></svg></button></div>
+<div class="states"><figure>Rest<div class="combo"><span class="main" style="width:28px"><span class="logo"></span></span><span class="more" style="width:16px;margin-inline-start:-4px"><svg class="chev"><use href="#chev"/></svg></span></div></figure>
+<figure>Hover<div class="combo" style="background:var(--raised);color:var(--ink)"><span class="main" style="width:28px"><span class="logo"></span></span><span class="more" style="width:16px;margin-inline-start:-4px"><svg class="chev"><use href="#chev"/></svg></span></div></figure>
+<figure>Menu open<div class="combo" style="background:var(--selected);color:var(--ink)"><span class="main" style="width:28px"><span class="logo"></span></span><span class="more" style="width:16px;margin-inline-start:-4px"><svg class="chev"><use href="#chev"/></svg></span></div></figure></div></div></section>
+
+<section class="c"><h2>C. Logo and editor name</h2><p class="why">Same joined shape as A with the editor's name beside the logo, so it is clear where the file will open. Wider, about 100 px; the name is a fixed label and is never cut.</p>
+<div class="pane"><div class="head"><div class="ft"><b>diagram.tsx</b><span>apps/web/src/markdown</span></div>
+<div class="combo"><button class="main" aria-label="Open in Cursor"><span class="logo"></span>Cursor</button><button class="more" aria-label="Choose editor"><svg class="chev"><use href="#chev"/></svg></button></div>
+<button class="ib"><svg><use href="#copy"/></svg></button><button class="ib"><svg><use href="#tree"/></svg></button></div>
+<div class="states"><figure>Rest<div class="combo" style="background:var(--raised)"><span class="main" style="color:var(--ink)"><span class="logo"></span>Cursor</span><span class="more" style="width:24px;border-inline-start:1px solid var(--line)"><svg class="chev"><use href="#chev"/></svg></span></div></figure>
+<figure>Default text editor<div class="combo" style="background:var(--raised)"><span class="main" style="color:var(--ink)"><svg style="width:16px;height:16px"><use href="#copy"/></svg>Default</span><span class="more" style="width:24px;border-inline-start:1px solid var(--line)"><svg class="chev"><use href="#chev"/></svg></span></div></figure></div></div></section>
+
+<section><h2>Menu, unchanged</h2><p class="why">Opens under the chevron and lists the editors found on the computer, each with its own icon.</p>
+<div class="menu"><div class="mi"><span class="logo" style="background:#888"></span><span class="t">Default text editor</span></div><div class="mi"><span class="logo"></span><span class="t">VS Code</span></div><div class="mi hot"><span class="logo" style="background:#111"></span><span class="t">Cursor</span><span>✓</span></div><div class="mi"><span class="logo" style="background:#6b7280"></span><span class="t">Zed</span></div></div></section>
+</div></body></html>

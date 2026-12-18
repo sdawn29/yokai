@@ -13,7 +13,7 @@ export function TrustedFolders() {
     <p className="text-xs text-subtle">Trust lets a folder’s hooks, MCP servers and permission rules run. You are asked before a folder is added.</p>
     {folders.data?.length ? <SettingRows rows={folders.data.map((folder) => ({
       id: folder, label: folder,
-      control: <Button variant="secondary" aria-label={'Revoke ' + folder} onClick={() => setAsked(folder)}>Revoke</Button>,
+      control: <Button variant="danger" aria-label={'Revoke ' + folder} onClick={() => setAsked(folder)}>Revoke</Button>,
     }))} /> : <p className="text-ui text-muted">{workbenchClient.mode === 'preview' ? 'Available in Yokai desktop.'
       : folders.error?.message ?? 'No folder is trusted yet.'}</p>}
     {revoke.error && <p role="alert" className="text-ui text-danger">{revoke.error.message}</p>}

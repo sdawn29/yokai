@@ -292,7 +292,13 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
               {turn.responseTruncated && <p className="text-xs text-muted">The response exceeded the transcript display limit.</p>}
               {turn.status === 'stopped' && <p className="text-xs text-muted">Response stopped.</p>}
               {turn.status === 'interrupted' && <p className="text-xs text-muted">Response interrupted when Yokai closed.</p>}
-              {turn.error && <p className="text-ui wrap-anywhere text-danger">{turn.error}</p>}
+              {turn.error && <div role="alert" className="flex items-start gap-2 rounded-field bg-danger-soft p-3">
+                <CircleXIcon aria-hidden="true" size={12} className="mt-0.75 shrink-0 text-danger" />
+                <div className="min-w-0">
+                  <p className="text-ui font-semibold text-danger">The turn failed</p>
+                  <p className="text-xs leading-5 wrap-anywhere">{turn.error}</p>
+                </div>
+              </div>}
               {/* Arrives once the text above has finished appearing. */}
               {turn.status !== 'running' && <div className="after-reply grid min-w-0 gap-2.5">
                 <ChangedFiles turn={turn} onViewChanges={() => viewChanges(turn.id)} />

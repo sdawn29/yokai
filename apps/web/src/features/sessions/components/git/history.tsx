@@ -18,12 +18,13 @@ export function History({ scope, folder, busy, onAction }: {
   });
   if (!history.data) return <p role="status" className="m-auto p-3 text-xs text-muted">{history.error?.message ?? 'Reading commits'}</p>;
   if (!history.data.length) return <div className="p-3"><EmptyState icon={<BranchIcon size={16} />} title="No commits yet" description="Your first commit appears here." /></div>;
-  return <ul aria-label="Commits" className="m-0 min-h-0 flex-1 list-none overflow-auto p-0">{history.data.map((commit) => <li key={commit.hash} className="rule-b flex items-center gap-3 px-3 py-2">
+  return <ul aria-label="Commits" className="m-0 min-h-0 flex-1 list-none overflow-auto p-0">{history.data.map((commit) => <li key={commit.hash} className="rule-b flex min-h-13 items-center gap-3 px-3 py-2">
     <div className="min-w-0 flex-1">
       <p className="m-0 truncate text-ui">{commit.title}</p>
-      <p className="m-0 truncate text-caption text-subtle"><span className="font-mono">{commit.hash.slice(0, 7)}</span> · {age(commit.time)}</p>
+      <p className="m-0 truncate text-caption text-subtle">{age(commit.time)}</p>
     </div>
     {!commit.pushed && <StatusLabel indicator="running" tint>Not pushed</StatusLabel>}
+    <span className="shrink-0 font-mono text-caption text-muted">{commit.hash.slice(0, 7)}</span>
     <ActionMenu label={`Actions for ${commit.hash.slice(0, 7)}`} trigger={<EllipsisIcon size={16} />}
       onAction={(value) => {
         if (value === 'copy') void workbenchClient.agents.copyReplyCode(commit.hash);

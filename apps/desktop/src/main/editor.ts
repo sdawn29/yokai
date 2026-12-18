@@ -1,13 +1,34 @@
 import { execFile } from 'node:child_process';
+import { access } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import path from 'node:path';
 import { promisify } from 'node:util';
 import { YokaiError } from '@yokai/workbench-contract';
 import type { Preferences } from '@yokai/workbench-contract';
 
 const editors = {
   vscode: { name: 'Visual Studio Code', command: 'code' },
-  zed: { name: 'Zed', command: 'zed' },
   cursor: { name: 'Cursor', command: 'cursor' },
+  zed: { name: 'Zed', command: 'zed' },
+  windsurf: { name: 'Windsurf', command: 'windsurf' },
+  sublime: { name: 'Sublime Text', command: 'subl' },
+  xcode: { name: 'Xcode', command: 'xed' },
 } as const;
+
+const exists = (file: string) => access(file).then(() => true, () => false);
+
+/** The editors found on this computer and where each is: an app on macOS, a command on the path elsewhere. */
+export async function installedEditors(platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env) {
+  const first = async (files: string[]) => { for (const file of files) if (await exists(file)) return file; return undefined; };
+  const found = await Promise.all(Object.entries(editors).map(async ([id, { name, command }]) => {
+    if (platform === 'darwin') return { id, path: await first(['/Applications', path.join(homedir(), 'Applications')].map((folder) => path.join(folder, `${name}.app`))) };
+    if (id === 'xcode') return { id, path: undefined };
+    const folders = (env.PATH ?? '').split(path.delimiter).filter(Boolean);
+    const names = platform === 'win32' ? [`${command}.cmd`, `${command}.exe`] : [command];
+    return { id, path: await first(folders.flatMap((folder) => names.map((file) => path.join(folder, file)))) };
+  }));
+  return found.flatMap(({ id, path: location }) => location ? [{ id: id as keyof typeof editors, path: location }] : []);
+}
 
 /**
  * The command that shows a file in an editor. A file is never handed to the system to open as it likes,

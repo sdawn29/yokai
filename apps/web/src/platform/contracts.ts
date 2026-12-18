@@ -21,6 +21,7 @@ export interface WorkbenchClient {
     copyDiagnostics(): Promise<null>;
     testNotification(): Promise<null>;
     openInEditor(args: Actions['openInEditor']['args']): Promise<null>;
+    listEditors(): Promise<Actions['listEditors']['result']>;
   };
   settings: {
     get(): Promise<Actions['getSettings']['result']>;

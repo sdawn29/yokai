@@ -7,9 +7,9 @@ const disabled = 'disabled:opacity-50';
 const variants = {
   ghost: `border-0 bg-transparent text-ink enabled:hover:bg-raised enabled:active:bg-selected ${disabled}`,
   secondary: `border-0 bg-raised text-ink enabled:hover:bg-selected ${disabled}`,
-  primary: `border-0 bg-primary font-semibold text-on-primary enabled:hover:bg-primary-hover ${disabled}`,
-  danger: `border-0 bg-danger-soft font-semibold text-danger enabled:hover:bg-danger/25 ${disabled}`,
-  action: 'border border-solid border-edge bg-raised text-ink enabled:hover:bg-selected disabled:bg-transparent disabled:text-subtle',
+  primary: `border-0 bg-primary font-semibold text-on-primary enabled:hover:bg-primary-hover focus-visible:bg-primary-hover! ${disabled}`,
+  danger: `border-0 bg-danger-soft font-semibold text-danger enabled:hover:bg-danger/25 focus-visible:bg-danger/25! ${disabled}`,
+  action: 'border-0 bg-raised text-ink enabled:hover:bg-selected disabled:text-subtle',
 } as const;
 
 export type ButtonProps = ComponentProps<typeof SdkButton> & {

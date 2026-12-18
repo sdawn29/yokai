@@ -61,7 +61,7 @@ export function TurnActivity({ sessionId, turn: source, primary, openFile }: {
   }
   const body = <div className="grid grid-cols-[minmax(0,1fr)] gap-2 pb-1 text-xs">
         {!running && Boolean(turn.plan?.length) && <section aria-label="Agent plan">
-          <h3 className="flex items-center gap-2 px-2 py-1 text-muted"><FileTextIcon size={14} />Agent plan</h3>
+          <h3 className="flex items-center gap-2 px-2 py-1 text-ink"><FileTextIcon size={14} />Agent plan</h3>
           <ol className="list-inside list-decimal px-2">
             {turn.plan?.map(({ content, status }, index) => <li key={`${index}:${content}`} className="py-1 wrap-anywhere">
               {content} <span className="text-muted">· {planLabels[status]}</span>
@@ -76,7 +76,7 @@ export function TurnActivity({ sessionId, turn: source, primary, openFile }: {
             scope={scope} openFile={openFile} setDisclosure={setDisclosure} />
         </section>}
         {approvals.length > 0 && <section aria-label="Approval decisions">
-          <h3 className="flex items-center gap-2 px-2 py-1 text-muted"><WrenchIcon size={14} />Approval decisions</h3>
+          <h3 className="flex items-center gap-2 px-2 py-1 text-ink"><WrenchIcon size={14} />Approval decisions</h3>
           <ul>{approvals.map((approval) => <li key={approval.id}>
             {approval.details ? <Disclosure label={<span className="min-w-0 flex-1 wrap-anywhere">{approval.description}</span>}
               summary={approvalLabels[approval.status]}>
@@ -100,7 +100,7 @@ export function TurnActivity({ sessionId, turn: source, primary, openFile }: {
       else if (firstCall) setDisclosure({ kind: 'group', toolCallId: firstCall.id }, open);
       else setThoughtOpen(open);
     }}>
-    <CollapsibleTrigger data-turn-summary className="group ui-focus-inside after:hidden flex min-h-control w-full min-w-0
+    <CollapsibleTrigger data-turn-summary className="group after:hidden flex min-h-control w-full min-w-0
       items-center gap-x-2 rounded-control px-2 py-1 text-start text-xs text-muted hover:bg-ink/4 hover:text-ink aria-expanded:text-ink">
       {current ? <><span key={current.id} className="motion-change flex min-w-0 items-center gap-2">
         {current.kind === 'execute' && current.status === 'in_progress' && turn.approval?.status !== 'pending' && <span aria-hidden="true" className="command-progress size-3 shrink-0 rounded-full border border-info border-t-transparent" />}

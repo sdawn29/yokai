@@ -9,3 +9,6 @@ export { AgentLogo } from './components/agent-logo';
 export { useLastThread } from './data/last-thread';
 export { useAgentSnapshot } from './data/agent-queries';
 export { useModelChoices } from './data/model-choices';
+export { useUpdateAgentSession } from './data/agent-mutations';
+export { threadActivity, threadAge, threadStatus } from './thread-status';
+export { nameIn, splitName } from './components/workspace-names';

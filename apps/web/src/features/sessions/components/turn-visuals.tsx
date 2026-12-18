@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { ExpandIcon, Modal, Toggle } from '@yokai/ui';
-import { useViewerZoom, ViewerHeader } from './viewer-zoom';
+import { ExpandIcon, Modal, MoveIcon, Toggle } from '@yokai/ui';
+import { useViewerZoom, ViewerHeader, viewerAction } from './viewer-zoom';
 import { useQuery } from '@tanstack/react-query';
 import { workbenchClient } from '../../../platform/client';
 
@@ -24,7 +24,12 @@ function themeStyle() {
   };
   const variables = Object.entries(names).map(([name, own]) => `--${name}:${root.getPropertyValue(`--color-${own}`)}`).join(';');
   const scheme = root.colorScheme.includes('dark') ? 'dark' : 'light';
-  return `:root{color-scheme:${scheme};${variables}}body{margin:0;color:var(--foreground);font:14px/1.5 system-ui,sans-serif}a{color:var(--foreground)}`;
+  // Plain elements come out the Yokai way; a page that styles its own overrides these, as its rules come later.
+  const base = '*,::before,::after{corner-shape:squircle}'
+    + 'button{font:inherit;color:var(--foreground);background:var(--muted);border:0;border-radius:10px;min-height:28px;padding:0 12px;cursor:pointer}'
+    + 'button:hover:not(:disabled){background:var(--accent)}button:disabled{opacity:.5;cursor:not-allowed}'
+    + 'button:focus-visible{outline:none;background:var(--accent)}';
+  return `:root{color-scheme:${scheme};${variables}}body{margin:0;color:var(--foreground);font:14px/1.5 system-ui,sans-serif}a{color:var(--foreground)}${base}`;
 }
 
 // Electron 45 supports state-preserving moves. TypeScript 5.9 lacks the DOM declaration.
@@ -48,11 +53,11 @@ function ExpandedPage({ title, frame, close }: { title: string; frame: React.Ref
 
   return <>
     <ViewerHeader title={title} controls={controls} close={close} closeLabel="Close expanded page">
-      <Toggle pressed={pan} onPressedChange={setPan} title="Pinch to zoom and drag to pan"
-        className="h-6 rounded-control px-2 text-xs text-subtle hover:bg-raised data-pressed:bg-selected data-pressed:text-ink">Pan</Toggle>
+      <Toggle pressed={pan} onPressedChange={setPan} title="Pinch to zoom and drag to pan" aria-label="Pan"
+        className={`${viewerAction} grid w-control place-items-center hover:bg-raised data-pressed:bg-selected data-pressed:text-ink`}><MoveIcon size={16} /></Toggle>
     </ViewerHeader>
     <div data-expanded-page ref={setFrame} tabIndex={0} role="region" aria-label="Page" onKeyDown={onKeyDown}
-      className={`relative flex min-h-0 flex-1 overflow-auto bg-canvas [container-type:size] ${pan ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}>
+      className={`relative flex min-h-0 flex-1 overflow-auto bg-canvas p-4 [container-type:size] ${pan ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}>
       <div ref={content} inert={pan} className="m-auto size-full shrink-0 overflow-clip [&>iframe]:h-[100cqh]! [&>iframe]:w-[100cqw]
         [&>iframe]:origin-top-left [&>iframe]:scale-(--page-scale) [--page-scale:1]" />
     </div>

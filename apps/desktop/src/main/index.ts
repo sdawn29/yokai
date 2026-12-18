@@ -2,7 +2,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, Notification, powerSaveBlocker, protocol, session, shell,
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, nativeTheme, Notification, powerSaveBlocker, protocol, session, shell,
   utilityProcess } from 'electron';
 import { nativeThread } from '../agents/native-thread';
 import type { ToolRegistry } from '../agents/agent-tools';
@@ -46,7 +46,7 @@ import { needingAnswer, notices, running } from '../agents/attention';
 import type { Notice } from '../agents/attention';
 import { exportThreads } from '../storage/thread-export';
 import { createLog } from './log';
-import { openInEditor } from './editor';
+import { installedEditors, openInEditor } from './editor';
 import { ProviderSetup } from '../setup/provider-setup';
 import { WorkbenchDatabase } from '../storage/workbench-database';
 import { FolderTrust } from '../projects/folder-trust';
@@ -794,14 +794,21 @@ const handlers: IpcHandlers = {
     showNotification('Yokai', 'This is a test notification.');
     return null;
   },
-  openInEditor: ({ scope, path: file }) => withWorkspace(scope, async (roots) => {
-    const { filename } = workspacePath(roots, file);
+  openInEditor: (args) => withWorkspace(args.scope, async (roots) => {
+    const { filename } = workspacePath(roots, args.path);
     if (await realpath(filename).catch(() => undefined) !== filename || !(await stat(filename)).isFile()) {
       throw new YokaiError('NOT_FOUND', 'This file is unavailable.');
     }
-    await openInEditor(preferences.get().editor, filename, (target) => shell.showItemInFolder(target));
+    const editor = args.editor ?? preferences.get().editor;
+    if (editor === 'folder') shell.showItemInFolder(filename);
+    else await openInEditor(editor, filename, (target) => shell.showItemInFolder(target));
     return null;
   }),
+  listEditors: async () => Promise.all((await installedEditors()).map(async ({ id, path: location }) => {
+    // A thumbnail of an app is its own icon on macOS and Windows; getFileIcon gives only a generic one for a macOS app.
+    const image = await (process.platform === 'linux' ? app.getFileIcon(location) : nativeImage.createThumbnailFromPath(location, { width: 64, height: 64 })).catch(() => undefined);
+    return { id, icon: image && !image.isEmpty() ? image.resize({ width: 64, height: 64 }).toDataURL() : undefined };
+  })),
   updateAgentSession: async (args) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
     agents.organize(args);

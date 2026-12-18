@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/r
 import { Radio, RadioGroup } from '@ui-sdk/react/radio';
 import { Slider, SliderControl, SliderThumb, SliderTrack } from '@ui-sdk/react/slider';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
-import { CheckIcon, SearchIcon } from '../icons';
+import { CheckIcon, SearchIcon, SlidersIcon } from '../icons';
 import { Tooltip } from '../tooltip/tooltip';
 import { Hinted } from '../tooltip/tooltip';
 
@@ -157,7 +157,7 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
           if (leaving && !item) return null;
           return <span key={choice} aria-hidden={leaving} className="picker-choice flex min-w-0 items-center gap-1.5">
             {group?.icon && <span aria-hidden="true" className="grid shrink-0 place-items-center text-muted">{group.icon}</span>}
-            {group && <span aria-hidden="true" className="hidden shrink-0 whitespace-nowrap @lg:inline">{group.label} <span className="text-subtle">·</span></span>}
+            {group && <span aria-hidden="true" className="hidden shrink-0 whitespace-nowrap @2xl:inline">{group.label} <span className="text-subtle">·</span></span>}
             <span className="min-w-0 truncate">{item?.label ?? label}</span>
           </span>;
         })}
@@ -175,7 +175,7 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
           <CommandInput id={inputId} aria-label={searchLabel} placeholder={searchLabel} autoComplete="off"
             onKeyDown={(event) => { if (event.key === 'Enter' && results.length === 0) event.preventDefault(); }}
             className="ui-focus-delegate h-control min-w-0 flex-1 border-0 bg-transparent p-0 text-ui text-ink placeholder:text-subtle" />
-          <span aria-hidden="true" className="shrink-0 text-caption text-subtle">esc</span>
+          <kbd aria-hidden="true" className="ui-keycap shrink-0 text-subtle">Esc</kbd>
         </div>
         <Tabs orientation="vertical" value={activeGroup?.id ?? null} onValueChange={(next) => {
           if (!next) return;
@@ -188,7 +188,7 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
             {groups.map((group) => <Tooltip key={group.id} side="right" text={group.items.length ? group.label : group.label + ' · Off'}>
               <TabsTab value={group.id} type="button" aria-label={group.label}
                 aria-description={group === selectedGroup ? 'Current agent' : group.items.length ? undefined : 'Not set up'}
-                className="ui-control ui-focus-inside relative m-0 grid size-control shrink-0 place-items-center rounded-control border-0 p-0 text-ink hover:bg-raised aria-selected:bg-selected">
+                className="ui-control relative m-0 grid size-control shrink-0 place-items-center rounded-control border-0 p-0 text-ink hover:bg-raised aria-selected:bg-selected">
                 <span aria-hidden="true" className={`grid size-4 place-items-center ${group.items.length ? '' : 'opacity-45'}`}>
                   {group.icon ?? <span className="text-xs font-semibold">{group.label.slice(0, 1)}</span>}
                 </span>
@@ -224,7 +224,7 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
                   </span>
                   {searching && resultGroup.icon && <span aria-hidden="true" className="grid shrink-0 place-items-center text-muted">{resultGroup.icon}</span>}
                   {searching ? <span aria-hidden="true" className="shrink-0 text-xs text-muted">{resultGroup.label}</span>
-                    : item.hasOptions && <span aria-hidden="true" className="shrink-0 text-xs text-muted">Options</span>}
+                    : item.hasOptions && <span aria-hidden="true" className="grid shrink-0 place-items-center text-muted"><SlidersIcon size={14} /></span>}
                 </CommandItem>)}
               </CommandList>
             </>}

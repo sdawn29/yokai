@@ -1,6 +1,6 @@
 import { agentProviderNames, defaultPreferences, externalAgentProvider, nativeAgentProvider } from '@yokai/workbench-contract';
 import type { Preferences } from '@yokai/workbench-contract';
-import { Button } from '@yokai/ui';
+import { Button, CopyButton } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import { usePreferences, useSetPreferences } from '../../../app/preferences';
 import { workbenchClient } from '../../../platform/client';
@@ -65,9 +65,9 @@ export function useSettingGroups(page: PageId | 'search') {
     reset: checked === initial ? undefined : () => change(initial),
   });
   const button = (id: string, label: string, description: string, text: string, run: () => Promise<string | undefined>,
-    disabled = false): SettingRow => ({
+    disabled = false, danger = false): SettingRow => ({
     id, label, description,
-    control: <Button variant="secondary" aria-label={`${text}: ${label}`} disabled={!desktop || disabled || action.isPending}
+    control: <Button variant={danger ? 'danger' : 'secondary'} aria-label={`${text}: ${label}`} disabled={!desktop || disabled || action.isPending}
       onClick={() => action.mutate(run)}>{text}</Button>,
   });
 
@@ -148,8 +148,7 @@ export function useSettingGroups(page: PageId | 'search') {
     defaults: [
       { label: 'New thread', rows: [
         choice('agent', 'Agent', 'Preselected in the model chip.', [{ value: 'last', label: 'Last used' }, ...agentOptions]),
-        row('planMode', 'Start in Plan mode', 'For agents that offer it.', <Segments label="Start in Plan mode" value={preferences.planMode ? 'on' : 'off'}
-          options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} onChange={(value) => set('planMode', value === 'on')} />),
+        toggle('planMode', 'Start in Plan mode', 'For agents that offer it.'),
       ] },
       { label: 'Background requests', rows: [
         choice('helperModel', 'Model for titles and summaries', 'A local model costs nothing to ask.', [
@@ -185,7 +184,8 @@ export function useSettingGroups(page: PageId | 'search') {
     editor: [
       { label: 'Files', rows: [
         choice('editor', 'Open files in', 'Used by “Open in editor” on a file preview.', [{ value: 'system', label: 'Default text editor' },
-          { value: 'vscode', label: 'VS Code' }, { value: 'zed', label: 'Zed' }, { value: 'cursor', label: 'Cursor' }]),
+          { value: 'vscode', label: 'VS Code' }, { value: 'cursor', label: 'Cursor' }, { value: 'zed', label: 'Zed' },
+          { value: 'windsurf', label: 'Windsurf' }, { value: 'sublime', label: 'Sublime Text' }, { value: 'xcode', label: 'Xcode' }]),
         toggle('wrapLines', 'Wrap long lines', 'In file previews.'),
       ] },
       { label: 'Terminal', rows: [
@@ -209,7 +209,7 @@ export function useSettingGroups(page: PageId | 'search') {
         button('wipe', 'Delete all threads', 'Cannot be undone.', 'Delete', async () => {
           const result = await workbenchClient.app.deleteAllThreads();
           return result ? `Deleted ${result.count} threads.` : undefined;
-        }),
+        }, false, true),
       ] },
       { label: 'Saved tokens', note: 'Kept in macOS Keychain and never shown. Lists the extensions loaded since Yokai opened.',
         rows: info.data?.savedTokens.map(({ id, name, endpoint }) => button('token-' + id, name, endpoint, 'Remove token', async () => {
@@ -220,19 +220,14 @@ export function useSettingGroups(page: PageId | 'search') {
     about: [
       { label: 'Yokai', rows: [
         { id: 'version', label: 'Version', control: <span className="flex items-center gap-2 text-xs text-subtle">{version ?? 'Web preview'}
-          <Button variant="secondary" aria-label="Copy version" disabled={!version} onClick={() => action.mutate(async () => {
-            await workbenchClient.agents.copyReplyCode(version!);
-            return 'Copied.';
-          })}>Copy</Button></span> },
-        button('diagnostics', 'Copy diagnostics', 'Versions and provider status. No paths, prompts or tokens.', 'Copy', async () => {
-          await workbenchClient.app.copyDiagnostics();
-          return 'Diagnostics copied.';
-        }),
+          {version && <CopyButton label="Copy version" onCopy={() => workbenchClient.agents.copyReplyCode(version)} />}</span> },
+        { id: 'diagnostics', label: 'Copy diagnostics', description: 'Versions and provider status. No paths, prompts or tokens.',
+          control: <CopyButton label="Copy diagnostics" onCopy={() => workbenchClient.app.copyDiagnostics()} /> },
         button('logs', 'Logs', 'Starts and failures, for bug reports.', 'Show folder', async () => {
           await workbenchClient.app.showFolder('logs');
           return undefined;
         }),
-        button('reset', 'Reset all settings', 'Keeps threads, projects, provider setup and tokens.', 'Reset', resetAll),
+        button('reset', 'Reset all settings', 'Keeps threads, projects, provider setup and tokens.', 'Reset', resetAll, false, true),
       ] },
     ],
   };

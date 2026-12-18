@@ -23,7 +23,7 @@ export function PlanDock({ plan }: { plan: Plan }) {
       </li>)}
     </ol>}
     <Button aria-expanded={open} onClick={() => setOpen(!open)} className="w-full justify-start gap-2 text-start text-xs font-normal">
-      <span className="shrink-0 tabular-nums text-subtle">{index + 1} of {plan.length}</span>
+      <span className="shrink-0 tabular-nums text-subtle">Step {index + 1} of {plan.length}</span>
       <span key={index} className="motion-change min-w-0 truncate">{plan[index]?.content}</span>
       <span aria-hidden="true" className="ms-auto flex shrink-0 gap-0.5">
         {plan.map(({ content, status }, step) => <span key={`${step}:${content}`} className={`h-1 w-3 rounded-sm motion-safe:transition-colors ${bars[status]}`} />)}

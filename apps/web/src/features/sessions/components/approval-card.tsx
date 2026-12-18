@@ -60,7 +60,7 @@ export function PendingApproval({ approval, provider, disabled, onAnswer }: {
         {view.warnings.map((warning) => <li key={warning} className="rounded-md bg-caution-soft px-2 text-xs leading-5 text-caution wrap-anywhere">{warning}</li>)}
       </ul>}
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-        {view && details && <CollapsibleTrigger className="group/full ui-focus-inside me-auto flex min-h-control items-center gap-1 rounded-control px-1.5
+        {view && details && <CollapsibleTrigger className="group/full me-auto flex min-h-control items-center gap-1 rounded-control px-1.5
           text-xs text-muted hover:bg-raised after:hidden">
           <ChevronRightIcon size={11} className="group-aria-expanded/full:rotate-90 motion-safe:transition-transform" />Full request
         </CollapsibleTrigger>}
@@ -99,7 +99,7 @@ function Request({ view: { command, files, fields } }: { view: View }) {
 
   return <div className="flex min-h-10 shrink-0 flex-col overflow-hidden rounded-field bg-inset">
     <div ref={box} role="group" tabIndex={0} aria-label={command ? 'Command' : files ? 'Changes' : 'Arguments'}
-      className="ui-focus-inside ui-dividers max-h-48 min-h-0 overflow-auto font-mono text-xs leading-5">
+      className="ui-dividers max-h-48 min-h-0 overflow-auto font-mono text-xs leading-5">
       {command && <pre className="px-3 py-2 font-mono whitespace-pre-wrap wrap-anywhere">
         <span aria-hidden="true" className="text-subtle select-none">$ </span>{command}
       </pre>}

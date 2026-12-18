@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yokai design review: proposed fixes</title>
+<style>
+:root{--canvas:#0f0f0f;--sidebar:#161616;--panel:#1b1b1b;--inset:#121212;--raised:#252525;--selected:#2e2e2e;--line:#292929;--edge:#383838;--ink:#f2f2f2;--muted:#b4b4b4;--subtle:#949494;--positive:#9abd9e;--caution:#d4b483;--cautionsoft:#c9aa7924;--danger:#ee9a93;--info:#93b4dc;
+--font:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;--mono:ui-monospace,'SF Mono',Consolas,monospace}
+*,::before,::after{box-sizing:border-box;corner-shape:squircle}
+body{margin:0;background:var(--canvas);color:var(--ink);font:14px/20px var(--font);padding:32px}
+main{max-width:1120px;margin:0 auto;display:grid;gap:32px}
+h1{font-size:20px;line-height:28px;margin:0}h2{font-size:15px;line-height:22px;margin:0}
+p{margin:0;color:var(--muted)}.meta{font-size:13px;line-height:18px;color:var(--subtle)}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.item{display:grid;gap:12px}.head{display:grid;gap:4px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:800px){.pair{grid-template-columns:1fr}}
+.col{background:var(--sidebar);border-radius:18px;padding:16px;display:grid;gap:12px;align-content:start;min-width:0}
+.tag{font-size:12px;line-height:16px;font-weight:600;color:var(--subtle)}
+.tag.after{color:var(--positive)}.tag.before{color:var(--danger)}
+.why{font-size:13px;line-height:18px;color:var(--muted)}
+.row{display:flex;align-items:center;gap:8px;min-width:0}
+/* shared pieces */
+.ib{width:28px;height:28px;border-radius:10px;border:0;background:transparent;color:var(--subtle);display:grid;place-items:center;padding:0;font:inherit}
+.ib:hover{background:var(--raised);color:var(--ink)}
+.btn{height:28px;border-radius:10px;border:0;background:var(--raised);color:var(--ink);padding:0 12px;font:inherit;display:inline-flex;align-items:center;gap:8px}
+.chip{height:24px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--muted);padding:0 10px;font:13px/18px var(--font);display:inline-flex;align-items:center;gap:8px}
+.field{height:32px;border-radius:14px;background:var(--inset);border:0;color:var(--muted);padding:0 12px;display:flex;align-items:center;gap:8px;font:inherit}
+.box{background:var(--canvas);border-radius:14px;padding:8px}
+.sbrow{height:30px;border-radius:10px;padding:0 12px;display:flex;align-items:center;gap:12px;color:var(--ink)}
+.lbl{font-size:12px;line-height:16px;font-weight:600;color:var(--subtle)}
+/* bad (current) variants, drawn to match what ships today */
+.bad-ib-a{width:32px;height:28px}.bad-ib-b{width:24px;height:24px}
+.bad-field{border:1px solid var(--edge);border-radius:14px}
+.bad-send{border:1px solid var(--line);border-radius:8px;background:transparent}
+.bad-zoom{height:20px;min-width:20px;border-radius:4px;border:1px solid var(--edge);background:transparent;color:var(--ink);font:16px/1 var(--font);padding:0 6px}
+.bad-btn{border-radius:5px;border:1px solid var(--edge);background:transparent;color:var(--ink);font:12px/1 var(--font);padding:4px 10px}
+.bad-label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--subtle)}
+.dot-bad{width:6px;height:6px;border-radius:50%;background:var(--info)}
+.dot-good{width:6px;height:6px;border-radius:4px;background:var(--info)}
+.mono{font-family:var(--mono)}
+.page{background:var(--canvas);border-radius:14px;overflow:hidden;display:grid}
+.page .bar{height:44px;display:flex;align-items:center;padding:0 16px;border-bottom:1px solid var(--line);color:var(--subtle)}
+.page .bar b{color:var(--ink);font-weight:600}
+.guide{outline:1px dashed var(--info);outline-offset:0}
+.empty{display:grid;gap:8px;justify-items:start}
+.tile{width:32px;height:32px;border-radius:10px;background:var(--raised);display:grid;place-items:center}
+.seg{display:inline-flex;background:var(--inset);border-radius:10px;padding:2px;gap:2px}
+.seg span{height:24px;padding:0 12px;border-radius:6px;display:inline-flex;align-items:center;color:var(--muted);font-size:13px}
+.seg .on{background:var(--selected);color:var(--ink);font-weight:600}
+.caution{background:var(--cautionsoft);color:var(--caution);border-color:transparent}
+kbd{font:12px/16px var(--font);background:var(--raised);color:var(--muted);border-radius:6px;padding:0 6px}
+.code{background:var(--inset);border-radius:14px;display:grid;grid-template-columns:1fr auto;height:120px;overflow:hidden;font:13px/20px var(--mono)}
+.code pre{margin:0;padding:8px 12px;color:var(--muted);overflow:hidden}
+.tree{width:150px;border-inline-start:1px solid var(--line);padding:8px;display:grid;gap:0;align-content:start;font:13px/28px var(--font);color:var(--muted)}
+.fade{mask-image:linear-gradient(90deg,#000 85%,transparent)}
+.note{background:var(--panel);border-radius:14px;padding:12px 16px}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+<symbol id="folderplus" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5h5"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="enter" viewBox="0 0 24 24"><path d="M20 5v7a3 3 0 0 1-3 3H5M9 11l-4 4 4 4"/></symbol>
+<symbol id="branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-12 7"/></symbol>
+<symbol id="bolt" viewBox="0 0 24 24"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></symbol>
+<symbol id="cube" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4-4"/></symbol>
+<symbol id="zoomin" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4-4M11 8v6M8 11h6"/></symbol>
+<symbol id="zoomout" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4-4M8 11h6"/></symbol>
+<symbol id="hand" viewBox="0 0 24 24"><path d="M8 12V6a1.5 1.5 0 0 1 3 0v5M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-2-4a1.5 1.5 0 0 1 2.5-1.5L8 14"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+<symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+<symbol id="bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4"/></symbol>
+<symbol id="cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+<symbol id="term" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 10 3 2-3 2M13 15h4"/></symbol>
+<symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v0"/></symbol>
+<symbol id="plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></symbol>
+<symbol id="wrench" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0 5 5L12 19a2.1 2.1 0 0 1-3-3z"/></symbol>
+<symbol id="grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/></symbol>
+<symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="tree" viewBox="0 0 24 24"><path d="M5 4v14h4M5 10h4M5 18h0M13 6h7M13 12h7M13 18h7"/></symbol>
+<symbol id="compose" viewBox="0 0 24 24"><path d="M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6M18 4l2 2-8 8H10v-2z"/></symbol>
+<symbol id="msg" viewBox="0 0 24 24"><path d="M5 5h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-5 3v-3H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></symbol>
+<symbol id="pin" viewBox="0 0 24 24"><path d="m14 4 6 6-3 1-3 3 .5 4-1.5 1.5-3.5-3.5L5 20M9 9l-1-1 1.5-1.5 4 .5 3-3z"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+<symbol id="chevd" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v5h-5"/></symbol>
+<symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+<symbol id="ellipsis" viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="2.4"/></symbol>
+<symbol id="file" viewBox="0 0 24 24"><path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5"/></symbol>
+<symbol id="merge" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="16" r="2"/><path d="M6 8v8M18 14c0-5-6-3-12-6"/></symbol>
+<symbol id="ring" viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 8 8"/></symbol>
+</defs></svg>
+<style>
+.ovl{background:var(--panel);border:1px solid var(--edge);border-radius:22px;box-shadow:0 12px 32px #00000080;display:flex;flex-direction:column;height:420px;overflow:hidden}
+.osearch{height:44px;padding:0 8px 0 16px;display:flex;align-items:center;gap:12px;color:var(--subtle);border-bottom:1px solid var(--line);font-size:14px}
+.osearch span:nth-child(2){color:var(--ink)}
+.esc{background:var(--raised);color:var(--muted);border-radius:6px;padding:4px 8px;font-size:12px}
+.otabs{display:flex;gap:4px;padding:8px}
+.otab{height:28px;padding:0 12px;border-radius:10px;display:inline-flex;align-items:center;color:var(--muted);font-size:13px}
+.otab.on{background:var(--selected);color:var(--ink)}
+.olbl{padding:8px 16px 4px;font-size:12px;line-height:16px;font-weight:600;color:var(--subtle)}
+.orow{margin:0 8px;height:36px;padding:0 12px;border-radius:10px;display:flex;align-items:center;gap:12px;color:var(--ink)}
+.orow svg{color:var(--subtle)}.orow .t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:clip}
+.orow .m{font-size:13px;color:var(--subtle)}
+.orow.sel{background:var(--raised)}.orow.ring{outline:2px solid var(--ink);outline-offset:-2px}
+.ofoot{height:44px;padding:0 12px;display:flex;align-items:center;gap:16px;border-top:1px solid var(--line)}
+.spin{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+</style>
+
+<main>
+<div class="head"><h1>Design review: proposed fixes</h1>
+<p>Found by walking the running Electron app at 1180 × 770 and comparing it with DESIGN.md. Each card shows what ships today and the proposed fix. Nothing in the app has changed yet; approve, change or drop each one.</p></div>
+
+<!-- 1 -->
+<section class="item"><div class="head"><h2>1 · Icon buttons come in four sizes</h2>
+<p class="why">Sidebar header buttons measure 32×28 and 24×24 and the row-end ones 28×28, so the icons do not line up. Fix: one 28 px squircle icon button with a 16 px icon everywhere.</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today</span><div class="box"><div class="row"><span class="lbl">Projects</span><span style="flex:1"></span>
+<button class="ib bad-ib-a guide"><svg><use href="#sliders"/></svg></button><button class="ib bad-ib-b guide"><svg><use href="#folderplus"/></svg></button></div></div></div>
+<div class="col"><span class="tag after">Proposed</span><div class="box"><div class="row"><span class="lbl">Projects</span><span style="flex:1"></span>
+<button class="ib guide"><svg><use href="#sliders"/></svg></button><button class="ib guide"><svg><use href="#folderplus"/></svg></button></div></div></div>
+</div></section>
+
+<!-- 2 -->
+<section class="item"><div class="head"><h2>2 · Composer: chips, Send and shape</h2>
+<p class="why">Today the branch chip is monospace, the access and model chips sit on a second row, the model chip has three type styles, and Send has an outline and a tighter corner. Fix: one row of 24 px chips in one type style, project and branch leading, access and model trailing, and a flat 32 px Send with the 10 px squircle.</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today (narrow pane)</span>
+<div style="background:var(--sidebar);border:1px solid var(--line);border-radius:18px;padding:8px 12px;display:flex;align-items:center;gap:12px;color:var(--subtle)"><svg><use href="#plus"/></svg><span style="flex:1">Message Cursor</span><span class="ib bad-send" style="width:32px;height:32px"><svg><use href="#enter"/></svg></span></div>
+<div class="row"><span class="chip mono"><svg><use href="#branch"/></svg>main</span></div>
+<div class="row" style="justify-content:flex-end"><span class="chip caution"><svg><use href="#bolt"/></svg>Auto · asks</span><span class="chip"><svg><use href="#cube"/></svg><span style="color:var(--muted)">Cursor ·</span><span style="color:var(--ink)">Claude Sonnet 5.5</span><span style="color:var(--subtle)">Medium</span></span></div></div>
+<div class="col"><span class="tag after">Proposed</span>
+<div style="background:var(--sidebar);border:1px solid var(--line);border-radius:18px;padding:8px 12px;display:flex;align-items:center;gap:12px;color:var(--subtle)"><svg><use href="#plus"/></svg><span style="flex:1">Message Cursor</span><span class="ib" style="width:32px;height:32px;background:var(--raised);color:var(--muted)"><svg><use href="#enter"/></svg></span></div>
+<div class="row"><span class="chip"><svg><use href="#branch"/></svg>main</span><span style="flex:1"></span><span class="chip caution"><svg><use href="#bolt"/></svg>Auto</span><span class="chip"><svg><use href="#cube"/></svg><span style="color:var(--ink)">Sonnet 5.5</span><span style="color:var(--subtle)">Medium</span></span></div>
+<p class="meta">Below 480 px the access chip shows its icon only, so the row never wraps. The agent name moves into the chip's tooltip.</p></div>
+</div></section>
+
+<!-- 3 -->
+<section class="item"><div class="head"><h2>3 · Fields draw an outline</h2>
+<p class="why">Search files and Search settings have a visible edge; DESIGN.md says fields are an inset fill with a hairline only on error. Fix: remove the resting edge and keep the focus ring.</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today</span><div class="field bad-field"><svg><use href="#search"/></svg>Search files</div></div>
+<div class="col"><span class="tag after">Proposed</span><div class="field"><svg><use href="#search"/></svg>Search files</div></div>
+</div></section>
+
+<!-- 4 -->
+<section class="item"><div class="head"><h2>4 · Zoom controls are text and 20 px tall</h2>
+<p class="why">The expanded viewer uses the characters − and +, a text Pan button and 4 px outlined boxes. Fix: icon buttons at 28 px with tooltips, the percentage in the Meta style, Pan as a toggle icon, and Close as the same icon button.</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today</span><div class="row"><button class="bad-zoom">−</button><span style="font-size:12px;color:var(--muted);width:42px;text-align:center">100%</span><button class="bad-zoom">+</button><button class="bad-zoom" style="font-size:12px">Pan</button><span style="flex:1"></span><button class="bad-zoom" style="font-size:12px">✕</button></div></div>
+<div class="col"><span class="tag after">Proposed</span><div class="row"><button class="ib"><svg><use href="#zoomout"/></svg></button><span class="meta" style="width:42px;text-align:center">100%</span><button class="ib"><svg><use href="#zoomin"/></svg></button><button class="ib" style="background:var(--selected);color:var(--ink)"><svg><use href="#hand"/></svg></button><span style="flex:1"></span><button class="ib"><svg><use href="#x"/></svg></button></div></div>
+</div></section>
+
+<!-- 5 -->
+<section class="item"><div class="head"><h2>5 · Agent-drawn widgets ignore the design system</h2>
+<p class="why">The diagram in a reply brings its own 5 px outlined buttons, uppercase tracked labels and a different gray ramp. Fix: inject one base stylesheet into widgets from the theme tokens, so plain buttons, labels and panels come out the Yokai way without the agent knowing.</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today</span><div class="bad-label">Server HTML (what is sent)</div><div class="row"><button class="bad-btn">Back</button><button class="bad-btn">Next</button><button class="bad-btn">Play</button><span class="meta">1 / 6</span></div></div>
+<div class="col"><span class="tag after">Proposed</span><div class="lbl">Server HTML, what is sent</div><div class="row"><button class="btn">Back</button><button class="btn">Next</button><button class="btn" style="background:var(--ink);color:#161616;font-weight:600">Play</button><span class="meta">1 / 6</span></div></div>
+</div></section>
+
+<!-- 6 -->
+<section class="item"><div class="head"><h2>6 · Settings and sidebar icons say the wrong thing</h2>
+<p class="why">Notifications shows a help circle, Editor and terminal reuses the Tools wrench, About reuses the Extensions grid, and Providers and Defaults have unclear marks. Fix: one meaningful icon per page, and never reuse a section icon from the main sidebar.</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today</span><div style="display:grid;gap:0">
+<div class="sbrow"><svg><use href="#info"/></svg>Notifications</div><div class="sbrow"><svg><use href="#wrench"/></svg>Editor and terminal</div><div class="sbrow"><svg><use href="#grid"/></svg>About</div><div class="sbrow"><svg><use href="#term"/></svg>Providers</div></div></div>
+<div class="col"><span class="tag after">Proposed</span><div style="display:grid;gap:0">
+<div class="sbrow"><svg><use href="#bell"/></svg>Notifications</div><div class="sbrow"><svg><use href="#term"/></svg>Editor and terminal</div><div class="sbrow"><svg><use href="#info"/></svg>About</div><div class="sbrow"><svg><use href="#plug"/></svg>Providers</div></div></div>
+</div></section>
+
+<!-- 7 -->
+<section class="item"><div class="head"><h2>7 · Pages start at different insets and headers differ</h2>
+<p class="why">Extensions content starts 44 px from the sidebar while Tools starts at 32 px. Extensions shows a two-part breadcrumb and a page title; Tools shows one part and no title. Fix: every page inset 32 px, breadcrumb always Section / Page, and every page has a Title.</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today</span>
+<div class="page"><div class="bar">Extensions&nbsp;›&nbsp;<b>Installed</b></div><div style="padding:24px 44px"><h1 style="font-size:20px">Installed extensions</h1></div></div>
+<div class="page"><div class="bar"><b>Tools</b></div><div style="padding:24px 32px"><div class="empty"><div class="tile"><svg><use href="#term"/></svg></div><h2>No tools available</h2></div></div></div></div>
+<div class="col"><span class="tag after">Proposed</span>
+<div class="page"><div class="bar">Extensions&nbsp;›&nbsp;<b>Installed</b></div><div style="padding:24px 32px"><h1>Installed extensions</h1></div></div>
+<div class="page"><div class="bar">Tools&nbsp;›&nbsp;<b>Runner</b></div><div style="padding:24px 32px;display:grid;gap:16px"><h1>Tools</h1><div class="empty"><div class="tile"><svg><use href="#term"/></svg></div><h2>No tools available</h2></div></div></div></div>
+</div></section>
+
+<!-- 8 -->
+<section class="item"><div class="head"><h2>8 · Text where an icon would do</h2>
+<p class="why">Model picker rows say Options and the header says esc in text; the pane search box shows a bare slash. Fix: a sliders icon button with a tooltip for Options, and a single quiet keycap for Escape. Hover reveals the keycap only on rows that need it.</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today</span>
+<div class="sbrow" style="background:var(--raised)"><span style="flex:1">Grok 4.7</span><span class="meta">Options</span></div>
+<div class="sbrow"><span style="flex:1">Grok 4.6</span><span class="meta">Options</span></div></div>
+<div class="col"><span class="tag after">Proposed</span>
+<div class="sbrow" style="background:var(--raised)"><span style="flex:1">Grok 4.7</span><button class="ib" aria-label="Options"><svg><use href="#sliders"/></svg></button></div>
+<div class="sbrow"><span style="flex:1">Grok 4.6</span><button class="ib" aria-label="Options"><svg><use href="#sliders"/></svg></button></div></div>
+</div></section>
+
+<!-- 9 -->
+<section class="item"><div class="head"><h2>9 · Pill dots and stray radii</h2>
+<p class="why">The update dot on Settings and the plan progress marks use a circle, 7 px and 3 px custom sizes and a one-off shadow. DESIGN.md: dots and marks are 4 px squircles on the shared sizes. Fix: 6 px dot with 4 px radius, 4 px-tall progress marks, no custom shadow. The running spinner stays a ring because it is motion, not a shape.</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today</span><div class="row"><span class="dot-bad"></span><span class="meta">Update dot (circle)</span></div><div class="row" style="gap:3px"><i style="height:3px;width:40px;border-radius:2px;background:var(--ink)"></i><i style="height:3px;width:40px;border-radius:2px;background:var(--edge)"></i></div></div>
+<div class="col"><span class="tag after">Proposed</span><div class="row"><span class="dot-good"></span><span class="meta">Update dot (4 px squircle)</span></div><div class="row" style="gap:4px"><i style="height:4px;width:40px;border-radius:4px;background:var(--ink)"></i><i style="height:4px;width:40px;border-radius:4px;background:var(--edge)"></i></div></div>
+</div></section>
+
+<!-- 10 -->
+<section class="item"><div class="head"><h2>10 · File pane: the tree crushes the code</h2>
+<p class="why">At the default pane width the code is cut mid-word and nothing says it scrolls, while the tree keeps 150 px. Fix: the tree opens over the code from the tree icon below 480 px, otherwise it narrows to 128 px, and clipped code gets a fade at the edge.</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today</span><div class="code"><pre>import type { AppProps
+import Head from 'next/
+import './globals.css'</pre><div class="tree"><span>▾ transport</span><span>&nbsp;&nbsp;&nbsp;.claude</span></div></div></div>
+<div class="col"><span class="tag after">Proposed</span><div class="code"><pre class="fade">import type { AppProps } from 'next/app'
+import Head from 'next/head'
+import './globals.css'</pre><div class="row" style="padding:8px;align-items:flex-start"><button class="ib" style="background:var(--selected);color:var(--ink)"><svg><use href="#tree"/></svg></button></div></div></div>
+</div></section>
+
+<!-- 11 -->
+<section class="item"><div class="head"><h2>11 · Command K menu</h2>
+<p class="why">Checked at All, with a query, and in the Files and empty Actions views. Fixes: (a) the highlighted row has a fill and a 2 px white ring, so selection is drawn twice; keep the fill only. (b) Every thread uses the New thread compose icon; threads get a message icon, or their state shape. (c) The panel grows and shrinks with its results (about 140 px tall when empty), so the tabs and footer jump; give it a fixed height. (d) Filter tabs are 32 px tall and Esc is a 25 px text box; both become 28 px controls, with Esc an icon button. (e) Footer items mix a button with two hints; make all three the same icon-keycap-and-label hint. (f) Searching is a bare word under the last row; the search icon becomes the running ring while it works.</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today</span>
+<div class="ovl" style="height:auto">
+<div class="osearch"><svg><use href="#search"/></svg><span style="flex:1">app</span><span class="esc">Esc</span></div>
+<div class="otabs"><span class="otab on" style="height:32px">All</span><span class="otab" style="height:32px">Threads</span><span class="otab" style="height:32px">Files</span></div>
+<div class="olbl">Threads</div>
+<div class="orow sel ring"><svg><use href="#compose"/></svg><span class="t">Hello and Yokai assistance request</span><span class="m">Yokai starter · 7d</span></div>
+<div class="orow"><svg><use href="#compose"/></svg><span class="t">Transport-web repository overview</span><span class="m">Transport Migration · 19h</span></div>
+<div class="olbl" style="padding-top:0">Searching</div>
+<div class="ofoot"><span class="btn" style="height:28px;gap:6px"><svg><use href="#pin"/></svg>Pin <kbd>⌘P</kbd></span><span style="flex:1"></span><span class="meta"><kbd>↑</kbd> <kbd>↓</kbd> Navigate</span><span class="meta"><kbd>↵</kbd> Open</span></div></div></div>
+<div class="col"><span class="tag after">Proposed</span>
+<div class="ovl">
+<div class="osearch"><svg class="spin" style="color:var(--info)"><use href="#ring"/></svg><span style="flex:1">app</span><button class="ib"><svg><use href="#x"/></svg></button></div>
+<div class="otabs"><span class="otab on">All</span><span class="otab">Threads</span><span class="otab">Files</span></div>
+<div class="olbl">Threads</div>
+<div class="orow sel"><svg><use href="#msg"/></svg><span class="t">Hello and Yokai assistance request</span><span class="m">Yokai starter · 7d</span></div>
+<div class="orow"><svg><use href="#msg"/></svg><span class="t">Transport-web repository overview</span><span class="m">Transport Migration · 19h</span></div>
+<div style="flex:1"></div>
+<div class="ofoot"><span class="meta"><kbd>⌘P</kbd> Pin</span><span style="flex:1"></span><span class="meta"><kbd>↑</kbd> <kbd>↓</kbd> Navigate</span><span class="meta"><kbd>↵</kbd> Open</span></div></div>
+<p class="meta">Fixed 420 px tall; the empty state centers inside the same box.</p></div>
+</div></section>
+
+<!-- 12 -->
+<section class="item"><div class="head"><h2>12 · Right sidebar, tab by tab</h2>
+<p class="why">Reviewed the tab bar, Files (with and without a file), Changes and Terminal, plus the reply actions that sit beside them. Each part below has its own fix.</p></div>
+
+<div class="head"><h2 style="font-size:14px">12a · Tab bar truncates its own labels</h2>
+<p class="why">With four tabs open the labels are cut to "_a", "Ch", "Ter" and "F", and the app adds an ellipsis to most of them, which breaks the no-ellipsis rule for fixed labels. Fix: only the active tab shows its name; the others collapse to their 16 px icon with a tooltip, so the strip never truncates. The Terminal tab also reuses the Tools page icon; it gets a terminal prompt icon.</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today</span><div class="row" style="background:var(--canvas);border-radius:14px;padding:8px;gap:4px;color:var(--muted);font-size:13px">
+<span class="otab" style="width:56px;padding:0 8px;overflow:hidden;white-space:nowrap">_app</span><span class="otab" style="width:52px;padding:0 8px">Chan</span><span class="otab" style="width:52px;padding:0 8px">Term</span><span class="otab on" style="width:28px;padding:0 8px">F</span><button class="ib"><svg><use href="#plus"/></svg></button></div></div>
+<div class="col"><span class="tag after">Proposed</span><div class="row" style="background:var(--canvas);border-radius:14px;padding:8px;gap:4px;color:var(--muted);font-size:13px">
+<button class="ib"><svg><use href="#file"/></svg></button><button class="ib"><svg><use href="#merge"/></svg></button><button class="ib"><svg><use href="#term"/></svg></button><span class="otab on" style="gap:8px;padding:0 8px"><svg><use href="#folder"/></svg>Files</span><button class="ib"><svg><use href="#plus"/></svg></button></div></div>
+</div>
+
+<div class="head"><h2 style="font-size:14px">12b · Changes: three header rows and a dim Commit button</h2>
+<p class="why">Branch plus Commit, then scope plus three icons, then the file row make three stacked bars. Commit is a mid-gray block with a seam, so it reads as disabled. Fix: two rows. Row one holds branch and scope as text triggers and the icon buttons; the primary Commit is light gray with dark text, and its menu is a separate ghost icon button.</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today</span><div class="box" style="display:grid;gap:8px">
+<div class="row"><span class="row" style="gap:6px"><svg><use href="#branch"/></svg>main<svg style="width:12px"><use href="#chevd"/></svg></span><span style="flex:1"></span><span style="display:inline-flex;height:28px;border-radius:10px;background:#7a7a7a;color:#222;align-items:center;gap:6px;padding:0 12px;font-weight:600"><svg><use href="#check"/></svg>Commit</span><span style="display:inline-grid;place-items:center;height:28px;width:28px;border-radius:10px;background:#7a7a7a;color:#222;margin-left:1px"><svg><use href="#chevd"/></svg></span></div>
+<div class="row"><span>Uncommitted</span><svg style="width:12px"><use href="#chevd"/></svg><span style="flex:1"></span><button class="ib"><svg><use href="#refresh"/></svg></button><button class="ib"><svg><use href="#expand"/></svg></button><button class="ib"><svg><use href="#file"/></svg></button></div>
+<div class="row" style="background:var(--raised);border-radius:10px;height:30px;padding:0 8px"><svg style="width:12px"><use href="#chevd"/></svg><span style="text-decoration:line-through;color:var(--muted)">architecture.md</span><span class="meta">A</span><span style="flex:1"></span><span class="meta"><span style="color:var(--positive)">+230</span> <span style="color:var(--danger)">−0</span></span><span class="meta">○○○</span><i style="width:16px;height:16px;border-radius:3px;background:var(--inset);border:1px solid var(--line)"></i></div></div></div>
+<div class="col"><span class="tag after">Proposed</span><div class="box" style="display:grid;gap:8px">
+<div class="row"><span class="row" style="gap:6px"><svg><use href="#branch"/></svg>main<svg style="width:12px"><use href="#chevd"/></svg></span><span class="meta">·</span><span class="row" style="gap:6px">Uncommitted<svg style="width:12px"><use href="#chevd"/></svg></span><span style="flex:1"></span><button class="ib"><svg><use href="#refresh"/></svg></button><button class="ib"><svg><use href="#expand"/></svg></button></div>
+<div class="row"><span style="flex:1"></span><span class="btn" style="background:#d9d9d9;color:#161616;font-weight:600"><svg><use href="#check"/></svg>Commit</span><button class="ib"><svg><use href="#chevd"/></svg></button></div>
+<div class="row" style="background:var(--raised);border-radius:10px;height:30px;padding:0 8px"><svg style="width:12px"><use href="#chevd"/></svg><span>architecture.md</span><span class="meta" style="color:var(--positive)">A</span><span style="flex:1"></span><span class="meta"><span style="color:var(--positive)">+230</span> <span style="color:var(--danger)">−0</span></span><button class="ib" style="width:24px;height:24px"><svg><use href="#ellipsis"/></svg></button><i style="width:16px;height:16px;border-radius:6px;background:var(--inset);border:1px solid var(--edge)"></i></div></div>
+<p class="meta">Struck-through names are kept for deleted files only. A added is positive, M is muted, D is danger with the strike. The checkbox is the shared squircle one.</p></div>
+</div>
+
+<div class="head"><h2 style="font-size:14px">12c · Files: bare empty text and a tree that crowds the preview</h2>
+<p class="why">With no file open the preview says "Select a file to preview." in small centered text, and the tree keeps a fixed 130 px with names cut mid-word. Fix: the shared empty state (icon tile, heading, one line), and the tree on its own row-height rules at 168 px minimum so names show whole, collapsing behind the tree icon when the pane is narrower than 480 px (see mock 10).</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today</span><div class="box" style="height:130px;display:grid;place-items:center;font-size:13px;color:var(--subtle)">Select a file to preview.</div></div>
+<div class="col"><span class="tag after">Proposed</span><div class="box" style="height:130px"><div class="empty" style="padding:16px"><div class="tile"><svg><use href="#file"/></svg></div><h2>No file open</h2><p class="meta">Choose a file from the tree to preview it.</p></div></div></div>
+</div>
+
+<div class="head"><h2 style="font-size:14px">12d · Terminal: missing glyphs</h2>
+<p class="why">The prompt shows empty boxes where the branch and Node symbols belong, because the terminal font stack has no symbol font. Fix: add the bundled symbols-only fallback to the terminal font family so prompts like starship render. No visual redesign needed; shown here for approval of adding the font.</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today</span><div class="box mono" style="font-size:13px;line-height:20px;color:var(--muted)">transport-web on <span style="color:#f5c2e7">▯ main [?]</span> via <span style="color:#a6e3a1">▯ v20.13.0</span></div></div>
+<div class="col"><span class="tag after">Proposed</span><div class="box mono" style="font-size:13px;line-height:20px;color:var(--muted)">transport-web on <span style="color:#f5c2e7">⎇ main [?]</span> via <span style="color:#a6e3a1">⬢ v20.13.0</span></div></div>
+</div>
+
+<div class="head"><h2 style="font-size:14px">12e · Reply action buttons are 28×24 and 24×24</h2>
+<p class="why">Copy reply and Retry under each reply differ from each other and from the 28 px control size. Fix: two 28×28 ghost icon buttons, with the timestamp in Meta style at the end.</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today</span><div class="row guide"><button class="ib" style="width:28px;height:24px"><svg><use href="#copy"/></svg></button><button class="ib" style="width:24px;height:24px"><svg><use href="#refresh"/></svg></button><span class="meta">17 Dec, 19:38</span></div></div>
+<div class="col"><span class="tag after">Proposed</span><div class="row"><button class="ib guide"><svg><use href="#copy"/></svg></button><button class="ib guide"><svg><use href="#refresh"/></svg></button><span class="meta">17 Dec, 19:38</span></div></div>
+</div>
+</section>
+
+<!-- 13 -->
+<section class="item"><div class="head"><h2>13 · Everything else reviewed</h2>
+<p class="why">Settings (all pages), menus, dialogs, Summary, Find, approvals, plan dock, tool rows, diffs, failure, collapsed sidebar and the new-thread draft. Findings below; the rest matched DESIGN.md.</p></div>
+
+<div class="head"><h2 style="font-size:14px">13a · A failed turn is bare red text</h2>
+<p class="why">DESIGN.md says failures are inline notices with a shape and words, never color alone. Today the mock failure is one line of red text under the reply, with no ✕, title or action. Fix: the shared danger notice.</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today</span><p style="color:var(--danger)">The mock agent simulated a failure. Choose Reply and send another message.</p></div>
+<div class="col"><span class="tag after">Proposed</span>
+<div style="background:#e8938c24;border-radius:14px;padding:12px 16px;display:grid;gap:8px">
+<div class="row" style="color:var(--danger);font-weight:600"><svg><use href="#x"/></svg>The turn failed</div>
+<div style="color:var(--ink)">The mock agent simulated a failure. Choose Reply and send another message.</div>
+<div class="row"><button class="btn">Retry</button><button class="btn" style="background:transparent;color:var(--muted)">Copy details</button></div></div></div>
+</div>
+
+<div class="head"><h2 style="font-size:14px">13b · Destructive actions use the neutral button</h2>
+<p class="why">Delete all threads (Privacy and data), Revoke (Permissions) and Reset all settings (About) look the same as Export or Show folder. DESIGN.md: danger actions use the danger tint. Fix: the danger variant for those three.</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today</span><div class="row"><button class="btn">Export</button><button class="btn">Delete</button><button class="btn">Revoke</button></div></div>
+<div class="col"><span class="tag after">Proposed</span><div class="row"><button class="btn">Export</button><button class="btn" style="background:#e8938c24;color:var(--danger)">Delete</button><button class="btn" style="background:#e8938c24;color:var(--danger)">Revoke</button></div></div>
+</div>
+
+<div class="head"><h2 style="font-size:14px">13c · Text Copy buttons in About</h2>
+<p class="why">Version and Copy diagnostics use a text button reading Copy. DESIGN.md: every copy action is the shared CopyButton, a copy icon that turns to a check for two seconds.</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today</span><div class="row"><span style="flex:1">Version <span class="meta">0.1.0</span></span><button class="btn">Copy</button></div></div>
+<div class="col"><span class="tag after">Proposed</span><div class="row"><span style="flex:1">Version <span class="meta">0.1.0</span></span><button class="ib" aria-label="Copy"><svg><use href="#copy"/></svg></button><button class="ib" style="color:var(--positive)" aria-label="Copied"><svg><use href="#check"/></svg></button></div><p class="meta">Second button shows the two-second confirmed state.</p></div>
+</div>
+
+<div class="head"><h2 style="font-size:14px">13d · Menus mix rows with and without icons</h2>
+<p class="why">In the sidebar options menu, Sort by recent and Width have no icon but Peek and Collapse all projects do, so labels start at two different edges. Fix: every row has an icon, with tick-only rows keeping the tick at the end.</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today</span>
+<div class="sbrow" style="padding-left:12px">Sort by recent</div><div class="sbrow"><svg><use href="#sliders"/></svg>Peek</div><div class="sbrow" style="padding-left:12px">Width</div><div class="sbrow"><svg><use href="#folder"/></svg>Collapse all projects</div></div>
+<div class="col"><span class="tag after">Proposed</span>
+<div class="sbrow"><svg><use href="#refresh"/></svg>Sort by recent</div><div class="sbrow"><svg><use href="#sliders"/></svg>Peek</div><div class="sbrow"><svg><use href="#expand"/></svg>Width</div><div class="sbrow"><svg><use href="#folder"/></svg>Collapse all projects</div></div>
+</div>
+
+<div class="head"><h2 style="font-size:14px">13e · Settings: three controls for one job</h2>
+<p class="why">Start in Plan mode is an Off / On segmented control while every other on/off setting is a Switch. Font size and Scrollback show as small pills of different widths from the Default text editor button. Fix: a Switch for Plan mode, and number fields at the shared 28 px height with one width (96 px).</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today</span><div class="row"><span style="flex:1">Start in Plan mode</span><span class="seg"><span class="on">Off</span><span>On</span></span></div>
+<div class="row"><span style="flex:1">Font size</span><span class="chip" style="height:24px;border-radius:8px;background:var(--raised);border:0;color:var(--ink)">13 px</span></div><div class="row"><span style="flex:1">Scrollback</span><span class="chip" style="height:24px;border-radius:8px;background:var(--raised);border:0;color:var(--ink);padding:0 12px">5,000</span></div></div>
+<div class="col"><span class="tag after">Proposed</span><div class="row"><span style="flex:1">Start in Plan mode</span><span style="width:36px;height:20px;border-radius:6px;background:var(--raised);position:relative"><i style="position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:4px;background:var(--subtle)"></i></span></div>
+<div class="row"><span style="flex:1">Font size</span><span class="field" style="width:96px;height:28px;border-radius:10px;justify-content:flex-end;color:var(--ink)">13 px</span></div><div class="row"><span style="flex:1">Scrollback</span><span class="field" style="width:96px;height:28px;border-radius:10px;justify-content:flex-end;color:var(--ink)">5,000</span></div></div>
+</div>
+
+<div class="head"><h2 style="font-size:14px">13f · Step count disagrees between dock and Summary</h2>
+<p class="why">While step 1 runs the plan dock says "1 of 2" and the Summary says "0 of 2" above a bar that is already half filled. Fix: both say "Step 1 of 2" while running and "2 of 2 done" at the end, and the bar fills only for completed steps.</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today</span><div class="row"><span class="meta">1 of 2</span><span>Find why the test is flaky</span></div><div class="row"><span class="lbl">Progress</span><span style="flex:1"></span><span class="meta">0 of 2</span></div><div class="row" style="gap:4px"><i style="height:4px;flex:1;border-radius:4px;background:var(--ink)"></i><i style="height:4px;flex:1;border-radius:4px;background:var(--edge)"></i></div></div>
+<div class="col"><span class="tag after">Proposed</span><div class="row"><span class="meta">Step 1 of 2</span><span>Find why the test is flaky</span></div><div class="row"><span class="lbl">Progress</span><span style="flex:1"></span><span class="meta">Step 1 of 2</span></div><div class="row" style="gap:4px"><i style="height:4px;flex:1;border-radius:4px;background:var(--edge)"></i><i style="height:4px;flex:1;border-radius:4px;background:var(--edge)"></i></div></div>
+</div>
+
+<div class="head"><h2 style="font-size:14px">13g · Tool rows and diffs</h2>
+<p class="why">In the opened activity list, Read, Edited and Ran carry a bold verb but Agent plan and Approval decisions do not. The diff header repeats the file name already on the row above, and added and removed lines fill the full row in a strong red and green. DESIGN.md: a light tint, with the code in ink. Fix: every row verb in the same weight, the diff header keeps only the change count, previous and next, and Unified or Split, and the tints drop to the soft values.</p></div>
+<div class="pair">
+<div class="col"><span class="tag before">Today</span>
+<div class="row" style="padding:0 8px;height:30px"><svg><use href="#file"/></svg><b>Edited</b><span class="mono" style="font-size:13px">sample.test.ts</span></div>
+<div class="row" style="padding:0 8px;height:30px"><svg><use href="#file"/></svg><span class="mono" style="font-size:13px">sample.test.ts</span><span class="meta" style="flex:1;text-align:right">1 change</span></div>
+<div class="mono" style="font-size:13px;line-height:20px;background:#5a2a2c;padding:0 12px">1 − const file = 'shared.db';</div><div class="mono" style="font-size:13px;line-height:20px;background:#244a2c;padding:0 12px">1 + const dir = await makeTempDir();</div></div>
+<div class="col"><span class="tag after">Proposed</span>
+<div class="row" style="padding:0 8px;height:30px"><svg><use href="#file"/></svg><b>Edited</b><span class="mono" style="font-size:13px">sample.test.ts</span></div>
+<div class="row" style="padding:0 8px;height:30px"><span class="meta">1 change</span><span style="flex:1"></span><button class="ib"><svg><use href="#chevd" style="transform:rotate(180deg)"/></svg></button><button class="ib"><svg><use href="#chevd"/></svg></button><span class="seg"><span class="on">Unified</span><span>Split</span></span></div>
+<div class="mono" style="font-size:13px;line-height:20px;background:#e8938c24;padding:0 12px">1 − const file = 'shared.db';</div><div class="mono" style="font-size:13px;line-height:20px;background:#9abd9e1f;padding:0 12px">1 + const dir = await makeTempDir();</div></div>
+</div>
+</section>
+
+<div class="note"><h2>Not changed, already on system</h2>
+<p class="meta">Squircle corners are applied app-wide by the theme. Search overlay, Settings groups, Appearance segmented controls, empty states and the plus menu match DESIGN.md. Half-step spacing (6 px and 10 px) is used in about 120 places; I would fix those inside each component as it is touched, not as a sweep.</p></div>
+</main></body></html>

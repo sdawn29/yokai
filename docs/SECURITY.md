@@ -165,6 +165,8 @@ The uncommitted-changes read also asks Git which branch each folder is on, with 
 
 **Search files** walks the thread's or project's own folders in the main process. It reads names only, never contents, does not follow links, stops after 20,000 entries or a cancelled request, and returns at most 100 files. The renderer sends a thread or project and the text to match, never a folder.
 
+The command palette uses the same workspace scope and file reader as the Files pane. Its local history stores item identifiers, including workspace IDs and file paths for recent and pinned files. Search text, snippets and file contents are excluded. Saved paths still go through the desktop workspace checks when opened.
+
 ## Project skills
 
 The workbench sends project and folder IDs plus a single skill directory name. Main looks only in registered source folders at `.agents/skills/<name>/SKILL.md`, rejects symlink paths, and bounds directory scanning and file size. It verifies the file identity and its resolved directory around the read. Companion files and scripts are outside this lookup. Yokai displays skill files as plain text and adds them to the editable draft only when requested. The usual Send action transfers the draft to the chosen agent and records it in local history. Treat the text in project skills as untrusted before deciding to send it.

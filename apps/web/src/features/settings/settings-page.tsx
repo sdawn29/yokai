@@ -48,7 +48,7 @@ export function SettingsPage({ panel, provider }: { panel: SettingsPanel; provid
 
   return <WorkspaceFrame section="Settings" title={title} parent="Settings" heading={false}
     sidebar={<SettingsNavigation page={needle ? undefined : page} selected={selected} query={query} onQuery={setQuery} />}>
-    <section className="page-content @container" aria-labelledby="settings-panel">
+    <section className="page-content page-centered @container" aria-labelledby="settings-panel">
       {needle ? <SettingsSearch query={needle} onOpen={open} />
         : page === 'providers' ? <ProviderPanel title={title} selected={selected ?? 'claude'} />
         : <Page key={page} page={page} projectId={projectId} onProject={setProjectId} />}

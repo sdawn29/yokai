@@ -123,12 +123,16 @@
 @layer utilities {
   p[role="alert"] { color: var(--color-danger); }
 
+  /* Keyboard focus is a fill one step past selected, with no outline. */
   :focus-visible:not(.ui-focus-delegate, .ui-input) {
-    outline: var(--ui-focus-width) solid var(--color-ink);
-    outline-offset: 2px;
-
+    outline: none;
+    background-color: var(--color-edge);
+    @media (prefers-contrast: more) {
+      outline: var(--ui-focus-width) solid var(--color-ink);
+      outline-offset: calc(-1 * var(--ui-focus-width));
+    }
     @media (forced-colors: active) {
-      outline-color: Highlight;
+      outline: var(--ui-focus-width) solid Highlight;
     }
   }
 
@@ -170,17 +174,13 @@
 }
 
 @utility ui-focus-ring {
-  outline: var(--ui-focus-width) solid var(--color-ink);
-  outline-offset: calc(-1 * var(--ui-focus-width));
-  @media (forced-colors: active) {
-    outline-color: Highlight;
-  }
-}
-
-/* Rows sit flush inside scroll containers, which would clip an outer ring. */
-@utility ui-focus-inside {
-  &:focus-visible {
+  background-color: var(--color-edge);
+  @media (prefers-contrast: more) {
+    outline: var(--ui-focus-width) solid var(--color-ink);
     outline-offset: calc(-1 * var(--ui-focus-width));
+  }
+  @media (forced-colors: active) {
+    outline: var(--ui-focus-width) solid Highlight;
   }
 }
 
@@ -308,7 +308,7 @@
 }
 
 @utility ui-list-link {
-  @apply ui-row ui-focus-inside rounded-control ui-squircle text-ink no-underline hover:bg-raised motion-safe:transition-colors;
+  @apply ui-row rounded-control ui-squircle text-ink no-underline hover:bg-raised motion-safe:transition-colors;
   li:first-child > & { border-start-start-radius: var(--radius-surface); border-start-end-radius: var(--radius-surface); }
   li:last-child > & { border-end-start-radius: var(--radius-surface); border-end-end-radius: var(--radius-surface); }
 }
@@ -350,6 +350,8 @@
     @apply relative m-0 inline-flex h-5 w-9 shrink-0 items-center rounded-md border border-solid border-[#6a6a6a] bg-transparent p-px data-checked:border-primary data-checked:bg-primary motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out;
   }
 
+  .ui-switch:focus-visible[data-checked] { @apply bg-primary-hover; }
+
   .ui-switch-thumb {
     @apply size-3.5 rounded-sm bg-subtle motion-safe:transition-[translate,background-color] motion-safe:duration-150 motion-safe:ease-out;
   }
@@ -367,11 +369,12 @@
   }
 
   .ui-input {
-    @apply ui-edge appearance-none rounded-field ui-squircle bg-inset text-ui text-ink caret-ink placeholder:text-muted motion-safe:transition-colors;
+    @apply appearance-none rounded-field ui-squircle border border-solid border-transparent bg-inset text-ui text-ink caret-ink placeholder:text-muted motion-safe:transition-colors;
   }
 
-  .ui-input[data-invalid]:focus-visible {
-    border-color: var(--color-edge);
+  /* A field is a fill with no resting edge; only an error draws a hairline. */
+  .ui-input[data-invalid] {
+    border-color: var(--color-danger);
   }
 
   .ui-input-shell {
@@ -383,7 +386,7 @@
   }
 
   .ui-input:disabled {
-    @apply cursor-not-allowed border-line bg-panel text-muted;
+    @apply cursor-not-allowed bg-panel text-muted;
   }
 
   .pane-selection {

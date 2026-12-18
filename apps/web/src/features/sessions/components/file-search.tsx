@@ -28,7 +28,7 @@ export function FileSearch({ scope, roots, query, onQueryChange, onOpen }: {
   const current = wanted === asked;
 
   return <>
-    <div className="shrink-0 px-2 pt-2">
+    <div className="shrink-0 px-1 pt-1">
       <SearchField label="Search files" value={query} maxLength={256} onChange={(event) => onQueryChange(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Escape' && query) {
@@ -37,7 +37,7 @@ export function FileSearch({ scope, roots, query, onQueryChange, onOpen }: {
           } else if (event.key === 'Enter' && current && data?.entries[0]) onOpen(data.entries[0].path);
         }} />
     </div>
-    {wanted && <div className="min-h-0 flex-1 overflow-auto overscroll-contain p-2">
+    {wanted && <div className="min-h-0 flex-1 overflow-auto overscroll-contain p-1">
       {error ? <p role="alert" className="px-1.5 text-xs wrap-anywhere">{error.message}</p>
         : !data ? <p role="status" className="px-1.5 text-xs text-muted">Searching</p>
           : !data.entries.length ? <p role="status" className="px-1.5 text-xs text-muted">No matching files.</p>

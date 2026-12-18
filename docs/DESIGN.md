@@ -66,6 +66,8 @@ Rules:
 - Access levels each have an icon and a color, on the chip and in the menus: Ask ink and a hand, Accept edits violet and a pencil, Auto caution and a bolt, Full access danger and a shield. In the chip's menu the chosen row is filled with its tint and has no tick; in the **+** submenu it has a tick. A menu row is one line; a setting of several values shows the current one at its end and opens the rest to the side.
 - Every rounded corner is a squircle except a radio, which stays a circle so one choice never looks like several.
 - Provider marks keep their own colors, such as Claude Code's terracotta.
+- A file preview's header has one joined editor button on a single raised fill with a hairline between its halves: the left half shows the logo and name of the editor last used (Default for the system editor) and opens the file there; the chevron half opens a menu of Default text editor and each editor found on the computer (VS Code, Cursor, Zed, Windsurf, Sublime Text, Xcode, each with its own app icon), then Show in Finder and Editor settings. Choosing an editor opens the file and saves it as the one the button uses. The line number column has the file's own background and a hairline on its right edge. Mock: `docs/mocks/file-preview-editor-menu.html`.
+- Scroll bars float over the content and take no room: the native ones are off (`scrollbar-width: none`) and `overlayScrollbars` draws a 4 px pill in ink at low opacity, only while an area scrolls (about a second, then it fades). Pointing at the pill thickens it to 8 px and brightens it, and it can be dragged. There is no rail or track. An area that scrolls without a bar, such as the tab strip, carries `data-no-scrollbar`. Mock: `docs/mocks/scroll-bars.html`.
 - Diffs use positive and danger for added and removed lines; code uses syntax colors only in code blocks, file previews and diff lines, from the Catppuccin Mocha palette. The terminal is the other place: its 16 colors are the same palette, on the canvas, in 13 px monospace with no frame or padding box around it.
 
 ## Typography
@@ -141,7 +143,7 @@ Use these from `@yokai/ui`. Each wraps a UI SDK primitive; follow the `ui-sdk` s
 - `SegmentedControl` (and `PickerChoices` in the model picker) chooses between two to four options: an `inset` track with the selected segment in `selected` and semibold.
 - `PickerSlider` chooses along an ordered scale, such as effort.
 - `Switch` and `SwitchRow` change settings that apply at once.
-- `Select` and `ActionMenu` open floating lists; their triggers use a label or chip with no chevron. The **Changes** tab is the exception: its folder, branch, scope and Git action dropdowns sit among plain text and show a 12 px `Chevron`.
+- `Select` and `ActionMenu` open floating lists; their triggers use a label or chip with no chevron. The **Changes** tab is the exception: its folder, branch and Git action dropdowns sit among plain text and show a 12 px `Chevron`.
 
 ### Status label
 
@@ -211,7 +213,11 @@ Agent replies are Markdown laid out as a document. First and second level headin
 
 ### Files
 
-The utility pane's tab row holds **Browser** and **Files** as a segmented choice. The tree uses 28 px rows indented 16 px per level, with a file's change marker at the end (M in positive, ? in caution). The preview below has its own header (file name, then folder in subtle text) and monospace lines with numbers; a highlighted line uses the positive tint.
+The utility pane's tab row holds **Browser** and **Files** as a segmented choice. The tree uses 28 px rows with 4 px of padding around the tree, indented 8 px per level, with a changed file's marker at the end (M and A in positive, D in danger, U and ? in caution; the letter is decorative and hidden from assistive technology, so a file's accessible name stays its name). Mock: `docs/mocks/file-tree.html`. The preview below has its own header (file name, then folder in subtle text) and monospace lines with numbers; a highlighted line uses the positive tint.
+
+### Changes
+
+One 44 px bar of `FlatTabs` (**Last turn**, **Uncommitted**, **Commits**; the chosen tab takes the `selected` fill and the rest are bare text, each with a subtle count after it) and three icon buttons: Refresh, **View options** (a menu with an icon on each row) and the file list. A 32 px context line follows with the branch, ahead and behind, and the totals. A file's header is a `sidebar` fill with no hairline: checkbox (uncommitted only), chevron, icon, name, folder, counts, **Viewed** and the menu. In **Uncommitted** a 48 px bar under a hairline holds select-all, the selected count and the Git button. Below 480 px the tabs keep only the chosen count and Refresh moves into View options. Mocks: `docs/mocks/changes-tab-a.html` (frames) and `docs/mocks/changes-header.html` (header options; flat tabs chosen). Commit detail (its files and diffs) is not built; it needs a history API that returns a commit's files.
 
 ### Extensions
 
@@ -231,7 +237,7 @@ The runner page lists the registered tools across the top, then has the title, a
 
 ### Search
 
-Search opens as a level 2 overlay with the field on top (search icon, placeholder, **esc** hint) and result rows that name their kind (Thread, or the extension for a command) at the end.
+Search opens as a level 2 overlay up to 40 rem wide. The field and Escape button sit above compact category filters that wrap to two rows on narrow windows. Only the grouped results scroll. Each row has an icon and title, with the project, time, status or shortcut alongside it. Message matches show a snippet beneath the title. Keep the pin action, navigation hints and current Enter action in the footer.
 
 ## Motion
 
@@ -248,7 +254,7 @@ Command results stack at the bottom right and stay until dismissed. The stack mo
 ## Accessibility and interaction
 
 - Text meets 4.5:1 against its background, including 12 px labels and text on soft tints.
-- Keyboard focus is a 2 px ink ring, drawn inside rows in lists, pickers and trees; it strengthens with increased contrast and uses the system highlight in forced colors.
+- Keyboard focus is a flat fill one step past selected (`--color-edge`) with no ring or outline, so a focused row that is also selected still reads. Primary and danger buttons and checked switches take their hover fill. With increased contrast it adds a 2 px ink inset outline, and in forced colors the system highlight. See `docs/mocks/keyboard-focus.html`.
 - Every icon-only control has an accessible name. Status is never conveyed by color alone.
 - Real buttons, links and inputs only; no click handlers on generic elements.
 - Streaming text fades in word by word over 320 ms at an even pace, and the view glides after it instead of jumping a line.
@@ -257,7 +263,7 @@ Command results stack at the bottom right and stay until dismissed. The stack mo
 
 ## Changes from today
 
-The audit's nine changes are all in the code as of December 2026:
+The audit's changes are all in the code as of December 2026:
 
 1. **Type.** Body text is 14 px `text-ui` throughout; 15 px remains for headings. Group labels are sentence case.
 2. **Tokens.** `theme.css` defines `info` and a `-soft` tint for every tone (`bg-positive-soft`, `bg-caution-soft`, `bg-danger-soft`, `bg-info-soft`), with `caution` and `danger` at the strong values above. Each strong value keeps at least 5.8:1 against the canvas, sidebar and panel fills and against its own tint.
@@ -268,6 +274,21 @@ The audit's nine changes are all in the code as of December 2026:
 7. **Settings.** The sidebar holds a settings search and pages grouped App, Agents, Workspace and System. Rows sit in boxed `ui-list` groups with the label and description at the start and the control, with **Reset** when changed, at the end. Providers stays one combined list with a kind filter, and provider pages open from it under **Settings / Providers**. A light theme swaps the same tokens under `data-theme="light"`.
 8. **Composer.** The box holds the message and Send; project and model are chips (`ui-chip`) beneath it. `/` opens a short command menu (`SlashMenu`, 17rem) at the start of the draft or after any space, so it works in the middle of a message: up to three skills, then Model, Effort, Context, Access and Plan mode (each only when the agent offers it, with the current value at the row's end and its levels in the card, applied on click), Project, New thread and extension commands with their shortcuts, then All commands. A row with a chevron opens a rounded card on its right while highlighted: a skill's description (read from its file when pointed at), for Model, the models of every agent (the agent in use first, the current one checked) that switch the thread when clicked; Enter on Model still opens the full picker; or, for All skills and All commands, the full list with the description of the one in focus in a second rounded card beside it. Typing replaces the menu with matching commands in one grouped list. From the keyboard, Right enters the card of the highlighted row, Up and Down move inside it (the active choice is announced), Enter or Tab picks, and Left or Escape returns to the list. The cards hide below 44rem.
 9. **Empty and preview states.** `EmptyState` is flat at the page inset with an icon tile; preview-only commands say why they are unavailable.
+
+10. **Design review.** A second walk through the Electron app (mocks in `mocks/design-review.html`) fixed the following:
+    - Every icon button is 28 × 28, including menu triggers, copy buttons, message actions and the viewer's zoom controls, which are icons rather than the characters − and +.
+    - Fields draw no resting edge; only an error draws a hairline. The composer's Send button is a flat fill.
+    - A chip uses the sans face throughout, so a branch is not monospace. The agent's name leaves the model chip below 42 rem.
+    - Every row of a menu has an icon when any row does; the sidebar options menu has one on each row. Ellipsis menus use the solid dots.
+    - Each settings page and each pane tab has its own icon: bell, plug, terminal, info. `TerminalIcon` is a prompt window and `CodeIcon` is for tools, so no two meanings share a glyph.
+    - Settings, Extensions and Tools are centred in the workspace at their own capped width (`page-centered`); other pages sit 32 px from the workspace edge. Tools has a title and a Tools / Runner breadcrumb.
+    - Destructive settings buttons (Delete, Revoke, Reset) use the danger variant, and About's Copy buttons are `CopyButton`. A switch, not an Off and On segment, turns Plan mode on.
+    - Search (Command K) is a fixed 420 px panel, keeps the keyboard focus ring on the highlighted row, uses a message icon for threads, a 28 px Close icon and tabs, shows the running ring in place of the search icon while it works, and lists Pin, Navigate and Open as the same keycap and label.
+    - Pane tabs always show their full names. The tab strip scrolls sideways instead of shrinking or cutting a name; the selected tab scrolls into view.
+    - In Changes the Commit button and its menu are two buttons, not a split block. A struck name means a deleted file; a file left out of a commit is only dimmed. An empty Files preview uses `EmptyState`.
+    - A failed turn is the danger notice, never bare red text. The plan dock and Summary both say "Step N of M" while running. Plan progress marks are 4 px squircles and the update dot is a squircle.
+    - Pages an agent draws start from a base stylesheet that gives plain buttons the Yokai look and squircle corners.
+    - The terminal falls back to an installed Nerd Font for prompt symbols. Bundling a symbols font is not done yet.
 
 Thread rows in the sidebar show a state shape before the name: needs you, failed, running, or unread once a reply finishes unseen. Screen readers hear it as the link's description.
 

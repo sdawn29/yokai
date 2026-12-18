@@ -1,7 +1,7 @@
 import { BranchIcon, Button, ComposeIcon, CopyButton, RetryIcon, Tooltip } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 
-const action = 'size-6 min-h-6! min-w-6! shrink-0 justify-center rounded-control p-0! text-subtle hover:bg-raised hover:text-ink';
+const action = 'size-control min-h-control! min-w-control! shrink-0 justify-center rounded-control p-0! text-subtle hover:bg-raised hover:text-ink';
 const copy = (text: string) => workbenchClient.agents.copyReplyCode(text);
 // Faded rather than removed, so nothing moves and the buttons stay in the tab order. Touch has no hover.
 const reveal = 'flex items-center gap-0.5 opacity-0 transition-opacity motion-reduce:transition-none group-hover/message:opacity-100 group-has-[:focus-visible]/message:opacity-100 pointer-coarse:opacity-100';

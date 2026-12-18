@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Mock: scroll bars</title>
+<style>
+:root{--canvas:#fbfbfb;--panel:#fff;--raised:#ebebeb;--selected:#e2e2e2;--line:#e4e4e4;--edge:#d4d4d4;--ink:#161616;--muted:#4a4a4a;--subtle:#666;--thumb:#00000033;--thumb-hover:#00000066;--thumb-active:#0000008c;--control:10px;--field:14px;--sans:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;--mono:ui-monospace,'SF Mono',monospace}
+:root.dark{--canvas:#0f0f0f;--panel:#1b1b1b;--raised:#252525;--selected:#2e2e2e;--line:#292929;--edge:#383838;--ink:#f2f2f2;--muted:#b4b4b4;--subtle:#949494;--thumb:#ffffff2e;--thumb-hover:#ffffff5c;--thumb-active:#ffffff80}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:14px/20px var(--sans);padding:32px}
+h1{font-size:20px;line-height:28px;margin:0 0 4px}.lead{margin:0 0 24px;color:var(--muted);max-width:75ch}
+.theme{position:fixed;top:16px;right:16px;height:28px;padding:0 12px;border:0;border-radius:var(--control);background:var(--raised);color:var(--ink);font:inherit;font-size:13px;z-index:5}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:32px;align-items:start}
+h2{font-size:13px;line-height:18px;margin:0 0 4px}.why{font-size:13px;line-height:18px;color:var(--subtle);margin:0 0 12px;min-height:54px}
+.pane{height:300px;overflow:auto;border:1px solid var(--line);border-radius:var(--field);background:var(--canvas);outline:none}
+.pane pre{margin:0;padding:10px 12px;font:12px/20px var(--mono);color:var(--ink);width:max-content}
+/* Today: the browser default */
+/* A: thin, no track, thumb with inset */
+.a::-webkit-scrollbar{width:12px;height:12px}.a::-webkit-scrollbar-track{background:transparent}
+.a::-webkit-scrollbar-thumb{background:var(--thumb);border-radius:6px;border:4px solid transparent;background-clip:content-box}
+.a::-webkit-scrollbar-thumb:hover{background:var(--thumb-hover);background-clip:content-box;border-width:2px}
+.a::-webkit-scrollbar-thumb:active{background:var(--thumb-active);background-clip:content-box}
+.a::-webkit-scrollbar-corner{background:transparent}
+/* B: shown only while pointing at the pane, thumb grows */
+.b::-webkit-scrollbar{width:12px;height:12px}.b::-webkit-scrollbar-track{background:transparent}
+.b::-webkit-scrollbar-thumb{background:transparent;border-radius:6px;border:4px solid transparent;background-clip:content-box}
+.b:hover::-webkit-scrollbar-thumb{background:var(--thumb);background-clip:content-box}
+.b::-webkit-scrollbar-thumb:hover{background:var(--thumb-hover);background-clip:content-box;border-width:3px}
+.b::-webkit-scrollbar-corner{background:transparent}
+/* C: visible track with a hairline, flat thumb */
+.c::-webkit-scrollbar{width:12px;height:12px;background:var(--panel)}
+.c::-webkit-scrollbar-track{background:var(--panel);border-inline-start:1px solid var(--line)}
+.c::-webkit-scrollbar-thumb{background:var(--selected);border-radius:6px;border:2px solid var(--panel);box-shadow:inset 0 0 0 1px var(--edge)}
+.c::-webkit-scrollbar-thumb:hover{background:var(--edge)}
+.c::-webkit-scrollbar-corner{background:var(--panel)}
+/* D: slim 6 px bar, same as A but narrower, no hover growth */
+.d::-webkit-scrollbar{width:8px;height:8px}.d::-webkit-scrollbar-track{background:transparent}
+.d::-webkit-scrollbar-thumb{background:var(--thumb);border-radius:4px;border:2px solid transparent;background-clip:content-box}
+.d::-webkit-scrollbar-thumb:hover{background:var(--thumb-hover);background-clip:content-box}
+.d::-webkit-scrollbar-corner{background:transparent}
+.tag{font-size:12px;color:var(--subtle)}
+</style></head><body>
+<button class="theme" onclick="document.documentElement.classList.toggle('dark')">Toggle theme</button>
+<h1>Scroll bars</h1>
+<p class="lead">Live panes: scroll, hover the bar and drag it. The first pane is how the app looks today, with the system scroll bar. The others are four proposals for one grayscale bar used in file previews, code blocks, tables, the tree and every other scrolling area. Each pane scrolls both ways so the corner shows too.</p>
+<div class="grid">
+<section><h2>Today</h2><p class="why">The system scroll bar: wide, it follows the macOS setting, and its look differs between light and dark.</p><div class="pane " tabindex="0"><pre> 1  const value1 = compute(source, 1); // a line long enough to scroll sideways as well as down in this pane
+ 2  const value2 = compute(source, 2); // a line long enough to scroll sideways as well as down in this pane
+ 3  const value3 = compute(source, 3); // a line long enough to scroll sideways as well as down in this pane
+ 4  const value4 = compute(source, 4); // a line long enough to scroll sideways as well as down in this pane
+ 5  const value5 = compute(source, 5); // a line long enough to scroll sideways as well as down in this pane
+ 6  const value6 = compute(source, 6); // a line long enough to scroll sideways as well as down in this pane
+ 7  const value7 = compute(source, 7); // a line long enough to scroll sideways as well as down in this pane
+ 8  const value8 = compute(source, 8); // a line long enough to scroll sideways as well as down in this pane
+ 9  const value9 = compute(source, 9); // a line long enough to scroll sideways as well as down in this pane
+10  const value10 = compute(source, 10); // a line long enough to scroll sideways as well as down in this pane
+11  const value11 = compute(source, 11); // a line long enough to scroll sideways as well as down in this pane
+12  const value12 = compute(source, 12); // a line long enough to scroll sideways as well as down in this pane
+13  const value13 = compute(source, 13); // a line long enough to scroll sideways as well as down in this pane
+14  const value14 = compute(source, 14); // a line long enough to scroll sideways as well as down in this pane
+15  const value15 = compute(source, 15); // a line long enough to scroll sideways as well as down in this pane
+16  const value16 = compute(source, 16); // a line long enough to scroll sideways as well as down in this pane
+17  const value17 = compute(source, 17); // a line long enough to scroll sideways as well as down in this pane
+18  const value18 = compute(source, 18); // a line long enough to scroll sideways as well as down in this pane
+19  const value19 = compute(source, 19); // a line long enough to scroll sideways as well as down in this pane
+20  const value20 = compute(source, 20); // a line long enough to scroll sideways as well as down in this pane
+21  const value21 = compute(source, 21); // a line long enough to scroll sideways as well as down in this pane
+22  const value22 = compute(source, 22); // a line long enough to scroll sideways as well as down in this pane
+23  const value23 = compute(source, 23); // a line long enough to scroll sideways as well as down in this pane
+24  const value24 = compute(source, 24); // a line long enough to scroll sideways as well as down in this pane
+25  const value25 = compute(source, 25); // a line long enough to scroll sideways as well as down in this pane
+26  const value26 = compute(source, 26); // a line long enough to scroll sideways as well as down in this pane
+27  const value27 = compute(source, 27); // a line long enough to scroll sideways as well as down in this pane
+28  const value28 = compute(source, 28); // a line long enough to scroll sideways as well as down in this pane
+29  const value29 = compute(source, 29); // a line long enough to scroll sideways as well as down in this pane
+30  const value30 = compute(source, 30); // a line long enough to scroll sideways as well as down in this pane
+31  const value31 = compute(source, 31); // a line long enough to scroll sideways as well as down in this pane
+32  const value32 = compute(source, 32); // a line long enough to scroll sideways as well as down in this pane
+33  const value33 = compute(source, 33); // a line long enough to scroll sideways as well as down in this pane
+34  const value34 = compute(source, 34); // a line long enough to scroll sideways as well as down in this pane
+35  const value35 = compute(source, 35); // a line long enough to scroll sideways as well as down in this pane
+36  const value36 = compute(source, 36); // a line long enough to scroll sideways as well as down in this pane
+37  const value37 = compute(source, 37); // a line long enough to scroll sideways as well as down in this pane
+38  const value38 = compute(source, 38); // a line long enough to scroll sideways as well as down in this pane
+39  const value39 = compute(source, 39); // a line long enough to scroll sideways as well as down in this pane
+40  const value40 = compute(source, 40); // a line long enough to scroll sideways as well as down in this pane</pre></div></section>
+<section><h2>A. Thin and quiet</h2><p class="why">Chosen and built, with two changes: the bar floats over the content and takes no room (the mock's panes still reserve a lane), and the pill is hidden until the pane scrolls, then fades after about a second (this mock keeps it always visible). It thickens to 8 px and brightens when pointed at; there is no rail. Always visible so you can see there is more to scroll.</p><div class="pane a" tabindex="0"><pre> 1  const value1 = compute(source, 1); // a line long enough to scroll sideways as well as down in this pane
+ 2  const value2 = compute(source, 2); // a line long enough to scroll sideways as well as down in this pane
+ 3  const value3 = compute(source, 3); // a line long enough to scroll sideways as well as down in this pane
+ 4  const value4 = compute(source, 4); // a line long enough to scroll sideways as well as down in this pane
+ 5  const value5 = compute(source, 5); // a line long enough to scroll sideways as well as down in this pane
+ 6  const value6 = compute(source, 6); // a line long enough to scroll sideways as well as down in this pane
+ 7  const value7 = compute(source, 7); // a line long enough to scroll sideways as well as down in this pane
+ 8  const value8 = compute(source, 8); // a line long enough to scroll sideways as well as down in this pane
+ 9  const value9 = compute(source, 9); // a line long enough to scroll sideways as well as down in this pane
+10  const value10 = compute(source, 10); // a line long enough to scroll sideways as well as down in this pane
+11  const value11 = compute(source, 11); // a line long enough to scroll sideways as well as down in this pane
+12  const value12 = compute(source, 12); // a line long enough to scroll sideways as well as down in this pane
+13  const value13 = compute(source, 13); // a line long enough to scroll sideways as well as down in this pane
+14  const value14 = compute(source, 14); // a line long enough to scroll sideways as well as down in this pane
+15  const value15 = compute(source, 15); // a line long enough to scroll sideways as well as down in this pane
+16  const value16 = compute(source, 16); // a line long enough to scroll sideways as well as down in this pane
+17  const value17 = compute(source, 17); // a line long enough to scroll sideways as well as down in this pane
+18  const value18 = compute(source, 18); // a line long enough to scroll sideways as well as down in this pane
+19  const value19 = compute(source, 19); // a line long enough to scroll sideways as well as down in this pane
+20  const value20 = compute(source, 20); // a line long enough to scroll sideways as well as down in this pane
+21  const value21 = compute(source, 21); // a line long enough to scroll sideways as well as down in this pane
+22  const value22 = compute(source, 22); // a line long enough to scroll sideways as well as down in this pane
+23  const value23 = compute(source, 23); // a line long enough to scroll sideways as well as down in this pane
+24  const value24 = compute(source, 24); // a line long enough to scroll sideways as well as down in this pane
+25  const value25 = compute(source, 25); // a line long enough to scroll sideways as well as down in this pane
+26  const value26 = compute(source, 26); // a line long enough to scroll sideways as well as down in this pane
+27  const value27 = compute(source, 27); // a line long enough to scroll sideways as well as down in this pane
+28  const value28 = compute(source, 28); // a line long enough to scroll sideways as well as down in this pane
+29  const value29 = compute(source, 29); // a line long enough to scroll sideways as well as down in this pane
+30  const value30 = compute(source, 30); // a line long enough to scroll sideways as well as down in this pane
+31  const value31 = compute(source, 31); // a line long enough to scroll sideways as well as down in this pane
+32  const value32 = compute(source, 32); // a line long enough to scroll sideways as well as down in this pane
+33  const value33 = compute(source, 33); // a line long enough to scroll sideways as well as down in this pane
+34  const value34 = compute(source, 34); // a line long enough to scroll sideways as well as down in this pane
+35  const value35 = compute(source, 35); // a line long enough to scroll sideways as well as down in this pane
+36  const value36 = compute(source, 36); // a line long enough to scroll sideways as well as down in this pane
+37  const value37 = compute(source, 37); // a line long enough to scroll sideways as well as down in this pane
+38  const value38 = compute(source, 38); // a line long enough to scroll sideways as well as down in this pane
+39  const value39 = compute(source, 39); // a line long enough to scroll sideways as well as down in this pane
+40  const value40 = compute(source, 40); // a line long enough to scroll sideways as well as down in this pane</pre></div></section>
+<section><h2>B. Appears on hover</h2><p class="why">Nothing is drawn until the pointer is over the pane. The thumb is 4 px and grows to 6 px when you point at it. Cleanest, but a long file gives no hint that it scrolls until you hover.</p><div class="pane b" tabindex="0"><pre> 1  const value1 = compute(source, 1); // a line long enough to scroll sideways as well as down in this pane
+ 2  const value2 = compute(source, 2); // a line long enough to scroll sideways as well as down in this pane
+ 3  const value3 = compute(source, 3); // a line long enough to scroll sideways as well as down in this pane
+ 4  const value4 = compute(source, 4); // a line long enough to scroll sideways as well as down in this pane
+ 5  const value5 = compute(source, 5); // a line long enough to scroll sideways as well as down in this pane
+ 6  const value6 = compute(source, 6); // a line long enough to scroll sideways as well as down in this pane
+ 7  const value7 = compute(source, 7); // a line long enough to scroll sideways as well as down in this pane
+ 8  const value8 = compute(source, 8); // a line long enough to scroll sideways as well as down in this pane
+ 9  const value9 = compute(source, 9); // a line long enough to scroll sideways as well as down in this pane
+10  const value10 = compute(source, 10); // a line long enough to scroll sideways as well as down in this pane
+11  const value11 = compute(source, 11); // a line long enough to scroll sideways as well as down in this pane
+12  const value12 = compute(source, 12); // a line long enough to scroll sideways as well as down in this pane
+13  const value13 = compute(source, 13); // a line long enough to scroll sideways as well as down in this pane
+14  const value14 = compute(source, 14); // a line long enough to scroll sideways as well as down in this pane
+15  const value15 = compute(source, 15); // a line long enough to scroll sideways as well as down in this pane
+16  const value16 = compute(source, 16); // a line long enough to scroll sideways as well as down in this pane
+17  const value17 = compute(source, 17); // a line long enough to scroll sideways as well as down in this pane
+18  const value18 = compute(source, 18); // a line long enough to scroll sideways as well as down in this pane
+19  const value19 = compute(source, 19); // a line long enough to scroll sideways as well as down in this pane
+20  const value20 = compute(source, 20); // a line long enough to scroll sideways as well as down in this pane
+21  const value21 = compute(source, 21); // a line long enough to scroll sideways as well as down in this pane
+22  const value22 = compute(source, 22); // a line long enough to scroll sideways as well as down in this pane
+23  const value23 = compute(source, 23); // a line long enough to scroll sideways as well as down in this pane
+24  const value24 = compute(source, 24); // a line long enough to scroll sideways as well as down in this pane
+25  const value25 = compute(source, 25); // a line long enough to scroll sideways as well as down in this pane
+26  const value26 = compute(source, 26); // a line long enough to scroll sideways as well as down in this pane
+27  const value27 = compute(source, 27); // a line long enough to scroll sideways as well as down in this pane
+28  const value28 = compute(source, 28); // a line long enough to scroll sideways as well as down in this pane
+29  const value29 = compute(source, 29); // a line long enough to scroll sideways as well as down in this pane
+30  const value30 = compute(source, 30); // a line long enough to scroll sideways as well as down in this pane
+31  const value31 = compute(source, 31); // a line long enough to scroll sideways as well as down in this pane
+32  const value32 = compute(source, 32); // a line long enough to scroll sideways as well as down in this pane
+33  const value33 = compute(source, 33); // a line long enough to scroll sideways as well as down in this pane
+34  const value34 = compute(source, 34); // a line long enough to scroll sideways as well as down in this pane
+35  const value35 = compute(source, 35); // a line long enough to scroll sideways as well as down in this pane
+36  const value36 = compute(source, 36); // a line long enough to scroll sideways as well as down in this pane
+37  const value37 = compute(source, 37); // a line long enough to scroll sideways as well as down in this pane
+38  const value38 = compute(source, 38); // a line long enough to scroll sideways as well as down in this pane
+39  const value39 = compute(source, 39); // a line long enough to scroll sideways as well as down in this pane
+40  const value40 = compute(source, 40); // a line long enough to scroll sideways as well as down in this pane</pre></div></section>
+<section><h2>C. Visible track</h2><p class="why">A 12 px lane with a hairline on its inner edge and an outlined thumb. The most obvious and the easiest to grab, and the heaviest look.</p><div class="pane c" tabindex="0"><pre> 1  const value1 = compute(source, 1); // a line long enough to scroll sideways as well as down in this pane
+ 2  const value2 = compute(source, 2); // a line long enough to scroll sideways as well as down in this pane
+ 3  const value3 = compute(source, 3); // a line long enough to scroll sideways as well as down in this pane
+ 4  const value4 = compute(source, 4); // a line long enough to scroll sideways as well as down in this pane
+ 5  const value5 = compute(source, 5); // a line long enough to scroll sideways as well as down in this pane
+ 6  const value6 = compute(source, 6); // a line long enough to scroll sideways as well as down in this pane
+ 7  const value7 = compute(source, 7); // a line long enough to scroll sideways as well as down in this pane
+ 8  const value8 = compute(source, 8); // a line long enough to scroll sideways as well as down in this pane
+ 9  const value9 = compute(source, 9); // a line long enough to scroll sideways as well as down in this pane
+10  const value10 = compute(source, 10); // a line long enough to scroll sideways as well as down in this pane
+11  const value11 = compute(source, 11); // a line long enough to scroll sideways as well as down in this pane
+12  const value12 = compute(source, 12); // a line long enough to scroll sideways as well as down in this pane
+13  const value13 = compute(source, 13); // a line long enough to scroll sideways as well as down in this pane
+14  const value14 = compute(source, 14); // a line long enough to scroll sideways as well as down in this pane
+15  const value15 = compute(source, 15); // a line long enough to scroll sideways as well as down in this pane
+16  const value16 = compute(source, 16); // a line long enough to scroll sideways as well as down in this pane
+17  const value17 = compute(source, 17); // a line long enough to scroll sideways as well as down in this pane
+18  const value18 = compute(source, 18); // a line long enough to scroll sideways as well as down in this pane
+19  const value19 = compute(source, 19); // a line long enough to scroll sideways as well as down in this pane
+20  const value20 = compute(source, 20); // a line long enough to scroll sideways as well as down in this pane
+21  const value21 = compute(source, 21); // a line long enough to scroll sideways as well as down in this pane
+22  const value22 = compute(source, 22); // a line long enough to scroll sideways as well as down in this pane
+23  const value23 = compute(source, 23); // a line long enough to scroll sideways as well as down in this pane
+24  const value24 = compute(source, 24); // a line long enough to scroll sideways as well as down in this pane
+25  const value25 = compute(source, 25); // a line long enough to scroll sideways as well as down in this pane
+26  const value26 = compute(source, 26); // a line long enough to scroll sideways as well as down in this pane
+27  const value27 = compute(source, 27); // a line long enough to scroll sideways as well as down in this pane
+28  const value28 = compute(source, 28); // a line long enough to scroll sideways as well as down in this pane
+29  const value29 = compute(source, 29); // a line long enough to scroll sideways as well as down in this pane
+30  const value30 = compute(source, 30); // a line long enough to scroll sideways as well as down in this pane
+31  const value31 = compute(source, 31); // a line long enough to scroll sideways as well as down in this pane
+32  const value32 = compute(source, 32); // a line long enough to scroll sideways as well as down in this pane
+33  const value33 = compute(source, 33); // a line long enough to scroll sideways as well as down in this pane
+34  const value34 = compute(source, 34); // a line long enough to scroll sideways as well as down in this pane
+35  const value35 = compute(source, 35); // a line long enough to scroll sideways as well as down in this pane
+36  const value36 = compute(source, 36); // a line long enough to scroll sideways as well as down in this pane
+37  const value37 = compute(source, 37); // a line long enough to scroll sideways as well as down in this pane
+38  const value38 = compute(source, 38); // a line long enough to scroll sideways as well as down in this pane
+39  const value39 = compute(source, 39); // a line long enough to scroll sideways as well as down in this pane
+40  const value40 = compute(source, 40); // a line long enough to scroll sideways as well as down in this pane</pre></div></section>
+<section><h2>D. Slim</h2><p class="why">A 4 px thumb in an 8 px lane. Same idea as A, tighter, so it takes the least room in narrow panes.</p><div class="pane d" tabindex="0"><pre> 1  const value1 = compute(source, 1); // a line long enough to scroll sideways as well as down in this pane
+ 2  const value2 = compute(source, 2); // a line long enough to scroll sideways as well as down in this pane
+ 3  const value3 = compute(source, 3); // a line long enough to scroll sideways as well as down in this pane
+ 4  const value4 = compute(source, 4); // a line long enough to scroll sideways as well as down in this pane
+ 5  const value5 = compute(source, 5); // a line long enough to scroll sideways as well as down in this pane
+ 6  const value6 = compute(source, 6); // a line long enough to scroll sideways as well as down in this pane
+ 7  const value7 = compute(source, 7); // a line long enough to scroll sideways as well as down in this pane
+ 8  const value8 = compute(source, 8); // a line long enough to scroll sideways as well as down in this pane
+ 9  const value9 = compute(source, 9); // a line long enough to scroll sideways as well as down in this pane
+10  const value10 = compute(source, 10); // a line long enough to scroll sideways as well as down in this pane
+11  const value11 = compute(source, 11); // a line long enough to scroll sideways as well as down in this pane
+12  const value12 = compute(source, 12); // a line long enough to scroll sideways as well as down in this pane
+13  const value13 = compute(source, 13); // a line long enough to scroll sideways as well as down in this pane
+14  const value14 = compute(source, 14); // a line long enough to scroll sideways as well as down in this pane
+15  const value15 = compute(source, 15); // a line long enough to scroll sideways as well as down in this pane
+16  const value16 = compute(source, 16); // a line long enough to scroll sideways as well as down in this pane
+17  const value17 = compute(source, 17); // a line long enough to scroll sideways as well as down in this pane
+18  const value18 = compute(source, 18); // a line long enough to scroll sideways as well as down in this pane
+19  const value19 = compute(source, 19); // a line long enough to scroll sideways as well as down in this pane
+20  const value20 = compute(source, 20); // a line long enough to scroll sideways as well as down in this pane
+21  const value21 = compute(source, 21); // a line long enough to scroll sideways as well as down in this pane
+22  const value22 = compute(source, 22); // a line long enough to scroll sideways as well as down in this pane
+23  const value23 = compute(source, 23); // a line long enough to scroll sideways as well as down in this pane
+24  const value24 = compute(source, 24); // a line long enough to scroll sideways as well as down in this pane
+25  const value25 = compute(source, 25); // a line long enough to scroll sideways as well as down in this pane
+26  const value26 = compute(source, 26); // a line long enough to scroll sideways as well as down in this pane
+27  const value27 = compute(source, 27); // a line long enough to scroll sideways as well as down in this pane
+28  const value28 = compute(source, 28); // a line long enough to scroll sideways as well as down in this pane
+29  const value29 = compute(source, 29); // a line long enough to scroll sideways as well as down in this pane
+30  const value30 = compute(source, 30); // a line long enough to scroll sideways as well as down in this pane
+31  const value31 = compute(source, 31); // a line long enough to scroll sideways as well as down in this pane
+32  const value32 = compute(source, 32); // a line long enough to scroll sideways as well as down in this pane
+33  const value33 = compute(source, 33); // a line long enough to scroll sideways as well as down in this pane
+34  const value34 = compute(source, 34); // a line long enough to scroll sideways as well as down in this pane
+35  const value35 = compute(source, 35); // a line long enough to scroll sideways as well as down in this pane
+36  const value36 = compute(source, 36); // a line long enough to scroll sideways as well as down in this pane
+37  const value37 = compute(source, 37); // a line long enough to scroll sideways as well as down in this pane
+38  const value38 = compute(source, 38); // a line long enough to scroll sideways as well as down in this pane
+39  const value39 = compute(source, 39); // a line long enough to scroll sideways as well as down in this pane
+40  const value40 = compute(source, 40); // a line long enough to scroll sideways as well as down in this pane</pre></div></section>
+</div></body></html>

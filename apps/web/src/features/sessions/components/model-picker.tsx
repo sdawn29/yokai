@@ -71,7 +71,7 @@ export function ModelPicker({ agents, value, settings, scope, switchNotice, onVa
       groupChangeNotice={switchNotice}
       // Only what can answer is listed, so this is the way to the rest.
       footer={(close) => <Link to={paths.settings} search={{ panel: 'providers' }} onClick={close}
-        className="ui-focus-inside flex min-h-control items-center gap-2 rounded-control pe-2 text-ui text-muted no-underline hover:bg-raised hover:text-ink">
+        className="flex min-h-control items-center gap-2 rounded-control pe-2 text-ui text-muted no-underline hover:bg-raised hover:text-ink">
         <span aria-hidden="true" className="grid size-control shrink-0 place-items-center"><PlusIcon size={16} /></span>
         Add providers
       </Link>}

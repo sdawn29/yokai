@@ -45,7 +45,7 @@ function RowIcon({ children }: { children?: ReactNode }) {
 function StepMark({ status }: { status: 'pending' | 'in_progress' | 'completed' }) {
   return <RowIcon>
     {status === 'completed' ? <CheckIcon size={12} className="plan-check text-positive" />
-      : <span className={['size-[7px] rounded-sm border-[1.5px] motion-safe:transition-colors', status === 'in_progress' ? 'border-ink bg-ink' : 'border-subtle'].join(' ')} />}
+      : <span className={['size-1.5 rounded-sm border-[1.5px] motion-safe:transition-colors', status === 'in_progress' ? 'border-ink bg-ink' : 'border-subtle'].join(' ')} />}
   </RowIcon>;
 }
 
@@ -100,7 +100,7 @@ function Usage({ usage, provider }: { usage: AgentUsage; provider: string }) {
   return <Section label="Usage" aside={<span className={tone?.text}>{percent}%</span>}>
     <div className="grid gap-1 px-3.5 pt-0.5 text-xs text-muted tabular-nums">
       <Progress aria-label="Context window used" value={percent} className="block min-w-0">
-        <ProgressTrack className="block h-[3px] overflow-hidden rounded-sm bg-edge">
+        <ProgressTrack className="block h-1 overflow-hidden rounded-sm bg-edge">
           <ProgressIndicator className={`block h-full rounded-sm ${tone?.fill ?? 'bg-muted'}`} style={{ width: `${percent}%` }} />
         </ProgressTrack>
       </Progress>
@@ -191,10 +191,10 @@ export function SummaryPanel({ session, projectName, scope, onClose, onOpenActiv
 
       {!turn && <p className="summary-section px-3.5 py-1.5 text-xs text-subtle">Progress, changes and sources appear once the agent starts.</p>}
 
-      {plan.length > 0 && <Section label="Progress" aside={<>{done} of {plan.length}</>}>
-        <div aria-hidden="true" className="mx-3.5 mt-0.5 mb-1 grid auto-cols-fr grid-flow-col gap-[3px]">
-          {plan.map(({ status }, index) => <i key={index} className={['h-[3px] rounded-sm',
-            status === 'completed' ? 'bg-muted' : status === 'in_progress' ? 'bg-ink' : 'bg-edge'].join(' ')} />)}
+      {plan.length > 0 && <Section label="Progress" aside={done === plan.length ? <>{done} of {plan.length} done</> : <>Step {done + 1} of {plan.length}</>}>
+        <div aria-hidden="true" className="mx-3.5 mt-0.5 mb-1 grid auto-cols-fr grid-flow-col gap-1">
+          {plan.map(({ status }, index) => <i key={index} className={['h-1 rounded-sm',
+            status === 'completed' ? 'bg-ink' : status === 'in_progress' ? 'bg-subtle' : 'bg-edge'].join(' ')} />)}
         </div>
         <div className="px-1.5">
           <Button data-row="" aria-expanded={planOpen} className={buttonRowClass + ' aria-expanded:bg-transparent'} onClick={() => setPlanOpen(!planOpen)}>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { XIcon } from '@yokai/ui';
+import { XIcon, ZoomInIcon, ZoomOutIcon } from '@yokai/ui';
 
 const levels = [25, 50, 75, 100, 125, 150, 200, 250, 300, 400, 600, 800];
 const minimum = levels[0]!;
@@ -112,18 +112,18 @@ export function useViewerZoom<T extends HTMLElement = HTMLImageElement>(expanded
     onLoad: () => { if (content.current) resize(content.current, scale.current); } };
 }
 
-const action = 'h-6 shrink-0 whitespace-nowrap rounded-control text-subtle enabled:hover:bg-raised enabled:hover:text-ink disabled:opacity-50';
+export const viewerAction = 'h-control shrink-0 whitespace-nowrap rounded-control text-subtle enabled:hover:bg-raised enabled:hover:text-ink disabled:opacity-50';
 
 type Controls = ReturnType<typeof useViewerZoom>;
 
 export function ZoomButtons({ controls: { percent, zoom, atMin, atMax } }: { controls: Controls }) {
   return <>
-    <button type="button" className={`${action} w-6 text-base`} aria-label="Zoom out" title="Zoom out (−)"
-      disabled={atMin} onClick={() => zoom(-1)}>−</button>
-    <button type="button" className={`${action} w-13 text-xs tabular-nums`} title="Reset zoom (0)"
+    <button type="button" className={`${viewerAction} grid w-control place-items-center`} aria-label="Zoom out" title="Zoom out (-)"
+      disabled={atMin} onClick={() => zoom(-1)}><ZoomOutIcon size={16} /></button>
+    <button type="button" className={`${viewerAction} w-13 text-xs tabular-nums`} title="Reset zoom (0)"
       aria-label={`Reset zoom, currently ${percent}%`} onClick={() => zoom(0)}><span aria-live="polite">{percent}%</span></button>
-    <button type="button" className={`${action} w-6 text-base`} aria-label="Zoom in" title="Zoom in (+)"
-      disabled={atMax} onClick={() => zoom(1)}>+</button>
+    <button type="button" className={`${viewerAction} grid w-control place-items-center`} aria-label="Zoom in" title="Zoom in (+)"
+      disabled={atMax} onClick={() => zoom(1)}><ZoomInIcon size={16} /></button>
   </>;
 }
 
@@ -136,7 +136,7 @@ export function ViewerHeader({ title, controls, close, closeLabel, children }: {
       <ZoomButtons controls={controls} />
       {children}
     </div>
-    <button type="button" className={`${action} grid w-6 place-items-center justify-self-end`}
+    <button type="button" className={`${viewerAction} grid w-control place-items-center justify-self-end`}
       onClick={close} aria-label={closeLabel} title="Close (Esc)"><XIcon size={16} /></button>
   </header>;
 }

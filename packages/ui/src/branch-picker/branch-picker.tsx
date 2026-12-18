@@ -66,7 +66,7 @@ export function BranchPicker({ label, detached, branches, onOpenChange, onPick, 
 
   const face = <>
     <BranchIcon size={variant === 'chip' ? 14 : 16} />
-    <span className={`min-w-0 truncate ${folders ? '' : 'font-mono text-xs'}`}>{label}</span>
+    <span className="min-w-0 truncate">{label}</span>
     {detached && <span className="shrink-0 text-caution">detached</span>}
     {variant === 'bar' && <Chevron />}
   </>;
@@ -107,7 +107,7 @@ export function BranchPicker({ label, detached, branches, onOpenChange, onPick, 
             <SearchIcon size={16} className="shrink-0 text-subtle" aria-hidden="true" />
             <CommandInput id={inputId} aria-label="Find or create a branch" placeholder="Find or create a branch" autoComplete="off"
               className="ui-focus-delegate h-control min-w-0 flex-1 border-0 bg-transparent p-0 text-ui text-ink placeholder:text-subtle" />
-            <span aria-hidden="true" className="shrink-0 text-caption text-subtle">esc</span>
+            <kbd aria-hidden="true" className="ui-keycap shrink-0 text-subtle">Esc</kbd>
           </div>
           <div className="max-h-64 overflow-y-auto overscroll-contain p-1.5">
             <CommandEmpty className="hidden px-2 py-1.5 text-xs text-muted data-empty:block">No branches match.</CommandEmpty>

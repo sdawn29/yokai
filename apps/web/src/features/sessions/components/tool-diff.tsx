@@ -12,7 +12,7 @@ type FileDiff = NonNullable<AgentToolCallView['diffs']>[number] & { before: stri
 type OpenDiffLine = (diffLine: number, change?: number) => void;
 type DiffView = ReturnType<typeof useLayout.getState>['diffView'];
 
-const lineStyle = { ' ': '', '-': 'bg-danger/10', '+': 'bg-positive/10' };
+const lineStyle = { ' ': '', '-': 'bg-danger-soft', '+': 'bg-positive-soft' };
 const signStyle = { ' ': 'text-subtle', '-': 'text-danger', '+': 'text-positive' };
 
 /** Each side of a diff, coloured by line. */

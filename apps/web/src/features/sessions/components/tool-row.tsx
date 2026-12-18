@@ -37,7 +37,7 @@ export function Disclosure({ label, summary, children, open, onOpenChange, varia
   variant?: 'plain' | 'call';
 }) {
   return <Collapsible className="min-w-0" open={open} onOpenChange={onOpenChange}>
-    <CollapsibleTrigger className={`group ui-focus-inside flex min-h-7.5 w-full min-w-0 items-center gap-2
+    <CollapsibleTrigger className={`group flex min-h-7.5 w-full min-w-0 items-center gap-2
       px-2 py-1 text-start text-xs text-muted hover:bg-raised after:hidden ${variant === 'plain'
         ? 'rounded-control aria-expanded:bg-panel' : 'aria-expanded:bg-selected aria-expanded:text-ink'}`}>
       {label}

@@ -57,7 +57,7 @@ export function ProvidersView({ settings, selected, busy, saved, error, onChange
             const status = providerStatus(settings, setup, id);
             return <Link key={id} to={paths.settings} search={{ panel, provider: id }} resetScroll={false}
               aria-current={selected === id ? 'true' : undefined}
-              className="ui-focus-inside flex min-h-12 items-center gap-3 rounded-control px-2 py-1 text-ink no-underline hover:bg-raised aria-[current]:bg-selected">
+              className="flex min-h-12 items-center gap-3 rounded-control px-2 py-1 text-ink no-underline hover:bg-raised aria-[current]:bg-selected">
               <AgentLogo provider={id} size={18} />
               <span className="grid min-w-0">
                 <span className="truncate text-ui font-medium">{agentProviderNames[id]}</span>

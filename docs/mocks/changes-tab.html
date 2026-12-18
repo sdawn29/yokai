@@ -1,0 +1,225 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Mock: Changes tab redesign</title><style>
+:root{--canvas:#0f0f0f;--sidebar:#161616;--panel:#1b1b1b;--inset:#121212;--raised:#252525;--selected:#2e2e2e;--line:#292929;--edge:#383838;--ink:#f2f2f2;--muted:#b4b4b4;--subtle:#949494;
+--pos:#9abd9e;--pos-soft:#9abd9e1f;--cau:#d4b483;--cau-soft:#c9aa7924;--neg:#ee9a93;--neg-soft:#e8938c24;--info:#93b4dc;--info-soft:#8fb3d924;
+--control:10px;--field:14px;--panelr:18px;--sans:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--btn:#e4e4e4;--btn-ink:#161616}
+:root.light{--canvas:#fbfbfb;--sidebar:#f3f3f3;--panel:#fff;--inset:#f0f0f0;--raised:#ebebeb;--selected:#e2e2e2;--line:#e4e4e4;--edge:#d4d4d4;--ink:#161616;--muted:#4a4a4a;--subtle:#666;
+--pos:#2f7d4a;--pos-soft:#2f7d4a1c;--cau:#9a6b12;--cau-soft:#9a6b1220;--neg:#b3382f;--neg-soft:#b3382f1c;--info:#2d5f9a;--info-soft:#2d5f9a1c;--btn:#1d1d1d;--btn-ink:#f2f2f2}
+*{box-sizing:border-box;corner-shape:squircle}
+body{margin:0;background:var(--canvas);color:var(--ink);font:14px/20px var(--sans);padding:32px}
+h1{font-size:20px;line-height:28px;margin:0 0 4px}h2{font-size:15px;line-height:22px;margin:40px 0 4px}h3{font-size:13px;line-height:18px;margin:0 0 4px}
+.lead{margin:0 0 8px;color:var(--muted);max-width:80ch}.why{color:var(--subtle);font-size:13px;line-height:18px;margin:0 0 12px;max-width:72ch}
+.theme{position:fixed;top:16px;right:16px;height:28px;padding:0 12px;border:0;border-radius:var(--control);background:var(--raised);color:var(--ink);font:inherit;font-size:13px;z-index:5}
+.row{display:flex;gap:32px;flex-wrap:wrap;align-items:flex-start}.cell{flex:none}
+.notes{margin:16px 0 0;padding-left:18px;color:var(--muted);max-width:80ch;font-size:13px;line-height:18px}.notes li{margin:4px 0}
+code,.mono{font-family:var(--mono)}
+/* pane */
+.frame{border:1px solid var(--line);border-radius:var(--panelr);background:var(--canvas);display:flex;flex-direction:column;overflow:hidden}
+.bar{height:44px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 12px;border-bottom:1px solid var(--line)}
+.bar.tight{height:40px}
+.sp{flex:1}
+.seg{display:flex;gap:2px;padding:2px;background:var(--inset);border-radius:var(--control);flex:none}
+.seg span{height:24px;padding:0 12px;border-radius:6px;color:var(--muted);font-size:13px;line-height:24px;white-space:nowrap;display:flex;gap:6px;align-items:center}
+.seg .on{background:var(--selected);color:var(--ink);font-weight:600}.seg i{font-style:normal;color:var(--subtle);font-weight:400;font-size:12px}
+.ib{width:28px;height:28px;flex:none;border-radius:var(--control);display:grid;place-items:center;color:var(--subtle);background:none}
+.ib.on{background:var(--selected);color:var(--ink)}.ib.hov{background:var(--raised);color:var(--ink)}
+.ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ch{width:12px;height:12px;flex:none;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;color:var(--muted)}.ch.cl{transform:rotate(-90deg)}
+.ctx{height:32px;flex:none;display:flex;align-items:center;gap:12px;padding:0 12px;font-size:13px;color:var(--subtle);white-space:nowrap}
+.chip{height:24px;display:flex;align-items:center;gap:6px;padding:0 8px;border:1px solid var(--line);border-radius:var(--control);color:var(--ink);font-size:13px}
+.chip .ic{color:var(--muted)}.ahead{display:flex;gap:4px;align-items:center;color:var(--cau)}
+.add{color:var(--pos)}.rem{color:var(--neg)}.cnt{font-family:var(--mono);font-size:12px;display:flex;gap:6px;flex:none}
+.btn{height:28px;padding:0 12px;border-radius:var(--control);display:flex;align-items:center;gap:6px;font-size:14px;white-space:nowrap;flex:none}
+.btn.p{background:var(--btn);color:var(--btn-ink);font-weight:600}.btn.s{background:var(--raised);color:var(--ink)}.btn.g{color:var(--muted)}
+.btn.d{background:var(--neg-soft);color:var(--neg)}
+.key{height:20px;min-width:20px;padding:0 6px;border-radius:6px;background:var(--raised);color:var(--muted);font-size:12px;line-height:20px;text-align:center;font-family:var(--sans)}
+.btn.p .key{background:#0000001f;color:var(--btn-ink)}
+.main{flex:1;min-height:0;display:flex}.diffs{flex:1;min-width:0;overflow:hidden}
+.list{width:232px;flex:none;border-left:1px solid var(--line);padding:8px;display:flex;flex-direction:column;gap:8px;overflow:hidden}
+.list.left{border-left:0;border-right:1px solid var(--line);width:216px}.list.full{width:auto;flex:1;border:0}
+.field{height:32px;border-radius:var(--field);background:var(--inset);color:var(--subtle);padding:6px 12px;display:flex;align-items:center;gap:8px;font-size:14px;flex:none}
+.tr{height:28px;display:flex;align-items:center;gap:6px;padding-inline-end:8px;border-radius:var(--control);white-space:nowrap;min-width:0;font-size:13px}
+.tr.sel{background:var(--selected)}.tr .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-family:var(--mono)}
+.tr.q .nm{color:var(--subtle)}.tr.x .nm{color:var(--neg);text-decoration:line-through}
+.mk{font-family:var(--mono);font-size:12px;width:16px;text-align:center;flex:none}.mk.M,.mk.A{color:var(--pos)}.mk.D{color:var(--neg)}.mk.U,.mk.Q{color:var(--cau)}
+.cb{width:28px;height:28px;display:grid;place-items:center;flex:none}
+.cb i{width:16px;height:16px;border-radius:6px;background:var(--raised);display:grid;place-items:center;color:var(--btn-ink)}
+.cb i.on{background:var(--btn)}.cb i.part{background:var(--btn)}.cb i .ic{width:12px;height:12px;stroke-width:2}
+.fh{height:36px;flex:none;display:flex;align-items:center;gap:6px;padding:0 4px 0 8px;background:var(--sidebar);font-size:13px;min-width:0}
+.fh.sel{background:var(--selected)}.fh .nm{font-family:var(--mono);white-space:nowrap}.fh .fd{font-family:var(--mono);color:var(--subtle);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+.fh.q .nm{color:var(--subtle)}.fh.x .nm{color:var(--neg);text-decoration:line-through}
+.code{font:13px/20px var(--mono);background:var(--canvas)}
+.dl{display:flex;white-space:pre;overflow:hidden}.dl .n{width:56px;flex:none;text-align:right;padding-right:12px;color:var(--subtle);user-select:none}
+.dl.a{background:var(--pos-soft)}.dl.r{background:var(--neg-soft)}.dl .t{padding-right:12px}
+.dl.a .n::before{content:"+ ";color:var(--pos)}.dl.r .n::before{content:"− ";color:var(--neg)}
+.gap{height:28px;display:flex;align-items:center;gap:8px;padding-left:20px;background:var(--inset);color:var(--subtle);font-size:12px}
+.k{color:#cba6f7}.s{color:#a6e3a1}.c{color:#7f849c}
+.foot{height:52px;flex:none;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 8px 0 4px}
+.foot .sum{font-size:13px;color:var(--muted)}
+.notice{margin:8px;padding:12px;border-radius:var(--field);background:var(--cau-soft);display:flex;flex-direction:column;gap:8px;flex:none}
+.notice b{color:var(--cau);font-size:14px}.notice p{margin:0;font-size:13px;line-height:18px}.notice .acts{display:flex;gap:8px}
+.empty{margin:auto;padding:24px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;max-width:300px}
+.empty .tile{width:32px;height:32px;border-radius:var(--control);background:var(--raised);display:grid;place-items:center;color:var(--muted)}
+.empty h4{margin:0;font-size:15px;line-height:22px}.empty p{margin:0;color:var(--muted);font-size:13px;line-height:18px}
+.cm{height:52px;display:flex;align-items:center;gap:12px;padding:0 12px;border-bottom:1px solid var(--line);flex:none}
+.cm .msg{flex:1;min-width:0;display:flex;flex-direction:column}.cm .msg span:first-child{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm .meta{font-size:12px;color:var(--subtle)}.cm .sha{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.tag{height:20px;padding:0 6px;border-radius:6px;font-size:12px;line-height:20px;background:var(--cau-soft);color:var(--cau);flex:none;display:flex;gap:4px;align-items:center}
+.menu{width:232px;padding:4px;border-radius:var(--panelr);background:var(--panel);border:1px solid var(--edge);box-shadow:0 12px 32px #0008}
+.menu .it{height:30px;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:var(--control);font-size:14px}.menu .it .ic{color:var(--muted)}
+.menu .it.hl{background:var(--selected)}.menu .lbl{padding:8px 8px 4px;font-size:12px;font-weight:600;color:var(--subtle)}.menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.menu .tick{margin-left:auto;color:var(--ink)}
+.old .bar{border-bottom:1px solid var(--line)}
+.narrow .seg span{padding:0 8px}.cap{font-size:12px;color:var(--subtle);margin:8px 0 0}
+</style></head><body>
+<button class="theme" onclick="document.documentElement.classList.toggle('light')">Toggle theme</button>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="chev" viewBox="0 0 12 12"><path d="m3 4.5 3 3 3-3"/></symbol>
+<symbol id="branch" viewBox="0 0 16 16"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="6" r="1.5"/><path d="M4.5 5v6M11.5 7.5c0 2-2.2 2.6-5.6 3.4"/></symbol>
+<symbol id="up" viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></symbol>
+<symbol id="down" viewBox="0 0 16 16"><path d="M8 3v10M4 9l4 4 4-4"/></symbol>
+<symbol id="refresh" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5V5.2h-2.7"/></symbol>
+<symbol id="sliders" viewBox="0 0 16 16"><path d="M2 5h6M12 5h2M2 11h2M8 11h6"/><circle cx="10" cy="5" r="1.6"/><circle cx="6" cy="11" r="1.6"/></symbol>
+<symbol id="panel" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2.5"/><path d="M10 3v10"/></symbol>
+<symbol id="eye" viewBox="0 0 16 16"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></symbol>
+<symbol id="dots" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.3" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.3" fill="currentColor" stroke="none"/><circle cx="12.5" cy="8" r="1.3" fill="currentColor" stroke="none"/></symbol>
+<symbol id="check" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></symbol>
+<symbol id="minus" viewBox="0 0 16 16"><path d="M4 8h8"/></symbol>
+<symbol id="folder" viewBox="0 0 16 16"><path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z" fill="currentColor" stroke="none" opacity=".85"/></symbol>
+<symbol id="file" viewBox="0 0 16 16"><path d="M4 1.5h5.5L13 5v9.5H4z"/></symbol>
+<symbol id="search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></symbol>
+<symbol id="unfold" viewBox="0 0 16 16"><path d="M8 2.5v3.5M5.5 4 8 6.5 10.5 4M8 13.5V10M5.5 12 8 9.5 10.5 12"/></symbol>
+<symbol id="unified" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="5.5" rx="1.5" fill="var(--neg)" stroke="none"/><rect x="2" y="8.5" width="12" height="5.5" rx="1.5" fill="var(--pos)" stroke="none"/></symbol>
+<symbol id="split" viewBox="0 0 16 16"><rect x="2" y="2" width="5.5" height="12" rx="1.5" fill="var(--neg)" stroke="none"/><rect x="8.5" y="2" width="5.5" height="12" rx="1.5" fill="var(--pos)" stroke="none"/></symbol>
+<symbol id="tree" viewBox="0 0 16 16"><path d="M3 3v10M3 5h4M3 11h4M9 3.5h4M9 8h4M9 12.5h4"/></symbol>
+<symbol id="list" viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10"/></symbol>
+<symbol id="expand" viewBox="0 0 16 16"><path d="M8 2v4M5.5 4 8 6.5 10.5 4M8 14v-4M5.5 12 8 9.5 10.5 12"/></symbol>
+<symbol id="copy" viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="2"/><path d="M3.5 10.5v-6a1.5 1.5 0 0 1 1.5-1.5h6"/></symbol>
+<symbol id="open" viewBox="0 0 16 16"><path d="M9 3h4v4M13 3 7.5 8.5M11 9.5V12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h2.5"/></symbol>
+<symbol id="trash" viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.5 8.5h6l.5-8.5"/></symbol>
+<symbol id="commit" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.5"/><path d="M1.5 8h4M10.5 8h4"/></symbol>
+<symbol id="warn" viewBox="0 0 16 16"><path d="M8 2.5 14 13H2z"/><path d="M8 6.5v3M8 11.2v.1"/></symbol>
+<symbol id="prev" viewBox="0 0 16 16"><path d="m4 10 4-4 4 4"/></symbol>
+<symbol id="next" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></symbol>
+</defs></svg>
+
+<h1>Changes tab redesign</h1>
+<p class="lead">Mocks for review. Same data in every frame: a thread on <code>main</code> with seven changed files. Nothing here is built yet; once one option is approved I will update <code>docs/DESIGN.md</code> and the component.</p>
+
+<h2>What is wrong today</h2>
+<div class="row"><div class="cell" id="today"></div>
+<ol class="notes" style="margin-top:0;max-width:52ch">
+<li><b>Two toolbars, 84 px, before any code.</b> Branch and Commit sit in one row, the source in a second row next to seven icon buttons.</li>
+<li><b>The source is buried.</b> Last turn, Uncommitted and Commits are the three things this tab does, yet they hide in a dropdown that reads like a label.</li>
+<li><b>Seven icon buttons with dividers.</b> Refresh, Unified, Split, Tree, List, Expand all and Hide list are all peers. Four of them are view preferences you set once.</li>
+<li><b>Commit is far from what it commits.</b> The button is top right; the checkboxes are at the far end of each file header; the count of selected files is a gray hint in the toolbar.</li>
+<li><b>Viewed is hidden</b> in each file's ellipsis menu, so the progress that the list tracks (<code>seen</code>) is never visible.</li>
+<li><b>Redundant letters.</b> The status letter appears in the file header and again in the list. The header also carries a menu, a checkbox and counts in an order that changes by mode.</li>
+</ol></div>
+
+<h2>Option A: one bar, a context line, a commit bar</h2>
+<p class="why">Recommended. Keeps the stacked diffs with the file list beside them, which is the review flow the tab has today, but each control moves next to what it affects.</p>
+<ul class="notes" style="margin:0 0 16px;max-width:90ch">
+<li><b>Source is a segmented control</b> with the uncommitted count. Tab names are never shortened. It is the one 44 px bar, with three icon buttons: Refresh, View options (a menu, see below) and Files.</li>
+<li><b>Context line (32 px)</b> holds the branch chip, ahead and behind, and the file and line totals, so metadata sits beside the rows it describes. Viewed progress sits at its end.</li>
+<li><b>Commit bar at the bottom</b>, only while writing: select-all checkbox, "5 of 7 selected", the primary button with its <span class="key">C</span> keycap, and the Git menu. It turns into Push, Sync or Open PR as it does today.</li>
+<li><b>File header, left to right:</b> checkbox (writing only), chevron, icon, name, folder, counts, an eye button for Viewed, and the menu. The status letter leaves the header and stays in the list. A struck name still means deleted; a left-out file is only dimmed.</li>
+<li><b>Flat:</b> a file header is a <code>sidebar</code> fill with no hairline under it; the pane's own structure is three hairlines (under the bar, beside the list, above the commit bar).</li>
+</ul>
+<div id="a1"></div>
+<p class="cap">A1 · Uncommitted, writing. First file open, second viewed and folded, one left out of the commit, one deleted.</p>
+
+<div class="row" style="margin-top:32px">
+<div class="cell"><h3>A2 · View options menu</h3><p class="why" style="width:232px">Unified, Split, Tree, List and Expand all move out of the bar. Each row has an icon; the current choice has a tick.</p><div id="a2"></div></div>
+<div class="cell"><h3>A3 · Last turn (read only)</h3><p class="why" style="width:420px">No checkboxes and no commit bar. The context line names the turn instead of a branch.</p><div id="a3"></div></div>
+</div>
+
+<div class="row" style="margin-top:32px">
+<div class="cell"><h3>A4 · Commits</h3><p class="why" style="width:420px">History keeps the bar. Unpushed commits carry a caution label with a shape and words, and the context line offers Push.</p><div id="a4"></div></div>
+<div class="cell"><h3>A5 · Everything is committed, two to push</h3><p class="why" style="width:420px">The shared <code>EmptyState</code> with its single action. The commit bar becomes the push bar.</p><div id="a5"></div></div>
+</div>
+
+<div class="row" style="margin-top:32px">
+<div class="cell"><h3>A6 · Narrow, 400 px</h3><p class="why" style="width:400px">Below 480 px the list takes the diffs' place, as today. Checkboxes move into the list rows because the headers are not on screen. The bar still fits all three source names.</p><div id="a6"></div></div>
+<div class="cell"><h3>A7 · Both sides moved</h3><p class="why" style="width:420px">Notices stay the shared caution notice, directly under the context line, and the commit bar keeps working.</p><div id="a7"></div></div>
+</div>
+
+<h2>Option B: review one file at a time</h2>
+<p class="why">A bolder change. The list moves to the left, like the Files tab, and the diff shows only the chosen file, with previous and next in its header and Unified or Split as a segmented choice there. Better for large changes (no stack of 40 folded headers, no scroll hunting) but you lose the single scroll through everything. <span class="key">J</span> and <span class="key">K</span> keep working.</p>
+<div id="b1"></div>
+<p class="cap">B1 · Uncommitted. The list rows carry the checkboxes, so the diff header stays clean: name, counts, Viewed, view and menu.</p>
+
+<h2>Open questions</h2>
+<ul class="notes">
+<li>A or B? B's single-file view is cleaner but changes the "scroll everything" habit; I would ship A first and add B as a setting only if people ask.</li>
+<li>Viewed as an eye icon versus a checkbox labelled Viewed. The icon saves 60 px in a narrow header but is less obvious; the tooltip says <b>Mark as viewed</b>.</li>
+<li>Should the list stay on the right (A) or move left to match Files (B)? On the right it never moves the diff's left edge when hidden.</li>
+</ul>
+
+<script>
+const I=(n,c='ic')=>`<svg class="${c}"><use href="#${n}"/></svg>`;
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const hl=s=>esc(s).replace(/(\/\/.*$)/,'<span class="c">$1</span>').replace(/('[^']*')/g,'<span class="s">$1</span>').replace(/\b(const|import|from|return|await|async|function|if|else|export|type)\b/g,'<span class="k">$1</span>');
+const cb=(st)=>`<span class="cb"><i class="${st==='on'?'on':st==='part'?'part':''}">${st==='on'?I('check'):st==='part'?I('minus'):''}</i></span>`;
+const ib=(n,o={})=>`<span class="ib ${o.on?'on':''} ${o.hov?'hov':''}">${I(n)}</span>`;
+const btn=(t,k,i,extra='')=>`<span class="btn ${k}" ${extra}>${i?I(i):''}${t}</span>`;
+const key=t=>`<span class="key">${t}</span>`;
+const F=[
+ {p:'apps/desktop/src/main/editor.ts',s:'M',a:18,r:4,inc:1,open:1,sel:1},
+ {p:'apps/web/src/app/style.css',s:'M',a:9,r:2,inc:1,viewed:1},
+ {p:'apps/web/src/features/sessions/components/workspace-changes.tsx',s:'M',a:62,r:41,inc:1},
+ {p:'docs/DESIGN.md',s:'M',a:6,r:1,inc:0},
+ {p:'docs/mocks/changes-tab.html',s:'Q',a:210,r:0,inc:1},
+ {p:'packages/ui/src/legacy-split.tsx',s:'D',a:0,r:54,inc:1},
+ {p:'packages/ui/src/segmented-control.tsx',s:'M',a:3,r:3,inc:1},
+];
+const base=p=>p.split('/').pop(), dir=p=>p.split('/').slice(0,-1).join('/');
+const DIFF=[['g',0,'24 unchanged lines'],['c',40,"  const editors = await detectEditors();"],['r',41,"  const first = editors[0];"],['a',41,"  const last = await readLastEditor(store);"],['a',42,"  const chosen = editors.find((editor) => editor.id === last) ?? 'default';"],['c',43,"  return open(path, chosen);"],['c',44,"}"],['g',0,'112 unchanged lines'],['r',160,"export type Editor = { id: string; name: string };"],['a',162,"export type Editor = { id: string; name: string; icon?: string };"]];
+const diff=()=>`<div class="code">${DIFF.map(([t,n,x])=>t==='g'?`<div class="gap">${I('unfold')}${x}</div>`:`<div class="dl ${t==='a'?'a':t==='r'?'r':''}"><span class="n">${n}</span><span class="t">${hl(x)}</span></div>`).join('')}</div>`;
+const counts=f=>`<span class="cnt">${f.a?`<span class="add">+${f.a}</span>`:''}${f.r?`<span class="rem">−${f.r}</span>`:''}</span>`;
+const tot=()=>`<span class="cnt" style="font-size:13px"><span class="add">+${F.reduce((s,f)=>s+f.a,0)}</span><span class="rem">−${F.reduce((s,f)=>s+f.r,0)}</span></span>`;
+const cls=f=>(f.s==='D'?' x':f.viewed?' q':'');
+function fhead(f,o){const open=f.open&&!o.closed;return `<div class="fh${f.sel&&o.markSel?' sel':''}${cls(f)}">${o.write?cb(f.inc?'on':''):''}<span style="display:flex;padding:0 2px">${I('chev','ch'+(open?'':' cl'))}</span>${I('file')}<span class="nm">${base(f.p)}</span><span class="fd">${dir(f.p)}</span>${counts(f)}${o.viewBtn!==false?ib('eye',{on:f.viewed}):''}${ib('dots')}</div>`}
+function stack(o){return `<div class="diffs">${F.map(f=>fhead(f,o)+(f.open?diff():'')).join('')}</div>`}
+function trow(f,pad,o={}){const q=(o.write&&!f.inc)||f.viewed?' q':'';return `<div class="tr${f===o.sel?' sel':''}${f.s==='D'?' x':q}" style="padding-inline-start:${pad}px">${o.write?cb(f.inc?'on':''):''}${I('file')}<span class="nm">${base(f.p)}</span><span class="mk ${f.s}">${f.s==='Q'?'?':f.s}</span></div>`}
+function frow(name,pad,open=true){return `<div class="tr" style="padding-inline-start:${pad}px">${I('chev','ch'+(open?'':' cl'))}<span style="color:var(--muted);display:flex">${I('folder')}</span><span class="nm">${name}</span></div>`}
+function tree(o){const [e,s,w,d,m,l,sc]=F;return frow('apps',6)+frow('desktop/src/main',18)+trow(e,34,o)+frow('web/src',18)+trow(s,34,o)+frow('features/sessions/components',34)+trow(w,50,o)+frow('docs',6)+trow(d,22,o)+frow('mocks',22)+trow(m,38,o)+frow('packages/ui/src',6)+trow(l,22,o)+trow(sc,22,o)}
+function list(o={}){return `<div class="list ${o.cls||''}"><div class="field">${I('search')}<span>Filter files</span></div><div>${tree(o)}</div></div>`}
+function source(on,n,narrow){return `<div class="seg"><span class="${on==='turn'?'on':''}">Last turn</span><span class="${on==='unc'?'on':''}">Uncommitted${n?` <i>${n}</i>`:''}</span><span class="${on==='com'?'on':''}">Commits</span></div>`}
+function bar(on,o={}){return `<div class="bar">${source(on,on==='unc'?7:0)}<span class="sp"></span>${on==='unc'?ib('refresh'):''}${on!=='com'?ib('sliders',{hov:o.menu}):''}${on!=='com'?ib('panel',{on:o.panel!==false}):''}</div>`}
+function ctx(o){const b=`<span class="chip">${I('branch')}main${I('chev','ch')}</span>`;
+ const ab=o.ab?`<span class="ahead">${I('up')}${o.ab[0]} ${I('down')}${o.ab[1]}</span>`:'';
+ return `<div class="ctx">${o.turn?`<span style="color:var(--ink)">Turn 4</span>`:b}${ab}<span>${o.files} ${o.files===1?'file':'files'}</span>${tot()}<span class="sp"></span>${o.viewed?`<span>${o.viewed} of ${o.files} viewed</span>`:''}</div>`}
+function commitBar(n,of,label='Commit'){return `<div class="foot">${cb(n===of?'on':'part')}<span class="sum">${n} of ${of} selected</span><span class="sp"></span><span class="btn p">${I('check')}${label}${key('C')}</span><span class="ib">${I('chev','ch')}</span></div>`}
+const frame=(w,h,inner)=>`<div class="frame${w<420?' narrow':''}" style="width:${w}px;height:${h}px">${inner}</div>`;
+
+// Today
+document.getElementById('today').innerHTML=frame(560,360,`
+<div class="bar" style="gap:8px"><span class="chip" style="border:0;padding:0">${I('branch')}main${I('chev','ch')}</span><span class="sp"></span><span class="btn p">${I('check')}Commit</span><span class="ib">${I('chev','ch')}</span></div>
+<div class="bar tight" style="gap:4px;padding-left:12px"><span style="font-size:13px;display:flex;align-items:center;gap:6px">Uncommitted${I('chev','ch')}</span><span class="sp"></span>${ib('refresh')}${ib('unified',{on:1})}${ib('split')}<span style="width:1px;height:16px;background:var(--line);margin:0 4px"></span>${ib('tree',{on:1})}${ib('list')}<span style="width:1px;height:16px;background:var(--line);margin:0 4px"></span>${ib('expand')}${ib('panel',{on:1})}</div>
+<div class="main"><div class="diffs"><div class="fh" style="border-bottom:1px solid var(--line)"><span style="display:flex;padding:0 2px">${I('chev','ch')}</span>${I('file')}<span class="nm">editor.ts</span><span class="fd">apps/desktop/src/main</span><span class="mk M">M</span>${counts(F[0])}${ib('dots')}${cb('on')}</div>${diff()}<div class="fh" style="border-top:1px solid var(--line)"><span style="display:flex;padding:0 2px">${I('chev','ch cl')}</span>${I('file')}<span class="nm">style.css</span><span class="fd">apps/web/src/app</span><span class="mk M">M</span>${counts(F[1])}${ib('dots')}${cb('on')}</div></div>
+<div class="list" style="width:180px">${tree({}).split('</div>').slice(0,10).join('</div>')}</div></div>`);
+
+// A1
+document.getElementById('a1').innerHTML=frame(880,640,bar('unc')+ctx({files:7,viewed:1})+`<div class="main">${stack({write:1,markSel:1})}${list({write:0,sel:F[0]})}</div>`+commitBar(5,7));
+// A2 menu
+document.getElementById('a2').innerHTML=`<div class="menu">
+<div class="lbl">Diff layout</div>
+<div class="it hl">${I('unified')}Unified<span class="tick">${I('check')}</span></div><div class="it">${I('split')}Split</div>
+<hr><div class="lbl">File list</div>
+<div class="it">${I('tree')}Tree<span class="tick">${I('check')}</span></div><div class="it">${I('list')}List</div>
+<hr><div class="it">${I('expand')}Collapse all files</div></div>`;
+// A3 last turn
+document.getElementById('a3').innerHTML=frame(420,420,bar('turn')+ctx({turn:1,files:3}).replace(/<span>\d+ files<\/span>/,'<span>3 files</span>')+`<div class="main"><div class="diffs">${[F[0],F[1],F[6]].map(f=>fhead(f,{write:0})+(f.open?diff():'')).join('')}</div></div>`);
+// A4 commits
+const commits=[['Add viewer zoom functionality with controls','a1f09c2','Today 14:02',1],['Refactor code structure for readability','e8e5784','Today 11:40',1],['Enhance UI motion and selection feedback','957ef8c','Yesterday',0],['Add changed files card and tool call mocks','e0c7a47','Yesterday',0],['Add grouped tool calls mock','5a978c5','Dec 15',0]];
+document.getElementById('a4').innerHTML=frame(420,420,bar('com')+`<div class="ctx"><span class="chip">${I('branch')}main${I('chev','ch')}</span><span class="ahead">${I('up')}2 ${I('down')}0</span><span class="sp"></span>${btn('Push 2','s','up')}</div><div style="overflow:hidden;flex:1">${commits.map(c=>`<div class="cm"><span class="msg"><span>${c[0]}</span><span class="meta">Snehasish Dawn · ${c[2]}</span></span>${c[3]?`<span class="tag">${I('up').replace('class="ic"','class="ic" style="width:12px;height:12px"')}Not pushed</span>`:''}<span class="sha">${c[1]}</span></div>`).join('')}</div>`);
+// A5 clean
+document.getElementById('a5').innerHTML=frame(420,420,bar('unc').replace(/<i>7<\/i>/,'')+`<div class="ctx"><span class="chip">${I('branch')}main${I('chev','ch')}</span><span class="ahead">${I('up')}2 ${I('down')}0</span></div><div class="empty"><div class="tile">${I('check')}</div><h4>Everything is committed</h4><p>main is 2 commits ahead of origin/main.</p>${btn('Push 2','p','up')}</div>`);
+// A6 narrow
+document.getElementById('a6').innerHTML=frame(400,560,bar('unc')+ctx({files:7,viewed:1}).replace(tot(),'')+list({write:1,cls:'full',sel:F[0]})+commitBar(5,7));
+// A7 conflict
+document.getElementById('a7').innerHTML=frame(420,420,bar('unc')+ctx({files:7,ab:[2,3]})+`<div class="notice"><b>main and origin/main have both moved</b><p>2 to push and 3 to pull.</p><div class="acts">${btn('Rebase my commits','s','')}${btn('Merge','g','')}</div></div><div class="main">${stack({write:1})}</div>`+commitBar(5,7));
+// B1
+document.getElementById('b1').innerHTML=frame(880,600,bar('unc',{panel:false}).replace(ib('panel',{on:true}),'')+ctx({files:7,viewed:1})+`<div class="main">${list({write:1,cls:'left',sel:F[0]})}<div class="diffs" style="display:flex;flex-direction:column"><div class="fh" style="height:44px;gap:8px;padding:0 8px 0 12px;background:var(--canvas);border-bottom:1px solid var(--line)">${I('file')}<span class="nm">editor.ts</span><span class="fd">apps/desktop/src/main</span>${counts(F[0])}<span style="font-size:13px;color:var(--subtle)">1 of 7</span>${ib('prev')}${ib('next')}<span class="seg"><span class="on">Unified</span><span>Split</span></span>${ib('eye')}${ib('dots')}</div>${diff()}</div></div>`+commitBar(5,7));
+</script>
+</body></html>

@@ -168,6 +168,9 @@ test('built stories support keyboard navigation and pass component accessibility
   await page.getByRole('status').getByText('Selected example.hello.greet').waitFor();
   assert.equal(await trigger.evaluate((element) => element === document.activeElement), true);
 
+  await open('controls-command-menu--agent-interaction');
+  await page.getByRole('status').getByText('Selected example.hello.greet').waitFor();
+
   await open('controls-modal--form');
   const openModal = page.getByRole('button', { name: 'New project' });
   await openModal.click();

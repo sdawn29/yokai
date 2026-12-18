@@ -121,7 +121,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   const showEnter = sendHint.aria === 'Enter';
   const showHint = pending || (followUp ? !reading && !disabled && !blocked : !activeControl && canSend && !showEnter && sendHint.text);
   const shortcut = sendHint.text;
-  return <div className="session-composer conversation-column shrink-0 pt-1.5 pb-3">
+  return <div className="session-composer conversation-column shrink-0 pb-3">
     <div className="composer-notices">
       {feedback}
       {commands.feedback}

@@ -56,9 +56,11 @@ export function ActivityFilePreview({ path, file, error, focusPreview, scroll, o
         if (part) result.at(-1)!.push(<span key={`${start}:${index}`} className={className}>{part}</span>);
       });
     }
+    // The newline that ends the last line does not start another one.
+    if (text.endsWith('\n') && result.length > 1) result.pop();
     return result;
   }, [wrapLines, tokens, text]);
-  const numbers = useMemo(() => lines.map((_, index) => index + 1), [lines]);
+  const numbers = useMemo(() => lines.slice(0, text.endsWith('\n') && lines.length > 1 ? -1 : undefined).map((_, index) => index + 1), [lines, text]);
   const line = file?.line;
   const selected = line && line <= lines.length ? line : undefined;
   const start = selected && selected > 1 ? lines.slice(0, selected - 1).join('\n').length + 1 : 0;
@@ -89,7 +91,7 @@ export function ActivityFilePreview({ path, file, error, focusPreview, scroll, o
         <code key={file.path} className="motion-change hljs block min-h-full py-2.5">
           {rows.map((row, index) => <span key={index} ref={index + 1 === selected ? target : undefined}
             className={`grid grid-cols-[3rem_minmax(0,1fr)] ${index + 1 === selected ? 'bg-selected' : ''}`}>
-            <span aria-hidden="true" data-line-numbers className="border-e border-edge px-2 text-end text-subtle tabular-nums select-none">{index + 1}</span>
+            <span aria-hidden="true" data-line-numbers className="border-e border-line px-2 text-end text-subtle tabular-nums select-none">{index + 1}</span>
             <span className="ps-2.5 pe-3 whitespace-pre-wrap wrap-anywhere">{row.length ? row : ' '}</span>
           </span>)}
         </code>
@@ -100,7 +102,7 @@ export function ActivityFilePreview({ path, file, error, focusPreview, scroll, o
           font-mono text-xs leading-5 whitespace-pre">
         <span key={file.path} className="motion-change grid w-max min-w-full grid-cols-[auto_1fr]">
           <span aria-hidden="true" data-line-numbers
-            className="sticky start-0 z-10 min-w-9 border-e border-edge bg-panel px-2 py-2.5 text-end text-subtle tabular-nums select-none">
+            className="sticky start-0 z-10 min-w-9 border-e border-line bg-canvas px-2 py-2.5 text-end text-subtle tabular-nums select-none">
             {selected ? <>
               {selected > 1 && numbers.slice(0, selected - 1).join('\n') + '\n'}
               <span className="inline-block w-full bg-selected font-semibold text-ink">{selected}</span>

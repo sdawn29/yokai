@@ -12,6 +12,7 @@ export const workbenchChannels = {
   exportThreads: 'yokai:exportThreads',
   deleteAllThreads: 'yokai:deleteAllThreads',
   copyDiagnostics: 'yokai:copyDiagnostics',
+  listEditors: 'yokai:listEditors',
   testNotification: 'yokai:testNotification',
   openInEditor: 'yokai:openInEditor',
   queueAgentPrompt: 'yokai:queueAgentPrompt',

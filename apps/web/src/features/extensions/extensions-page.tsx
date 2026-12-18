@@ -97,7 +97,7 @@ export function ExtensionsPage({ extensionId }: { extensionId?: string }) {
   return <WorkspaceFrame section="Extensions" title={extensionId ? extension?.name ?? 'Extensions' : 'Installed'}
     parent={!extensionId || extension ? 'Extensions' : undefined} heading={Boolean(extensionId && !extension)}
     sidebar={<HomeSidebar />}>
-    <div className="page-content">
+    <div className="page-content page-centered">
       {isPending && <p role="status" className="loading-placeholder text-ui text-muted">Loading extensions</p>}
       {(error || actions.error) && <p role="alert" className="text-ui">{(error ?? actions.error)?.message}</p>}
       {extensionId ? (extension && data ? <>

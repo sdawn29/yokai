@@ -5,7 +5,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import {
   Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger, ActionMenu, BlocksIcon, Button, ChevronDownIcon,
   ChevronRightIcon, CircleDashedIcon, CircleIcon, CircleXIcon, ComposeIcon, EllipsisSolidIcon, FolderIcon, FolderOpenIcon,
-  HoverCard, HoverCardContent, HoverCardTrigger, PanelLeftOpenIcon, PinIcon, PlusIcon, SlidersIcon, Tooltip, TriangleAlertIcon, WrenchIcon,
+  BellIcon, BellOffIcon, ClockIcon, ExpandIcon, HoverCard, HoverCardContent, HoverCardTrigger, PanelLeftOpenIcon, PinIcon, PlusIcon, SlidersIcon, Tooltip, TriangleAlertIcon, WrenchIcon,
 } from '@yokai/ui';
 import { plainMentions, agentProviderNames } from '@yokai/workbench-contract';
 import type { AgentSessionView, Project } from '@yokai/workbench-contract';
@@ -293,18 +293,18 @@ export function SessionNavigation({ sessionId, sessions, projects, projectId, pr
 
   const options = <ActionMenu label="Sidebar options" hint="Sidebar options" trigger={<SlidersIcon size={15} />}
     onAction={(value) => optionRuns[value as keyof typeof optionRuns]?.()} items={[
-      { value: 'recent', label: 'Sort by recent', shortcut: hints.recent, checked: sort === 'recent' },
+      { value: 'recent', label: 'Sort by recent', shortcut: hints.recent, icon: <ClockIcon size={15} />, checked: sort === 'recent' },
       { value: 'peek', label: 'Peek', shortcut: hints.peek, icon: <PanelLeftOpenIcon size={15} />, choices: {
         value: peekTrigger, onChoose: (value) => setOptions({ peekTrigger: value as PeekTrigger }),
         options: (Object.keys(triggerNames) as PeekTrigger[]).map((value) => ({ value, label: triggerNames[value], icon: <PanelLeftOpenIcon size={15} />, tone: 'neutral' as const })),
       } },
-      { value: 'width', label: 'Width', shortcut: hints.width, icon: <SlidersIcon size={15} />, choices: {
+      { value: 'width', label: 'Width', shortcut: hints.width, icon: <ExpandIcon size={15} />, choices: {
         value: currentWidth ?? '', onChoose: (value) => chooseWidth(value as typeof widthNames[number]),
         options: widthNames.map((value) => ({ value, label: value[0]!.toUpperCase() + value.slice(1), icon: <SlidersIcon size={15} />, tone: 'neutral' as const })),
       } },
       { value: 'collapse', label: allShut ? 'Expand all projects' : 'Collapse all projects', shortcut: hints.collapse, icon: <FolderIcon size={15} />, disabled: !projects.length },
-      { value: 'alerts', label: 'Alerts while hidden', shortcut: hints.alerts, checked: alerts, separated: true },
-      { value: 'quiet', label: 'Do not disturb', shortcut: hints.quiet, checked: quiet },
+      { value: 'alerts', label: 'Alerts while hidden', shortcut: hints.alerts, icon: <BellIcon size={15} />, checked: alerts, separated: true },
+      { value: 'quiet', label: 'Do not disturb', shortcut: hints.quiet, icon: <BellOffIcon size={15} />, checked: quiet },
     ]} />;
 
   const row = (meta: (session: AgentSessionView) => string | undefined) => (session: AgentSessionView) =>

@@ -20,7 +20,7 @@ export function CopyButton({ label, onCopy, className = '' }: {
 
   return <>
     <Button type="button" aria-label={label} title={feedback[status] || 'Copy'}
-      className={`size-6 min-h-6! shrink-0 justify-center rounded-control p-0 text-subtle hover:bg-raised hover:text-ink ${className}`}
+      className={`size-control min-h-control! shrink-0 justify-center rounded-control p-0 text-subtle hover:bg-raised hover:text-ink ${className}`}
       onClick={async () => {
         try {
           await onCopy();

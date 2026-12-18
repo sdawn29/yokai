@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/features/shortcuts/chords.test.ts src/features/sessions/components/turn-diff.test.ts src/features/sessions/data/skill-description.test.ts src/features/sessions/components/markdown/markdown-text.test.ts src/features/sessions/components/markdown/mentions.test.ts src/features/sessions/find.test.ts src/features/sessions/reply-parts.test.ts"
+    "test": "node --test src/features/command-palette/model/results.test.ts src/features/shortcuts/chords.test.ts src/features/sessions/components/turn-diff.test.ts src/features/sessions/data/skill-description.test.ts src/features/sessions/components/markdown/markdown-text.test.ts src/features/sessions/components/markdown/mentions.test.ts src/features/sessions/find.test.ts src/features/sessions/reply-parts.test.ts"
   },
   "dependencies": {
     "@pierre/words": "0.3.0",

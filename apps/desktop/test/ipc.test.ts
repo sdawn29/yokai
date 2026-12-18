@@ -23,6 +23,7 @@ function handler(tool: IpcHandlers['tool']): IpcHandlers {
     copyDiagnostics: async () => assert.fail('Unexpected app operation'),
     testNotification: async () => assert.fail('Unexpected app operation'),
     openInEditor: async () => assert.fail('Unexpected app operation'),
+    listEditors: async () => assert.fail('Unexpected app operation'),
     updateAgentSession: async () => assert.fail('Unexpected app operation'),
     queueAgentPrompt: async () => assert.fail('Unexpected app operation'),
     getSettings: async () => assert.fail('Unexpected settings operation'),

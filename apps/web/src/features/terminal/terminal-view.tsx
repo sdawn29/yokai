@@ -72,7 +72,10 @@ export function TerminalView({ sessionId, slot }: { sessionId: string; slot: Wor
     const terminals = workbenchClient.terminals;
     const terminal = new Terminal({
       ...options.current, lineHeight: 1.25,
-      fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--font-mono') || 'monospace',
+      // Prompts such as starship draw symbols from a Nerd Font. Per glyph, the browser falls through to one when installed,
+      // so the names go before the generic family. Bundling one is a separate decision.
+      fontFamily: (getComputedStyle(document.documentElement).getPropertyValue('--font-mono') || 'monospace')
+        .replace(/,?\s*monospace\s*$/, ", 'Symbols Nerd Font Mono', 'JetBrainsMono Nerd Font Mono', 'MesloLGS NF', monospace"),
       // Output must not open links.
       linkHandler: { activate: () => {} },
     });

@@ -37,7 +37,7 @@ export const browserClient: WorkbenchClient = {
     resetPreferences: async () => (preferences = defaultPreferences),
     trustedFolders: async () => [],
     revokeTrustedFolder: desktopOnly, info: desktopOnly, showFolder: desktopOnly, exportThreads: desktopOnly,
-    deleteAllThreads: desktopOnly, copyDiagnostics: desktopOnly, testNotification: desktopOnly, openInEditor: desktopOnly,
+    deleteAllThreads: desktopOnly, copyDiagnostics: desktopOnly, testNotification: desktopOnly, openInEditor: desktopOnly, listEditors: desktopOnly,
   },
   settings: { get: desktopOnly, pickExecutable: desktopOnly, resetExecutable: desktopOnly,
     setExternalEnabled: desktopOnly, saveLocal: desktopOnly, getSetup: desktopOnly, installProvider: desktopOnly,

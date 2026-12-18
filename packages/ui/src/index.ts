@@ -21,6 +21,8 @@ export { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-
 export { Input } from '@ui-sdk/react/input';
 export { SearchField, Textarea, TextareaField, TextField } from './fields/fields';
 export { trackInputTabFocus } from './fields/tab-focus';
+export { FlatTabs } from './tabs/flat-tabs';
+export type { FlatTab } from './tabs/flat-tabs';
 export { PaneTabs } from './tabs/pane-tabs';
 export type { PaneTab } from './tabs/pane-tabs';
 export { Resizable, ResizableHandle, ResizablePanel } from '@ui-sdk/react/resizable';
@@ -43,6 +45,7 @@ export {
   WrenchIcon, XIcon,
   ArrowRightIcon, BranchIcon, LaptopIcon, SummaryIcon, FilesPanelIcon, ListIcon, TreeIcon,
   HandIcon, LightningIcon, ListChecksIcon, PencilIcon, PinIcon, QuestionIcon, ShieldWarningIcon,
+  BellIcon, BellOffIcon, ClockIcon, CodeIcon, InfoIcon, MessageIcon, MoveIcon, PlugIcon, ZoomInIcon, ZoomOutIcon,
 } from './icons';
 export { FileTypeIcon, FolderTypeIcon } from './file-icons';
 export { BranchPicker } from './branch-picker/branch-picker';

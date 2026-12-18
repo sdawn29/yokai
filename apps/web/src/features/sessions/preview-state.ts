@@ -1,9 +1,10 @@
 import { create } from 'zustand';
-import type { AgentAttachment } from '@yokai/workbench-contract';
+import type { AgentAttachment, WorkspaceScope } from '@yokai/workbench-contract';
 import type { HomeSearch, HomeSessionId, SampleSessionId } from './session-preview';
 
 interface SessionPreviewState {
   lastHome: HomeSearch;
+  fileTarget?: { scope: WorkspaceScope; open(path: string): void };
   planning: Partial<Record<HomeSessionId, boolean>>;
   setPlanning(id: HomeSessionId, value?: boolean): void;
   /** Q&A mode chosen for a thread that does not exist yet. */
