@@ -68,22 +68,39 @@ function VisualFrame({ id, title, html, style, trigger, open, setOpen }: {
   id: string; title: string; html: string; style: string; trigger: string; open: boolean; setOpen(open: boolean): void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(() => heights.get(id) ?? 160);
+  const [wide, setWide] = useState(0);
+  const [room, setRoom] = useState(0);
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setRoom(entry?.contentRect.width ?? 0));
+    observer.observe(box.current!);
+    return () => observer.disconnect();
+  }, []);
+  // A page wider or taller than its container is scaled down to fit, never scrolled or cut off.
+  const scale = wide > 0 && room > 0 ? Math.min(1, room / wide, tallest / height) : 1;
+  // Measuring a scaled frame feeds back (a page sized to its viewport grows with it), so only an unscaled frame is measured.
+  const scaled = useRef(false);
+  scaled.current = scale < 1;
+  useEffect(() => setWide(0), [room]);
   useEffect(() => {
     function receive({ source, data }: MessageEvent) {
       if (!frame.current || source !== frame.current.contentWindow) return;
       if (data?.action === 'close-expanded-page') return setOpen(false);
-      if (open || typeof data?.height !== 'number' || !Number.isFinite(data.height)) return;
-      const next = Math.min(Math.max(data.height, 24), tallest);
+      if (open || scaled.current || typeof data?.height !== 'number' || !Number.isFinite(data.height)) return;
+      const next = Math.max(data.height, 24);
       heights.set(id, next);
       setHeight(next);
+      setWide(typeof data.width === 'number' && Number.isFinite(data.width) ? data.width : 0);
     }
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
   }, [id, open, setOpen]);
-  return <div style={{ height }}>
+  const fit = !open && scale < 1;
+  return <div ref={box} className="relative overflow-hidden" style={open ? { height } : { height: height * scale }}>
     <iframe ref={frame} title={title} sandbox="allow-scripts" src={new URL('visual.html', document.baseURI).href}
-      className="block size-full border-0"
+      className="block size-full origin-top-left border-0"
+      style={fit ? { width: room / scale, height, transform: `scale(${scale})` } : undefined}
       // Its origin is its own, so it can only be addressed as any.
       onLoad={() => frame.current?.contentWindow?.postMessage({ html, style }, '*')} />
     {createPortal(<Modal title={title} layout="expanded" open={open} onOpenChange={setOpen}

@@ -10,11 +10,15 @@ import type { ToolDefinition } from './agent-tools';
 export const showHtml: ToolDefinition = {
   name: 'show_html',
   description: [
-    'Show an HTML page (chart, diagram, mockup or small interactive tool) inline in your reply. Use it when seeing it helps more than text.',
-    'Pass self-contained HTML, a fragment or a document, with inline <style> and <script>. Nothing loads from the network or disk: no CDN scripts, remote images or fonts.',
-    'The background is the chat, so do not paint a page background. Use these CSS variables so it follows the theme:',
-    '--foreground, --muted-foreground, --muted, --card, --border, --primary, --primary-foreground, --accent, --positive, --destructive.',
-    'It is about 720px wide, may be narrower, and grows to fit up to 720px tall. Do not repeat the page in your reply.',
+    'Show an HTML page (chart, diagram, mockup or small interactive tool) inline in your reply. Use it when seeing it helps more than text. Put explanations in your reply, not in the page, and do not repeat the page there.',
+    'Pass self-contained HTML, a fragment or a document, with inline <style> and <script>. Nothing loads from the network or disk: no CDN scripts, remote images or fonts, so draw icons and charts with inline SVG or canvas.',
+    'Layout: it is about 720px wide, may be narrower, and its height comes from its content. Give canvases and stages a fixed height, and never size anything to 100vh, 100% of the window or innerHeight, which leaves a scrollbar. No position: fixed, no nested scrolling, no tabs or hidden sections. Pages taller than 720px are scaled down.',
+    'Style: flat. No gradients, shadows, blur, glow or emoji. Sentence case, 14px body text, nothing under 11px, two font weights (400, 500). Corners 6 or 10px, spacing in multiples of 4px. Plain buttons, inputs and links are already styled, so write bare tags.',
+    'Canvas and WebGL: set canvas { display: block; width: 100%; height: 420px } in CSS, since an inline canvas leaves a gap under it that scrolls. Size the drawing buffer from canvas.clientWidth and clientHeight times devicePixelRatio, and never write the canvas style size from window.innerWidth or innerHeight (in three.js call renderer.setSize(w, h, false)), or the page grows on every resize. Put controls in normal flow below the canvas, not beside it at 100% height.',
+    'Colour: the background is the chat, so do not paint a page background (a canvas or stage may have its own). Use these CSS variables so it follows light and dark themes, never hard-coded text colours:',
+    '--foreground, --muted-foreground, --muted, --card, --border, --primary, --primary-foreground, --accent, --positive, --destructive. Colour means state or category, so use few hues.',
+    'Behaviour: round every number that reaches the screen, check input before acting on it and show an inline error beside the field, and set text from user or file content with textContent, never innerHTML.',
+    'Copy: no ellipses in labels or status text, verb-first button labels, no exclamation marks.'
   ].join(' '),
   schema: {
     type: 'object', additionalProperties: false, required: ['title', 'html'],

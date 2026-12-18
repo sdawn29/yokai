@@ -89,24 +89,24 @@ export function CommandMenu({ open, onOpenChange, groups, onSelect, filters, que
             className="ui-focus-delegate min-w-0 flex-1 border-0 bg-transparent p-0 text-[15px] text-ink placeholder:text-subtle"/>
           <DialogClose className="ui-press grid size-control shrink-0 place-items-center rounded-control border-0 bg-transparent text-muted hover:bg-raised hover:text-ink" aria-label="Close search" title="Close (Esc)"><XIcon size={16}/></DialogClose>
         </div>
-        {filters && <div className="rule-b grid shrink-0 grid-cols-3 gap-1 px-3 py-2 min-[460px]:flex">
+        {filters && <div className="rule-b grid shrink-0 grid-cols-3 gap-1 px-3 py-2 min-[520px]:flex">
           {filters.names.map(name => <BaseButton key={name} aria-pressed={scope === name}
             onClick={() => { filters.onChange(name); input.current?.focus(); }}
             className="h-control rounded-control border-0 bg-transparent px-3 text-xs font-medium text-muted hover:bg-raised aria-pressed:bg-selected aria-pressed:text-ink">{name}</BaseButton>)}
         </div>}
         <CommandList onPointerMove={() => setPointer(true)} ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 empty:hidden">
           {[...groups].map(([group, items]) => <CommandGroup key={group} className="mb-2 last:mb-0">
-            <CommandGroupLabel className="block px-3 py-1.5 text-caption font-semibold text-subtle">{group}</CommandGroupLabel>
+            <CommandGroupLabel className="block px-3 py-1 text-caption font-semibold text-subtle">{group}</CommandGroupLabel>
             {items.map(item => (
               <CommandItem key={item.id} value={item.id} label={item.title} onSelect={() => { changeOpen(false); onSelect(item.id); }}
-                className="flex min-h-10 cursor-pointer items-center gap-3 rounded-control px-3 py-2 text-ui text-ink data-highlighted:bg-selected group-data-[modality=keyboard]/command:data-highlighted:ui-focus-ring">
+                className="flex min-h-10 cursor-pointer items-center gap-3 rounded-control px-3 py-2 text-ui text-ink data-highlighted:bg-selected group-data-[modality=keyboard]/command:data-highlighted:outline-2 group-data-[modality=keyboard]/command:data-highlighted:-outline-offset-2 group-data-[modality=keyboard]/command:data-highlighted:outline-ink">
                 <span className="shrink-0 text-muted">{item.icon ?? <CommandIcon size={17}/>}</span>
                 <span className="min-w-0 flex-1 wrap-anywhere">{item.title}
                   {item.snippet && <span className="block text-xs text-muted">{item.snippet}</span>}</span>
                 {item.status && <span className={item.failed ? 'text-xs text-danger' : 'text-xs text-caution'}>{item.status}</span>}
                 {item.detail && !item.status && <span className="max-w-1/3 wrap-anywhere text-right text-xs text-muted">{item.detail}</span>}
                 {item.time && <span className="w-7 shrink-0 text-right text-xs text-muted">{item.time}</span>}
-                {item.shortcut && <kbd className="ui-keycap bg-selected px-1.5 text-xs text-muted">{item.shortcut}</kbd>}
+                {item.shortcut && <kbd className="ui-keycap bg-selected px-2 text-xs text-muted">{item.shortcut}</kbd>}
                 {item.pinned && <PinIcon size={14} aria-label="Pinned" className="text-muted"/>}
               </CommandItem>
             ))}
@@ -123,7 +123,7 @@ export function CommandMenu({ open, onOpenChange, groups, onSelect, filters, que
         </div>}
       </Command>
       {active && <footer className="rule-t flex min-h-11 shrink-0 flex-wrap items-center justify-end gap-4 px-4 py-2 text-caption text-muted">
-          {onPin && active.pinnable !== false && <BaseButton onClick={pin} className="mr-auto flex items-center gap-1.5 border-0 bg-transparent p-0 text-caption text-muted hover:text-ink">
+          {onPin && active.pinnable !== false && <BaseButton aria-label={active.pinned ? 'Unpin' : 'Pin'} aria-keyshortcuts={mod === '⌘' ? 'Meta+P' : 'Control+P'} onClick={pin} className="mr-auto flex items-center gap-2 border-0 bg-transparent p-0 text-caption text-muted hover:text-ink">
             <kbd className="ui-keycap">{mod}P</kbd>{active.pinned ? 'Unpin' : 'Pin'}
           </BaseButton>}
           <span className="flex items-center gap-1"><kbd className="ui-keycap">↑</kbd><kbd className="ui-keycap">↓</kbd> Navigate</span>

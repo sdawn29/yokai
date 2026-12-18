@@ -3739,7 +3739,11 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   assert.equal(await page.locator('#workbench-sidebar').evaluate((element) => element.getBoundingClientRect().width), previousLeft + 56);
 
   await rightDivider.press('ArrowLeft');
-  assert.equal(await rightDivider.evaluate((element) => getComputedStyle(element).outlineStyle), 'solid');
+  await rightDivider.and(page.locator(':focus-visible')).waitFor();
+  await page.waitForFunction(() => {
+    const divider = document.activeElement;
+    return divider && getComputedStyle(divider, '::after').opacity === '1';
+  });
   assert.ok(await width(rightDivider) > previousRight);
   assert.equal(await width(leftDivider), previousLeft + 56);
   // End takes the divider as far as it goes, which is full view. Enter brings the pane back.
@@ -3893,9 +3897,10 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   await button('Expand right sidebar').click();
   await openFiles(page);
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(800, 600));
-  await page.locator('.workspace-shell[data-right-docked="false"] #home-utility').waitFor();
-  const floating = await page.locator('#home-utility').boundingBox();
-  assert.ok(floating && floating.y <= 1 && Math.abs(floating.x + floating.width - 800) <= 1);
+  await page.waitForFunction(() => {
+    const pane = document.querySelector('.workspace-shell[data-right-docked="false"] #home-utility')?.getBoundingClientRect();
+    return pane && pane.y <= 1 && Math.abs(pane.right - 800) <= 1;
+  });
   assert.deepEqual(rendererErrors, []);
 });
 
@@ -4839,15 +4844,18 @@ test('shortcuts run actions, show as hints and can be changed in Settings', { ti
 
   await press('Alt+b');
   await page.getByRole('button', { name: 'Expand right sidebar' }).waitFor();
+  const tabs = pane.getByRole('tablist', { name: 'Open tabs' });
   await press('Shift+d');
-  await pane.getByRole('tab', { name: 'Changes', exact: true, selected: true }).waitFor();
+  await tabs.getByRole('tab', { name: 'Changes', exact: true, selected: true }).waitFor();
   await press('Shift+e');
-  await pane.getByRole('tab', { selected: true }).filter({ hasNotText: 'Changes' }).waitFor();
-  const count = await pane.getByRole('tab').count();
+  await tabs.getByRole('tab', { name: 'Files', selected: true }).waitFor();
+  const count = await tabs.getByRole('tab').count();
   await press('Alt+t');
-  await page.waitForFunction((expected) => document.querySelectorAll('#home-utility [role="tab"]').length === expected, count + 1);
+  await tabs.getByRole('tab').nth(count).waitFor();
+  assert.equal(await tabs.getByRole('tab').count(), count + 1);
   await press('Alt+w');
-  await page.waitForFunction((expected) => document.querySelectorAll('#home-utility [role="tab"]').length === expected, count);
+  await tabs.getByRole('tab').nth(count).waitFor({ state: 'detached' });
+  assert.equal(await tabs.getByRole('tab').count(), count);
   await pane.getByRole('button', { name: 'Add to the side pane' }).click();
   await page.getByRole('menuitem', { name: 'Files' }).waitFor();
   await page.keyboard.press('Escape');

@@ -46,7 +46,7 @@ function ChoiceRow({ item }: { item: ActionMenuItem & { choices: NonNullable<Act
   const chosen = options.find((option) => option.value === value);
   return <MenuSub>
     <MenuSubTrigger disabled={item.disabled} className={rowClass}>
-      {chosen && <span aria-hidden="true" className={`${iconColumn} ${tones[chosen.tone]}`}>{chosen.icon}</span>}
+      {(chosen || item.icon) && <span aria-hidden="true" className={`${iconColumn} ${chosen ? tones[chosen.tone] : 'text-subtle'}`}>{chosen?.icon ?? item.icon}</span>}
       <span>{item.label}</span>
       <span className="ms-auto ps-4 text-xs text-muted">{chosen?.label}</span>
       {/* A direct child svg: otherwise web.css adds an arrow of its own, which splits the free space. */}

@@ -19,7 +19,7 @@
       removeEventListener('message', draw);
       document.open();
       document.write('<!doctype html><meta charset="utf-8"><style>' + event.data.style + '</style>'
-        + '<script>new ResizeObserver(function () { parent.postMessage({ height: Math.ceil(document.documentElement.getBoundingClientRect().height) }, "*"); })'
+        + '<script>new ResizeObserver(function () { parent.postMessage({ height: Math.ceil(document.documentElement.getBoundingClientRect().height), width: document.documentElement.scrollWidth }, "*"); })'
         + '.observe(document.documentElement);'
         + 'addEventListener("keydown", function (e) { if (e.key === "Escape" && !e.defaultPrevented) parent.postMessage({ action: "close-expanded-page" }, "*"); });'
         // A link that left the page would be refused and leave the frame blank.

@@ -72,6 +72,16 @@ test('built stories support keyboard navigation and pass component accessibility
     }), { backgroundImage: 'none', outlineStyle: shown ? 'solid' : 'none' });
   }
 
+  async function assertFocusFill(control: Locator) {
+    await assertFocusRing(control, false);
+    assert.ok(await control.evaluate(element => {
+      const style = getComputedStyle(element);
+      const context = document.createElement('canvas').getContext('2d')!;
+      context.fillStyle = style.backgroundColor;
+      return context.fillStyle === style.getPropertyValue('--color-edge').trim();
+    }), 'Keyboard focus should use the edge fill');
+  }
+
   function inputSurface(control: Locator) {
     return control.evaluate((element) => {
       const { backgroundColor, backgroundImage, outlineStyle, outlineWidth } = getComputedStyle(element);
@@ -199,7 +209,7 @@ test('built stories support keyboard navigation and pass component accessibility
   await scope.press('Enter');
   await page.keyboard.press('ArrowDown');
   await research.and(page.locator('[data-highlighted]')).waitFor();
-  await assertFocusRing(research, true);
+  await assertFocusFill(research);
   await page.keyboard.press('Enter');
   await scope.getByText('Research workspace').waitFor();
 
@@ -380,7 +390,7 @@ test('built stories support keyboard navigation and pass component accessibility
   assert.ok(label.x + label.width < track.x && label.y < track.y + track.height);
   await setting.press('Space');
   assert.equal(await setting.getAttribute('aria-checked'), 'false');
-  await assertFocusRing(setting, true);
+  await assertFocusFill(setting);
   const off = await knob.boundingBox();
   assert.ok(off && off.x < thumb.x);
   assert.equal(await knob.evaluate((element) => getComputedStyle(element).transitionProperty), 'none');

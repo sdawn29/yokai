@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { conversationSearchLimits } from '@yokai/workbench-contract';
 import { Button, CommandMenu, createToaster, SearchIcon, Toast, ToastClose, ToastRegion, ToastTitle, XIcon } from '@yokai/ui';
-import { BlocksIcon, CircleXIcon, ComposeIcon, MessageIcon, DiffIcon, FileTypeIcon, FolderIcon, SettingsIcon, TerminalIcon, TriangleAlertIcon, WrenchIcon } from '@yokai/ui';
+import { BlocksIcon, CircleXIcon, ComposeIcon, MessageIcon, DiffIcon, FileTypeIcon, FolderIcon, SettingsIcon, TerminalIcon, TriangleAlertIcon, CodeIcon } from '@yokai/ui';
 import { projectFolderLabel, useProjects } from '../projects';
 import { nameIn, splitName, threadActivity, threadAge, threadStatus, useAgentSnapshot, useSessionPreview, useUpdateAgentSession } from '../sessions';
 import { usePaletteHistory } from './data/history';
@@ -149,7 +149,7 @@ export function CommandPalette() {
     }
     for (const { id, title } of data.tools) {
       entries.push({ id: 'tool:' + id, title, kind: 'Extensions', group: 'Tools', keywords: id,
-        detail: owner(id), icon: <WrenchIcon size={17}/>,
+        detail: owner(id), icon: <CodeIcon size={17}/>,
         select: () => void navigate({ to: paths.tool, params: { toolId: id } }) });
     }
     for (const { id, title } of data.views) {

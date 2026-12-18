@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { changedFiles } from '@yokai/workbench-contract';
 import type { AgentTurnView } from '@yokai/workbench-contract';
 import { ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, FileTextIcon, WrenchIcon } from '@yokai/ui';
@@ -21,7 +21,7 @@ const approvalLabels = {
 const timedTurnMs = 10_000;
 
 /** What the closed line says a finished turn did, from the most telling thing it has. */
-function describeTurn({ toolCalls, droppedToolCalls, plan, elapsedMs }: AgentTurnView, approvals: NonNullable<AgentTurnView['approval']>[]) {
+function describeTurn({ toolCalls, droppedToolCalls, plan, elapsedMs, status }: AgentTurnView, approvals: NonNullable<AgentTurnView['approval']>[]) {
   const time = elapsedMs !== undefined && elapsedMs >= timedTurnMs ? formatDuration(elapsedMs) : undefined;
   if (toolCalls?.length) return { label: droppedToolCalls ? `${summarizeCalls(toolCalls)}, ${droppedToolCalls} earlier not kept` : summarizeCalls(toolCalls), time };
   const [approval] = approvals;
@@ -35,8 +35,20 @@ function describeTurn({ toolCalls, droppedToolCalls, plan, elapsedMs }: AgentTur
     return { time, label: done && done < plan.length ? `Completed ${done} of ${plan.length} plan steps`
       : `Planned ${plan.length} ${plan.length === 1 ? 'step' : 'steps'}` };
   }
+  if (status === 'running') return { label: 'Thinking' };
   if (time) return { label: `Thought for ${time}` };
   return { label: elapsedMs === undefined ? 'Thought it through' : 'Thought briefly' };
+}
+
+/** Counts up from when it mounts, which is when the agent starts thinking. */
+function ThinkingFor() {
+  const [start] = useState(Date.now);
+  const [now, setNow] = useState(start);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return <span className="min-w-0 truncate tabular-nums">Thinking for {formatDuration(now - start)}</span>;
 }
 
 export function TurnActivity({ sessionId, turn: source, primary, openFile }: {
@@ -91,10 +103,12 @@ export function TurnActivity({ sessionId, turn: source, primary, openFile }: {
   const calls = turn.toolCalls ?? [];
   const { label, time } = describeTurn(turn, approvals);
   const current = running ? [...calls].reverse().find(({ status }) => status === 'in_progress') ?? calls.at(-1) : undefined;
+  const thought = running && !calls.some(({ status }) => status === 'in_progress') ? turn.thoughts?.at(-1) : undefined;
+  const thinking = thought && thought.after === calls.at(-1)?.id;
   const total = calls.length + (turn.droppedToolCalls ?? 0);
   const edits = running ? [] : changedFiles(calls).filter(({ added }) => added !== undefined);
   return <>
-  {running && !current ? <div className="-mx-2 min-w-0">{body}</div> : <Collapsible className="-mx-2 min-w-0" open={Boolean(expanded)}
+  {running && !current && !turn.thoughts?.length ? <div className="-mx-2 min-w-0">{body}</div> : <Collapsible className="-mx-2 min-w-0" open={Boolean(expanded)}
     onOpenChange={(open) => {
       if (primary) setDisclosure({ kind: 'activity' }, open);
       else if (firstCall) setDisclosure({ kind: 'group', toolCallId: firstCall.id }, open);
@@ -102,7 +116,8 @@ export function TurnActivity({ sessionId, turn: source, primary, openFile }: {
     }}>
     <CollapsibleTrigger data-turn-summary className="group after:hidden flex min-h-control w-full min-w-0
       items-center gap-x-2 rounded-control px-2 py-1 text-start text-xs text-muted hover:bg-ink/4 hover:text-ink aria-expanded:text-ink">
-      {current ? <><span key={current.id} className="motion-change flex min-w-0 items-center gap-2">
+      {thinking ? <><ThinkingFor key={calls.at(-1)?.id ?? 'start'} />{total > 0 && <span className="shrink-0 text-subtle">{total === 1 ? '1 call' : `${total} calls`}</span>}</>
+        : current ? <><span key={current.id} className="motion-change flex min-w-0 items-center gap-2">
         {current.kind === 'execute' && current.status === 'in_progress' && turn.approval?.status !== 'pending' && <span aria-hidden="true" className="command-progress size-3 shrink-0 rounded-full border border-info border-t-transparent" />}
         <ToolLabel call={current} bare /></span><span className="shrink-0 text-subtle">{total === 1 ? '1 call' : `${total} calls`}</span></>
         : <span className="motion-change min-w-0 truncate">{label}</span>}

@@ -16,11 +16,13 @@ export function summarizeCalls(calls: AgentToolCallView[]) {
   const [reads, edits, commands] = [files('read'), files('edit'), of('execute').length];
   const unclassified = of(undefined);
   const searches = unclassified.filter((call) => call.title.startsWith('Search')).length;
-  const others = unclassified.length - searches;
+  // Yokai's own page tool arrives under each agent's own title, such as Show HTML or mcp__yokai__show_html.
+  const pages = unclassified.filter((call) => /show[_ ]html/i.test(call.title)).length;
+  const others = unclassified.length - searches - pages;
   const text = [
     searches && (searches === 1 ? 'searched once' : `searched ${searches} times`),
     reads && `read ${plural(reads, 'file')}`, edits && `edited ${plural(edits, 'file')}`,
-    commands && `ran ${plural(commands, 'command')}`, others && `used ${plural(others, 'tool')}`,
+    commands && `ran ${plural(commands, 'command')}`, pages && `built ${pages === 1 ? 'a visual' : `${pages} visuals`}`, others && `used ${plural(others, 'tool')}`,
   ].filter(Boolean).join(', ');
   return text.charAt(0).toUpperCase() + text.slice(1);
 }

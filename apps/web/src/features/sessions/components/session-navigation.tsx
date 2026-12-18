@@ -5,7 +5,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import {
   Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger, ActionMenu, BlocksIcon, Button, ChevronDownIcon,
   ChevronRightIcon, CircleDashedIcon, CircleIcon, CircleXIcon, ComposeIcon, EllipsisSolidIcon, FolderIcon, FolderOpenIcon,
-  BellIcon, BellOffIcon, ClockIcon, ExpandIcon, HoverCard, HoverCardContent, HoverCardTrigger, PanelLeftOpenIcon, PinIcon, PlusIcon, SlidersIcon, Tooltip, TriangleAlertIcon, WrenchIcon,
+  BellIcon, BellOffIcon, ClockIcon, CollapseIcon, ExpandIcon, HoverCard, HoverCardContent, HoverCardTrigger, PanelLeftOpenIcon, PinIcon, PlusIcon, SlidersIcon, Tooltip, TriangleAlertIcon, WrenchIcon,
 } from '@yokai/ui';
 import { plainMentions, agentProviderNames } from '@yokai/workbench-contract';
 import type { AgentSessionView, Project } from '@yokai/workbench-contract';
@@ -37,6 +37,7 @@ const marks: Record<ThreadState, { Shape: typeof CircleIcon; color: string }> = 
 const shown = 5;
 const next = <Value,>(values: readonly Value[], value: Value) => values[(values.indexOf(value) + 1) % values.length]!;
 const widthNames = ['narrow', 'regular', 'wide'] as const;
+const widthIcons = { narrow: <CollapseIcon size={15} />, regular: <PanelLeftOpenIcon size={15} />, wide: <ExpandIcon size={15} /> };
 const triggerNames: Record<PeekTrigger, string> = { edge: 'Edge and button', button: 'Button only', keys: 'Keyboard only' };
 
 function Mark({ state }: { state: ThreadState }) {
@@ -300,7 +301,7 @@ export function SessionNavigation({ sessionId, sessions, projects, projectId, pr
       } },
       { value: 'width', label: 'Width', shortcut: hints.width, icon: <ExpandIcon size={15} />, choices: {
         value: currentWidth ?? '', onChoose: (value) => chooseWidth(value as typeof widthNames[number]),
-        options: widthNames.map((value) => ({ value, label: value[0]!.toUpperCase() + value.slice(1), icon: <SlidersIcon size={15} />, tone: 'neutral' as const })),
+        options: widthNames.map((value) => ({ value, label: value[0]!.toUpperCase() + value.slice(1), icon: widthIcons[value], tone: 'neutral' as const })),
       } },
       { value: 'collapse', label: allShut ? 'Expand all projects' : 'Collapse all projects', shortcut: hints.collapse, icon: <FolderIcon size={15} />, disabled: !projects.length },
       { value: 'alerts', label: 'Alerts while hidden', shortcut: hints.alerts, icon: <BellIcon size={15} />, checked: alerts, separated: true },
