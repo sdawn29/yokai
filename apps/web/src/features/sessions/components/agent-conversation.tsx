@@ -41,7 +41,7 @@ const scenarios = [
   { value: 'failure', label: 'Simulate failure' },
 ];
 
-export function AgentConversation({ session, grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, openFile, openPath, runCommand }: {
+export function AgentConversation({ session, grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, openFile, viewChanges, openPath, runCommand }: {
   session: AgentSessionView;
   grokAvailable: boolean;
   codexAvailable: boolean;
@@ -49,6 +49,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   cursorAvailable: boolean;
   nativeModels?: NativeModels;
   openFile(turnId: string, toolCallId: string, path: string, diffLine?: number): void;
+  viewChanges(turnId: string): void;
   /** Opens a file a reply links to. */
   openPath(path: string, line?: number): void;
   /** Absent where there is no terminal. */
@@ -282,8 +283,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
               {turn.error && <p className="text-ui wrap-anywhere text-danger">{turn.error}</p>}
               {/* Arrives once the text above has finished appearing. */}
               {turn.status !== 'running' && <div className="after-reply grid min-w-0 gap-2.5">
-                <ChangedFiles sessionId={session.id} turn={turn}
-                  onOpen={(toolCallId, path) => openFile(turn.id, toolCallId, path)} />
+                <ChangedFiles turn={turn} onViewChanges={() => viewChanges(turn.id)} />
                 <ReplyActions response={turn.response}
                   // When the reply finished.
                   sentAt={turn.startedAt === undefined ? undefined : turn.startedAt + (turn.elapsedMs ?? 0)}

@@ -144,6 +144,8 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   const [busyTerminal, setBusyTerminal] = useState<{ sessionId: string; slot: WorkspaceTerminalTab }>();
   const [activityFile, setActivityFile] = useState<{ request: ActivityFileRequest; revision: number }>();
   const activityRevision = useRef(0);
+  // A reply's View changes, held until another turn starts.
+  const [viewedTurn, setViewedTurn] = useState<{ sessionId: string; turnId: string; latestId: string }>();
   const [linkedFile, setLinkedFile] = useState<{ sessionId: string; path: string; line?: number }>();
   const onLinkedHandled = useCallback(() => setLinkedFile(undefined), []);
   const onActivityHandled = useCallback((revision: number) => {
@@ -221,15 +223,27 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
 
   /** Opens Changes on what is not committed. */
   async function reviewUncommitted() {
+    await openChanges('uncommitted');
+  }
+  function viewChanges(turnId: string) {
+    const latestId = agent?.turns.at(-1)?.id;
+    if (!workspaceSessionId || !latestId) return;
+    setViewedTurn({ sessionId: workspaceSessionId, turnId, latestId });
+    void openChanges('turn');
+  }
+  async function openChanges(source: 'turn' | 'uncommitted') {
     if (!workspaceSessionId) return;
     setPaneError(undefined);
     try {
       await workbenchClient.agents.setWorkspaceFilesState({ sessionId: workspaceSessionId, open: true, tab: 'changes',
-        tabs: utilityTabs.includes('changes') ? utilityTabs : [...utilityTabs, 'changes'], changes: { source: 'uncommitted' } });
+        tabs: utilityTabs.includes('changes') ? utilityTabs : [...utilityTabs, 'changes'], changes: { source } });
     } catch (error) {
       setPaneError({ sessionId: workspaceSessionId, message: error instanceof Error ? error.message : 'Could not open Changes.' });
     }
   }
+  const latestTurn = workspaceSessionId ? agent?.turns.at(-1) : undefined;
+  const earlierTurn = viewedTurn && viewedTurn.sessionId === workspaceSessionId && viewedTurn.latestId === latestTurn?.id
+    && viewedTurn.turnId !== latestTurn.id ? agent?.turns.find(({ id }) => id === viewedTurn.turnId) : undefined;
   function showTab(tab: 'changes' | 'files') {
     // Files goes back to whichever Files tab is already open.
     const target = tab === 'files' ? utilityTabs.find(isFilesTab) ?? tab : tab;
@@ -311,7 +325,8 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       onClose: closeUtility,
       size: workspaceSessionId ? { sessionId: workspaceSessionId, width: savedPane?.width, onCommit: (width) => updateUtility({ width }) } : undefined,
       content: (view) => sidebarOpen && <HomeUtility view={view} key={workspaceProjectId ?? (workspaceSessionId && `${workspaceSessionId}:${agent?.projectId ?? agent?.provider}`)}
-        scope={scope} savedFilesPane={savedPane} turn={workspaceSessionId ? agent?.turns.at(-1) : undefined} onOpenActivity={openActivityFile} tabs={utilityTabs} tab={utilityTab} onPaneChange={(patch) => void updateUtility(patch)} onCloseTab={(closed) => void closeTab(closed)}
+        scope={scope} savedFilesPane={savedPane} turn={earlierTurn ?? latestTurn}
+        earlierTurn={Boolean(earlierTurn)} onLatestTurn={() => setViewedTurn(undefined)} onOpenActivity={openActivityFile} tabs={utilityTabs} tab={utilityTab} onPaneChange={(patch) => void updateUtility(patch)} onCloseTab={(closed) => void closeTab(closed)}
         onActivityHandled={onActivityHandled} onLinkedHandled={onLinkedHandled}
         linkedFile={agent && linkedFile?.sessionId === agent.id ? linkedFile : undefined} activityFile={agent && activityFile?.request.sessionId === agent.id ? activityFile : undefined}
         onClose={async () => {
@@ -344,7 +359,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       : sample ? <Conversation key={sample} sessionId={sample} />
       : agent ? <AgentConversation key={agent.id} session={agent} grokAvailable={grokAvailable} cursorAvailable={cursorAvailable}
         codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}
-        openFile={openActivityFile} openPath={openLinkedFile}
+        openFile={openActivityFile} viewChanges={viewChanges} openPath={openLinkedFile}
         runCommand={desktop ? (command) => runInTerminal(agent.id, command) : undefined} />
       : <div className="page-content">
           {agents.isPending ? <p role="status" className="loading-placeholder text-ui text-muted">Loading session</p>

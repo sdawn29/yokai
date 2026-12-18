@@ -1717,14 +1717,25 @@ test('Codex shows only the latest turn patch and restores its line numbers after
     const card = window.getByRole('log').getByRole('region', { name: 'Changed files' });
     await card.getByText('1 file changed').waitFor();
     assert.doesNotMatch(await card.innerText(), /transient/);
-    await card.getByRole('button', { name: /demo.ts/ }).press('Enter');
-    const patch = card.getByRole('region', { name: 'Turn diff for demo.ts' });
+    await card.getByRole('button', { name: 'View changes', exact: true }).press('Enter');
+    const patch = sidePane(window).getByRole('region', { name: 'Changes', exact: true }).locator('[data-file="demo.ts"]');
     await patch.getByText('final version', { exact: true }).waitFor();
-    assert.match(await patch.locator('table').innerText(), /43/);
+    assert.match(await patch.innerText(), /43/);
     assert.match(await patch.innerText(), /before/);
   };
   await check(page);
-  await check(await relaunch());
+  const restored = await relaunch();
+  await check(restored);
+  // An older reply opens its own changes, not the latest turn's.
+  await restored.getByRole('textbox', { name: 'Message' }).fill('turn patch');
+  await restored.getByRole('button', { name: 'Send message' }).click();
+  const view = restored.getByRole('log').getByRole('button', { name: 'View changes', exact: true });
+  await view.nth(1).waitFor();
+  const shown = sidePane(restored).getByRole('button', { name: 'Changes shown', exact: true });
+  await view.first().press('Enter');
+  await shown.getByText('Earlier turn', { exact: true }).waitFor();
+  await view.nth(1).press('Enter');
+  await shown.getByText('Last turn', { exact: true }).waitFor();
 });
 
 test('Codex forks at the selected reply, keeps the original draft and resumes the fork', { timeout: 35_000 }, async (context) => {
@@ -2787,9 +2798,9 @@ test('desktop can pick a catalog model before the first Grok ACP thread', { time
   // The turn has one diff, so a changed file opens its patch in place.
   const changed = log.getByRole('region', { name: 'Changed files' });
   await changed.getByText('1 file changed', { exact: true }).waitFor();
-  await changed.getByRole('button', { name: /sample\.txt/ }).press('Enter');
-  await changed.getByText('new tail').first().waitFor();
-  await changed.getByRole('button', { name: /sample\.txt/ }).press('Enter');
+  await changed.getByText('sample.txt', { exact: true }).waitFor();
+  await changed.getByRole('button', { name: 'View changes', exact: true }).press('Enter');
+  await sidePane(page).getByRole('region', { name: 'Changes', exact: true }).getByText('new tail').first().waitFor();
   await edit.press('Enter');
   const diff = tools.getByLabel(`Changes to ${samplePath}`, { exact: true });
   await diff.waitFor();
@@ -4284,7 +4295,7 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   await timeline.getByLabel('Shell details').waitFor();
   await log.getByText(/Mock activity complete/).waitFor();
   await changed.getByText('1 file changed').waitFor();
-  assert.match(await changed.getByRole('button').innerText(), /sample\.test\.ts\s*\+2\s*−1/);
+  assert.match(await changed.getByRole('listitem').innerText(), /sample\.test\.ts\s*\+2\s*−1/);
   const activity = log.locator('[data-turn-summary]').last();
   assert.match(await activity.innerText(), /^Read 1 file, edited 1 file, ran 1 command\s+\+2 −1\s+1\ds$/);
   assert.equal(await log.locator('[data-live]').count(), 0);

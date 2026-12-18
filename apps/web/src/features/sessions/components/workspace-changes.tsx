@@ -117,10 +117,13 @@ function NoRepository({ busy, onInit }: { busy: boolean; onInit(): void }) {
     action={<Button variant="primary" disabled={busy} onClick={onInit}>Initialize Git</Button>} /></section>;
 }
 
-export function WorkspaceChanges({ scope, saved, turn, onOpenFile, onOpenActivity }: {
+export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn, onOpenFile, onOpenActivity }: {
   scope: WorkspaceScope;
   saved?: ChangesState;
   turn?: AgentTurnView;
+  /** `turn` is an older one, asked for from its reply. */
+  earlierTurn: boolean;
+  onLatestTurn(): void;
   onOpenFile(path: string): void;
   onOpenActivity(turnId: string, toolCallId: string, path: string): void;
 }) {
@@ -425,9 +428,9 @@ export function WorkspaceChanges({ scope, saved, turn, onOpenFile, onOpenActivit
       </div>}
     </div> : picker && <div className="rule-b flex h-toolbar shrink-0 items-center ps-1.5 pe-2">{picker}</div>)}
     <div className="rule-b flex h-10 shrink-0 items-center gap-1 ps-1.5 pe-2">
-      <ActionMenu label="Changes shown" align="start" onAction={(value) => choose(value as Source)}
-        trigger={<span className="flex items-center gap-1.5 text-xs text-ink">{sourceNames[source]}<Chevron /></span>}
-        items={(Object.keys(sourceNames) as Source[]).map((value) => ({ value, label: sourceNames[value], checked: source === value }))} />
+      <ActionMenu label="Changes shown" align="start" onAction={(value) => { if (value === 'turn') onLatestTurn(); choose(value as Source); }}
+        trigger={<span className="flex items-center gap-1.5 text-xs text-ink">{source === 'turn' && earlierTurn ? 'Earlier turn' : sourceNames[source]}<Chevron /></span>}
+        items={(Object.keys(sourceNames) as Source[]).map((value) => ({ value, label: sourceNames[value], checked: source === value && !(value === 'turn' && earlierTurn) }))} />
       <span className="flex-1" />
       {source === 'uncommitted' && <IconButton label="Refresh changes" disabled={uncommitted.isFetching} onClick={() => { void found.refetch(); void uncommitted.refetch(); }}>
         <RetryIcon size={16} />

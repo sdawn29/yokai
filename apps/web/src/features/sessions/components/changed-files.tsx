@@ -55,31 +55,34 @@ export function PatchRow({ sessionId, turn, patch }: { sessionId: string; turn: 
   </li>;
 }
 
-export function ChangedFiles({ sessionId, turn, onOpen }: { sessionId: string; turn: AgentTurnView; onOpen(toolCallId: string, path: string): void }) {
-  const patches = turn.patches;
-  const fallback = patches ? [] : changedFiles(turn.toolCalls ?? []);
-  const files = patches ?? fallback;
+/** Splits a path at its file name, whichever separator it uses. */
+function nameStart(path: string) {
+  return Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1;
+}
+
+export function ChangedFiles({ turn, onViewChanges }: { turn: AgentTurnView; onViewChanges(): void }) {
+  const files: { path: string; added?: number; removed?: number }[] = turn.patches ?? changedFiles(turn.toolCalls ?? []);
   const limited = turn.patchesUnavailable;
   if (!files.length) return limited ? <p className="text-xs text-muted">Turn diff unavailable.</p> : null;
   const counted = files.filter((file) => file.added !== undefined);
+  const names = files.map(({ path }) => path.slice(nameStart(path)));
   return <section aria-label="Changed files" className="min-w-0 overflow-hidden rounded-field bg-panel text-xs">
-    <p className="rule-b flex items-center gap-2 px-3 py-1.5">
+    <div className="rule-b flex min-h-9 items-center gap-2 px-3 py-1">
       <span className="font-semibold">{files.length === 1 ? '1 file changed' : `${files.length} files changed`}</span>
       {counted.length > 0 && <Counts added={counted.reduce((total, file) => total + file.added!, 0)}
         removed={counted.reduce((total, file) => total + file.removed!, 0)} />}
-    </p>
+      <Button variant="secondary" className="ms-auto h-6 min-h-6 shrink-0 px-2 text-xs" onClick={onViewChanges}>View changes</Button>
+    </div>
     {limited && <p className="px-3 py-1 text-muted">Turn diff unavailable. Showing recorded edits.</p>}
-    <ul className="p-1">{patches ? patches.map((patch) => <PatchRow key={patch.path} sessionId={sessionId} turn={turn} patch={patch} />) : fallback.map(({ path, toolCallId, added, removed }) => {
-      const name = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1;
-      return <li key={path} className="min-w-0">
-        <Button title={path} className="w-full min-w-0 justify-start gap-2 px-2 text-start text-xs font-normal"
-          onClick={() => onOpen(toolCallId, path)}>
-          <FileTypeIcon path={path} />
-          <code className="min-w-0 truncate bg-transparent p-0 font-mono">
-            <span className="text-subtle">{path.slice(0, name)}</span>{path.slice(name)}
-          </code>
-          {added !== undefined && removed !== undefined && <span className="ms-auto"><Counts added={added} removed={removed} /></span>}
-        </Button>
+    <ul className="p-1">{files.map(({ path, added, removed }, index) => {
+      // A folder is shown only to tell apart two files of the same name.
+      const shared = names.indexOf(names[index]!) !== names.lastIndexOf(names[index]!);
+      return <li key={path} title={path} className="flex h-7.5 min-w-0 items-center gap-2 px-2">
+        <FileTypeIcon path={path} />
+        <code className="min-w-0 truncate bg-transparent p-0 font-mono">
+          {shared && <span className="text-subtle">{path.slice(0, nameStart(path))}</span>}{names[index]}
+        </code>
+        {added !== undefined && removed !== undefined && <span className="ms-auto"><Counts added={added} removed={removed} /></span>}
       </li>;
     })}</ul>
   </section>;

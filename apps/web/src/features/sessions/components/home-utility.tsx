@@ -61,7 +61,7 @@ const kinds = {
 
 const nameOf = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
 
-export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile, scope, savedFilesPane, turn, onOpenActivity, onActivityHandled, tabs, tab, onPaneChange, onCloseTab, view: { full, setFull } }: {
+export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile, scope, savedFilesPane, turn, earlierTurn, onLatestTurn, onOpenActivity, onActivityHandled, tabs, tab, onPaneChange, onCloseTab, view: { full, setFull } }: {
   view: PaneView;
   onClose(): void;
   activityFile?: ActivitySelection;
@@ -72,6 +72,8 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   savedFilesPane?: WorkspaceFilesState;
   /** The thread's last turn, whose edits the Changes tab lists. */
   turn?: AgentTurnView;
+  earlierTurn: boolean;
+  onLatestTurn(): void;
   onOpenActivity(turnId: string, toolCallId: string, path: string): void;
   onActivityHandled(revision: number): void;
   tabs: readonly WorkspacePaneTab[];
@@ -124,7 +126,7 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
     onPaneChange({ tab: filesTab, tabs: open.includes(filesTab) ? open : [...open, filesTab] });
   }
   const changes = scope
-    ? <WorkspaceChanges scope={scope} saved={savedFilesPane?.changes} turn={turn} onOpenFile={openWorkspaceFile} onOpenActivity={onOpenActivity} />
+    ? <WorkspaceChanges scope={scope} saved={savedFilesPane?.changes} turn={turn} earlierTurn={earlierTurn} onLatestTurn={onLatestTurn} onOpenFile={openWorkspaceFile} onOpenActivity={onOpenActivity} />
     : <p className="px-3 py-2 text-xs text-muted">Choose a project to review its changes.</p>;
 
   return <PaneTabs label="Open tabs" value={active}
