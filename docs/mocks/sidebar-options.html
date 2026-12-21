@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yokai sidebar options menu mock</title>
+<style>
+:root{--canvas:#141414;--panel:#202020;--raised:#2a2a2a;--selected:#333;--line:#2e2e2e;--edge:#3d3d3d;--ink:#f2f2f2;--muted:#b4b4b4;--subtle:#949494}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--canvas);color:var(--ink);font:14px/20px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;padding:32px}
+h1{font-size:20px;line-height:28px;font-weight:600}
+.lead{color:var(--muted);margin:4px 0 24px;max-width:64ch}
+.frames{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:24px;align-items:start}
+.cap{color:var(--subtle);font-size:12px;line-height:16px;margin-bottom:8px}
+.frame{border:1px solid var(--line);border-radius:18px;padding:24px;display:grid;justify-items:start;gap:12px}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.menu{background:var(--panel);border:1px solid var(--edge);border-radius:18px;box-shadow:0 12px 32px #00000080;padding:4px;width:288px}
+.row{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:10px;color:var(--ink)}
+.row.on{background:var(--selected)}
+.row .ic{color:var(--subtle)}
+.row .t{flex:1;min-width:0;white-space:nowrap}
+.row .v{color:var(--muted);font-size:12px;white-space:nowrap}
+.hk{display:inline-flex;gap:2px}
+kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 4px;border-radius:6px;background:var(--raised);color:var(--muted);font:12px/16px -apple-system,system-ui,sans-serif}
+.trail{width:16px;height:16px;display:grid;place-items:center;color:var(--ink);flex:none}
+.trail.chev{color:var(--subtle)}
+.sep{height:1px;background:var(--edge);margin:4px 6px}
+/* before: what ships now, columns drift */
+.before .row{gap:10px;padding:4px 10px;height:auto;min-height:28px}
+.before .ic{width:15px;height:15px}
+.before .tick{width:14px;height:14px;margin-left:0}
+.spec{color:var(--muted);max-width:76ch;margin-top:24px}
+.spec li{margin-left:16px;margin-bottom:4px}
+h2{font-size:14px;font-weight:600;margin:24px 0 8px}
+</style></head><body>
+<h1>Sidebar options menu</h1>
+<p class="lead">Rows in this menu use three different shapes (plain, checked, with choices), so icons, values, keycaps and ticks land in different columns. The fix gives every row the same four columns.</p>
+<div class="frames">
+<div><div class="cap">Before: keycaps shift left on checked rows, the value text and chevron sit differently on choice rows, icons are 15 px</div>
+<div class="frame before"><div class="menu">
+  <div class="row"><svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg><span class="t">Sort by recent</span><span class="hk"><kbd>⌘</kbd><kbd>1</kbd></span><svg class="tick" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg></div>
+  <div class="row on"><svg class="ic" viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10" rx="2"/><path d="M6 3v10"/></svg><span class="t">Peek</span><span class="v">On hover</span><span class="hk"><kbd>⌘</kbd><kbd>2</kbd></span><svg viewBox="0 0 16 16" style="width:12px;height:12px"><path d="M6 3l5 5-5 5"/></svg></div>
+  <div class="row"><svg class="ic" viewBox="0 0 16 16"><path d="M3 6V3h3M13 6V3h-3M3 10v3h3M13 10v3h-3"/></svg><span class="t">Width</span><span class="v">Medium</span><svg viewBox="0 0 16 16" style="width:12px;height:12px"><path d="M6 3l5 5-5 5"/></svg></div>
+  <div class="row"><svg class="ic" viewBox="0 0 16 16"><path d="M2.5 5.5h4l1 1.5h6v5.5h-11z"/></svg><span class="t">Collapse all projects</span><span class="hk"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>C</kbd></span></div>
+  <div class="sep"></div>
+  <div class="row"><svg class="ic" viewBox="0 0 16 16"><path d="M4 11V7a4 4 0 0 1 8 0v4l1 1H3zM6.5 14h3"/></svg><span class="t">Alerts while hidden</span><span class="hk"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>A</kbd></span><svg class="tick" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg></div>
+  <div class="row"><svg class="ic" viewBox="0 0 16 16"><path d="M4 11V7a4 4 0 0 1 8 0v4l1 1H3zM2 2l12 12"/></svg><span class="t">Do not disturb</span><span class="hk"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>D</kbd></span><svg class="tick" viewBox="0 0 16 16"></svg></div>
+</div></div></div>
+
+<div><div class="cap">After: four columns on every row: icon, label, value and keycaps, trailing slot (tick or chevron)</div>
+<div class="frame"><div class="menu">
+  <div class="row"><svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg><span class="t">Sort by recent</span><span class="hk"><kbd>⌘</kbd><kbd>1</kbd></span><span class="trail"><svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg></span></div>
+  <div class="row on"><svg class="ic" viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10" rx="2"/><path d="M6 3v10"/></svg><span class="t">Peek</span><span class="v">On hover</span><span class="hk"><kbd>⌘</kbd><kbd>2</kbd></span><span class="trail chev"><svg viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5"/></svg></span></div>
+  <div class="row"><svg class="ic" viewBox="0 0 16 16"><path d="M3 6V3h3M13 6V3h-3M3 10v3h3M13 10v3h-3"/></svg><span class="t">Width</span><span class="v">Medium</span><span class="hk"><kbd>⌘</kbd><kbd>3</kbd></span><span class="trail chev"><svg viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5"/></svg></span></div>
+  <div class="row"><svg class="ic" viewBox="0 0 16 16"><path d="M2.5 5.5h4l1 1.5h6v5.5h-11z"/></svg><span class="t">Collapse all projects</span><span class="hk"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>C</kbd></span><span class="trail"></span></div>
+  <div class="sep"></div>
+  <div class="row"><svg class="ic" viewBox="0 0 16 16"><path d="M4 11V7a4 4 0 0 1 8 0v4l1 1H3zM6.5 14h3"/></svg><span class="t">Alerts while hidden</span><span class="hk"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>A</kbd></span><span class="trail"><svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg></span></div>
+  <div class="row"><svg class="ic" viewBox="0 0 16 16"><path d="M4 11V7a4 4 0 0 1 8 0v4l1 1H3zM2 2l12 12"/></svg><span class="t">Do not disturb</span><span class="hk"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>D</kbd></span><span class="trail"></span></div>
+</div></div></div>
+</div>
+<h2>What changes</h2>
+<ul class="spec">
+  <li>One row shape for plain, checked and choice rows: 28 px tall, 8 px padding and gap, 16 px icon, 10 px radius, as in the other menus.</li>
+  <li>A 16 px trailing slot on every row, holding the tick, a chevron for a row with choices, or nothing, so keycaps always end at the same x.</li>
+  <li>A choice row shows its current value (muted, 12 px) just before its keycaps, not after the label's end.</li>
+  <li>The menu is 288 px wide at most and never truncates a label; icons were 15 px and become 16 px.</li>
+  <li>Applies to every <code>ActionMenu</code> in the app, so the thread menu, sidebar menus and the Add menu line up the same way.</li>
+</ul>
+</body></html>

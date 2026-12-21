@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yokai shortcuts page mock</title>
+<style>
+:root{--canvas:#141414;--sidebar:#1b1b1b;--panel:#202020;--raised:#2a2a2a;--inset:#171717;--selected:#333;--line:#2e2e2e;--edge:#3d3d3d;--ink:#f2f2f2;--muted:#b4b4b4;--subtle:#949494;--primary:#ececec;--on-primary:#141414;--caution:#d4b483;--caution-soft:#c9aa7924;--info:#93b4dc}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--canvas);color:var(--ink);font:14px/20px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;padding:32px}
+h1.doc{font-size:20px;line-height:28px;font-weight:600}
+.lead{color:var(--muted);margin:4px 0 24px;max-width:64ch}
+.frames{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:24px;align-items:start}
+.cap{color:var(--subtle);font-size:12px;line-height:16px;margin-bottom:8px}
+.frame{background:var(--canvas);border:1px solid var(--line);border-radius:18px;padding:32px 24px;min-height:200px}
+.narrow{max-width:360px}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.crumb{color:var(--subtle);font-size:12px;line-height:16px}
+.title{font-size:20px;line-height:28px;font-weight:600;margin:4px 0 16px}
+/* toolbar: search field (32 px, no resting edge) and Reset all */
+.bar{display:flex;gap:8px;align-items:center;margin-bottom:16px}
+.search{flex:1;height:32px;border-radius:14px;background:var(--raised);display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--subtle)}
+.btn{height:28px;padding:0 12px;border-radius:10px;background:var(--raised);color:var(--ink);display:inline-flex;align-items:center;gap:4px;font-size:13px;white-space:nowrap}
+.btn.off{color:var(--subtle)}
+.iconbtn{width:28px;height:28px;border-radius:10px;display:grid;place-items:center;color:var(--muted)}
+/* group: label + hairline list, rows 36 px so the keycaps have room */
+.group{margin-bottom:24px}
+.glabel{font-size:12px;line-height:16px;color:var(--subtle);margin-bottom:8px;padding:0 4px}
+.list{border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.item{display:flex;align-items:center;gap:12px;min-height:40px;padding:6px 12px}
+.item+.item{border-top:1px solid var(--line)}
+.item .l{flex:1;min-width:0}
+.item .l small{display:block;color:var(--subtle);font-size:12px;line-height:16px}
+.item.rec{background:var(--selected)}
+/* keycap: one cap per key, modifiers as symbols */
+.keys{display:flex;align-items:center;gap:4px}
+kbd{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border-radius:6px;background:var(--raised);color:var(--ink);font:12px/16px -apple-system,system-ui,sans-serif}
+kbd.wide{min-width:32px}
+.keys.empty{color:var(--subtle);font-size:12px}
+.keys.press kbd{background:transparent;outline:1px dashed var(--edge);outline-offset:-1px;color:var(--subtle)}
+.state{display:flex;align-items:center;gap:8px}
+.dot{display:inline-flex;align-items:center;gap:4px;color:var(--info);font-size:12px}
+.warn{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;background:var(--caution-soft);color:var(--caution);font-size:12px;line-height:16px;border-top:1px solid var(--line)}
+.warn .sp{flex:1}
+.warn .btn{background:var(--raised);color:var(--ink)}
+.item.stack{flex-wrap:wrap}
+.item.stack .keys{margin-left:auto}
+.spec{color:var(--muted);max-width:76ch;margin-top:24px}
+.spec li{margin-left:16px;margin-bottom:4px}
+h2{font-size:14px;font-weight:600;margin:24px 0 8px}
+
+/* hints: 20 px keycaps, same component at a smaller size */
+.hk{display:inline-flex;gap:2px;align-items:center}
+.hk kbd{min-width:20px;height:20px;padding:0 4px;border-radius:6px;font-size:12px;background:var(--raised);color:var(--muted)}
+.menu{background:var(--panel);border:1px solid var(--edge);border-radius:14px;box-shadow:0 12px 32px #00000080;padding:4px;width:260px}
+.menu .row{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border-radius:10px;color:var(--muted)}
+.menu .row.on{background:var(--selected);color:var(--ink)}
+.menu .row .t{flex:1}
+.menu .row.on .hk kbd{background:#444;color:var(--ink)}
+.tip{display:inline-flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--edge);border-radius:10px;box-shadow:0 12px 32px #00000080;padding:4px 8px;font-size:12px;line-height:16px;color:var(--ink)}
+.row2{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}
+.sendhint{display:flex;align-items:center;gap:8px;color:var(--subtle);font-size:12px;line-height:16px;height:24px}
+.ibtn{width:28px;height:28px;border-radius:10px;background:var(--raised);display:grid;place-items:center;color:var(--muted)}
+
+.field32{height:32px;border-radius:14px;background:var(--raised);display:flex;align-items:center;gap:8px;padding:0 8px 0 12px;color:var(--subtle);width:260px}
+.field32 .t{flex:1}
+.field32.focus{background:var(--selected);color:var(--ink)}
+.pal{background:var(--panel);border:1px solid var(--edge);border-radius:22px;box-shadow:0 12px 32px #00000080;width:360px;overflow:hidden}
+.pal .in{display:flex;align-items:center;gap:8px;height:44px;padding:0 12px;border-bottom:1px solid var(--line);color:var(--ink)}
+.pal .in .t{flex:1}
+.pal .res{padding:4px}
+.pal .foot{display:flex;gap:16px;align-items:center;height:32px;padding:0 12px;border-top:1px solid var(--line);color:var(--subtle);font-size:12px}
+.pal .foot span{display:inline-flex;align-items:center;gap:4px}
+.slash{background:var(--panel);border:1px solid var(--edge);border-radius:14px;box-shadow:0 12px 32px #00000080;padding:4px;width:272px}
+</style></head><body>
+<h1 class="doc">Settings / Shortcuts</h1>
+<p class="lead">Each key gets its own keycap, so a shortcut reads at a glance and matches the keycaps used in menus and tooltips. Rows are hairline lists inside labelled groups. The page gains a search field; recording and conflicts happen inside the row.</p>
+
+<div class="frames">
+<div>
+  <div class="cap">1. Resting</div>
+  <div class="frame">
+    <div class="crumb">Settings / Shortcuts</div>
+    <div class="title">Shortcuts</div>
+    <div class="bar">
+      <div class="search"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>Search shortcuts</div>
+      <span class="btn off">Reset all</span>
+    </div>
+    <div class="group"><div class="glabel">Composer</div>
+      <div class="list">
+        <div class="item"><span class="l">Focus the message field</span><span class="keys"><kbd>⌘</kbd><kbd>L</kbd></span></div>
+        <div class="item"><span class="l">Send message</span><span class="keys"><kbd class="wide">↵</kbd></span></div>
+        <div class="item"><span class="l">Choose model</span><span class="state"><span class="dot"><svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 3v3h3"/></svg>Changed</span><span class="keys"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>M</kbd></span></span></div>
+        <div class="item"><span class="l">Choose project</span><span class="keys empty">Not set</span></div>
+      </div>
+    </div>
+    <div class="group"><div class="glabel">Fixed</div>
+      <div class="list">
+        <div class="item"><span class="l">Allow once, while an approval has focus<small>Depends on focus, cannot be changed</small></span><span class="keys"><kbd>⌘</kbd><kbd class="wide">↵</kbd></span></div>
+        <div class="item"><span class="l">Deny, while an approval has focus</span><span class="keys"><kbd>Esc</kbd></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div>
+  <div class="cap">2. Recording: the row takes the selected fill and empty caps wait for keys</div>
+  <div class="frame">
+    <div class="group"><div class="glabel">Composer</div>
+      <div class="list">
+        <div class="item rec"><span class="l">Choose model<small>Press the new keys, Esc cancels, Delete removes</small></span><span class="keys press"><kbd>⌘</kbd><kbd>&nbsp;</kbd></span></div>
+        <div class="item"><span class="l">Choose project</span><span class="keys empty">Not set</span></div>
+      </div>
+    </div>
+    <div class="cap" style="margin-top:24px">3. Key already used, move it here</div>
+    <div class="group">
+      <div class="list">
+        <div class="item stack"><span class="l">Choose model</span><span class="keys"><kbd>⌘</kbd><kbd>K</kbd></span>
+          <div class="warn" style="flex-basis:100%;margin:6px -12px -6px;width:calc(100% + 24px)">
+            <svg viewBox="0 0 16 16"><path d="M8 2l6.5 11h-13zM8 6.5v3M8 11.5v.01"/></svg>
+            <span><span class="keys" style="display:inline-flex;vertical-align:middle"><kbd>⌘</kbd><kbd>K</kbd></span> is used by Search.</span><span class="sp"></span>
+            <span class="btn">Move it here</span><span class="btn">Cancel</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div>
+  <div class="cap">4. Narrow window: label above keycaps, same rows</div>
+  <div class="frame narrow">
+    <div class="group"><div class="glabel">Composer</div>
+      <div class="list">
+        <div class="item stack"><span class="l">Focus the message field</span><span class="keys"><kbd>⌘</kbd><kbd>L</kbd></span></div>
+        <div class="item stack"><span class="l">Choose model</span><span class="keys"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>M</kbd></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+
+<h2>Shortcut hints everywhere</h2>
+<p class="lead" style="margin-bottom:16px">The same keycap, at 20 px, replaces the plain grey text hint next to every option that has a shortcut. One component renders it, so menus, tooltips, the slash menu, Search and the send hint cannot drift apart.</p>
+<div class="frames">
+ <div><div class="cap">Menu row, highlighted row brightens its caps</div>
+  <div class="frame"><div class="menu">
+   <div class="row"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg><span class="t">New thread</span><span class="hk"><kbd>⌘</kbd><kbd>N</kbd></span></div>
+   <div class="row on"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg><span class="t">Search</span><span class="hk"><kbd>⌘</kbd><kbd>K</kbd></span></div>
+   <div class="row"><svg viewBox="0 0 16 16"><rect x="2.5" y="3.5" width="11" height="9" rx="2"/><path d="M5.5 7l2 1.5-2 1.5M9 10h2"/></svg><span class="t">Terminal</span><span class="hk"><kbd>⌘</kbd><kbd>J</kbd></span></div>
+  </div></div></div>
+ <div><div class="cap">Tooltip on a 28 px icon button</div>
+  <div class="frame"><div class="row2">
+   <div style="display:grid;gap:8px;justify-items:start"><span class="ibtn"><svg viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></svg></span><span class="tip">Back <span class="hk"><kbd>⌘</kbd><kbd>[</kbd></span></span></div>
+   <div style="display:grid;gap:8px;justify-items:start"><span class="ibtn"><svg viewBox="0 0 16 16"><path d="M3 8h10M3 4h10M3 12h6"/></svg></span><span class="tip">Toggle sidebar <span class="hk"><kbd>⌘</kbd><kbd>B</kbd></span></span></div>
+  </div></div></div>
+ <div><div class="cap">Composer send hint (custom send or steering shortcut)</div>
+  <div class="frame"><div class="sendhint"><span class="hk"><kbd>⌘</kbd><kbd>↵</kbd></span>to steer</div>
+   <div class="sendhint" style="margin-top:8px"><span class="hk"><kbd>Ctrl</kbd><kbd>Enter</kbd></span>to send</div></div></div>
+</div>
+<ul class="spec">
+  <li>Mac shows one cap per modifier symbol and key. Windows and Linux show one cap per word (Ctrl, Shift, Alt) and key, with no plus signs.</li>
+  <li>Sizes: 24 px on the Shortcuts page, 20 px in menus, tooltips and hints. Caps use the <code>raised</code> fill only, never a hairline as well.</li>
+  <li>Hints stay hidden from assistive technology; the control keeps <code>aria-keyshortcuts</code>.</li>
+  <li>A hint with no shortcut set shows nothing, as today.</li>
+</ul>
+
+<h2>Search fields and other places</h2>
+<div class="frames">
+ <div><div class="cap">Search fields: the key that focuses the field sits at its trailing end and hides once the field has text</div>
+  <div class="frame" style="display:grid;gap:12px">
+   <div class="field32"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg><span class="t">Search</span><span class="hk"><kbd>⌘</kbd><kbd>K</kbd></span></div>
+   <div class="field32"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg><span class="t">Search settings</span><span class="hk"><kbd>/</kbd></span></div>
+   <div class="field32 focus"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg><span class="t">model pick</span><span class="btn" style="height:20px;padding:0 6px;border-radius:6px;font-size:12px;background:#444">Esc</span></div>
+  </div></div>
+ <div><div class="cap">Search overlay: hints for the focused row in the footer, one cap per key</div>
+  <div class="frame"><div class="pal">
+   <div class="in"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg><span class="t">model</span><span class="hk"><kbd>Esc</kbd></span></div>
+   <div class="res menu" style="border:0;box-shadow:none;width:auto;background:none">
+    <div class="row on"><svg viewBox="0 0 16 16"><path d="M3 4h10v7H7l-3 2.5V11H3z"/></svg><span class="t">Fix the model picker test</span></div>
+    <div class="row"><svg viewBox="0 0 16 16"><path d="M3 4h10v7H7l-3 2.5V11H3z"/></svg><span class="t">Model defaults per project</span></div>
+   </div>
+   <div class="foot"><span><span class="hk"><kbd>↑</kbd><kbd>↓</kbd></span>Navigate</span><span><span class="hk"><kbd>↵</kbd></span>Open</span><span><span class="hk"><kbd>⌘</kbd><kbd>P</kbd></span>Pin</span></div>
+  </div></div></div>
+ <div><div class="cap">Slash menu and find in thread</div>
+  <div class="frame" style="display:grid;gap:12px;justify-items:start">
+   <div class="slash menu" style="width:272px">
+    <div class="row on"><svg viewBox="0 0 16 16"><path d="M3 5h10M3 8h10M3 11h6"/></svg><span class="t">Model</span><span class="hk"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>M</kbd></span></div>
+    <div class="row"><svg viewBox="0 0 16 16"><path d="M2.5 5.5h4l1 1.5h6v5.5h-11z"/></svg><span class="t">Project</span><span class="hk"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>P</kbd></span></div>
+    <div class="row"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg><span class="t">New thread</span><span class="hk"><kbd>⌘</kbd><kbd>N</kbd></span></div>
+   </div>
+   <div class="field32"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg><span class="t">Find in thread</span><span class="hk"><kbd>⌘</kbd><kbd>F</kbd></span></div>
+  </div></div>
+</div>
+<ul class="spec">
+  <li>A search field shows the key that focuses it at its trailing end. It disappears when the field has text and is replaced by the Esc cap once the field is focused and non-empty, so the keycap always shows the next useful key.</li>
+  <li>The Search overlay footer lists Navigate, Open and Pin as caps then a label, as DESIGN.md already requires; only the caps change.</li>
+  <li>Menu, slash menu and command rows: the cap group sits at the row's trailing end, caps brighten with the highlighted row, and an unset shortcut shows nothing.</li>
+  <li>A field's cap is decorative and hidden from assistive technology; the field keeps <code>aria-keyshortcuts</code>.</li>
+</ul>
+
+<h2>What changes</h2>
+<ul class="spec">
+  <li>The wide text button (<code>⌘⇧M</code>) becomes one 24 px keycap per key with a 6 px radius. The whole row stays the target to start recording, so the click area is bigger, not smaller.</li>
+  <li>Search field at the top filters actions by name or by key. It uses the shared 32 px field, with no resting edge.</li>
+  <li>Reset becomes a small Changed marker with a reset icon button on a changed row, replacing the word button. Reset all stays at the top, disabled until something changed.</li>
+  <li>Conflicts show inside the row in the caution tone, with a warning shape and words, never color alone.</li>
+  <li>Fixed shortcuts use the same keycaps and a one-line reason, so they read as locked, not missing.</li>
+  <li>The same keycap component is used in menus, tooltips, the <code>/</code> menu and Search, so one key looks the same everywhere.</li>
+</ul>
+</body></html>

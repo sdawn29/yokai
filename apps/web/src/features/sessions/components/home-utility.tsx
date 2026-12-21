@@ -1,4 +1,4 @@
-import { Button, CollapseIcon, DiffIcon, ExpandIcon, FolderIcon, GhostIcon,
+import { BranchIcon, Button, CollapseIcon, DiffIcon, ExpandIcon, FolderIcon, GhostIcon,
   GlobeIcon, PanelRightCloseIcon, PaneTabs, StatusLabel, TerminalIcon, Toggle, Tooltip, FileTypeIcon } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import type { PaneView } from '../../../app/workspace-frame';
@@ -7,9 +7,10 @@ import { workbenchClient } from '../../../platform/client';
 import { sampleFiles, samplePreviewUrl } from '../session-preview';
 import { useEffect, useRef, useState } from 'react';
 import { isFilesTab, isTerminalTab, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
-import type { AgentTurnView, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope } from '@yokai/workbench-contract';
+import type { AgentTurnView, AgentWork, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope } from '@yokai/workbench-contract';
 import { useHint } from '../../shortcuts';
 import { focusTerminal, TerminalView } from '../../terminal';
+import { AgentWorkPanel } from './agent-work';
 import { WorkspaceChanges } from './workspace-changes';
 import { WorkspaceFiles } from './workspace-files';
 import type { ActivitySelection, OpenedFile } from './workspace-files';
@@ -56,12 +57,13 @@ const kinds = {
   browser: { label: 'Browser', icon: <GlobeIcon size={13} /> },
   changes: { label: 'Changes', icon: <DiffIcon size={13} /> },
   files: { label: 'Files', icon: <FolderIcon size={13} /> },
+  subagents: { label: 'Subagents', icon: <BranchIcon size={13} /> },
   terminal: { label: 'Terminal', icon: <TerminalIcon size={13} /> },
-} satisfies Record<'browser' | 'changes' | 'files' | 'terminal', unknown>;
+} satisfies Record<'browser' | 'changes' | 'files' | 'subagents' | 'terminal', unknown>;
 
 const nameOf = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
 
-export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile, scope, savedFilesPane, turn, earlierTurn, onLatestTurn, onOpenActivity, onActivityHandled, tabs, tab, onPaneChange, onCloseTab, view: { full, setFull } }: {
+export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile, scope, savedFilesPane, turn, earlierTurn, onLatestTurn, onOpenActivity, onActivityHandled, tabs, tab, onPaneChange, onCloseTab, work, view: { full, setFull } }: {
   view: PaneView;
   onClose(): void;
   activityFile?: ActivitySelection;
@@ -80,6 +82,8 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   tab: WorkspacePaneTab;
   onPaneChange(patch: { tab?: WorkspacePaneTab; tabs?: WorkspacePaneTab[] }): void;
   onCloseTab(tab: WorkspacePaneTab): void;
+  /** What the thread's agent started, shown in the Subagents tab. */
+  work?: AgentWork[];
 }) {
   const [paths, setPaths] = useState<Partial<Record<WorkspaceFilesTab, string>>>(() => Object.fromEntries(
     Object.entries({ files: savedFilesPane?.file, ...savedFilesPane?.tabFiles }).flatMap(([id, file]) => file ? [[id, file.path]] : [])));
@@ -108,8 +112,8 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   const preview = workbenchClient.mode === 'preview';
   // A shell belongs to a thread.
   const sessionId = !preview && scope?.kind === 'thread' ? scope.sessionId : undefined;
-  const offered = preview ? ['browser', 'files'] as const : sessionId ? ['changes', 'files', 'terminal'] as const : ['changes', 'files'] as const;
-  const open = tabs.filter((value) => isFilesTab(value) || (isTerminalTab(value) ? Boolean(sessionId) : preview ? value === 'browser' : value === 'changes'));
+  const offered = preview ? ['browser', 'files'] as const : sessionId ? ['subagents', 'changes', 'files', 'terminal'] as const : ['changes', 'files'] as const;
+  const open = tabs.filter((value) => isFilesTab(value) || (value === 'subagents' ? Boolean(sessionId) : isTerminalTab(value) ? Boolean(sessionId) : preview ? value === 'browser' : value === 'changes'));
   const active = open.includes(tab) ? tab : open[0];
   // Every Files tab shows through one view, so the tree stays as it is from tab to tab.
   const filesTab = isFilesTab(active) ? active : open.find(isFilesTab) ?? 'files';
@@ -132,6 +136,7 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   return <PaneTabs label="Open tabs" value={active}
     tabs={open.map((value) => {
       if (value === 'changes') return { value, content: changes, ...kinds.changes };
+      if (value === 'subagents') return { value, content: <AgentWorkPanel sessionId={sessionId!} work={work ?? []} />, ...kinds.subagents };
       if (isTerminalTab(value)) {
         const number = workspaceTerminalTabs.indexOf(value);
         return { value, content: <TerminalView key={value} sessionId={sessionId!} slot={value} />, icon: kinds.terminal.icon,

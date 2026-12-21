@@ -24,7 +24,7 @@ Codex sends the latest aggregate patch via `turn/diff/updated`. Only the active 
 
 On completion Yokai saves the native Codex turn ID alongside the private thread resume data. The renderer receives only local IDs in `forkableTurnIds`. When resuming older threads without this mapping, Yokai checks `thread/turns/list` for matching history length, turn position and exact text of completed exchanges. If recovery fails, the thread can still resume. Forking an idle thread calls `thread/fork` through the selected turn and saves the matching local transcript prefix with the new thread’s own resume data. Switching providers clears the fork points.
 
-Subagent events stay in the work panel when App Server identifies a child of the active thread. Yokai queries `thread/backgroundTerminals/list` at turn completion. Activity is live and is not restored from the local transcript.
+Subagent events stay in the work panel when App Server identifies a child of the active thread. Yokai queries `thread/backgroundTerminals/list` at turn completion. The work list is saved with the thread; after a restart, anything that was running shows as Disconnected and cannot be stopped.
 
 The typed `stopAgentWork` action accepts a Yokai thread ID and local work UUID. Main resolves those to a known thread and process before calling `thread/backgroundTerminals/terminate`.
 

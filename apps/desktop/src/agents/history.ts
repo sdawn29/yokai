@@ -1,6 +1,6 @@
 import { open } from 'node:fs/promises';
 import { agentSessionSchema, isExternalAgent, isNativeAgent, projectFolderLimit, YokaiError } from '@yokai/workbench-contract';
-import type { AgentSession, AgentToolCall, AgentTurn } from '@yokai/workbench-contract';
+import type { AgentSession, AgentToolCall, AgentTurn, AgentWork } from '@yokai/workbench-contract';
 import { z } from 'zod';
 import { agentHistoryStorage } from '../config/constants';
 import type { WorkbenchDatabase } from '../storage/workbench-database';
@@ -9,7 +9,7 @@ import type { NativeContextSummary } from './native-thread';
 import { externalSummaryChars } from './transcript-context';
 import type { ExternalContextSummary } from './transcript-context';
 
-const storedSession = agentSessionSchema.omit({ queued: true, forkableTurnIds: true, work: true, models: true, commands: true, newAgentSession: true, historyOnly: true, canResume: true });
+const storedSession = agentSessionSchema.omit({ queued: true, forkableTurnIds: true, models: true, commands: true, newAgentSession: true, historyOnly: true, canResume: true });
 const resumeRecord = z.strictObject({
   sessionId: z.string().min(1).max(256),
   turnIds: z.record(z.uuid(), z.string().min(1).max(256)).optional(),
@@ -47,6 +47,12 @@ export function interruptTurn(turn: AgentTurn): AgentTurn {
   };
 }
 
+/** Work whose agent is gone cannot be running or stopped; what it reported stays. */
+export function settleWork(work?: AgentWork[]): AgentWork[] | undefined {
+  return work?.length ? work.map((item) => item.status === 'running' || item.status === 'paused' || item.status === 'stopping'
+    ? { ...item, status: 'disconnected', canStop: false } : item) : undefined;
+}
+
 /** Coalesces immutable session snapshots and writes one atomic checkpoint at a time. */
 export class AgentHistory {
   private writable = false;
@@ -62,6 +68,7 @@ export class AgentHistory {
       return saved.map((session) => ({
         ...session,
         ...(isExternalAgent(session.provider) ? { historyOnly: true } : {}),
+        work: settleWork(session.work),
         turns: session.turns.map(interruptTurn),
       }));
     } catch {
@@ -105,18 +112,14 @@ export class AgentHistory {
 /** What an approval asked for stays in memory. */
 const unsaved = { details: undefined, view: undefined, allowsEdits: undefined };
 
-/** Keeps the shape of the chain: which tools ran, on what, and how they ended. Raw input and output stay in memory. */
+/** Keeps the chain: which tools ran, on what, how they ended, and their input and output. A call still running is saved as unconfirmed. */
 function storedCalls(calls?: AgentToolCall[]) {
   return calls?.length ? calls.map((call): AgentToolCall => {
-    const saved = { ...call, status: call.status === 'pending' || call.status === 'in_progress' ? 'unconfirmed' as const : call.status };
-    delete saved.input;
-    delete saved.output;
-    delete saved.terminalOutput;
-    return saved;
+    return { ...call, status: call.status === 'pending' || call.status === 'in_progress' ? 'unconfirmed' as const : call.status };
   }) : undefined;
 }
 
-export function storedThread({ id, title, provider, projectId, model, access, turns, resume, newAgentSession, standaloneRoot, filesPane,
+export function storedThread({ id, title, provider, projectId, model, access, turns, work, resume, newAgentSession, standaloneRoot, filesPane,
   nativeSummary, externalSummary, contextLimitReached, usage, pinned, archived, unread }: SavedAgentSession): SavedAgentSession {
   const savedTurns = turns.map((turn) => ({
     ...turn, canSteer: undefined, toolCalls: storedCalls(turn.toolCalls),
@@ -128,7 +131,7 @@ export function storedThread({ id, title, provider, projectId, model, access, tu
     id, title, provider, projectId, model, resume, filesPane,
     // Full access does not outlive the run of the app it was chosen in.
     access: access === 'full' ? undefined : access,
-    contextLimitReached, usage, pinned, archived, unread,
+    contextLimitReached, usage, pinned, archived, unread, work: settleWork(work),
     nativeSummary: isNativeAgent(provider) ? nativeSummary : undefined,
     externalSummary: isExternalAgent(provider) ? externalSummary : undefined,
     standaloneRoot: !projectId && (isExternalAgent(provider) || filesPane || savedTurns.some(({ toolCalls }) => toolCalls?.length)) ? standaloneRoot : undefined,

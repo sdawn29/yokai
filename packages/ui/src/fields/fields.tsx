@@ -1,3 +1,4 @@
+import { Keycaps } from '../keycaps/keycaps';
 import { Field, FieldError, FieldLabel } from '@ui-sdk/react/field';
 import { Input as SdkInput } from '@ui-sdk/react/input';
 import { Textarea as SdkTextarea } from '@ui-sdk/react/textarea';
@@ -48,6 +49,6 @@ export function SearchField({ label, className, shortcut, ...props }: ComponentP
     {input}
     <SearchIcon size={13} aria-hidden="true" className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-subtle" />
     {/* Typing needs the room, and the key does nothing once the box has focus. */}
-    <kbd aria-hidden="true" className="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 border-0 bg-transparent p-0 font-sans text-caption text-subtle peer-focus:hidden peer-[:not(:placeholder-shown)]:hidden">{shortcut}</kbd>
+    <Keycaps keys={shortcut} className="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 peer-focus:hidden peer-[:not(:placeholder-shown)]:hidden" />
   </div>;
 }

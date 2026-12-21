@@ -83,6 +83,8 @@ export const StopIcon = solarIcon('stop');
 /** Solar has no terminal, so this one is drawn to its stroke: a window with a prompt. CodeIcon is for tools. */
 export const TerminalIcon = drawn('<rect x="3" y="4.5" width="18" height="15" rx="4" stroke="currentColor" stroke-width="1.5"/><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="m7.5 10 2.5 2-2.5 2M12.5 14.5h4"/>');
 export const CodeIcon = solarIcon('code-square');
+/** A file drawn as it will be seen, against its source. */
+export const EyeIcon = solarIcon('eye');
 export const BellIcon = solarIcon('bell');
 export const InfoIcon = solarIcon('info-circle');
 export const PlugIcon = solarIcon('plug-circle');

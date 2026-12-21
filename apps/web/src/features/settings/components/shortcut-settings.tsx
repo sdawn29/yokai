@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { Button, PageGroup } from '@yokai/ui';
+import { Button, Keycaps, PageGroup, SearchField } from '@yokai/ui';
 import { actionList } from '../../shortcuts/actions';
 import type { ActionId } from '../../shortcuts/actions';
 import { chordFrom, formatChord, isReserved } from '../../shortcuts/chords';
@@ -24,8 +24,13 @@ interface Notice { id: ActionId; text: string; chord?: Chord }
 export function ShortcutSettings() {
   const { overrides, assign, clear, reset, resetAll } = useShortcuts();
   const [recording, setRecording] = useState<ActionId>();
+  const [query, setQuery] = useState('');
   // What stopped the last key from being set. One with a chord can still be moved here.
   const [notice, setNotice] = useState<Notice>();
+
+  const needle = query.trim().toLowerCase();
+  const matches = (label: string, chord?: string) => !needle || label.toLowerCase().includes(needle)
+    || Boolean(chord && formatChord(chord, mac).toLowerCase().includes(needle)) || Boolean(chord && chord.includes(needle));
 
   function start(id: ActionId) {
     setNotice(undefined);
@@ -56,24 +61,26 @@ export function ShortcutSettings() {
 
   return <>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="text-xs text-muted">Select a key to change it. Press Escape to cancel or Delete to remove it.</p>
+      <SearchField className="min-w-48 flex-1" label="Search shortcuts" value={query} onChange={(event) => setQuery(event.currentTarget.value)} />
       <Button variant="secondary" disabled={Object.keys(overrides).length === 0}
         onClick={() => { setNotice(undefined); resetAll(); }}>Reset all</Button>
     </div>
-    {groups.map((group) => <PageGroup key={group} label={group} id={'shortcuts-' + group.replaceAll(' ', '-').toLowerCase()}>
+    <p className="text-xs text-muted">Select a key to change it. Press Escape to cancel or Delete to remove it.</p>
+    {groups.map((group) => ({ group, actions: actionList.filter((action) => action.group === group && matches(action.label, chordOf(action.id, overrides))) }))
+      .filter(({ actions }) => actions.length > 0).map(({ group, actions }) => <PageGroup key={group} label={group} id={'shortcuts-' + group.replaceAll(' ', '-').toLowerCase()}>
       <ul className="ui-list" role="list">
-        {actionList.filter((action) => action.group === group).map(({ id, label }) => {
+        {actions.map(({ id, label }) => {
           const chord = chordOf(id, overrides);
-          return <li key={id} className={row}>
+          return <li key={id} className={recording === id ? row + ' bg-selected' : row}>
             <span className="min-w-0 flex-1 basis-40 text-ui">{label}</span>
             <div className="flex items-center gap-1">
               {overrides[id] !== undefined && <Button aria-label={'Reset shortcut for ' + label} className="text-xs text-muted"
                 onClick={() => { setNotice(undefined); reset(id); }}>Reset</Button>}
-              <Button variant="secondary" className="min-w-32 justify-center font-sans text-xs" data-shortcut={id}
+              <Button variant="ghost" className="min-w-16 justify-end px-1 font-sans text-xs" data-shortcut={id}
                 aria-label={`Change shortcut for ${label}, ${chord ? formatChord(chord, mac) : 'not set'}`}
                 onClick={() => start(id)} onBlur={() => setRecording((current) => current === id ? undefined : current)}
                 onKeyDown={recording === id ? (event) => record(id, event) : undefined}>
-                {recording === id ? 'Press keys' : chord ? formatChord(chord, mac) : <span className="text-subtle">Not set</span>}
+                {recording === id ? <span className="text-muted">Press keys</span> : chord ? <Keycaps size="md" keys={formatChord(chord, mac)} /> : <span className="text-subtle">Not set</span>}
               </Button>
             </div>
             {notice?.id === id && <div className="flex basis-full flex-wrap items-center justify-end gap-2">
@@ -87,13 +94,13 @@ export function ShortcutSettings() {
         })}
       </ul>
     </PageGroup>)}
-    <PageGroup label="Fixed" id="shortcuts-fixed">
+    {fixed.some(({ label, keys }) => matches(label, keys)) && <PageGroup label="Fixed" id="shortcuts-fixed">
       <ul className="ui-list" role="list">
-        {fixed.map(({ label, keys }) => <li key={label} className={row}>
+        {fixed.filter(({ label, keys }) => matches(label, keys)).map(({ label, keys }) => <li key={label} className={row}>
           <span className="min-w-0 flex-1 basis-40 text-ui">{label}</span>
-          <kbd className="border-0 bg-transparent p-0 font-sans text-xs text-subtle">{keys}</kbd>
+          <Keycaps size="md" keys={keys} />
         </li>)}
       </ul>
-    </PageGroup>
+    </PageGroup>}
   </>;
 }

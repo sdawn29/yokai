@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 import { Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent,
   MenuSubTrigger, MenuTrigger } from '@ui-sdk/react/menu';
+import { Keycaps } from '../keycaps/keycaps';
 import { CheckIcon, ChevronRightIcon } from '../icons';
 import { Tooltip } from '../tooltip/tooltip';
 
@@ -33,12 +34,12 @@ export interface ActionMenuItem {
 }
 
 const popup = 'ui-overlay-surface ui-popup-motion ui-edge z-50 min-w-52 max-w-72 rounded-surface p-1 shadow-overlay';
-const rowClass = 'flex min-h-control cursor-pointer items-center gap-2.5 rounded-control px-2.5 py-1 text-ui data-highlighted:bg-selected data-disabled:cursor-default data-disabled:text-subtle';
+const rowClass = 'flex min-h-control cursor-pointer items-center gap-2 rounded-control px-2 py-1 text-ui data-highlighted:bg-selected data-disabled:cursor-default data-disabled:text-subtle';
 const iconColumn = 'grid size-4 shrink-0 place-items-center';
 
 /** The end of a chosen row. Not MenuItemIndicator: web.css pins that over the leading icon. */
-function Tick({ on, after = false }: { on: boolean; after?: boolean }) {
-  return <span aria-hidden="true" className={`${after ? '' : 'ms-auto '}grid size-3.5 shrink-0 place-items-center`}>{on && <CheckIcon size={12} />}</span>;
+function Tick({ on }: { on: boolean }) {
+  return <span aria-hidden="true" className={`${iconColumn} text-ink`}>{on && <CheckIcon size={16} />}</span>;
 }
 
 function ChoiceRow({ item }: { item: ActionMenuItem & { choices: NonNullable<ActionMenuItem['choices']> } }) {
@@ -47,17 +48,17 @@ function ChoiceRow({ item }: { item: ActionMenuItem & { choices: NonNullable<Act
   return <MenuSub>
     <MenuSubTrigger disabled={item.disabled} className={rowClass}>
       {(chosen || item.icon) && <span aria-hidden="true" className={`${iconColumn} ${chosen ? tones[chosen.tone] : 'text-subtle'}`}>{chosen?.icon ?? item.icon}</span>}
-      <span>{item.label}</span>
-      <span className="ms-auto ps-4 text-xs text-muted">{chosen?.label}</span>
-      {/* A direct child svg: otherwise web.css adds an arrow of its own, which splits the free space. */}
-      {item.shortcut && <kbd aria-hidden="true" className="border-0 bg-transparent p-0 font-sans text-caption text-subtle">{item.shortcut}</kbd>}
-      <ChevronRightIcon aria-hidden="true" size={12} className="shrink-0 text-subtle" />
+      <span className="min-w-0 flex-1">{item.label}</span>
+      <span className="text-xs text-muted">{chosen?.label}</span>
+      {item.shortcut && <Keycaps keys={item.shortcut} />}
+      {/* The trailing slot holds a direct child svg: otherwise web.css adds an arrow of its own, which splits the free space. */}
+      <ChevronRightIcon aria-hidden="true" size={16} className="shrink-0 text-subtle" />
     </MenuSubTrigger>
     <MenuSubContent sideOffset={4} collisionPadding={12} className={popup}>
       <MenuRadioGroup aria-label={item.label} value={value} onValueChange={(next) => onChoose(String(next))}>
         {options.map((option) => <MenuRadioItem key={option.value} value={option.value} closeOnSelect className={rowClass}>
           <span aria-hidden="true" className={`${iconColumn} ${tones[option.tone]}`}>{option.icon}</span>
-          <span>{option.label}</span>
+          <span className="min-w-0 flex-1">{option.label}</span>
           <Tick on={option.value === value} />
         </MenuRadioItem>)}
       </MenuRadioGroup>
@@ -84,6 +85,8 @@ export function ActionMenu({ label, hint, trigger, triggerId, size = 'control', 
     className={`ui-press inline-flex shrink-0 items-center justify-center rounded-control border-0 bg-transparent text-muted hover:bg-raised hover:text-ink data-open:bg-selected data-open:text-ink ${size === 'main' ? 'size-main p-0' : 'h-control min-w-control px-1.5 has-[>svg:only-child]:w-control has-[>svg:only-child]:px-0'}`}>
     {trigger}
   </MenuTrigger>;
+  // Rows that tick or open choices end in a slot; the others keep one so every row's keys end together.
+  const trailing = items.some((item) => item.checked !== undefined || item.choices);
   return <Menu onAction={onAction}>
     {hint ? <Tooltip text={hint}>{button}</Tooltip> : button}
     <MenuContent side={side} align={align} sideOffset={4} collisionPadding={12} className={popup}>
@@ -92,21 +95,21 @@ export function ActionMenu({ label, hint, trigger, triggerId, size = 'control', 
         const row = `${rowClass} ${danger ? 'text-danger' : ''}`;
         const content = <>
             {(item.icon || items.some((other) => other.icon)) && <span aria-hidden="true" className={`grid size-4 shrink-0 place-items-center ${danger ? '' : 'text-subtle'}`}>{item.icon}</span>}
-            <span className="flex min-w-0 flex-col">
+            <span className="flex min-w-0 flex-1 flex-col">
               <span>{item.label}</span>
               {item.detail && <span className="text-xs text-subtle">{item.detail}</span>}
             </span>
-            {item.shortcut && <kbd aria-hidden="true" className="ms-auto border-0 bg-transparent p-0 ps-4 font-sans text-caption text-subtle">{item.shortcut}</kbd>}
+            {item.shortcut && <Keycaps keys={item.shortcut} />}
         </>;
         return <Fragment key={item.value}>
           {item.separated && <MenuSeparator className="mx-1.5 my-1 h-(--ui-rule-width) border-0 bg-edge" />}
           {item.choices ? <ChoiceRow item={{ ...item, choices: item.choices }} />
             : item.checked === undefined
-            ? <MenuItem value={item.value} disabled={item.disabled} className={row}>{content}</MenuItem>
+            ? <MenuItem value={item.value} disabled={item.disabled} className={row}>{content}{trailing && <span aria-hidden="true" className={iconColumn} />}</MenuItem>
             : <MenuCheckboxItem value={item.value} disabled={item.disabled} checked={item.checked} closeOnSelect
               onCheckedChange={() => onAction(item.value)} className={row}>
               {content}
-              <Tick on={item.checked} after={Boolean(item.shortcut)} />
+              <Tick on={item.checked} />
             </MenuCheckboxItem>}
         </Fragment>;
       })}

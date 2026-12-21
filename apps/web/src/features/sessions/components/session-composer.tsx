@@ -1,11 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import { ActionMenu, ArrowUpIcon, BaseButton, Button, CornerDownLeftIcon, ListChecksIcon, PaperclipIcon, PlusIcon, QuestionIcon, SlashMenu, SlashMenuInput,
+import { ActionMenu, Keycaps, ArrowUpIcon, BaseButton, Button, ClockIcon, CornerDownLeftIcon, ListChecksIcon, PaperclipIcon, PlusIcon, QuestionIcon, SlashMenu, SlashMenuInput,
   StopIcon, XIcon } from '@yokai/ui';
 import { attachmentBytes } from '@yokai/workbench-contract';
 import type { AgentAttachment, WorkspaceScope } from '@yokai/workbench-contract';
 import { mentionCodec } from '../data/mention-codec';
 import { useFileMentions } from '../data/use-file-mentions';
+import { stepHistory } from '../data/prompt-history';
 import { addAttachments, readAttachments } from '../data/read-attachments';
 import type { AttachmentProblem } from '../data/read-attachments';
 import { AttachmentList } from './attachment-list';
@@ -17,7 +18,7 @@ import type { SlashContext } from './use-slash-commands';
 import { useComposerMotion } from '../../../app/workbench-motion';
 import { reducedMotion } from '../../../app/motion';
 
-export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, context, access, options, plan, ask, feedback, activeControl, followUp, sending, focusOnMount, inputRef, slash, attachments, files }: {
+export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, context, access, options, plan, ask, feedback, activeControl, followUp, sending, focusOnMount, inputRef, slash, attachments, files, history }: {
   draft: string;
   onDraft(value: string): void;
   onSend(): void;
@@ -41,6 +42,8 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   inputRef?: RefObject<HTMLDivElement | null>;
   /** The folders `@` searches. */
   files?: WorkspaceScope;
+  /** Earlier prompts of this thread, newest first. Up in an empty field brings them back. */
+  history?: readonly string[];
   slash?: Omit<SlashContext, 'plan' | 'access'>;
   attachments?: {
     items: AgentAttachment[];
@@ -71,6 +74,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   const mentions = useFileMentions(files);
   const [problem, setProblem] = useState<AttachmentProblem>();
   const [reading, setReading] = useState(0);
+  const [recalled, setRecalled] = useState(-1);
   const [over, setOver] = useState(false);
   const items = attachments?.items ?? [];
   const previousCount = useRef(items.length);
@@ -125,6 +129,9 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
     <div className="composer-notices">
       {feedback}
       {commands.feedback}
+      {history && recalled >= 0 && draft === history[recalled] && <div role="status" className="flex h-6 items-center gap-2 px-2 text-caption text-muted">
+        <ClockIcon size={16} />History {recalled + 1} of {history.length}
+      </div>}
     </div>
     <section aria-label="Message composer" className="@container grid gap-2">
       <SlashMenu field={{ value: draft, onChange: onDraft, codec: mentionCodec, limit }} files={mentions} groups={commands.groups} overview={commands.overview} status={commands.status} anchor={surface} onOpenChange={commands.onOpenChange}>
@@ -180,6 +187,17 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
           }}
           onKeyDownCapture={(event) => {
             if (event.defaultPrevented || event.nativeEvent.isComposing || (commands.open && event.key === 'Enter')) return;
+            if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && history?.length && !commands.open
+              && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+              const step = stepHistory(history, draft, recalled, event.key);
+              if (step) {
+                event.preventDefault();
+                event.stopPropagation();
+                setRecalled(step.at);
+                onDraft(step.draft);
+              }
+              return;
+            }
             if (isShortcut('composer.send', event.nativeEvent)) {
               event.preventDefault();
               event.stopPropagation();
@@ -188,9 +206,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
           }} className={`${addable ? 'px-1' : 'px-4'} max-h-40 min-h-8 min-w-0 flex-1 py-1.5 text-ui leading-5`} />
         {showHint && <span id={hintId} className={`order-last flex basis-full items-center gap-1.5 text-caption text-muted ${addable ? 'ps-11' : 'ps-4'} @lg:order-none @lg:h-8 @lg:basis-auto @lg:ps-0`}>
           {pending ? <span role="status">{followUp === 'queue' ? 'Queueing' : 'Steering'}</span> : shortcut ? <>
-            <kbd aria-hidden="true" className="inline-flex items-center gap-1 font-sans leading-4 whitespace-nowrap text-ink">
-              {shortcut.endsWith('↵') ? <>{shortcut.slice(0, -1)}<CornerDownLeftIcon size={13} /></> : shortcut}
-            </kbd>
+            <Keycaps keys={shortcut} />
             <span className="sr-only">{sendHint.aria}</span>
             {followUp ? `to ${followUp}` : 'to send'}
           </> : 'Set a Send message shortcut in Settings to steer.'}

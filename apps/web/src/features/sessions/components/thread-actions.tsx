@@ -53,13 +53,13 @@ export function ThreadActions({ session, onShow, onError }: {
   return <>
     <ActionMenu label="Thread actions" triggerId="thread-actions" trigger={copied ? <CheckIcon size={16} className="ui-feedback" /> : <EllipsisSolidIcon size={16} />}
       items={[
-        { value: 'new', shortcut: shortcuts.new, label: 'New thread', icon: <ComposeIcon size={15} /> },
+        { value: 'new', shortcut: shortcuts.new, label: 'New thread', icon: <ComposeIcon size={16} /> },
         command('reply'), command('rename'), command('pin'), command('unread'),
-        { value: 'changes', shortcut: shortcuts.changes, label: 'Review changes', icon: <DiffIcon size={15} />, separated: true },
-        { value: 'files', shortcut: shortcuts.files, label: 'Browse files', icon: <FileTextIcon size={15} /> },
-        { value: 'copy-reply', shortcut: shortcuts['copy-reply'], label: 'Copy last reply', icon: <CopyIcon size={15} />, separated: true, disabled: !reply,
+        { value: 'changes', shortcut: shortcuts.changes, label: 'Review changes', icon: <DiffIcon size={16} />, separated: true },
+        { value: 'files', shortcut: shortcuts.files, label: 'Browse files', icon: <FileTextIcon size={16} /> },
+        { value: 'copy-reply', shortcut: shortcuts['copy-reply'], label: 'Copy last reply', icon: <CopyIcon size={16} />, separated: true, disabled: !reply,
           detail: reply ? undefined : 'No reply yet' },
-        { value: 'copy-title', shortcut: shortcuts['copy-title'], label: 'Copy title', icon: <TitleIcon size={15} /> },
+        { value: 'copy-title', shortcut: shortcuts['copy-title'], label: 'Copy title', icon: <TitleIcon size={16} /> },
         command('archive'), command('delete'),
       ]}
       onAction={act} />

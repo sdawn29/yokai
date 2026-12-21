@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yokai prompt history mock</title>
+<style>
+:root{--canvas:#141414;--sidebar:#1b1b1b;--panel:#202020;--raised:#2a2a2a;--inset:#171717;--selected:#333;--line:#2e2e2e;--edge:#3d3d3d;--ink:#f2f2f2;--muted:#b4b4b4;--subtle:#949494;--primary:#ececec;--on-primary:#141414;--shadow:0 12px 32px #00000080}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--canvas);color:var(--ink);font:14px/20px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;padding:32px}
+h1{font-size:20px;line-height:28px;font-weight:600}
+.lead{color:var(--muted);margin:4px 0 32px;max-width:64ch}
+h2{font-size:14px;font-weight:600;margin-bottom:4px}
+.note{color:var(--subtle);font-size:12px;line-height:16px;margin-bottom:12px;max-width:60ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:24px;margin-bottom:32px}
+.frame{background:var(--canvas);border:1px solid var(--line);border-radius:18px;padding:16px;display:grid;align-content:end;gap:8px;min-height:260px}
+.cap{color:var(--subtle);font-size:12px;line-height:16px;margin-bottom:8px}
+/* composer, as in session-composer.tsx: sidebar fill, line hairline, 18 px radius */
+.composer{background:var(--sidebar);border:1px solid var(--line);border-radius:18px;padding:8px;display:flex;align-items:flex-end;gap:8px}
+.composer.focus{outline:2px solid var(--edge);outline-offset:1px}
+.field{flex:1;min-height:32px;padding:6px 4px;color:var(--ink)}
+.field.empty{color:var(--subtle)}
+.caret{display:inline-block;width:1px;height:16px;background:var(--ink);vertical-align:-3px}
+.btn{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;flex:none}
+.send{background:var(--primary);color:var(--on-primary)}
+.send.off{background:var(--raised);color:var(--subtle)}
+.plus{color:var(--muted)}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+/* hint line under the field while a past prompt is loaded */
+.hint{display:flex;align-items:center;gap:8px;color:var(--subtle);font-size:12px;line-height:16px;padding:0 8px;height:24px}
+.hint b{color:var(--muted);font-weight:500}
+.hint .sp{flex:1}
+kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 4px;border-radius:6px;background:var(--raised);color:var(--muted);font:inherit}
+kbd svg{width:12px;height:12px}
+.keys{display:flex;align-items:center;gap:4px}
+/* floating menu: panel fill, edge hairline, overlay shadow, 14 px radius for the list */
+.menu{background:var(--panel);border:1px solid var(--edge);border-radius:14px;box-shadow:var(--shadow);padding:4px}
+.menu .head{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;color:var(--subtle);font-size:12px}
+.menu .head .sp{flex:1}
+.row{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border-radius:10px;color:var(--muted);white-space:nowrap}
+.row span.t{overflow:hidden;text-overflow:clip;flex:1;min-width:0}
+.row .when{color:var(--subtle);font-size:12px;flex:none}
+.row.on{background:var(--selected);color:var(--ink)}
+.row svg{flex:none;color:var(--subtle)}
+.row.on svg{color:var(--ink)}
+.foot{display:flex;align-items:center;gap:12px;height:30px;padding:0 8px;color:var(--subtle);font-size:12px;border-top:1px solid var(--line);margin-top:4px}
+.foot span{display:inline-flex;align-items:center;gap:4px}
+.spec{color:var(--muted);max-width:72ch}
+.spec li{margin-left:16px;margin-bottom:4px}
+</style></head><body>
+
+<h1>Prompt history</h1>
+<p class="lead">Press Up in the message field to bring back what you sent before. Two options to pick from; both use the same keys and the same history.</p>
+
+<h2>A. Recall in place (recommended)</h2>
+<p class="note">Like a shell. Up replaces the draft with the previous prompt, Down moves forward, and Down past the newest restores what you were typing. A hint line shows where you are. No new surface.</p>
+<div class="grid">
+  <div>
+    <div class="cap">1. Empty field, press Up</div>
+    <div class="frame">
+      <div class="composer focus">
+        <span class="btn plus"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span>
+        <div class="field empty"><span class="caret"></span>Message</div>
+        <span class="btn send off"><svg viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></svg></span>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="cap">2. Previous prompt loaded, caret at the end</div>
+    <div class="frame">
+      <div class="hint"><svg viewBox="0 0 16 16"><path d="M2.5 8a5.5 5.5 0 1 0 1.8-4.1M2.5 3v3h3M8 5v3l2 1.5"/></svg><b>History 1 of 8</b><span class="sp"></span>
+        <span class="keys"><kbd><svg viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></svg></kbd><kbd><svg viewBox="0 0 16 16"><path d="M8 3v10M4 9l4 4 4-4"/></svg></kbd>Browse</span>
+      </div>
+      <div class="composer focus">
+        <span class="btn plus"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span>
+        <div class="field">Add a keyboard shortcut to focus the composer from anywhere<span class="caret"></span></div>
+        <span class="btn send"><svg viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></svg></span>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="cap">3. Press Up again, older prompt</div>
+    <div class="frame">
+      <div class="hint"><svg viewBox="0 0 16 16"><path d="M2.5 8a5.5 5.5 0 1 0 1.8-4.1M2.5 3v3h3M8 5v3l2 1.5"/></svg><b>History 2 of 8</b><span class="sp"></span>
+        <span class="keys"><kbd><svg viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></svg></kbd><kbd><svg viewBox="0 0 16 16"><path d="M8 3v10M4 9l4 4 4-4"/></svg></kbd>Browse</span>
+      </div>
+      <div class="composer focus">
+        <span class="btn plus"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span>
+        <div class="field">Fix the flaky desktop test for the model picker<span class="caret"></span></div>
+        <span class="btn send"><svg viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></svg></span>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="cap">4. Down past the newest, your draft returns and the hint goes away</div>
+    <div class="frame">
+      <div class="composer focus">
+        <span class="btn plus"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span>
+        <div class="field">Also handle the<span class="caret"></span></div>
+        <span class="btn send"><svg viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></svg></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>B. Pick from a list</h2>
+<p class="note">Up opens a menu above the field with recent prompts, newest first. Up and Down move, Enter loads the prompt into the field without sending, Escape closes and keeps the draft.</p>
+<div class="grid">
+  <div>
+    <div class="cap">Menu open, second row highlighted</div>
+    <div class="frame">
+      <div class="menu" role="listbox" aria-label="Prompt history">
+        <div class="head"><svg viewBox="0 0 16 16"><path d="M2.5 8a5.5 5.5 0 1 0 1.8-4.1M2.5 3v3h3M8 5v3l2 1.5"/></svg>Recent prompts<span class="sp"></span></div>
+        <div class="row"><svg viewBox="0 0 16 16"><path d="M3 4h10v7H7l-3 2.5V11H3z"/></svg><span class="t">Add a keyboard shortcut to focus the composer from anywhere</span><span class="when">2 min ago</span></div>
+        <div class="row on" role="option" aria-selected="true"><svg viewBox="0 0 16 16"><path d="M3 4h10v7H7l-3 2.5V11H3z"/></svg><span class="t">Fix the flaky desktop test for the model picker</span><span class="when">1 h ago</span></div>
+        <div class="row"><svg viewBox="0 0 16 16"><path d="M3 4h10v7H7l-3 2.5V11H3z"/></svg><span class="t">Summarize the changes on this branch</span><span class="when">Yesterday</span></div>
+        <div class="row"><svg viewBox="0 0 16 16"><path d="M3 4h10v7H7l-3 2.5V11H3z"/></svg><span class="t">Why does the sidebar peek flicker on resize</span><span class="when">Yesterday</span></div>
+        <div class="foot">
+          <span><kbd><svg viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></svg></kbd><kbd><svg viewBox="0 0 16 16"><path d="M8 3v10M4 9l4 4 4-4"/></svg></kbd>Navigate</span>
+          <span><kbd><svg viewBox="0 0 16 16"><path d="M13 4v4H4M7 5L4 8l3 3"/></svg></kbd>Use</span>
+          <span><kbd>Esc</kbd>Close</span>
+        </div>
+      </div>
+      <div class="composer focus">
+        <span class="btn plus"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span>
+        <div class="field empty"><span class="caret"></span>Message</div>
+        <span class="btn send off"><svg viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></svg></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>Behavior (both options)</h2>
+<ul class="spec">
+  <li>Up starts history only when the caret is on the first line, so Up still moves through a multi-line draft. Down mirrors this on the last line.</li>
+  <li>The slash and file menus keep Up and Down while they are open; history never competes with them.</li>
+  <li>Browsing keeps the unsent draft aside and restores it when you go past the newest prompt. Editing a recalled prompt makes it your draft; it is not changed in the list.</li>
+  <li>History is per thread, newest first, with consecutive duplicates collapsed. Attachments are not recalled, only text.</li>
+  <li>Does nothing while an IME is composing, and when there is no history the key behaves as it does today.</li>
+  <li>The hint line is a polite live region ("History 2 of 8"); the keycaps are decorative.</li>
+</ul>
+</body></html>

@@ -1,3 +1,4 @@
+import { Keycaps } from '../keycaps/keycaps';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu';
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
 import { useEffect, useRef } from 'react';
@@ -96,7 +97,7 @@ export function PaneTabs<Value extends string>({ label, tabs, value, onChange, o
           {additions.map((item) => <MenuItem key={item.value} value={item.value}
             className="flex h-7 cursor-pointer items-center justify-start gap-2 rounded-control px-2 text-ui data-highlighted:bg-selected">
             <span aria-hidden="true" className="shrink-0 text-muted">{item.icon}</span>{item.label}
-            {item.shortcut && <kbd aria-hidden="true" className="ms-auto border-0 bg-transparent p-0 ps-4 font-sans text-caption text-subtle">{item.shortcut}</kbd>}
+            {item.shortcut && <Keycaps keys={item.shortcut} className="ms-auto ps-4" />}
           </MenuItem>)}
         </MenuContent>
       </Menu>
@@ -106,7 +107,7 @@ export function PaneTabs<Value extends string>({ label, tabs, value, onChange, o
       {additions.map((item) => <Button key={item.value} data-choice onClick={() => onAdd(item.value)}
         className="h-7 min-h-7! w-full justify-start gap-2 px-2 text-start text-ui font-normal">
         <span aria-hidden="true" className="shrink-0 text-muted">{item.icon}</span>{item.label}
-        {item.shortcut && <kbd aria-hidden="true" className="ms-auto border-0 bg-transparent p-0 font-sans text-caption text-subtle">{item.shortcut}</kbd>}
+        {item.shortcut && <Keycaps keys={item.shortcut} className="ms-auto" />}
       </Button>)}
     </div>}
     {[...panels].map(([name, tab]) => <TabsPanel key={name} value={tab.value}

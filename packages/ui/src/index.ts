@@ -28,6 +28,7 @@ export type { PaneTab } from './tabs/pane-tabs';
 export { Resizable, ResizableHandle, ResizablePanel } from '@ui-sdk/react/resizable';
 export { Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel } from '@ui-sdk/react/tree';
 export { Tooltip } from './tooltip/tooltip';
+export { Keycaps } from './keycaps/keycaps';
 export { HoverCard, HoverCardContent, HoverCardTrigger } from './hover-card/hover-card';
 export { FileMention } from './file-mention';
 export { SlashMenu, SlashMenuChoices, SlashMenuInput } from './slash-menu/slash-menu';
@@ -45,7 +46,7 @@ export {
   WrenchIcon, XIcon,
   ArrowRightIcon, BranchIcon, LaptopIcon, SummaryIcon, FilesPanelIcon, ListIcon, TreeIcon,
   HandIcon, LightningIcon, ListChecksIcon, PencilIcon, PinIcon, QuestionIcon, ShieldWarningIcon,
-  BellIcon, BellOffIcon, ClockIcon, CodeIcon, InfoIcon, MessageIcon, MoveIcon, PlugIcon, ZoomInIcon, ZoomOutIcon,
+  BellIcon, BellOffIcon, ClockIcon, CodeIcon, EyeIcon, InfoIcon, MessageIcon, MoveIcon, PlugIcon, ZoomInIcon, ZoomOutIcon,
 } from './icons';
 export { FileTypeIcon, FolderTypeIcon } from './file-icons';
 export { BranchPicker } from './branch-picker/branch-picker';

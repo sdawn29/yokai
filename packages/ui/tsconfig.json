@@ -1,7 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "module": "ESNext", "moduleResolution": "Bundler", "jsx": "react-jsx",
+    "module": "ESNext", "moduleResolution": "Bundler", "jsx": "react-jsx", "allowImportingTsExtensions": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"], "types": ["node", "vite/client"]
   },
   "include": ["src", ".storybook", "test"]

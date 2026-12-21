@@ -85,7 +85,7 @@ Adopt the project-local `.agents/skills/<name>/SKILL.md` convention. The first s
 
 ## Conversation activity
 
-Conversation Activity uses structured tool and plan notifications from the pinned ACP v1 SDK 2.12.1 and execution status reported by Yokai’s shared tool runner. The activity panel uses the UI SDK React 0.1.0-beta.24 Collapsible. SQLite retains bounded approval decisions and edit diffs with their expanded context. Plans, other tool events and approval arguments stay in memory. [ACP tool calls](https://agentclientprotocol.com/protocol/v1/tool-calls) · [ACP agent plan](https://agentclientprotocol.com/protocol/v1/agent-plan)
+Conversation Activity uses structured tool and plan notifications from the pinned ACP v1 SDK 2.12.1 and execution status reported by Yokai’s shared tool runner. The activity panel uses the UI SDK React 0.1.0-beta.24 Collapsible. SQLite retains bounded approval decisions, tool input and output, edit diffs with their expanded context, and the subagent log. Plans and approval arguments stay in memory. [ACP tool calls](https://agentclientprotocol.com/protocol/v1/tool-calls) · [ACP agent plan](https://agentclientprotocol.com/protocol/v1/agent-plan)
 
 Use Lowlight 3.3.0 with every highlight.js grammar for Files previews and diffs. Select the language from the file's name or ending and render tokens as text. A diff highlights each side as a whole file, so a comment or string that spans lines keeps its colour. Unknown formats use plain text. Colours are Catppuccin Mocha, shared with code blocks in replies. [Lowlight](https://github.com/wooorm/lowlight)
 

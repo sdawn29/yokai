@@ -1,3 +1,4 @@
+import { Keycaps } from '../keycaps/keycaps';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button as BaseButton } from '@ui-sdk/react/button';
@@ -106,7 +107,7 @@ export function CommandMenu({ open, onOpenChange, groups, onSelect, filters, que
                 {item.status && <span className={item.failed ? 'text-xs text-danger' : 'text-xs text-caution'}>{item.status}</span>}
                 {item.detail && !item.status && <span className="max-w-1/3 wrap-anywhere text-right text-xs text-muted">{item.detail}</span>}
                 {item.time && <span className="w-7 shrink-0 text-right text-xs text-muted">{item.time}</span>}
-                {item.shortcut && <kbd className="ui-keycap bg-selected px-2 text-xs text-muted">{item.shortcut}</kbd>}
+                {item.shortcut && <Keycaps keys={item.shortcut} />}
                 {item.pinned && <PinIcon size={14} aria-label="Pinned" className="text-muted"/>}
               </CommandItem>
             ))}

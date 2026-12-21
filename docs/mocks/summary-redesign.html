@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark">
+<title>Yokai Summary panel redesign</title>
+<style>
+:root{--canvas:#0f0f0f;--sidebar:#161616;--panel:#1b1b1b;--inset:#121212;--raised:#252525;--selected:#2e2e2e;--line:#292929;--edge:#383838;
+--ink:#f2f2f2;--muted:#b4b4b4;--subtle:#949494;--positive:#9abd9e;--positivesoft:#9abd9e1f;--caution:#d4b483;--cautionsoft:#c9aa7924;--danger:#ee9a93;--info:#93b4dc;--infosoft:#8fb3d924;
+--font:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;--mono:ui-monospace,'SF Mono',Consolas,monospace}
+*,::before,::after{box-sizing:border-box;corner-shape:squircle;margin:0;padding:0}
+body{background:var(--canvas);color:var(--ink);font:13px/18px var(--font);padding:32px}
+main{max-width:1000px;margin:0 auto;display:grid;gap:32px}
+h1{font-size:20px;line-height:28px}h2{font-size:15px;line-height:22px}
+.intro{display:grid;gap:4px}.intro p{color:var(--muted)}
+button{font:inherit;color:inherit;background:none;border:0;text-align:start;cursor:pointer}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+ul,ol{list-style:none}.num{font-variant-numeric:tabular-nums}
+
+/* The app around the card */
+.set{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start}
+@media(max-width:900px){.set{grid-template-columns:minmax(0,1fr)}}
+.opt{display:grid;gap:12px}.opt p{color:var(--muted)}
+.win{background:var(--canvas);border-radius:22px;border:1px solid var(--line);overflow:hidden;position:relative;height:600px}
+.bar{height:44px;display:flex;align-items:center;gap:8px;padding:0 8px 0 16px;border-bottom:1px solid var(--line);font-weight:600}
+.bar .sp{flex:1}
+.ib{width:28px;height:28px;border-radius:10px;display:grid;place-items:center;color:var(--subtle);position:relative}
+.ib:hover{background:var(--raised);color:var(--ink)}.ib[aria-expanded=true]{background:var(--selected);color:var(--ink)}
+.ib .dot{position:absolute;top:4px;right:4px;width:6px;height:6px;border-radius:4px;background:var(--caution)}
+.chat{padding:16px;color:var(--muted);display:grid;gap:12px}
+.chat .me{justify-self:end;background:var(--raised);color:var(--ink);padding:8px 12px;border-radius:14px;max-width:70%}
+
+/* The card: no header. Escape or the toolbar button closes it. */
+.card{position:absolute;top:52px;right:8px;width:320px;background:#1b1b1bd9;backdrop-filter:blur(20px) saturate(140%);border-radius:18px;box-shadow:0 8px 24px #0008;display:flex;flex-direction:column;padding:8px;gap:12px}
+@media(prefers-reduced-transparency:reduce){.card{background:var(--panel);backdrop-filter:none}}
+.state{display:grid;gap:8px;padding:8px 8px 0}
+.top{display:flex;align-items:center;gap:8px}.top .aside{margin-inline-start:auto;font-size:12px;color:var(--subtle)}
+.chip{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:10px;font-size:12px;font-weight:500}
+.chip svg{width:12px;height:12px}
+.chip.run{background:var(--infosoft);color:var(--info)}.chip.need{background:var(--cautionsoft);color:var(--caution)}.chip.ok{background:var(--positivesoft);color:var(--positive)}
+.state strong{font-size:15px;line-height:22px;font-weight:600}
+.segs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}
+.segs i{height:4px;border-radius:4px;background:var(--selected)}.segs i.d{background:var(--ink)}.segs i.n{background:var(--subtle)}
+.env{font-size:12px;line-height:16px;color:var(--subtle);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.env svg{width:12px;height:12px}.env .loc{display:flex;align-items:center;gap:4px}
+
+.lbl{display:flex;align-items:center;height:24px;padding:0 8px;font-size:12px;line-height:16px;font-weight:600;color:var(--subtle)}
+.lbl .aside{margin-inline-start:auto;font-weight:500;display:flex;gap:8px}
+.row{display:flex;align-items:center;gap:8px;min-height:30px;width:100%;padding:0 8px;border-radius:10px;min-width:0}
+button.row:hover{background:var(--raised)}
+.row svg{color:var(--subtle)}
+.row .name{flex:1;min-width:0;overflow-wrap:anywhere}
+.row .end{margin-inline-start:auto;color:var(--subtle);font-size:12px;display:flex;align-items:center;gap:8px;flex:none}
+.add{color:var(--positive)}.del{color:var(--danger)}
+.new{font-size:11px;line-height:16px;color:var(--positive);flex:none}
+.mono{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.row .end svg{width:12px;height:12px}
+.review{display:flex;align-items:center;gap:8px;min-height:30px;padding:0 0 0 8px;font-size:12px;color:var(--muted)}
+.ring{width:8px;height:8px;border-radius:4px;border:2px solid var(--caution);flex:none}
+.ring.ok{border-color:var(--positive)}
+.btn{height:28px;padding:0 8px;border-radius:10px;background:var(--raised);font-size:12px;display:inline-flex;align-items:center;gap:4px;margin-inline-start:auto}
+.btn:hover{background:var(--selected)}.btn svg{width:12px;height:12px}
+.more{padding-inline-start:32px;font-size:12px;color:var(--subtle);min-height:24px}
+.ctx{display:flex;align-items:center;gap:12px;padding:0 8px 4px;font-size:12px;color:var(--subtle)}
+.meter{flex:1;height:4px;border-radius:4px;background:var(--selected);overflow:hidden}.meter i{display:block;height:100%;border-radius:4px;background:var(--muted)}
+.ctx b{font-weight:500;color:var(--muted)}
+.ctx.hi .meter i{background:var(--caution)}.ctx.hi b{color:var(--caution)}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="summary" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"/></symbol>
+<symbol id="side" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M10 3v10"/></symbol>
+<symbol id="arrow" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4"/></symbol>
+<symbol id="branch" viewBox="0 0 16 16"><circle cx="4.5" cy="3.8" r="1.6"/><circle cx="4.5" cy="12.2" r="1.6"/><circle cx="11.5" cy="5" r="1.6"/><path d="M4.5 5.4v5.2M11.5 6.6c0 2.6-3.5 2.4-6.2 4.2"/></symbol>
+<symbol id="laptop" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="7.5" rx="1.5"/><path d="M1.5 13h13"/></symbol>
+<symbol id="ts" viewBox="0 0 16 16"><path stroke="#8aadf4" d="M4 1.5h8A2.5 2.5 0 0 1 14.5 4v8a2.5 2.5 0 0 1-2.5 2.5H4A2.5 2.5 0 0 1 1.5 12V4A2.5 2.5 0 0 1 4 1.5zM12.5 8.75c0-.69-.54-1.25-1.2-1.25h-.6c-.66 0-1.2.56-1.2 1.25S10.04 10 10.7 10h.6c.66 0 1.2.56 1.2 1.25s-.54 1.25-1.2 1.25h-.6c-.66 0-1.2-.56-1.2-1.25m-3-3.75v5M5 7.5h3"/></symbol>
+<symbol id="md" viewBox="0 0 16 16"><path stroke="#7dc4e4" d="m9.25 8.25l2.25 2.25l2.25-2.25M3.5 11V5.5l2.04 3l1.96-3V11m4-.5V5M1.65 2.5h12.7c.59 0 1.15.49 1.15 1v9c0 .51-.56 1-1.15 1H1.65c-.59 0-1.15-.49-1.15-1V3.58c0-.5.56-1.08 1.15-1.08"/></symbol>
+<symbol id="folder" viewBox="0 0 16 16"><path stroke="#cad3f5" d="M4.5 4.5H12c.83 0 1.5.67 1.5 1.5v6c0 .83-.67 1.5-1.5 1.5H2A1.5 1.5 0 0 1 .5 12V3.5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v1"/></symbol>
+<symbol id="agent" viewBox="0 0 16 16"><rect x="2.5" y="4.5" width="11" height="8.5" rx="2.5"/><path d="M8 4.5V2.2M6 8.2v1.2M10 8.2v1.2"/></symbol>
+<symbol id="run" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4" stroke-dasharray="3 2.4"/></symbol>
+<symbol id="warn" viewBox="0 0 12 12"><path d="M6 1.5l4.5 8h-9z"/></symbol>
+<symbol id="okc" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4"/><path d="M4.2 6.2l1.4 1.3 2.4-2.8"/></symbol>
+</defs></svg>
+
+<main>
+<header class="intro"><h1>Summary panel redesign</h1>
+<p>No header: the toolbar’s Summary button and Escape close the card, so the panel opens on the environment, then the state. File rows are buttons that open the file’s diff in Changes; the card never shows a diff itself.</p></header>
+
+<section class="set" aria-label="States">
+
+<div class="opt"><h2>Needs you</h2>
+<div class="win"><div class="bar"><span>Fix flaky session test</span><span class="sp"></span>
+  <button class="ib" aria-label="Summary, waiting for you" aria-expanded="true"><svg><use href="#summary"/></svg><span class="dot"></span></button>
+  <button class="ib" aria-label="Expand right sidebar"><svg><use href="#side"/></svg></button></div>
+ <div class="chat"><p class="me">The session test fails one run in five. Find out why and fix it.</p><p>Two tests share one database file. I’ll give each its own temporary folder.</p></div>
+ <section class="card" aria-label="Summary">
+  <div><div class="lbl">Environment<span class="aside">Local</span></div>
+   <ul>
+    <li><div class="row"><svg><use href="#agent"/></svg><span class="name">Claude Code</span><span class="end">Sonnet 5.5</span></div></li>
+    <li><div class="row"><svg><use href="#folder"/></svg><span class="name">yokai</span><span class="end"><svg><use href="#branch"/></svg><span class="mono">main</span></span></div></li>
+    <li><div class="row"><svg><use href="#folder"/></svg><span class="name">yokai-docs</span><span class="end"><svg><use href="#branch"/></svg><span class="mono">release-notes</span></span></div></li>
+    <li><div class="row"><svg><use href="#folder"/></svg><span class="name">design-notes</span><span class="end">Not in Git</span></div></li>
+   </ul></div>
+  <div class="state">
+   <div class="top"><span class="chip need"><svg><use href="#warn"/></svg>Needs you</span><span class="aside num">Step 3 of 4</span></div>
+   <strong>Give each test its own folder</strong>
+   <div class="segs" aria-hidden="true"><i class="d"></i><i class="d"></i><i class="n"></i><i></i></div>
+  </div>
+  <div><div class="lbl">Changes<span class="aside num"><span class="add">+16</span><span class="del">−6</span></span></div>
+   <ul>
+    <li><button class="row" title="Open in Changes: yokai/test/sample.test.ts"><svg><use href="#ts"/></svg><span class="name">sample.test.ts</span><span class="end num"><span class="add">+2</span><span class="del">−1</span></span></button></li>
+    <li><button class="row" title="Open in Changes: yokai/test/store.test.ts"><svg><use href="#ts"/></svg><span class="name">store.test.ts</span><span class="end num"><span class="add">+3</span><span class="del">−2</span></span></button></li>
+    <li><button class="row" title="Open in Changes: yokai/test/temp-folder.ts"><svg><use href="#ts"/></svg><span class="name">temp-folder.ts</span><span class="new">New</span><span class="end num"><span class="add">+2</span></span></button></li>
+    <li><p class="more num">2 more</p></li>
+    <li><div class="review"><span class="ring"></span><span class="num">8 files not committed</span><button class="btn">Review<svg><use href="#arrow"/></svg></button></div></li>
+   </ul></div>
+  <div><div class="lbl">Sources<span class="aside num">3 read</span></div>
+   <ul>
+    <li><button class="row"><svg><use href="#md"/></svg><span class="name">AGENTS.md</span><span class="end">yokai</span></button></li>
+    <li><button class="row"><svg><use href="#ts"/></svg><span class="name">store.ts</span><span class="end">src/sessions</span></button></li>
+    <li><button class="row"><svg><use href="#md"/></svg><span class="name">sessions.md</span><span class="end">yokai-docs</span></button></li>
+   </ul></div>
+  <div class="ctx"><span>Context</span><span class="meter" role="meter" aria-label="Context window used" aria-valuenow="38" aria-valuemin="0" aria-valuemax="100"><i style="width:38%"></i></span><b class="num">38%</b></div>
+ </section></div></div>
+
+<div class="opt"><h2>Finished, context nearly full</h2>
+<div class="win"><div class="bar"><span>Fix flaky session test</span><span class="sp"></span>
+  <button class="ib" aria-label="Summary" aria-expanded="true"><svg><use href="#summary"/></svg></button>
+  <button class="ib" aria-label="Expand right sidebar"><svg><use href="#side"/></svg></button></div>
+ <div class="chat"><p class="me">The session test fails one run in five. Find out why and fix it.</p><p>Done. Ten runs in a row passed.</p></div>
+ <section class="card" aria-label="Summary">
+  <div><div class="lbl">Environment<span class="aside">Local</span></div>
+   <ul>
+    <li><div class="row"><svg><use href="#agent"/></svg><span class="name">Claude Code</span><span class="end">Sonnet 5.5</span></div></li>
+    <li><div class="row"><svg><use href="#folder"/></svg><span class="name">yokai</span><span class="end"><svg><use href="#branch"/></svg><span class="mono">main</span></span></div></li>
+    <li><div class="row"><svg><use href="#folder"/></svg><span class="name">yokai-docs</span><span class="end"><svg><use href="#branch"/></svg><span class="mono">release-notes</span></span></div></li>
+    <li><div class="row"><svg><use href="#folder"/></svg><span class="name">design-notes</span><span class="end">Not in Git</span></div></li>
+   </ul></div>
+  <div class="state">
+   <div class="top"><span class="chip ok"><svg><use href="#okc"/></svg>Finished</span><span class="aside num">4 of 4 done</span></div>
+   <strong>All steps done</strong>
+   <div class="segs" aria-hidden="true"><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i></div>
+  </div>
+  <div><div class="lbl">Changes<span class="aside num"><span class="add">+25</span><span class="del">−6</span></span></div>
+   <ul>
+    <li><button class="row"><svg><use href="#ts"/></svg><span class="name">sample.test.ts</span><span class="end num"><span class="add">+2</span><span class="del">−1</span></span></button></li>
+    <li><button class="row"><svg><use href="#ts"/></svg><span class="name">store.test.ts</span><span class="end num"><span class="add">+3</span><span class="del">−2</span></span></button></li>
+    <li><button class="row"><svg><use href="#ts"/></svg><span class="name">temp-folder.ts</span><span class="new">New</span><span class="end num"><span class="add">+2</span></span></button></li>
+    <li><p class="more num">1 more</p></li>
+    <li><div class="review"><span class="ring ok"></span><span>Everything is committed</span></div></li>
+   </ul></div>
+  <div><div class="lbl">Sources<span class="aside num">4 read</span></div>
+   <ul>
+    <li><button class="row"><svg><use href="#md"/></svg><span class="name">AGENTS.md</span><span class="end">yokai</span></button></li>
+    <li><button class="row"><svg><use href="#ts"/></svg><span class="name">store.ts</span><span class="end">src/sessions</span></button></li>
+    <li><button class="row"><svg><use href="#md"/></svg><span class="name">sessions.md</span><span class="end">yokai-docs</span></button></li>
+    <li><p class="more num">1 more</p></li>
+   </ul></div>
+  <div class="ctx hi"><span>Context</span><span class="meter" role="meter" aria-label="Context window used" aria-valuenow="87" aria-valuemin="0" aria-valuemax="100"><i style="width:87%"></i></span><b class="num">87%</b></div>
+ </section></div></div>
+</section>
+
+<section class="intro" aria-label="Notes"><h2>What changed from today</h2>
+<p>Removed: the Summary header and its close button, the expandable plan, and inline diffs. Added: a state chip with the current step, one file list per section with every row clickable. Environment leads the card: the agent and model, then each folder with its branch, with where it runs at the end of the label. Its rows are not clickable. Context stays at the foot, grayscale until 80%, then amber, then red from 95%.</p></section>
+</main></body></html>

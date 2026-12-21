@@ -7,6 +7,7 @@
     "./theme.css": "./src/theme.css"
   },
   "scripts": {
+    "test": "node --test src/keycaps/split-keys.test.ts",
     "typecheck": "tsc --noEmit",
     "storybook": "storybook dev -p 6006 --disable-telemetry",
     "build-storybook": "storybook build -o dist/storybook --disable-telemetry",

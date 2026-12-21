@@ -9,6 +9,7 @@ import { Button, ChevronDownIcon, CopyButton, EmptyState, FileTextIcon, Resizabl
 import { workbenchClient } from '../../../platform/client';
 import { ActivityFilePreview, FileHeader } from './activity-file-preview';
 import { EditorMenu } from './editor-menu';
+import { RenderedFile, renderKind, ViewToggle } from './file-render';
 import { useListMinShare } from './use-list-min-share';
 import type { ActivityFileRequest } from './activity-file-preview';
 
@@ -96,6 +97,8 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
   const shown = preview && preview.of === selection ? preview : undefined;
   const [treeError, setTreeError] = useState<string>();
   const [editorError, setEditorError] = useState<string>();
+  // Markdown and HTML open rendered; a path in here is shown as code instead.
+  const [codePaths, setCodePaths] = useState<ReadonlySet<string>>(new Set());
   const tree = useRef<HTMLDivElement>(null);
   const initialTreeScroll = useRef(savedPane?.treeScroll);
   const treeReady = useRef(false);
@@ -298,11 +301,18 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
       <TreeViewIcon size={14} />
     </Button>
   </Tooltip>;
+  const kind = previewPath ? renderKind(previewPath) : undefined;
+  const rendered = kind && shown?.file && !shown.file.line && !codePaths.has(shown.file.path) ? kind : undefined;
   const root = previewPath ? roots?.find(({ path }) => previewPath.startsWith(path + '/') || previewPath.startsWith(path + '\\')) : undefined;
 
   return <section ref={measure} aria-label="Workspace files" className="flex h-full min-h-72 min-w-0 flex-col">
     {previewPath ? <FileHeader path={shown?.file?.path ?? previewPath} display={root ? previewPath.slice(root.path.length + 1) : previewPath}
       actions={<>
+        {kind && shown?.file && <ViewToggle preview={Boolean(rendered)} onChange={(preview) => setCodePaths((current) => {
+          const next = new Set(current);
+          if (preview) next.delete(shown.file!.path); else next.add(shown.file!.path);
+          return next;
+        })} />}
         {workbenchClient.mode === 'desktop' && shown?.file && <EditorMenu
           open={(editor) => { setEditorError(undefined); return workbenchClient.app.openInEditor({ scope, path: shown.file!.path, editor }); }}
           onError={(error) => setEditorError(error instanceof Error ? error.message : 'Could not open the file.')} />}
@@ -325,7 +335,8 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
         void remember(share ? { treeHidden: false, treeWidthPercent } : { treeHidden: true });
       }}>
     <ResizablePanel minSize={100 - workspaceTreeWidth.max} className="flex min-h-0 min-w-0 flex-col overflow-hidden p-0!">
-      {previewPath ? <ActivityFilePreview key={tab} path={previewPath} file={shown?.file} error={shown?.error} focusPreview={Boolean(request)}
+      {rendered && shown?.file ? <RenderedFile kind={rendered} text={shown.file.text} />
+        : previewPath ? <ActivityFilePreview key={tab} path={previewPath} file={shown?.file} error={shown?.error} focusPreview={Boolean(request)}
         scroll={selection?.kind === 'workspace' ? selection.scroll : undefined} onScroll={(element) => {
           const path = shown?.file?.path;
           if (!path) return;

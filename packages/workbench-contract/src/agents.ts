@@ -22,7 +22,7 @@ export const workspacePaneWidth = { min: 214, max: 1600 } as const;
 /** The side pane can hold several Files tabs, each showing its own file. */
 export const workspaceFilesTabs = ['files', 'files-2', 'files-3', 'files-4', 'files-5', 'files-6', 'files-7', 'files-8'] as const;
 export type WorkspaceFilesTab = (typeof workspaceFilesTabs)[number];
-export const workspacePaneTabs = ['browser', 'changes', ...workspaceFilesTabs, ...workspaceTerminalTabs] as const;
+export const workspacePaneTabs = ['browser', 'changes', 'subagents', ...workspaceFilesTabs, ...workspaceTerminalTabs] as const;
 export const viewedChangesLimit = 200;
 export function isFilesTab(tab: string | undefined): tab is WorkspaceFilesTab {
   return (workspaceFilesTabs as readonly (string | undefined)[]).includes(tab);

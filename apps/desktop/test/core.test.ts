@@ -668,18 +668,17 @@ test('agent history keeps the latest checkpoint and recovers interrupted turns w
   assert.equal(saved?.turns[0]?.approval?.allowsEdits, undefined);
   assert.equal(saved?.turns[0]?.earlierApprovals?.[0]?.details, undefined);
   assert.equal(saved?.turns[0]?.earlierApprovals?.[0]?.status, 'denied');
-  // The chain survives a restart; raw tool input and output do not.
+  // The chain survives a restart, with each call's input and output.
   assert.deepEqual(JSON.parse(JSON.stringify(saved?.turns[0]?.toolCalls)), [
-    { id: 'read', title: 'Read the file', status: 'completed' },
+    { id: 'read', title: 'Read the file', status: 'completed', output: 'temporary output' },
     { id: 'edit-prep', title: 'Prepare edit', name: 'write', kind: 'edit', status: 'completed', groupOpen: true },
-    { id: 'edit', title: 'Edit note', name: 'write', kind: 'edit', status: 'unconfirmed', detailsOpen: true,
+    { id: 'edit', title: 'Edit note', name: 'write', kind: 'edit', status: 'unconfirmed', detailsOpen: true, input: 'temporary edit arguments',
       paths: [{ path: 'note.txt', line: 2 }, { path: 'other.txt' }], diffs: session.turns[0]!.toolCalls[2]!.diffs },
     { id: 'closed', title: 'Run check', kind: 'execute', status: 'failed', detailsOpen: false },
   ]);
   assert.equal(saved?.turns[0]?.activityOpen, true);
   assert.deepEqual(saved?.turns[0]?.plan, session.turns[0]!.plan);
   assert.deepEqual(saved?.turns[0]?.thoughts, session.turns[0]!.thoughts);
-  assert.equal(JSON.stringify(saved).includes('temporary'), false);
   assert.equal(reopened.loadThreads()[0]?.historyOnly, undefined);
   assert.equal(reopened.searchConversations('partial rep')[0]?.id, session.id);
   assert.deepEqual(reopened.searchConversations('private operation details'), []);
@@ -1788,6 +1787,22 @@ test('a thread keeps what was attached, not the files', async (context) => {
   assert.match(promptWithTranscript(saved!.turns, 'Again'), /\[Attached: shot\.png, my notes\.md\]/);
   const mock = sessions.create();
   assert.throws(() => sessions.send({ sessionId: mock, prompt: 'No', scenario: 'reply', attachments: [notes] }), { code: 'INVALID_INPUT' });
+});
+
+test('a saved thread keeps its tool call bodies and subagent log, and nothing it saved is still running', () => {
+  const id = randomUUID();
+  const call = { id: 'c1', title: 'Run ls', status: 'in_progress' as const, input: '{"cmd":"ls"}', output: 'a.txt', terminalOutput: 'a.txt\n', responseOffset: 0, precedingPages: 0 };
+  const work = [
+    { id: randomUUID(), kind: 'subagent' as const, name: 'Explorer', status: 'running' as const, canStop: true, task: 'Look', output: 'Found it' },
+    { id: randomUUID(), kind: 'subagent' as const, name: 'Done', status: 'completed' as const, canStop: false, output: 'ok' },
+  ];
+  const session = { id, title: 'T', provider: 'mock' as const, work,
+    turns: [{ id: randomUUID(), prompt: 'p', response: 'r', status: 'completed' as const, toolCalls: [call] }] };
+  const [saved] = parseStoredThreads([storedThread(session as never)]);
+  assert.equal(saved!.turns[0]!.toolCalls![0]!.output, 'a.txt');
+  assert.equal(saved!.turns[0]!.toolCalls![0]!.status, 'unconfirmed');
+  assert.deepEqual(saved!.work!.map(({ status, canStop }) => [status, canStop]), [['disconnected', false], ['completed', false]]);
+  assert.equal(saved!.work![0]!.output, 'Found it');
 });
 
 test('a fresh agent session starts without the old reading', async (context) => {

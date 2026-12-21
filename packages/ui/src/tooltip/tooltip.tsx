@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactElement } from 'react';
+import { Keycaps } from '../keycaps/keycaps';
 import { Tooltip as SdkTooltip, TooltipContent, TooltipTrigger } from '@ui-sdk/react/tooltip';
 
 export function Tooltip({ text, shortcut, side = 'top', disabled = false, className = '', children }: {
@@ -15,7 +16,7 @@ export function Tooltip({ text, shortcut, side = 'top', disabled = false, classN
     {!disabled && <TooltipContent side={side} sideOffset={6}
       className={`ui-overlay-surface ui-popup-motion z-[60] max-w-64 wrap-anywhere rounded-control px-2 py-1 text-xs shadow-overlay ${className}`}>
       {text}
-      {shortcut && <kbd aria-hidden="true" className="ms-2 border-0 bg-transparent p-0 font-sans text-caption text-subtle">{shortcut}</kbd>}
+      {shortcut && <Keycaps keys={shortcut} className="ms-2 align-middle" />}
     </TooltipContent>}
   </SdkTooltip>;
 }

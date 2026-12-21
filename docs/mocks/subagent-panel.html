@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark">
+<title>Yokai subagents in the right panel</title>
+<style>
+:root{--canvas:#0f0f0f;--sidebar:#161616;--panel:#1b1b1b;--inset:#121212;--raised:#252525;--selected:#2e2e2e;--line:#292929;--edge:#383838;
+--ink:#f2f2f2;--muted:#b4b4b4;--subtle:#949494;--positive:#9abd9e;--positivesoft:#9abd9e1f;--caution:#d4b483;--cautionsoft:#c9aa7924;--danger:#ee9a93;--dangersoft:#ee9a931f;--info:#93b4dc;--infosoft:#8fb3d924;
+--font:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;--mono:ui-monospace,'SF Mono',Consolas,monospace}
+*,::before,::after{box-sizing:border-box;corner-shape:squircle;margin:0;padding:0}
+body{background:var(--canvas);color:var(--ink);font:13px/18px var(--font);padding:32px}
+main{max-width:1240px;margin:0 auto;display:grid;gap:32px}
+h1{font-size:20px;line-height:28px}h2{font-size:15px;line-height:22px}
+.intro{display:grid;gap:4px}.intro p,.opt>p{color:var(--muted)}
+button{font:inherit;color:inherit;background:none;border:0;text-align:start;cursor:pointer}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+ul{list-style:none}.num{font-variant-numeric:tabular-nums}
+
+.set{display:grid;grid-template-columns:minmax(0,1fr);gap:32px;align-items:start}
+.opt{display:grid;gap:12px}
+
+/* The window: header, thread, right pane */
+.win{background:var(--canvas);border-radius:22px;border:1px solid var(--line);overflow:hidden;height:560px;display:grid;grid-template-columns:minmax(0,1fr) 340px}
+.main{display:flex;flex-direction:column;min-width:0}
+.bar{height:44px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 16px;border-bottom:1px solid var(--line);font-weight:600}
+.bar .sp{flex:1}
+.ib{width:28px;height:28px;border-radius:10px;display:grid;place-items:center;color:var(--subtle);flex:none}
+.ib:hover{background:var(--raised);color:var(--ink)}
+.chat{padding:16px;color:var(--muted);display:grid;gap:12px;align-content:start}
+.chat .me{justify-self:end;background:var(--raised);color:var(--ink);padding:8px 12px;border-radius:14px;max-width:80%}
+.link{display:flex;align-items:center;gap:8px;min-height:30px;padding:0 8px;border-radius:10px;color:var(--ink);background:var(--sidebar)}
+.link:hover{background:var(--raised)}.link svg{color:var(--subtle)}.link .end{margin-inline-start:auto;font-size:12px;color:var(--subtle);display:flex;align-items:center;gap:4px}
+.link .end svg{width:12px;height:12px}
+
+/* The pane */
+.pane{background:var(--canvas);border-inline-start:1px solid var(--line);display:flex;flex-direction:column;min-width:0;min-height:0}
+.tabs{height:44px;flex:none;display:flex;align-items:center;gap:4px;padding:0 8px;overflow-x:auto;border-bottom:1px solid var(--line)}
+.tab{height:28px;padding:0 8px;border-radius:10px;display:flex;align-items:center;gap:4px;color:var(--subtle);white-space:nowrap;flex:none}
+.tab:hover{background:var(--raised);color:var(--ink)}.tab[aria-selected=true]{background:var(--selected);color:var(--ink);font-weight:600}
+.tab svg{width:14px;height:14px}
+.tab .count{font-size:11px;color:var(--info)}
+.body{flex:1;min-height:0;overflow:auto;padding:8px;display:flex;flex-direction:column;gap:8px}
+
+/* shared bits */
+.lbl{display:flex;align-items:center;height:24px;padding:0 8px;font-size:12px;line-height:16px;font-weight:600;color:var(--subtle)}
+.lbl .aside{margin-inline-start:auto;font-weight:500}
+.st{display:inline-flex;align-items:center;gap:4px;font-size:12px;flex:none}
+.st svg{width:12px;height:12px}
+.st.run{color:var(--info)}.st.ok{color:var(--positive)}.st.bad{color:var(--danger)}.st.off{color:var(--subtle)}
+.chip{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:10px;font-size:12px;font-weight:500;flex:none}
+.chip svg{width:12px;height:12px}
+.chip.run{background:var(--infosoft);color:var(--info)}.chip.ok{background:var(--positivesoft);color:var(--positive)}.chip.bad{background:var(--dangersoft);color:var(--danger)}
+.mono{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.btn{height:28px;padding:0 8px;border-radius:10px;background:var(--raised);font-size:12px;display:inline-flex;align-items:center;gap:4px;flex:none}
+.btn:hover{background:var(--selected)}.btn svg{width:12px;height:12px}
+.btn.danger{background:var(--dangersoft);color:var(--danger)}
+.name{flex:1;min-width:0;overflow-wrap:anywhere}
+.sub{font-size:12px;line-height:16px;color:var(--subtle)}
+.block{background:var(--inset);border-radius:14px;padding:8px 12px;display:grid;gap:4px}
+.block p{white-space:pre-wrap;overflow-wrap:anywhere}
+.block.log{font-family:var(--mono);font-size:12px;line-height:16px;color:var(--muted)}
+
+/* A: list of rows, flat hairline group */
+.group{border-radius:14px;background:var(--sidebar);overflow:hidden}
+.item{display:grid;gap:4px;padding:8px 12px}
+.item+.item{border-top:1px solid var(--line)}
+.item .top{display:flex;align-items:center;gap:8px;min-height:20px}
+.item .top svg{color:var(--subtle)}
+.item .prog{font-size:12px;color:var(--subtle);padding-inline-start:24px;overflow-wrap:anywhere}
+
+/* B: master and detail */
+.picker{display:grid;gap:0}
+.pick{display:flex;align-items:center;gap:8px;min-height:30px;padding:0 8px;border-radius:10px;width:100%}
+.pick:hover{background:var(--raised)}.pick[aria-selected=true]{background:var(--selected)}
+.pick svg{color:var(--subtle)}.pick .st{margin-inline-start:auto}
+.detail{display:grid;gap:12px;padding:8px}
+.detail h3{font-size:15px;line-height:22px;font-weight:600;overflow-wrap:anywhere}
+.meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.field{display:grid;gap:4px}.field>span{font-size:12px;font-weight:600;color:var(--subtle)}
+
+/* C: tab per subagent */
+.tab .dot{width:6px;height:6px;border-radius:4px;background:var(--info);flex:none}
+.tab .dot.done{background:var(--positive)}
+
+/* D: strip */
+.strip{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 8px;border-bottom:1px solid var(--line)}
+.strip .name{font-weight:500}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="side" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M10 3v10"/></symbol>
+<symbol id="branch" viewBox="0 0 16 16"><circle cx="4.5" cy="3.8" r="1.6"/><circle cx="4.5" cy="12.2" r="1.6"/><circle cx="11.5" cy="5" r="1.6"/><path d="M4.5 5.4v5.2M11.5 6.6c0 2.6-3.5 2.4-6.2 4.2"/></symbol>
+<symbol id="arrow" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4"/></symbol>
+<symbol id="stop" viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="2"/></symbol>
+<symbol id="close" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+<symbol id="folder" viewBox="0 0 16 16"><path d="M4.5 4.5H12c.83 0 1.5.67 1.5 1.5v6c0 .83-.67 1.5-1.5 1.5H2A1.5 1.5 0 0 1 .5 12V3.5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v1"/></symbol>
+<symbol id="diff" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><path d="M8 5.5v5M5.5 8h5"/></symbol>
+<symbol id="run" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4" stroke-dasharray="3 2.4"/></symbol>
+<symbol id="okc" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4"/><path d="M4.2 6.2l1.4 1.3 2.4-2.8"/></symbol>
+<symbol id="bad" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4"/><path d="M4.6 4.6l2.8 2.8M7.4 4.6L4.6 7.4"/></symbol>
+<symbol id="off" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4"/></symbol>
+<symbol id="more" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r=".9"/><circle cx="8" cy="8" r=".9"/><circle cx="12.5" cy="8" r=".9"/></symbol>
+</defs></svg>
+
+<main>
+<header class="intro"><h1>Subagents in the right panel</h1>
+<p>When an agent starts a subagent, the right panel opens on it, so the thread stays a conversation and the work has its own place. Every view uses only what the agent reports today: name, who started it, status, task, latest progress, output, and whether it can be stopped. The pane keeps the thread's other tabs (Files, Changes, terminals). Closing a subagent view never stops it.</p></header>
+
+<section class="set" aria-label="Options">
+
+<!-- A -->
+<div class="opt"><h2>A. One Subagents tab, a list of cards</h2>
+<p>The pane opens a single <strong>Subagents</strong> tab the first time one starts. Each subagent is a row in one hairline list with its status, latest progress and Stop. Click a row to open its task and output under it. Closest to today's dock, in a better place.</p>
+<div class="win">
+ <div class="main"><div class="bar"><span>Audit the auth flow</span><span class="sp"></span><button class="ib" aria-label="Hide right sidebar"><svg><use href="#side"/></svg></button></div>
+  <div class="chat"><p class="me">Check the login, refresh and logout paths for gaps.</p><p>I split this into three subagents, one per path.</p>
+   <button class="link"><svg><use href="#branch"/></svg><span>3 subagents</span><span class="end">2 active<svg><use href="#arrow"/></svg></span></button></div></div>
+ <aside class="pane" aria-label="Right sidebar">
+  <div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="false">Files</button><button class="tab" role="tab" aria-selected="false">Changes</button><button class="tab" role="tab" aria-selected="true"><svg><use href="#branch"/></svg>Subagents<span class="count num">2</span></button></div>
+  <div class="body">
+   <div><div class="lbl">Running<span class="aside num">2</span></div>
+    <ul class="group">
+     <li class="item"><div class="top"><svg><use href="#branch"/></svg><span class="name">Login path</span><span class="st run"><svg><use href="#run"/></svg>Running</span><button class="btn danger" aria-label="Stop Login path"><svg><use href="#stop"/></svg>Stop</button></div>
+      <p class="prog">Reading session cookie handling in auth.ts</p></li>
+     <li class="item"><div class="top"><svg><use href="#branch"/></svg><span class="name">Refresh path</span><span class="st run"><svg><use href="#run"/></svg>Running</span><button class="btn danger" aria-label="Stop Refresh path"><svg><use href="#stop"/></svg>Stop</button></div>
+      <p class="prog">Comparing token expiry with the refresh window</p></li>
+    </ul></div>
+   <div><div class="lbl">Done<span class="aside num">1</span></div>
+    <ul class="group">
+     <li class="item" style="background:var(--selected)"><div class="top"><svg><use href="#branch"/></svg><span class="name">Logout path</span><span class="st ok"><svg><use href="#okc"/></svg>Completed</span></div>
+      <div class="block" style="margin-top:4px"><span class="sub">Started by Claude Code</span><p>Check that logout clears the cookie and revokes the refresh token.</p><p>The cookie is cleared. The refresh token is not revoked, so a copied token still works until it expires.</p></div></li>
+    </ul></div>
+  </div></aside></div></div>
+
+<!-- B -->
+<div class="opt"><h2>B. List on top, selected subagent below</h2>
+<p>Same single tab, but the pane splits: a compact picker of 30 px rows, then the selected subagent in full, so you read one at a time. The newest running subagent is selected when it starts, unless you picked another.</p>
+<div class="win">
+ <div class="main"><div class="bar"><span>Audit the auth flow</span><span class="sp"></span><button class="ib" aria-label="Hide right sidebar"><svg><use href="#side"/></svg></button></div>
+  <div class="chat"><p class="me">Check the login, refresh and logout paths for gaps.</p><p>I split this into three subagents, one per path.</p>
+   <button class="link"><svg><use href="#branch"/></svg><span>3 subagents</span><span class="end">2 active<svg><use href="#arrow"/></svg></span></button></div></div>
+ <aside class="pane" aria-label="Right sidebar">
+  <div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="false">Files</button><button class="tab" role="tab" aria-selected="false">Changes</button><button class="tab" role="tab" aria-selected="true"><svg><use href="#branch"/></svg>Subagents<span class="count num">2</span></button></div>
+  <div class="body" style="gap:0">
+   <ul class="picker" role="listbox" aria-label="Subagents" style="padding-bottom:8px;border-bottom:1px solid var(--line)">
+    <li><button class="pick" role="option" aria-selected="false"><svg><use href="#branch"/></svg><span class="name">Login path</span><span class="st run"><svg><use href="#run"/></svg>Running</span></button></li>
+    <li><button class="pick" role="option" aria-selected="true"><svg><use href="#branch"/></svg><span class="name">Refresh path</span><span class="st run"><svg><use href="#run"/></svg>Running</span></button></li>
+    <li><button class="pick" role="option" aria-selected="false"><svg><use href="#branch"/></svg><span class="name">Logout path</span><span class="st ok"><svg><use href="#okc"/></svg>Completed</span></button></li>
+   </ul>
+   <div class="detail">
+    <div class="meta"><h3>Refresh path</h3><span style="margin-inline-start:auto" class="chip run"><svg><use href="#run"/></svg>Running</span></div>
+    <p class="sub">Started by Claude Code</p>
+    <div class="field"><span>Task</span><div class="block"><p>Check that a refresh token cannot be reused after it rotates, and that expiry matches the refresh window.</p></div></div>
+    <div class="field"><span>Progress</span><div class="block"><p>Comparing token expiry with the refresh window</p></div></div>
+    <div class="field"><span>Output</span><div class="block"><p class="sub">No output reported</p></div></div>
+    <div><button class="btn danger"><svg><use href="#stop"/></svg>Stop Refresh path</button></div>
+   </div>
+  </div></aside></div></div>
+
+<!-- C -->
+<div class="opt"><h2>C. A tab for each subagent</h2>
+<p>Each subagent opens its own pane tab, like a terminal, titled with its name and a state dot. Tabs close with the same icon button; closing one only hides it. Best when you want to watch two side by side in a wide pane or keep one pinned while others finish. Costs tab room, so the strip scrolls.</p>
+<div class="win">
+ <div class="main"><div class="bar"><span>Audit the auth flow</span><span class="sp"></span><button class="ib" aria-label="Hide right sidebar"><svg><use href="#side"/></svg></button></div>
+  <div class="chat"><p class="me">Check the login, refresh and logout paths for gaps.</p><p>I split this into three subagents, one per path.</p>
+   <button class="link"><svg><use href="#branch"/></svg><span>Refresh path</span><span class="end">Open<svg><use href="#arrow"/></svg></span></button></div></div>
+ <aside class="pane" aria-label="Right sidebar">
+  <div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="false">Files</button>
+   <button class="tab" role="tab" aria-selected="false"><span class="dot"></span>Login path</button>
+   <button class="tab" role="tab" aria-selected="true"><span class="dot"></span>Refresh path<svg aria-label="Close tab"><use href="#close"/></svg></button>
+   <button class="tab" role="tab" aria-selected="false"><span class="dot done"></span>Logout path</button></div>
+  <div class="body">
+   <div class="detail" style="padding:8px 8px 0">
+    <div class="meta"><span class="chip run"><svg><use href="#run"/></svg>Running</span><span class="sub">Started by Claude Code</span><button class="btn danger" style="margin-inline-start:auto"><svg><use href="#stop"/></svg>Stop</button></div>
+    <div class="field"><span>Task</span><div class="block"><p>Check that a refresh token cannot be reused after it rotates, and that expiry matches the refresh window.</p></div></div>
+    <div class="field"><span>Progress</span><div class="block"><p>Comparing token expiry with the refresh window</p></div></div>
+    <div class="field"><span>Output</span><div class="block"><p class="sub">No output reported</p></div></div>
+   </div></div></aside></div></div>
+
+<!-- D -->
+<div class="opt"><h2>D. Strip above the existing tabs, details on demand</h2>
+<p>The pane keeps whatever tab you were on. A one-line strip at its top says how many subagents run and names the newest; opening it swaps the body for the list from A. Least disruptive when you are reading a diff, but it does not take over the pane, so it asks the least and shows the least.</p>
+<div class="win">
+ <div class="main"><div class="bar"><span>Audit the auth flow</span><span class="sp"></span><button class="ib" aria-label="Hide right sidebar"><svg><use href="#side"/></svg></button></div>
+  <div class="chat"><p class="me">Check the login, refresh and logout paths for gaps.</p><p>I split this into three subagents, one per path.</p></div></div>
+ <aside class="pane" aria-label="Right sidebar">
+  <div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="false">Files</button><button class="tab" role="tab" aria-selected="true">Changes</button></div>
+  <button class="strip" aria-label="Show 2 active subagents"><svg style="color:var(--subtle)"><use href="#branch"/></svg><span class="name">Refresh path</span><span class="sub num">and 1 more</span><span class="st run"><svg><use href="#run"/></svg>2 active</span><svg style="width:12px;height:12px;color:var(--subtle)"><use href="#arrow"/></svg></button>
+  <div class="body">
+   <div><div class="lbl">auth.ts<span class="aside num"><span style="color:var(--positive)">+14</span> <span style="color:var(--danger)">−3</span></span></div>
+    <div class="block log"><p style="color:var(--danger)">− const ttl = 3600;</p><p style="color:var(--positive)">+ const ttl = refreshWindow;</p><p style="color:var(--positive)">+ revoke(token.id);</p></div></div>
+  </div></aside></div></div>
+
+</section>
+
+<section aria-label="Shared behavior" class="opt">
+ <h2>Behavior in every option</h2>
+ <ul class="block" style="gap:8px">
+  <li>The pane opens, on this tab, whenever a new subagent starts, even if it was collapsed. Closing the tab hides it, and the thread's <strong>3 subagents</strong> row opens it again.</li>
+  <li>Status uses the shared shape and words: ◌ Running, ● Completed, ✕ Failed, a plain dot for Stopped and Disconnected. Failed also turns the name's icon to danger.</li>
+  <li><strong>Stop</strong> only appears when the agent says the subagent can be stopped; Cursor subagents have none. It is the danger button and works apart from Stop response.</li>
+  <li>Shell commands the agent runs in the background stay listed here too, with their output in a command block instead of prose.</li>
+  <li>Below 960 px the pane already opens over the workspace, so subagents follow that rule and never move under the composer.</li>
+ </ul>
+</section>
+</main></body></html>

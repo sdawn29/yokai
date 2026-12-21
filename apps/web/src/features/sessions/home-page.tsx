@@ -275,8 +275,8 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
 
   const terminalSessionId = desktop ? workspaceSessionId : undefined;
   // The same tabs the pane lists, so a key and a click agree.
-  const openTabs = utilityTabs.filter((value) => isFilesTab(value)
-    || (isTerminalTab(value) ? Boolean(terminalSessionId) : value === (desktop ? 'changes' : 'browser')));
+  const openTabs = utilityTabs.filter((value) => isFilesTab(value) || (value === 'subagents' ? Boolean(terminalSessionId)
+    : isTerminalTab(value) ? Boolean(terminalSessionId) : value === (desktop ? 'changes' : 'browser')));
   const activeTab = openTabs.includes(utilityTab) ? utilityTab : openTabs[0];
   function stepTab(by: 1 | -1) {
     const next = openTabs[(openTabs.indexOf(activeTab!) + by + openTabs.length) % openTabs.length];
@@ -305,6 +305,19 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     focusTerminal(target);
     addTab(target);
   }
+  // A subagent that starts opens the Subagents tab, once; work already listed when the thread opens does not.
+  const seenWork = useRef<{ sessionId: string; ids: Set<string> } | undefined>(undefined);
+  const showSubagents = useRef(() => {});
+  useLayoutEffect(() => { showSubagents.current = () => addTab('subagents'); });
+  useEffect(() => {
+    if (!desktop || !agent) return;
+    const work = agent.work ?? [];
+    const seen = seenWork.current;
+    if (seen?.sessionId !== agent.id) { seenWork.current = { sessionId: agent.id, ids: new Set(work.map(({ id }) => id)) }; return; }
+    const started = work.filter(({ id, status }) => !seen.ids.has(id) && status === 'running');
+    work.forEach(({ id }) => seen.ids.add(id));
+    if (started.length) showSubagents.current();
+  }, [desktop, agent]);
   const severalTabs = sidebarOpen && openTabs.length > 1;
   useShortcut('view.summary', summary ? () => setSummaryOpen(!summaryOpen) : undefined);
   useShortcut('side.changes', desktop ? () => showTab('changes') : undefined);
@@ -334,7 +347,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       size: workspaceSessionId ? { sessionId: workspaceSessionId, width: savedPane?.width, onCommit: (width) => updateUtility({ width }) } : undefined,
       content: (view) => sidebarOpen && <HomeUtility view={view} key={workspaceProjectId ?? (workspaceSessionId && `${workspaceSessionId}:${agent?.projectId ?? agent?.provider}`)}
         scope={scope} savedFilesPane={savedPane} turn={earlierTurn ?? latestTurn}
-        earlierTurn={Boolean(earlierTurn)} onLatestTurn={() => setViewedTurn(undefined)} onOpenActivity={openActivityFile} tabs={utilityTabs} tab={utilityTab} onPaneChange={(patch) => void updateUtility(patch)} onCloseTab={(closed) => void closeTab(closed)}
+        earlierTurn={Boolean(earlierTurn)} onLatestTurn={() => setViewedTurn(undefined)} onOpenActivity={openActivityFile} tabs={utilityTabs} tab={utilityTab} onPaneChange={(patch) => void updateUtility(patch)} onCloseTab={(closed) => void closeTab(closed)} work={agent?.work}
         onActivityHandled={onActivityHandled} onLinkedHandled={onLinkedHandled}
         linkedFile={scope && linkedFile?.scope === scope ? linkedFile : undefined} activityFile={agent && activityFile?.request.sessionId === agent.id ? activityFile : undefined}
         onClose={async () => {
@@ -342,8 +355,8 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
           requestAnimationFrame(() => document.getElementById('home-utility-open')?.focus());
         }} />,
     }}>
-    {summary && summaryOpen && scope && <SummaryPanel key={`summary:${summary.id}`} session={summary} projectName={sessionProject?.name} scope={scope}
-      onClose={closeSummary} onOpenActivity={openActivityFile} onReview={() => void reviewUncommitted()} />}
+    {summary && summaryOpen && scope && <SummaryPanel key={`summary:${summary.id}`} session={summary} scope={scope}
+      onClose={closeSummary} onOpenActivity={openActivityFile} onViewChanges={viewChanges} onReview={() => void reviewUncommitted()} />}
     {paneError && paneError.sessionId === workspaceSessionId &&
       <p role="alert" className="rule-b shrink-0 px-4 py-2 text-ui">{paneError.message}</p>}
     <Modal title="Close terminal?" open={Boolean(busyTerminal) && busyTerminal?.sessionId === terminalSessionId} initialFocus="#terminal-keep"
@@ -368,6 +381,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       : agent ? <AgentConversation key={agent.id} session={agent} grokAvailable={grokAvailable} cursorAvailable={cursorAvailable}
         codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}
         openFile={openActivityFile} viewChanges={viewChanges} openPath={openLinkedFile}
+        openSubagents={() => addTab('subagents')}
         runCommand={desktop ? (command) => runInTerminal(agent.id, command) : undefined} />
       : <div className="page-content">
           {agents.isPending ? <p role="status" className="loading-placeholder text-ui text-muted">Loading session</p>

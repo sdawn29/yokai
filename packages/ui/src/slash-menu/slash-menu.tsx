@@ -1,3 +1,4 @@
+import { Keycaps } from '../keycaps/keycaps';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ComponentProps, KeyboardEvent, ReactNode } from 'react';
 import {
@@ -289,7 +290,8 @@ export function SlashMenu({ field, files, groups, overview, anchor, status, onOp
                   {item.description && <span className="min-w-0 truncate text-xs text-subtle">{item.description}</span>}
                 </span> : <span className="min-w-0 flex-1 truncate">{item.title ?? item.name}</span>}
                 {listed && item.source && <span className="ms-auto shrink-0 truncate ps-2 text-xs text-subtle">{item.source}</span>}
-                {(listed ? item.shortcut : item.current ?? item.shortcut) && <span aria-hidden="true" className="shrink-0 text-caption text-subtle">{listed ? item.shortcut : item.current ?? item.shortcut}</span>}
+                {(listed || !item.current) && item.shortcut ? <Keycaps keys={item.shortcut} />
+                  : !listed && item.current && <span aria-hidden="true" className="shrink-0 text-caption text-subtle">{item.current}</span>}
                 {!listed && item.card && <ChevronRightIcon size={12} />}
                 {!listed && highlighted && item.card && <div aria-hidden="true" className="ui-slash-card flex-col rounded-field border border-solid border-edge p-1 text-start shadow-lg">
                   {item.card}

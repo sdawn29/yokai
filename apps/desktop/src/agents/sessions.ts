@@ -6,7 +6,7 @@ import { instructionsText, withInstructions } from './instructions';
 import { shownView } from './approval-view';
 import type { ApprovalSubject } from './access';
 import type { AgentThread, ExternalAgentFactory } from './adapter';
-import { interruptTurn } from './history';
+import { interruptTurn, settleWork } from './history';
 import type { AgentResumeRecord, SavedAgentSession } from './history';
 import { commitMessagePrompt, externalCommitMessage, externalThreadTitle, readCommitMessage, readThreadTitle, shortThreadTitle, threadTitlePrompt } from './thread-title';
 import { promptWithSummary, promptWithTranscript } from './transcript-context';
@@ -545,7 +545,7 @@ export class AgentSessions {
       this.running.get(sessionId)?.controller.abort();
       this.threads.delete(sessionId);
       this.update(sessionId, (current) => ({ ...current, historyOnly: true, forkableTurnIds: undefined, models: undefined,
-        work: undefined, commands: undefined,
+        work: settleWork(current.work), commands: undefined,
         canResume: this.resumable.has(sessionId) && isExternalAgent(current.provider) && this.external[current.provider] ? true : undefined }));
       await Promise.resolve().then(() => thread.close()).catch(() => {});
     }
@@ -808,7 +808,7 @@ export class AgentSessions {
       excess--;
       this.threads.delete(sessionId);
       this.update(sessionId, (current) => ({ ...current, historyOnly: true, canResume: true,
-        forkableTurnIds: undefined, models: undefined, work: undefined, commands: undefined }));
+        forkableTurnIds: undefined, models: undefined, work: settleWork(current.work), commands: undefined }));
       void Promise.resolve().then(() => thread.close()).catch(() => {});
     }
   }
@@ -1031,7 +1031,7 @@ export class AgentSessions {
         this.update(sessionId, (current) => {
           const contextLimitReached = contextOverflow ? true as const : current.contextLimitReached;
           return { ...current, contextLimitReached, historyOnly: contextLimitReached ? undefined : true,
-            canResume: undefined, forkableTurnIds: undefined, models: undefined, work: undefined, commands: undefined };
+            canResume: undefined, forkableTurnIds: undefined, models: undefined, work: settleWork(current.work), commands: undefined };
         });
       }
       this.updateTurn(sessionId, run, (turn) => {

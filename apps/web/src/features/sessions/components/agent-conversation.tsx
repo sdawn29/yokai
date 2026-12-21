@@ -7,6 +7,7 @@ import { paths } from '../../../config/constants';
 import { useHint, useShortcut } from '../../shortcuts';
 import { YokaiMark } from '../../../app/yokai-mark';
 import { useAgentAction, useForkAgentSession } from '../data/agent-mutations';
+import { promptHistory } from '../data/prompt-history';
 import { findModelChoice, modelChoiceValue, useModelChoices } from '../data/model-choices';
 import { useSessionPreview } from '../preview-state';
 import { usePreferences } from '../../../app/preferences';
@@ -28,7 +29,7 @@ import { ChangedFiles } from './changed-files';
 import { TurnImages } from './turn-images';
 import { TurnVisual } from './turn-visuals';
 import { LiveStatus, TurnReaction } from './live-status';
-import { AgentWorkDock } from './agent-work';
+import { AgentWorkLink } from './agent-work';
 import { PlanDock } from './plan-dock';
 import { TurnActivity } from './turn-activity';
 import { useFollowEnd } from './use-follow-end';
@@ -41,7 +42,7 @@ const scenarios = [
   { value: 'failure', label: 'Simulate failure' },
 ];
 
-export function AgentConversation({ session, grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, openFile, viewChanges, openPath, runCommand }: {
+export function AgentConversation({ session, grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, openFile, viewChanges, openPath, openSubagents, runCommand }: {
   session: AgentSessionView;
   grokAvailable: boolean;
   codexAvailable: boolean;
@@ -52,6 +53,8 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   viewChanges(turnId: string): void;
   /** Opens a file a reply links to. */
   openPath(path: string, line?: number): void;
+  /** Shows the Subagents tab. */
+  openSubagents(): void;
   /** Absent where there is no terminal. */
   runCommand?(command: string): Promise<void>;
 }) {
@@ -73,6 +76,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const log = useRef<HTMLDivElement>(null);
   const composerInput = useRef<HTMLDivElement>(null);
   const { away, follow, onScroll, onClickCapture } = useFollowEnd(log, session.id);
+  const prompts = useMemo(() => promptHistory(session.turns), [session.turns]);
   const find = useThreadFind(session.turns, log, follow);
   // Every reply reads this, so it stays one object while the callbacks behind it change.
   const actionsForReplies = useRef({ openPath, runCommand });
@@ -362,7 +366,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
         <Link to={paths.home} search={{ session: 'new', project: session.projectId, agent: session.provider }} className="action-link">Start a new thread</Link>
       </div>
     </div>}
-    {session.work?.length ? <AgentWorkDock sessionId={session.id} work={session.work} /> : null}
+    {session.work?.length ? <AgentWorkLink work={session.work} onOpen={openSubagents} /> : null}
     {decision && !approval && !question && <p role="status" className="conversation-column motion-change text-xs text-muted">{decision}</p>}
     {(approval || question || plan) && <div className="conversation-column flex min-h-0 flex-col pt-1.5">
       {approval && active ? <PendingApproval key={approval.id} approval={approval} disabled={actions.isPending}
@@ -381,7 +385,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
           }} />
         : plan && <PlanDock key={active?.id} plan={plan} />}
     </div>}
-    <SessionComposer focusOnMount={Boolean(session.forkableTurnIds?.length && !session.historyOnly)} attachments={{
+    <SessionComposer history={prompts} focusOnMount={Boolean(session.forkableTurnIds?.length && !session.historyOnly)} attachments={{
         items: attachments ?? [], onChange: (change) => setAttachments(session.id, change),
         ...(!isExternalAgent(session.provider) && { refusedBy: providerName }),
       }} slash={{

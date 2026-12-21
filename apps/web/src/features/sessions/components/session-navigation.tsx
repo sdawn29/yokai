@@ -37,7 +37,7 @@ const marks: Record<ThreadState, { Shape: typeof CircleIcon; color: string }> = 
 const shown = 5;
 const next = <Value,>(values: readonly Value[], value: Value) => values[(values.indexOf(value) + 1) % values.length]!;
 const widthNames = ['narrow', 'regular', 'wide'] as const;
-const widthIcons = { narrow: <CollapseIcon size={15} />, regular: <PanelLeftOpenIcon size={15} />, wide: <ExpandIcon size={15} /> };
+const widthIcons = { narrow: <CollapseIcon size={16} />, regular: <PanelLeftOpenIcon size={16} />, wide: <ExpandIcon size={16} /> };
 const triggerNames: Record<PeekTrigger, string> = { edge: 'Edge and button', button: 'Button only', keys: 'Keyboard only' };
 
 function Mark({ state }: { state: ThreadState }) {
@@ -292,20 +292,20 @@ export function SessionNavigation({ sessionId, sessions, projects, projectId, pr
     collapse: useHint('sidebar.collapseAll').text, alerts: useHint('sidebar.alerts').text, quiet: useHint('sidebar.quiet').text,
   };
 
-  const options = <ActionMenu label="Sidebar options" hint="Sidebar options" trigger={<SlidersIcon size={15} />}
+  const options = <ActionMenu label="Sidebar options" hint="Sidebar options" trigger={<SlidersIcon size={16} />}
     onAction={(value) => optionRuns[value as keyof typeof optionRuns]?.()} items={[
-      { value: 'recent', label: 'Sort by recent', shortcut: hints.recent, icon: <ClockIcon size={15} />, checked: sort === 'recent' },
-      { value: 'peek', label: 'Peek', shortcut: hints.peek, icon: <PanelLeftOpenIcon size={15} />, choices: {
+      { value: 'recent', label: 'Sort by recent', shortcut: hints.recent, icon: <ClockIcon size={16} />, checked: sort === 'recent' },
+      { value: 'peek', label: 'Peek', shortcut: hints.peek, icon: <PanelLeftOpenIcon size={16} />, choices: {
         value: peekTrigger, onChoose: (value) => setOptions({ peekTrigger: value as PeekTrigger }),
-        options: (Object.keys(triggerNames) as PeekTrigger[]).map((value) => ({ value, label: triggerNames[value], icon: <PanelLeftOpenIcon size={15} />, tone: 'neutral' as const })),
+        options: (Object.keys(triggerNames) as PeekTrigger[]).map((value) => ({ value, label: triggerNames[value], icon: <PanelLeftOpenIcon size={16} />, tone: 'neutral' as const })),
       } },
-      { value: 'width', label: 'Width', shortcut: hints.width, icon: <ExpandIcon size={15} />, choices: {
+      { value: 'width', label: 'Width', shortcut: hints.width, icon: <ExpandIcon size={16} />, choices: {
         value: currentWidth ?? '', onChoose: (value) => chooseWidth(value as typeof widthNames[number]),
         options: widthNames.map((value) => ({ value, label: value[0]!.toUpperCase() + value.slice(1), icon: widthIcons[value], tone: 'neutral' as const })),
       } },
-      { value: 'collapse', label: allShut ? 'Expand all projects' : 'Collapse all projects', shortcut: hints.collapse, icon: <FolderIcon size={15} />, disabled: !projects.length },
-      { value: 'alerts', label: 'Alerts while hidden', shortcut: hints.alerts, icon: <BellIcon size={15} />, checked: alerts, separated: true },
-      { value: 'quiet', label: 'Do not disturb', shortcut: hints.quiet, icon: <BellOffIcon size={15} />, checked: quiet },
+      { value: 'collapse', label: allShut ? 'Expand all projects' : 'Collapse all projects', shortcut: hints.collapse, icon: <FolderIcon size={16} />, disabled: !projects.length },
+      { value: 'alerts', label: 'Alerts while hidden', shortcut: hints.alerts, icon: <BellIcon size={16} />, checked: alerts, separated: true },
+      { value: 'quiet', label: 'Do not disturb', shortcut: hints.quiet, icon: <BellOffIcon size={16} />, checked: quiet },
     ]} />;
 
   const row = (meta: (session: AgentSessionView) => string | undefined) => (session: AgentSessionView) =>
