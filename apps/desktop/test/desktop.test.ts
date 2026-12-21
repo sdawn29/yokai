@@ -4675,7 +4675,7 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   await changed.getByText('1 file changed').waitFor();
   assert.match(await changed.getByRole('listitem').innerText(), /sample\.test\.ts\s*\+2\s*−1/);
   const activity = log.locator('[data-turn-summary]').last();
-  assert.match(await activity.innerText(), /^Read 1 file, edited 1 file, ran 1 command\s+\+2 −1\s+1\ds$/);
+  assert.match(await activity.innerText(), /^3 tool calls\s+\+2 −1\s+1\ds$/);
   assert.equal(await log.locator('[data-live]').count(), 0);
   assert.equal(await activity.getAttribute('aria-expanded'), 'true');
   const runRow = timeline.getByRole('button', { name: /^Run tests.*Completed$/ });

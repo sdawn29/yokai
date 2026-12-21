@@ -3,8 +3,8 @@ import { changedFiles } from '@yokai/workbench-contract';
 import type { AgentTurnView } from '@yokai/workbench-contract';
 import { ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, FileTextIcon, WrenchIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
-import { CallOutcome, summarizeCalls, Timeline } from './activity-timeline';
-import { formatDuration } from './live-status';
+import { CallOutcome, Timeline } from './activity-timeline';
+import { formatDuration, Spirit } from './live-status';
 import { planLabels } from './plan-dock';
 import { DetailsBlock, Disclosure, ToolLabel } from './tool-row';
 import type { DisclosureTarget, OpenToolFile } from './tool-row';
@@ -19,11 +19,12 @@ const approvalLabels = {
 
 /** Shorter turns finish without a duration. */
 const timedTurnMs = 10_000;
+const plural = (value: number, noun: string) => `${value} ${noun}${value === 1 ? '' : 's'}`;
 
 /** What the closed line says a finished turn did, from the most telling thing it has. */
 function describeTurn({ toolCalls, droppedToolCalls, plan, elapsedMs, status }: AgentTurnView, approvals: NonNullable<AgentTurnView['approval']>[]) {
   const time = elapsedMs !== undefined && elapsedMs >= timedTurnMs ? formatDuration(elapsedMs) : undefined;
-  if (toolCalls?.length) return { label: droppedToolCalls ? `${summarizeCalls(toolCalls)}, ${droppedToolCalls} earlier not kept` : summarizeCalls(toolCalls), time };
+  if (toolCalls?.length) return { label: plural(toolCalls.length + (droppedToolCalls ?? 0), 'tool call'), time };
   const [approval] = approvals;
   if (approval) {
     const answered = approvals.every(({ status }) => status === 'approved' || status === 'denied');
@@ -103,8 +104,9 @@ export function TurnActivity({ sessionId, turn: source, primary, openFile }: {
   const calls = turn.toolCalls ?? [];
   const { label, time } = describeTurn(turn, approvals);
   const current = running ? [...calls].reverse().find(({ status }) => status === 'in_progress') ?? calls.at(-1) : undefined;
-  const thought = running && !calls.some(({ status }) => status === 'in_progress') ? turn.thoughts?.at(-1) : undefined;
-  const thinking = thought && thought.after === calls.at(-1)?.id;
+  const waiting = turn.approval?.status === 'pending' || Boolean(turn.questions?.some(({ status }) => status === 'pending'));
+  // The one Thinking row: between calls, or before the first, while the agent is not waiting on you.
+  const thinking = running && !waiting && !calls.some(({ status }) => status === 'in_progress');
   const total = calls.length + (turn.droppedToolCalls ?? 0);
   const edits = running ? [] : changedFiles(calls).filter(({ added }) => added !== undefined);
   return <>
@@ -116,10 +118,9 @@ export function TurnActivity({ sessionId, turn: source, primary, openFile }: {
     }}>
     <CollapsibleTrigger data-turn-summary className="group after:hidden flex min-h-control w-full min-w-0
       items-center gap-x-2 rounded-control px-2 py-1 text-start text-xs text-muted hover:bg-ink/4 hover:text-ink aria-expanded:text-ink">
-      {thinking ? <><ThinkingFor key={calls.at(-1)?.id ?? 'start'} />{total > 0 && <span className="shrink-0 text-subtle">{total === 1 ? '1 call' : `${total} calls`}</span>}</>
+      {thinking ? <><Spirit /><ThinkingFor key={calls.at(-1)?.id ?? 'start'} />{total > 0 && <span className="shrink-0 text-subtle">{total === 1 ? '1 call' : `${total} calls`}</span>}</>
         : current ? <><span key={current.id} className="motion-change flex min-w-0 items-center gap-2">
-        {current.kind === 'execute' && current.status === 'in_progress' && turn.approval?.status !== 'pending' && <span aria-hidden="true" className="command-progress size-3 shrink-0 rounded-full border border-info border-t-transparent" />}
-        <ToolLabel call={current} bare /></span><span className="shrink-0 text-subtle">{total === 1 ? '1 call' : `${total} calls`}</span></>
+        <ToolLabel call={current} /></span><span className="shrink-0 text-subtle">{total === 1 ? '1 call' : `${total} calls`}</span></>
         : <span className="motion-change min-w-0 truncate">{label}</span>}
       {edits.length > 0 && <span className="shrink-0 tabular-nums">
         <span className="text-positive">+{edits.reduce((sum, { added }) => sum + (added ?? 0), 0)}</span>{' '}

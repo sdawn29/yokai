@@ -246,6 +246,13 @@ test('a Cursor subagent is listed while it works, and can ask for approval', asy
     status: 'completed', canStop: false, output: 'Found it.',
   }]);
   assert.ok(seen.some(({ status, progress }) => status === 'running' && progress === '2 tool calls'));
+  // Its words, thoughts and calls are its steps, with each call settled by its update.
+  assert.deepEqual(rows[0]!.steps, [
+    { kind: 'message', text: 'Looking. ' },
+    { kind: 'tool', title: 'Read File', tool: 'read', status: 'completed' },
+    { kind: 'tool', title: 'Edit File', tool: 'edit', status: 'completed' },
+    { kind: 'message', text: 'Found it.' },
+  ]);
   // What the subagent changed is part of the reply's changes.
   assert.match(diff, /\+\+\+ "b\/sub\.txt"\n@@ -0,0 \+1,1 @@\n\+from the subagent/);
 });

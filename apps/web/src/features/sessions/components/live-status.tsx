@@ -16,7 +16,7 @@ export function formatDuration(ms: number) {
 }
 
 /** The Yokai mark with eyes that move: looking around while it thinks, scanning while it works. */
-function Spirit({ working, mood }: { working?: 'read' | 'edit' | 'execute' | 'other'; mood?: 'waiting' | 'completed' | 'failed' }) {
+export function Spirit({ working, mood }: { working?: 'read' | 'edit' | 'execute' | 'other'; mood?: 'waiting' | 'completed' | 'failed' }) {
   const mask = useId();
   return <svg aria-hidden="true" focusable="false" data-working={working || undefined} data-mood={mood} width={16} height={16} viewBox="0 0 24 24" className="shrink-0 text-ink">
     <mask id={mask}>
@@ -71,6 +71,8 @@ export function LiveStatus({ turn }: { turn: AgentTurnView }) {
   const working = [...turn.toolCalls ?? []].reverse().find(({ status }) => status === 'in_progress');
   // Text that is arriving says more than a label beside it would.
   if (writing && !waiting && !working) return null;
+  // Once there are calls or thoughts, the turn's own line says what is happening.
+  if (!waiting && (turn.toolCalls?.length || turn.thoughts?.length)) return null;
   const elapsed = turn.startedAt === undefined ? 0 : now - turn.startedAt;
   return <p data-live className="flex min-h-control items-center gap-2 text-xs">
     {waiting ? <><Spirit mood="waiting" /><StatusLabel indicator="attention">Waiting for you</StatusLabel></> : <>

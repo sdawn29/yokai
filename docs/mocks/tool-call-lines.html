@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark">
+<title>Yokai grouped tool calls</title><style>
+:root{--canvas:#0f0f0f;--sidebar:#161616;--raised:#252525;--line:#292929;--ink:#f2f2f2;--muted:#b4b4b4;--subtle:#949494;--danger:#ee9a93;--positive:#9abd9e;--info:#93b4dc;
+--font:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;--mono:ui-monospace,'SF Mono',Consolas,monospace}
+*,::before,::after{box-sizing:border-box;corner-shape:squircle;margin:0;padding:0}
+body{background:var(--canvas);color:var(--ink);font:13px/18px var(--font);padding:32px}
+main{max-width:960px;margin:0 auto;display:grid;gap:24px}
+h1{font-size:20px;line-height:28px}h2{font-size:12px;line-height:16px;font-weight:600;color:var(--subtle)}
+.note{color:var(--muted)}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px;align-items:start}
+@media(max-width:800px){.set{grid-template-columns:minmax(0,1fr)}}
+.opt{display:grid;gap:8px}
+.thread{background:var(--sidebar);border-radius:22px;padding:16px;display:grid;gap:4px;min-height:240px;align-content:start}
+.me{justify-self:end;background:var(--raised);padding:8px 12px;border-radius:14px;margin-bottom:8px}
+button{font:inherit;color:inherit;background:none;border:0;text-align:start;cursor:pointer;width:100%}
+:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+svg{width:16px;height:16px;flex:none}
+.ic{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;color:var(--subtle)}
+.mark{fill:currentColor;color:var(--ink)}
+.chev{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;color:var(--subtle);transition:transform .15s}
+[aria-expanded=true] .chev{transform:rotate(90deg)}
+.row{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:10px;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden}
+button.row:hover{background:var(--raised);color:var(--ink)}
+.t{flex:1;min-width:0;overflow:hidden}
+.mono{font-family:var(--mono);color:var(--subtle)}
+.end{color:var(--subtle);flex:none}
+.pos{color:var(--positive)}.neg{color:var(--danger)}.diff{display:flex;gap:4px;flex:none;font-variant-numeric:tabular-nums}
+.shim{background:linear-gradient(90deg,var(--subtle),var(--ink),var(--subtle)) 0/200% 100%;-webkit-background-clip:text;color:transparent;animation:sh 2s linear infinite}
+@keyframes sh{to{background-position:-200% 0}}@keyframes pulse{50%{opacity:.4}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.group{border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.acc+.acc{border-top:1px solid var(--line)}
+.acc .row{border-radius:0}
+.acc.bad .ic,.acc.bad .end{color:var(--danger)}
+.pulse{color:var(--ink)!important;animation:pulse 1.4s ease-in-out infinite}
+.nest{padding:0 0 4px 20px}.nest .row{height:24px;padding:0 8px}.nest .ic{width:14px;height:14px}
+.res{padding:4px 12px 8px 36px;color:var(--muted);font-size:12px;line-height:16px}
+.comp{display:grid;gap:8px;margin-top:auto;padding-top:16px}
+.pills{display:flex;flex-wrap:wrap;gap:8px}
+.pill{width:auto;display:inline-flex;align-items:center;gap:8px;height:28px;padding:0 12px 0 8px;border-radius:14px;border:1px solid var(--line);font-size:12px;color:var(--muted)}
+.pill:hover{background:var(--raised);color:var(--ink)}
+.ring{width:16px;height:16px;transform:rotate(-90deg)}.ring circle{fill:none;stroke-width:2;stroke-linecap:round}.tr{stroke:var(--line)}.pg{stroke:var(--info);transition:stroke-dasharray .4s}.n{color:var(--subtle);font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:6px;height:6px;border-radius:3px;background:var(--info);animation:pulse 1.4s ease-in-out infinite}
+.field{height:32px;border-radius:10px;background:var(--raised);padding:0 12px;display:flex;align-items:center;color:var(--subtle)}
+.side{font-size:12px;color:var(--info)}
+.detail{padding:4px 12px 8px 36px;font:12px/16px var(--mono);color:var(--subtle);white-space:pre-wrap;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+.btn{width:auto;justify-self:start;height:28px;padding:0 12px;border-radius:10px;background:var(--raised);font-size:12px}
+</style></head><body><main>
+<div><h1>Grouped tool calls</h1>
+<p class="note">One quiet line per turn. Open it for the list; open a row for its output. The Yokai mark marks Thinking only.</p></div>
+
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="y" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2C20 2 22 4 22 12S20 22 12 22 2 20 2 12 4 2 12 2ZM9 8.7a1.4 2.8 0 1 0 0 5.6a1.4 2.8 0 1 0 0-5.6ZM15 8.7a1.4 2.8 0 1 0 0 5.6a1.4 2.8 0 1 0 0-5.6Z"/></symbol>
+<symbol id="c" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+<symbol id="read" viewBox="0 0 24 24"><path d="M6 4h8l4 4v12H6zM14 4v4h4"/></symbol>
+<symbol id="find" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></symbol>
+<symbol id="run" viewBox="0 0 24 24"><path d="M5 7l5 5-5 5M12 17h7"/></symbol>
+<symbol id="edit" viewBox="0 0 24 24"><path d="M5 19l1-4L16 5l3 3L9 18z"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+<symbol id="branch" viewBox="0 0 24 24"><circle cx="7" cy="6" r="2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="9" r="2"/><path d="M7 8v8M17 11c0 4-10 2-10 5"/></symbol>
+</defs></svg>
+
+<section class="set">
+<div class="opt"><h2>Closed</h2><div class="thread">
+<div class="me">Fix the flaky cursor test</div>
+<button class="row grp" aria-expanded="false"><span class="t">5 tool calls</span><svg class="chev"><use href="#c"/></svg></button>
+</div></div>
+
+<div class="opt"><h2>Open</h2><div class="thread">
+<div class="me">Fix the flaky cursor test</div>
+<button class="row grp" aria-expanded="true"><span class="t">5 tool calls</span><svg class="chev"><use href="#c"/></svg></button>
+<div class="group">
+<div class="acc"><button class="row" aria-expanded="false"><svg class="ic"><use href="#read"/></svg><span class="t">Read <span class="mono">cursor.test.ts</span></span><svg class="chev"><use href="#c"/></svg></button><div class="detail" hidden>412 lines</div></div>
+<div class="acc"><button class="row" aria-expanded="false"><svg class="ic"><use href="#find"/></svg><span class="t">Searched <span class="mono">retry</span></span><svg class="chev"><use href="#c"/></svg></button><div class="detail" hidden>cursor-work.ts:88
+cursor.test.ts:41</div></div>
+<div class="acc"><button class="row" aria-expanded="false"><svg class="ic"><use href="#edit"/></svg><span class="t">Edited <span class="mono">cursor-work.ts</span></span><span class="diff"><span class="pos">+12</span><span class="neg">−3</span></span><svg class="chev"><use href="#c"/></svg></button><div class="detail" hidden>- await sleep(100)
++ await waitFor(() => done)</div></div>
+<div class="acc"><button class="row" aria-expanded="false"><svg class="ic"><use href="#edit"/></svg><span class="t">Wrote <span class="mono">work-steps.ts</span></span><span class="diff"><span class="pos">+48</span></span><svg class="chev"><use href="#c"/></svg></button><div class="detail" hidden>new file, 48 lines</div></div>
+<div class="acc bad"><button class="row" aria-expanded="true"><svg class="ic"><use href="#run"/></svg><span class="t">Ran <span class="mono">pnpm test cursor</span></span><span class="end">Failed</span><svg class="chev"><use href="#c"/></svg></button><div class="detail">1 failed, 5 passed
+expected 2, received 1</div></div>
+</div></div></div>
+
+<div class="opt"><h2>Subagent in the thread and above the composer</h2><div class="thread">
+<div class="me">Find where the cursor retries live</div>
+<button class="row grp" aria-expanded="true"><span class="t">3 tool calls</span><svg class="chev"><use href="#c"/></svg></button>
+<div class="group">
+<div class="acc"><button class="row" aria-expanded="false"><svg class="ic"><use href="#read"/></svg><span class="t">Read <span class="mono">AGENTS.md</span></span><svg class="chev"><use href="#c"/></svg></button><div class="detail" hidden>64 lines</div></div>
+<div class="acc"><div class="row"><svg class="ic"><use href="#branch"/></svg><span class="t">Started a subagent</span></div></div>
+<div class="acc"><button class="row" aria-expanded="false"><svg class="ic"><use href="#edit"/></svg><span class="t">Edited <span class="mono">cursor-work.ts</span></span><span class="diff"><span class="pos">+4</span><span class="neg">−1</span></span><svg class="chev"><use href="#c"/></svg></button><div class="detail" hidden>diff</div></div>
+</div></div>
+<div class="comp"><div class="pills"><button class="pill" data-p="40"><svg class="ic"><use href="#branch"/></svg>Explore<span class="n">2 of 5</span><svg class="ring" viewBox="0 0 16 16"><circle class="tr" cx="8" cy="8" r="6"/><circle class="pg" cx="8" cy="8" r="6" pathLength="100" stroke-dasharray="40 100"/></svg></button><button class="pill"><svg class="ic"><use href="#branch"/></svg>Review<span class="n">Done</span><svg class="ic ok" style="stroke:var(--positive)"><use href="#check"/></svg></button></div>
+<div class="field">Ask Yokai</div></div>
+<p class="side" id="side" hidden>Opens the subagent panel</p></div></div>
+
+<div class="opt"><h2>Running</h2><div class="thread" id="live">
+<div class="me">Fix the flaky cursor test</div>
+<button class="row grp" id="lg" aria-expanded="false" hidden></button>
+<div class="group" id="lgroup" hidden></div>
+<div class="row" id="lt"><svg class="mark"><use href="#y"/></svg><span class="t shim">Thinking</span></div>
+</div><button class="btn" id="replay">Replay</button></div>
+</section>
+
+<p class="note">Failures tint the row and show Failed. While a call runs, the group line reads that call and its icon pulses. Only one Thinking row shows.</p>
+</main>
+<script>
+document.addEventListener('click',e=>{const b=e.target.closest('button[aria-expanded]');if(!b)return;const o=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',o);
+if(b.classList.contains('grp')){const g=b.nextElementSibling;if(g&&g.classList.contains('group'))g.hidden=!o}else{let n=b.nextElementSibling;while(n){n.hidden=!o;n=n.nextElementSibling}}});
+const steps=[['read','Read','cursor.test.ts'],['find','Searched','retry'],['edit','Edited','cursor-work.ts','+12|3'],['edit','Wrote','work-steps.ts','+48|0'],['run','Ran','pnpm test cursor']];
+let timers=[];
+const d=st=>{if(!st[3])return '';const[a,r]=st[3].split('|');return '<span class="diff"><span class="pos">'+a+'</span>'+(+r?'<span class="neg">−'+r+'</span>':'')+'</span>'};
+function play(){timers.forEach(t=>{clearTimeout(t);clearInterval(t)});timers=[];
+const g=document.getElementById('lg'),grp=document.getElementById('lgroup'),t=document.getElementById('lt');
+grp.innerHTML='';grp.hidden=true;g.hidden=true;g.setAttribute('aria-expanded','false');t.hidden=false;
+steps.forEach((st,i)=>{timers.push(setTimeout(()=>{t.hidden=true;g.hidden=false;
+g.innerHTML='<svg class="ic pulse"><use href="#'+st[0]+'"/></svg><span class="t">'+st[1]+' <span class="mono">'+st[2]+'</span></span>'+d(st)+'<span class="end">'+(i+1)+'</span><svg class="chev"><use href="#c"/></svg>';
+grp.insertAdjacentHTML('beforeend','<div class="acc"><button class="row" aria-expanded="false"><svg class="ic"><use href="#'+st[0]+'"/></svg><span class="t">'+st[1]+' <span class="mono">'+st[2]+'</span></span>'+d(st)+'<svg class="chev"><use href="#c"/></svg></button><div class="detail" hidden>output</div></div>')},1500+i*1600))});
+const end=1500+steps.length*1600;
+timers.push(setTimeout(()=>{g.innerHTML='<span class="t">5 tool calls</span><svg class="chev"><use href="#c"/></svg>';t.hidden=false},end));
+timers.push(setTimeout(()=>{t.hidden=true},end+3000))}
+document.getElementById('replay').onclick=play;play();
+document.querySelectorAll('.pill').forEach(p=>p.onclick=()=>{const m=document.getElementById('side');m.hidden=false;m.textContent='Opens the subagent panel: '+p.textContent.trim()});
+const ex=document.querySelector('.pill[data-p]');let pr=40;setInterval(()=>{pr=pr>=100?20:pr+20;ex.querySelector('.pg').setAttribute('stroke-dasharray',pr+' 100');ex.querySelector('.n').textContent=pr/20+' of 5'},2000);
+</script></body></html>

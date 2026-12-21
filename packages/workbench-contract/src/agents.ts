@@ -4,7 +4,7 @@ import { workspaceTerminalTabs } from './terminal';
 
 // `response` is only a backstop against a runaway agent: a turn spans many model requests, so it sits well above any one request's output.
 export const agentLimits = { steers: 16, prompt: 8192, response: 4_000_000,proposedPlan: 32768, approvalDetails: 4096, agentApprovalDetails: 65536 } as const;
-export const agentActivityLimits = { turnDiff: 131072, work: 32, workText: 4096, tools: 200, approvals: 8, planSteps: 12, label: 256, toolDetails: 1024, toolOutput: 32768, files: 4, thoughts: 64, thought: 2048, notices: 4, notice: 512, questions: 4, images: 4 } as const;
+export const agentActivityLimits = { turnDiff: 131072, work: 32, workText: 4096, tools: 200, approvals: 8, planSteps: 12, label: 256, toolDetails: 1024, toolOutput: 32768, files: 4, thoughts: 64, thought: 2048, steps: 64, step: 1024, notices: 4, notice: 512, questions: 4, images: 4 } as const;
 /** Pages an agent draws in its reply with `show_html`. */
 export const visualLimits = { perTurn: 4, html: 200_000, title: 120 } as const;
 /** The largest picture an agent made that Yokai will show. */
@@ -369,6 +369,17 @@ export const agentUsageSchema = z.strictObject({
 });
 export type AgentUsage = z.infer<typeof agentUsageSchema>;
 
+/** One thing a subagent did, as its agent reported it: a tool call, a thought or something it said. */
+const workStep = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('tool'), title: z.string().min(1).max(agentActivityLimits.label),
+    tool: z.enum(['read', 'edit', 'execute', 'search']).optional(), status: z.enum(['running', 'completed', 'failed']),
+  }),
+  z.strictObject({ kind: z.literal('thought'), text: z.string().max(agentActivityLimits.step), live: z.boolean().optional() }),
+  z.strictObject({ kind: z.literal('message'), text: z.string().max(agentActivityLimits.step) }),
+]);
+export type AgentWorkStep = z.infer<typeof workStep>;
+
 const agentWork = z.strictObject({
   id: z.uuid(),
   kind: z.enum(['subagent', 'shell']),
@@ -379,6 +390,8 @@ const agentWork = z.strictObject({
   task: z.string().max(agentActivityLimits.workText).optional(),
   progress: z.string().max(agentActivityLimits.label).optional(),
   output: z.string().max(agentActivityLimits.workText).optional(),
+  /** The latest steps, oldest first. Present only when the agent reports them, even if none yet. */
+  steps: z.array(workStep).max(agentActivityLimits.steps).optional(),
 });
 export type AgentWork = z.infer<typeof agentWork>;
 

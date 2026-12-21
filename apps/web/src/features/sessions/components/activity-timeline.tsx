@@ -48,7 +48,7 @@ export function Timeline({ calls, thoughts, scope, openFile, setDisclosure, stre
     </div>
   </li>);
 
-  return <ol className={`grid min-w-0 grid-cols-[minmax(0,1fr)] [&>li+li]:rule-t ${calls.length ? 'rule-t rule-b' : ''}`}>
+  return <ol className={`grid min-w-0 grid-cols-[minmax(0,1fr)] [&>li+li]:rule-t ${calls.length ? 'overflow-hidden rounded-field border border-solid border-line' : ''}`}>
     {reasoning(thoughts.filter(({ after }) => !calls.some(({ id }) => id === after)))}
     {calls.map((call) => <Fragment key={call.id}>
       <li className="activity-step min-w-0">

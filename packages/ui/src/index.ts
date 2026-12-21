@@ -39,7 +39,7 @@ export { Switch, SwitchRow } from './switch/switch';
 export { EmptyState, PageGroup, PageHeading, StatusLabel } from './workbench/workbench';
 
 export {
-  ArrowDownIcon, ArrowUpIcon, BlocksIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon,
+  ArrowDownIcon, ArrowUpIcon, BlocksIcon, BrainIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon,
   CircleDashedIcon, CircleIcon, CircleXIcon, CollapseIcon, CommandIcon, ComposeIcon, CopyIcon, CornerDownLeftIcon, DiffIcon, EllipsisIcon, EllipsisSolidIcon, ExpandIcon, FileTextIcon, ImageIcon, PaperclipIcon,
   FolderAddIcon, FolderIcon, FolderOpenIcon, GhostIcon, GlobeIcon, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon,
   PanelRightOpenIcon, PlusIcon, RetryIcon, SearchIcon, SettingsIcon, SlidersIcon, StopIcon, TerminalIcon, TitleIcon, TrashIcon, TreeViewIcon, TriangleAlertIcon,

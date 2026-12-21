@@ -42,6 +42,7 @@ export const BlocksIcon = solarIcon('widget');
 export const CheckIcon = solarIcon('check');
 export const ChevronDownIcon = solarIcon('alt-arrow-down');
 export const ChevronLeftIcon = solarIcon('alt-arrow-left');
+export const BrainIcon = solarIcon('brain');
 export const ChevronRightIcon = solarIcon('alt-arrow-right');
 export const CircleIcon = solarIcon('circle');
 export const CircleCheckIcon = solarIcon('check-circle');
