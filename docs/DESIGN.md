@@ -4,7 +4,7 @@ This is the design system for Yokai's renderer (`apps/web`) and shared UI packag
 
 ## Principles
 
-- **Flat.** Structure comes from steps of gray, not from borders and shadows. A group is either a fill step or a hairline list, never both. Only floating overlays cast a shadow.
+- **Flat.** Structure comes from steps of gray, not from borders and shadows. A group is either a fill step or a hairline list, never both, except that a flat card in the thread (approval, question, subagent work) also has a 1 px `line` border (`docs/mocks/flat-card-border.html`). Only floating overlays cast a shadow.
 - **Translucency only for floating cards.** A card that floats over the chat, such as Summary (no header, 320 px wide, mock `docs/mocks/summary-redesign.html`), may use a blurred see-through background. It turns solid when the system asks for less transparency.
 - **Color means state.** The interface is grayscale. Color appears only to say something: a link in a reply, a status, a warning, a failure, an addition or removal in a diff, an agent's access level, a provider's own mark, or a file's type: files and folders use the Catppuccin icons (`FileTypeIcon`, `FolderTypeIcon`), in the tree, tabs, diffs, changed files and tool rows.
 - **One clear hierarchy.** One page title, then headings, then body text, then metadata. Each level differs in size or weight, never both at once without reason.
@@ -141,7 +141,7 @@ Use these from `@yokai/ui`. Each wraps a UI SDK primitive; follow the `ui-sdk` s
 - `TextField`, `TextareaField` and `Textarea` use the `inset` fill, 14 px radius and 32 px height. The label sits above in 13 px muted text; a requirement such as *required* or *whole number* follows the label in subtle text.
 - An error draws a danger hairline around the field and a danger message under it.
 - `SegmentedControl` (and `PickerChoices` in the model picker) chooses between two to four options: an `inset` track with the selected segment in `selected` and semibold.
-- `PickerSlider` chooses along an ordered scale, such as effort.
+- `PickerSlider` chooses along an ordered scale, such as effort, as one segment per level: the chosen one `ink`, lower ones `subtle`, higher ones `edge`. It sits in the model picker's settings pane beside the list ([mock](mocks/model-picker.html#J)).
 - `Switch` and `SwitchRow` change settings that apply at once.
 - `Select` and `ActionMenu` open floating lists; their triggers use a label or chip with no chevron. The **Changes** tab is the exception: its folder, branch and Git action dropdowns sit among plain text and show a 12 px `Chevron`.
 

@@ -17,6 +17,7 @@ export function yokaiContext({ agent, visuals, folders = [] }: {
     '- Another app’s widget or directive syntax is not understood here and shows as plain text. Do not write it.',
     ...(visuals ? [
       '- When the person asks to see something, such as a chart, mockup or interactive explanation, or a comparison is clearer drawn, call Yokai’s show_html tool. A file, code block or text sketch does not show it to them. Do not start a server for it, and do not repeat what the page shows. A simple diagram may stay a ```mermaid block.',
+      '- A page from show_html is self-contained: nothing loads from the network, it is cut off after about 480px with a Show full page button, its links open only after the person confirms, a script error is shown to them as a failure, and yokai.ask(text) from a button fills their message box without sending it. Keep it short, put the main content first and test the script in your head before sending.',
     ] : []),
     ...(folders.length > 1 ? [`- This project spans several folders, all of which you may work in: ${folders.map((folder) => JSON.stringify(folder)).join(', ')}`] : []),
     '</yokai_context>',

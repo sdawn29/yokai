@@ -84,7 +84,7 @@ export function PendingQuestion({ request, provider, disabled, onAnswer }: {
 
   // Focusable so that a click anywhere in it makes its keys work.
   return <section aria-label="Question" tabIndex={-1} onKeyDown={keys}
-    className="group ui-focus-delegate flex min-h-0 min-w-0 flex-col overflow-hidden rounded-surface bg-sidebar">
+    className="group ui-focus-delegate flex min-h-0 min-w-0 flex-col overflow-hidden rounded-surface border border-solid border-line bg-sidebar">
     <div className="flex items-start gap-2.5 px-3 py-2.5">
       <Lead><QuestionIcon aria-hidden="true" size={14} className="text-caution" /></Lead>
       <div className="max-h-24 min-w-0 flex-1 overflow-auto">

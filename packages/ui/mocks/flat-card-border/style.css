@@ -1,0 +1,15 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+@import "../../src/theme.css";
+@source "../../src";
+@source ".";
+
+
+/* Code inside rows and diffs sits on their own fill, not the inline code chip. */
+#root code { background: none; padding: 0; }
+#root :is(code, pre, .font-mono) { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+
+.shimmer { color: transparent; background: linear-gradient(90deg, var(--color-subtle) 35%, var(--color-ink) 50%, var(--color-subtle) 65%) 0 0 / 250% 100%; background-clip: text; animation: shimmer 1.8s linear infinite; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .shimmer { animation: none; color: var(--color-ink); background: none; } }

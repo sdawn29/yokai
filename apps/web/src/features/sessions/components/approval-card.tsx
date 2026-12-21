@@ -27,7 +27,7 @@ export function PendingApproval({ approval, provider, disabled, onAnswer }: {
   // Without a layout of its own a request is named by what the agent called it.
   const said = view ? [view.requester, view.reason, ...view.notes ?? []].filter(Boolean).join(' · ') : plan ? '' : description;
 
-  return <section aria-label="Approval required" className="reveal-detail group flex min-h-0 min-w-0 flex-col gap-2.5 rounded-surface bg-sidebar p-3"
+  return <section aria-label="Approval required" className="reveal-detail group flex min-h-0 min-w-0 flex-col gap-2.5 rounded-surface border border-solid border-line bg-sidebar p-3"
     onKeyDown={(event) => {
       const allow = event.key === 'Enter' && (event.metaKey || event.ctrlKey);
       if (!allow && event.key !== 'Escape') return;

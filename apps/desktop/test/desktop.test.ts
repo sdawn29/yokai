@@ -201,7 +201,9 @@ test('a page from an agent runs its scripts but reaches neither the app nor the 
   context.after(() => server.close());
   const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const html = `<div style="height:300px;color:var(--foreground)"><p id="ran">still</p><p id="net">waiting</p></div>
+<label><input type="checkbox"> Keep</label><button onclick="yokai.ask('Use option B')">Pick B</button>
 <a href="${address}/link">A link</a><img src="${address}/image"><script>
+setTimeout(() => { throw new Error('boom'); }, 100);
 document.getElementById('ran').textContent = 'script ran';
 let reach = 'app reached';
 try { parent.document.title; } catch { reach = 'app hidden'; }
@@ -215,7 +217,7 @@ fetch('${address}/fetch').then(() => 'network reached', () => 'network refused')
     const file = path.join(profile, 'workbench', 'threads.json');
     const saved = JSON.parse(await readFile(file, 'utf8')) as { sessions: { turns: unknown[] }[] };
     saved.sessions[0]!.turns = [{ id: randomUUID(), prompt: 'Draw the saved draft', response: 'Here it is.', status: 'completed',
-      visuals: [{ id: randomUUID(), title: 'Draft map', html }] }];
+      visuals: [{ id: randomUUID(), title: 'Draft map', html }, { id: randomUUID(), title: 'Long page', html: '<div style="height:1200px">tall</div>' }] }];
     await writeFile(file, JSON.stringify(saved));
   } });
   await openThread(page, 'Files conversation', 'saved draft');
@@ -224,15 +226,43 @@ fetch('${address}/fetch').then(() => 'network reached', () => 'network refused')
   await drawn.getByText('script ran').waitFor();
   await drawn.getByText('network refused, app hidden, no bridge').waitFor();
   await page.waitForFunction(() => document.querySelector('figure iframe')!.getBoundingClientRect().height >= 300);
-  // A link does nothing, rather than blanking the page.
+  // A page taller than the cap is cut off, and its button shows the whole page.
+  const tall = page.getByRole('figure', { name: 'Long page' });
+  await tall.getByRole('button', { name: 'Show full page' }).waitFor();
+  assert.ok(await tall.locator('iframe').evaluate((frame) => frame.parentElement!.getBoundingClientRect().height <= 480));
+  await tall.getByRole('button', { name: 'Show full page' }).click();
+  await page.getByRole('dialog', { name: 'Long page' }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog', { name: 'Long page' }).waitFor({ state: 'hidden' });
+  // A link asks first, rather than blanking the page, and nothing is requested until it is confirmed.
   await drawn.getByText('A link').click();
+  const ask = figure.getByRole('group', { name: 'Open link' });
+  await ask.getByText(`${address}/link`).waitFor();
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await ask.waitFor({ state: 'hidden' });
   await delay(500);
   await drawn.getByText('script ran').waitFor();
   assert.equal(requests, 0);
+  // A new theme reaches the page in place: its state stays.
+  const keep = drawn.getByRole('checkbox', { name: 'Keep' });
+  await keep.check();
+  const ink = () => drawn.locator('html').evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--foreground'));
+  const before = await ink();
+  await page.evaluate(() => { const root = document.documentElement; root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light'; });
+  for (let tries = 0; tries < 30 && (await ink()) === before; tries++) await delay(100);
+  assert.notEqual(await ink(), before);
+  assert.ok(await keep.isChecked());
+  // A page can put text in the message box, and nothing is sent.
+  await drawn.getByRole('button', { name: 'Pick B' }).click();
+  await page.getByRole('textbox', { name: 'Message' }).getByText('Use option B').waitFor();
+  // A script that stops is reported, and Reload draws the page again.
+  await figure.getByRole('alert').getByText('boom', { exact: false }).waitFor();
+  await figure.getByRole('button', { name: 'Reload page' }).click();
+  await drawn.getByText('script ran').waitFor();
   await drawn.locator('body').evaluate((_, url) => { location.href = url; }, `${address}/navigate`);
   await delay(500);
   assert.equal(requests, 0);
-  await figure.getByRole('button', { name: 'Show source' }).click();
+  await figure.getByRole('radio', { name: 'Code' }).click();
   await figure.getByText('script ran', { exact: false }).waitFor();
 });
 
@@ -2125,6 +2155,8 @@ test('Codex resumes a multi-folder project after restart and supports turn contr
   await effort.press('End');
   assert.notEqual(await effort.getAttribute('aria-valuetext'), 'High');
   await button('Use model').and(page.locator(':enabled')).waitFor();
+  // The model applies at once. Discovery still finishes in the background and is reused on the next visit.
+  await modelDialog.locator('[aria-busy="true"]').waitFor({ state: 'detached' });
   await page.keyboard.press('Escape');
   await model.getByText('Standard', { exact: true }).waitFor();
   await writeFile(deferSettings, '');
@@ -2616,6 +2648,7 @@ test('markdown and HTML files open rendered and toggle to their source', { timeo
       await base(profile);
       await writeFile(path.join(profile, 'source', 'notes', 'readme.md'), '# Rendered title\n\nSome **bold** words.');
       await writeFile(path.join(profile, 'source', 'notes', 'page.html'), '<h1 id="heading">Page heading</h1>');
+      await writeFile(path.join(profile, 'source', 'notes', 'other.html'), '<h1>Other heading</h1>');
     },
   });
   const pane = sidePane(page);
@@ -2634,6 +2667,9 @@ test('markdown and HTML files open rendered and toggle to their source', { timeo
   await rendered.getByRole('heading', { name: 'Rendered title' }).waitFor();
   await tree.getByRole('treeitem', { name: 'page.html', exact: true }).press('Enter');
   await pane.frameLocator('iframe[title="Rendered file"]').getByRole('heading', { name: 'Page heading' }).waitFor();
+  // Another HTML file replaces the page rather than leaving the old one.
+  await tree.getByRole('treeitem', { name: 'other.html', exact: true }).press('Enter');
+  await pane.frameLocator('iframe[title="Rendered file"]').getByRole('heading', { name: 'Other heading' }).waitFor();
   // A text file has nothing to switch between.
   await tree.getByRole('treeitem', { name: 'note.txt', exact: true }).press('Enter');
   await pane.getByLabel('Selected file preview').getByText('Another folder').waitFor();

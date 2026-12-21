@@ -272,7 +272,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
                 </div>
               </div>)}
               {parts.map((part) => {
-                if (part.kind === 'visual') return <TurnVisual key={part.visual.id} sessionId={session.id} turnId={turn.id} visual={part.visual} />;
+                if (part.kind === 'visual') return <TurnVisual key={part.visual.id} sessionId={session.id} turnId={turn.id} visual={part.visual} onPrompt={editPrompt} />;
                 if (part.kind === 'text') return <div key={part.key} className="contents" data-find={part.key}>
                   <MarkdownReply text={part.text} streaming={turn.status === 'running'} />
                 </div>;
@@ -367,8 +367,8 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       </div>
     </div>}
     {session.work?.length ? <AgentWorkLink work={session.work} onOpen={openSubagents} /> : null}
-    {decision && !approval && !question && <p role="status" className="conversation-column motion-change text-xs text-muted">{decision}</p>}
-    {(approval || question || plan) && <div className="conversation-column flex min-h-0 flex-col pt-1.5">
+    {decision && !approval && !question && <p role="status" className="conversation-column motion-change pb-2 text-xs text-muted">{decision}</p>}
+    {(approval || question || plan) && <div className="conversation-column flex min-h-0 flex-col pb-2 pt-1.5">
       {approval && active ? <PendingApproval key={approval.id} approval={approval} disabled={actions.isPending}
         provider={active.provider ?? session.provider}
         onAnswer={(approve, acceptEdits) => {

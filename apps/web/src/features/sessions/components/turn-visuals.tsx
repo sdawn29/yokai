@@ -1,11 +1,13 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { ExpandIcon, Modal, MoveIcon, Toggle } from '@yokai/ui';
+import { Button, CircleXIcon, CopyButton, ExpandIcon, GlobeIcon, Modal, MoveIcon, RetryIcon, Toggle, Tooltip } from '@yokai/ui';
+import { ViewToggle } from './file-render';
 import { useViewerZoom, ViewerHeader, viewerAction } from './viewer-zoom';
 import { useQuery } from '@tanstack/react-query';
 import { workbenchClient } from '../../../platform/client';
 
-const tallest = 720;
+/** A page taller than this is cut off with a button to see all of it, so a long page keeps its text size. */
+const tallest = 480;
 /** A long thread unmounts turns, so a page comes back at the height it had. */
 const heights = new Map<string, number>();
 
@@ -64,8 +66,9 @@ function ExpandedPage({ title, frame, close }: { title: string; frame: React.Ref
   </>;
 }
 
-function VisualFrame({ id, title, html, style, trigger, open, setOpen }: {
+function VisualFrame({ id, title, html, style, trigger, open, setOpen, onError, onLink, onPrompt }: {
   id: string; title: string; html: string; style: string; trigger: string; open: boolean; setOpen(open: boolean): void;
+  onError(message: string): void; onLink(href: string): void; onPrompt(text: string): void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -77,8 +80,8 @@ function VisualFrame({ id, title, html, style, trigger, open, setOpen }: {
     observer.observe(box.current!);
     return () => observer.disconnect();
   }, []);
-  // A page wider or taller than its container is scaled down to fit, never scrolled or cut off.
-  const scale = wide > 0 && room > 0 ? Math.min(1, room / wide, tallest / height) : 1;
+  // A page wider than its container is scaled down to fit. A taller one keeps its size and is cut off, with a button for the rest.
+  const scale = wide > 0 && room > 0 ? Math.min(1, room / wide) : 1;
   // Measuring a scaled frame feeds back (a page sized to its viewport grows with it), so only an unscaled frame is measured.
   const scaled = useRef(false);
   scaled.current = scale < 1;
@@ -87,6 +90,9 @@ function VisualFrame({ id, title, html, style, trigger, open, setOpen }: {
     function receive({ source, data }: MessageEvent) {
       if (!frame.current || source !== frame.current.contentWindow) return;
       if (data?.action === 'close-expanded-page') return setOpen(false);
+      if (typeof data?.error === 'string') return onError(data.error.slice(0, 300));
+      if (typeof data?.link === 'string') return onLink(data.link);
+      if (typeof data?.prompt === 'string') return onPrompt(data.prompt);
       if (open || scaled.current || typeof data?.height !== 'number' || !Number.isFinite(data.height)) return;
       const next = Math.max(data.height, 24);
       heights.set(id, next);
@@ -95,14 +101,23 @@ function VisualFrame({ id, title, html, style, trigger, open, setOpen }: {
     }
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [id, open, setOpen]);
-  const fit = !open && scale < 1;
-  return <div ref={box} className="relative overflow-hidden" style={open ? { height } : { height: height * scale }}>
+  }, [id, open, setOpen, onError, onLink, onPrompt]);
+  // A new theme is sent to the page, which swaps it in place.
+  const loaded = useRef(false);
+  const latest = useRef(style);
+  latest.current = style;
+  useEffect(() => { if (loaded.current) frame.current?.contentWindow?.postMessage({ style }, '*'); }, [style]);
+  const shown = height * scale;
+  const cut = !open && shown > tallest;
+  return <div ref={box} className="relative overflow-hidden" style={{ height: open ? height : Math.min(shown, tallest) }}>
     <iframe ref={frame} title={title} sandbox="allow-scripts" src={new URL('visual.html', document.baseURI).href}
       className="block size-full origin-top-left border-0"
-      style={fit ? { width: room / scale, height, transform: `scale(${scale})` } : undefined}
+      style={open ? undefined : scale < 1 ? { width: room / scale, height, transform: `scale(${scale})` } : { height }}
       // Its origin is its own, so it can only be addressed as any.
-      onLoad={() => frame.current?.contentWindow?.postMessage({ html, style }, '*')} />
+      onLoad={() => { loaded.current = true; frame.current?.contentWindow?.postMessage({ html, style: latest.current }, '*'); }} />
+    {cut && <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-16 items-end justify-center bg-linear-to-b from-transparent to-canvas pb-2">
+      <Button variant="secondary" className="pointer-events-auto" onClick={() => setOpen(true)}><ExpandIcon size={16} />Show full page</Button>
+    </div>}
     {createPortal(<Modal title={title} layout="expanded" open={open} onOpenChange={setOpen}
       initialFocus="[data-expanded-page]" finalFocus={`#${CSS.escape(trigger)}`}>
       <ExpandedPage title={title} frame={frame} close={() => setOpen(false)} />
@@ -110,10 +125,21 @@ function VisualFrame({ id, title, html, style, trigger, open, setOpen }: {
   </div>;
 }
 
-export function TurnVisual({ sessionId, turnId, visual }: { sessionId: string; turnId: string; visual: { id: string; title: string } }) {
+const iconButton = 'size-control min-h-control! shrink-0 justify-center rounded-control p-0 text-subtle hover:bg-raised hover:text-ink';
+
+/** The most a page can put in the message box at once. */
+const askLimit = 2000;
+
+export function TurnVisual({ sessionId, turnId, visual, onPrompt }: {
+  sessionId: string; turnId: string; visual: { id: string; title: string }; onPrompt(text: string): void;
+}) {
   const [open, setOpen] = useState(false);
   const trigger = useId();
   const [source, setSource] = useState(false);
+  const [error, setError] = useState<string>();
+  const [link, setLink] = useState<string>();
+  const [linkFailed, setLinkFailed] = useState(false);
+  const [reloads, setReloads] = useState(0);
   const style = useSyncExternalStore(themeChanges, themeStyle);
   const page = useQuery({
     queryKey: ['turn-visual', sessionId, turnId, visual.id],
@@ -121,18 +147,50 @@ export function TurnVisual({ sessionId, turnId, visual }: { sessionId: string; t
     staleTime: Infinity,
     retry: false,
   });
+  // Only the first error is kept: a page that fails in a loop would otherwise redraw this on every frame.
+  const fail = useCallback((message: string) => setError((current) => current ?? message), []);
+  const ask = useCallback((href: string) => {
+    const url = URL.parse(href);
+    if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password) return;
+    setOpen(false);
+    setLinkFailed(false);
+    setLink(url.href);
+  }, []);
+  const fill = useCallback((text: string) => {
+    if (!text.trim()) return;
+    setOpen(false);
+    onPrompt(text.slice(0, askLimit));
+  }, [onPrompt]);
   return <figure aria-label={visual.title} className="m-0 flex min-w-0 flex-col gap-1">
-    <figcaption className="flex min-w-0 items-center gap-2 text-xs text-muted">
+    <figcaption className="flex min-w-0 items-center gap-1 text-xs text-muted">
       <span title={visual.title} className="min-w-0 flex-1 truncate">{visual.title}</span>
-      {page.data && <button type="button" className="rounded-control px-1.5 text-subtle hover:bg-raised hover:text-ink"
-        onClick={() => setSource(!source)}>{source ? 'Show page' : 'Show source'}</button>}
-      {page.data && !source && <button id={trigger} type="button" aria-label="Expand page" title="Expand page"
-        aria-haspopup="dialog" className="grid size-6 shrink-0 place-items-center rounded-control text-subtle hover:bg-raised hover:text-ink"
-        onClick={() => setOpen(true)}><ExpandIcon size={15} /></button>}
+      {page.data && <>
+        {error && <Tooltip text="Reload page"><Button type="button" aria-label="Reload page" className={iconButton}
+          onClick={() => { setError(undefined); setReloads(reloads + 1); }}><RetryIcon size={16} /></Button></Tooltip>}
+        <ViewToggle label="Page view" preview={!source} onChange={(preview) => setSource(!preview)} />
+        <CopyButton label="Copy source" onCopy={() => navigator.clipboard.writeText(page.data.html)} />
+        {!source && <Tooltip text="Expand page"><Button id={trigger} type="button" aria-label="Expand page" aria-haspopup="dialog"
+          className={iconButton} onClick={() => setOpen(true)}><ExpandIcon size={16} /></Button></Tooltip>}
+      </>}
     </figcaption>
-    {!page.data ? <p role="status" className="m-0 text-xs text-muted">{page.error ? `Couldn’t show this page. ${page.error.message}` : 'Loading page'}</p>
+    {!page.data ? (page.error ? <p role="status" className="m-0 text-xs text-muted">{`Couldn’t show this page. ${page.error.message}`}</p>
+        : <div role="status" aria-label="Loading page" className="h-40 rounded-field bg-raised motion-safe:animate-pulse" />)
       : source ? <pre className="m-0 max-h-128 overflow-auto rounded-field border border-solid border-line p-3 text-xs">{page.data.html}</pre>
-      // A new theme is a new frame: the page is written into it once.
-      : <VisualFrame key={style} open={open} setOpen={setOpen} trigger={trigger} id={visual.id} title={visual.title} html={page.data.html} style={style} />}
+      // A reload is a new frame: the page is written into it once.
+      : <VisualFrame key={reloads} open={open} setOpen={setOpen} trigger={trigger} id={visual.id} title={visual.title}
+        html={page.data.html} style={style} onError={fail} onLink={ask} onPrompt={fill} />}
+    {error && !source && <div role="alert" className="flex items-start gap-2 rounded-field bg-danger-soft p-3">
+      <CircleXIcon aria-hidden="true" size={12} className="mt-0.75 shrink-0 text-danger" />
+      <div className="min-w-0">
+        <p className="text-ui font-semibold text-danger">This page stopped with an error</p>
+        <p className="text-xs leading-5 wrap-anywhere">{error}</p>
+      </div>
+    </div>}
+    {link && <div role="group" aria-label="Open link" className="flex items-center gap-2 rounded-field bg-raised py-1 pe-1 ps-3 text-xs">
+      <GlobeIcon aria-hidden="true" size={16} className="shrink-0 text-subtle" />
+      <span className="min-w-0 flex-1 text-muted break-all">{linkFailed ? 'Could not open link.' : link}</span>
+      <Button type="button" onClick={() => setLink(undefined)}>Cancel</Button>
+      <Button type="button" variant="primary" onClick={() => void workbenchClient.agents.openReplyLink(link).then(() => setLink(undefined), () => setLinkFailed(true))}>Open in browser</Button>
+    </div>}
   </figure>;
 }

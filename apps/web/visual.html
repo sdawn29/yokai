@@ -18,13 +18,21 @@
       if (event.source !== parent || typeof event.data?.html !== 'string') return;
       removeEventListener('message', draw);
       document.open();
-      document.write('<!doctype html><meta charset="utf-8"><style>' + event.data.style + '</style>'
+      document.write('<!doctype html><meta charset="utf-8"><style id="yokai-theme">' + event.data.style + '</style>'
         + '<script>new ResizeObserver(function () { parent.postMessage({ height: Math.ceil(document.documentElement.getBoundingClientRect().height), width: document.documentElement.scrollWidth }, "*"); })'
         + '.observe(document.documentElement);'
         + 'addEventListener("keydown", function (e) { if (e.key === "Escape" && !e.defaultPrevented) parent.postMessage({ action: "close-expanded-page" }, "*"); });'
-        // A link that left the page would be refused and leave the frame blank.
+        // A link that left the page would be refused and leave the frame blank, so the app is asked to show it instead.
         + 'addEventListener("click", function (click) { var link = click.target.closest && click.target.closest("a[href], area[href]");'
-        + 'if (link && link.getAttribute("href").charAt(0) !== "#") click.preventDefault(); }, true);<\/script>' + event.data.html);
+        + 'if (link && link.getAttribute("href").charAt(0) !== "#") { click.preventDefault(); parent.postMessage({ link: link.getAttribute("href") }, "*"); } }, true);'
+        // A later theme replaces the style in place, so the page keeps its state.
+        + 'addEventListener("message", function (e) { var theme = document.getElementById("yokai-theme");'
+        + 'if (e.source === parent && theme && typeof e.data?.style === "string") theme.textContent = e.data.style; });'
+        // The page can put text in the person's message box. It is theirs to read and send.
+        + 'window.yokai = Object.freeze({ ask: function (text) { parent.postMessage({ prompt: String(text) }, "*"); } });'
+        // A script that stops is reported, so the person is told rather than left with a blank page.
+        + 'addEventListener("error", function (e) { parent.postMessage({ error: (e.message || "Script error") + (e.lineno ? ", line " + e.lineno : "") }, "*"); });'
+        + 'addEventListener("unhandledrejection", function (e) { parent.postMessage({ error: String((e.reason && e.reason.message) || e.reason) }, "*"); });<\/script>' + event.data.html);
       document.close();
     });
   </script>

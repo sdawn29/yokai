@@ -170,3 +170,9 @@ body { margin: 0; background: var(--color-canvas); color: var(--color-ink); }
 @media (forced-colors: active) {
   .provider-mark { forced-color-adjust: none; background: CanvasText; }
 }
+.inline-settings { width: 26rem; }
+.side-pane { width: 44rem; }
+.inline-settings .settings-panel .rule-t { border-top: 0; }
+.side-pane .setting { flex-direction: column; align-items: flex-start; gap: .5rem; }
+.side-pane .settings { padding: 1rem; gap: 1rem; }
+.side-pane > :first-child { min-height: 22rem; }

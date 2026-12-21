@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { agentProviderNames, isExternalAgent } from '@yokai/workbench-contract';
 import type { AgentModelConfiguration, AgentModelSettings, AgentProvider, WorkspaceScope } from '@yokai/workbench-contract';
@@ -87,7 +88,7 @@ export function ModelPicker({ agents, value, settings, scope, switchNotice, onVa
           const { item, provider } = option;
           const preview = item.preview && isExternalAgent(provider)
             ? { provider, ...(scope && { scope }), ...(item.modelId && { modelId: item.modelId }) } : undefined;
-          return <ModelSettingsPanel configuration={item.configuration ?? item.previewConfiguration}
+          return <ModelSettingsPanel title={item.label} agent={agentProviderNames[provider]} icon={providerIcon(provider)} configuration={item.configuration ?? item.previewConfiguration}
             recommendedEffort={item.recommendedEffort} settings={next === value ? settings : undefined}
             preview={preview} selected={selected} onConfigureChange={onConfigureChange} apply={(chosen, configuration) => {
               setAppliedSettings(configuration ? { model: next, configuration } : undefined);
@@ -102,7 +103,10 @@ export function ModelPicker({ agents, value, settings, scope, switchNotice, onVa
 type PreviewRequest = Omit<Actions['previewAgentModel']['args'], 'requestId'>;
 
 /** Every setting of one model at once, with a single action that applies them. */
-function ModelSettingsPanel({ configuration, recommendedEffort, settings, preview, selected: current, onConfigureChange, apply }: {
+function ModelSettingsPanel({ title, agent, icon, configuration, recommendedEffort, settings, preview, selected: current, onConfigureChange, apply }: {
+  title: string;
+  agent: string;
+  icon: ReactNode;
   configuration?: AgentModelConfiguration;
   recommendedEffort?: string;
   settings?: AgentModelSettings;
@@ -119,8 +123,8 @@ function ModelSettingsPanel({ configuration, recommendedEffort, settings, previe
   const kinds = availableSteps(models);
   const error = preview && !isFetching ? lookupError?.message : undefined;
   const pending = Boolean(preview && isPending);
-  const canApplyPreview = Boolean(configuration?.effort?.current && configuration.contextLength?.current);
-  const waitingForOptions = pending && !canApplyPreview;
+  // The catalog already lists every model's efforts, so the model applies at once. Discovery only adds the rest, such as context.
+  const waitingForOptions = pending && kinds.length === 0;
   const noSettings = Boolean(preview && isSuccess && kinds.length === 0);
 
   useLayoutEffect(() => { applyModel.current = apply; }, [apply]);
@@ -161,9 +165,14 @@ function ModelSettingsPanel({ configuration, recommendedEffort, settings, previe
   if (noSettings) return null;
 
   return <div ref={panel} tabIndex={-1} role="group" aria-label="Model settings" aria-busy={pending || undefined}
-    className="ui-focus-delegate rule-t flex flex-wrap items-end gap-x-3 gap-y-2 py-2 ps-3 pe-2">
-    <div className="grid min-w-0 flex-1 basis-65 gap-1.5 text-xs">
-      {error && <p role="alert" className="wrap-anywhere text-muted">{error}</p>}
+    className="ui-focus-delegate flex min-h-full flex-col justify-between gap-4 p-3">
+    <div className="grid min-w-0 gap-3 text-xs">
+      <div className="flex min-w-0 flex-wrap items-center gap-2 font-semibold">
+        <span aria-hidden="true" className="grid shrink-0 place-items-center">{icon}</span>
+        <span className="min-w-0 wrap-anywhere">{title}</span>
+        <span className="font-normal text-subtle">{agent}</span>
+      </div>
+      {error && <p role="alert" className="m-0 wrap-anywhere text-muted">{error}</p>}
       {kinds.map((kind) => {
         const choices = models?.[kind];
         if (!choices) return null;
@@ -178,24 +187,22 @@ function ModelSettingsPanel({ configuration, recommendedEffort, settings, previe
         ];
         // Effort is a scale. A single level has nothing to slide between.
         const Control = kind === 'effort' && items.length > 1 ? PickerSlider : PickerChoices;
-        return <div key={kind} className="flex min-w-0 items-start gap-2">
-          <span aria-hidden="true" className="w-13 shrink-0 pt-1.5 text-muted">{kind === 'contextLength' ? 'Context' : settingLabels[kind]}</span>
-          <div className="min-w-0 flex-1">
-            <Control label={settingLabels[kind]} value={checked ? choicePrefix + checked : providerDefault} items={items}
-              onValueChange={(value) => {
-                const id = value === providerDefault ? undefined : value.slice(choicePrefix.length);
-                setChosen((previous) => ({ ...previous, [kind]: id }));
-              }} />
-          </div>
+        return <div key={kind} className="grid min-w-0 gap-1.5">
+          <span aria-hidden="true" className="text-muted">{kind === 'contextLength' ? 'Context' : settingLabels[kind]}</span>
+          <Control label={settingLabels[kind]} value={checked ? choicePrefix + checked : providerDefault} items={items}
+            onValueChange={(value) => {
+              const id = value === providerDefault ? undefined : value.slice(choicePrefix.length);
+              setChosen((previous) => ({ ...previous, [kind]: id }));
+            }} />
         </div>;
       })}
-      {!kinds.length && pending && <div aria-hidden="true" className="flex gap-1 motion-safe:animate-pulse">
-        <span className="h-6 w-16 rounded-control bg-selected" /><span className="h-6 w-16 rounded-control bg-selected" />
+      {!kinds.length && pending && <div aria-hidden="true" className="grid gap-2 motion-safe:animate-pulse">
+        <span className="h-6 w-full rounded-control bg-selected" /><span className="h-6 w-2/3 rounded-control bg-selected" />
       </div>}
     </div>
-    {error ? <div className="ms-auto flex flex-wrap justify-end gap-2">
+    {error ? <div className="flex flex-wrap justify-end gap-2">
       <Button type="button" onClick={() => apply()}>Use defaults</Button>
       <Button type="button" variant="secondary" onClick={() => { void refetch(); }}>Retry</Button>
-    </div> : <Button type="button" variant="primary" className="ms-auto" disabled={!ready || waitingForOptions} onClick={use}>Use model</Button>}
+    </div> : <Button type="button" variant="primary" disabled={!ready || waitingForOptions} onClick={use}>Use model</Button>}
   </div>;
 }

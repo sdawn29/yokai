@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Command, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList } from '@ui-sdk/react/command';
 import { Slider, SliderControl, SliderThumb, SliderTrack } from '@ui-sdk/react/slider';
@@ -44,8 +44,8 @@ function choices(model: Model) {
   return { model, effort: model.efforts[2] ?? model.efforts[0] ?? '', context: model.contexts[0] ?? '' };
 }
 
-const designs = ['Sidebar', 'Compact', 'Split view', 'Step by step', 'By provider', 'Provider grid', 'By model', 'Split rail'];
-const designIndex = () => Math.max(0, 'ABCDEFGH'.indexOf(location.hash.slice(1)));
+const designs = ['Sidebar', 'Compact', 'Split view', 'Step by step', 'By provider', 'Provider grid', 'By model', 'Split rail', 'Inline settings', 'Side pane'];
+const designIndex = () => Math.max(0, 'ABCDEFGHIJ'.indexOf(location.hash.slice(1)));
 
 const filters = ['All providers', ...agents.map(item => item.name)];
 
@@ -98,7 +98,9 @@ function EffortSlider({ values, value, onChange, variant }: {
 
 function Mock() {
   const [design, setDesign] = useState(designIndex);
-  const rail = design === 7;
+  const rail = design >= 7;
+  const inline = design === 8;
+  const side = design === 9;
   const [variant, setVariant] = useState<SliderStyle>('Dots');
   const [filter, setFilter] = useState('All providers');
   const compact = design === 1;
@@ -153,7 +155,7 @@ function Mock() {
   }
 
   function row(entry: Model) {
-    return <CommandItem key={entry.id} value={entry.id} label={entry.name + ' · ' + entry.agent.name}
+    return <Fragment key={entry.id}><CommandItem value={entry.id} label={entry.name + ' · ' + entry.agent.name}
         aria-label={entry.name + ' · ' + entry.agent.name}
         aria-description={current.model === entry ? "Current" : undefined}
         className={'mb-0.5 flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 text-ui hover:bg-raised data-highlighted:inset-ring data-highlighted:inset-ring-edge ' + (entry === model ? 'bg-selected' : '')}
@@ -166,8 +168,10 @@ function Mock() {
         {byModel && <Mark agent={entry.agent} />}
         <span className="min-w-0 flex-1 truncate">{byModel ? entry.agent.name : entry.name}</span>
         {(!grouped && (searching || split || (rail && filter === 'All providers'))) && <span className="text-muted flex items-center gap-1.5 text-caption"><Mark agent={entry.agent} />{entry.agent.name}</span>}
-        <span className="grid w-4 shrink-0 place-items-center">{entry === current.model ? <CheckIcon size={15} /> : steps ? <ChevronRightIcon size={14} /> : !rail && entry.efforts.length > 0 && <SlidersIcon size={14} className="text-subtle" />}</span>
-      </CommandItem>;
+        <span className="grid w-4 shrink-0 place-items-center">{entry === current.model ? <CheckIcon size={15} /> : steps ? <ChevronRightIcon size={14} /> : (!rail || inline || side) && entry.efforts.length > 0 && <SlidersIcon size={14} className="text-subtle" />}</span>
+      </CommandItem>
+      {inline && entry === model && !searching && <div className="mb-1 overflow-hidden rounded-control bg-sidebar">{settings}</div>}
+    </Fragment>;
   }
 
   const groups = byModel
@@ -178,27 +182,11 @@ function Mock() {
         name: agent.name, agent, entries: results.filter(entry => entry.agent === agent),
       })).filter(group => group.entries.length);
 
-  const rows = <>
-    {!results.length && <p className="my-10 text-center text-xs text-muted">No matches. Try another model or agent.</p>}
-    <CommandList aria-label="Models" className={split ? 'max-h-80 overflow-y-auto' : 'max-h-none overflow-visible'}>
-      {grouped ? groups.map(group => <CommandGroup key={group.name} className="catalog-group">
-        <CommandGroupLabel className="catalog-heading">
-          {group.agent && <Mark agent={group.agent} />}
-          <span>{group.name}</span>
-          <span className="ms-auto text-caption font-normal text-subtle">
-            {group.agent?.source ?? (group.entries.length === 1 ? '1 provider' : group.entries.length + ' providers')}
-          </span>
-        </CommandGroupLabel>
-        <div className="catalog-options">{group.entries.map(row)}</div>
-      </CommandGroup>) : results.map(row)}
-    </CommandList>
-  </>;
-
-  const settings = <div className="settings-panel flex min-w-0 flex-col justify-between">
-    <div className="settings grid min-h-27 content-center gap-1.5 px-3.5 py-2.5">
+  const settings = <div className={'settings-panel flex min-w-0 flex-col justify-between ' + (side ? 'w-60 shrink-0 border-0 border-s border-solid border-line bg-sidebar' : '')}>
+    <div className={'settings grid content-start gap-2 px-3.5 py-2.5 ' + (inline ? '' : 'min-h-27 ')}>
       {visible ? <>
-        <div className="model-title flex flex-wrap items-center gap-2 text-xs font-medium"><Mark agent={model.agent} />{model.name}
-          <span className="font-normal text-subtle">{model.agent.name}</span></div>
+        {!inline && <div className="model-title flex flex-wrap items-center gap-2 text-xs font-medium"><Mark agent={model.agent} />{model.name}
+          <span className="font-normal text-subtle">{model.agent.name}</span></div>}
         {(['effort', 'context'] as const).map(key => {
           const values = key === 'effort' ? model.efforts : model.contexts;
           const label = key === 'effort' ? 'Effort' : 'Context';
@@ -220,12 +208,28 @@ function Mock() {
     </div>
   </div>;
 
+  const rows = <>
+    {!results.length && <p className="my-10 text-center text-xs text-muted">No matches. Try another model or agent.</p>}
+    <CommandList aria-label="Models" className={split ? 'max-h-80 overflow-y-auto' : 'max-h-none overflow-visible'}>
+      {grouped ? groups.map(group => <CommandGroup key={group.name} className="catalog-group">
+        <CommandGroupLabel className="catalog-heading">
+          {group.agent && <Mark agent={group.agent} />}
+          <span>{group.name}</span>
+          <span className="ms-auto text-caption font-normal text-subtle">
+            {group.agent?.source ?? (group.entries.length === 1 ? '1 provider' : group.entries.length + ' providers')}
+          </span>
+        </CommandGroupLabel>
+        <div className="catalog-options">{group.entries.map(row)}</div>
+      </CommandGroup>) : results.map(row)}
+    </CommandList>
+  </>;
+
   return <main className="mx-auto flex min-h-dvh max-w-3xl flex-col justify-center gap-3 px-3 py-6 text-ui"
     onKeyDown={event => { if (open && event.key === 'Escape') close(); }}>
     <nav aria-label="Picker designs" className="mb-2 flex flex-wrap justify-center gap-1">
-      {designs.map((name, index) => <a key={name} href={'#' + 'ABCDEFGH'[index]} aria-current={index === design ? 'page' : undefined}
+      {designs.map((name, index) => <a key={name} href={'#' + 'ABCDEFGHIJ'[index]} aria-current={index === design ? 'page' : undefined}
         className="flex items-center gap-1.5 rounded-control px-1.5 py-1.5 text-xs text-muted no-underline hover:bg-raised aria-[current=page]:bg-selected aria-[current=page]:text-ink">
-        <span className="text-caption text-subtle">{'ABCDEFGH'[index]}</span>{name}
+        <span className="text-caption text-subtle">{'ABCDEFGHIJ'[index]}</span>{name}
       </a>)}
     </nav>
     {rail && <div className="flex flex-wrap items-center justify-center gap-1">
@@ -235,7 +239,7 @@ function Mock() {
         onClick={() => setVariant(style)}>{style}</button>)}
     </div>}
     <div className="flex min-h-[min(26rem,65dvh)] items-end justify-end">
-      {open && <section aria-label="Model picker" className={'picker ui-edge max-w-full overflow-hidden rounded-overlay bg-panel shadow-overlay ' + ['sidebar', 'compact', 'split', 'steps', 'by-provider', 'provider-grid', 'by-model', 'split rail'][design]}>
+      {open && <section aria-label="Model picker" className={'picker ui-edge max-w-full overflow-hidden rounded-overlay bg-panel shadow-overlay ' + (side ? 'flex ' : '') +  + ['sidebar', 'compact', 'split', 'steps', 'by-provider', 'provider-grid', 'by-model', 'split rail', 'inline-settings', 'side-pane'][design]}>
         {steps && stage !== 'agents' && <div className="rule-b flex items-center gap-2 p-2">
           <Button onClick={() => {
             if (stage === 'settings') setStage(searching ? 'agents' : 'models');
@@ -244,7 +248,7 @@ function Mock() {
           <span className="text-xs text-muted">{stage === 'models' ? agent : 'Settings'}</span>
         </div>}
         {(!steps || stage !== 'settings') &&
-        <Command filter={false} query={query} onQueryChange={setQuery} className="flex w-full flex-col border-0 bg-transparent">
+        <Command filter={false} query={query} onQueryChange={setQuery} className="flex min-w-0 flex-1 flex-col border-0 bg-transparent">
           <div className="rule-b flex h-toolbar items-center gap-2 px-3.5">
             <SearchIcon size={16} className="text-muted" />
             <CommandInput ref={search} aria-label="Search agents or models" placeholder="Search agents or models…"
@@ -316,7 +320,8 @@ function Mock() {
           </Tabs>
           }
         </Command>}
-        {(!steps || stage === 'settings') && settings}
+        {side && settings}
+        {(!steps || stage === 'settings') && !inline && !side && settings}
       </section>}
     </div>
     <div className="ui-edge flex flex-col gap-4 rounded-surface bg-panel p-3">

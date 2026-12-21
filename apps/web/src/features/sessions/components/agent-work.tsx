@@ -118,7 +118,7 @@ function WorkCard({ sessionId, item, ui, openTranscript }: { sessionId: string; 
     </div>;
   }
   const all = steps.filter(({ kind }) => kind !== 'message');
-  return <li ref={card} className="grid min-w-0 gap-2 rounded-field bg-sidebar px-3 py-2 text-xs leading-5">
+  return <li ref={card} className="grid min-w-0 gap-2 rounded-field border border-solid border-line bg-sidebar px-3 py-2 text-xs leading-5">
     <CardHeader sessionId={sessionId} item={item} focusAfter={focusAfter} />
     {item.owner && <p className="text-subtle">Started by {item.owner}</p>}
     {!shell && item.task && <p className="line-clamp-2 text-subtle wrap-anywhere"><span className="font-semibold text-muted">Task </span>{item.task}</p>}
@@ -227,7 +227,7 @@ export function AgentWorkPanel({ sessionId, work }: { sessionId: string; work: A
 
 /** The thread's subagents above the composer: one outlined pill each, with progress. A pill opens the Subagents tab. */
 export function AgentWorkLink({ work, onOpen }: { work: AgentWork[]; onOpen(): void }) {
-  return <div className="conversation-column shrink-0 pt-1">
+  return <div className="conversation-column shrink-0 pb-2 pt-1">
     <ul aria-label="Subagents and background tasks" className="flex min-w-0 flex-wrap gap-2">
       {work.map((item) => {
         const calls = item.steps?.filter(isWorkTool).length ?? 0;

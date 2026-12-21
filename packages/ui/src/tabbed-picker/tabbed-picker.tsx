@@ -42,7 +42,7 @@ export function PickerChoices({ label, value, items, onValueChange, disabled }: 
   </RadioGroup>;
 }
 
-/** A single choice along an ordered scale, such as effort. Takes two or more items, lowest first. */
+/** A single choice along an ordered scale, such as effort, drawn as one segment per level. Takes two or more items, lowest first. */
 export function PickerSlider({ label, value, items, onValueChange, disabled }: {
   label: string;
   value: string;
@@ -52,29 +52,28 @@ export function PickerSlider({ label, value, items, onValueChange, disabled }: {
 }) {
   const index = Math.max(0, items.findIndex((item) => item.value === value));
   const last = items.length - 1;
-  // The thumb is 1.25rem wide and stays inside the track, so every stop is measured within that inset.
-  const stop = (position: number) => `calc((100% - 1.25rem) * ${position / last})`;
-  return <div className="flex min-w-0 max-w-full items-center gap-2">
-    <Slider min={0} max={last} step={1} value={index} disabled={disabled} thumbAlignment="edge"
+  return <div className="grid min-w-0 max-w-full gap-1">
+    <Slider min={0} max={last} step={1} value={index} disabled={disabled} thumbAlignment="center"
       format={(position) => [items[position]?.label, items[position]?.detail].filter(Boolean).join(', ')}
       onValueChange={(next) => { const item = items[Number(next)]; if (item) onValueChange(item.value); }}
-      className="m-0 min-w-32 max-w-75 flex-1 basis-48">
-      {/* The fill's radius is the track's less its 2px padding, so their corners stay concentric. */}
-      <SliderControl className="flex h-control w-full cursor-pointer touch-none items-center rounded-control bg-canvas p-0.5 has-focus-visible:ui-focus-ring data-disabled:cursor-default">
+      className="m-0 w-full">
+      {/* Padding by half a segment puts the thumb's travel over the segment centres. */}
+      <SliderControl className="flex h-control w-full cursor-pointer touch-none items-center rounded-control has-focus-visible:ui-focus-ring data-disabled:cursor-default"
+        style={{ paddingInline: 50 / items.length + '%' }}>
         <SliderTrack className="relative m-0 h-full w-full rounded-none border-0 bg-transparent">
-          <span aria-hidden="true" className="absolute inset-y-0 start-0 rounded-[calc(var(--radius-control)-0.125rem)] bg-edge" style={{ width: `calc(1.25rem + ${stop(index)})` }} />
-          {items.map((item, position) => position !== index && <span key={item.value} aria-hidden="true"
-            className="absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-sm bg-subtle"
-            style={{ left: `calc(0.625rem + ${stop(position)})` }} />)}
-          <SliderThumb aria-label={label} className="m-0 grid h-full w-5 place-items-center rounded-sm border-0 bg-transparent p-0 shadow-none">
-            <span aria-hidden="true" className="h-4 w-1 rounded-sm bg-ink" />
-          </SliderThumb>
+          <span aria-hidden="true" className="absolute top-1/2 flex h-2 -translate-y-1/2 gap-1" style={{ insetInline: -50 / last + '%' }}>
+            {items.map((item, position) => <span key={item.value}
+              className={`flex-1 rounded-sm ${position === index ? 'bg-ink' : position < index ? 'bg-subtle' : 'bg-edge'}`} />)}
+          </span>
+          <SliderThumb aria-label={label} className="m-0 h-full w-1 border-0 bg-transparent p-0 shadow-none" />
         </SliderTrack>
       </SliderControl>
     </Slider>
-    {/* Every label shares one cell, so the widest sets the width and the slider keeps its length. */}
-    <span aria-hidden="true" className="grid shrink-0 text-xs font-semibold">
-      {items.map((item, position) => <span key={item.value} className={`col-start-1 row-start-1 whitespace-nowrap ${position === index ? '' : 'invisible'}`}>{item.label}</span>)}
+    {/* The chosen level, named under the segments. Labels share one cell so a change of level never moves the layout. */}
+    <span aria-hidden="true" className="grid text-xs font-semibold">
+      {items.map((item, position) => <span key={item.value} className={`col-start-1 row-start-1 ${position === index ? '' : 'invisible'}`}>
+        {item.label}{item.detail && <span className="font-normal text-subtle"> · {item.detail}</span>}
+      </span>)}
     </span>
   </div>;
 }
@@ -165,8 +164,9 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
       {triggerDetail && <span className="max-w-20 shrink-0 truncate text-muted">{triggerDetail}</span>}
     </PopoverTrigger></Hinted>
     <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12} initialFocus={'#' + inputId}
-      className="ui-overlay-surface ui-popup-motion ui-edge z-50 flex gap-0 h-[min(18.75rem,var(--available-height,18.75rem))] w-[25rem] max-w-[min(var(--available-width,100vw),calc(100vw-1.5rem))] flex-col overflow-hidden rounded-overlay p-0 shadow-overlay">
+      className={`ui-overlay-surface ui-popup-motion ui-edge z-50 flex gap-0 h-[min(18.75rem,var(--available-height,18.75rem))] ${settings ? 'w-[40rem]' : 'w-[25rem]'} max-w-[min(var(--available-width,100vw),calc(100vw-1.5rem))] flex-row max-[40rem]:flex-col overflow-hidden rounded-overlay p-0 shadow-overlay`}>
       <PopoverTitle className="sr-only">{label}</PopoverTitle>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <Command filter={false} query={query} onQueryChange={setQuery}
         className="group/picker flex min-h-28 w-full flex-1 flex-col border-0 bg-transparent" data-modality={pointer ? 'pointer' : 'keyboard'}
         onKeyDownCapture={() => setPointer(false)} onPointerDownCapture={() => setPointer(true)}>
@@ -232,10 +232,13 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
         </Tabs>
       </Command>
       {switching && groupChangeNotice && <p className="rule-t shrink-0 px-3 py-1.5 text-xs text-caution">{groupChangeNotice}</p>}
-      {showSettings && configuring && <div key={configuring} className="min-h-0 shrink overflow-y-auto overscroll-contain">
-        {settings?.render(configuring, { close, selected: configuring === value })}
-      </div>}
       {footer && <div className="rule-t shrink-0 p-1.5">{footer(close)}</div>}
+      </div>
+      {/* Settings sit beside the list, so choosing a model never moves it. */}
+      {settings && <div key={configuring} className="min-h-0 w-60 shrink-0 overflow-y-auto overscroll-contain border-0 border-s border-solid border-line bg-sidebar max-[40rem]:max-h-1/2 max-[40rem]:w-auto max-[40rem]:border-s-0 max-[40rem]:border-t">
+        {showSettings && configuring ? settings.render(configuring, { close, selected: configuring === value })
+          : <p className="m-0 p-3 text-xs text-muted">Choose a model to see its settings.</p>}
+      </div>}
     </PopoverContent>
   </Popover>;
 }
