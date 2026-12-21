@@ -263,7 +263,7 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
             <Tooltip text={settingsLabel} shortcut={settingsHint.text} side="top"><Link to={paths.settings} className="section-nav-link relative" aria-label={settingsLabel} aria-keyshortcuts={settingsHint.aria}
               aria-current={section === 'Settings' ? 'page' : undefined}>
               <SettingsIcon size={16} />
-              {updates > 0 && <span aria-hidden="true" className="absolute end-1.5 top-1.5 size-1.5 rounded-sm bg-info" />}
+              {updates > 0 && <span aria-hidden="true" className="absolute end-1.5 top-1.5 size-1.5 rounded-full ui-round bg-info" />}
             </Link></Tooltip>
           </footer>
         </div>

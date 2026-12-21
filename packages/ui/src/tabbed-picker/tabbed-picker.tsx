@@ -192,7 +192,7 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
                 <span aria-hidden="true" className={`grid size-4 place-items-center ${group.items.length ? '' : 'opacity-45'}`}>
                   {group.icon ?? <span className="text-xs font-semibold">{group.label.slice(0, 1)}</span>}
                 </span>
-                {group === selectedGroup && <span aria-hidden="true" data-current-agent="" className="absolute end-1 top-1 size-1.25 rounded-sm bg-muted" />}
+                {group === selectedGroup && <span aria-hidden="true" data-current-agent="" className="absolute end-1 top-1 size-1.25 rounded-full ui-round bg-muted" />}
               </TabsTab>
             </Tooltip>)}
           </TabsList>

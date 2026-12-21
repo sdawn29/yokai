@@ -215,7 +215,7 @@ export function SummaryPanel({ session, scope, onClose, onOpenActivity, onViewCh
         </ul>}
         <More count={files.length - shownRows} />
         {uncommitted !== undefined && <p data-row="" className="flex min-h-7 items-center gap-2 ps-2 text-xs text-muted">
-          <RowIcon><span className={['size-2 rounded-sm border-2', uncommitted ? 'border-caution' : 'border-positive'].join(' ')} /></RowIcon>
+          <RowIcon><span className={['size-2 rounded-full ui-round border-2', uncommitted ? 'border-caution' : 'border-positive'].join(' ')} /></RowIcon>
           <span data-row-text="" className="tabular-nums">{!uncommitted ? 'Everything is committed'
             : `${uncommitted}${git?.limited ? '+' : ''} ${uncommitted === 1 ? 'file' : 'files'} not committed`}</span>
           {uncommitted > 0 && <Button className="ms-auto h-7 min-h-7! gap-1 px-2! text-xs hover:bg-selected" onClick={onReview}>
@@ -262,7 +262,7 @@ export function SummaryButton({ open, waiting, usage, onToggle }: { open: boolea
       aria-expanded={open} aria-controls="thread-summary"
       className="relative size-7 shrink-0 justify-center rounded-control! p-0 text-muted aria-expanded:bg-selected aria-expanded:text-ink" onClick={onToggle}>
       <SummaryIcon size={16} />
-      {dot && <span aria-hidden="true" className={`absolute end-1 top-1 size-1.5 rounded-sm ${dot}`} />}
+      {dot && <span aria-hidden="true" className={`absolute end-1 top-1 size-1.5 rounded-full ui-round ${dot}`} />}
     </Button>
   </Tooltip>;
 }

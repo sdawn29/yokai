@@ -83,7 +83,7 @@ export function CommandMenu({ open, onOpenChange, groups, onSelect, filters, que
         value={active?.id ?? null} onValueChange={setHighlight} className="group/command flex min-h-0 w-full flex-1 flex-col border-0 bg-transparent" data-modality={pointer ? 'pointer' : 'keyboard'}
         onKeyDownCapture={() => setPointer(false)}>
         <div className="ui-focus-proxy flex h-14 shrink-0 items-center gap-3 px-4 text-muted">
-          {pending ? <span role="status" className="grid size-5 place-items-center"><span aria-hidden="true" className="command-progress size-4 rounded-full border-2 border-info border-t-transparent"/><span className="sr-only">Searching</span></span>
+          {pending ? <span role="status" className="grid size-5 place-items-center"><span aria-hidden="true" className="command-progress size-4 rounded-full ui-round border-2 border-info border-t-transparent"/><span className="sr-only">Searching</span></span>
             : <SearchIcon size={19}/>}
           <CommandInput id={inputId} maxLength={maxLength} ref={input} aria-label={label} autoComplete="off"
             placeholder={scope === 'All' ? filters ? 'Search workspace' : label : 'Search ' + scope.toLowerCase()}

@@ -240,7 +240,7 @@ export function AgentWorkLink({ work, onOpen }: { work: AgentWork[]; onOpen(): v
             <span className="min-w-0 max-w-48 truncate text-ink">{item.name}</span>
             {isActive(item) ? <>
               {calls > 0 && <span className="shrink-0 tabular-nums text-subtle">{plural(calls, 'call')}</span>}
-              <span role="status" aria-label="Running" className="command-progress size-3 shrink-0 rounded-full border border-info border-t-transparent" />
+              <span role="status" aria-label="Running" className="command-progress size-3 shrink-0 rounded-full ui-round border border-info border-t-transparent" />
             </> : failed ? <span className="shrink-0 text-danger">Failed</span>
               : item.status === 'completed' ? <><span className="shrink-0 text-subtle">Done</span><CheckIcon size={12} className="shrink-0 text-positive" aria-hidden="true" /></>
                 : <span className="shrink-0 text-subtle">{states[item.status]}</span>}
