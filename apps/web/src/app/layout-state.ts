@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { z } from 'zod';
 import type { AgentProvider, WorkspacePaneTab } from '@yokai/workbench-contract';
-import { agentProvider, agentSessionId, projectId, workspacePaneTabs } from '@yokai/workbench-contract';
+import { agentProvider, agentSessionId, projectId, workspacePaneTab } from '@yokai/workbench-contract';
 import { layoutStorageKey, sidebarLayout } from '../config/constants';
 import type { SidebarSide } from './sidebar-layout';
 
@@ -54,7 +54,7 @@ const savedLayout = z.object({
   leftOpen: z.boolean(),
   homeRightOpen: z.boolean(),
   summaryOpen: z.boolean().optional().catch(undefined),
-  utilityTab: z.enum(workspacePaneTabs).optional(),
+  utilityTab: workspacePaneTab.optional(),
   sidebarWidths: z.object({
     left: z.number().min(sidebarLayout.left.min).max(sidebarLayout.left.max).optional(),
     right: z.number().min(sidebarLayout.right.min).max(sidebarLayout.right.max).optional(),

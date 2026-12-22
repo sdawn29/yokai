@@ -16,9 +16,50 @@ The manifest must declare `sdkVersion: 1`, a semantic release `version`, a displ
 
 Export `activate(context)` and optionally `deactivate()`. The first command, view, or tool invocation activates the extension. Register all declared IDs once in `activate`. Use `context.signal` for the extension lifetime, the handler's `signal` for cancellation of that invocation, `context.log(message)` for workbench logs and `context.subscriptions.push(disposable)` for asynchronous or synchronous cleanup. Shutdown calls `deactivate` and disposes subscriptions in reverse order within the host's cleanup deadline.
 
-Commands return `{ message: string }`. Views return `{ blocks: [...] }` with `text` blocks or `command` blocks referring to commands declared by the same extension. Both view locations open as workbench tabs. The location controls grouping in the sidebar. The open view refreshes after a command completes.
+Commands return `{ message: string }`. Views return `{ blocks: [...] }`; see [Views](#views).
 
 Tools receive JSON values and return JSON values. The worker compiles both schemas with strict Ajv using draft-07 before module activation and validates both invocation boundaries. The workbench runs tools declared side-effect-free and the credential-backed read tool described below. Other read and write declarations are visible metadata. Trusted modules execute with the user's access regardless of that metadata. Enabled tools declared side-effect-free with a bounded object input schema are eligible for native models with tool support and external ACP agents with HTTP MCP support. Each agent invocation requires one-time approval of its exact arguments.
+
+## Views
+
+A view describes a screen as data and Yokai draws it with its own components. It cannot choose colors, sizes, icons or class names, and it runs no code in the window.
+
+`location` is `sidebar` or `main` for a page reached from the sidebar, or `pane` for a tab in the right pane's **+** menu.
+
+Register a function that renders, or `{ render, action }` to answer buttons. Both get `signal` and `folder`, the first source folder of the open project or thread, which may be absent.
+
+```ts
+context.views.register('publisher.sample.panel', {
+  render: ({ folder }) => ({ blocks: [
+    { type: 'field', id: 'name', label: 'Name', kind: 'text', value: '' },
+    { type: 'actions', actions: [{ id: 'save', label: 'Save' }] },
+  ] }),
+  action: ({ id, values }) => ({ message: `Saved ${values.name}` }),
+});
+```
+
+| Block | Fields |
+|---|---|
+| `text` | `text` |
+| `heading` | `title`, `description?` |
+| `status` | `text`, `state`: on, off, running, attention, failed |
+| `notice` | `tone`: info, caution, danger; `title`, `text`, `actions?` |
+| `loading` | `text` |
+| `empty` | `title`, `description?`, `actions?` |
+| `list` | `id`, `label`, `selectable?`, `searchable?`, `rows` of `id`, `title`, `meta?`, `status?`, `actions?`, `selected?` |
+| `field` | `id`, `label`, `kind`: text, textarea, select, switch, segments; `value`, `options?`, `changes?` |
+| `diff` | `file`, `line?`, `text` (unified diff) |
+| `actions` | `actions` of `id`, `label`, `args?`, `style?`, `confirm?` |
+| `columns` | `main` and `side` block lists, no nesting; they stack when narrow |
+| `command` | `commandId`, `label`; a command of the same extension |
+
+`action({ id, args, values, selected }, context)` returns any of `message`, `dialog` (`{ title, blocks }`), `close` and `open` (another view of the same extension). The view renders again after every action. A `select` or `segments` field with `changes: true` sends an action named after the field. `values` holds the fields of the screen the button is on. List and field ids, and the ids of buttons outside rows, are unique within one view or dialog.
+
+`context.views.refresh(id)` asks Yokai to render an open view again. Typed text and ticks stay unless the extension sends a different value.
+
+A button with `confirm` asks the person before the extension is called. It does not restrain the extension; see [Security](SECURITY.md).
+
+Limits: 96 KiB of content, 40 blocks, 200 rows in a list, 8 actions in a group, 60 KiB of diff, 64 KiB of typed values, four refreshes a second, 5 seconds a call. There is no password field.
 
 ## Authenticated reads on macOS
 

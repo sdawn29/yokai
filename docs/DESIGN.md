@@ -351,3 +351,23 @@ Check every change in Storybook (`pnpm test:storybook`) and in the Electron work
 ## Corners
 
 Every rounded corner is a squircle (`corner-shape: squircle`, applied to all elements in the shared theme). Marks that mean a circle (spinner rings, status dots, the switch thumb) are `rounded-full ui-round`, which sets `corner-shape: round`. Do not use pill shapes or `rounded-full` for anything else: buttons, tabs and chips, including 24–28 px icon buttons, use `rounded-control` (10 px); switch tracks are pills (`rounded-full ui-round`), and progress bars and slider marks use 4 px `rounded-sm`.
+
+## Extension view blocks
+
+Extension views are drawn only from shared components. Add a block by mapping it to one of them, not by styling a new one.
+
+| Block | Component |
+|---|---|
+| `heading` | `PageHeading` |
+| `status` | `StatusLabel` |
+| `notice` | `Notice` |
+| `loading` | `Loading` |
+| `empty` | `EmptyState` |
+| `list` | `PageGroup`, rows, `Checkbox`, `SearchField` |
+| `field` | `TextField`, `TextareaField`, `Select`, `SwitchRow`, `Segments` |
+| `diff` | `Card` with the diff line colors |
+| `actions`, `command` | `Button` |
+| `columns` | two columns from 46 rem of width, side column 20 rem |
+
+Extension views use `BlocksIcon` in the pane. An extension never picks colors, sizes or icons.
+

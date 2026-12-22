@@ -205,3 +205,7 @@ Main owns preferences in `workbench/preferences.json` and validates every change
 The renderer can list trusted folders and revoke trust, which stops that folder's runs. It cannot grant trust. Export, delete all, reset and token removal ask through main or a native folder chooser. Opening a file in an editor takes a thread or project and a path inside its folders, and never hands the file to the system's default handler for execution.
 
 Saved instructions are added to prompts sent to the chosen provider. Notifications carry thread titles. Diagnostics hold versions and provider status, without paths, prompts or tokens. `logs/main.log` records starts and failures and rotates at 512 KB.
+
+## Extension view confirmation
+
+Extensions can ask Yokai to confirm a view button before calling them. The text and the button's arguments come from Electron main's copy of the screen, not from the window. This protects the person from a mistaken press. It is **not** a security boundary: extensions are trusted code and can act without asking. An operation that must not happen without approval needs a call that Yokai itself makes.

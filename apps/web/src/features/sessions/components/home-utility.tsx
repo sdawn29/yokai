@@ -1,4 +1,4 @@
-import { Button, CollapseIcon, DiffIcon, ExpandIcon, FolderIcon, GhostIcon, GlobeIcon, PanelRightCloseIcon, PaneTabs, StatusLabel, TerminalIcon,
+import { BlocksIcon, Button, CollapseIcon, DiffIcon, ExpandIcon, FolderIcon, GhostIcon, GlobeIcon, PanelRightCloseIcon, PaneTabs, StatusLabel, TerminalIcon,
   Toggle, FileTypeIcon, IconButton, Keycaps, SubagentsIcon } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import type { PaneView } from '../../../app/workspace-frame';
@@ -6,7 +6,11 @@ import { workspace } from '../../../config/constants';
 import { workbenchClient } from '../../../platform/client';
 import { sampleFiles, samplePreviewUrl } from '../session-preview';
 import { useEffect, useRef, useState } from 'react';
-import { isFilesTab, isTerminalTab, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
+import { isFilesTab, isTerminalTab, paneViewLimit, viewOfTab, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
+import { useNavigate } from '@tanstack/react-router';
+import { paths as routes } from '../../../config/constants';
+import { ViewScreen } from '../../extension-views';
+import { useWorkbench } from '../../workbench';
 import type { AgentTurnView, AgentWork, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope } from '@yokai/workbench-contract';
 import { useHint } from '../../shortcuts';
 import { focusTerminal, TerminalView } from '../../terminal';
@@ -113,7 +117,11 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   // A shell belongs to a thread.
   const sessionId = !preview && scope?.kind === 'thread' ? scope.sessionId : undefined;
   const offered = preview ? ['browser', 'files'] as const : sessionId ? ['subagents', 'changes', 'files', 'terminal'] as const : ['changes', 'files'] as const;
-  const open = tabs.filter((value) => isFilesTab(value) || (value === 'subagents' ? Boolean(sessionId) : isTerminalTab(value) ? Boolean(sessionId) : preview ? value === 'browser' : value === 'changes'));
+  const navigate = useNavigate();
+  const { data: workbench } = useWorkbench();
+  const paneViews = !preview && scope ? workbench?.views.filter(({ location }) => location === 'pane') ?? [] : [];
+  const paneView = (value: string) => paneViews.find(({ id }) => id === viewOfTab(value));
+  const open = tabs.filter((value) => isFilesTab(value) || (viewOfTab(value) ? Boolean(paneView(value)) : value === 'subagents' ? Boolean(sessionId) : isTerminalTab(value) ? Boolean(sessionId) : preview ? value === 'browser' : value === 'changes'));
   const active = open.includes(tab) ? tab : open[0];
   // Every Files tab shows through one view, so the tree stays as it is from tab to tab.
   const filesTab = isFilesTab(active) ? active : open.find(isFilesTab) ?? 'files';
@@ -133,8 +141,37 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
     ? <WorkspaceChanges scope={scope} saved={savedFilesPane?.changes} turn={turn} earlierTurn={earlierTurn} onLatestTurn={onLatestTurn} onOpenFile={openWorkspaceFile} onOpenActivity={onOpenActivity} />
     : <p className="px-3 py-2 text-xs text-muted">Choose a project to review its changes.</p>;
 
+  /** Adds a tab to the saved ones, which may hold hidden extension tabs. */
+  function show(next: WorkspacePaneTab) {
+    let saved = [...tabs];
+    if (!saved.includes(next)) {
+      if (viewOfTab(next) && saved.filter((value) => viewOfTab(value)).length >= paneViewLimit) {
+        saved = saved.filter((value) => !viewOfTab(value) || paneView(value));
+      }
+      saved.push(next);
+    }
+    onPaneChange({ tab: next, tabs: saved });
+  }
+  function openView(viewId: string) {
+    if (paneViews.some(({ id }) => id === viewId)) show(`view:${viewId}`);
+    else void navigate({ to: routes.view, params: { viewId } });
+  }
+  const additions = [
+    ...offered.map((value) => ({ value: value as WorkspacePaneTab, ...kinds[value], shortcut: value === 'changes' ? changesHint
+      : value === 'subagents' ? undefined : value === 'browser' ? browserHint : value === 'terminal' ? (open.some(isTerminalTab) ? undefined : terminalHint)
+      : open.some(isFilesTab) ? newFilesHint : filesHint })),
+    ...paneViews.map(({ id, title }) => ({ value: `view:${id}` as WorkspacePaneTab, label: title, icon: <BlocksIcon size={16} />, shortcut: undefined })),
+  ];
+
   return <PaneTabs label="Open tabs" value={active}
     tabs={open.map((value) => {
+      const view = paneView(value);
+      if (view) {
+        return { value, label: view.title, icon: <BlocksIcon size={16} />,
+          content: <div className="h-full overflow-y-auto overscroll-contain p-3">
+            <div className="grid gap-3 [&>button]:w-fit"><ViewScreen key={view.id} viewId={view.id} scope={scope} onOpen={openView} /></div>
+          </div> };
+      }
       if (value === 'changes') return { value, content: changes, ...kinds.changes };
       if (value === 'subagents') return { value, content: <AgentWorkPanel sessionId={sessionId!} work={work ?? []} />, ...kinds.subagents };
       if (isTerminalTab(value)) {
@@ -150,15 +187,13 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
     onChange={(tab) => onPaneChange({ tab })}
     onClose={onCloseTab}
     // With a Files tab open, choosing Files opens another one, which has its own key.
-    additions={offered.map((value) => ({ value, ...kinds[value], shortcut: value === 'changes' ? changesHint
-      : value === 'subagents' ? undefined : value === 'browser' ? browserHint : value === 'terminal' ? (open.some(isTerminalTab) ? undefined : terminalHint)
-      : open.some(isFilesTab) ? newFilesHint : filesHint }))}
+    additions={additions}
     onAdd={(added) => {
       // Files and Terminal open another tab each time, up to the limit; then they show the last one.
       const next = added === 'files' ? workspaceFilesTabs.find((id) => !open.includes(id)) ?? workspaceFilesTabs.at(-1)!
         : added === 'terminal' ? workspaceTerminalTabs.find((id) => !open.includes(id)) ?? workspaceTerminalTabs.at(-1)! : added;
       if (isTerminalTab(next)) focusTerminal(next);
-      onPaneChange({ tab: next, tabs: open.includes(next) ? open : [...open, next] });
+      show(next);
     }}
     actions={full ? <Button id="home-utility-full" onClick={(event) => setFull?.(false, event.detail > 0)} aria-keyshortcuts="Escape"
       className="h-7 min-h-7! shrink-0 gap-2 rounded-control! bg-raised px-3 text-xs">

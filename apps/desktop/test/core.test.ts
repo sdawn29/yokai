@@ -1123,6 +1123,8 @@ async function fixture(context: TestContext, source = '', edit?: (manifest: Exte
   context.after(() => rm(folder, { recursive: true, force: true }));
   const manifest = JSON.parse(await readFile(path.join(sampleFolder, 'yokai.json'), 'utf8')) as ExtensionManifest;
   manifest.main = 'extension.cjs';
+  // The example declares more views than these small extensions register.
+  manifest.contributes.views = manifest.contributes.views.filter(({ id }) => id === IDs.view);
   edit?.(manifest);
   await writeFile(path.join(folder, 'yokai.json'), JSON.stringify(manifest));
   await writeFile(path.join(folder, 'extension.cjs'), source);
@@ -3082,4 +3084,10 @@ test('refresh is reported for own views only, at most four a second', async (con
   assert.deepEqual(changed, [IDs.view]);
   await setTimeout(200);
   assert.deepEqual(changed, [IDs.view, IDs.view]);
+});
+
+test('a saved extension pane tab parses', () => {
+  const saved = (tab: string) => actionSchemas.setWorkspaceFilesState.args.safeParse({ sessionId: randomUUID(), tab, tabs: ['files', tab] }).success;
+  assert.equal(saved('view:example.hello.side'), true);
+  assert.equal(saved('view:nope'), false);
 });

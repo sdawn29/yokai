@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { contributionId } from './basics';
 import { projectId } from './projects';
 import { workspaceTerminalTabs } from './terminal';
 
@@ -329,7 +330,11 @@ export type WorkspaceChanges = z.infer<typeof workspaceChanges>;
 const workspaceScroll = z.strictObject({ top: z.int().min(0).max(10_000_000), left: z.int().min(0).max(10_000_000) });
 export type WorkspaceScroll = z.infer<typeof workspaceScroll>;
 const workspaceSelection = z.strictObject({ path: workspacePath, line: fileLine.optional(), scroll: workspaceScroll.optional() });
-const workspacePaneTab = z.enum(workspacePaneTabs);
+/** A pane tab is built in, or shows an extension's view. */
+export const workspacePaneTab = z.union([z.enum(workspacePaneTabs), z.templateLiteral(['view:', contributionId])]);
+export const paneViewLimit = 8;
+/** The view a pane tab shows, or nothing for a built-in tab. */
+export const viewOfTab = (tab: string) => tab.startsWith('view:') ? tab.slice(5) : undefined;
 export type WorkspacePaneTab = z.infer<typeof workspacePaneTab>;
 const changesView = {
   source: z.enum(['turn', 'uncommitted', 'history']).optional(),
@@ -345,7 +350,7 @@ export type ChangesState = z.infer<typeof changesState>;
 const workspaceFilesState = z.strictObject({
   open: z.boolean().optional(),
   tab: workspacePaneTab.optional(),
-  tabs: z.array(workspacePaneTab).max(workspacePaneTabs.length)
+  tabs: z.array(workspacePaneTab).max(workspacePaneTabs.length + paneViewLimit)
     .refine((tabs) => new Set(tabs).size === tabs.length).optional(),
   treeHidden: z.boolean().optional(),
   /** The files of the further Files tabs. The first tab's is `file`. */

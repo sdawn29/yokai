@@ -20,6 +20,10 @@ export function registerBlocks(views: ExtensionContext['views']) {
       { id: 'reset', label: 'Reset', style: 'danger', confirm: { title: 'Reset the count?', details: [], button: 'Reset' } },
     ] },
   ];
+  views.register('example.hello.side', ({ folder }) => ({ blocks: [
+    { type: 'text', text: 'Shown beside the thread.' },
+    { type: 'text', text: folder ?? 'No folder' },
+  ] }));
   views.register(id, {
     render: () => ({ blocks: [
       { type: 'heading', title: 'Every block', description: 'What an extension can put on screen.' },

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { isFilesTab, isTerminalTab, openPaneTabs, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
+import { isFilesTab, isTerminalTab, openPaneTabs, viewOfTab, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
 import type { AgentProvider, WorkspaceFilesState, WorkspacePaneTab, WorkspaceScope, WorkspaceTerminalTab } from '@yokai/workbench-contract';
 import { Button, CheckIcon, ChevronRightIcon, Modal, StatusLabel, TerminalIcon, Disclosure, Notice } from '@yokai/ui';
 import { useLayout } from '../../app/layout-state';
@@ -137,6 +137,8 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   const codexAvailable = agents.data?.codexAvailable ?? false;
   const claudeAvailable = agents.data?.claudeAvailable ?? false;
   const defaultSidebarOpen = useLayout((state) => state.homeRightOpen);
+  const { data: workbench } = useWorkbench();
+  const paneViews = workbench?.views.filter(({ location }) => location === 'pane') ?? [];
   const defaultUtilityTab = useLayout((state) => state.utilityTab);
   const setDefaultSidebarOpen = useLayout((state) => state.setHomeRightOpen);
   const setDefaultUtilityTab = useLayout((state) => state.setUtilityTab);
@@ -279,7 +281,8 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
 
   const terminalSessionId = desktop ? workspaceSessionId : undefined;
   // The same tabs the pane lists, so a key and a click agree.
-  const openTabs = utilityTabs.filter((value) => isFilesTab(value) || (value === 'subagents' ? Boolean(terminalSessionId)
+  const openTabs = utilityTabs.filter((value) => isFilesTab(value) || (viewOfTab(value) ? paneViews.some(({ id }) => id === viewOfTab(value))
+    : value === 'subagents' ? Boolean(terminalSessionId)
     : isTerminalTab(value) ? Boolean(terminalSessionId) : value === (desktop ? 'changes' : 'browser')));
   const activeTab = openTabs.includes(utilityTab) ? utilityTab : openTabs[0];
   function stepTab(by: 1 | -1) {
@@ -290,7 +293,8 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     const at = openTabs.indexOf(closed);
     const rest = openTabs.filter((value) => value !== closed);
     const next = closed === activeTab ? rest[Math.max(0, at - 1)] : activeTab;
-    void updateUtility({ tabs: rest, ...(next ? { tab: next } : {}) });
+    // A hidden extension tab is kept for when its extension is back.
+    void updateUtility({ tabs: utilityTabs.filter((value) => value !== closed), ...(next ? { tab: next } : {}) });
   }
   /** A terminal tab takes its shell with it, so a running program is asked about first. */
   async function closeTab(closed: WorkspacePaneTab, force = false) {

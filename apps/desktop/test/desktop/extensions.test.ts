@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
-import { launchWorkbench, openFiles } from './workbench';
+import { filesProfile, launchWorkbench, openFiles, openThread, sidePane } from './workbench';
 
 test('extension credential controls expose the endpoint and open a confirmation by keyboard', {
   skip: process.platform !== 'darwin', timeout: 30_000,
@@ -446,4 +447,28 @@ test('an extension view draws blocks and runs actions', { timeout: 60_000 }, asy
     .yokai.setEnabled({ id: 'example.hello', enabled: false }));
   await main.getByText('Extension view unavailable').waitFor();
   assert.equal(await dialog.count(), 0);
+});
+
+test('an extension adds a right pane tab', { timeout: 60_000 }, async (context) => {
+  const { page } = await launchWorkbench(context, false, false, {
+    prepareProfile: filesProfile(randomUUID(), randomUUID(), randomUUID()),
+  });
+  await page.getByRole('link', { name: 'Extensions', exact: true }).click();
+  await page.getByRole('button', { name: 'Add Hello Yokai' }).click();
+  await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).waitFor();
+  await openThread(page, 'Files conversation', 'saved draft');
+  const expand = page.getByRole('button', { name: 'Expand right sidebar' });
+  if (await expand.isVisible()) await expand.click();
+  const pane = sidePane(page);
+  await pane.getByRole('button', { name: 'Add to the side pane' }).click();
+  await page.getByRole('menuitem', { name: 'Side notes' }).click();
+  await pane.getByText('Shown beside the thread.').waitFor();
+
+  await page.reload();
+  await sidePane(page).getByText('Shown beside the thread.').waitFor();
+
+  await page.evaluate(() => (window as unknown as { yokai: { setEnabled(args: unknown): Promise<unknown> } })
+    .yokai.setEnabled({ id: 'example.hello', enabled: false }));
+  await sidePane(page).getByRole('tab', { name: 'Side notes' }).waitFor({ state: 'detached' });
+  await page.getByRole('textbox', { name: 'Message' }).waitFor();
 });
