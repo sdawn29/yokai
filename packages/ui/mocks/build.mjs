@@ -3,6 +3,7 @@ import { build } from 'vite';
 import tailwind from '@tailwindcss/vite';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import process from 'node:process';
+import { Buffer } from 'node:buffer';
 import { fileURLToPath, URL } from 'node:url';
 
 const name = process.argv[2];
@@ -24,7 +25,9 @@ const { output } = await build({
   build: { write: false, assetsInlineLimit: 1e8, cssCodeSplit: false, modulePreload: false },
 });
 const code = output.find((file) => file.type === 'chunk').code.replaceAll('</script', '<\\/script');
-const css = output.find((file) => file.fileName.endsWith('.css')).source;
+// Images the stylesheet points at are embedded, so the page works as a single file.
+const css = output.filter((file) => file.fileName.endsWith('.svg')).reduce((text, file) => text.replaceAll(`/${file.fileName}`,
+  `data:image/svg+xml;base64,${Buffer.from(file.source).toString('base64')}`), output.find((file) => file.fileName.endsWith('.css')).source);
 const target = new URL('../../../docs/mocks/', import.meta.url);
 await mkdir(target, { recursive: true });
 await writeFile(new URL(`${name}.html`, target), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Yokai ${name} mockup</title><style>${css}</style></head><body><div id="root"></div><script type="module">${code}</script></body></html>`);
