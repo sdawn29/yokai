@@ -2,7 +2,7 @@ import { Outlet } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { CommandPalette } from '../features/command-palette';
-import { viewKeys } from '../features/extension-views';
+import { createRedraw, viewKeys } from '../features/extension-views';
 import { useAgentUpdates } from '../features/sessions';
 import { workbenchOptions } from '../features/workbench';
 import { workbenchClient } from '../platform/client';
@@ -13,9 +13,10 @@ export function WorkbenchRoot() {
   const cache = useQueryClient();
   useAgentUpdates();
   useAppearance();
-  useEffect(() => workbenchClient.views.subscribe((viewId) => {
-    void cache.invalidateQueries({ queryKey: viewKeys.detail(viewId) });
-  }), [cache]);
+  useEffect(() => {
+    const redraw = createRedraw(cache);
+    return workbenchClient.views.subscribe((viewId) => redraw(viewKeys.detail(viewId)));
+  }, [cache]);
   useEffect(() => workbenchClient.workbench.subscribe((snapshot) => {
     const key = workbenchOptions().queryKey;
     const previous = cache.getQueryData(key);

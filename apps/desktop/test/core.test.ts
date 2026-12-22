@@ -3091,3 +3091,21 @@ test('a saved extension pane tab parses', () => {
   assert.equal(saved('view:example.hello.side'), true);
   assert.equal(saved('view:nope'), false);
 });
+
+test('too much to send is refused without stopping the extension', async (context) => {
+  const { manager } = harness(context);
+  manager.installTrusted(await discover(await fixture(context, `
+    exports.activate = ({commands, tools, views}) => {
+      commands.register('${IDs.command}', () => ({message: ''}));
+      tools.register('${IDs.tool}', () => ({echo: ''}));
+      views.register('${IDs.view}', { action: () => ({}), render: () => ({blocks: [
+        {type: 'actions', actions: [{id: 'go', label: 'Go', args: 'a'.repeat(70000)}]},
+        {type: 'field', id: 'note', label: 'Note', kind: 'textarea', value: ''},
+      ]}) });
+    };
+  `)));
+  const { revision } = await manager.view(IDs.view);
+  await assert.rejects(manager.action(IDs.view, viewRequest(revision, 'go', { values: { note: 'x'.repeat(65_000) } }), { confirm: agree }),
+    { code: 'INVALID_REQUEST', message: 'This is too much to send at once.' });
+  assert.equal(manager.snapshot().extensions[0]?.status, 'active');
+});

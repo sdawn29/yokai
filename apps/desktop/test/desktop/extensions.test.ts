@@ -434,6 +434,24 @@ test('an extension view draws blocks and runs actions', { timeout: 60_000 }, asy
   await main.getByText('Saved Ada, 1 selected').waitFor();
   await main.getByText(/Saves: 2\./).waitFor();
 
+  // A double click a person makes: the first press has finished before the second lands.
+  await save.click({ clickCount: 2, delay: 150 });
+  await main.getByText(/Saves: 3\./).waitFor();
+  await page.waitForTimeout(500);
+  assert.equal(await main.getByText(/Saves: 3\./).count(), 1);
+
+  // An action that fails halfway still redraws what it changed.
+  await main.getByRole('button', { name: 'Fail halfway' }).click();
+  await main.getByText('The action failed').waitFor();
+  await main.getByText(/Saves: 4\./).waitFor();
+
+  // Typed text is there after leaving the view and coming back.
+  await page.getByRole('link', { name: 'Hello Yokai', exact: true }).first().click();
+  await main.getByText(/Greetings sent/).waitFor();
+  await page.getByRole('link', { name: 'Blocks', exact: true }).first().click();
+  await main.getByText(/Saves: 4\./).waitFor();
+  assert.equal(await typed.inputValue(), 'Half written');
+
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(720, 600));
   await page.waitForFunction(() => window.innerWidth === 720);
   const side = await main.getByText('Side column').boundingBox();

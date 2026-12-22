@@ -17,6 +17,7 @@ export function registerBlocks(views: ExtensionContext['views']) {
       { id: 'save', label: 'Save', style: 'primary' },
       { id: 'details', label: 'Details' },
       { id: 'refresh', label: 'Refresh me' },
+      { id: 'fail', label: 'Fail halfway' },
       { id: 'reset', label: 'Reset', style: 'danger', confirm: { title: 'Reset the count?', details: [], button: 'Reset' } },
     ] },
   ];
@@ -44,6 +45,10 @@ export function registerBlocks(views: ExtensionContext['views']) {
         return { message: `Saved ${String(values.name)}, ${selected.requests?.length ?? 0} selected` };
       }
       if (action === 'reset') resets++;
+      if (action === 'fail') {
+        saves++;
+        throw new Error('Stopped halfway.');
+      }
       if (action === 'details') {
         return { dialog: { title: 'Details', blocks: [
           { type: 'field', id: 'note', label: 'Note', kind: 'text', value: note },

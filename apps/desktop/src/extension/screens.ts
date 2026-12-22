@@ -52,7 +52,9 @@ export class Screens {
       const block = lists.get(list);
       if (!block?.selectable || rows.some((chosen) => !block.rows.some((item) => item.id === chosen))) throw refuse();
     }
-    if (Buffer.byteLength(JSON.stringify(request.values)) > viewLimits.valueBytes) throw refuse();
+    if (Buffer.byteLength(JSON.stringify(request.values)) > viewLimits.valueBytes) {
+      throw new YokaiError('INVALID_REQUEST', 'This is too much to send at once.');
+    }
 
     const { args, confirm, style } = button ?? {};
     return {

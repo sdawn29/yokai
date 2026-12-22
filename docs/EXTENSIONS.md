@@ -9,7 +9,7 @@ The manifest must declare `sdkVersion: 1`, a semantic release `version`, a displ
 | Contribution | Manifest fields in addition to `id` and `title` | Register during activation |
 | --- | --- | --- |
 | Command | None | `context.commands.register(id, handler)` |
-| View | `location` of `sidebar` or `main` | `context.views.register(id, handler)` |
+| View | `location` of `sidebar`, `main` or `pane` | `context.views.register(id, handler)` |
 | Tool | `description`, `sideEffects`, `inputSchema`, `outputSchema` | `context.tools.register(id, handler)` |
 
 ## Runtime contract
@@ -58,6 +58,8 @@ context.views.register('publisher.sample.panel', {
 `context.views.refresh(id)` asks Yokai to render an open view again. Typed text and ticks stay unless the extension sends a different value.
 
 A button with `confirm` asks the person before the extension is called. It does not restrain the extension; see [Security](SECURITY.md).
+
+A property set to `undefined` makes the whole result invalid; leave it out instead. Input a view receives is limited to what fits one message.
 
 Limits: 96 KiB of content, 40 blocks, 200 rows in a list, 8 actions in a group, 60 KiB of diff, 64 KiB of typed values, four refreshes a second, 5 seconds a call. There is no password field.
 

@@ -4,6 +4,7 @@ import type { ViewAction, ViewBlock } from '@yokai/workbench-contract';
 import { Button, Card, Checkbox, CheckboxIndicator, DiffIcon, EmptyState, Loading, Notice, PageGroup, PageHeading,
   SearchField, Segments, Select, StatusLabel, SwitchRow, TextareaField, TextField } from '@yokai/ui';
 import { diffLineStyle } from '../../sessions';
+import { blockKeys } from '../screen-state';
 import type { Screen } from './view-screen';
 
 type Of<Type extends ViewBlock['type']> = Extract<ViewBlock, { type: Type }>;
@@ -13,7 +14,7 @@ function Actions({ actions, screen, row }: { actions?: ViewAction[]; screen: Scr
   if (!actions?.length) return null;
   return <div className="flex flex-wrap gap-2">
     {actions.map(({ id, label, style }) => <Button key={id} variant={variants[style ?? 'secondary']} disabled={screen.pending}
-      onClick={() => screen.act({ action: id, ...(row && { row }) })}>{label}</Button>)}
+      onClick={(event) => { if (event.detail <= 1) screen.act({ action: id, ...(row && { row }) }); }}>{label}</Button>)}
   </div>;
 }
 
@@ -87,7 +88,7 @@ function Block({ block, screen }: { block: ViewBlock; screen: Screen }) {
     case 'diff': return <Diff block={block} />;
     case 'actions': return <Actions actions={block.actions} screen={screen} />;
     case 'command': return <div><Button variant="secondary" disabled={screen.pending}
-      onClick={() => screen.command(block.commandId)}>{block.label}</Button></div>;
+      onClick={(event) => { if (event.detail <= 1) screen.command(block.commandId); }}>{block.label}</Button></div>;
     case 'columns': return <div className="@container">
       <div className="grid items-start gap-3 @[46rem]:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid min-w-0 gap-3"><ViewBlocks blocks={block.main} screen={screen} /></div>
@@ -99,5 +100,6 @@ function Block({ block, screen }: { block: ViewBlock; screen: Screen }) {
 
 /** Blocks with an id keep their state when others come and go above them. */
 export function ViewBlocks({ blocks, screen }: { blocks: readonly ViewBlock[]; screen: Screen }) {
-  return blocks.map((block, index) => <Block key={'id' in block ? block.id : `${block.type}-${index}`} block={block} screen={screen} />);
+  const keys = blockKeys(blocks);
+  return blocks.map((block, index) => <Block key={keys[index]} block={block} screen={screen} />);
 }

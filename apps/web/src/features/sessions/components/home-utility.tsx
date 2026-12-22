@@ -135,7 +135,7 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   /** Shows a workspace file in the Files tab being read, else the first one. */
   function openWorkspaceFile(path: string) {
     setOpened((current) => ({ path, revision: (current?.revision ?? 0) + 1 }));
-    onPaneChange({ tab: filesTab, tabs: open.includes(filesTab) ? open : [...open, filesTab] });
+    show(filesTab);
   }
   const changes = scope
     ? <WorkspaceChanges scope={scope} saved={savedFilesPane?.changes} turn={turn} earlierTurn={earlierTurn} onLatestTurn={onLatestTurn} onOpenFile={openWorkspaceFile} onOpenActivity={onOpenActivity} />

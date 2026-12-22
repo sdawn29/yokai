@@ -8,8 +8,8 @@ import { workbenchClient } from '../../../platform/client';
 import { useRunCommand } from '../../command-palette';
 import { viewKeys } from '../data/view-keys';
 import { viewOptions } from '../data/view-queries';
-import { edit, emptyScreen, payload, receive, tick } from '../screen-state';
-import type { ScreenState } from '../screen-state';
+import { edit, emptyScreen, follow, payload, tick } from '../screen-state';
+import type { Held, ScreenState } from '../screen-state';
 import { ViewBlocks } from './view-blocks';
 
 export type Screen = ScreenState & {
@@ -20,11 +20,16 @@ export type Screen = ScreenState & {
   command(id: string): void;
 };
 
+/** What was typed into each view, kept while its page or tab is not on screen. Dialogs are not kept. */
+const kept = new Map<string, Held>();
+
 /** Input for one screen, brought up to date each time its content changes. */
-function useScreenState(blocks: readonly ViewBlock[] | undefined) {
-  const [held, setHeld] = useState<{ blocks?: readonly ViewBlock[]; state: ScreenState }>({ state: emptyScreen() });
-  if (held.blocks !== blocks) setHeld({ blocks, state: blocks ? receive(held.state, blocks) : emptyScreen() });
-  return [held.state, (state: ScreenState) => setHeld({ blocks, state })] as const;
+function useScreenState(key: string, blocks: readonly ViewBlock[] | undefined, keep?: string) {
+  const [held, setHeld] = useState<Held>(() => (keep !== undefined && kept.get(keep)) || { key, state: emptyScreen() });
+  const current = held.key === key && held.blocks === blocks ? held : follow(held, key, blocks);
+  if (current !== held) setHeld(current);
+  useEffect(() => { if (keep !== undefined) kept.set(keep, current); }, [keep, current]);
+  return [current.state, (state: ScreenState) => setHeld({ key, blocks, state })] as const;
 }
 
 /** One view: its blocks, its dialog and the actions they run. The page and the side pane both show it. */
@@ -32,10 +37,11 @@ export function ViewScreen({ viewId, scope, onOpen }: { viewId: string; scope?: 
   const cache = useQueryClient();
   const view = useQuery(viewOptions(viewId, true, scope));
   const command = useRunCommand();
-  const [input, setInput] = useScreenState(view.data?.blocks);
+  const place = `${viewId} ${JSON.stringify(scope ?? null)}`;
+  const [input, setInput] = useScreenState(place, view.data?.blocks, place);
   const [dialog, setDialog] = useState<NonNullable<ViewOutcome['dialog']>>();
-  // A closed dialog has no blocks, so what was typed in it is forgotten.
-  const [dialogInput, setDialogInput] = useScreenState(dialog?.blocks);
+  // A closed dialog, or one with another title, starts empty.
+  const [dialogInput, setDialogInput] = useScreenState(dialog?.title ?? '', dialog?.blocks);
   const operation = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => operation.current?.abort(), [viewId]);
 
@@ -46,8 +52,9 @@ export function ViewScreen({ viewId, scope, onOpen }: { viewId: string; scope?: 
       if (outcome.dialog) setDialog(outcome.dialog);
       else if (outcome.close) setDialog(undefined);
       if (outcome.open) onOpen(outcome.open);
-      void cache.invalidateQueries({ queryKey: viewKeys.detail(viewId) });
     },
+    // A failed or cancelled action may have changed something before it stopped.
+    onSettled: () => void cache.invalidateQueries({ queryKey: viewKeys.detail(viewId) }),
   });
 
   /** A second press while one runs is ignored, not queued. */

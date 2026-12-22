@@ -2,7 +2,7 @@ import type { Json } from '@yokai/sdk';
 import { desktopLimits } from '../config/constants';
 import type { Confirmation, ExtensionSummary, ViewActionRequest, Workbench } from '@yokai/workbench-contract';
 import { problem, YokaiError } from '@yokai/workbench-contract';
-import { commandResult, viewActionResult, viewContent } from '../shared/validation';
+import { commandResult, fitsJsonBudget, viewActionResult, viewContent } from '../shared/validation';
 import { Screens } from './screens';
 import { verifyEntry } from './discovery';
 import type { Candidate } from './discovery';
@@ -130,6 +130,8 @@ export class ExtensionManager {
   }) {
     const host = await this.findHost('views', id, signal);
     const { input, confirmation } = this.screens.resolve(id, request);
+    // The host stops on a message over its limit, so refuse here, leaving room for the envelope.
+    if (!fitsJsonBudget(input, 126_976)) throw new YokaiError('INVALID_REQUEST', 'This is too much to send at once.');
     if (confirmation && !await confirm(confirmation)) return {};
     signal?.throwIfAborted();
     const output = viewActionResult.safeParse(await host.call({ op: 'action', contribution: id, ...(folder && { folder }), input }, signal));
