@@ -2,30 +2,13 @@
 import type { ViewBlock, ViewRow, ViewState } from '@yokai/sdk';
 import { get, GitLabProblem, openProject } from './gitlab';
 import type { Project } from './gitlab';
+import { clip, named, record, records, string } from './text';
+import type { Record_ } from './text';
 
-export type Place = { whose: 'review' | 'yours'; tab: 'overview' | 'changes' | 'comments'; open?: number; file?: string };
+export type Place = { whose: 'review' | 'yours'; tab: 'overview' | 'changes' | 'comments' | 'review'; open?: number; file?: string };
 
-type Record_ = Record<string, unknown>;
-const record = (value: unknown): Record_ => {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new GitLabProblem('failed');
-  return value as Record_;
-};
-const records = (value: unknown): Record_[] => {
-  if (!Array.isArray(value)) throw new GitLabProblem('failed');
-  return value.map(record);
-};
-const string = (value: unknown) => typeof value === 'string' ? value : '';
 const number = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0;
 const username = (value: unknown) => string(value && typeof value === 'object' ? (value as Record_).username : '') || 'unknown';
-
-/** Cuts to a number of bytes without splitting a character. */
-function clip(text: string, bytes: number) {
-  const buffer = Buffer.from(text);
-  return buffer.length <= bytes ? text : buffer.subarray(0, bytes).toString('utf8').replace(/�+$/, '');
-}
-/** Cuts to the contract's length in characters, never through one. */
-const named = (text: unknown, fallback: string, length = 120) =>
-  string(text).trim().slice(0, length).replace(/[\uD800-\uDBFF]$/, '') || fallback;
 
 /** As many items as fit in a screen beside everything else on it. */
 function fitting<T>(items: T[], bytes: number) {
@@ -78,13 +61,15 @@ function problemScreen(problem: GitLabProblem, place: Place): ViewBlock[] {
   }
 }
 
-export async function screen(folder: string | undefined, place: Place, signal: AbortSignal): Promise<ViewBlock[]> {
+export type ReviewTab = { count(folder: string, iid: number): string | undefined; blocks(folder: string, iid: number, sha: string): Promise<ViewBlock[]> };
+
+export async function screen(folder: string | undefined, place: Place, signal: AbortSignal, review: ReviewTab): Promise<ViewBlock[]> {
   // Under the host's own limit, so a slow GitLab gives a screen and not a stopped extension.
   const limited = AbortSignal.any([signal, AbortSignal.timeout(25_000)]);
   try {
     const project = await openProject(folder, limited);
     const read = (endpoint: string) => get(project, endpoint, limited);
-    return place.open ? await detail(read, place, place.open) : await list(project, read, place);
+    return place.open ? await detail(read, place, place.open, folder!, review) : await list(project, read, place);
   } catch (error) {
     if (error instanceof GitLabProblem) return problemScreen(error, place);
     throw error;
@@ -135,27 +120,33 @@ async function list(project: Project, read: Read, place: Place): Promise<ViewBlo
   ];
 }
 
-async function detail(read: Read, place: Place, iid: number): Promise<ViewBlock[]> {
+async function detail(read: Read, place: Place, iid: number, folder: string, review: ReviewTab): Promise<ViewBlock[]> {
   const at = `merge_requests/${iid}`;
   const request = record(await read(at));
   const link = webLink(request.web_url);
   const state = request.state === 'merged' ? { text: 'Merged', state: 'on' as const }
     : request.state === 'closed' ? { text: 'Closed', state: 'off' as const } : { text: 'Open', state: 'off' as const };
   const files = string(request.changes_count).slice(0, 8);
+  const open = state.text === 'Open';
+  const tab = place.tab === 'review' && !open ? 'overview' : place.tab;
+  const count = review.count(folder, iid);
   const head: ViewBlock[] = [
     { type: 'heading', title: `!${iid}`, back: { id: 'back' }, ...(link && { link }) },
     { type: 'text', text: named(request.title, `!${iid}`, 256), strong: true },
     { type: 'status', ...state },
     { type: 'text', text: `${named(username(request.author), 'unknown')}, ${age(request.created_at)}`, icon: 'user' },
     { type: 'branches', source: named(request.source_branch, 'unknown', 256), target: named(request.target_branch, 'unknown', 256) },
-    { type: 'field', id: 'tab', label: 'Merge request', kind: 'tabs', value: place.tab, changes: true, options: [
+    { type: 'field', id: 'tab', label: 'Merge request', kind: 'tabs', value: tab, changes: true, options: [
       { value: 'overview', label: 'Overview', bones: 'text' },
       { value: 'changes', label: 'Changes', bones: 'list', ...(files && { suffix: files }) },
       { value: 'comments', label: 'Comments', bones: 'comments', suffix: String(number(request.user_notes_count)).slice(0, 8) },
+      // Only an open request can be reviewed: GitLab drops the head of an old one.
+      ...(open ? [{ value: 'review', label: 'Review', bones: 'text' as const, ...(count && { suffix: count }) }] : []),
     ] },
   ];
-  const body = place.tab === 'changes' ? await changes(read, at, place.file, link)
-    : place.tab === 'comments' ? await comments(read, at) : await overview(read, at, request);
+  const body = tab === 'review' ? await review.blocks(folder, iid, string(request.sha))
+    : tab === 'changes' ? await changes(read, at, place.file, link)
+    : tab === 'comments' ? await comments(read, at) : await overview(read, at, request);
   return [...head, ...body];
 }
 

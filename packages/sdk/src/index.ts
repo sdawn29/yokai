@@ -69,7 +69,7 @@ export interface ViewPress {
   args?: Json;
 }
 
-export type ViewIcon = 'branch' | 'checks' | 'user' | 'folder' | 'refresh';
+export type ViewIcon = 'branch' | 'checks' | 'user' | 'folder' | 'refresh' | 'edit';
 
 export interface ViewRow {
   id: string;
@@ -82,6 +82,8 @@ export interface ViewRow {
   /** `page` names the page the row leads to and its Back action, so both work while it loads. */
   open?: ViewPress & { page?: { title: string; back: string; link?: string } };
   lines?: { added: number; removed: number };
+  /** Read under the row, for what does not fit beside the title. */
+  text?: string;
   /** Drawn under the row. */
   diff?: string;
 }

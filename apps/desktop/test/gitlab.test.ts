@@ -6,9 +6,11 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { createRequire } from 'node:module';
 import type { TestContext } from 'node:test';
+import { YokaiError } from '@yokai/workbench-contract';
 import type { ViewActionRef, ViewBlock } from '@yokai/workbench-contract';
 import { discover } from '../src/extension/discovery';
 import { ExtensionManager } from '../src/extension/manager';
+import type { Reviews } from '../src/agents/review-run';
 
 type Project = { host: string; path: string; branch?: string };
 const gitlab = createRequire(__filename)(path.resolve('../../extensions/gitlab/dist/gitlab.js')) as {
@@ -124,7 +126,7 @@ function answers(mine = request(19, 'you', { source_branch: 'token-counts' }), o
   };
 }
 
-async function extension(context: TestContext, responses: object = answers()) {
+async function extension(context: TestContext, responses: object = answers(), reviews?: Reviews, changed: () => void = () => {}) {
   const fixture = await machine(context);
   await fixture.set({ responses });
   const manager = new ExtensionManager(() => {
@@ -135,7 +137,7 @@ async function extension(context: TestContext, responses: object = answers()) {
       onMessage: (callback) => { child.on('message', callback); },
       onExit: (callback) => { child.once('exit', callback); },
     };
-  });
+  }, undefined, undefined, changed, reviews);
   context.after(() => manager.shutdown());
   manager.installTrusted(await discover(path.resolve('../../extensions/gitlab')));
   let revision = 0;
@@ -144,11 +146,13 @@ async function extension(context: TestContext, responses: object = answers()) {
     revision = content.revision;
     return content.blocks;
   };
-  const press = async (ref: ViewActionRef, values: Record<string, string> = {}, folder: string | undefined = fixture.folder) => {
-    await manager.action(view, { ref, dialog: false, revision, values, selected: {} }, { folder, confirm: async () => true });
+  let last: { message?: string; draft?: string } = {};
+  const press = async (ref: ViewActionRef, values: Record<string, string> = {}, folder: string | undefined = fixture.folder,
+    selected: Record<string, string[]> = {}) => {
+    last = await manager.action(view, { ref, dialog: false, revision, values, selected }, { folder, confirm: async () => true });
     return read(folder);
   };
-  return { ...fixture, read, press };
+  return { ...fixture, read, press, result: () => last };
 }
 
 const rows = (blocks: ViewBlock[], id: string) => blocks.flatMap((block) => block.type === 'list' && block.id === id ? block.rows : []);
@@ -289,7 +293,7 @@ test('GitLab text is marked as markdown, and the screens carry icons', async (co
   assert.ok(overview.some((block) => block.type === 'text' && block.markdown && block.text === 'Keeps the model list.'));
   assert.deepEqual(rows(overview, 'checks').map((row) => row.icon), ['checks', 'user']);
   const tabs = overview.find((block) => block.type === 'field');
-  assert.deepEqual(tabs?.type === 'field' && tabs.options?.map((option) => option.bones), ['text', 'list', 'comments']);
+  assert.deepEqual(tabs?.type === 'field' && tabs.options?.map((option) => option.bones), ['text', 'list', 'comments', 'text']);
   const comments = await press({ action: 'tab' }, { tab: 'comments' });
   assert.ok(comments.every((block) => block.type !== 'comment' || block.markdown));
 });
@@ -302,4 +306,121 @@ test('a cut comment closes its code fence before saying so', async (context) => 
   await press(openRow('requests', 'mr17'));
   const comments = await press({ action: 'tab' }, { tab: 'comments' });
   assert.match(comments.find((block) => block.type === 'comment')!.text, /z\n```\n\nThe rest is in GitLab\.$/);
+});
+
+const patch = '@@ -1,2 +1,3 @@\n const a = 1;\n+const b = 2;\n const c = 3;\n';
+
+/** The request's head lives in a bare repository that a stand-in for ssh serves. */
+async function reviewing(context: TestContext) {
+  let finish: (answer: Awaited<ReturnType<Reviews['review']>> | Error) => void = () => {};
+  const asked: { commit: string; agent: string; instructions: string; changed: string[] }[] = [];
+  let stopped = false;
+  const reviews: Reviews = {
+    list: () => [{ id: 'codex', label: 'Codex' }],
+    review: (_name, input, signal) => new Promise((resolve, reject) => {
+      asked.push(input);
+      signal.addEventListener('abort', () => { stopped = true; reject(new Error('stopped')); });
+      finish = (answer) => answer instanceof Error ? reject(answer) : resolve(answer);
+    }),
+  };
+  let changes = 0;
+  const one = request(17, 'alex');
+  const fixture = await extension(context, answers(undefined, one, { [api(`${at(17)}/diffs?per_page=100`)]: [{ new_path: 'src/cache.ts', diff: patch }] }),
+    reviews, () => { changes++; });
+  const { folder, root, git, set } = fixture;
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'one', '--allow-empty');
+  const commit = execFileSync('git', ['-C', folder, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const bare = path.join(root, 'remote.git');
+  execFileSync('git', ['clone', '-q', '--bare', folder, bare]);
+  execFileSync('git', ['-C', bare, 'update-ref', 'refs/merge-requests/17/head', commit]);
+  const ssh = path.join(root, 'ssh');
+  await writeFile(ssh, `#!/bin/sh\nexec git-upload-pack '${bare}'\n`, { mode: 0o700 });
+  git('config', 'core.sshCommand', ssh);
+  git('config', 'ssh.variant', 'simple');
+  const respond = (more: object = {}) => set({ responses: answers(undefined, { ...one, sha: commit, ...more },
+    { [api(`${at(17)}/diffs?per_page=100`)]: [{ new_path: 'src/cache.ts', diff: patch }] }) });
+  await respond();
+  await fixture.read();
+  await fixture.press(openRow('requests', 'mr17'));
+  const open = () => fixture.press({ action: 'tab' }, { tab: 'review' });
+  /** Waits for the background run to reach a screen that has the words. */
+  const until = async (words: string) => {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      const blocks = await fixture.read();
+      if (text(blocks).includes(words)) return blocks;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error(`Never showed ${words}: ${text(await fixture.read())}`);
+  };
+  const started = async (count: number) => {
+    for (let attempt = 0; attempt < 200 && asked.length < count; attempt++) await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.equal(asked.length, count);
+  };
+  return { ...fixture, commit, asked, open, until, started, respond, finish: (answer: Parameters<typeof finish>[0]) => finish(answer),
+    stopped: () => stopped, changes: () => changes };
+}
+
+const found = { findings: [
+  { level: 'high' as const, file: 'src/cache.ts', line: 2, title: 'b is unused', comment: 'Remove b.' },
+  { level: 'low' as const, file: 'other.ts', title: 'Second', comment: 'Note.' },
+], readCheckout: true };
+
+test('a review runs in the background and its ticked findings go to the thread', async (context) => {
+  const at17 = await reviewing(context);
+  const start = await at17.open();
+  assert.ok(start.some((block) => block.type === 'field' && block.id === 'agent' && block.value === 'codex'));
+  assert.ok(text(start).includes('Start review'));
+  const running = await at17.press({ action: 'review' }, { tab: 'review', agent: 'codex' });
+  assert.ok(text(running).includes('Reviewing with Codex') && text(running).includes('Nothing from this branch is run.'));
+  await at17.started(1);
+  assert.equal(at17.asked[0]!.commit, at17.commit);
+  assert.deepEqual(at17.asked[0]!.changed, ['src/cache.ts']);
+  assert.match(at17.asked[0]!.instructions, /!17: Request 17[\s\S]*const b = 2/);
+  at17.finish(found);
+  const done = await at17.until('b is unused');
+  assert.deepEqual(rows(done, 'findings').map((row) => [row.title, row.status?.text, row.meta, row.text, row.selected]), [
+    ['b is unused', 'High', 'src/cache.ts:2', 'Remove b.', true], ['Second', 'Low', 'other.ts', 'Note.', true]]);
+  assert.ok(rows(done, 'findings')[0]!.diff?.includes('+const b = 2;'));
+  const tabs = done.find((block) => block.type === 'field' && block.id === 'tab');
+  assert.equal(tabs?.type === 'field' && tabs.options?.at(-1)?.suffix, '2');
+  assert.ok(at17.changes() > 0);
+
+  const editing = await at17.press({ action: 'edit', row: { list: 'findings', id: 'n0' } }, { tab: 'review' }, undefined, { findings: ['n0'] });
+  assert.ok(editing.some((block) => block.type === 'field' && block.id === 'comment' && block.value === 'Remove b.'));
+  const saved = await at17.press({ action: 'done' }, { tab: 'review', comment: 'Delete b.' });
+  assert.deepEqual(rows(saved, 'findings').map((row) => [row.text, row.selected]), [['Delete b.', true], ['Note.', false]]);
+  await at17.press({ action: 'send' }, { tab: 'review' }, undefined, { findings: ['n0'] });
+  assert.match(at17.result().draft!, /!17[\s\S]*src\/cache\.ts:2[\s\S]*Delete b\./);
+  assert.ok(!at17.result().draft!.includes('Second'));
+  await at17.press({ action: 'send' }, { tab: 'review' }, undefined, { findings: [] });
+  assert.equal(at17.result().draft, undefined);
+  assert.match(at17.result().message!, /at least one/);
+
+  await at17.respond({ sha: 'b'.repeat(40) });
+  assert.ok(text(await at17.read()).includes('New commits since this review'));
+});
+
+test('a review can be stopped, can fail, find nothing, or read only the changed files', async (context) => {
+  const at17 = await reviewing(context);
+  await at17.open();
+  await at17.press({ action: 'review' }, { tab: 'review', agent: 'codex' });
+  await at17.started(1);
+  assert.ok(text(await at17.press({ action: 'stop' }, { tab: 'review' })).includes('Review stopped'));
+  assert.ok(at17.stopped());
+
+  await at17.press({ action: 'review' }, { tab: 'review', agent: 'codex' });
+  await at17.started(2);
+  at17.finish(new YokaiError('INTERNAL', 'usage limit reached'));
+  assert.ok(text(await at17.until('The review failed')).includes('usage limit reached'));
+
+  await at17.press({ action: 'review' }, { tab: 'review', agent: 'codex' });
+  await at17.started(3);
+  at17.finish({ findings: [], readCheckout: false });
+  const clean = text(await at17.until('No findings'));
+  assert.ok(clean.includes('only the changed files'));
+
+  await at17.respond({ sha: 'c'.repeat(40) });
+  await at17.read();
+  await at17.press({ action: 'again' }, { tab: 'review' });
+  assert.ok(text(await at17.until('The review failed')).includes('14 days'));
 });

@@ -16,7 +16,7 @@ const link = z.string().max(2048).refine((value) => {
   return !!url && url.protocol === 'https:' && !url.username && !url.password;
 }, 'Expected an https link without credentials');
 /** The window's own glyphs, by what they stand for. */
-const icon = z.enum(['branch', 'checks', 'user', 'folder', 'refresh']);
+const icon = z.enum(['branch', 'checks', 'user', 'folder', 'refresh', 'edit']);
 const press = z.strictObject({ id, args: json.optional() });
 /** A row that leads to another page says what that page is called and how to leave it, so both work while it loads. */
 const open = press.extend({ page: z.strictObject({ title: longTitle, back: id, link: link.optional() }).optional() });
@@ -38,6 +38,8 @@ const row = z.strictObject({
   /** What pressing the row does. */
   open: open.optional(),
   lines: z.strictObject({ added: z.int().nonnegative(), removed: z.int().nonnegative() }).optional(),
+  /** Read under the row, for what does not fit beside the title. */
+  text: message.optional(),
   /** Drawn under the row, for the one the person opened. */
   diff: diffText.optional(),
 }).refine((item) => !item.open || (item.open.page?.back !== item.open.id

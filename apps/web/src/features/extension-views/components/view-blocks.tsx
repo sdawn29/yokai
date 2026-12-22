@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { turnPatches } from '@yokai/workbench-contract';
 import type { ViewAction, ViewBlock } from '@yokai/workbench-contract';
-import { ArrowRightIcon, BranchIcon, Button, Card, Checkbox, CheckboxIndicator, ChevronLeftIcon, CopyButton, FolderIcon, ListChecksIcon, MessageIcon, RetryIcon, UserIcon, DiffIcon, EmptyState, FileTypeIcon,
+import { ArrowRightIcon, BranchIcon, Button, Card, Checkbox, CheckboxIndicator, ChevronLeftIcon, CopyButton, FolderIcon, ListChecksIcon, MessageIcon, PencilIcon, RetryIcon, UserIcon, DiffIcon, EmptyState, FileTypeIcon,
   FlatTabs, GlobeIcon, IconButton, Loading, Notice, PageGroup, PageHeading, SearchField, Segments, Select, Spinner, StatusLabel, SwitchRow,
   TextareaField, TextField } from '@yokai/ui';
 import { diffLineStyle, MarkdownReply } from '../../sessions';
@@ -13,7 +13,7 @@ import type { Screen } from './view-screen';
 type Of<Type extends ViewBlock['type']> = Extract<ViewBlock, { type: Type }>;
 const variants = { primary: 'primary', secondary: 'secondary', danger: 'danger' } as const;
 
-const icons = { branch: BranchIcon, checks: ListChecksIcon, user: UserIcon, folder: FolderIcon, refresh: RetryIcon };
+const icons = { branch: BranchIcon, checks: ListChecksIcon, user: UserIcon, folder: FolderIcon, refresh: RetryIcon, edit: PencilIcon };
 
 /** An icon on the first line of the text beside it. */
 function LeadIcon({ name }: { name: keyof typeof icons }) {
@@ -81,6 +81,7 @@ function List({ block, screen }: { block: Of<'list'>; screen: Screen }) {
             : <RowText row={row} />}
           <Actions actions={row.actions} screen={screen} row={{ list: block.id, id: row.id }} />
         </div>
+        {row.text && <p className="rule-t m-0 px-3 py-2 text-ui text-muted wrap-anywhere whitespace-pre-wrap">{row.text}</p>}
         {loading ? <div role="status" aria-label="Loading changes" className="rule-t grid gap-2 p-3"><Bone width="w-4/5" /><Bone /><Bone width="w-3/5" /></div>
           : row.diff !== undefined && <DiffLines file={row.title} text={row.diff} />}
       </li>;

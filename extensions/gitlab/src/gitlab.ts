@@ -15,9 +15,9 @@ class Missing extends Error {}
 /** The program ran and said no. A call that was stopped or timed out is not this. */
 class Refused extends GitLabProblem {}
 
-function run(program: string, args: string[], signal: AbortSignal) {
+function run(program: string, args: string[], signal: AbortSignal, timeout = 20_000) {
   return new Promise<string>((resolve, reject) => {
-    execFile(program, args, { signal, timeout: 20_000, maxBuffer: 32 * 1024 * 1024 }, (error, stdout) => {
+    execFile(program, args, { signal, timeout, maxBuffer: 32 * 1024 * 1024 }, (error, stdout) => {
       if (!error) resolve(stdout);
       else if (error.code === 'ENOENT') reject(new Missing());
       else reject(typeof error.code === 'number' ? new Refused('failed') : new GitLabProblem('failed'));
@@ -74,5 +74,19 @@ export async function get(project: Project, endpoint: string, signal: AbortSigna
     return JSON.parse(await run('glab', ['api', path, '--hostname', project.host], signal));
   } catch (error) {
     throw new GitLabProblem(error instanceof Missing ? 'no-tool' : 'failed');
+  }
+}
+
+/**
+ * Brings the request's head into the repository with the person's own git sign-in. No branch is made.
+ * `commit` is what GitLab says the head is, so a fetch of someone else's cannot take its place.
+ */
+export async function fetchHead(folder: string, iid: number, commit: string, signal: AbortSignal) {
+  try {
+    await run('git', ['-C', folder, 'fetch', '--quiet', '--no-tags', '--no-recurse-submodules', 'origin', `refs/merge-requests/${iid}/head`],
+      signal, 120_000);
+    await run('git', ['-C', folder, 'cat-file', '-e', `${commit}^{commit}`], signal);
+  } catch {
+    throw new Error('The change could not be fetched. Check that git fetch works in this project. GitLab removes it 14 days after a request is closed or merged.');
   }
 }

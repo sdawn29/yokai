@@ -25,6 +25,8 @@ export async function programEnvironment(programs: readonly string[] | undefined
   }));
   return {
     ...Object.fromEntries(passed.flatMap((name) => env[name] ? [[name, env[name]]] : [])),
+    // For `git fetch` over SSH. The agent holds the keys and is only asked to use them.
+    ...(programs.includes('git') && env.SSH_AUTH_SOCK && { SSH_AUTH_SOCK: env.SSH_AUTH_SOCK }),
     PATH: [...new Set([...found.filter((folder) => folder !== undefined), ...fallback, ...system])].join(path.delimiter),
   };
 }

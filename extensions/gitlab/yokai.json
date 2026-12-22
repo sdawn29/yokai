@@ -5,6 +5,7 @@
   "version": "0.1.0",
   "main": "dist/index.js",
   "programs": ["glab", "git"],
+  "reviews": true,
   "contributes": {
     "commands": [],
     "views": [{"id": "yokai.gitlab.requests", "title": "GitLab", "location": "pane", "icon": "gitlab"}],
