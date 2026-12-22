@@ -27,12 +27,12 @@ fs.appendFileSync(path.join(__dirname, 'log'), JSON.stringify(args) + '\\n');
 const state = JSON.parse(fs.readFileSync(path.join(__dirname, 'state.json'), 'utf8'));
 if (state.hang) setInterval(() => {}, 1000);
 else if (args[0] === 'auth' && state.killed) process.kill(process.pid, 'SIGKILL');
-else if (args[0] === 'auth') process.exit(state.signedOut ? 1 : 0);
+else if (args[0] === 'auth') setTimeout(() => process.exit(state.signedOut ? 1 : 0), state.slowAuth || 0);
 else if (args.includes('--method')) setTimeout(() => {
   const answer = (state.responses || {})['POST ' + args[1]];
   if (state.dies) process.kill(process.pid, 'SIGKILL');
   else if (answer !== undefined) process.stdout.write(JSON.stringify(answer));
-  else { process.stderr.write(state.stderr || 'glab: 400 fixture-token'); process.exit(1); }
+  else { process.stderr.write(state.stderr || 'glab: 400 fixture-token (HTTP 400)'); process.exit(1); }
 }, 100);
 else if (args[1] in (state.responses || {})) process.stdout.write(JSON.stringify(state.responses[args[1]]));
 else { process.stderr.write('glab: 404 fixture-token'); process.exit(1); }
@@ -158,7 +158,14 @@ async function extension(context: TestContext, responses: object = answers(), re
     last = await manager.action(view, { ref, dialog: false, revision, values, selected }, { folder, confirm: async () => true });
     return read(folder);
   };
-  return { ...fixture, read, press, result: () => last };
+  /** Presses, then cancels while the action is still running. */
+  const cancel = async (ref: ViewActionRef, values: Record<string, string> = {}) => {
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 100);
+    await manager.action(view, { ref, dialog: false, revision, values, selected: {} }, { folder: fixture.folder, signal: stop.signal, confirm: async () => true }).catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 700));
+  };
+  return { ...fixture, read, press, cancel, result: () => last };
 }
 
 const rows = (blocks: ViewBlock[], id: string) => blocks.flatMap((block) => block.type === 'list' && block.id === id ? block.rows : []);
@@ -527,7 +534,7 @@ test('an outdated or unanswered write says so', async (context) => {
   const { read, press, result, set } = await extension(context, all);
   await read();
   await press(openRow('requests', 'mr17'));
-  await set({ responses: all, stderr: 'glab: 409 Conflict' });
+  await set({ responses: all, stderr: 'glab: 409 Conflict (HTTP 409)' });
   await press({ action: 'approve' });
   assert.equal(result().message, 'New commits arrived. Refresh and approve again.');
   await set({ responses: all, dies: true });
@@ -752,4 +759,71 @@ test('a diff program named by the repository does not run', async (context) => {
   await agent.started();
   await assert.rejects(readFile(marker));
   agent.finish('T');
+});
+
+const noteValue = (blocks: ViewBlock[]) => values(blocks)[field(blocks)!];
+
+test('a typed comment survives a lost connection and a look at another tab', async (context) => {
+  const all = answers();
+  const { read, press, set } = await extension(context, all);
+  await read();
+  await press(openRow('requests', 'mr17'));
+  await press({ action: 'tab' }, { tab: 'comments' });
+  await set({ signedOut: true });
+  await press({ action: 'post' }, { note0: 'long thought' });
+  await set({ responses: all });
+  assert.equal(noteValue(await read()), 'long thought');
+  await press({ action: 'tab' }, { tab: 'changes', note0: 'longer thought' });
+  assert.equal(noteValue(await press({ action: 'tab' }, { tab: 'comments' })), 'longer thought');
+});
+
+test('only an answer from GitLab counts as a refusal', async (context) => {
+  const all = answers();
+  const { read, press, result, set } = await extension(context, all);
+  await read();
+  await press(openRow('requests', 'mr17'));
+  await press({ action: 'tab' }, { tab: 'comments' });
+  const unanswered = 'GitLab did not answer. It may have gone through, so check before trying again.';
+  await set({ responses: all, stderr: 'glab: x (HTTP 504)' });
+  await press({ action: 'post' }, { note0: 'a' });
+  assert.equal(result().message, unanswered);
+  await set({ responses: all, stderr: 'Post "https://x/merge_requests/409/notes": EOF' });
+  await press({ action: 'post' }, { note0: 'a' });
+  assert.equal(result().message, unanswered);
+});
+
+test('cancel stops a comment that has not been sent', async (context) => {
+  const all = answers();
+  const { read, press, cancel, set, log } = await extension(context, all);
+  await read();
+  await press(openRow('requests', 'mr17'));
+  await press({ action: 'tab' }, { tab: 'comments' });
+  await set({ responses: all, slowAuth: 300 });
+  await cancel({ action: 'post' }, { note0: 'no' });
+  assert.equal((await writes(log)).length, 0);
+});
+
+test('the default branch is the target even when it was never fetched', async (context) => {
+  const { form, git } = await branching(context);
+  git('update-ref', '-d', 'refs/remotes/origin/main');
+  const blocks = await form();
+  assert.equal(values(blocks).target, 'main');
+  assert.equal(values(blocks).title, 'Count tokens');
+});
+
+test('a push publishes the branch and no tags', async (context) => {
+  const { form, press, until, git, bare } = await branching(context);
+  git('config', 'push.followTags', 'true');
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'tag', '-a', 'v1', '-m', 'v1');
+  await form();
+  await press({ action: 'submit' }, typed);
+  await until('Created !20');
+  assert.equal(execFileSync('git', ['-C', bare, 'tag'], { encoding: 'utf8' }), '');
+});
+
+test('a draft or commit message cannot carry GitLab commands', async (context) => {
+  assert.equal(draft.readDraft('T\n\nText\n/merge\n  /assign @me\n/usr/local/bin stays')!.description, 'Text\n/usr/local/bin stays');
+  const { form, commit } = await branching(context);
+  commit('Subject\n\n/approve\nBody');
+  assert.equal(values(await form()).description, 'Body');
 });

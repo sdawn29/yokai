@@ -93,7 +93,9 @@ export async function send(project: Project, endpoint: string, fields: Record<st
     out = await run('glab', ['api', `projects/${encodeURIComponent(project.path)}/${endpoint}`, '--method', 'POST', '--hostname', project.host,
       ...Object.entries(fields).flatMap(([name, value]) => ['-f', `${name}=${value}`])], signal, 20_000, (_killed, said, status) => {
       // Only a program that ended by itself was answered. A stopped or killed one may have sent it.
-      if (typeof status === 'number') why = /\b409\b/.test(said) ? 'conflict' : 'refused';
+      // Nor is one that ended on a dropped connection or a failing gateway: only GitLab's own no is a refusal.
+      const http = typeof status === 'number' ? Number(/\(HTTP (\d{3})\)/.exec(said)?.[1]) : NaN;
+      if (http >= 400 && http < 500) why = http === 409 ? 'conflict' : 'refused';
     });
   } catch (error) {
     if (error instanceof Missing) throw new GitLabProblem('no-tool');
@@ -129,16 +131,17 @@ export async function fetchHead(folder: string, iid: number, commit: string, sig
 
 const git = async (folder: string, signal: AbortSignal, ...args: string[]) => (await run('git', ['-C', folder, ...args], signal)).trim();
 
-/** The branches `origin` had at the last fetch. */
+/** The branches `origin` had at the last fetch, the ones changed last first. */
 export async function remoteBranches(folder: string, signal: AbortSignal) {
-  const refs = await git(folder, signal, 'for-each-ref', '--format=%(refname:lstrip=3)', 'refs/remotes/origin');
+  const refs = await git(folder, signal, 'for-each-ref', '--sort=-committerdate', '--format=%(refname:lstrip=3)', 'refs/remotes/origin');
   return refs.split('\n').filter((name) => name && name !== 'HEAD' && name.length <= 256);
 }
 
 /** What the branch adds to the target, and how much of it `origin` does not have. */
 export async function commits(folder: string, branch: string, target: string, signal: AbortSignal) {
   // What was fetched before will do when this cannot run.
-  await run('git', ['-C', folder, 'fetch', '--quiet', '--no-tags', '--no-recurse-submodules', 'origin', `refs/heads/${target}`], signal, 120_000)
+  // The refspec is named so that a clone of one branch gets the tracking ref too.
+  await run('git', ['-C', folder, 'fetch', '--quiet', '--no-tags', '--no-recurse-submodules', 'origin', `+refs/heads/${target}:refs/remotes/origin/${target}`], signal, 120_000)
     .catch(() => {});
   const head = `refs/heads/${branch}`;
   const count = async (from: string) => Number(await git(folder, signal, 'rev-list', '--count', `${from}..${head}`));
@@ -152,7 +155,7 @@ export async function commits(folder: string, branch: string, target: string, si
 export async function pushBranch(folder: string, branch: string, signal: AbortSignal) {
   let why = 'git push was refused. Your text is kept.';
   try {
-    await run('git', ['-C', folder, 'push', '--quiet', '--no-recurse-submodules', 'origin', `refs/heads/${branch}:refs/heads/${branch}`],
+    await run('git', ['-C', folder, 'push', '--quiet', '--no-follow-tags', '--no-recurse-submodules', 'origin', `refs/heads/${branch}:refs/heads/${branch}`],
       signal, 120_000, (killed) => { if (killed) why = 'git push took too long. Check the branch before trying again.'; });
   } catch {
     throw new Error(why);

@@ -7,6 +7,8 @@ import { test } from 'node:test';
 import { defaultPreferences } from '@yokai/workbench-contract';
 import type { Preferences } from '@yokai/workbench-contract';
 import { lockdown } from '../src/agents/adapter';
+import { claudeAgent } from '../src/agents/claude-adapter';
+import { fakeClaudeSdk } from './fixtures/claude-sdk';
 import type { Reviews } from '../src/agents/review-run';
 import { AgentSessions } from '../src/agents/sessions';
 import { discover } from '../src/extension/discovery';
@@ -102,4 +104,16 @@ test('text from what an extension sends is written under a review’s lockdown, 
   assert.deepEqual(lockdown('review'), { textOnly: true, locked: true, readsCode: true });
   assert.deepEqual(lockdown('title'), { textOnly: true, locked: false, readsCode: false });
   assert.deepEqual(lockdown(undefined), { textOnly: false, locked: false, readsCode: false });
+});
+
+test('Claude writes for an extension with no tools, settings or hooks', async (context) => {
+  const sdk = fakeClaudeSdk();
+  const thread = claudeAgent('/opt/claude', '/work', [], () => {}, undefined, undefined, undefined, 'write', sdk.load);
+  context.after(() => thread.close());
+  void thread.run({ prompt: 'Write', scenario: 'reply' }, { signal: AbortSignal.timeout(2_000), emitText: () => {}, requestApproval: async () => 'denied' }).catch(() => {});
+  for (let attempt = 0; attempt < 200 && !sdk.queries[0]; attempt++) await new Promise((resolve) => setTimeout(resolve, 5));
+  const { options } = sdk.queries[0]!;
+  assert.deepEqual(options.tools, []);
+  assert.deepEqual(options.settingSources, []);
+  assert.deepEqual(options.settings, { disableAllHooks: true });
 });

@@ -10,7 +10,7 @@ const view = 'yokai.gitlab.requests';
 const extension: ExtensionModule = {
   activate({ views, agents }) {
     const review = reviews(agents, () => views.refresh(view));
-    const act = acts();
+    const act = acts(() => views.refresh(view));
     /** Where the person is, in each project. */
     const places = new Map<string, Place>();
     const place = (folder = '') => places.get(folder) ?? { whose: 'review', tab: 'overview' };
@@ -20,15 +20,16 @@ const extension: ExtensionModule = {
     });
     views.register(view, {
       render: async ({ folder, signal }) => ({ blocks: await screen(folder, place(folder), signal, review, act, create) }),
-      action: async ({ id, args, values, selected }, { folder = '' }) => {
+      action: async ({ id, args, values, selected }, { folder = '', signal }) => {
         const now = place(folder);
+        if (now.open) act.keep(folder, now.open, values);
         if (now.create) {
           const { leave, ...result } = create.action(folder, now.create, id, values);
           if (leave) places.set(folder, { whose: now.whose, tab: 'overview' });
           return result;
         }
         if (id === 'create') {
-          const branch = await create.open(folder);
+          const branch = await create.open(folder, signal);
           if (branch) places.set(folder, { ...now, create: branch });
           return branch ? {} : { message: 'There is no branch to create a request from.' };
         }
@@ -40,7 +41,7 @@ const extension: ExtensionModule = {
           ? values.tab : 'overview' });
         if (id === 'file' && typeof args === 'string') places.set(folder, { ...now, file: now.file === args ? undefined : args });
         if (!now.open) return {};
-        if (id === 'post' || id === 'approve' || id === 'unapprove') return act.action(folder, now.open, id, args, values);
+        if (id === 'post' || id === 'approve' || id === 'unapprove') return act.action(folder, now.open, id, args, values, signal);
         return review.action(folder, now.open, id, args, values, selected);
       },
     });

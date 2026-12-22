@@ -97,7 +97,7 @@ const reviewOptions = {
 /** One `claude` process and one Claude session per Yokai thread. */
 export function claudeAgent(executable: string, workspace: string, additionalDirectories: string[],
   modelsChanged: (models?: AgentModels) => void, initialModel?: string, tools?: ToolRegistry,
-  initialSettings?: AgentModelSettings, ephemeral?: boolean | 'review', load: LoadClaudeSdk = loadClaudeSdk,
+  initialSettings?: AgentModelSettings, ephemeral?: boolean | 'review' | 'write', load: LoadClaudeSdk = loadClaudeSdk,
   promptMs: number = acpLimits.promptMs): AgentThread {
   const turnMs = ephemeral === 'review' ? acpLimits.reviewMs : promptMs;
   let connection: Connection | undefined;
@@ -243,6 +243,8 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
         // Titles and summaries read the thread's text only, and leave no session behind.
         ...(ephemeral && { tools: [], persistSession: false, strictMcpConfig: true }),
         ...(ephemeral === 'review' && reviewOptions),
+        // Text an extension supplies meets no settings of the person's and no hooks.
+        ...(ephemeral === 'write' && { settingSources: [], settings: { disableAllHooks: true } }),
       },
     });
     const opened: Connection = { query, prompts };

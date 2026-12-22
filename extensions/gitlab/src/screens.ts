@@ -69,7 +69,7 @@ function problemScreen(problem: GitLabProblem, place: Place): ViewBlock[] {
 export type ReviewTab = { count(folder: string, iid: number): string | undefined; blocks(folder: string, iid: number, sha: string): Promise<ViewBlock[]> };
 
 /** What a person can write under an open request. */
-export type Acting = { comment(folder: string, iid: number): ViewBlock[] };
+export type Acting = { comment(folder: string, iid: number): ViewBlock[]; note(folder: string, iid: number): string };
 export type Creating = { blocks(folder: string, branch: string): ViewBlock[] | undefined };
 
 export async function screen(folder: string | undefined, place: Place, signal: AbortSignal, review: ReviewTab, act: Acting, create: Creating): Promise<ViewBlock[]> {
@@ -165,7 +165,7 @@ async function detail(read: Read, place: Place, iid: number, folder: string, rev
     open ? read('/user').then(record).then(username).catch(() => undefined) : undefined,
   ]);
   const body = tab === 'changes' ? await changes(read, at, place.file, link)
-    : tab === 'comments' ? [...await comments(read, at), ...(open ? act.comment(folder, iid) : [])]
+    : tab === 'comments' ? [...await comments(read, at, Buffer.byteLength(JSON.stringify(act.note(folder, iid)))), ...(open ? act.comment(folder, iid) : [])]
     : await overview(read, at, request, approval);
   // Approving is for someone else's request. The approval names the commit that was shown.
   const mine = !me || username(request.author) === me;
@@ -236,7 +236,8 @@ async function changes(read: Read, at: string, open: string | undefined, link: s
   ];
 }
 
-async function comments(read: Read, at: string): Promise<ViewBlock[]> {
+/** `taken` is what the typed comment needs of the screen. */
+async function comments(read: Read, at: string, taken: number): Promise<ViewBlock[]> {
   const discussions: Record_[] = [];
   let more = true;
   // Oldest first, so all of them are read. ponytail: ten pages; past that the screen says newer ones are missing.
@@ -259,7 +260,7 @@ async function comments(read: Read, at: string): Promise<ViewBlock[]> {
     return { type: 'comment', markdown: true, author: named(username(item.author), 'unknown'), time: age(item.created_at),
       ...(file && { file: clip(line ? `${file}:${line}` : file, 1024) }), text: text === body ? text : `${text}${fence}\n\nThe rest is in GitLab.` };
   });
-  const shown = fitting(newest, 80_000).reverse();
+  const shown = fitting(newest, Math.max(0, 80_000 - taken)).reverse();
   return [
     ...(more ? [{ type: 'text' as const, text: 'Some newer comments are in GitLab.' }]
       : shown.length < notes.length ? [{ type: 'text' as const, text: `Only the newest ${shown.length} are shown.` }] : []),

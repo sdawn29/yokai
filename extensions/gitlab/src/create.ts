@@ -1,6 +1,6 @@
 /** The new request form. Kept per project and branch while Yokai runs; nothing leaves before Push and create. */
 import type { ExtensionContext, ViewActionResult, ViewBlock } from '@yokai/sdk';
-import { draftInstructions, readDraft } from './draft';
+import { draftInstructions, readDraft, withoutCommands } from './draft';
 import { changeText, commits, get, GitLabProblem, openProject, pushBranch, remoteBranches, send, WriteProblem } from './gitlab';
 import { clip, named, record } from './text';
 
@@ -18,6 +18,8 @@ type Form = {
   problem?: string;
   /** Why the fields hold the newest commit and no draft. */
   note?: string;
+  /** What to check about the list of targets. */
+  targetNote?: string;
   /** Stops the draft. */
   controller: AbortController;
 };
@@ -34,7 +36,7 @@ export function creating(agents: ExtensionContext['agents'], refresh: () => void
       const found = await commits(folder, form.branch, form.target, AbortSignal.timeout(150_000));
       form.unpushed = found.unpushed;
       form.title = named(found.newest.title, form.branch, titleLength);
-      form.description = clip(found.newest.body, descriptionBytes);
+      form.description = clip(withoutCommands(found.newest.body), descriptionBytes);
       if (found.count) await draft(folder, form);
       form.status = found.count ? 'ready' : 'empty';
     } catch {
@@ -95,17 +97,21 @@ export function creating(agents: ExtensionContext['agents'], refresh: () => void
 
   return {
     /** The checked out branch's form, kept from before or started now. Nothing without a branch or a target. */
-    async open(folder: string): Promise<string | undefined> {
-      const signal = AbortSignal.timeout(25_000);
+    async open(folder: string, cancelled: AbortSignal): Promise<string | undefined> {
+      const signal = AbortSignal.any([cancelled, AbortSignal.timeout(25_000)]);
       const project = await openProject(folder, signal);
       const { branch } = project;
       if (!branch) return undefined;
       if (forms.has(key(folder, branch)) && forms.get(key(folder, branch))!.status !== 'empty') return branch;
       const main = await get(project, '', signal).then((value) => String(record(value).default_branch)).catch(() => '');
       const names = (await remoteBranches(folder, signal)).filter((name) => name !== branch);
-      const targets = [...names.filter((name) => name === main), ...names.filter((name) => name !== main)].slice(0, 64);
-      if (!targets.length) return undefined;
-      const form: Form = { branch, targets, target: targets[0]!, title: '', description: '', draft: false, unpushed: 0, status: 'preparing', controller: new AbortController() };
+      // The default branch leads even when it was never fetched.
+      const all = main && main !== branch ? [main, ...names.filter((name) => name !== main)] : names;
+      const targets = all.slice(0, 64);
+      if (!targets.length || cancelled.aborted) return undefined;
+      const form: Form = { branch, targets, target: targets[0]!, title: '', description: '', draft: false, unpushed: 0, status: 'preparing', controller: new AbortController(),
+        ...(!main ? { targetNote: 'GitLab did not name the default branch. Check the target.' }
+          : all.length > targets.length ? { targetNote: 'Only the most recently changed branches are listed.' } : {}) };
       forms.set(key(folder, branch), form);
       void prepare(folder, form);
       return branch;
@@ -146,6 +152,7 @@ export function creating(agents: ExtensionContext['agents'], refresh: () => void
       return [...head,
         { type: 'field', id: 'target', label: 'Target branch', kind: 'select', value: form.target,
           options: form.targets.map((name) => ({ value: name, label: named(name, name) })) },
+        ...(form.targetNote ? [{ type: 'text' as const, text: form.targetNote }] : []),
         ...(drafting ? [{ type: 'loading' as const, text: 'Your agent is writing the title and description' }] : [
           { type: 'field' as const, id: 'title', label: 'Title', kind: 'text' as const, value: form.title },
           { type: 'field' as const, id: 'description', label: 'Description', kind: 'textarea' as const, value: form.description },
