@@ -19,7 +19,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { startAgentMcp } from '../src/agents/agent-mcp';
 import type { ExtensionManifest } from '@yokai/sdk';
 import type { AccessLevel, AgentWork, AgentAttachment, AgentQuestion, AgentUsage } from '@yokai/workbench-contract';
-import type { AgentUpdate } from '@yokai/workbench-contract';
+import type { AgentUpdate, ViewActionRequest } from '@yokai/workbench-contract';
 import type { AgentTurn } from '@yokai/workbench-contract';
 import { defaultCommitPrompt, actionSchemas, viewContent, agentActivityLimits, agentLimits, agentSessionSchema, agentUpdateSchema, agentViewSchema, applyAgentUpdate, defaultPreferences, diffAgentSnapshot, openPaneTabs, retainTabFiles, agentSnapshotSchema, changedFiles, modelSettingsFromCatalog, projectSkillLimits, YokaiError } from '@yokai/workbench-contract';
 import { codexAgent } from '../src/agents/codex-adapter';
@@ -1099,7 +1099,7 @@ test('an edit inside the project can raise the thread to Accept edits, and a com
   assert.equal(session().access, 'edit');
 });
 
-function harness(context: TestContext, credentials?: CredentialBroker) {
+function harness(context: TestContext, credentials?: CredentialBroker, viewChanged?: (id: string) => void) {
   const children: ChildProcess[] = [];
   const manager = new ExtensionManager(() => {
     const child = fork(path.join(__dirname, '../src/extension/entry.js'), [], { env: {}, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
@@ -1110,7 +1110,7 @@ function harness(context: TestContext, credentials?: CredentialBroker) {
       onMessage: (callback) => { child.on('message', callback); },
       onExit: (callback) => { child.once('exit', callback); child.once('error', callback); },
     };
-  }, undefined, credentials);
+  }, undefined, credentials, viewChanged);
   context.after(async () => {
     await manager.shutdown();
     for (const child of children) child.kill();
@@ -2965,4 +2965,121 @@ test('view content refuses nesting, duplicates and oversize content', () => {
     extra: [{ ...text, className: 'red' }],
   };
   for (const [name, blocks] of Object.entries(cases)) assert.equal(viewContent.safeParse({ blocks }).success, false, name);
+});
+
+const actionExtension = `
+  let calls = 0, context;
+  const button = { id: 'save', label: 'Save', args: { n: 1 } };
+  const danger = { id: 'wipe', label: 'Wipe', style: 'danger', confirm: { title: 'Wipe it?', details: ['all'], button: 'Wipe' } };
+  exports.activate = (given) => {
+    context = given;
+    given.commands.register('${IDs.command}', () => ({ message: 'ready' }));
+    given.tools.register('${IDs.tool}', () => ({ echo: '' }));
+    given.views.register('${IDs.view}', {
+      render: ({ folder }) => ({ blocks: [
+        { type: 'text', text: 'Calls ' + calls + ' in ' + folder },
+        { type: 'actions', actions: [button, danger] },
+        { type: 'field', id: 'name', label: 'Name', kind: 'text', value: '' },
+        { type: 'field', id: 'tone', label: 'Tone', kind: 'select', value: 'a', options: [{ value: 'a', label: 'A' }] },
+        { type: 'list', id: 'prs', label: 'Requests', selectable: true, rows: [{ id: '1', title: 'One', actions: [{ id: 'open', label: 'Open', args: 7 }] }] },
+      ] }),
+      action(input) {
+        calls++;
+        if (input.id === 'save' && input.values.name === 'refresh') {
+          for (let i = 0; i < 20; i++) context.views.refresh('${IDs.view}');
+          context.views.refresh('other.extension.view');
+        }
+        if (input.values.name === 'escape') return { open: 'other.extension.view' };
+        if (input.values.name === 'dialog') return { dialog: { title: 'More', blocks: [{ type: 'actions', actions: [{ id: 'inner', label: 'Inner', args: 2 }] }] } };
+        return { message: JSON.stringify(input) };
+      },
+    });
+  };
+`;
+
+function viewRequest(revision: number, action: string, extra: Partial<ViewActionRequest> = {}): ViewActionRequest {
+  return { ref: { action }, dialog: false, revision, values: {}, selected: {}, ...extra };
+}
+
+async function actionManager(context: TestContext, viewChanged?: (id: string) => void) {
+  const { manager } = harness(context, undefined, viewChanged);
+  manager.installTrusted(await discover(await fixture(context, actionExtension)));
+  return manager;
+}
+
+const agree = () => Promise.resolve(true);
+
+test('a view action returns the handler result and reads stored args', async (context) => {
+  const manager = await actionManager(context);
+  const shown = await manager.view(IDs.view, { folder: '/work' });
+  assert.deepEqual(shown.blocks[0], { type: 'text', text: 'Calls 0 in /work' });
+  const saved = await manager.action(IDs.view, viewRequest(shown.revision, 'save', {
+    values: { name: 'Ada' }, selected: { prs: ['1'] },
+  }), { confirm: agree });
+  assert.deepEqual(JSON.parse(saved.message!), { id: 'save', args: { n: 1 }, values: { name: 'Ada' }, selected: { prs: ['1'] } });
+  const opened = await manager.action(IDs.view, viewRequest(shown.revision, 'open', { ref: { action: 'open', row: { list: 'prs', id: '1' } } }), { confirm: agree });
+  assert.equal((JSON.parse(opened.message!) as { args: number }).args, 7);
+  const more = await manager.action(IDs.view, viewRequest(shown.revision, 'save', { values: { name: 'dialog' } }), { confirm: agree });
+  const inner = await manager.action(IDs.view, viewRequest(more.dialog!.revision, 'inner', { dialog: true }), { confirm: agree });
+  assert.equal((JSON.parse(inner.message!) as { args: number }).args, 2);
+});
+
+test('a cancelled confirmation never reaches the extension', async (context) => {
+  const manager = await actionManager(context);
+  const { revision } = await manager.view(IDs.view);
+  const asked: unknown[] = [];
+  const answer = (yes: boolean) => ({ confirm: async (confirmation: unknown) => { asked.push(confirmation); return yes; } });
+  assert.deepEqual(await manager.action(IDs.view, viewRequest(revision, 'wipe'), answer(false)), {});
+  assert.match(((await manager.view(IDs.view)).blocks[0] as { text: string }).text, /^Calls 0/);
+  assert.ok((await manager.action(IDs.view, viewRequest(revision, 'wipe'), answer(true))).message);
+  assert.deepEqual(asked[1], { title: 'Wipe it?', details: ['all'], confirm: 'Wipe', danger: true });
+});
+
+test('a stale or invented action is refused', async (context) => {
+  const manager = await actionManager(context);
+  const { revision } = await manager.view(IDs.view);
+  await assert.rejects(manager.action(IDs.view, viewRequest(revision + 1, 'save'), { confirm: agree }), { code: 'BUSY' });
+  for (const request of [
+    viewRequest(revision, 'drop'),
+    viewRequest(revision, 'open', { ref: { action: 'open', row: { list: 'prs', id: '2' } } }),
+    viewRequest(revision, 'save', { values: { ghost: 'x' } }),
+    viewRequest(revision, 'save', { values: { tone: 'z' } }),
+    viewRequest(revision, 'save', { values: { name: true } }),
+    viewRequest(revision, 'save', { selected: { prs: ['2'] } }),
+    viewRequest(revision, 'save', { values: { name: 'x'.repeat(65_537) } }),
+  ]) await assert.rejects(manager.action(IDs.view, request, { confirm: agree }), { code: 'INVALID_REQUEST' });
+  assert.match(((await manager.view(IDs.view)).blocks[0] as { text: string }).text, /^Calls 0/);
+});
+
+test('function views still work and other views\' targets are refused', async (context) => {
+  const manager = await actionManager(context);
+  const { revision } = await manager.view(IDs.view);
+  await assert.rejects(manager.action(IDs.view, viewRequest(revision, 'save', { values: { name: 'escape' } }), { confirm: agree }), { code: 'INVALID_OUTPUT' });
+
+  const plain = harness(context).manager;
+  plain.installTrusted(await discover(sampleFolder));
+  const shown = await plain.view(IDs.view);
+  await assert.rejects(plain.action(IDs.view, viewRequest(shown.revision, 'save'), { confirm: agree }), { code: 'INVALID_REQUEST' });
+
+  const big = harness(context).manager;
+  big.installTrusted(await discover(await fixture(context, `
+    exports.activate = ({commands, tools, views}) => {
+      commands.register('${IDs.command}', () => ({message: ''}));
+      tools.register('${IDs.tool}', () => ({echo: ''}));
+      views.register('${IDs.view}', () => ({blocks: Array.from({length: 30}, () => ({type: 'text', text: 'x'.repeat(4000)}))}));
+    };
+  `)));
+  await assert.rejects(big.view(IDs.view), { code: 'INVALID_OUTPUT' });
+  assert.equal(big.snapshot().extensions[0]?.status, 'active');
+});
+
+test('refresh is reported for own views only, at most four a second', async (context) => {
+  const changed: string[] = [];
+  const manager = await actionManager(context, (id) => changed.push(id));
+  const { revision } = await manager.view(IDs.view);
+  await manager.action(IDs.view, viewRequest(revision, 'save', { values: { name: 'refresh' } }), { confirm: agree });
+  await setTimeout(150);
+  assert.deepEqual(changed, [IDs.view]);
+  await setTimeout(200);
+  assert.deepEqual(changed, [IDs.view, IDs.view]);
 });

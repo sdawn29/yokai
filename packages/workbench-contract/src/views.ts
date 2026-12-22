@@ -64,6 +64,9 @@ const blocks = z.array(block).max(viewLimits.blocks).superRefine((list, context)
   const refuse = (problem: string) => context.addIssue({ code: 'custom', message: problem });
   if (all.length > viewLimits.blocks) refuse('Too many blocks');
   const seen = new Set<string>();
+  const buttons = all.flatMap((item) => item.type === 'actions' || item.type === 'notice' || item.type === 'empty'
+    ? item.actions ?? [] : item.type === 'field' && item.changes ? [item] : []);
+  if (new Set(buttons.map((item) => item.id)).size !== buttons.length) refuse('Action ids must be unique in a view');
   for (const item of all) {
     if (item.type !== 'list' && item.type !== 'field') continue;
     if (seen.has(item.id)) refuse('List and field ids must be unique');

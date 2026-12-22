@@ -122,7 +122,7 @@ const actions = {
     result: z.enum(['saved', 'removed']).nullable(),
   },
   command: { args: z.strictObject(operation), result: commandResult },
-  view: { args: z.strictObject(operation), result: viewContent },
+  view: { args: z.strictObject(operation), result: viewContent.extend({ revision: z.int().nonnegative() }) },
   tool: { args: z.strictObject({ ...operation, input: json }), result: json },
   cancel: { args: z.strictObject({ requestId: z.uuid() }), result: z.null() },
 };

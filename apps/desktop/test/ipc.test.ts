@@ -97,7 +97,7 @@ function handler(tool: IpcHandlers['tool']): IpcHandlers {
     setEnabled: async () => null,
     updateExtensionCredential: async () => null,
     command: async () => ({ message: 'ok' }),
-    view: async () => ({ blocks: [] }),
+    view: async () => ({ blocks: [], revision: 1 }),
     cancel: async () => null,
     tool,
   };

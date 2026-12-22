@@ -4,10 +4,11 @@ import Ajv from 'ajv';
 import type { ValidateFunction } from 'ajv';
 import { extensionErrorCodes } from '@yokai/sdk';
 import type { ExtensionContext, ExtensionModule, Invocation, Json, ToolContribution } from '@yokai/sdk';
-import { YokaiError, problem } from '@yokai/workbench-contract';
+import { YokaiError, flatBlocks, problem, viewLimits } from '@yokai/workbench-contract';
+import type { ViewBlock } from '@yokai/workbench-contract';
 import { hostRequest, RPC_VERSION } from '../shared/rpc';
 import type { CredentialFormat, HostMessage, HostRequest } from '../shared/rpc';
-import { commandResult, fitsJsonBudget, json, viewContent } from '../shared/validation';
+import { commandResult, fitsJsonBudget, json, viewActionResult, viewContent } from '../shared/validation';
 
 type CredentialResult = Extract<HostRequest, { op: 'credential-result' }>['result'];
 
@@ -33,8 +34,14 @@ function moduleExports(value: unknown): value is ExtensionModule {
     (!('deactivate' in value) || typeof value.deactivate === 'function');
 }
 
-function parseOutput<T>(schema: z.ZodType<T>, value: unknown): T {
-  const parsed = fitsJsonBudget(value) && schema.safeParse(value);
+function isHandler(value: unknown) {
+  if (typeof value === 'function') return true;
+  return typeof value === 'object' && value !== null &&
+    'render' in value && typeof value.render === 'function' && 'action' in value && typeof value.action === 'function';
+}
+
+function parseOutput<T>(schema: z.ZodType<T>, value: unknown, maxBytes?: number): T {
+  const parsed = fitsJsonBudget(value, maxBytes) && schema.safeParse(value);
   if (!parsed || !parsed.success) throw new YokaiError('INVALID_OUTPUT', 'Extension returned invalid data');
   return parsed.data;
 }
@@ -76,7 +83,7 @@ export function startHost(send: (message: HostMessage) => void, listen: (receive
 
     function register<Handler>(map: Map<string, Handler>, declared: { id: string }[], id: string, handler: Handler) {
       if (state !== 'activating' || !declared.some((entry) => entry.id === id) ||
-          map.has(id) || typeof handler !== 'function') {
+          map.has(id) || !isHandler(handler)) {
         throw new YokaiError('EXTENSION_FAILED', 'Invalid or duplicate contribution registration');
       }
       map.set(id, handler);
@@ -90,7 +97,12 @@ export function startHost(send: (message: HostMessage) => void, listen: (receive
     await extension.activate({
       signal: lifetime.signal,
       commands: { register: (id, handler) => register(commands, contributes.commands, id, handler) },
-      views: { register: (id, handler) => register(views, contributes.views, id, handler), refresh: () => {} },
+      views: {
+        register: (id, handler) => register(views, contributes.views, id, handler),
+        refresh: (id) => {
+          if (state === 'active' && views.has(id)) send({ v: RPC_VERSION, kind: 'refresh', view: id });
+        },
+      },
       tools: { register: (id, handler) => register(tools, contributes.tools, id, handler) },
       subscriptions,
       log,
@@ -144,6 +156,12 @@ export function startHost(send: (message: HostMessage) => void, listen: (receive
     });
   }
 
+  function requireOwnCommands(blocks: readonly ViewBlock[]) {
+    if (flatBlocks(blocks).some((block) => block.type === 'command' && !commands.has(block.commandId))) {
+      throw new YokaiError('INVALID_OUTPUT', 'A view can only link to commands declared by its extension');
+    }
+  }
+
   async function invoke(request: Exclude<HostRequest, { op: 'cancel' | 'credential-result' }>, context: Invocation): Promise<Json> {
     if (request.op === 'activate') return activate(request);
     if (request.op === 'deactivate') return deactivate();
@@ -157,13 +175,23 @@ export function startHost(send: (message: HostMessage) => void, listen: (receive
     }
     if (request.op === 'view') {
       const view = views.get(request.contribution);
-      const handler = typeof view === 'function' ? view : view?.render;
-      if (handler) {
-        const content = parseOutput(viewContent, await handler(context));
-        if (content.blocks.some((block) => block.type === 'command' && !commands.has(block.commandId))) {
-          throw new YokaiError('INVALID_OUTPUT', 'A view can only link to commands declared by its extension');
-        }
+      const render = typeof view === 'function' ? view : view?.render;
+      if (render) {
+        const content = parseOutput(viewContent, await render({ ...context, folder: request.folder }), viewLimits.contentBytes);
+        requireOwnCommands(content.blocks);
         return content;
+      }
+    }
+    if (request.op === 'action') {
+      const view = views.get(request.contribution);
+      if (typeof view === 'object') {
+        const result = parseOutput(viewActionResult, await view.action(request.input, { ...context, folder: request.folder }),
+          viewLimits.contentBytes);
+        if (result.dialog) requireOwnCommands(result.dialog.blocks);
+        if (result.open && !views.has(result.open)) {
+          throw new YokaiError('INVALID_OUTPUT', 'A view can only open views declared by its extension');
+        }
+        return result;
       }
     }
     if (request.op === 'tool') {

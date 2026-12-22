@@ -4,7 +4,7 @@ import { valid } from 'semver';
 
 import { commandContribution, contributionId, extensionId, jsonSchema, title, toolSummary, viewContribution } from '@yokai/workbench-contract';
 
-export { commandResult, contributionId, json, message, viewContent } from '@yokai/workbench-contract';
+export { commandResult, contributionId, json, message, viewActionResult, viewContent } from '@yokai/workbench-contract';
 
 const credentialEndpoint = z.string().max(1024).transform((value, context) => {
   const url = URL.parse(value);

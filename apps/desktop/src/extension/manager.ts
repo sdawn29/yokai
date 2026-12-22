@@ -1,8 +1,9 @@
 import type { Json } from '@yokai/sdk';
 import { desktopLimits } from '../config/constants';
-import type { ExtensionSummary, Workbench } from '@yokai/workbench-contract';
+import type { Confirmation, ExtensionSummary, ViewActionRequest, Workbench } from '@yokai/workbench-contract';
 import { problem, YokaiError } from '@yokai/workbench-contract';
-import { commandResult, viewContent } from '../shared/validation';
+import { commandResult, viewActionResult, viewContent } from '../shared/validation';
+import { Screens } from './screens';
 import { verifyEntry } from './discovery';
 import type { Candidate } from './discovery';
 import { Supervisor } from './supervisor';
@@ -30,11 +31,14 @@ function ownerId(contribution: string) {
 export class ExtensionManager {
   private readonly records = new Map<string, ExtensionRecord>();
   private revision = 0;
+  private readonly screens = new Screens();
+  private readonly refreshes = new Map<string, { timer: NodeJS.Timeout; again: boolean }>();
 
   constructor(
     private readonly spawn: (candidate: Candidate) => Transport,
     private readonly changed: () => void = () => {},
     private readonly credentials?: CredentialBroker,
+    private readonly viewChanged: (id: string) => void = () => {},
   ) {}
 
   installTrusted(candidate: Candidate) {
@@ -99,6 +103,7 @@ export class ExtensionManager {
     await record.activation?.catch(() => undefined);
     record.host = undefined;
     record.status = 'disabled';
+    this.forget(record);
     this.publish();
   }
 
@@ -113,11 +118,50 @@ export class ExtensionManager {
     return output.data;
   }
 
-  async view(id: string, signal?: AbortSignal) {
+  async view(id: string, { folder, signal }: { folder?: string; signal?: AbortSignal } = {}) {
     const host = await this.findHost('views', id, signal);
-    const output = viewContent.safeParse(await host.call({ op: 'view', contribution: id }, signal));
+    const output = viewContent.safeParse(await host.call({ op: 'view', contribution: id, folder }, signal));
     if (!output.success) throw new YokaiError('INVALID_OUTPUT', 'Invalid view result');
-    return output.data;
+    return { ...output.data, revision: this.screens.store(id, 'view', output.data.blocks) };
+  }
+
+  async action(id: string, request: ViewActionRequest, { folder, signal, confirm }: {
+    folder?: string; signal?: AbortSignal; confirm(confirmation: Confirmation): Promise<boolean>;
+  }) {
+    const host = await this.findHost('views', id, signal);
+    const { input, confirmation } = this.screens.resolve(id, request);
+    if (confirmation && !await confirm(confirmation)) return {};
+    signal?.throwIfAborted();
+    const output = viewActionResult.safeParse(await host.call({ op: 'action', contribution: id, folder, input }, signal));
+    if (!output.success) throw new YokaiError('INVALID_OUTPUT', 'Invalid view action result');
+    const { dialog, ...result } = output.data;
+    if (result.close) this.screens.closeDialog(id);
+    return { ...result, ...(dialog && { dialog: { ...dialog, revision: this.screens.store(id, 'dialog', dialog.blocks) } }) };
+  }
+
+  /** At once, then at most every 250 ms, so a render that asks for another cannot spin. */
+  private refresh(id: string) {
+    const waiting = this.refreshes.get(id);
+    if (waiting) {
+      waiting.again = true;
+      return;
+    }
+    this.viewChanged(id);
+    const entry = { again: false, timer: setTimeout(() => {
+      this.refreshes.delete(id);
+      if (entry.again) this.refresh(id);
+    }, 250) };
+    this.refreshes.set(id, entry);
+  }
+
+  private forget(record: ExtensionRecord) {
+    const prefix = record.candidate.manifest.id + '.';
+    this.screens.drop(record.candidate.manifest.id);
+    for (const [id, { timer }] of this.refreshes) {
+      if (!id.startsWith(prefix)) continue;
+      clearTimeout(timer);
+      this.refreshes.delete(id);
+    }
   }
 
   async tool(id: string, input: Json, signal?: AbortSignal, source: 'agent' | 'workbench' = 'agent') {
@@ -176,6 +220,8 @@ export class ExtensionManager {
           throw new YokaiError('FORBIDDEN', 'This contribution has no credential grant.');
         }
         return this.credentials.get(scope, signal, format, input);
+      }, (view) => {
+        if (ownerId(view) === record.candidate.manifest.id) this.refresh(view);
       });
       record.host = host;
       const { entry, manifest } = record.candidate;
@@ -195,6 +241,7 @@ export class ExtensionManager {
 
   private fail(record: ExtensionRecord, error: unknown) {
     record.status = 'failed';
+    this.forget(record);
     record.error = problem(error, { code: 'EXTENSION_FAILED', message: 'Extension could not activate' });
     this.publish();
   }

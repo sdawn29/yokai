@@ -38,6 +38,7 @@ export class Supervisor {
     log: (message: string) => void,
     private readonly getCredential?: (contribution: string, input: Json | undefined,
       format: CredentialFormat, signal: AbortSignal) => Promise<Json>,
+    refresh: (view: string) => void = () => {},
   ) {
     transport.onExit(() => this.close(new YokaiError('HOST_EXITED', 'Extension host exited'), false));
     transport.onMessage((value) => {
@@ -50,6 +51,8 @@ export class Supervisor {
       const response = parsed.data;
       if (response.kind === 'log') {
         log(response.message);
+      } else if (response.kind === 'refresh') {
+        refresh(response.view);
       } else if (response.kind === 'credential-get') {
         void this.readCredential(response.id, response.format);
       } else if (response.kind === 'error') {

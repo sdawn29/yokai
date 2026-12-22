@@ -498,7 +498,7 @@ export const handlers: IpcHandlers = {
   },
   updateExtensionCredential,
   command: ({ id, requestId }) => run(requestId, (signal) => manager.command(id, signal)),
-  view: ({ id, requestId }) => run(requestId, (signal) => manager.view(id, signal)),
+  view: ({ id, requestId }) => run(requestId, (signal) => manager.view(id, { signal })),
   tool: ({ id, requestId, input }) => run(requestId, (signal) => manager.tool(id, input, signal, 'workbench')),
   cancel: async ({ requestId }) => {
     operations.get(requestId)?.abort();
