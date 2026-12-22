@@ -51,11 +51,11 @@ function permissions(access: AccessLevel, limits: Awaited<ReturnType<typeof code
     : { sandboxPolicy: readOnly, approvalPolicy: 'on-request', approvalsReviewer: 'user' };
 }
 
-/** For a review: the person's MCP servers, apps and plugins, which the read-only sandbox does not reach, are off. */
+/** For a review: the person's MCP servers, apps, plugins and web search, which the read-only sandbox does not reach, are off. */
 async function nothingLoaded(server: CodexRpc) {
   const { config } = await server.request('config/read', {}, z.object({ config: z.object({ mcp_servers: z.record(z.string(), z.unknown()).nullish() }) }));
   return { mcp_servers: Object.fromEntries(Object.keys(config.mcp_servers ?? {}).map((name) => [name, { enabled: false }])),
-    features: { apps: false, plugins: false } };
+    features: { apps: false, plugins: false }, web_search: 'disabled' };
 }
 
 export function codexAgent(executable: string, workspace: string, additionalDirectories: string[],

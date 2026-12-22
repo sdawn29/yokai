@@ -53,7 +53,7 @@ test('Codex reviews in its read-only sandbox with the person’s MCP servers, ap
   const { workspace, executable } = await fixture(context, 'codex-server.mjs');
   const thread = codexAgent(executable, workspace, [], () => {}, undefined, undefined, undefined, true, false, true);
   const seen = JSON.parse(await ask(context, thread, 'review launch')) as Record<string, unknown>;
-  assert.deepEqual(seen.config, { mcp_servers: { mine: { enabled: false }, other: { enabled: false } }, features: { apps: false, plugins: false } });
+  assert.deepEqual(seen.config, { mcp_servers: { mine: { enabled: false }, other: { enabled: false } }, features: { apps: false, plugins: false }, web_search: 'disabled' });
   assert.deepEqual(seen.sandbox, { type: 'readOnly', networkAccess: false });
   assert.equal(seen.developer, null);
 });
