@@ -9,7 +9,7 @@ import { readActivityFile } from './activity-file';
 const run = promisify(execFile);
 
 /** A repository's own config can name programs to run. These, and `filtersOff`, leave it nothing to run while reading. */
-const hardening = ['--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.allow=never'];
+export const hardening = ['--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.allow=never'];
 
 export async function git(folder: string, args: string[], signal: AbortSignal, maxBuffer = 1024 * 1024, config: NodeJS.ProcessEnv = {}) {
   // GIT_DIR and its like would point these commands at another repository.
