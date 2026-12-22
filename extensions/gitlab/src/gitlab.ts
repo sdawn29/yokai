@@ -1,4 +1,4 @@
-/** Reads a project's GitLab through `git` and the person's signed in `glab`. Nothing here writes. */
+/** Reads a project's GitLab through `git` and the person's signed in `glab`. Only `send` writes. */
 import { execFile } from 'node:child_process';
 
 export type Project = { host: string; path: string; branch?: string };
@@ -15,10 +15,10 @@ class Missing extends Error {}
 /** The program ran and said no. A call that was stopped or timed out is not this. */
 class Refused extends GitLabProblem {}
 
-function run(program: string, args: string[], signal: AbortSignal, timeout = 20_000, failed?: (killed: boolean, said: string) => void) {
+function run(program: string, args: string[], signal: AbortSignal, timeout = 20_000, failed?: (killed: boolean, said: string, status: unknown) => void) {
   return new Promise<string>((resolve, reject) => {
     execFile(program, args, { signal, timeout, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
-      if (error) failed?.(Boolean(error.killed), stderr);
+      if (error) failed?.(Boolean(error.killed), stderr, error.code);
       if (!error) resolve(stdout);
       else if (error.code === 'ENOENT') reject(new Missing());
       else reject(typeof error.code === 'number' ? new Refused('failed') : new GitLabProblem('failed'));
@@ -76,6 +76,30 @@ export async function get(project: Project, endpoint: string, signal: AbortSigna
   } catch (error) {
     throw new GitLabProblem(error instanceof Missing ? 'no-tool' : 'failed');
   }
+}
+
+/** Why a write did not happen. `unknown` is when it may have happened all the same. */
+export class WriteProblem extends Error {
+  constructor(readonly why: 'refused' | 'conflict' | 'unknown') {
+    super(`GitLab write: ${why}`);
+  }
+}
+
+/** One POST under the project, never tried again. Values are sent as the text they are. */
+export async function send(project: Project, endpoint: string, fields: Record<string, string>, signal: AbortSignal): Promise<unknown> {
+  let why: WriteProblem['why'] = 'unknown';
+  let out: string;
+  try {
+    out = await run('glab', ['api', `projects/${encodeURIComponent(project.path)}/${endpoint}`, '--method', 'POST', '--hostname', project.host,
+      ...Object.entries(fields).flatMap(([name, value]) => ['-f', `${name}=${value}`])], signal, 20_000, (_killed, said, status) => {
+      // Only a program that ended by itself was answered. A stopped or killed one may have sent it.
+      if (typeof status === 'number') why = /\b409\b/.test(said) ? 'conflict' : 'refused';
+    });
+  } catch (error) {
+    if (error instanceof Missing) throw new GitLabProblem('no-tool');
+    throw new WriteProblem(why);
+  }
+  return out.trim() ? JSON.parse(out) : undefined;
 }
 
 /**

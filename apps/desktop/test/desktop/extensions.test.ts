@@ -629,8 +629,13 @@ test('GitLab merge requests open from the pane to a diff', { timeout: 60_000 }, 
   await writeFile(path.join(tools, 'glab'), `#!${process.execPath}
 const args = process.argv.slice(2);
 const answers = ${JSON.stringify(answers)};
-if (args[0] === 'api') {
+const fs = require('node:fs'), approved = __filename + '.approved';
+if (args.includes('--method')) {
+  if (args[1].endsWith('/approve')) fs.writeFileSync(approved, '');
+  process.stdout.write('{}');
+} else if (args[0] === 'api') {
   if (!(args[1] in answers)) process.exit(1);
+  if (args[1].endsWith('/approvals')) answers[args[1]].user_has_approved = fs.existsSync(approved);
   // A slow request and diff, so the waits can be seen.
   const slow = args[1].includes('/diffs') || args[1].endsWith('merge_requests/17');
   setTimeout(() => process.stdout.write(JSON.stringify(answers[args[1]])), slow ? 1500 : 0);
@@ -682,6 +687,18 @@ if (args[0] === 'api') {
   await pane.getByText('if (saved) return saved;').waitFor();
   await pane.getByRole('tab', { name: /Comments/ }).click();
   await pane.locator('.markdown-reply code', { hasText: 'clear()' }).waitFor();
+  const comment = pane.getByRole('textbox', { name: 'Comment' });
+  await comment.fill('Yes, it should.');
+  await pane.getByRole('button', { name: 'Post comment' }).click();
+  // A posted comment leaves the field empty.
+  await page.waitForFunction(() => Array.from(document.querySelectorAll('textarea')).some((area) => area.value === '' && area.closest('aside')));
+  assert.equal(await comment.inputValue(), '');
+  const asked = application.waitForEvent('window');
+  await pane.getByRole('button', { name: 'Approve' }).click();
+  const confirm = await asked;
+  await confirm.getByText('Your approval is posted on GitLab').waitFor();
+  await confirm.getByRole('button', { name: 'Approve' }).click();
+  await pane.getByRole('button', { name: 'Revoke approval' }).waitFor();
 });
 
 test('a GitLab review runs in a copy and its findings go to the message box', { timeout: 90_000 }, async (context) => {

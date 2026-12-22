@@ -28,6 +28,12 @@ const state = JSON.parse(fs.readFileSync(path.join(__dirname, 'state.json'), 'ut
 if (state.hang) setInterval(() => {}, 1000);
 else if (args[0] === 'auth' && state.killed) process.kill(process.pid, 'SIGKILL');
 else if (args[0] === 'auth') process.exit(state.signedOut ? 1 : 0);
+else if (args.includes('--method')) setTimeout(() => {
+  const answer = (state.responses || {})['POST ' + args[1]];
+  if (state.dies) process.kill(process.pid, 'SIGKILL');
+  else if (answer !== undefined) process.stdout.write(JSON.stringify(answer));
+  else { process.stderr.write(state.stderr || 'glab: 400 fixture-token'); process.exit(1); }
+}, 100);
 else if (args[1] in (state.responses || {})) process.stdout.write(JSON.stringify(state.responses[args[1]]));
 else { process.stderr.write('glab: 404 fixture-token'); process.exit(1); }
 `;
@@ -468,4 +474,72 @@ test('a fetch that fails says why', async (context) => {
   await at17.press({ action: 'tab' }, { tab: 'review' });
   await at17.press({ action: 'review' }, { tab: 'review', agent: 'codex' });
   assert.match(text(await at17.until('could not sign in')), /could not sign in/);
+});
+
+const writes = async (log: () => Promise<string[][]>) => (await log()).filter((args) => args.includes('--method'));
+const approvals = (more: object = {}) => ({ [api(`${at(17)}/approvals`)]: { approved: false, approvals_left: 1, approved_by: [], user_has_approved: false, ...more } });
+const actions = (blocks: ViewBlock[]) => blocks.flatMap((block) => block.type === 'actions' ? block.actions : []);
+const field = (blocks: ViewBlock[]) => blocks.flatMap((block) => block.type === 'field' && block.kind === 'textarea' ? [block.id] : [])[0];
+
+test('a comment is posted as typed, and a refused one is kept', async (context) => {
+  const fixture = await extension(context);
+  const { read, press, result, set, log } = fixture;
+  await read();
+  await press(openRow('requests', 'mr17'));
+  assert.equal(field(await press({ action: 'tab' }, { tab: 'comments' })), 'note0');
+  const refused = await press({ action: 'post' }, { note0: 'kept' });
+  assert.equal(result().message, 'GitLab refused the comment. Your text is kept.');
+  assert.equal(field(refused), 'note0');
+  await set({ responses: { ...answers(), [`POST ${api(`${at(17)}/notes`)}`]: { id: 1 } } });
+  const posted = await press({ action: 'post' }, { note0: '@x=1\nsecond' });
+  assert.equal(field(posted), 'note1');
+  assert.deepEqual((await writes(log)).at(-1), ['api', api(`${at(17)}/notes`), '--method', 'POST', '--hostname', 'gitlab.example.com', '-f', 'body=@x=1\nsecond']);
+});
+
+test('approval names the commit shown, and can be revoked', async (context) => {
+  const merged = request(20, 'alex', { state: 'merged' });
+  const all = answers(undefined, undefined, { ...approvals(), [api(at(19))]: request(19, 'you'), [api(at(20))]: merged });
+  const { read, press, set, log } = await extension(context, all);
+  await read();
+  const shown = await press(openRow('requests', 'mr17'));
+  const approve = actions(shown).find((item) => item.id === 'approve')!;
+  assert.equal(approve.args, 'sha17');
+  assert.equal(approve.confirm?.button, 'Approve');
+  await set({ responses: { ...all, ...approvals({ user_has_approved: true }), [`POST ${api(`${at(17)}/approve`)}`]: {}, [`POST ${api(`${at(17)}/unapprove`)}`]: {} } });
+  const approved = await press({ action: 'approve' });
+  assert.ok((await writes(log)).at(-1)!.includes('sha=sha17'));
+  assert.equal(actions(approved).find((item) => item.id === 'unapprove')!.label, 'Revoke approval');
+  await press({ action: 'unapprove' });
+  assert.equal((await writes(log)).at(-1)![1], api(`${at(17)}/unapprove`));
+  // A request that is yours, or already merged, has neither.
+  const mine = request(19, 'you', { source_branch: 'token-counts' });
+  await set({ responses: { ...all, [list()]: [mine, merged], [api(at(19))]: mine } });
+  for (const [from, id] of [['branch', 'mr19'], ['requests', 'mr20']] as const) {
+    await press({ action: 'back' });
+    const blocks = await press(openRow(from, id));
+    assert.deepEqual(actions(blocks).filter((item) => /approve/.test(item.id)), [], id);
+  }
+});
+
+test('an outdated or unanswered write says so', async (context) => {
+  const all = answers(undefined, undefined, approvals());
+  const { read, press, result, set } = await extension(context, all);
+  await read();
+  await press(openRow('requests', 'mr17'));
+  await set({ responses: all, stderr: 'glab: 409 Conflict' });
+  await press({ action: 'approve' });
+  assert.equal(result().message, 'New commits arrived. Refresh and approve again.');
+  await set({ responses: all, dies: true });
+  await press({ action: 'approve' });
+  assert.equal(result().message, 'GitLab did not answer. It may have gone through, so check before trying again.');
+});
+
+test('a second press while a write runs does nothing', async (context) => {
+  const all = answers(undefined, undefined, { [`POST ${api(`${at(17)}/notes`)}`]: { id: 1 } });
+  const { read, press, log } = await extension(context, all);
+  await read();
+  await press(openRow('requests', 'mr17'));
+  await press({ action: 'tab' }, { tab: 'comments' });
+  await Promise.all([press({ action: 'post' }, { note0: 'once' }), press({ action: 'post' }, { note0: 'once' })]);
+  assert.equal((await writes(log)).length, 1);
 });

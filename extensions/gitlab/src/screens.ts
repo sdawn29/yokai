@@ -63,13 +63,16 @@ function problemScreen(problem: GitLabProblem, place: Place): ViewBlock[] {
 
 export type ReviewTab = { count(folder: string, iid: number): string | undefined; blocks(folder: string, iid: number, sha: string): Promise<ViewBlock[]> };
 
-export async function screen(folder: string | undefined, place: Place, signal: AbortSignal, review: ReviewTab): Promise<ViewBlock[]> {
+/** What a person can write under an open request. */
+export type Acting = { comment(folder: string, iid: number): ViewBlock[] };
+
+export async function screen(folder: string | undefined, place: Place, signal: AbortSignal, review: ReviewTab, act: Acting): Promise<ViewBlock[]> {
   // Under the host's own limit, so a slow GitLab gives a screen and not a stopped extension.
   const limited = AbortSignal.any([signal, AbortSignal.timeout(25_000)]);
   try {
     const project = await openProject(folder, limited);
     const read = (endpoint: string) => get(project, endpoint, limited);
-    return place.open ? await detail(read, place, place.open, folder!, review) : await list(project, read, place);
+    return place.open ? await detail(read, place, place.open, folder!, review, act) : await list(project, read, place);
   } catch (error) {
     if (error instanceof GitLabProblem) return problemScreen(error, place);
     throw error;
@@ -120,7 +123,7 @@ async function list(project: Project, read: Read, place: Place): Promise<ViewBlo
   ];
 }
 
-async function detail(read: Read, place: Place, iid: number, folder: string, review: ReviewTab): Promise<ViewBlock[]> {
+async function detail(read: Read, place: Place, iid: number, folder: string, review: ReviewTab, act: Acting): Promise<ViewBlock[]> {
   const at = `merge_requests/${iid}`;
   const request = record(await read(at));
   const link = webLink(request.web_url);
@@ -144,16 +147,25 @@ async function detail(read: Read, place: Place, iid: number, folder: string, rev
       ...(open ? [{ value: 'review', label: 'Review', bones: 'text' as const, ...(count && { suffix: count }) }] : []),
     ] },
   ];
-  const body = tab === 'review' ? await review.blocks(folder, iid, string(request.sha))
-    : tab === 'changes' ? await changes(read, at, place.file, link)
-    : tab === 'comments' ? await comments(read, at) : await overview(read, at, request);
-  return [...head, ...body];
+  if (tab === 'review') return [...head, ...await review.blocks(folder, iid, string(request.sha))];
+  const [approval, me] = await Promise.all([
+    read(`${at}/approvals`).then(record).catch(() => undefined),
+    open ? read('/user').then(record).then(username).catch(() => undefined) : undefined,
+  ]);
+  const body = tab === 'changes' ? await changes(read, at, place.file, link)
+    : tab === 'comments' ? [...await comments(read, at), ...(open ? act.comment(folder, iid) : [])]
+    : await overview(read, at, request, approval);
+  // Approving is for someone else's request. The approval names the commit that was shown.
+  const mine = !me || username(request.author) === me;
+  const approve: ViewBlock[] = !approval || mine ? [] : [{ type: 'actions', actions: [approval.user_has_approved === true
+    ? { id: 'unapprove', label: 'Revoke approval' }
+    : { id: 'approve', label: 'Approve', style: 'primary', args: string(request.sha),
+      confirm: { title: `Approve !${iid}?`, details: ['Your approval is posted on GitLab, where others can see it.'], button: 'Approve' } }] }];
+  return [...head, ...body, ...approve];
 }
 
-async function overview(read: Read, at: string, request: Record_): Promise<ViewBlock[]> {
-  const [runs, approval] = await Promise.all([
-    optional(read, `${at}/pipelines`), read(`${at}/approvals`).then(record).catch(() => undefined),
-  ]);
+async function overview(read: Read, at: string, request: Record_, approval: Record_ | undefined): Promise<ViewBlock[]> {
+  const runs = await optional(read, `${at}/pipelines`);
   const rows: ViewRow[] = [];
   const run = runs[0];
   const status = pipelineStatus(run?.status);
