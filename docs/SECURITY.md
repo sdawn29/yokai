@@ -211,3 +211,30 @@ Saved instructions are added to prompts sent to the chosen provider. Notificatio
 ## Extension view confirmation
 
 Extensions can ask Yokai to confirm a view button before calling them. The text and the button's arguments come from Electron main's copy of the screen, not from the window. This protects the person from a mistaken press. It is **not** a security boundary: extensions are trusted code and can act without asking. An operation that must not happen without approval needs a call that Yokai itself makes.
+
+## Agent reviews
+
+A review reads someone else's code. An extension can only ask for one; Electron main asks the person each time, naming the agent and what limits it.
+
+**The copy.** The commit is checked out through an empty temporary repository that borrows the project's objects, so no configuration, filter or hook of the project or the person runs, and nothing is written to the project. Symbolic links become plain files. Agent settings and instruction files (`.claude`, `.codex`, `.cursor`, `.grok`, `.agents`, `.mcp.json`, `AGENTS.md`, `CLAUDE.md` and their variants) are removed at every depth, along with `.git`. The folder is removed when the run ends, and leftovers at the next launch.
+
+**The agent.** Every approval is refused, and no Yokai tool is offered.
+
+| Agent | Limit | Enforced by |
+| --- | --- | --- |
+| Claude Code | `Read`, `Grep` and `Glob` only, `dontAsk`, no settings, hooks or MCP, no reads outside the copy | Claude Code |
+| Codex | Read-only sandbox without network; the person's MCP servers, apps, plugins and web search off | Codex |
+| Cursor | Sandbox and Q&A mode | Cursor |
+| Grok Build | `minimal` sandbox, `dontAsk`, no folder trust | Grok Build |
+| Ollama, LM Studio | Only list, read and search tools over the copy; a model without tools gets the changed files | Yokai |
+
+**What this does not cover.**
+
+- Codex can read files outside the copy.
+- Cursor and Grok Build keep the person's own settings, including allowed commands and MCP servers. Text in a change could try to use them.
+- Grok Build on macOS limits the network only through proxy settings.
+- The Cursor and Grok Build options were taken from their help and documentation and have not been checked against a live run.
+- The code is sent to the chosen agent's model, except with a local one.
+
+Extensions that name `git` are given `SSH_AUTH_SOCK`, so `git fetch` works over SSH.
+

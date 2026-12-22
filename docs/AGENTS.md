@@ -41,3 +41,8 @@ Native models and external agents use the same extension tool registry and one-t
 ## Slash commands
 
 An external agent may advertise commands with ACP `available_commands_update`. Yokai keeps up to 512, removes a leading `/` from a name, drops names that are over 128 characters or contain spaces or another `/`, and cuts descriptions at 256 characters. A thread’s list lives only while its agent is connected and is not saved. Before a thread has a list (a new, reopened or just-switched thread), opening `/` starts a short agent session for the selected agent in the project folders, or an empty temporary folder, reads the list, sends no prompt and closes it. The result is cached for five minutes. A list too large for one 4 MiB ACP message cannot be read. Choosing a command puts `/name ` in the draft, and it reaches the agent as ordinary prompt text. Ollama and LM Studio threads offer none.
+
+## Reviews
+
+Any connected provider can review a commit for an extension. External agents run once with the `review` purpose, in the copy, with the launch options in [SECURITY.md](SECURITY.md#agent-reviews). Local models run a separate loop with three read tools and up to 40 calls. Every answer must be a JSON list of findings, or the review fails.
+

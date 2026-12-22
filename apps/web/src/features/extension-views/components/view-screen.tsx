@@ -40,7 +40,11 @@ function useScreenState(key: string, blocks: readonly ViewBlock[] | undefined, k
 }
 
 /** One view: its blocks, its dialog and the actions they run. The page and the side pane both show it. */
-export function ViewScreen({ viewId, scope, onOpen }: { viewId: string; scope?: WorkspaceScope; onOpen(viewId: string): void }) {
+export function ViewScreen({ viewId, scope, onOpen, onDraft }: {
+  viewId: string; scope?: WorkspaceScope; onOpen(viewId: string): void;
+  /** Where text from the view goes, for the person to send. Only beside a message box. */
+  onDraft?(text: string): void;
+}) {
   const cache = useQueryClient();
   const view = useQuery(viewOptions(viewId, true, scope));
   const command = useRunCommand();
@@ -63,6 +67,7 @@ export function ViewScreen({ viewId, scope, onOpen }: { viewId: string; scope?: 
       if (outcome.dialog) setDialog(outcome.dialog);
       else if (outcome.close) setDialog(undefined);
       if (outcome.open) onOpen(outcome.open);
+      if (outcome.draft) onDraft?.(outcome.draft);
     },
     // A failed or cancelled action may have changed something before it stopped.
     // Returned, so the action counts as running until the screen is drawn again.

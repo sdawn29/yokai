@@ -55,7 +55,7 @@ context.views.register('publisher.sample.panel', {
 | `columns` | `main` and `side` block lists, no nesting; they stack when narrow |
 | `command` | `commandId`, `label`; a command of the same extension |
 
-`action({ id, args, values, selected }, context)` returns any of `message`, `dialog` (`{ title, blocks }`), `close` and `open` (another view of the same extension). The view renders again after every action. A list row may carry `open` (pressing it sends that action), `lines` (added and removed counts) and `diff` (drawn under it). A `heading` may carry `back` and `link`, `text` may be `strong` or `copy` (a command to copy), and a button with `link` opens that https address in the browser without calling the extension. A `select`, `segments` or `tabs` field with `changes: true` sends an action named after the field. `values` holds the fields of the screen the button is on. List and field ids, and the ids of buttons outside rows, are unique within one view or dialog. A row, a `text` or a button may carry an `icon` (`branch`, `checks`, `user`, `folder` or `refresh`); a button with an icon draws as the icon alone, named by its label. `markdown` text is cleaned and drawn like an agent's reply: links open in the browser when pressed, and pictures are shown as their alt text and never fetched. After a press the window shows what it can at once: a row's `open.page` (`title`, `back`, `link?`) draws the page it leads to with a working Back, a tab option's `bones` (`text`, `list` or `comments`) shapes the skeleton under the tabs, a row with `lines` fills in where it is, and Back and a `refresh` icon button keep the list with the button turning.
+`action({ id, args, values, selected }, context)` returns any of `message`, `dialog` (`{ title, blocks }`), `close`, `open` (another view of the same extension) and `draft` (text added to the open thread's message box, never sent). The view renders again after every action. A list row may carry `open` (pressing it sends that action), `lines` (added and removed counts), `text` (read under it) and `diff` (drawn under that). A `heading` may carry `back` and `link`, `text` may be `strong` or `copy` (a command to copy), and a button with `link` opens that https address in the browser without calling the extension. A `select`, `segments` or `tabs` field with `changes: true` sends an action named after the field. `values` holds the fields of the screen the button is on. List and field ids, and the ids of buttons outside rows, are unique within one view or dialog. A row, a `text` or a button may carry an `icon` (`branch`, `checks`, `user`, `folder` `refresh` or `edit`); a button with an icon draws as the icon alone, named by its label. `markdown` text is cleaned and drawn like an agent's reply: links open in the browser when pressed, and pictures are shown as their alt text and never fetched. After a press the window shows what it can at once: a row's `open.page` (`title`, `back`, `link?`) draws the page it leads to with a working Back, a tab option's `bones` (`text`, `list` or `comments`) shapes the skeleton under the tabs, a row with `lines` fills in where it is, and Back and a `refresh` icon button keep the list with the button turning.
 
 `context.views.refresh(id)` asks Yokai to render an open view again. Typed text and ticks stay unless the extension sends a different value.
 
@@ -64,6 +64,15 @@ A button with `confirm` asks the person before the extension is called. It does 
 A property set to `undefined` makes the whole result invalid; leave it out instead. Input a view receives is limited to what fits one message.
 
 Limits: 96 KiB of content, 40 blocks, 200 rows in a list, 8 actions in a group, 60 KiB of diff, 64 KiB of typed values, four refreshes a second, 30 seconds a call. There is no password field.
+
+## Agent reviews
+
+An extension with `"reviews": true` in its manifest may ask the person's connected agents to review a commit. The trust question says so.
+
+- `context.agents.list()` returns `{ id, label }` for each agent that can review.
+- `context.agents.review({ folder, commit, agent, instructions, changed }, signal)` resolves to `{ findings, readCheckout }`. A finding is `{ level: 'high' | 'medium' | 'low', file, line?, title, comment }`.
+
+`folder` must be a project folder one of the extension's views was given, and `commit` a full commit id the repository already holds. Yokai asks the person before every run, checks out a clean copy, locks the agent down (see [SECURITY.md](SECURITY.md)), allows one review at a time and ends it after 10 minutes. A run takes longer than a view action may, so start it without awaiting and call `views.refresh` when it ends. `instructions` is at most 80,000 characters, and the whole request at most 126 KiB.
 
 ## Authenticated reads on macOS
 

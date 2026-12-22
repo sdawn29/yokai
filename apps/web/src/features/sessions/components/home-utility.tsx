@@ -18,6 +18,7 @@ import { AgentWorkPanel } from './agent-work';
 import { WorkspaceChanges } from './workspace-changes';
 import { WorkspaceFiles } from './workspace-files';
 import type { ActivitySelection, OpenedFile } from './workspace-files';
+import { useSessionPreview } from '../preview-state';
 
 function BrowserPreview() {
   return <div className="ui-inset overflow-hidden">
@@ -132,6 +133,12 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   // Every Files tab shows through one view, so the tree stays as it is from tab to tab.
   const filesTab = isFilesTab(active) ? active : open.find(isFilesTab) ?? 'files';
 
+  /** After what the person already typed, in the open thread's box or the new thread's. Nothing is sent. */
+  function addToDraft(text: string) {
+    const { drafts, setDraft } = useSessionPreview.getState();
+    const id = sessionId ?? 'new';
+    setDraft(id, [drafts[id], text].filter(Boolean).join('\n\n'));
+  }
   const files = scope
     ? <WorkspaceFiles scope={scope} tab={filesTab} openTabs={open} activity={activityFile} opened={opened} savedPane={savedFilesPane} onActivityHandled={onActivityHandled} onPathsChange={setPaths} />
     : preview ? <FilesPreview /> : <p className="px-2 py-1 text-xs text-muted">Choose a project to browse its files.</p>;
@@ -175,7 +182,7 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
       if (view) {
         return { value, label: view.title, icon: viewIcon(view.icon),
           content: <div className="h-full overflow-y-auto overscroll-contain p-3">
-            <div className="grid gap-3 [&>button]:w-fit"><ViewScreen key={view.id} viewId={view.id} scope={scope} onOpen={openView} /></div>
+            <div className="grid gap-3 [&>button]:w-fit"><ViewScreen key={view.id} viewId={view.id} scope={scope} onOpen={openView} onDraft={preview ? undefined : addToDraft} /></div>
           </div> };
       }
       if (value === 'changes') return { value, content: changes, ...kinds.changes };

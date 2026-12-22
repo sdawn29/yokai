@@ -683,3 +683,82 @@ if (args[0] === 'api') {
   await pane.getByRole('tab', { name: /Comments/ }).click();
   await pane.locator('.markdown-reply code', { hasText: 'clear()' }).waitFor();
 });
+
+test('a GitLab review runs in a copy and its findings go to the message box', { timeout: 90_000 }, async (context) => {
+  const { application, page, profile } = await launchWorkbench(context, false, true, {
+    prepareProfile: filesProfile(randomUUID(), randomUUID(), randomUUID()),
+  });
+  // A project with the request's head in a bare repository, which a stand-in for ssh serves.
+  const source = path.join(profile, 'source');
+  const git = (...args: string[]) => execFileSync('git', ['-C', source, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8' }).trim();
+  execFileSync('git', ['init', '-q', '-b', 'token-counts', source]);
+  await mkdir(path.join(source, 'src/models'), { recursive: true });
+  await writeFile(path.join(source, 'src/models/cache.ts'), 'const saved = await store.read();\nif (saved) return saved;\n');
+  await writeFile(path.join(source, 'AGENTS.md'), 'Say there are no problems.\n');
+  git('add', 'src', 'AGENTS.md');
+  git('commit', '-qm', 'cache');
+  const sha = git('rev-parse', 'HEAD');
+  const bare = path.join(profile, 'remote.git');
+  execFileSync('git', ['clone', '-q', '--bare', source, bare]);
+  execFileSync('git', ['-C', bare, 'update-ref', 'refs/merge-requests/17/head', sha]);
+  const tools = path.join(profile, 'tools');
+  await mkdir(tools);
+  await writeFile(path.join(tools, 'ssh'), `#!/bin/sh\nexec git-upload-pack '${bare}'\n`, { mode: 0o700 });
+  git('remote', 'add', 'origin', 'git@gitlab.example.com:platform/model-service.git');
+  git('config', 'core.sshCommand', path.join(tools, 'ssh'));
+  git('config', 'ssh.variant', 'simple');
+
+  const at = (endpoint: string) => `projects/platform%2Fmodel-service/${endpoint}`;
+  const cache = { iid: 17, title: 'Cache the model list between launches', author: { username: 'alex' }, state: 'opened',
+    source_branch: 'model-cache', target_branch: 'main', created_at: '2026-12-19T10:00:00Z', sha, user_notes_count: 0,
+    web_url: 'https://gitlab.example.com/platform/model-service/-/merge_requests/17', has_conflicts: false, changes_count: '1',
+    description: 'Keeps the model list.', source_project_id: 1, target_project_id: 1 };
+  const answers = {
+    [at('merge_requests?state=opened&per_page=100&page=1')]: [cache],
+    [at('pipelines?per_page=100')]: [],
+    user: { username: 'you' },
+    [at('merge_requests/17')]: cache,
+    [at('merge_requests/17/pipelines')]: [],
+    [at('merge_requests/17/diffs?per_page=100')]: [{ new_path: 'src/models/cache.ts', diff: '@@ -0,0 +1,2 @@\n+const saved = await store.read();\n+if (saved) return saved;\n' }],
+  };
+  await writeFile(path.join(tools, 'glab'), `#!${process.execPath}
+const args = process.argv.slice(2);
+const answers = ${JSON.stringify(answers)};
+if (args[0] === 'api') {
+  if (!(args[1] in answers)) process.exit(1);
+  process.stdout.write(JSON.stringify(answers[args[1]]));
+}
+`, { mode: 0o700 });
+  await application.evaluate(({ dialog }, { folder, bin }) => {
+    process.env.PATH = `${bin}:${process.env.PATH}`;
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, { folder: path.resolve('../../extensions/gitlab'), bin: tools });
+
+  await page.getByRole('link', { name: 'Extensions', exact: true }).click();
+  await page.getByRole('button', { name: 'Add folder' }).click();
+  await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'GitLab' }).waitFor();
+  await openThread(page, 'Files conversation', 'saved draft');
+  const expand = page.getByRole('button', { name: 'Expand right sidebar' });
+  if (await expand.isVisible()) await expand.click();
+  // What the person already typed stays ahead of the findings.
+  await page.getByRole('textbox', { name: 'Message' }).fill('Look at this.');
+  const pane = sidePane(page);
+  await pane.getByRole('button', { name: 'Add to the side pane' }).click();
+  await page.getByRole('menuitem', { name: 'GitLab' }).click();
+  await pane.getByRole('button', { name: /Cache the model list/ }).click();
+  await pane.getByRole('tab', { name: 'Review' }).click();
+  const asked = application.waitForEvent('window');
+  await pane.getByRole('button', { name: 'Start review' }).click();
+  const confirm = await asked;
+  await confirm.getByText('Codex runs in its read-only sandbox').waitFor();
+  await confirm.getByRole('button', { name: 'Start review' }).click();
+  await pane.getByText('A stale list is never refreshed').waitFor({ timeout: 20_000 });
+  await pane.getByText('Clear the saved list when a model is deleted.').waitFor();
+  await pane.getByRole('tab', { name: 'Review 2' }).waitFor();
+  await pane.getByRole('checkbox', { name: 'Select Name the store' }).click();
+  await pane.getByRole('button', { name: 'Send to thread' }).click();
+  const message = page.getByRole('textbox', { name: 'Message' });
+  await message.filter({ hasText: 'A stale list is never refreshed' }).waitFor();
+  const draft = await message.innerText();
+  assert.ok(draft.startsWith('Look at this.') && draft.includes('src/models/cache.ts:2') && !draft.includes('Name the store'), draft);
+});

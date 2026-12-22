@@ -49,7 +49,7 @@ Step 4 protects all of them from the branch. How much else holds an agent back d
 | Claude Code | Read and search tools only, no MCP servers, no hooks | Yokai |
 | Codex | Read only sandbox, no network | Codex's sandbox |
 | Ollama, LM Studio | Only Yokai's own read, list and search tools, held inside the copy | Yokai |
-| Grok Build | Started without folder trust, in its strict sandbox, which reads only the copy and system files | The operating system, set up by Grok Build |
+| Grok Build | Started without folder trust, in its minimal sandbox | The operating system, set up by Grok Build |
 | Cursor | Its Q&A mode. It will not open a folder without trusting it | Cursor |
 
 - A local model that cannot use tools gets the diff and the changed files in full, and the result says it did not read the rest.

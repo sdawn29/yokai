@@ -72,7 +72,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       assert.equal(params.cwd, process.cwd());
       // Project settings are switched on per thread, and only for folders the person trusted.
       // Yokai's own empty folders, used for titles and summaries, are never trusted.
-      assert.deepEqual(params.config?.projects, marker('trusted') && !/^yokai-(acp|agent-discovery)-/.test(path.basename(process.cwd()))
+      assert.deepEqual(params.config?.projects, marker('trusted') && !/yokai-(acp|agent-discovery|review)-/.test(process.cwd())
         ? Object.fromEntries(params.runtimeWorkspaceRoots.map((root) => [root, { trust_level: 'trusted' }])) : undefined);
       const fork = method === 'thread/fork';
       if (fork) {
@@ -116,6 +116,16 @@ for await (const line of createInterface({ input: process.stdin })) {
       const turn = { id: scope.turnId };
       reply({ turn });
       notify('turn/started', { threadId, turn });
+      if (prompt.startsWith('Review the change described below.')) {
+        // The copy it is reading holds the change and nothing that configures an agent.
+        assert.ok(existsSync('src/models/cache.ts') && !existsSync('AGENTS.md') && !existsSync('.git'));
+        text(JSON.stringify([
+          { level: 'high', file: 'src/models/cache.ts', line: 2, title: 'A stale list is never refreshed', comment: 'Clear the saved list when a model is deleted.' },
+          { level: 'low', file: 'src/models/cache.ts', line: 1, title: 'Name the store', comment: 'A clearer name would help.' },
+        ]));
+        finish();
+        continue;
+      }
       if (prompt === 'review launch') {
         text(JSON.stringify({ config: started.config ?? null, sandbox: params.sandboxPolicy, developer: started.developerInstructions ?? null }));
         finish();
