@@ -165,6 +165,15 @@ export interface ExtensionContext {
   readonly log: (message: string) => void;
 }
 
+/** One thing a review found. `file` is a path from the repository root. */
+export interface ReviewFinding {
+  level: 'high' | 'medium' | 'low';
+  file: string;
+  line?: number;
+  title: string;
+  comment: string;
+}
+
 export const extensionErrorCodes = ['INVALID_INPUT', 'INVALID_OUTPUT', 'BUSY'] as const;
 
 export class ExtensionError extends Error {
