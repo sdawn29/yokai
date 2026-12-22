@@ -319,6 +319,16 @@ importers:
         specifier: workspace:*
         version: link:../../packages/sdk
 
+  extensions/gitlab:
+    dependencies:
+      '@yokai/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.4
+
   extensions/jira:
     dependencies:
       '@yokai/sdk':

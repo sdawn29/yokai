@@ -9,7 +9,7 @@
     "postinstall": "node scripts/fix-pty.mjs",
     "start": "electron .",
     "typecheck": "tsc --noEmit",
-    "test": "node --test dist/compiled/test/core.test.js dist/compiled/test/ipc.test.js dist/compiled/test/setup.test.js dist/compiled/test/terminal.test.js dist/compiled/test/claude.test.js dist/compiled/test/grok.test.js dist/compiled/test/cursor.test.js dist/compiled/test/folder-trust.test.js dist/compiled/test/git.test.js dist/compiled/test/preferences.test.js",
+    "test": "node --test dist/compiled/test/core.test.js dist/compiled/test/ipc.test.js dist/compiled/test/setup.test.js dist/compiled/test/terminal.test.js dist/compiled/test/claude.test.js dist/compiled/test/grok.test.js dist/compiled/test/cursor.test.js dist/compiled/test/folder-trust.test.js dist/compiled/test/git.test.js dist/compiled/test/gitlab.test.js dist/compiled/test/preferences.test.js",
     "test:desktop": "node --test --test-concurrency=1 \"dist/compiled/test/desktop/*.test.js\""
   },
   "dependencies": {

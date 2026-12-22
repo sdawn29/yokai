@@ -1,0 +1,75 @@
+/** Reads a project's GitLab through `git` and the person's signed in `glab`. Nothing here writes. */
+import { execFile } from 'node:child_process';
+
+export type Project = { host: string; path: string; branch?: string };
+export type Problem = 'no-project' | 'not-gitlab' | 'no-tool' | 'signin' | 'failed';
+
+/** Never carries what a program printed, which may hold a token. */
+export class GitLabProblem extends Error {
+  constructor(readonly problem: Problem, readonly host?: string) {
+    super(`GitLab: ${problem}`);
+  }
+}
+
+class Missing extends Error {}
+
+function run(program: string, args: string[], signal: AbortSignal) {
+  return new Promise<string>((resolve, reject) => {
+    execFile(program, args, { signal, timeout: 20_000, maxBuffer: 2 * 1024 * 1024 }, (error, stdout) => {
+      if (!error) resolve(stdout);
+      else reject(error.code === 'ENOENT' ? new Missing() : new GitLabProblem('failed'));
+    });
+  });
+}
+
+const hosts = /^[a-z0-9][a-z0-9.-]*(:\d{1,5})?$/i;
+
+export function parseRemote(url: string): { host: string; path: string } | undefined {
+  let host: string;
+  let path: string;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) {
+    const parsed = URL.parse(url);
+    if (!parsed || !['https:', 'http:', 'ssh:'].includes(parsed.protocol)) return undefined;
+    // An SSH port says nothing about where the API is.
+    host = parsed.protocol === 'ssh:' ? parsed.hostname : parsed.host;
+    path = parsed.pathname;
+  } else {
+    const scp = /^(?:[^@/]+@)?([^/:@]+):(.+)$/.exec(url);
+    if (!scp) return undefined;
+    [, host = '', path = ''] = scp;
+  }
+  path = path.replace(/^\/+|\/+$/g, '').replace(/\.git$/, '');
+  return hosts.test(host) && path.includes('/') ? { host, path } : undefined;
+}
+
+const elsewhere = new Set(['github.com', 'bitbucket.org']);
+
+export async function openProject(folder: string | undefined, signal: AbortSignal): Promise<Project> {
+  if (!folder) throw new GitLabProblem('no-project');
+  const git = async (...args: string[]) => (await run('git', ['-C', folder, ...args], signal)).trim();
+  try {
+    await git('rev-parse', '--git-dir');
+  } catch (error) {
+    throw new GitLabProblem(error instanceof Missing ? 'failed' : 'no-project');
+  }
+  const remote = parseRemote(await git('remote', 'get-url', 'origin').catch(() => ''));
+  if (!remote || elsewhere.has(remote.host.toLowerCase())) throw new GitLabProblem('not-gitlab');
+  try {
+    await run('glab', ['auth', 'status', '--hostname', remote.host], signal);
+  } catch (error) {
+    if (error instanceof Missing) throw new GitLabProblem('no-tool');
+    throw new GitLabProblem(signal.aborted ? 'failed' : 'signin', remote.host);
+  }
+  const branch = await git('branch', '--show-current').catch(() => '');
+  return { ...remote, ...(branch && { branch }) };
+}
+
+/** `endpoint` is under the project, or under the API itself when it starts with `/`. */
+export async function get(project: Project, endpoint: string, signal: AbortSignal): Promise<unknown> {
+  const path = endpoint.startsWith('/') ? endpoint.slice(1) : `projects/${encodeURIComponent(project.path)}/${endpoint}`;
+  try {
+    return JSON.parse(await run('glab', ['api', path, '--hostname', project.host], signal));
+  } catch (error) {
+    throw new GitLabProblem(error instanceof Missing ? 'no-tool' : 'failed');
+  }
+}

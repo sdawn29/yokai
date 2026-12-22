@@ -1,0 +1,13 @@
+{
+  "sdkVersion": 1,
+  "id": "yokai.gitlab",
+  "name": "GitLab",
+  "version": "0.1.0",
+  "main": "dist/index.js",
+  "programs": ["glab", "git"],
+  "contributes": {
+    "commands": [],
+    "views": [{"id": "yokai.gitlab.requests", "title": "Merge requests", "location": "pane", "icon": "branch"}],
+    "tools": []
+  }
+}
