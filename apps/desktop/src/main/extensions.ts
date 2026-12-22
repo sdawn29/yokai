@@ -8,11 +8,12 @@ import { macKeychain } from '../extension/keychain';
 import { promptForCredential } from './credential-prompt';
 import { ExtensionManager } from '../extension/manager';
 import { YokaiError } from '@yokai/workbench-contract';
-import type { Actions } from '@yokai/workbench-contract';
+import type { Actions, ViewActionRequest, WorkspaceScope } from '@yokai/workbench-contract';
 import { confirmOver } from './confirmation-view';
 import { desktopLimits, isWorkbenchDocument } from '../config/constants';
-import { workbenchChanged } from '@yokai/workbench-contract/channels';
+import { viewChanged, workbenchChanged } from '@yokai/workbench-contract/channels';
 import { dialogs, ensureSettingsWritable, quitting, window } from './runtime';
+import { workspaceRoots } from './workspaces';
 
 let snapshotTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -41,7 +42,43 @@ export const manager = new ExtensionManager(
     }, desktopLimits.snapshotDelayMs);
   },
   credentials,
+  (viewId) => {
+    if (window && !window.isDestroyed() && isWorkbenchDocument(window.webContents.getURL())) {
+      window.webContents.send(viewChanged, viewId);
+    }
+  },
 );
+
+/** A view outlives a folder that cannot be read; it is only told of none. */
+async function folderOf(scope?: WorkspaceScope) {
+  try {
+    return scope && (await workspaceRoots(scope))[0];
+  } catch {
+    return undefined;
+  }
+}
+
+export async function readView(id: string, scope: WorkspaceScope | undefined, signal: AbortSignal) {
+  return manager.view(id, { folder: await folderOf(scope), signal });
+}
+
+export async function runViewAction(id: string, scope: WorkspaceScope | undefined, request: ViewActionRequest, signal: AbortSignal) {
+  return manager.action(id, request, {
+    folder: await folderOf(scope),
+    signal,
+    confirm: async (confirmation) => {
+      const owner = window;
+      if (!owner || quitting) throw new YokaiError('FORBIDDEN', 'Workbench is unavailable');
+      if (dialogs.open) throw new YokaiError('BUSY', 'An extension dialog is already open');
+      dialogs.open = true;
+      try {
+        return await confirmOver(owner, confirmation);
+      } finally {
+        dialogs.open = false;
+      }
+    },
+  });
+}
 
 export async function addExtension(useExample: boolean) {
   const owner = window;

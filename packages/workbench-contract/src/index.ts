@@ -9,11 +9,12 @@ import { terminalActions } from './terminal';
 import type { TerminalOutput } from './terminal';
 import { z } from 'zod';
 import { contributionId, json, message, title } from './basics';
-import { viewContent } from './views';
+import { viewActionRequest, viewOutcome, viewShown } from './views';
+import { workspaceScope } from './agents';
 export { contributionId, json, message, title } from './basics';
 export type { Json } from './basics';
-export { flatBlocks, viewActionInput, viewActionRef, viewActionRequest, viewActionResult, viewContent, viewLimits } from './views';
-export type { ViewAction, ViewActionInput, ViewActionRef, ViewActionRequest, ViewActionResult, ViewBlock, ViewContent } from './views';
+export { flatBlocks, viewActionInput, viewActionRef, viewActionRequest, viewActionResult, viewContent, viewLimits, viewOutcome, viewShown } from './views';
+export type { ViewOutcome, ViewShown, ViewAction, ViewActionInput, ViewActionRef, ViewActionRequest, ViewActionResult, ViewBlock, ViewContent } from './views';
 import { agentActions } from './agents';
 import type { AgentUpdate } from './agents';
 export { diffLines, textLines } from './diff';
@@ -122,7 +123,11 @@ const actions = {
     result: z.enum(['saved', 'removed']).nullable(),
   },
   command: { args: z.strictObject(operation), result: commandResult },
-  view: { args: z.strictObject(operation), result: viewContent.extend({ revision: z.int().nonnegative() }) },
+  view: { args: z.strictObject({ ...operation, scope: workspaceScope.optional() }), result: viewShown },
+  viewAction: {
+    args: z.strictObject({ ...operation, scope: workspaceScope.optional(), request: viewActionRequest }),
+    result: viewOutcome,
+  },
   tool: { args: z.strictObject({ ...operation, input: json }), result: json },
   cancel: { args: z.strictObject({ requestId: z.uuid() }), result: z.null() },
 };
@@ -146,6 +151,7 @@ export type DesktopApi = {
   onChanged: (listener: (workbench: Workbench) => void) => () => void;
   onAgentChanged: (listener: (update: AgentUpdate) => void) => () => void;
   onTerminalOutput: (listener: (event: TerminalOutput) => void) => () => void;
+  onViewChanged: (listener: (viewId: string) => void) => () => void;
 };
 export { formatMention, plainMentions, splitMentions } from './mentions';
 export type { Mention } from './mentions';

@@ -13,6 +13,9 @@ export function WorkbenchRoot() {
   const cache = useQueryClient();
   useAgentUpdates();
   useAppearance();
+  useEffect(() => workbenchClient.views.subscribe((viewId) => {
+    void cache.invalidateQueries({ queryKey: viewKeys.detail(viewId) });
+  }), [cache]);
   useEffect(() => workbenchClient.workbench.subscribe((snapshot) => {
     const key = workbenchOptions().queryKey;
     const previous = cache.getQueryData(key);

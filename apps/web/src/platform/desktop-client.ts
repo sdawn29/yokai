@@ -147,7 +147,13 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       updateCredential: (args) => call('updateExtensionCredential', args),
       setEnabled: (args) => call('setEnabled', args),
     },
-    views: { get: (id, options) => run((requestId) => call('view', { id, requestId }), options) },
+    views: {
+      get: (id, options) => run((requestId) => call('view', { id, requestId, ...(options?.scope && { scope: options.scope }) }), options),
+      act: (id, request, options) => run((requestId) => call('viewAction', { id, requestId, ...(options?.scope && { scope: options.scope }), request }), options),
+      subscribe: (listener) => api.onViewChanged((viewId) => {
+        if (typeof viewId === 'string') listener(viewId);
+      }),
+    },
     commands: { run: (id, options) => run((requestId) => call('command', { id, requestId }), options) },
     tools: { run: (args, options) => run((requestId) => call('tool', { ...args, requestId }), options) },
   };

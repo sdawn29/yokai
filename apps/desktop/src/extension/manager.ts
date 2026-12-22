@@ -120,7 +120,7 @@ export class ExtensionManager {
 
   async view(id: string, { folder, signal }: { folder?: string; signal?: AbortSignal } = {}) {
     const host = await this.findHost('views', id, signal);
-    const output = viewContent.safeParse(await host.call({ op: 'view', contribution: id, folder }, signal));
+    const output = viewContent.safeParse(await host.call({ op: 'view', contribution: id, ...(folder && { folder }) }, signal));
     if (!output.success) throw new YokaiError('INVALID_OUTPUT', 'Invalid view result');
     return { ...output.data, revision: this.screens.store(id, 'view', output.data.blocks) };
   }
@@ -132,7 +132,7 @@ export class ExtensionManager {
     const { input, confirmation } = this.screens.resolve(id, request);
     if (confirmation && !await confirm(confirmation)) return {};
     signal?.throwIfAborted();
-    const output = viewActionResult.safeParse(await host.call({ op: 'action', contribution: id, folder, input }, signal));
+    const output = viewActionResult.safeParse(await host.call({ op: 'action', contribution: id, ...(folder && { folder }), input }, signal));
     if (!output.success) throw new YokaiError('INVALID_OUTPUT', 'Invalid view action result');
     const { dialog, ...result } = output.data;
     if (result.close) this.screens.closeDialog(id);

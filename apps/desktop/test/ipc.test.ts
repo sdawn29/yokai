@@ -98,6 +98,7 @@ function handler(tool: IpcHandlers['tool']): IpcHandlers {
     updateExtensionCredential: async () => null,
     command: async () => ({ message: 'ok' }),
     view: async () => ({ blocks: [], revision: 1 }),
+    viewAction: async () => ({}),
     cancel: async () => null,
     tool,
   };

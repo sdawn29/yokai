@@ -85,6 +85,7 @@ export const workbenchChannels = {
   updateExtensionCredential: 'yokai:updateExtensionCredential',
   command: 'yokai:command',
   view: 'yokai:view',
+  viewAction: 'yokai:viewAction',
   tool: 'yokai:tool',
   cancel: 'yokai:cancel',
   openTerminal: 'yokai:openTerminal',
@@ -97,4 +98,5 @@ export const workbenchChanged = 'yokai:changed';
 export const fullscreenChanged = 'yokai:fullscreenChanged';
 export const agentChanged = 'yokai:agentChanged';
 export const terminalOutput = 'yokai:terminalOutput';
+export const viewChanged = 'yokai:viewChanged';
 export const workbenchBridge = 'yokai';

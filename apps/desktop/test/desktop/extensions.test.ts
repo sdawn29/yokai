@@ -384,3 +384,46 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   });
   assert.deepEqual(rendererErrors, []);
 });
+
+test('an extension view draws blocks and runs actions', { timeout: 60_000 }, async (context) => {
+  const { application, page } = await launchWorkbench(context);
+  const main = page.getByRole('main');
+  await page.getByRole('link', { name: 'Extensions', exact: true }).click();
+  await page.getByRole('button', { name: 'Add Hello Yokai' }).click();
+  await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).click();
+  await main.getByRole('link', { name: 'Blocks View' }).click();
+
+  await main.getByRole('heading', { name: 'Every block' }).waitFor();
+  await main.getByText('First request').waitFor();
+  await main.getByText('Second request').waitFor();
+  await main.getByText('Signed in', { exact: true }).waitFor();
+  await main.getByText('new line').waitFor();
+
+  await main.getByRole('textbox', { name: 'Name' }).fill('Ada');
+  await main.getByRole('checkbox', { name: 'Select First request' }).click();
+  const save = main.getByRole('button', { name: 'Save', exact: true });
+  await save.focus();
+  await page.keyboard.press('Enter');
+  await main.getByText('Saved Ada, 1 selected').waitFor();
+
+  const asked = application.waitForEvent('window');
+  await main.getByRole('button', { name: 'Reset' }).click();
+  const prompt = await asked;
+  await prompt.getByRole('dialog', { name: 'Reset the count?' }).waitFor();
+  await prompt.getByRole('button', { name: 'Cancel' }).click();
+  await main.getByText('Resets: 0').waitFor();
+
+  await main.getByRole('button', { name: 'Details' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Details' });
+  await dialog.getByRole('textbox', { name: 'Note' }).fill('Seen');
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  await main.getByText('Noted Seen').waitFor();
+
+  await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(720, 600));
+  await page.waitForFunction(() => window.innerWidth === 720);
+  const side = await main.getByText('Side column').boundingBox();
+  const name = await main.getByRole('textbox', { name: 'Name' }).boundingBox();
+  assert.ok(side!.y > name!.y, 'the side column stacks below the main one');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
+});

@@ -556,7 +556,7 @@ export type AgentPlanStep = z.infer<typeof planStep>;
 const turnTarget = { sessionId: agentSessionId, turnId: z.uuid() };
 const toolCallId = z.string().min(1).max(agentActivityLimits.label);
 const activityFileTarget = { ...turnTarget, toolCallId, path: toolPath };
-const workspaceScope = z.discriminatedUnion('kind', [
+export const workspaceScope = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('project'), projectId }),
   z.strictObject({ kind: z.literal('thread'), sessionId: agentSessionId }),
 ]);

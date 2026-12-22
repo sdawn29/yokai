@@ -12,7 +12,7 @@ type FileDiff = NonNullable<AgentToolCallView['diffs']>[number] & { before: stri
 type OpenDiffLine = (diffLine: number, change?: number) => void;
 type DiffView = ReturnType<typeof useLayout.getState>['diffView'];
 
-const lineStyle = { ' ': '', '-': 'bg-danger-soft', '+': 'bg-positive-soft' };
+export const diffLineStyle = { ' ': '', '-': 'bg-danger-soft', '+': 'bg-positive-soft' };
 const signStyle = { ' ': 'text-subtle', '-': 'text-danger', '+': 'text-positive' };
 
 /** Each side of a diff, coloured by line. */
@@ -105,7 +105,7 @@ function DiffBody({ sections, expanded, toggle, columns, renderRows }: DiffConte
 
 function LineNumber({ line, value, offset }: { line?: DiffLine; value?: number; offset: number }) {
   return <td className={`ps-2 pe-1 text-end align-top whitespace-nowrap tabular-nums select-none
-    ${line ? `${lineStyle[line.sign]} ${signStyle[line.sign]}` : 'bg-ink/3'}`}>
+    ${line ? `${diffLineStyle[line.sign]} ${signStyle[line.sign]}` : 'bg-ink/3'}`}>
     {value === undefined ? value : value + offset}{line && line.sign !== ' ' && <span className="ms-2 inline-block w-2 text-start">{line.sign === '-' ? '−' : '+'}</span>}
     {line?.sign === ' ' && <span aria-hidden="true" className="ms-2 inline-block w-2" />}
   </td>;
@@ -140,11 +140,11 @@ function SplitDiff({ activeChange, syntax, onOpen, offset, ...context }: DiffCon
       splitRows(lines).map(({ key, before, after }) => <tr key={key} className={currentChangeStyle}
         data-current-change={(before?.change ?? after?.change) === activeChange ? '' : undefined}>
         <LineNumber line={before} value={before?.old} offset={offset} />
-        <td className={`${cell} ${before ? lineStyle[before.sign] : 'bg-ink/3'}`}>
+        <td className={`${cell} ${before ? diffLineStyle[before.sign] : 'bg-ink/3'}`}>
           {before && <LineContent line={before} syntax={syntax} onOpen={onOpen} offset={offset} />}
         </td>
         <LineNumber line={after} value={after?.next} offset={offset} />
-        <td className={`${cell} ${after ? lineStyle[after.sign] : 'bg-ink/3'}`}>
+        <td className={`${cell} ${after ? diffLineStyle[after.sign] : 'bg-ink/3'}`}>
           {after && <LineContent line={after} syntax={syntax} onOpen={onOpen} offset={offset} />}
         </td>
       </tr>)} />
@@ -162,7 +162,7 @@ export function DiffTable({ view, sections, expanded, toggle, activeChange, synt
       <tr><th scope="col">Line</th><th scope="col">Change</th></tr>
     </thead>
     <DiffBody sections={sections} expanded={expanded} toggle={toggle} columns={2} renderRows={(lines) =>
-      lines.map((row) => <tr key={row.key} className={`${lineStyle[row.sign]} ${currentChangeStyle}`}
+      lines.map((row) => <tr key={row.key} className={`${diffLineStyle[row.sign]} ${currentChangeStyle}`}
         data-current-change={row.change === activeChange ? '' : undefined}>
         <LineNumber line={row} value={row.next ?? row.old} offset={offset} />
         <td className="w-full p-0">

@@ -87,8 +87,8 @@ export const browserClient: WorkbenchClient = {
   views: { get: async (id, { signal } = {}) => {
     if (id !== sampleExtension.viewId) throw new YokaiError('NOT_FOUND', 'Preview view unavailable');
     const { data } = await http.get<unknown>(previewHttp.viewPath, { signal });
-    return viewContent.parse(data);
-  } },
+    return { ...viewContent.parse(data), revision: 0 };
+  }, act: desktopOnly, subscribe: () => () => {} },
   commands: { run: desktopOnly },
   tools: { run: desktopOnly },
 };

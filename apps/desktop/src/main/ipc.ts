@@ -11,7 +11,7 @@ interface Sender {
 }
 
 /** Only a message carries attachments, so only its two actions may be larger than the default budget. */
-const budgets: Partial<Record<keyof Actions, number>> = { sendAgentPrompt: 12 * 1024 * 1024, createAgentSession: 12 * 1024 * 1024 };
+const budgets: Partial<Record<keyof Actions, number>> = { sendAgentPrompt: 12 * 1024 * 1024, createAgentSession: 12 * 1024 * 1024, viewAction: 131_072 };
 
 export type IpcHandlers = { [K in keyof Actions]: (args: Actions[K]['args']) => Promise<Actions[K]['result']> };
 

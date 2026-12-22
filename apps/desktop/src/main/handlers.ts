@@ -32,7 +32,7 @@ import {
   dataFolder, ensureSettingsWritable, folderTrust, logFolder, preferences, projects, quitting, selectFolders, settings, storage,
   window, withDialog,
 } from './runtime';
-import { addExtension, manager, savedTokens, updateExtensionCredential } from './extensions';
+import { addExtension, manager, savedTokens, updateExtensionCredential, readView, runViewAction } from './extensions';
 import { catalogs, knownCatalog, nativeProvider, requestedModel, requireExternalProvider, saveCatalog } from './providers';
 import { agentFeed, agents, applyPreferences, history, showNotification } from './agents';
 import { operations, run, runExternal } from './operations';
@@ -498,7 +498,8 @@ export const handlers: IpcHandlers = {
   },
   updateExtensionCredential,
   command: ({ id, requestId }) => run(requestId, (signal) => manager.command(id, signal)),
-  view: ({ id, requestId }) => run(requestId, (signal) => manager.view(id, { signal })),
+  view: ({ id, scope, requestId }) => run(requestId, (signal) => readView(id, scope, signal)),
+  viewAction: ({ id, scope, request, requestId }) => run(requestId, (signal) => runViewAction(id, scope, request, signal)),
   tool: ({ id, requestId, input }) => run(requestId, (signal) => manager.tool(id, input, signal, 'workbench')),
   cancel: async ({ requestId }) => {
     operations.get(requestId)?.abort();

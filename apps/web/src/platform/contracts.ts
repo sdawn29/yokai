@@ -5,6 +5,8 @@ export interface RequestOptions {
 }
 
 /** Shared feature-facing operations. The transport is chosen at startup. */
+export type ViewOptions = RequestOptions & { scope?: Actions['view']['args']['scope'] };
+
 export interface WorkbenchClient {
   mode: 'desktop' | 'preview';
   /** The app's own preferences, data and helpers. */
@@ -110,7 +112,12 @@ export interface WorkbenchClient {
     updateCredential(args: Actions['updateExtensionCredential']['args']): Promise<Actions['updateExtensionCredential']['result']>;
     setEnabled(args: Actions['setEnabled']['args']): Promise<null>;
   };
-  views: { get(id: string, options?: RequestOptions): Promise<Actions['view']['result']> };
+  views: {
+    get(id: string, options?: ViewOptions): Promise<Actions['view']['result']>;
+    act(id: string, request: Actions['viewAction']['args']['request'], options?: ViewOptions): Promise<Actions['viewAction']['result']>;
+    /** Called when an extension says a view changed. */
+    subscribe(listener: (viewId: string) => void): () => void;
+  };
   commands: { run(id: string, options?: RequestOptions): Promise<Actions['command']['result']> };
   tools: { run(args: { id: string; input: Json }, options?: RequestOptions): Promise<Json> };
 }

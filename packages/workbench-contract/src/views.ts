@@ -103,3 +103,10 @@ export const viewActionResult = z.strictObject({
   open: contributionId.optional(),
 });
 export type ViewActionResult = z.infer<typeof viewActionResult>;
+
+const revision = z.int().nonnegative();
+/** Content as the window gets it. The revision goes back with an action. */
+export const viewShown = viewContent.extend({ revision });
+export type ViewShown = z.infer<typeof viewShown>;
+export const viewOutcome = viewActionResult.extend({ dialog: z.strictObject({ title, blocks, revision }).optional() });
+export type ViewOutcome = z.infer<typeof viewOutcome>;

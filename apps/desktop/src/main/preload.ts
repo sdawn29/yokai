@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { agentChanged, fullscreenChanged, terminalOutput, workbenchBridge, workbenchChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
+import { agentChanged, fullscreenChanged, terminalOutput, viewChanged, workbenchBridge, workbenchChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
 import type { Actions, AgentUpdate, DesktopApi, TerminalOutput, Workbench } from '@yokai/workbench-contract';
 import type { Result } from '@yokai/workbench-contract';
 
@@ -105,6 +105,12 @@ const api: DesktopApi = {
   updateExtensionCredential: (args) => call('updateExtensionCredential', args),
   command: (args) => call('command', args),
   view: (args) => call('view', args),
+  viewAction: (args) => call('viewAction', args),
+  onViewChanged(listener) {
+    const receive = (_event: Electron.IpcRendererEvent, viewId: string) => listener(viewId);
+    ipcRenderer.on(viewChanged, receive);
+    return () => ipcRenderer.removeListener(viewChanged, receive);
+  },
   tool: (args) => call('tool', args),
   cancel: (args) => call('cancel', args),
   onChanged(listener) {
