@@ -155,9 +155,12 @@ export async function restoreExtensions() {
 }
 
 export async function setExtensionEnabled(id: string, enabled: boolean) {
-  await manager.setEnabled(id, enabled);
-  const saved = (await trust.load()).find((entry) => entry.id === id);
-  if (saved) await trust.save({ ...saved, enabled });
+  // Stopping takes a while, so turning off is saved first: a quit in between must not undo it.
+  if (!enabled) await Promise.all([trust.setEnabled(id, false), manager.setEnabled(id, false)]);
+  else {
+    await manager.setEnabled(id, true);
+    await trust.setEnabled(id, true);
+  }
 }
 
 export async function removeExtension({ id }: Actions['removeExtension']['args']) {
@@ -168,8 +171,7 @@ export async function removeExtension({ id }: Actions['removeExtension']['args']
       title: `Remove ${name}?`, details: ['Its folder and any saved token are kept.'], confirm: 'Remove extension', danger: true,
     });
     if (!agreed || quitting) return null;
-    await manager.remove(id);
-    await trust.remove(id);
+    await Promise.all([trust.remove(id), manager.remove(id)]);
     return 'removed' as const;
   });
 }

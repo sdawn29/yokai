@@ -3222,3 +3222,15 @@ test('pressing a row or Back sends what main has, and a link is never sent', () 
   assert.throws(() => send('web'), { code: 'INVALID_REQUEST' });
   assert.throws(() => send('other', { list: 'files', id: 'f' }), { code: 'INVALID_REQUEST' });
 });
+
+test('turning an extension off is queued at once, so quitting waits for it', async (context) => {
+  const folder = await mkdtemp(path.join(tmpdir(), 'yokai-trust-'));
+  context.after(() => rm(folder, { recursive: true, force: true }));
+  const file = path.join(folder, 'trusted-extensions.json');
+  const store = new TrustStore(file);
+  await store.save({ id: 'fixture.one', root: '/one', hash: 'a'.repeat(64), enabled: true });
+  void store.setEnabled('fixture.one', false);
+  void store.setEnabled('fixture.missing', false);
+  await store.flush();
+  assert.deepEqual((await new TrustStore(file).load()).map(({ id, enabled }) => [id, enabled]), [['fixture.one', false]]);
+});

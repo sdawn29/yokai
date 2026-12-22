@@ -12,12 +12,15 @@ export class GitLabProblem extends Error {
 }
 
 class Missing extends Error {}
+/** The program ran and said no. A call that was stopped or timed out is not this. */
+class Refused extends GitLabProblem {}
 
 function run(program: string, args: string[], signal: AbortSignal) {
   return new Promise<string>((resolve, reject) => {
-    execFile(program, args, { signal, timeout: 20_000, maxBuffer: 2 * 1024 * 1024 }, (error, stdout) => {
+    execFile(program, args, { signal, timeout: 20_000, maxBuffer: 32 * 1024 * 1024 }, (error, stdout) => {
       if (!error) resolve(stdout);
-      else reject(error.code === 'ENOENT' ? new Missing() : new GitLabProblem('failed'));
+      else if (error.code === 'ENOENT') reject(new Missing());
+      else reject(typeof error.code === 'number' ? new Refused('failed') : new GitLabProblem('failed'));
     });
   });
 }
@@ -58,7 +61,7 @@ export async function openProject(folder: string | undefined, signal: AbortSigna
     await run('glab', ['auth', 'status', '--hostname', remote.host], signal);
   } catch (error) {
     if (error instanceof Missing) throw new GitLabProblem('no-tool');
-    throw new GitLabProblem(signal.aborted ? 'failed' : 'signin', remote.host);
+    throw new GitLabProblem(error instanceof Refused ? 'signin' : 'failed', remote.host);
   }
   const branch = await git('branch', '--show-current').catch(() => '');
   return { ...remote, ...(branch && { branch }) };

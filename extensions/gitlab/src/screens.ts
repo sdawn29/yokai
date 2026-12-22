@@ -23,7 +23,16 @@ function clip(text: string, bytes: number) {
   const buffer = Buffer.from(text);
   return buffer.length <= bytes ? text : buffer.subarray(0, bytes).toString('utf8').replace(/�+$/, '');
 }
-const named = (text: unknown, fallback: string, length = 120) => clip(string(text).trim(), length) || fallback;
+/** Cuts to the contract's length in characters, never through one. */
+const named = (text: unknown, fallback: string, length = 120) =>
+  string(text).trim().slice(0, length).replace(/[\uD800-\uDBFF]$/, '') || fallback;
+
+/** As many items as fit in a screen beside everything else on it. */
+function fitting<T>(items: T[], bytes: number) {
+  let used = 0;
+  const end = items.findIndex((item) => (used += Buffer.byteLength(JSON.stringify(item)) + 1) > bytes);
+  return end < 0 ? items : items.slice(0, end);
+}
 
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
 function age(value: unknown) {
@@ -101,12 +110,15 @@ async function list(project: Project, read: Read, place: Place): Promise<ViewBlo
       ...(status && { status }), open: { id: 'open', args: iid },
     };
   };
-  const current = project.branch
-    ? all.find((item) => item.source_branch === project.branch && item.source_project_id === item.target_project_id) : undefined;
+  const onBranch = (items: Record_[]) => items.find((item) => item.source_branch === project.branch && item.source_project_id === item.target_project_id);
+  // Past the newest 200, this branch's request is asked for by name.
+  const current = project.branch ? onBranch(all) ?? (second.length === 100
+    ? onBranch(await optional(read, `merge_requests?state=opened&source_branch=${encodeURIComponent(project.branch)}&per_page=100`)) : undefined) : undefined;
   const me = username(user);
   const yours = all.filter((item) => username(item.author) === me);
   const others = all.filter((item) => username(item.author) !== me);
   const shown = place.whose === 'yours' ? yours : others;
+  const listed = fitting(shown.slice(0, 200).map(row), 80_000);
   return [
     { type: 'text', text: project.path },
     { type: 'actions', actions: again('Refresh') },
@@ -114,10 +126,11 @@ async function list(project: Project, read: Read, place: Place): Promise<ViewBlo
       : project.branch ? [{ type: 'text' as const, text: `${clip(project.branch, 256)} has no merge request.` }] : []),
     { type: 'field', id: 'whose', label: 'Whose requests', kind: 'tabs', value: place.whose, changes: true,
       options: [{ value: 'review', label: 'For review', suffix: String(others.length) }, { value: 'yours', label: 'Yours', suffix: String(yours.length) }] },
-    shown.length
-      ? { type: 'list', id: 'requests', label: 'Open requests', searchable: true, rows: shown.slice(0, 200).map(row) }
+    listed.length
+      ? { type: 'list', id: 'requests', label: 'Open requests', searchable: true, rows: listed }
       : place.whose === 'yours' ? empty('No requests of yours', 'Requests you open appear here.') : empty('Nothing to review', 'New requests from others appear here.'),
-    ...(second.length === 100 ? [{ type: 'text' as const, text: 'Only the newest 200 are shown.' }] : []),
+    ...(second.length === 100 || listed.length < shown.length
+      ? [{ type: 'text' as const, text: `Only the newest ${listed.length < shown.length ? listed.length : 200} are shown.` }] : []),
   ];
 }
 
@@ -181,12 +194,15 @@ async function overview(read: Read, at: string, request: Record_): Promise<ViewB
 async function changes(read: Read, at: string, open: string | undefined, link: string | undefined): Promise<ViewBlock[]> {
   const files = records(await read(`${at}/diffs?per_page=100`)).slice(0, 100);
   let large = false;
+  const paths = files.map((file, index) => named(file.new_path, `File ${index + 1}`, 256));
+  // The open diff gets what the rows leave of the screen's limit. Each path is sent twice.
+  const room = 88_000 - paths.reduce((used, path) => used + 2 * Buffer.byteLength(JSON.stringify(path)) + 100, 0);
   const rows = files.map((file, index): ViewRow => {
-    const path = named(file.new_path, `File ${index + 1}`, 256);
+    const path = paths[index]!;
     const diff = string(file.diff);
     const lines = diff.split('\n');
     // Measured as it is sent, where a new line or a tab takes two bytes.
-    const tooLarge = file.too_large === true || file.collapsed === true || Buffer.byteLength(JSON.stringify(diff)) > 61_440;
+    const tooLarge = file.too_large === true || file.collapsed === true || Buffer.byteLength(JSON.stringify(diff)) > Math.min(61_440, room);
     const chosen = open === path;
     if (chosen && tooLarge) large = true;
     return {
@@ -195,32 +211,40 @@ async function changes(read: Read, at: string, open: string | undefined, link: s
       ...(tooLarge ? { meta: 'This file is too large to show' } : !diff ? { meta: 'No text changes' } : chosen ? { diff } : {}),
     };
   });
+  const listed = fitting(rows, 90_000);
   return [
-    rows.length ? { type: 'list', id: 'files', label: 'Files', rows } : empty('No changes', 'This request changes no files.'),
+    listed.length ? { type: 'list', id: 'files', label: 'Files', rows: listed } : empty('No changes', 'This request changes no files.'),
     ...(large && link ? [{ type: 'actions' as const, actions: [{ id: 'gitlab', label: 'Open in GitLab', link }] }] : []),
-    ...(files.length === 100 ? [{ type: 'text' as const, text: 'Only the first 100 files are shown.' }] : []),
+    ...(files.length === 100 || listed.length < rows.length
+      ? [{ type: 'text' as const, text: `Only the first ${listed.length} files are shown.` }] : []),
   ];
 }
 
 async function comments(read: Read, at: string): Promise<ViewBlock[]> {
   const discussions: Record_[] = [];
-  // ponytail: three pages, oldest first. A request with more loses the newest; page from the end if that happens.
-  for (let index = 1; index <= 3; index++) {
+  let more = true;
+  // Oldest first, so all of them are read. ponytail: ten pages; past that the screen says newer ones are missing.
+  for (let index = 1; more && index <= 10; index++) {
     const page = records(await read(`${at}/discussions?per_page=100&page=${index}`));
     discussions.push(...page);
-    if (page.length < 100) break;
+    more = page.length === 100;
   }
   const notes = discussions.flatMap((item) => records(item.notes)).filter((item) => item.system !== true)
     .sort((a, b) => string(a.created_at).localeCompare(string(b.created_at)));
   if (!notes.length) return [{ type: 'empty', title: 'No comments yet' }];
+  const newest = notes.slice(-30).reverse().map((item): ViewBlock => {
+    const position = item.position && typeof item.position === 'object' ? item.position as Record_ : undefined;
+    const file = string(position?.new_path);
+    const line = number(position?.new_line);
+    const body = string(item.body);
+    const text = clip(body, 2000);
+    return { type: 'comment', author: named(username(item.author), 'unknown'), time: age(item.created_at),
+      ...(file && { file: clip(line ? `${file}:${line}` : file, 1024) }), text: text === body ? text : `${text}\n\nThe rest is in GitLab.` };
+  });
+  const shown = fitting(newest, 80_000).reverse();
   return [
-    ...(notes.length > 30 ? [{ type: 'text' as const, text: 'Only the newest 30 are shown.' }] : []),
-    ...notes.slice(-30).map((item): ViewBlock => {
-      const position = item.position && typeof item.position === 'object' ? item.position as Record_ : undefined;
-      const file = string(position?.new_path);
-      const line = number(position?.new_line);
-      return { type: 'comment', author: named(username(item.author), 'unknown'), time: age(item.created_at),
-        ...(file && { file: clip(line ? `${file}:${line}` : file, 1024) }), text: clip(string(item.body), 2000) };
-    }),
+    ...(more ? [{ type: 'text' as const, text: 'Some newer comments are in GitLab.' }]
+      : shown.length < notes.length ? [{ type: 'text' as const, text: `Only the newest ${shown.length} are shown.` }] : []),
+    ...shown,
   ];
 }

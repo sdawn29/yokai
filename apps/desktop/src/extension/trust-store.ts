@@ -27,6 +27,11 @@ export class TrustStore {
     return this.write((all) => [...all.filter((item) => item.id !== entry.id), entry]);
   }
 
+  /** Queued as it is called, so a quit that follows waits for it. */
+  setEnabled(id: string, enabled: boolean) {
+    return this.write((all) => all.map((item) => item.id === id ? { ...item, enabled } : item));
+  }
+
   remove(id: string) {
     return this.write((all) => all.filter((item) => item.id !== id));
   }

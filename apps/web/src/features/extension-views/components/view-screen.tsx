@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { flatBlocks } from '@yokai/workbench-contract';
 import type { ViewActionRef, ViewBlock, ViewOutcome, WorkspaceScope } from '@yokai/workbench-contract';
-import { Button, Modal, Notice } from '@yokai/ui';
+import { Button, Loading, Modal, Notice } from '@yokai/ui';
 import { PageLoading } from '../../../app/page-state';
 import { workbenchClient } from '../../../platform/client';
 import { useRunCommand } from '../../command-palette';
@@ -56,7 +56,8 @@ export function ViewScreen({ viewId, scope, onOpen }: { viewId: string; scope?: 
       if (outcome.open) onOpen(outcome.open);
     },
     // A failed or cancelled action may have changed something before it stopped.
-    onSettled: () => void cache.invalidateQueries({ queryKey: viewKeys.detail(viewId) }),
+    // Returned, so the action counts as running until the screen is drawn again.
+    onSettled: () => cache.invalidateQueries({ queryKey: viewKeys.detail(viewId) }),
   });
 
   /** A second press while one runs is ignored, not queued. */
@@ -96,7 +97,13 @@ export function ViewScreen({ viewId, scope, onOpen }: { viewId: string; scope?: 
   const message = action.data?.message ?? command.data?.message;
   const failure = action.error ?? command.error;
   const status = <>
-    {(action.isPending || command.isPending) && <Button variant="secondary" onClick={() => operation.current?.abort()}>Cancel</Button>}
+    {(action.isPending || command.isPending) && <>
+      <Loading>Loading</Loading>
+      <Button variant="secondary" onClick={() => {
+        operation.current?.abort();
+        void cache.cancelQueries({ queryKey: viewKeys.detail(viewId) });
+      }}>Cancel</Button>
+    </>}
     {message && <p role="status" className="text-ui">{message}</p>}
     {failure && <Notice title="The action failed">{failure.message}</Notice>}
   </>;

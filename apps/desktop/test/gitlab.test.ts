@@ -24,6 +24,7 @@ const args = process.argv.slice(2);
 fs.appendFileSync(path.join(__dirname, 'log'), JSON.stringify(args) + '\\n');
 const state = JSON.parse(fs.readFileSync(path.join(__dirname, 'state.json'), 'utf8'));
 if (state.hang) setInterval(() => {}, 1000);
+else if (args[0] === 'auth' && state.killed) process.kill(process.pid, 'SIGKILL');
 else if (args[0] === 'auth') process.exit(state.signedOut ? 1 : 0);
 else if (args[1] in (state.responses || {})) process.stdout.write(JSON.stringify(state.responses[args[1]]));
 else { process.stderr.write('glab: 404 fixture-token'); process.exit(1); }
@@ -227,4 +228,49 @@ test('each setup problem has its screen, and each project keeps its own place', 
   await rm(path.join(root, 'glab'));
   assert.ok(text(await read()).includes('The glab tool is not installed'));
   git('remote', 'remove', 'origin');
+});
+
+test('a sign-in check that is killed is a failed load, not a sign-in', async (context) => {
+  const { folder, set } = await machine(context);
+  await set({ killed: true });
+  await assert.rejects(gitlab.openProject(folder, signal()), { problem: 'failed' });
+});
+
+test('a list with large descriptions and long titles still loads', async (context) => {
+  const many = Array.from({ length: 100 }, (_, index) => request(index + 100, 'alex', { title: '\u6f22'.repeat(255), description: 'd'.repeat(30_000) }));
+  const { read } = await extension(context, answers(undefined, undefined, { [list()]: many, [list(2)]: [] }));
+  const shown = rows(await read(), 'requests');
+  assert.equal(shown[0]!.title, '\u6f22'.repeat(255));
+  assert.ok(shown.length > 50);
+});
+
+test('this branch is found past the newest 200', async (context) => {
+  const page = (from: number) => Array.from({ length: 100 }, (_, index) => request(from + index, 'alex'));
+  const { read } = await extension(context, answers(undefined, undefined, { [list()]: page(1000), [list(2)]: page(2000),
+    [api('merge_requests?state=opened&source_branch=token-counts&per_page=100')]: [request(19, 'you', { source_branch: 'token-counts' })] }));
+  assert.deepEqual(rows(await read(), 'branch').map((row) => row.id), ['mr19']);
+});
+
+test('a large diff among many long paths still draws', async (context) => {
+  const files = Array.from({ length: 100 }, (_, index) => ({ new_path: `src/${'p'.repeat(200)}${index}.ts`,
+    diff: index ? '@@ -1 +1 @@\n-a\n+b\n' : `@@ -1 +1 @@\n+${'x'.repeat(58_000)}\n` }));
+  const { read, press } = await extension(context, answers(undefined, undefined, { [api(`${at(17)}/diffs?per_page=100`)]: files }));
+  await read();
+  await press(openRow('requests', 'mr17'));
+  await press({ action: 'tab' }, { tab: 'changes' });
+  const open = await press({ action: 'file', row: { list: 'files', id: 'f0' } }, { tab: 'changes' });
+  assert.equal(rows(open, 'files').length, 100);
+  assert.ok(rows(open, 'files')[0]!.diff !== undefined || /too large/.test(rows(open, 'files')[0]!.meta!));
+});
+
+test('the newest comments are read past three pages, and a cut one says so', async (context) => {
+  const full = (from: number) => Array.from({ length: 100 }, (_, index) => note(from + index, { system: true }));
+  const pages = [full(0), full(100), full(200), [note(900, { body: 'y'.repeat(5000) })]];
+  const { read, press } = await extension(context, answers(undefined, undefined, Object.fromEntries(
+    pages.map((page, index) => [api(`${at(17)}/discussions?per_page=100&page=${index + 1}`), page]))));
+  await read();
+  await press(openRow('requests', 'mr17'));
+  const comments = (await press({ action: 'tab' }, { tab: 'comments' })).filter((block) => block.type === 'comment');
+  assert.equal(comments.length, 1);
+  assert.match(comments[0]!.text, /^y+\n\nThe rest is in GitLab\.$/);
 });

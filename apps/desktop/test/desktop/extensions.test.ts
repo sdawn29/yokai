@@ -629,7 +629,11 @@ test('GitLab merge requests open from the pane to a diff', { timeout: 60_000 }, 
   await writeFile(path.join(tools, 'glab'), `#!${process.execPath}
 const args = process.argv.slice(2);
 const answers = ${JSON.stringify(answers)};
-if (args[0] === 'api') { if (args[1] in answers) process.stdout.write(JSON.stringify(answers[args[1]])); else process.exit(1); }
+if (args[0] === 'api') {
+  if (!(args[1] in answers)) process.exit(1);
+  // A slow diff, so the wait can be seen.
+  setTimeout(() => process.stdout.write(JSON.stringify(answers[args[1]])), args[1].includes('/diffs') ? 1500 : 0);
+}
 `, { mode: 0o700 });
   await application.evaluate(({ dialog }, { folder, bin }) => {
     process.env.PATH = `${bin}:${process.env.PATH}`;
@@ -652,7 +656,11 @@ if (args[0] === 'api') { if (args[1] in answers) process.stdout.write(JSON.strin
   await pane.getByRole('button', { name: /Cache the model list/ }).click();
   await pane.getByText('Needs 1 approval').waitFor();
   await pane.getByRole('tab', { name: /Changes/ }).click();
-  await pane.getByRole('button', { name: /src\/models\/cache\.ts/ }).click();
+  const file = pane.getByRole('button', { name: /src\/models\/cache\.ts/ });
+  await file.click();
+  // The redraw is slow, so the wait shows and a second press cannot undo the first.
+  await pane.getByText('Loading', { exact: true }).waitFor();
+  assert.equal(await file.isDisabled(), true);
   await pane.getByText('if (saved) return saved;').waitFor();
   await pane.getByRole('tab', { name: /Comments/ }).click();
   await pane.getByText('Should this cache be cleared when a model is deleted?').waitFor();
