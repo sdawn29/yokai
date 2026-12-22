@@ -9,6 +9,7 @@ export { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
 export { Button } from './button/button';
 export { IconButton } from './icon-button/icon-button';
 export { Segments } from './segments/segments';
+export { Card } from './card/card';
 export { Notice } from './notice/notice';
 export { Loading, Spinner } from './loading/loading';
 export { CopyButton } from './copy-button/copy-button';
@@ -47,7 +48,7 @@ export {
   CircleDashedIcon, CircleIcon, CircleXIcon, CollapseIcon, CommandIcon, ComposeIcon, CopyIcon, CornerDownLeftIcon, DiffIcon, EllipsisIcon, ExpandIcon, FileTextIcon, ImageIcon, PaperclipIcon,
   FolderAddIcon, FolderIcon, FolderOpenIcon, GhostIcon, GlobeIcon, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon,
   PanelRightOpenIcon, PlusIcon, RetryIcon, SearchIcon, SettingsIcon, SlidersIcon, StopIcon, TerminalIcon, TitleIcon, TrashIcon, UndoIcon, TreeViewIcon, TriangleAlertIcon,
-  WrenchIcon, XIcon,
+  WrapIcon, WrenchIcon, XIcon,
   ArchiveIcon, ArrowRightIcon, BranchIcon, ForkIcon, LayersIcon, LockIcon, PaletteIcon, ShieldKeyholeIcon, SubagentsIcon, LaptopIcon, SummaryIcon, FilesPanelIcon, ListIcon, TreeIcon,
   HandIcon, LightningIcon, ListChecksIcon, PencilIcon, PinIcon, QuestionIcon, ShieldWarningIcon,
   BellIcon, BellOffIcon, ClockIcon, CodeIcon, EyeIcon, InfoIcon, MessageIcon, MoveIcon, PlugIcon, ZoomInIcon, ZoomOutIcon,

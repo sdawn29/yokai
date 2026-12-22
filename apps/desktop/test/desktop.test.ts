@@ -235,6 +235,9 @@ fetch('${address}/fetch').then(() => 'network reached', () => 'network refused')
   await page.keyboard.press('Escape');
   await page.getByRole('dialog', { name: 'Long page' }).waitFor({ state: 'hidden' });
   // A link asks first, rather than blanking the page, and nothing is requested until it is confirmed.
+  // Scrolled into place first: a frame can miss a click sent in the instant it moves.
+  await figure.locator('iframe').evaluate((frame) => frame.scrollIntoView({ block: 'end' }));
+  await delay(200);
   await drawn.getByText('A link').click();
   const ask = figure.getByRole('group', { name: 'Open link' });
   await ask.getByText(`${address}/link`).waitFor();
@@ -382,8 +385,9 @@ test('a reply renders math, diagrams, callouts, pictures, file links and runnabl
   if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({
     path: path.join(process.env.YOKAI_SCREENSHOTS, 'mermaid-zoom.png'), animations: 'disabled', scale: 'css',
   });
-  await reply.getByRole('button', { name: 'Show source', exact: true }).click();
-  await reply.getByRole('button', { name: 'Show diagram' }).click();
+  await reply.getByRole('radio', { name: 'Code', exact: true }).click();
+  await reply.getByLabel('Diagram source').waitFor();
+  await reply.getByRole('radio', { name: 'Preview', exact: true }).click();
   await waitForImage(diagram);
   await reset.waitFor();
   for (let i = 0; i < 6; i++) await frame.press('=');
@@ -427,7 +431,7 @@ test('a reply renders math, diagrams, callouts, pictures, file links and runnabl
   await waitForImage(full.locator('img'));
   await checkViewerOverlay(modal);
   assert.ok(await full.evaluate((box) => box.scrollWidth === box.clientWidth && box.scrollHeight === box.clientHeight));
-  await page.waitForFunction(() => document.activeElement?.hasAttribute('data-expanded-diagram'));
+  await page.waitForFunction(() => document.activeElement?.hasAttribute('data-expanded-picture'));
   if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({
     path: path.join(process.env.YOKAI_SCREENSHOTS, 'mermaid-overlay.png'), animations: 'disabled', scale: 'css',
   });
@@ -451,7 +455,7 @@ test('a reply renders math, diagrams, callouts, pictures, file links and runnabl
   await client.send('Input.synthesizePinchGesture', { ...center, scaleFactor: 2.5, gestureSourceType: 'mouse' });
   await client.detach();
   await page.waitForFunction(() => {
-    const box = document.querySelector('[data-expanded-diagram]')!;
+    const box = document.querySelector('[data-expanded-picture]')!;
     return box.scrollWidth > box.clientWidth && box.scrollHeight > box.clientHeight;
   });
   const position = await full.evaluate((box) => [box.scrollLeft, box.scrollTop] as const);
@@ -487,7 +491,7 @@ test('a reply renders math, diagrams, callouts, pictures, file links and runnabl
   await reply.getByRole('button', { name: 'the draft' }).click();
   await sidePane(page).getByText('The last file I opened').waitFor();
 
-  await reply.getByRole('button', { name: 'Run', exact: true }).click();
+  await reply.getByRole('button', { name: 'Run in a new terminal' }).click();
   await sidePane(page).locator('.xterm-rows').filter({ hasText: 'ran-42' }).waitFor();
 });
 
@@ -1813,7 +1817,12 @@ test('only Grok Build reuses cached models while Codex checks the signed-in acco
   await expectModel(restored, 'Grok Build', 'Standard');
   await restored.getByRole('tab', { name: 'Codex', exact: true }).click();
   assert.equal(await restored.getByRole('option', { name: 'Standard', exact: true }).count(), 0);
+  // The default is there to use before the list is.
+  await restored.getByRole('option', { name: 'Codex default', exact: true }).click();
+  await restored.getByRole('dialog', { name: 'Model', exact: true }).waitFor({ state: 'hidden' });
+  await restored.getByRole('button', { name: 'Model', exact: true }).getByText('Codex default', { exact: true }).waitFor();
   await rm(gate);
+  await restored.getByRole('button', { name: 'Model', exact: true }).click();
   await expectModel(restored, 'Codex', 'Updated Standard');
   await expectModel(restored, 'Grok Build', 'Updated Standard');
 });
@@ -2138,12 +2147,14 @@ test('Codex resumes a multi-folder project after restart and supports turn contr
   const focusedEffort = effort.and(page.locator(':focus'));
   await focusedEffort.waitFor();
   const modelDialog = page.getByRole('dialog', { name: 'Model', exact: true });
-  assert.equal(await modelDialog.locator('[aria-busy="true"]').count(), 1);
+  // The agent answers nothing while the marker is there, so every setting has to come from the list already loaded.
+  assert.equal(await modelDialog.locator('[aria-busy="true"]').count(), 0);
   assert.doesNotMatch(await modelDialog.innerText(), /loading|checking/i);
   await chooseEffort(effort, 'High');
   assert.equal(await contextLength.count(), 0);
-  await rm(deferSettings);
   await button('Use model').and(page.locator(':enabled')).press('Enter');
+  await model.getByText('High', { exact: true }).waitFor();
+  await rm(deferSettings);
   await model.and(page.locator(':focus')).waitFor();
   await model.locator('img[src*="codex"]').evaluate((image: HTMLImageElement) => image.decode());
   await prompt('workspace');
@@ -2155,8 +2166,6 @@ test('Codex resumes a multi-folder project after restart and supports turn contr
   await effort.press('End');
   assert.notEqual(await effort.getAttribute('aria-valuetext'), 'High');
   await button('Use model').and(page.locator(':enabled')).waitFor();
-  // The model applies at once. Discovery still finishes in the background and is reused on the next visit.
-  await modelDialog.locator('[aria-busy="true"]').waitFor({ state: 'detached' });
   await page.keyboard.press('Escape');
   await model.getByText('Standard', { exact: true }).waitFor();
   await writeFile(deferSettings, '');
@@ -3096,7 +3105,7 @@ test('desktop can pick a catalog model before the first Grok ACP thread', { time
   const approval = page.getByRole('region', { name: 'Approval required' });
   await approval.getByRole('group').filter({ hasText: 'sample.txt' }).first().waitFor();
   const plan = log.getByRole('region', { name: 'Agent plan' });
-  await log.locator('[data-live]').getByText('Waiting for you').waitFor();
+  assert.equal(await log.locator('[data-live]').count(), 0);
   await page.getByRole('button', { name: 'Allow once' }).click();
   const reply = log.getByText(/Permission outcome: allow-once/);
   await reply.waitFor();
@@ -3390,7 +3399,7 @@ test('an idle thread switches agents and keeps its workspace, transcript, and tu
   await log.getByText(/Grok turn 1\. Workspace: workspace/).waitFor();
   await page.getByText('Response complete.', { exact: true }).waitFor();
 
-  assert.equal(await log.getByRole('group', { name: 'Codex', exact: true }).getByText('Fast', { exact: true }).count(), 2);
+  assert.equal(await log.getByRole('group', { name: 'Codex', exact: true }).getByText('Fast', { exact: true }).count(), 1, 'named only where the agent or model changes');
   await log.getByRole('group', { name: 'Mock', exact: true }).getByText(/Prompt: Keep this reply/).waitFor();
   assert.equal(page.url(), threadUrl);
   assert.equal(await page.getByRole('heading', { name: 'Keep this reply', exact: true }).count(), 1);
@@ -4649,7 +4658,7 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   await page.getByRole('textbox', { name: 'Message' }).fill('Fix the flaky test');
   await page.getByRole('button', { name: 'Send message' }).click();
   const log = page.getByRole('log', { name: 'Agent conversation' });
-  // The running plan is docked above the message box.
+  // The running plan is the top row of the message box.
   const plan = page.getByRole('region', { name: 'Agent plan' });
   await plan.getByText('Find why the test is flaky').waitFor();
   assert.equal(await log.getByRole('region', { name: 'Agent plan' }).count(), 0);
@@ -4677,41 +4686,43 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   const bottom = async (target: Locator) => { const box = (await target.boundingBox())!; return box.y + box.height; };
   const composer = page.getByRole('region', { name: 'Message composer' });
   const files = sidePane(page);
-  assert.ok(await bottom(card.getByRole('button', { name: 'Allow once' })) <= (await composer.boundingBox())!.y);
+  // The card takes the place of the message box.
+  assert.equal(await page.getByRole('textbox', { name: 'Message' }).count(), 0);
+  assert.ok(await bottom(card.getByRole('button', { name: 'Allow once' })) <= await bottom(composer));
   const floating = (await files.boundingBox())!;
   assert.ok(floating.y <= 1 && Math.abs(floating.x + floating.width - 720) <= 1, 'Files stays on the right');
   assert.ok(await bottom(composer) <= 520);
   await page.setViewportSize({ width: 1280, height: 800 });
   const changed = log.getByRole('region', { name: 'Changed files' });
   assert.equal(await changed.count(), 0);
-  await log.locator('[data-live]').getByText('Waiting for you').waitFor();
-  await log.locator('[data-live]').getByText(/^1\ds$/).waitFor({ timeout: 15_000 });
+  // The card and the header say it needs you, so the thread shows nothing live.
+  assert.equal(await log.locator('[data-live]').count(), 0);
+  await page.getByText('Needs you', { exact: true }).last().waitFor();
   const timeline = log.getByRole('region', { name: 'Tool calls' });
-  // One header stands for every call, and names the newest while the turn runs.
+  // One header stands for the finished calls. The one that waits is in the card.
   const header = log.locator('[data-turn-summary]').last();
-  assert.match(await header.innerText(), /Run\s+pnpm[\s\S]*3 calls$/);
+  assert.match(await header.innerText(), /^Read 1 file, edited 1 file\s+\+2 −1$/);
   assert.equal(await header.getAttribute('aria-expanded'), 'false');
   assert.equal(await timeline.count(), 0);
   await header.press('Enter');
-  await timeline.locator('.activity-step').nth(4).waitFor();
+  await timeline.locator('.activity-step').nth(3).waitFor();
   const steps = await timeline.locator('.activity-step').allInnerTexts();
-  assert.equal(steps.length, 5);
+  assert.equal(steps.length, 4);
   assert.match(steps[0]!, /only fails on a second run/);
   assert.match(steps[1]!, /Read\s+sample\.test\.ts/);
   assert.match(steps[2]!, /same file/);
   assert.match(steps[3]!, /Edited\s+sample\.test\.ts[\s\S]*\+2 −1/);
-  assert.match(steps[4]!, /Run\s+pnpm[\s\S]*Queued/);
   await timeline.getByRole('button', { name: /^Edit sample test/ }).locator('[data-file-icon="typescript-test"]').waitFor();
   await card.getByRole('button', { name: 'Deny' }).focus();
   await page.keyboard.press('ControlOrMeta+Enter');
   await card.waitFor({ state: 'detached' });
-  await page.getByText('Request approved', { exact: true }).waitFor();
+  await page.getByRole('status').filter({ hasText: 'Request approved' }).waitFor({ state: 'attached' });
   await timeline.getByLabel('Shell details').waitFor();
   await log.getByText(/Mock activity complete/).waitFor();
   await changed.getByText('1 file changed').waitFor();
   assert.match(await changed.getByRole('listitem').innerText(), /sample\.test\.ts\s*\+2\s*−1/);
   const activity = log.locator('[data-turn-summary]').last();
-  assert.match(await activity.innerText(), /^3 tool calls\s+\+2 −1\s+1\ds$/);
+  assert.match(await activity.innerText(), /^Read 1 file, edited 1 file, ran 1 command\s+\+2 −1(\s+\d+s)?$/);
   assert.equal(await log.locator('[data-live]').count(), 0);
   assert.equal(await activity.getAttribute('aria-expanded'), 'true');
   const runRow = timeline.getByRole('button', { name: /^Run tests.*Completed$/ });
@@ -4719,11 +4730,11 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   await timeline.getByRole('button', { name: /^Edit sample test.*Completed$/ }).press('Enter');
   await runRow.press('Enter');
   await timeline.getByLabel('Shell details').waitFor();
-  // Thoughts and call icons start where the reply does.
+  // Call icons start where the reply does, and thoughts where the calls' words do.
   const left = async (target: Locator) => (await target.boundingBox())!.x;
   const edge = await left(log.locator('.markdown-reply').last());
-  for (const target of [runRow.locator('svg').first(), timeline.getByText(/only fails on a second run/)]) {
-    assert.ok(Math.abs(await left(target) - edge) <= 1, `starts at ${await left(target)}, the reply at ${edge}`);
+  for (const [target, inset] of [[runRow.locator('svg').first(), 0], [timeline.getByText(/only fails on a second run/), 24]] as const) {
+    assert.ok(Math.abs(await left(target) - edge - inset) <= 1, `starts at ${await left(target)}, the reply at ${edge}`);
   }
   assert.equal(await timeline.locator('.ui-status').count(), 0);
   // Rows end at their status and diff lines are one text line tall.
@@ -5015,7 +5026,7 @@ test('Claude Code advertises its models, and receives every project root', { tim
   assert.equal(await results.count(), 1);
   await search.press('Enter');
   const effort = page.getByRole('slider', { name: 'Effort', exact: true });
-  await effort.and(page.locator('[aria-valuetext="Agent default"]')).waitFor();
+  await effort.and(page.locator('[aria-valuetext="Default, Current"]')).waitFor();
   await chooseEffort(effort, 'Medium');
   await button('Use model').click();
   await button('Model').getByText('Haiku', { exact: true }).waitFor();
@@ -5164,8 +5175,8 @@ test('images and text files go with a message, from the picker, a paste or a dro
     }, { event, name, type, content });
   await offer('drop', 'notes.md', 'text/markdown', '# Notes');
   await waiting.getByText('notes.md', { exact: true }).waitFor();
-  // The remove button sits on the corner, clear of the name.
-  assert.equal((await button('Remove notes.md').boundingBox())!.width, 20);
+  // A file's remove button is inside its chip, at the size of any other.
+  assert.equal((await button('Remove notes.md').boundingBox())!.width, 28);
   await offer('paste', 'clip.mov', 'video/quicktime', 'x');
   await composer.getByRole('alert').getByText('clip.mov not attached', { exact: true }).waitFor();
   await offer('paste', 'extra.txt', 'text/plain', 'x');
@@ -5350,13 +5361,13 @@ test('settings shape a new thread and a queued message, and clear trust and hist
   await page.getByRole('heading', { name: 'Settings workspace', level: 1 }).waitFor();
   await button('New thread').click();
   await page.getByRole('combobox', { name: 'Access', exact: true }).getByText('Accept edits', { exact: true }).waitFor();
-  await input.fill('approve');
+  await input.fill('pause');
   await button('Send message').click();
-  await button('Allow once').waitFor();
+  await button('Stop response').waitFor();
   await input.fill('show mode');
   await input.press('Enter');
   await page.getByText('Queued: show mode').waitFor();
-  await button('Allow once').click();
+  await button('Remove queued message').waitFor();
   // The queued message is sent once the turn it waited for has completed.
   await log.getByText(/Active mode is workspace-write/).waitFor();
   assert.equal(await page.getByText(/^Queued/).count(), 0);

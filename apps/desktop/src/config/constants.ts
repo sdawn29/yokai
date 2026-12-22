@@ -34,6 +34,8 @@ export const acpLimits = {
   environment: ['PATH', 'HOME', 'USERPROFILE', 'SystemRoot', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL'],
   maxMessageBytes: 4 * 1024 * 1024,
   setupMs: 15_000,
+  /** Reading a model list, which nothing waits on. Cursor has taken over 20 seconds. */
+  discoveryMs: 60_000,
   /** How long a new session has to say which commands it offers. */
   commandsMs: 5_000,
   promptMs: 180_000,

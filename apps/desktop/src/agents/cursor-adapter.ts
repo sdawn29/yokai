@@ -72,8 +72,12 @@ export function previewCursor(executable: string, workspace: string, signal: Abo
         planMode: false,
         askMode: false,
         modelEfforts: models.flatMap(({ value }, index) => {
-          const effort = value === current ? undefined : configurations[index]?.effort?.choices;
+          const effort = configurations[index]?.effort?.choices;
           return effort ? [{ modelId: value, options: effort.options, recommended: effort.current }] : [];
+        }),
+        modelContexts: models.flatMap(({ value }, index) => {
+          const context = configurations[index]?.contextLength?.choices;
+          return context ? [{ modelId: value, ...context }] : [];
         }),
       });
       if (!catalog.success) throw unreadable();

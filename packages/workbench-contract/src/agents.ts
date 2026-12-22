@@ -288,7 +288,18 @@ const agentModelPreviewSchema = agentModelsSchema.extend({
   modelEfforts: z.array(z.strictObject({
     modelId, options: z.array(agentModel).min(1).max(32), recommended: modelId.optional(),
   })).max(1024),
+  modelContexts: z.array(z.strictObject({ modelId, ...modelChoices })).max(1024).optional(),
 });
+
+/** The settings a loaded catalog lists for a model, or for the agent's default without one. */
+export function modelSettingsFromCatalog(catalog: z.infer<typeof agentModelPreviewSchema>, modelId?: string): AgentModelConfiguration | null {
+  const defaults = !modelId || modelId === catalog.current ? catalog : undefined;
+  const levels = catalog.modelEfforts.find((entry) => entry.modelId === modelId);
+  const context = catalog.modelContexts?.find((entry) => entry.modelId === modelId);
+  const effort = defaults?.effort ?? (levels && { options: levels.options, ...(levels.recommended && { current: levels.recommended }) });
+  const contextLength = defaults?.contextLength ?? (context && { current: context.current, options: context.options });
+  return effort || contextLength ? { ...(effort && { effort }), ...(contextLength && { contextLength }) } : null;
+}
 
 const workspacePath = z.string().min(1).max(4096).refine((path) => !path.includes('\0'));
 const workspaceAncestors = z.array(workspacePath).max(512);

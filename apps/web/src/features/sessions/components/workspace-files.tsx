@@ -9,7 +9,8 @@ import { ChevronDownIcon, CopyButton, EmptyState, FileTextIcon, Resizable, Resiz
 import { workbenchClient } from '../../../platform/client';
 import { ActivityFilePreview, FileHeader } from './activity-file-preview';
 import { EditorMenu } from './editor-menu';
-import { RenderedFile, renderKind, ViewToggle } from './file-render';
+import { RenderedFile, renderKind } from './file-render';
+import { ViewToggle } from './view-toggle';
 import { useListMinShare } from './use-list-min-share';
 import type { ActivityFileRequest } from './activity-file-preview';
 

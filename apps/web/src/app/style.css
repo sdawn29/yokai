@@ -172,6 +172,7 @@
   }
 
   .markdown-reply { @apply text-chat; }
+  .activity-step .markdown-reply { @apply text-xs leading-5; }
   .markdown-reply > * + * { @apply mt-3; }
   .markdown-reply p { @apply whitespace-pre-wrap; }
   .markdown-reply :is(h1, h2) { @apply mt-6 text-sm font-semibold; }
@@ -192,7 +193,7 @@
     @apply rounded-none bg-transparent p-0;
     font-size: inherit;
   }
-  .markdown-reply .reply-table { @apply overflow-x-auto rounded-field border border-solid border-line; }
+  .markdown-reply .reply-table { @apply overflow-x-auto rounded-field border border-solid border-line bg-sidebar; }
   .markdown-reply table { @apply w-full border-collapse; }
   .markdown-reply :is(th, td) { @apply rule-b px-3 py-2 text-start; }
   .markdown-reply tbody tr:last-child td { @apply border-b-0; }
@@ -251,10 +252,6 @@
   .workspace-shell :is(.workspace-main, #workbench-sidebar, .utility-pane) { @apply min-h-0; }
   .conversation-column { @apply mx-auto w-full max-w-208 px-4 sm:px-5 md:px-8; }
   .workspace-body, .conversation-scroll { @apply relative min-h-0 overflow-y-auto overscroll-contain; }
-  /* The scroll bar (12 px) takes width the composer, which sits outside the scroller, does not lose. Reserve it on both
-     edges so the thread's centre matches the composer's, and take it back from the padding and the 52 rem cap, so the text edges match too. */
-  .conversation-scroll { scrollbar-gutter: stable both-edges; }
-  .conversation-scroll .conversation-column { @apply max-w-[calc(52rem-24px)] px-1 sm:px-2 md:px-5; }
   .workspace-body[data-own-scroll="true"] { @apply overflow-hidden; }
   /* The Summary card floats over the thread. Its background lets the chat show through, blurred, unless
      the system asks for less transparency. */
@@ -469,7 +466,6 @@
       @starting-style { scale: 0.92; opacity: 0; }
     }
     [data-mood] .spirit-look, [data-mood] .spirit-blink { animation: none; }
-    [data-mood="waiting"] .spirit-blink { animation: spirit-idle-blink 3s ease-in-out infinite; }
     [data-mood="completed"], [data-mood="failed"] {
       animation: spirit-reaction 1400ms var(--ease-out) both;
     }
@@ -551,6 +547,5 @@
   }
   [data-working="edit"] .spirit-look { animation: spirit-write 1s steps(4) infinite; }
   [data-working="execute"] :is(.spirit-look, .spirit-blink) { animation: none; }
-  [data-mood="waiting"] .spirit-look { transform: translate(1.5px, 2px); }
   [data-mood="completed"] { animation: spirit-reaction 1400ms var(--ease-out) both, spirit-nod var(--motion-slow) ease-in-out 160ms; }
 }

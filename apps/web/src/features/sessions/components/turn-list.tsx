@@ -7,6 +7,8 @@ import type { AgentTurnView } from '@yokai/workbench-contract';
 const virtualFrom = 30;
 /** Low on purpose: a row that turns out taller moves the view down, which keeps it following the end. */
 const estimatedPx = 80;
+/** `gap-8`, between turns. */
+const gapPx = 32;
 
 type Props = { turns: AgentTurnView[]; log: RefObject<HTMLDivElement | null>; /** A turn to bring into view, a new object each time. */
   reveal?: { turnId: string } | undefined; children(turn: AgentTurnView): ReactNode };
@@ -25,9 +27,9 @@ function VirtualTurns({ turns, log, reveal, children }: Props) {
     getItemKey: (index) => turns[index]!.id,
     // Read on screen, so the text size setting's zoom is counted as scrolling counts it.
     measureElement: (element) => element.getBoundingClientRect().height,
-    initialOffset: () => turns.length * estimatedPx,
+    initialOffset: () => turns.length * (estimatedPx + gapPx),
     overscan: 6,
-    gap: 20,
+    gap: gapPx,
   });
   useEffect(() => {
     const index = turns.findIndex(({ id }) => id === reveal?.turnId);
@@ -41,7 +43,7 @@ function VirtualTurns({ turns, log, reveal, children }: Props) {
     if (element) setZoom(Number(getComputedStyle(element.parentElement!).zoom) || 1);
   }} className="flex shrink-0 flex-col">
     <div style={{ height: before / zoom }} />
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-8">
       {items.map((item) => <div key={item.key} data-index={item.index} ref={virtualizer.measureElement} className="flex min-w-0 flex-col">
         {children(turns[item.index]!)}
       </div>)}

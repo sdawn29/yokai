@@ -24,7 +24,7 @@ const byPattern: [RegExp, string][] = [
 
 const extensions: [string, string][] = [
   ['ts mts cts', 'typescript'], ['tsx', 'typescript-react'], ['js mjs cjs', 'javascript'], ['jsx', 'javascript-react'],
-  ['json jsonc json5', 'json'], ['md markdown', 'markdown'], ['mdx', 'markdown-mdx'], ['html htm', 'html'], ['css', 'css'],
+  ['json jsonc json5', 'json'], ['md markdown', 'markdown'], ['mmd mermaid', 'mermaid'], ['mdx', 'markdown-mdx'], ['html htm', 'html'], ['css', 'css'],
   ['scss sass', 'sass'], ['less', 'less'], ['svg', 'svg'], ['png jpg jpeg gif webp avif bmp ico icns', 'image'],
   ['mp4 mov webm mkv', 'video'], ['mp3 wav ogg flac m4a', 'audio'], ['pdf', 'pdf'], ['zip gz tgz tar rar 7z', 'zip'],
   ['py', 'python'], ['rs', 'rust'], ['go', 'go'], ['java', 'java'], ['kt kts', 'kotlin'], ['swift', 'swift'], ['c', 'c'],

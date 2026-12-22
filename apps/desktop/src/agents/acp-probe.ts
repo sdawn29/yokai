@@ -24,7 +24,7 @@ export async function probeAcp<T>({ name, launch, signal, capabilities = {}, rea
   ));
   const cancel = () => connection.close(new YokaiError('CANCELLED', 'Model discovery was cancelled.'));
   const disconnected = () => connection.close(new YokaiError('HOST_EXITED', `${name} disconnected during model discovery.`));
-  const timeout = setTimeout(() => connection.close(new YokaiError('TIMEOUT', `${name} model discovery timed out.`)), acpLimits.setupMs);
+  const timeout = setTimeout(() => connection.close(new YokaiError('TIMEOUT', `${name} model discovery timed out.`)), acpLimits.discoveryMs);
   process.once('error', disconnected);
   process.once('exit', disconnected);
   signal.addEventListener('abort', cancel, { once: true });

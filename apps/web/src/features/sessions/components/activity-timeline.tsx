@@ -36,23 +36,21 @@ export function CallOutcome({ calls }: { calls: AgentToolCallView[] }) {
   return null;
 }
 
-/** Every call in one flat list, with reasoning where the agent reported it. */
-export function Timeline({ calls, thoughts, scope, openFile, setDisclosure, streaming = false }: {
-  calls: AgentToolCallView[]; thoughts: NonNullable<AgentTurnView['thoughts']>;
+/** Every call in one flat list, with reasoning where the agent reported it, starting where the calls' labels do. */
+export function Timeline({ calls, thoughts, answers, scope, openFile, setDisclosure, streaming = false }: {
+  calls: AgentToolCallView[]; thoughts: NonNullable<AgentTurnView['thoughts']>; answers: Map<string, string>;
   scope: TurnScope; openFile: OpenToolFile; setDisclosure: SetDisclosure; streaming?: boolean;
 }) {
   const latestThought = thoughts.at(-1);
-  const reasoning = (items: typeof thoughts) => items.map((thought) => <li key={`thought:${thought.after ?? ''}`} className="activity-step min-w-0">
-    <div className="px-2 py-1 text-ui text-muted">
-      <span className="sr-only">Reasoning: </span><MarkdownReply text={thought.text} streaming={streaming && thought === latestThought} />
-    </div>
+  const reasoning = (items: typeof thoughts) => items.map((thought) => <li key={`thought:${thought.after ?? ''}`} className="activity-step min-w-0 py-1 ps-8 pe-2 text-muted">
+    <span className="sr-only">Reasoning: </span><MarkdownReply text={thought.text} streaming={streaming && thought === latestThought} />
   </li>);
 
-  return <ol className={`grid min-w-0 grid-cols-[minmax(0,1fr)] [&>li+li]:rule-t ${calls.length ? 'overflow-hidden rounded-field border border-solid border-line' : ''}`}>
+  return <ol className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
     {reasoning(thoughts.filter(({ after }) => !calls.some(({ id }) => id === after)))}
     {calls.map((call) => <Fragment key={call.id}>
       <li className="activity-step min-w-0">
-        <ToolRow call={call} scope={scope} openFile={openFile} setDisclosure={setDisclosure} />
+        <ToolRow call={call} answer={answers.get(call.id)} scope={scope} openFile={openFile} setDisclosure={setDisclosure} />
       </li>
       {reasoning(thoughts.filter(({ after }) => after === call.id))}
     </Fragment>)}

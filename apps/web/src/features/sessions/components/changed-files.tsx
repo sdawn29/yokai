@@ -1,7 +1,7 @@
 import { changedFiles, turnPatches } from '@yokai/workbench-contract';
 import { useMemo, useState } from 'react';
 import type { AgentTurnView, TurnPatch } from '@yokai/workbench-contract';
-import { Button, ChevronRightIcon, FileTypeIcon, Notice, Loading } from '@yokai/ui';
+import { Button, Card, ChevronRightIcon, FileTypeIcon, Notice, Loading } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import { turnStamp, useTurnDetails } from '../data/turn-details';
 import { DiffTable, DiffViewSwitch } from './tool-diff';
@@ -65,15 +65,12 @@ export function ChangedFiles({ turn, onViewChanges }: { turn: AgentTurnView; onV
   if (!files.length) return limited ? <p className="text-xs text-muted">Turn diff unavailable.</p> : null;
   const counted = files.filter((file) => file.added !== undefined);
   const names = files.map(({ path }) => path.slice(nameStart(path)));
-  return <section aria-label="Changed files" className="min-w-0 overflow-hidden rounded-field bg-panel text-xs">
-    <div className="rule-b flex min-h-9 items-center gap-2 px-3 py-1">
-      <span className="font-semibold">{files.length === 1 ? '1 file changed' : `${files.length} files changed`}</span>
-      {counted.length > 0 && <Counts added={counted.reduce((total, file) => total + file.added!, 0)}
-        removed={counted.reduce((total, file) => total + file.removed!, 0)} />}
-      <Button variant="secondary" className="ms-auto h-6 min-h-6 shrink-0 px-2 text-xs" onClick={onViewChanges}>View changes</Button>
-    </div>
-    {limited && <p className="px-3 py-1 text-muted">Turn diff unavailable. Showing recorded edits.</p>}
-    <ul className="p-1">{files.map(({ path, added, removed }, index) => {
+  return <Card label="Changed files" title={files.length === 1 ? '1 file changed' : `${files.length} files changed`}
+    meta={counted.length > 0 && <Counts added={counted.reduce((total, file) => total + file.added!, 0)}
+      removed={counted.reduce((total, file) => total + file.removed!, 0)} />}
+    actions={<Button variant="secondary" className="text-xs" onClick={onViewChanges}>View changes</Button>}>
+    {limited && <p className="px-3 pb-2 text-muted">Turn diff unavailable. Showing recorded edits.</p>}
+    <ul className="rule-t p-1">{files.map(({ path, added, removed }, index) => {
       // A folder is shown only to tell apart two files of the same name.
       const shared = names.indexOf(names[index]!) !== names.lastIndexOf(names[index]!);
       return <li key={path} title={path} className="flex h-7.5 min-w-0 items-center gap-2 px-2">
@@ -84,5 +81,5 @@ export function ChangedFiles({ turn, onViewChanges }: { turn: AgentTurnView; onV
         {added !== undefined && removed !== undefined && <span className="ms-auto"><Counts added={added} removed={removed} /></span>}
       </li>;
     })}</ul>
-  </section>;
+  </Card>;
 }

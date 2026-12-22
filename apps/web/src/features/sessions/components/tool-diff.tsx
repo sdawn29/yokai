@@ -293,7 +293,7 @@ export function ToolDiff({ scope, path, before, after, truncated, startLine, exp
 
   const nameStart = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1;
   const reported = `${path}${line ? `:${line}` : ''}`;
-  return <div className="min-w-0 overflow-hidden rounded-field bg-inset">
+  return <div className="min-w-0">
     <div className="rule-b flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 px-2 py-1 text-xs">
       <FileTypeIcon path={path} />
       <Button aria-label={reported} title={reported} onClick={() => onOpen()}

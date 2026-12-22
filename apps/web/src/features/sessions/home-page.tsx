@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { isFilesTab, isTerminalTab, openPaneTabs, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
 import type { AgentProvider, WorkspaceFilesState, WorkspacePaneTab, WorkspaceScope, WorkspaceTerminalTab } from '@yokai/workbench-contract';
-import { Button, CheckIcon, ChevronRightIcon, Modal, TerminalIcon, Disclosure, Notice } from '@yokai/ui';
+import { Button, CheckIcon, ChevronRightIcon, Modal, StatusLabel, TerminalIcon, Disclosure, Notice } from '@yokai/ui';
 import { useLayout } from '../../app/layout-state';
 import { PageLoading, PageUnavailable } from '../../app/page-state';
 import { WorkspaceFrame } from '../../app/workspace-frame';
@@ -13,6 +13,7 @@ import { useWorkbench } from '../workbench';
 import { useProjects } from '../projects';
 import { useShortcut } from '../shortcuts';
 import { focusTerminal } from '../terminal';
+import { isWaiting } from './components/live-status';
 import { AgentConversation } from './components/agent-conversation';
 import { ThreadActions } from './components/thread-actions';
 import { AgentReply, UserMessage } from './components/conversation-bubbles';
@@ -334,11 +335,15 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
 
   const parent = overview ? project && 'Projects' : draft ? project?.name
     : sessionProject?.name ?? (sample ? 'Sample session' : undefined);
+  const latestAgentTurn = agent?.turns.at(-1);
+  const waiting = Boolean(latestAgentTurn && isWaiting(latestAgentTurn));
   return <WorkspaceFrame section="Home" title={title} parent={parent} heading={!(overview && project)}
     actions={workspaceSessionId && agent && <>
+      {waiting ? <StatusLabel indicator="attention" tint>Needs you</StatusLabel>
+        : latestAgentTurn?.status === 'running' && <StatusLabel indicator="running" tint>Working</StatusLabel>}
       <ThreadActions key={agent.id} session={agent} onShow={showTab}
         onError={(message) => setPaneError({ sessionId: agent.id, message })} />
-      <SummaryButton open={summaryOpen} waiting={agent.turns.at(-1)?.approval?.status === 'pending'} usage={agent.usage} onToggle={() => setSummaryOpen(!summaryOpen)} />
+      <SummaryButton open={summaryOpen} waiting={waiting} usage={agent.usage} onToggle={() => setSummaryOpen(!summaryOpen)} />
     </>}
     ownScroll={!overview && Boolean(draft || sample || agent)}
     sidebar={<SessionNavigation sessionId={overview ? undefined : sessionId} sessions={agents.data?.sessions ?? []}

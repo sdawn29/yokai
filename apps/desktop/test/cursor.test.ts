@@ -206,6 +206,7 @@ test('Cursor models and their settings are read without opening a session or cho
   // Effort levels, not the Thinking switch that shares their category.
   assert.deepEqual(catalog.modelEfforts, [{ modelId: 'configurable', recommended: 'medium',
     options: [{ id: 'medium', name: 'Medium' }, { id: 'high', name: 'High' }] }]);
+  assert.deepEqual(catalog.modelContexts?.map(({ modelId, options }) => [modelId, options.map(({ id }) => id)]), [['configurable', ['200k', '1m']]]);
   const configurable = await previewCursor(executable, workspace, signal, 'configurable');
   assert.equal(configurable.current, 'configurable');
   assert.deepEqual(configurable.effort?.options.map(({ id }) => id), ['medium', 'high']);

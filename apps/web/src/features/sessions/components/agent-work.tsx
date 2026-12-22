@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { ArrowDownIcon, ArrowRightIcon, BrainIcon, SubagentsIcon, Button, CheckIcon, ChevronLeftIcon, ChevronRightIcon, ComposeIcon, CopyButton,
-  EmptyState, FileTextIcon, SearchIcon, StatusLabel, StopIcon, TerminalIcon, WrenchIcon, IconButton, Notice, Spinner } from '@yokai/ui';
+import { ArrowDownIcon, ArrowRightIcon, BrainIcon, SubagentsIcon, Button, Card, ChevronLeftIcon, ChevronRightIcon, ComposeIcon, CopyButton,
+  EmptyState, FileTextIcon, SearchIcon, StatusLabel, StopIcon, TerminalIcon, WrenchIcon, IconButton, Notice } from '@yokai/ui';
 import { groupWorkSteps, isCurrentStep, isWorkTool, summarizeWorkSteps } from '@yokai/workbench-contract';
 import type { AgentWork, AgentWorkStep } from '@yokai/workbench-contract';
 import { workbenchClient } from '../../../platform/client';
@@ -18,7 +18,7 @@ const states = {
 const indicators = {
   running: 'running', stopping: 'running', paused: 'attention', completed: 'on', failed: 'failed', stopped: 'off', disconnected: 'off',
 } as const;
-const isActive = ({ status }: AgentWork) => status === 'running' || status === 'paused' || status === 'stopping';
+export const isActive = ({ status }: AgentWork) => status === 'running' || status === 'paused' || status === 'stopping';
 const toolIcons = { read: FileTextIcon, edit: ComposeIcon, execute: TerminalIcon, search: SearchIcon };
 const plural = (value: number, noun: string) => `${value} ${noun}${value === 1 ? '' : 's'}`;
 /** A long result is cut to this many lines until the reader asks for more. */
@@ -35,7 +35,7 @@ function StepsGroup({ steps, open, onOpenChange }: { steps: AgentWorkStep[]; ope
   const calls = steps.filter(isWorkTool).length;
   const failed = !current && steps.some((step) => isWorkTool(step) && step.status === 'failed');
   const heading = current ? (isWorkTool(current) ? current.title : 'Thinking') : summarizeWorkSteps(steps);
-  return <Disclosure open={open} onOpenChange={onOpenChange} variant="call"
+  return <Disclosure open={open} onOpenChange={onOpenChange}
     label={<>
       <StepIcon step={current ?? steps[0]!} />
       <span className={`min-w-0 text-ink wrap-anywhere ${current?.kind === 'thought' ? 'activity-shimmer' : ''}`}>{heading}</span>
@@ -68,17 +68,6 @@ function StopButton({ sessionId, item, focusAfter }: { sessionId: string; item: 
   </>;
 }
 
-function CardHeader({ sessionId, item, focusAfter }: { sessionId: string; item: AgentWork; focusAfter(): void }) {
-  const shell = item.kind === 'shell';
-  const Icon = shell ? TerminalIcon : SubagentsIcon;
-  return <div className="flex min-w-0 items-center gap-2">
-    <Icon size={16} className={`shrink-0 ${item.status === 'failed' ? 'text-danger' : 'text-subtle'}`} />
-    <span className={`min-w-0 flex-1 font-semibold text-ink wrap-anywhere ${shell ? 'font-mono' : ''}`}>{item.name}</span>
-    <span className="shrink-0"><StatusLabel indicator={indicators[item.status]}>{states[item.status]}</StatusLabel></span>
-    <StopButton sessionId={sessionId} item={item} focusAfter={focusAfter} />
-  </div>;
-}
-
 /** The result of a finished subagent, cut to a few lines until the reader asks for the rest. */
 function Result({ text, expanded, onToggle }: { text: string; expanded: boolean; onToggle(): void }) {
   const long = text.length > 280 || text.split('\n').length > resultLines;
@@ -100,33 +89,37 @@ function WorkCard({ sessionId, item, ui, openTranscript }: { sessionId: string; 
   let body: ReactNode = null;
   if (shell) {
     body = item.output ? <DetailsBlock label={`Output from ${item.name}`} text={item.output} />
-      : <p className="rounded-field bg-inset px-3 py-2 text-subtle">{isActive(item) ? 'No output yet' : 'No output reported'}</p>;
+      : <p className="text-subtle">{isActive(item) ? 'No output yet' : 'No output reported'}</p>;
   } else if (failed && item.output) {
-    body = <Notice role="status"><p className="whitespace-pre-wrap">{item.output}</p></Notice>;
+    body = <Notice role="status" form="line"><span className="whitespace-pre-wrap">{item.output}</span></Notice>;
   } else if (item.status === 'completed' && item.output) {
     body = <Result text={item.output} expanded={ui.has(`more:${item.id}`)} onToggle={() => ui.toggle(`more:${item.id}`)} />;
   } else if (isActive(item) && !steps.length && item.output) {
     // An agent that reports no steps still streams what the subagent says.
     body = <Result text={item.output} expanded={ui.has(`more:${item.id}`)} onToggle={() => ui.toggle(`more:${item.id}`)} />;
   } else if (isActive(item) && !steps.length) {
-    body = <div className="grid gap-0.5 rounded-field bg-inset px-3 py-2">
-      <span className="text-subtle">Latest progress</span>
-      <p className="wrap-anywhere">{item.progress ?? 'No progress reported yet'}</p>
-    </div>;
+    body = <p className="wrap-anywhere">{item.progress ?? 'No progress reported yet'}</p>;
   }
   const all = steps.filter(({ kind }) => kind !== 'message');
-  return <li ref={card} className="grid min-w-0 gap-2 rounded-field border border-solid border-line bg-sidebar px-3 py-2 text-xs leading-5">
-    <CardHeader sessionId={sessionId} item={item} focusAfter={focusAfter} />
-    {item.owner && <p className="text-subtle">Started by {item.owner}</p>}
-    {!shell && item.task && <p className="line-clamp-2 text-subtle wrap-anywhere"><span className="font-semibold text-muted">Task </span>{item.task}</p>}
-    {!shell && all.length > 0 && <StepsGroup steps={all} open={ui.has(`steps:${item.id}`)} onOpenChange={(open) => ui.toggle(`steps:${item.id}`, open)} />}
-    {body}
-    {!shell && (item.status === 'completed' && item.output || item.steps) && <div className="flex items-center gap-2">
-      {item.status === 'completed' && item.output && <CopyButton label={`Copy result of ${item.name}`} onCopy={() => workbenchClient.agents.copyReplyCode(item.output!)} />}
-      {item.steps && <Button variant="secondary" data-transcript={item.id} className="gap-2 text-xs"
-        onClick={() => openTranscript(item.id)}><ArrowRightIcon size={16} aria-hidden="true" />Transcript</Button>}
-    </div>}
-    {!shell && !item.steps && <p className="text-subtle">This agent reports no transcript for subagents</p>}
+  const Icon = shell ? TerminalIcon : SubagentsIcon;
+  return <li ref={card} className="min-w-0">
+    <Card icon={<Icon size={16} className={`shrink-0 ${failed ? 'text-danger' : 'text-subtle'}`} />}
+      title={<span className={shell ? 'font-mono' : ''}>{item.name}</span>}
+      actions={<>
+        <StatusLabel indicator={indicators[item.status]}>{states[item.status]}</StatusLabel>
+        <StopButton sessionId={sessionId} item={item} focusAfter={focusAfter} />
+        {!shell && item.status === 'completed' && item.output && <CopyButton label={`Copy result of ${item.name}`} onCopy={() => workbenchClient.agents.copyReplyCode(item.output!)} />}
+        {!shell && item.steps && <IconButton data-transcript={item.id} label={`Open ${item.name} transcript`} hint="Open transcript"
+          onClick={() => openTranscript(item.id)}><ArrowRightIcon size={16} /></IconButton>}
+      </>}>
+      <div className="rule-t grid min-w-0 gap-2 px-3 py-2 leading-5 empty:hidden">
+        {item.owner && <p className="text-subtle">Started by {item.owner}</p>}
+        {!shell && item.task && <p className="line-clamp-2 text-subtle wrap-anywhere"><span className="font-semibold text-muted">Task </span>{item.task}</p>}
+        {!shell && all.length > 0 && <div className="-mx-2"><StepsGroup steps={all} open={ui.has(`steps:${item.id}`)} onOpenChange={(open) => ui.toggle(`steps:${item.id}`, open)} /></div>}
+        {body}
+        {!shell && !item.steps && <p className="text-subtle">This agent reports no transcript for subagents</p>}
+      </div>
+    </Card>
   </li>;
 }
 
@@ -218,28 +211,23 @@ export function AgentWorkPanel({ sessionId, work }: { sessionId: string; work: A
   </section>;
 }
 
-/** The thread's subagents above the composer: one outlined pill each, with progress. A pill opens the Subagents tab. */
+/** The thread's subagents and background commands as rows at the top of the message box. A row opens the Subagents tab. */
 export function AgentWorkLink({ work, onOpen }: { work: AgentWork[]; onOpen(): void }) {
-  return <div className="conversation-column shrink-0 pb-2 pt-1">
-    <ul aria-label="Subagents and background tasks" className="flex min-w-0 flex-wrap gap-2">
-      {work.map((item) => {
-        const calls = item.steps?.filter(isWorkTool).length ?? 0;
-        const Icon = item.kind === 'shell' ? TerminalIcon : SubagentsIcon;
-        const failed = item.status === 'failed';
-        return <li key={item.id} className="min-w-0 max-w-full">
-          <button type="button" onClick={onOpen} aria-label={`Open ${item.name}, ${states[item.status]}`}
-            className="flex h-control max-w-full min-w-0 items-center gap-2 rounded-field border border-line ps-2 pe-3 text-xs text-muted hover:bg-raised hover:text-ink">
-            <Icon size={16} className={`shrink-0 ${failed ? 'text-danger' : 'text-subtle'}`} aria-hidden="true" />
-            <span className="min-w-0 max-w-48 truncate text-ink">{item.name}</span>
-            {isActive(item) ? <>
-              {calls > 0 && <span className="shrink-0 tabular-nums text-subtle">{plural(calls, 'call')}</span>}
-              <span role="status" aria-label="Running" className="grid shrink-0 text-info"><Spinner /></span>
-            </> : failed ? <span className="shrink-0 text-danger">Failed</span>
-              : item.status === 'completed' ? <><span className="shrink-0 text-subtle">Done</span><CheckIcon size={12} className="shrink-0 text-positive" aria-hidden="true" /></>
-                : <span className="shrink-0 text-subtle">{states[item.status]}</span>}
-          </button>
-        </li>;
-      })}
-    </ul>
-  </div>;
+  return <ul aria-label="Subagents and background tasks" className="max-h-30 min-w-0 overflow-auto">
+    {work.map((item) => {
+      const calls = item.steps?.filter(isWorkTool).length ?? 0;
+      const Icon = item.kind === 'shell' ? TerminalIcon : SubagentsIcon;
+      return <li key={item.id} className="min-w-0">
+        <button type="button" onClick={onOpen} aria-label={`Open ${item.name}, ${states[item.status]}`}
+          className="flex min-h-7.5 w-full min-w-0 items-center gap-2 rounded-control px-2 text-start hover:bg-raised">
+          <Icon size={16} className={`shrink-0 ${item.status === 'failed' ? 'text-danger' : 'text-subtle'}`} />
+          <span className="min-w-0 truncate">{item.name}</span>
+          <span className="ms-auto flex shrink-0 items-center gap-2">
+            {calls > 0 && <span className="tabular-nums text-subtle">{plural(calls, 'call')}</span>}
+            <StatusLabel indicator={indicators[item.status]}>{states[item.status]}</StatusLabel>
+          </span>
+        </button>
+      </li>;
+    })}
+  </ul>;
 }

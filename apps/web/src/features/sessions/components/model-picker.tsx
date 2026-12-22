@@ -80,7 +80,7 @@ export function ModelPicker({ agents, value, settings, scope, switchNotice, onVa
         showForSelection: adjustable,
         required(next) {
           const item = options.get(next)?.item;
-          return Boolean(item?.preview) || availableSteps(item?.configuration).length > 0;
+          return Boolean(item?.preview) || availableSteps(item?.configuration ?? item?.previewConfiguration).length > 0;
         },
         render(next, { close, selected }) {
           const option = options.get(next);
@@ -123,7 +123,7 @@ function ModelSettingsPanel({ title, agent, icon, configuration, recommendedEffo
   const kinds = availableSteps(models);
   const error = preview && !isFetching ? lookupError?.message : undefined;
   const pending = Boolean(preview && isPending);
-  // The catalog already lists every model's efforts, so the model applies at once. Discovery only adds the rest, such as context.
+  // Only a model missing from the loaded list is looked up. Any other already has its settings.
   const waitingForOptions = pending && kinds.length === 0;
   const noSettings = Boolean(preview && isSuccess && kinds.length === 0);
 

@@ -1,4 +1,4 @@
-import { agentProviderNames, nativeAgentProvider } from '@yokai/workbench-contract';
+import { agentProviderNames, modelSettingsFromCatalog, nativeAgentProvider } from '@yokai/workbench-contract';
 import type { Actions, AgentModel, AgentModelConfiguration, AgentModels, AgentProvider, AgentSessionView, ExternalAgentProvider, NativeModels } from '@yokai/workbench-contract';
 import type { PickerItem } from '@yokai/ui';
 import { useAgentModels, useCachedModelCatalogs } from './agent-queries';
@@ -7,6 +7,7 @@ interface ModelOption extends PickerItem {
   modelId?: string;
   configuration?: AgentModels;
   previewConfiguration?: AgentModelConfiguration;
+  /** No loaded list has this model, so its settings must be asked for. */
   preview?: boolean;
   recommendedEffort?: string;
 }
@@ -61,19 +62,15 @@ export function useModelChoices({ grokAvailable, codexAvailable, claudeAvailable
     const models = current?.models?.options ?? (provider !== 'codex' && remembered && !catalog.some(({ id }) => id === remembered.id)
       ? [...catalog, remembered] : catalog);
     const modelEfforts = new Map(catalogPreview?.modelEfforts.map((entry) => [entry.modelId, entry]));
-    function previewConfiguration(modelId = catalogPreview?.current): AgentModelConfiguration | undefined {
-      if (!catalogPreview || !modelId) return undefined;
-      const defaults = modelId === catalogPreview.current ? catalogPreview : undefined;
-      const effort = defaults?.effort ?? modelEfforts.get(modelId);
-      return { effort, contextLength: defaults?.contextLength };
-    }
+    const listed = new Set(catalogPreview?.options.map(({ id }) => id));
+    const previewConfiguration = (modelId?: string) => (catalogPreview && modelSettingsFromCatalog(catalogPreview, modelId)) ?? undefined;
     const counts = new Map<string, number>();
     for (const { name } of models) counts.set(name, (counts.get(name) ?? 0) + 1);
     const namedModels = models.map(({ id, name }) => ({
       value: modelChoiceValue(provider, id), modelId: id, label: name,
       detail: (counts.get(name) ?? 0) > 1 ? id : undefined, keywords: [id],
       configuration: configuration?.current === id ? configuration : undefined,
-      preview: configuration?.current !== id,
+      preview: configuration?.current !== id && !listed.has(id),
       previewConfiguration: previewConfiguration(id),
       recommendedEffort: modelEfforts.get(id)?.recommended,
     }));
@@ -83,7 +80,7 @@ export function useModelChoices({ grokAvailable, codexAvailable, claudeAvailable
         ? { ...item, value: provider, modelId: undefined, keywords: [...item.keywords, 'default'] } : item);
     }
     return current && !current.newAgentSession && namedModels.length
-      ? namedModels : [{ value: provider, label: `${agentProviderNames[provider]} default`, preview: true, previewConfiguration: previewConfiguration() }, ...namedModels];
+      ? namedModels : [{ value: provider, label: `${agentProviderNames[provider]} default`, previewConfiguration: previewConfiguration() }, ...namedModels];
   }
 
   const groups: AgentChoices[] = [];

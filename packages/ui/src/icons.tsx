@@ -16,7 +16,7 @@ function solarIcon(name: string) {
   return drawn(body);
 }
 
-/** Solar has no bare plus or cross, so these two are drawn to its stroke. */
+/** Solar has no bare plus, cross or line wrap, so these are drawn to its stroke. */
 function drawn(body: string) {
   return function Icon({ size = 16, ...props }: IconProps) {
     return <svg viewBox="0 0 24 24" width={size} height={size} fill="none" aria-hidden="true" focusable="false"
@@ -106,5 +106,6 @@ export const TreeViewIcon = solarIcon('folder-tree');
 export const TriangleAlertIcon = solarIcon('danger-triangle');
 export const WrenchIcon = solarIcon('wrench');
 export const XIcon = stroke('M6 6l12 12M18 6L6 18');
+export const WrapIcon = stroke('M4 6h16M4 12h13a3 3 0 0 1 0 6h-4M4 18h5M15 16l-2 2 2 2');
 export const TitleIcon = solarIcon('text-field');
 export const TrashIcon = solarIcon('trash-bin-minimalistic');

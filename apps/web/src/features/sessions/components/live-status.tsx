@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { AgentTurnView } from '@yokai/workbench-contract';
-import { StatusLabel } from '@yokai/ui';
 import { reducedMotion } from '../../../app/motion';
 
 /** How long after new text the writing still counts as the status. */
@@ -16,7 +15,7 @@ export function formatDuration(ms: number) {
 }
 
 /** The Yokai mark with eyes that move: looking around while it thinks, scanning while it works. */
-export function Spirit({ working, mood }: { working?: 'read' | 'edit' | 'execute' | 'other'; mood?: 'waiting' | 'completed' | 'failed' }) {
+export function Spirit({ working, mood }: { working?: 'read' | 'edit' | 'execute' | 'other'; mood?: 'completed' | 'failed' }) {
   const mask = useId();
   return <svg aria-hidden="true" focusable="false" data-working={working || undefined} data-mood={mood} width={16} height={16} viewBox="0 0 24 24" className="shrink-0 text-ink">
     <mask id={mask}>
@@ -47,9 +46,26 @@ export function TurnReaction({ status }: { status: AgentTurnView['status'] }) {
   return visible && (status === 'completed' || status === 'failed') ? <Spirit mood={status} /> : null;
 }
 
-/** The one live status of a running turn, placed where the next thing will appear. */
-export function LiveStatus({ turn }: { turn: AgentTurnView }) {
+export function isWaiting({ approval, questions }: AgentTurnView) {
+  return approval?.status === 'pending' || Boolean(questions?.some(({ status }) => status === 'pending'));
+}
+
+/** How long the turn has run, once that is worth knowing. */
+export function Clock({ since }: { since?: number }) {
   const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const elapsed = since === undefined ? 0 : now - since;
+  return elapsed >= clockAfterMs && <span className="ms-auto shrink-0 tabular-nums text-subtle">{formatDuration(elapsed)}</span>;
+}
+
+/**
+ * The live status of a running turn, placed where the next thing will appear. While the turn waits for you its card
+ * says so, and while the reply ends in its activity (`logged`) that line says what is happening.
+ */
+export function LiveStatus({ turn, logged }: { turn: AgentTurnView; logged: boolean }) {
   const written = turn.response.length + (turn.proposedPlan?.text.length ?? 0);
   const [seen, setSeen] = useState(written);
   const [writing, setWriting] = useState(false);
@@ -58,27 +74,17 @@ export function LiveStatus({ turn }: { turn: AgentTurnView }) {
     setWriting(true);
   }
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-  useEffect(() => {
     if (!writing) return;
     const timer = window.setTimeout(() => setWriting(false), writingMs);
     return () => window.clearTimeout(timer);
   }, [writing, seen]);
 
-  const waiting = turn.approval?.status === 'pending' || Boolean(turn.questions?.some(({ status }) => status === 'pending'));
   const working = [...turn.toolCalls ?? []].reverse().find(({ status }) => status === 'in_progress');
   // Text that is arriving says more than a label beside it would.
-  if (writing && !waiting && !working) return null;
-  // Once there are calls or thoughts, the turn's own line says what is happening.
-  if (!waiting && (turn.toolCalls?.length || turn.thoughts?.length)) return null;
-  const elapsed = turn.startedAt === undefined ? 0 : now - turn.startedAt;
-  return <p data-live className="flex min-h-control items-center gap-2 text-xs">
-    {waiting ? <><Spirit mood="waiting" /><StatusLabel indicator="attention">Waiting for you</StatusLabel></> : <>
-      <Spirit working={working && (working.kind ?? 'other')} />
-      <span className={working ? 'text-muted' : 'activity-shimmer'}>{working ? 'Working' : 'Thinking'}</span>
-    </>}
-    {elapsed >= clockAfterMs && <span className="tabular-nums text-subtle">{formatDuration(elapsed)}</span>}
+  if (logged || isWaiting(turn) || (writing && !working)) return null;
+  return <p data-live className="flex min-h-7.5 items-center gap-2 text-xs">
+    <Spirit working={working && (working.kind ?? 'other')} />
+    <span className="activity-shimmer">{working ? 'Working' : 'Thinking'}</span>
+    <Clock since={turn.startedAt} />
   </p>;
 }

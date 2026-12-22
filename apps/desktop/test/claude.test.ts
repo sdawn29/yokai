@@ -495,7 +495,7 @@ test('Claude SDK lists models, effort and where Auto is missing without sending 
   assert.deepEqual([catalog.planMode, catalog.asksAt, catalog.modelsWithoutAuto], [false, ['auto'], ['default']]);
   assert.deepEqual(catalog.modelEfforts, [{ modelId: 'opus', options: [
     { id: 'default', name: 'Default' }, { id: 'low', name: 'Low' }, { id: 'high', name: 'High' },
-  ] }]);
+  ], recommended: 'default' }]);
   assert.deepEqual([sdk.queries[0]!.prompts.length, sdk.queries[0]!.calls], [0, ['close']]);
   const opus = await claudeCatalog(sdk.load, '/opt/claude', '/work', [], new AbortController().signal, 'opus');
   assert.deepEqual([opus.current, opus.effort?.current, opus.asksAt], ['opus', 'default', undefined]);

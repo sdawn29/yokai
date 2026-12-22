@@ -21,7 +21,6 @@ import { codexAgent } from '../agents/codex-adapter';
 import { claudeAgent } from '../agents/claude-adapter';
 import { claudeCatalog } from '../agents/claude-models';
 import { loadClaudeSdk } from '../agents/claude-sdk';
-import { modelSettingsFromCatalog } from '../agents/model-settings';
 import { discover } from '../extension/discovery';
 import { CredentialBroker } from '../extension/credential-broker';
 import { macKeychain } from '../extension/keychain';
@@ -38,7 +37,7 @@ import { spawn as spawnPty } from 'node-pty';
 import { shellEnv, Terminals, userShell } from '../terminal/terminals';
 import type { WorkspaceScope } from '@yokai/workbench-contract';
 import { ProjectStore } from '../projects/project-store';
-import { actionSchemas, agentProviderNames, externalAgentProvider, isExternalAgent, macWindowChrome, YokaiError } from '@yokai/workbench-contract';
+import { actionSchemas, agentProviderNames, externalAgentProvider, isExternalAgent, macWindowChrome, modelSettingsFromCatalog, YokaiError } from '@yokai/workbench-contract';
 import type { Actions, AgentModel, AgentProvider, AgentSession, NativeAgentProvider, ExternalAgentProvider, ProviderId, SettingsSnapshot, SetupJobKind } from '@yokai/workbench-contract';
 import { SettingsStore } from '../config/settings-store';
 import { PreferencesStore } from '../config/preferences-store';
@@ -319,7 +318,7 @@ async function selectFolders(title: string, buttonLabel: string, multiple = fals
 
 function requestedModel(provider: AgentProvider, modelId?: string, projectId?: string) {
   if (!modelId || !isExternalAgent(provider)) return;
-  const models = (catalogs[provider].models.get(projectId) ?? cachedAgentCatalog(provider, projectId))?.options;
+  const models = knownCatalog(provider, projectId)?.options;
   const model = models?.find(({ id }) => id === modelId);
   if (!model) throw new YokaiError('INVALID_INPUT', `Choose a model from the current ${agentProviderNames[provider]} model list.`);
   return model;
@@ -339,6 +338,12 @@ function cachedAgentCatalog(provider: ExternalAgentProvider, projectId?: string)
   // The persisted cache is scoped to the executable and project, not the signed-in account.
   if (provider === 'codex') return;
   return actionSchemas.listAgentModels.result.safeParse(readCachedCatalog(provider, projectId)).data;
+}
+
+/** A project whose list has not been read yet starts from the one read outside any project. The agent checks the choice again. */
+function knownCatalog(provider: ExternalAgentProvider, projectId?: string): ModelPreview | undefined {
+  return catalogs[provider].models.get(projectId) ?? cachedAgentCatalog(provider, projectId)
+    ?? (projectId ? knownCatalog(provider) : undefined);
 }
 
 function saveCatalog(provider: ExternalAgentProvider, executable: string, catalog: AgentModel[] | ModelPreview, projectId?: string) {
@@ -960,10 +965,10 @@ const handlers: IpcHandlers = {
     return storage.searchConversations(query);
   },
   cachedAgentModels: async ({ projectId }) => ({
-    grok: catalogs.grok.models.get(projectId) ?? cachedAgentCatalog('grok', projectId),
-    codex: catalogs.codex.models.get(projectId) ?? cachedAgentCatalog('codex', projectId),
-    claude: catalogs.claude.models.get(projectId) ?? cachedAgentCatalog('claude', projectId),
-    cursor: catalogs.cursor.models.get(projectId) ?? cachedAgentCatalog('cursor', projectId),
+    grok: knownCatalog('grok', projectId),
+    codex: knownCatalog('codex', projectId),
+    claude: knownCatalog('claude', projectId),
+    cursor: knownCatalog('cursor', projectId),
   }),
   listAgentCommands: ({ requestId, provider, projectId }) => runExternal(requestId, provider, async (_executable, signal) =>
     withReadableRoots(projectId ? await projects.workspaces(projectId) : undefined, async (roots) => {

@@ -18,7 +18,7 @@ import type { SlashContext } from './use-slash-commands';
 import { useComposerMotion } from '../../../app/workbench-motion';
 import { reducedMotion } from '../../../app/motion';
 
-export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, context, access, options, plan, ask, feedback, activeControl, followUp, sending, focusOnMount, inputRef, slash, attachments, files, history }: {
+export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, context, access, options, plan, ask, feedback, top, request, activeControl, followUp, sending, focusOnMount, inputRef, slash, attachments, files, history }: {
   draft: string;
   onDraft(value: string): void;
   onSend(): void;
@@ -34,6 +34,10 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   /** A mode that answers without editing files or running commands. It and Plan are never on together. */
   ask?: { active: boolean; disabled?: boolean; onChange(active: boolean): void };
   feedback?: ReactNode;
+  /** Rows about the running turn, at the top of the message box. */
+  top?: ReactNode;
+  /** A card to answer first. It takes the place of the message box, which keeps its draft and comes back after. */
+  request?: ReactNode;
   activeControl?: ReactNode;
   /** What pressing send does while a turn runs. */
   followUp?: 'steer' | 'queue';
@@ -125,17 +129,18 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   const showEnter = sendHint.aria === 'Enter';
   const showHint = pending || (followUp ? !reading && !disabled && !blocked : !activeControl && canSend && !showEnter && sendHint.text);
   const shortcut = sendHint.text;
-  return <div className="session-composer conversation-column shrink-0 pb-3">
-    <div className="composer-notices">
+  return <div className={`session-composer conversation-column pb-3 ${request ? 'flex min-h-0 flex-col' : 'shrink-0'}`}>
+    <div className="composer-notices shrink-0">
       {feedback}
       {commands.feedback}
       {history && recalled >= 0 && draft === history[recalled] && <div role="status" className="flex h-6 items-center gap-2 px-2 text-caption text-muted">
         <ClockIcon size={16} />History {recalled + 1} of {history.length}
       </div>}
     </div>
-    <section aria-label="Message composer" className="@container grid gap-2">
+    <section aria-label="Message composer" className="@container flex min-h-0 min-w-0 flex-col gap-2">
+      {request}
       <SlashMenu field={{ value: draft, onChange: onDraft, codec: mentionCodec, limit }} files={mentions} groups={commands.groups} overview={commands.overview} status={commands.status} anchor={surface} onOpenChange={commands.onOpenChange}>
-      <form ref={setSurface} className="ui-input-shell ui-focus-proxy relative min-w-0 border border-solid border-line bg-sidebar" onSubmit={(event) => {
+      <form ref={setSurface} hidden={Boolean(request)} className="ui-squircle ui-focus-proxy relative min-w-0 rounded-surface border border-solid border-line bg-sidebar" onSubmit={(event) => {
         event.preventDefault();
         if (!canSend) return;
         input.current?.focus();
@@ -154,7 +159,8 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
           event.preventDefault();
           void attach(Array.from(event.dataTransfer.files));
         }}>
-        {items.length > 0 && <div className="border-b border-line p-3">
+        {top && <div className="rule-b grid grid-cols-[minmax(0,1fr)] p-1 text-xs">{top}</div>}
+        {items.length > 0 && <div className="px-2 pt-2">
           <AttachmentList items={items.map((item) => ({ kind: item.kind, name: item.name, size: attachmentBytes(item), ...(item.kind === 'image' && { thumbnail: item.thumbnail }) }))}
             onRemove={(index) => {
               setProblem(undefined);
@@ -232,7 +238,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
       </SlashMenu>
       {blocked ? <Notice form="line" tone="caution" role="alert" className="px-2">{attachments!.refusedBy} does not take attachments. Remove them to send.</Notice>
         : problem && <Notice form="line" className="px-2" title={problem.title}>{problem.text}</Notice>}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-1">
+      <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-1">
         {context && <div ref={contextSlot} className="flex min-w-0 max-w-full items-center gap-2">{context}</div>}
         {/* The switch sits in a menu, so an active plan stays in view here. */}
         {plan?.active && <BaseButton type="button" aria-label="Turn off Plan mode" disabled={plan.disabled}

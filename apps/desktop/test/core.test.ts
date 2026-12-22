@@ -21,8 +21,7 @@ import type { ExtensionManifest } from '@yokai/sdk';
 import type { AccessLevel, AgentWork, AgentAttachment, AgentQuestion, AgentUsage } from '@yokai/workbench-contract';
 import type { AgentUpdate } from '@yokai/workbench-contract';
 import type { AgentTurn } from '@yokai/workbench-contract';
-import { defaultCommitPrompt, actionSchemas, agentActivityLimits, agentLimits, agentSessionSchema, agentUpdateSchema, agentViewSchema, applyAgentUpdate, defaultPreferences, diffAgentSnapshot, openPaneTabs, retainTabFiles, agentSnapshotSchema, changedFiles, projectSkillLimits, YokaiError } from '@yokai/workbench-contract';
-import { modelSettingsFromCatalog } from '../src/agents/model-settings';
+import { defaultCommitPrompt, actionSchemas, agentActivityLimits, agentLimits, agentSessionSchema, agentUpdateSchema, agentViewSchema, applyAgentUpdate, defaultPreferences, diffAgentSnapshot, openPaneTabs, retainTabFiles, agentSnapshotSchema, changedFiles, modelSettingsFromCatalog, projectSkillLimits, YokaiError } from '@yokai/workbench-contract';
 import { codexAgent } from '../src/agents/codex-adapter';
 import { previewCodex } from '../src/agents/codex-models';
 import { CodexWork, terminal } from '../src/agents/codex-work';
@@ -1157,9 +1156,8 @@ test('Grok Build lists named models from the handshake, needs a sign-in and stop
   ]);
   assert.equal(preview.current, 'standard');
   assert.deepEqual([preview.planMode, preview.asksAt], [false, undefined]);
-  // Another model's levels come without a current one.
   const levels = [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }];
-  assert.deepEqual(modelSettingsFromCatalog(preview, 'configurable')?.effort, { options: levels });
+  assert.deepEqual(modelSettingsFromCatalog(preview, 'configurable')?.effort, { current: 'low', options: levels });
   assert.equal(modelSettingsFromCatalog(preview, 'fast')?.effort, undefined);
   assert.deepEqual((await previewGrok(executable, signal, 'configurable')).effort, { current: 'low', options: levels });
   const controller = new AbortController();
@@ -1212,9 +1210,15 @@ test('saved Cursor threads and settings stay Cursor’s', async (context) => {
 test('a model\u2019s settings come from the catalog entry that offers them', () => {
   const effort = { current: 'low', options: [{ id: 'low', name: 'Low' }] };
   const catalog = { current: 'a', options: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], effort,
-    modelEfforts: [{ modelId: 'b', options: [{ id: 'high', name: 'High' }] }] };
+    modelEfforts: [{ modelId: 'b', options: [{ id: 'high', name: 'High' }], recommended: 'high' }, { modelId: 'd', options: effort.options }],
+    modelContexts: [{ modelId: 'b', current: '1m', options: [{ id: '1m', name: '1M' }] }] };
   assert.deepEqual(modelSettingsFromCatalog(catalog, 'a')?.effort, effort);
-  assert.deepEqual(modelSettingsFromCatalog(catalog, 'b')?.effort?.options, [{ id: 'high', name: 'High' }]);
+  assert.deepEqual(modelSettingsFromCatalog(catalog)?.effort, effort);
+  assert.deepEqual(modelSettingsFromCatalog(catalog, 'b'), {
+    effort: { current: 'high', options: [{ id: 'high', name: 'High' }] },
+    contextLength: { current: '1m', options: [{ id: '1m', name: '1M' }] },
+  });
+  assert.deepEqual(modelSettingsFromCatalog(catalog, 'd'), { effort: { options: effort.options } });
   assert.equal(modelSettingsFromCatalog(catalog, 'c'), null);
 });
 

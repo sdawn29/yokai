@@ -4,7 +4,7 @@ This is the design system for Yokai's renderer (`apps/web`) and shared UI packag
 
 ## Principles
 
-- **Flat.** Structure comes from steps of gray, not from borders and shadows. A group is either a fill step or a hairline list, never both, except that a flat card in the thread (approval, question, subagent work) also has a 1 px `line` border (`docs/mocks/flat-card-border.html`). Only floating overlays cast a shadow.
+- **Flat.** Structure comes from steps of gray, not from borders and shadows. A group is either a fill step or a hairline list, never both, except for `Card`: every boxed thing in a thread (code, tables, diagrams, pages, pictures, changed files, plans, subagents, approvals and questions) is a `sidebar` fill with a 1 px `line` border and a 40 px header. A card never holds another box (`docs/mocks/chat-redesign.html`). Only floating overlays cast a shadow.
 - **Translucency only for floating cards.** A card that floats over the chat, such as Summary (no header, 320 px wide, mock `docs/mocks/summary-redesign.html`), may use a blurred see-through background. It turns solid when the system asks for less transparency.
 - **Color means state.** The interface is grayscale. Color appears only to say something: a link in a reply, a status, a warning, a failure, an addition or removal in a diff, an agent's access level, a provider's own mark, or a file's type: files and folders use the Catppuccin icons (`FileTypeIcon`, `FolderTypeIcon`), in the tree, tabs, diffs, changed files and tool rows.
 - **One clear hierarchy.** One page title, then headings, then body text, then metadata. Each level differs in size or weight, never both at once without reason.
@@ -208,7 +208,7 @@ Icons are 16 px. Only chevrons and small status shapes are 12 px. One glyph has 
 
 Danger is announced as an alert, other tones as a status. Never write a bare `role="alert"` paragraph. A fault that affects the whole app is said once, in a strip; the parts it empties only say **Not available**.
 
-An approval is not a tinted notice. It is a flat `sidebar` panel where only the ▲ and the warnings are caution, so the color points at the risk. The request sits in an `inset` block. **Allow once** is the primary action, **Deny** is ghost, and **Allow all edits**, where offered, is secondary. Each key hint sits with its button and brightens while the card has focus.
+An approval is not a tinted notice. It is a flat `sidebar` panel where only the ▲ and the warnings are caution, so the color points at the risk. The request sits straight in the card under a rule, with no inner box. **Allow once** is the primary action, **Deny** is ghost, and **Allow all edits**, where offered, is secondary. Each key hint sits with its button and brightens while the card has focus.
 
 ### Empty state
 
@@ -224,9 +224,9 @@ An approval is not a tinted notice. It is a flat `sidebar` panel where only the 
 
 ### Activity and tool calls
 
-A turn's tool calls sit under one header, closed until you open it, while the turn runs and after. While it runs, the header names the newest running call (**Run** with its command, **Read** with its file) and counts the calls so far. When the turn ends it counts them, such as *5 tool calls*, with the edits' added and removed line counts and the duration at its end from 10 s up. It also says how many calls failed or ended unconfirmed. A turn that ran no tools says what it did instead: the answer to an approval (**Denied: Run rm -rf dist**) or how many there were, **Planned 4 steps** or **Completed 2 of 4 plan steps**, **Thought for 24s** or **Thought briefly**. Opened, the calls are a soft outlined group of accordions, one per call, each opening to its output or diff. A running turn has one Thinking line, led by the Yokai mark (its eyes look around, and hold still with reduced motion); the Yokai mark is on no other row, and no second status line shows beside it. Mock: `docs/mocks/tool-call-lines.html`.
+A turn's work is one line, closed until you open it. While the turn runs, the line is led by the Yokai mark and names the newest running call (**Run** with its command, **Read** with its file) or **Thinking**, with the elapsed time at its end. The mark is on no other row, and no second status line shows beside it. When the turn ends, the line says what was done, such as *Read 1 file, edited 2 files, ran 1 command*, with the edits' added and removed line counts, how many calls failed or ended unconfirmed, and the duration at its end from 10 s up. A turn that ran no tools says what it did instead: the answer to an approval (**Denied: Run rm -rf dist**) or how many there were, **Planned 4 steps** or **Completed 2 of 4 plan steps**, **Thought for 24s** or **Thought briefly**. While an approval or question waits, the thread shows nothing live and the call it is about shows only in its card. Mock: `docs/mocks/chat-redesign.html`.
 
-Open, the header shows every call in one flat list split by rules, with no groups and no outlines, and reasoning between the calls it followed. Each call is a 30 px row: kind icon, action (**Read**, **Edit**, **Run**), the file or command in monospace, line counts for edits (+ in positive, − in danger), a bare status unless it completed, and a chevron when it has details. Screen readers hear **Completed**. A failed call also turns its icon to danger. A listing or search has its own folder or magnifier icon and its title. An open call's row takes the `selected` fill and its details sit flush beneath it. Row icons and reasoning start at the reply's left edge. A failed or running command starts open until you close it. There is no timeline line or dot.
+Open, the line shows a bare log: no outline, no fill, no rules, and one 16 px icon column. The plan comes first, then every call with the reasoning between the calls it followed. Each call is a 30 px row: kind icon, action (**Read**, **Edit**, **Run**), the file or command in monospace, line counts for edits (+ in positive, − in danger), a bare status unless it completed, and a chevron when it has details. Screen readers hear **Completed**. A failed call also turns its icon to danger. A listing or search has its own folder or magnifier icon and its title. An open call's details are the one box in the log, a card-colored group that starts where the row's words do. Reasoning starts there too, in 12 px. The answer to an approval shows on its call when both carry the same command; any other keeps a row of its own at the end. A failed or running command starts open until you close it.
 
 Details are flat `inset` blocks, never an overlay surface, with no radius of their own under a call's row:
 
@@ -240,14 +240,16 @@ Details are flat `inset` blocks, never an overlay surface, with no radius of the
 - The sidebar lists **Needs you** (waiting or failed), **Pinned**, **Projects**, then standalone **Threads**, or everything under **Recent**. **Archived** is a disclosure at the end.
 - A thread row starts with a 16 px slot for its state (▲ needs you, ⊗ failed, dashed circle running, filled dot unread) or its pin, and ends with its age or project. Hovering shows its actions on a transparent button and a preview card.
 - The header shows the breadcrumb (project, thread), the turn's status label while it runs, and **Thread actions** (•••).
-- The user's message is a right-aligned `raised` bubble, at most 80% wide. The agent's reply uses the full 768 px column under a line naming the agent, its mark, the model and the effort.
+- The user's message is a right-aligned `raised` bubble, at most 80% wide. The agent's reply uses the full 768 px column.
 - Failures appear as notices in the reply, above the text that follows them.
-- A pending approval docks above the composer, so it stays visible wherever the transcript is scrolled. While a turn runs without one, the dock holds the plan as one line that opens to every step.
+- A pending approval or question takes the place of the message box, at the same edges and with **Stop** in its header, so there is one place to act. The draft waits underneath and comes back with its focus. While a turn runs without one, the plan, running subagents and a queued message are rows at the top of the message box.
+- The agent, its mark and its model are named on the first reply and again only where either changes. Turns are 32 px apart and parts of a turn 16 px. The time and actions of your message sit beside its bubble, and those of an earlier reply sit in the gap under it, on hover or focus, so neither moves the thread. The latest reply keeps its row.
+- The thread's header says **Needs you** or **Working** as a tinted status.
 - A pending question docks in the same place as a flat `sidebar` panel: the question as its headline, one option per row split by rules with its number key at the end, and the footer under a rule. Glyphs, controls and **Back** share one 16 px leading column; labels and right edges line up. Only the question glyph is caution.
 
 ### Replies
 
-Agent replies are Markdown laid out as a document. First and second level headings are 15 px with 24 px above; lower levels are 14 px semibold with 16 px above. Tables sit in a 1 px `line` group with 14 px radius, rules between rows and small subtle column labels. Code blocks are flat `inset` with the same hairline, a plain language label and quiet **Run**, **Wrap** and copy actions. Callouts are quotes with a bold label, and diagrams are grayscale at their own size inside a hairline. Inline code has a light ink tint. Links are `info` and underline on hover: the one use of a tone that is not a state.
+Agent replies are Markdown laid out as a document. First and second level headings are 15 px with 24 px above; lower levels are 14 px semibold with 16 px above. Tables use the card's fill and hairline, with rules between rows and small subtle column labels. Code, diagrams, pages and pictures are a `Card`: a file type or kind icon, a title, then icon buttons such as **Run in a new terminal**, **Wrap lines**, copy and expand. A `ViewToggle` switches a diagram or page between code and preview. Callouts are quotes with a bold label. Inline code has a light ink tint. Links are `info` and underline on hover: the one use of a tone that is not a state.
 
 ### Composer
 
@@ -292,7 +294,7 @@ Use the shared ease-out curve. Press feedback takes 120 ms, switches and model c
 
 Use the shared motion durations in the UI theme. Hover feedback takes 80 ms, small controls 120 ms, selections 160 ms, layout changes 220 ms and the initial composer move 280 ms. A changed file can hold a highlight that fades over 600 ms. Keep the native title bar stationary when changing the workspace width. Focus and selection take effect immediately, even when a highlight is moving.
 
-The spirit scans on reads, moves in short steps on edits and looks down toward a pending request. A running command moves its progress ring while the eyes rest. Completion gets one nod. Never replay the completion reaction on opening history. Use the operating system and the Appearance setting to decide when to skip motion.
+The spirit scans on reads, and moves in short steps on edits. A running command moves its progress ring while the eyes rest. Completion gets one nod. Never replay the completion reaction on opening history. Use the operating system and the Appearance setting to decide when to skip motion.
 
 A draft starts near the middle of the workspace. On successful creation the composer moves to the bottom over 280 ms. Opening history skips that movement. The spirit blinks while waiting for input and briefly reacts to completion or failure. The status text carries the meaning.
 
@@ -315,7 +317,7 @@ The audit's changes are all in the code as of December 2026:
 1. **Type.** Body text is 14 px `text-ui` throughout; 15 px remains for headings. Group labels are sentence case.
 2. **Tokens.** `theme.css` defines `info` and a `-soft` tint for every tone (`bg-positive-soft`, `bg-caution-soft`, `bg-danger-soft`, `bg-info-soft`), with `caution` and `danger` at the strong values above. Each strong value keeps at least 5.8:1 against the canvas, sidebar and panel fills and against its own tint.
 3. **Buttons.** Every variant except `action` is a flat fill with no border, `danger` uses the danger tint with danger text, and a disabled button keeps its fill at half opacity.
-4. **Status.** `StatusLabel` has a `running` indicator and a `tint` option. Extensions, tools and providers use tinted labels; turn activity and tool call rows use bare ones, including **Waiting for you**.
+4. **Status.** `StatusLabel` has a `running` indicator and a `tint` option. Extensions, tools and providers use tinted labels; turn activity and tool call rows use bare ones.
 5. **Flatness.** `.ui-surface` is a fill with no border and `ui-list` is a hairline group with no fill. Preview headers use a hairline instead of a second fill.
 6. **Spacing.** Pages use a 32 px inset (16 px when narrow), 24 px from the header and 760 px of content; the tool runner allows 960 px.
 7. **Settings.** The sidebar holds a settings search and pages grouped App, Agents, Workspace and System. Rows sit in boxed `ui-list` groups with the label and description at the start and the control, with **Reset** when changed, at the end. Providers stays one combined list with a kind filter, and provider pages open from it under **Settings / Providers**. A light theme swaps the same tokens under `data-theme="light"`.
@@ -333,7 +335,7 @@ The audit's changes are all in the code as of December 2026:
     - Search (Command K) is a fixed 420 px panel, shows the highlighted row with the keyboard-focus fill, uses a message icon for threads, a 28 px Close icon and tabs, shows the running ring in place of the search icon while it works, and lists Pin, Navigate and Open as the same keycap and label.
     - Pane tabs always show their full names. The tab strip scrolls sideways instead of shrinking or cutting a name; the selected tab scrolls into view.
     - In Changes the Commit button and its menu are two buttons, not a split block. A struck name means a deleted file; a file left out of a commit is only dimmed. An empty Files preview uses `EmptyState`.
-    - A failed turn is the danger notice, never bare red text. The plan dock and Summary both say "Step N of M" while running. Plan progress marks are 4 px squircles and the update dot is a squircle.
+    - A failed turn is the danger notice, never bare red text. The plan row in the message box and Summary both say "Step N of M" while running. Plan progress marks are 4 px squircles and the update dot is a squircle.
     - Pages an agent draws start from a base stylesheet that gives plain buttons the Yokai look and squircle corners.
     - The terminal falls back to an installed Nerd Font for prompt symbols. Bundling a symbols font is not done yet.
 

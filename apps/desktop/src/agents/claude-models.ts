@@ -50,7 +50,7 @@ export function claudeSelection(models: ModelInfo[], choice: ClaudeChoice, polic
 export function claudeModelEfforts(models: ModelInfo[]) {
   return models.flatMap((model) => {
     const options = efforts(model);
-    return options ? [{ modelId: model.value, options }] : [];
+    return options ? [{ modelId: model.value, options, recommended: defaultEffort }] : [];
   });
 }
 

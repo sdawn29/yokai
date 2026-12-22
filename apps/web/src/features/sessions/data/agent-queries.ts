@@ -55,7 +55,8 @@ export function useCachedModelCatalogs(enabled: boolean, projectId?: string) {
 export function useAgentModels(provider: CatalogProvider, enabled: boolean, projectId?: string) {
   return useQuery({
     queryKey: agentKeys.agentModels(provider, projectId),
-    queryFn: ({ signal }) => workbenchClient.agents.listAgentModels(provider, projectId, { signal }),
+    // Not cancelled on leaving the page: a slow list has to finish once to be there the next time.
+    queryFn: () => workbenchClient.agents.listAgentModels(provider, projectId),
     enabled,
     staleTime: provider === 'codex' ? 0 : agentModelCacheMs,
     retry: false,

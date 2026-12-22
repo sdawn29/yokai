@@ -176,7 +176,8 @@ for await (const line of createInterface({ input: process.stdin })) {
           resumed ? 'Resumed: true. Roots: ' + folders.slice(1).join(', ') : '';
         // A title request gets no reply, so a thread keeps the title from its first message.
         if (!path.basename(process.cwd()).startsWith('yokai-acp-title-')) text('Codex turn ' + count + '.' + (body ? ' ' + body : ''));
-        if (prompt !== 'stop') finish();
+        if (prompt === 'pause') void sleep(3000).then(finish);
+        else if (prompt !== 'stop') finish();
       }
     } else if (id === 'clarify') {
       assert.deepEqual(result, { answers: { scope: { answers: ['Storage'] } } });

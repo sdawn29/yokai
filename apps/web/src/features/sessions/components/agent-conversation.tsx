@@ -2,11 +2,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario, replyParts } from '@yokai/workbench-contract';
 import type { AccessLevel, AgentModelSettings, AgentSessionView, MockScenario, NativeModels, AgentAttachment } from '@yokai/workbench-contract';
-import { ArrowDownIcon, Button, Select, SlidersIcon, Tooltip, Notice } from '@yokai/ui';
+import { ArrowDownIcon, Button, ClockIcon, IconButton, Select, SlidersIcon, StopIcon, Tooltip, Notice, XIcon } from '@yokai/ui';
 import { paths } from '../../../config/constants';
 import { useHint, useShortcut } from '../../shortcuts';
 import { YokaiMark } from '../../../app/yokai-mark';
 import { useAgentAction, useForkAgentSession } from '../data/agent-mutations';
+import { approvalAnswers } from '../data/approval-answers';
 import { promptHistory } from '../data/prompt-history';
 import { findModelChoice, modelChoiceValue, useModelChoices } from '../data/model-choices';
 import { useSessionPreview } from '../preview-state';
@@ -29,7 +30,7 @@ import { ChangedFiles } from './changed-files';
 import { TurnImages } from './turn-images';
 import { TurnVisual } from './turn-visuals';
 import { LiveStatus, TurnReaction } from './live-status';
-import { AgentWorkLink } from './agent-work';
+import { AgentWorkLink, isActive } from './agent-work';
 import { PlanDock } from './plan-dock';
 import { TurnActivity } from './turn-activity';
 import { useFollowEnd } from './use-follow-end';
@@ -90,11 +91,16 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const [history] = useState(() => new Map(session.turns.map((turn) => [turn.id, turn.steers?.length ?? 0])));
   const latest = session.turns.at(-1);
   const active = latest?.status === 'running' ? latest : undefined;
-  // A subagent pill belongs to the turn that called it: work is credited to the latest turn when first seen, and work already listed when the thread opens to none.
+  // Named on the first reply, and again where the agent or its model is another one.
+  const named = useMemo(() => new Set(session.turns.filter((turn, index, all) => {
+    const before = all[index - 1];
+    return !before || (before.provider ?? session.provider) !== (turn.provider ?? session.provider) || before.model?.name !== turn.model?.name;
+  }).map(({ id }) => id)), [session.turns, session.provider]);
+  // A subagent's row belongs to the turn that called it: work is credited to the latest turn when first seen, and work already listed when the thread opens to none.
   const workTurns = useRef<{ sessionId: string; turns: Map<string, string | undefined> }>({ sessionId: '', turns: new Map() });
   if (workTurns.current.sessionId !== session.id) workTurns.current = { sessionId: session.id, turns: new Map(session.work?.map(({ id }) => [id, active?.id])) };
   for (const { id } of session.work ?? []) if (!workTurns.current.turns.has(id)) workTurns.current.turns.set(id, latest?.id);
-  const turnWork = session.work?.filter(({ id }) => latest && workTurns.current.turns.get(id) === latest.id);
+  const turnWork = session.work?.filter((item) => latest && workTurns.current.turns.get(item.id) === latest.id && (active || isActive(item)));
   const approval = active?.approval?.status === 'pending' ? active.approval : undefined;
   const [decision, setDecision] = useState<string>();
   useEffect(() => {
@@ -103,7 +109,21 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
     return () => window.clearTimeout(timeout);
   }, [decision]);
   const question = active?.questions?.find(({ status }) => status === 'pending');
-  const plan = !approval && !question && active?.plan?.length ? active.plan : undefined;
+  const plan = active?.plan?.length ? active.plan : undefined;
+  const asked = Boolean(approval ?? question);
+  const typing = useRef(false);
+  // The message box gives way to the card. Its focus waits in the conversation, never on the card, so what was being
+  // typed cannot answer a request, and goes back to the box afterwards.
+  useLayoutEffect(() => {
+    const focused = document.activeElement;
+    if (asked && focused && focused === composerInput.current) {
+      typing.current = true;
+      log.current?.focus({ preventScroll: true });
+    } else if (!asked && typing.current) {
+      typing.current = false;
+      if (focused === log.current || focused === document.body) composerInput.current?.focus();
+    }
+  }, [asked]);
   const canReconnect = Boolean(session.historyOnly && session.canResume);
   const connectionError = actions.variables?.type === 'resume' ? actions.error : null;
   const isMock = session.provider === 'mock';
@@ -134,6 +154,11 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
     ? () => actions.mutate({ type: 'stop', args: { sessionId: session.id, turnId: active.id } }) : undefined;
   useShortcut('composer.stop', stop);
   const stopHint = useHint('composer.stop');
+  const stopButton = <IconButton danger label="Stop response" shortcut={stopHint.text} aria-keyshortcuts={stopHint.aria} disabled={!stop}
+    onClick={() => {
+      log.current?.focus();
+      stop?.();
+    }}><StopIcon size={16} /></IconButton>;
 
   function jumpToLatest() {
     follow(true);
@@ -243,7 +268,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
     <div ref={log} className="motion-change conversation-scroll flex flex-1 flex-col"
       role="log" aria-label="Agent conversation" aria-live="off" tabIndex={0}
       onScroll={onScroll} onClickCapture={onClickCapture}>
-      <div className="conversation-column flex min-h-40 shrink-0 grow flex-col gap-5 pt-3 pb-6">
+      <div className="conversation-column flex min-h-40 shrink-0 grow flex-col gap-8 py-6">
         {session.turns.length === 0 && <div className="m-auto max-w-sm text-center">
           <span className="mb-2 flex justify-center"><YokaiMark size={40} /></span>
           <h2 className="ui-section-title">{!isMock ? `Start a ${providerName} conversation` : 'Try the mock agent'}</h2>
@@ -255,18 +280,21 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
           const hasReply = Boolean(turn.status === 'running' || turn.proposedPlan || turn.response || turn.responseTruncated || turn.approval || turn.plan?.length || turn.thoughts?.length || turn.toolCalls?.length || turn.images?.length || turn.visuals?.length || turn.notices?.length || turn.questions?.length || turn.error
             || turn.startedAt !== undefined || turn.elapsedMs !== undefined || turn.status === 'stopped' || turn.status === 'interrupted');
           const parts = replyParts(turn);
+          const answers = approvalAnswers(turn);
+          const end = turn.proposedPlan ? undefined : parts.at(-1);
+          const logged = end?.kind === 'activity' && Boolean(end.calls.length || end.thoughts.length);
           const firstActivity = parts.find((part) => part.kind === 'activity');
           const forkTarget = fork.variables?.turnId === turn.id;
           const canFork = isExternalAgent(session.provider) && available[session.provider] && !session.historyOnly && !active &&
             !configuringModel && !actions.isPending && turn.status === 'completed' && forkable.has(turn.id);
-          return <article key={turn.id} className="flex min-w-0 flex-col gap-3" aria-label="Conversation turn" data-turn={turn.id}>
-            {turn.attachments && <AttachmentList items={turn.attachments} className="max-w-[80%] justify-end self-end" />}
+          return <article key={turn.id} className="relative flex min-w-0 flex-col gap-4" aria-label="Conversation turn" data-turn={turn.id}>
+            {turn.attachments && <AttachmentList items={turn.attachments} className="-mb-2 max-w-[80%] justify-end self-end" />}
             {turn.prompt && <UserMessage find="prompt" fresh={!history.has(turn.id)}
               actions={<PromptActions prompt={turn.prompt} sentAt={turn.startedAt} onEdit={() => editPrompt(turn.prompt)} />}>
               {turn.prompt}
             </UserMessage>}
             {turn.steers?.map((text, index) => <UserMessage key={index} find={`steer-${index}`} steered fresh={index >= (history.get(turn.id) ?? 0)}>{text}</UserMessage>)}
-            {hasReply && <AgentReply provider={turn.provider ?? session.provider} model={turn.model?.name} reaction={turn === latest && <TurnReaction status={turn.status} />}>
+            {hasReply && <AgentReply provider={turn.provider ?? session.provider} model={turn.model?.name} named={named.has(turn.id)}>
               {turn.questions?.map((request) => request.status !== 'pending' &&
                 <QuestionRecord key={request.id} request={{ ...request, status: request.status }} />)}
               {turn.notices?.map((notice, index) => <Notice key={index} role="status" title={typeof notice === 'string' ? 'Request denied: too large to show' : notice.title}>
@@ -277,7 +305,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
                 if (part.kind === 'text') return <div key={part.key} className="contents" data-find={part.key}>
                   <MarkdownReply text={part.text} streaming={turn.status === 'running'} />
                 </div>;
-                return <TurnActivity key={part.key} sessionId={session.id} primary={part === firstActivity}
+                return <TurnActivity key={part.key} sessionId={session.id} primary={part === firstActivity} last={part === end} approvals={answers}
                   turn={{ ...turn, toolCalls: part.calls, thoughts: part.thoughts }}
                   openFile={(toolCallId, path, diffLine) => openFile(turn.id, toolCallId, path, diffLine)} />;
               })}
@@ -293,15 +321,18 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
                   },
                 } : undefined} />}
               <TurnImages sessionId={session.id} turn={turn} />
-              {turn.status === 'running' && <LiveStatus turn={turn} />}
+              {turn.status === 'running' && <LiveStatus turn={turn} logged={logged} />}
               {turn.responseTruncated && <p className="text-xs text-muted">The response exceeded the transcript display limit.</p>}
-              {turn.status === 'stopped' && <p className="text-xs text-muted">Response stopped.</p>}
+              {turn.status === 'stopped' && <p className="flex items-center gap-2 text-xs text-muted"><StopIcon size={12} />Response stopped.</p>}
               {turn.status === 'interrupted' && <p className="text-xs text-muted">Response interrupted when Yokai closed.</p>}
               {turn.error && <Notice title="The turn failed">{turn.error}</Notice>}
               {/* Arrives once the text above has finished appearing. */}
-              {turn.status !== 'running' && <div className="after-reply grid min-w-0 gap-2">
+              {turn.status !== 'running' && <div className="after-reply min-w-0">
                 <ChangedFiles turn={turn} onViewChanges={() => viewChanges(turn.id)} />
-                <ReplyActions response={turn.response}
+              </div>}
+              {forkTarget && fork.error && <Notice form="line">Couldn’t fork this reply. {fork.error.message}</Notice>}
+              {turn.status !== 'running' && <div className={turn === latest ? 'after-reply' : 'absolute start-0 top-full'}>
+                <ReplyActions response={turn.response} latest={turn === latest}
                   // When the reply finished.
                   sentAt={turn.startedAt === undefined ? undefined : turn.startedAt + (turn.elapsedMs ?? 0)}
                   forking={forkTarget && fork.isPending}
@@ -315,8 +346,9 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
                     // The button leaves with this turn, so focus moves to the conversation.
                     log.current?.focus();
                     sendPrompt(turn.prompt);
-                  } : undefined} />
-                {forkTarget && fork.error && <Notice form="line">Couldn’t fork this reply. {fork.error.message}</Notice>}
+                  } : undefined}>
+                  {turn === latest && <TurnReaction status={turn.status} />}
+                </ReplyActions>
               </div>}
             </AgentReply>}
           </article>;
@@ -361,11 +393,11 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
         <Link to={paths.home} search={{ session: 'new', project: session.projectId, agent: session.provider }} className="action-link">Start a new thread</Link>
       </div>
     </div>}
-    {turnWork?.length ? <AgentWorkLink work={turnWork} onOpen={openSubagents} /> : null}
-    {decision && !approval && !question && <p role="status" className="conversation-column motion-change pb-2 text-xs text-muted">{decision}</p>}
-    {(approval || question || plan) && <div className="conversation-column flex min-h-0 flex-col pb-2 pt-2">
-      {approval && active ? <PendingApproval key={approval.id} approval={approval} disabled={actions.isPending}
-        provider={active.provider ?? session.provider}
+    {/* Seen on the call it was for, so it is only said here. */}
+    {decision && !asked && <p role="status" className="sr-only">{decision}</p>}
+    <SessionComposer history={prompts}
+      request={approval && active ? <PendingApproval key={approval.id} approval={approval} disabled={actions.isPending}
+        provider={active.provider ?? session.provider} stop={stopButton}
         onAnswer={(approve, acceptEdits) => {
           log.current?.focus();
           actions.mutate({ type: 'answer', args: {
@@ -373,14 +405,27 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
           } }, { onSuccess: () => setDecision(approve ? 'Request approved' : 'Request denied') });
         }} />
         : question && active ? <PendingQuestion key={question.id} request={question} disabled={actions.isPending}
-          provider={active.provider ?? session.provider}
+          provider={active.provider ?? session.provider} stop={stopButton}
           onAnswer={(answers) => {
             log.current?.focus();
             actions.mutate({ type: 'question', args: { sessionId: session.id, turnId: active.id, questionId: question.id, answers } });
-          }} />
-        : plan && <PlanDock key={active?.id} plan={plan} />}
-    </div>}
-    <SessionComposer history={prompts} focusOnMount={Boolean(session.forkableTurnIds?.length && !session.historyOnly)} attachments={{
+          }} /> : undefined}
+      top={session.queued || plan || turnWork?.length ? <>
+        {plan && <PlanDock key={active?.id} plan={plan} />}
+        {turnWork?.length ? <AgentWorkLink work={turnWork} onOpen={openSubagents} /> : null}
+        {session.queued && <div className="flex min-h-7.5 min-w-0 items-center gap-2 ps-2">
+          <ClockIcon size={16} className="shrink-0 text-subtle" />
+          <p role="status" className="min-w-0 flex-1 truncate" title={session.queued}><span className="text-subtle">Queued{active ? '' : ', not sent'}: </span>{session.queued}</p>
+          <span className="flex shrink-0 items-center gap-1">
+            <Button variant="ghost" className="text-xs" onClick={() => {
+              editPrompt(session.queued!);
+              actions.mutate({ type: 'queue', args: { sessionId: session.id, prompt: null } });
+            }}>Edit</Button>
+            <IconButton label="Remove queued message" onClick={() => actions.mutate({ type: 'queue', args: { sessionId: session.id, prompt: null } })}><XIcon size={16} /></IconButton>
+          </span>
+        </div>}
+      </> : undefined}
+      focusOnMount={Boolean(session.forkableTurnIds?.length && !session.historyOnly)} attachments={{
         items: attachments ?? [], onChange: (change) => setAttachments(session.id, change),
         ...(!isExternalAgent(session.provider) && { refusedBy: providerName }),
       }} slash={{
@@ -395,19 +440,10 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput} files={{ kind: 'thread', sessionId: session.id }}
       limit={agentLimits.prompt} disabled={composerDisabled} followUp={queueing ? 'queue' : canSteer ? 'steer' : undefined}
       sending={steering.isPending}
-      placeholder={approval ? 'Waiting for your approval above' : question ? 'Waiting for your answer above'
-        : queueing ? 'Queue a message for after this response' : canSteer ? 'Guide the current response' : askSwitch?.active ? 'Ask about the code' : planSwitch?.active ? 'Describe what to plan or revise' : !isMock ? `Message ${providerName}` : 'Message the mock agent'}
+      placeholder={queueing ? 'Queue a message for after this response' : canSteer ? 'Guide the current response' : askSwitch?.active ? 'Ask about the code' : planSwitch?.active ? 'Describe what to plan or revise' : !isMock ? `Message ${providerName}` : 'Message the mock agent'}
       feedback={<>
         {steering.error && (steering.variables?.type === 'steer' || steering.variables?.type === 'queue') && <Notice form="line" className="px-2 pb-2">{steering.error.message}</Notice>}
         {(canSteer || queueing) && Boolean(attachments?.length) && <p className="px-2 pb-2 text-xs text-muted">Remove files to send a message now, or send them after this response.</p>}
-        {session.queued && <div className="flex items-center gap-2 px-2 pb-2 text-xs">
-          <p role="status" className="min-w-0 flex-1 truncate text-muted">Queued{active ? '' : ', not sent'}: {session.queued}</p>
-          <Button variant="ghost" onClick={() => {
-            editPrompt(session.queued!);
-            actions.mutate({ type: 'queue', args: { sessionId: session.id, prompt: null } });
-          }}>Edit</Button>
-          <Button variant="ghost" onClick={() => actions.mutate({ type: 'queue', args: { sessionId: session.id, prompt: null } })}>Remove</Button>
-        </div>}
         <ModelCatalogFeedback catalogs={catalogs} />
         {session.contextLimitReached && !active && <p role="status" className="px-2 pb-2 text-xs text-muted">
           Your next message will start a fresh {providerName} session with a shorter version of the saved context.

@@ -32,14 +32,12 @@ const statusIndicators = {
   pending: undefined, in_progress: 'running', completed: 'on', failed: 'failed', unconfirmed: 'attention',
 } as const;
 
-export function Disclosure({ label, summary, children, open, onOpenChange, variant = 'plain' }: {
+export function Disclosure({ label, summary, children, open, onOpenChange }: {
   label: ReactNode; summary?: ReactNode; children: ReactNode; open?: boolean; onOpenChange?(open: boolean): void;
-  variant?: 'plain' | 'call';
 }) {
   return <Collapsible className="min-w-0" open={open} onOpenChange={onOpenChange}>
-    <CollapsibleTrigger className={`group flex min-h-7.5 w-full min-w-0 items-center gap-2
-      px-2 py-1 text-start text-xs text-muted hover:bg-raised after:hidden ${variant === 'plain'
-        ? 'rounded-control aria-expanded:bg-panel' : 'aria-expanded:bg-selected aria-expanded:text-ink'}`}>
+    <CollapsibleTrigger className="group flex min-h-7.5 w-full min-w-0 items-center gap-2 rounded-control
+      px-2 py-1 text-start text-xs text-muted hover:bg-raised aria-expanded:text-ink after:hidden">
       {label}
       {summary && <span className="ms-auto max-w-[45%] shrink-0 text-end text-subtle wrap-anywhere">{summary}</span>}
       <span aria-hidden="true" className={`${summary ? '' : 'ms-auto '}shrink-0 text-subtle transition-transform
@@ -57,12 +55,12 @@ function ToolIcon({ kind, title, failed }: { kind?: AgentToolCallView['kind']; t
   return <Icon size={16} className={`shrink-0 ${failed ? 'text-danger' : 'text-subtle'}`} />;
 }
 
-export function DetailsBlock({ label, text, flush }: { label: string; text: string; flush?: boolean }) {
-  return <pre tabIndex={0} aria-label={label} className={`max-h-48 overflow-auto font-mono text-xs leading-5 text-muted
-    whitespace-pre-wrap wrap-anywhere ${flush ? '' : 'rounded-field bg-inset px-3 py-2'}`}>{text}</pre>;
+export function DetailsBlock({ label, text }: { label: string; text: string }) {
+  return <pre tabIndex={0} aria-label={label} className="max-h-48 overflow-auto font-mono text-xs leading-5 text-muted
+    whitespace-pre-wrap wrap-anywhere">{text}</pre>;
 }
 
-/** A bare label goes without its icon, for the turn's header. */
+/** A bare label goes without its icon, for the turn's header, which has the face. */
 export function ToolLabel({ call, bare = false }: { call: AgentToolCallView; bare?: boolean }) {
   const name = call.title;
   const path = call.diffs?.[0]?.path ?? call.paths?.[0]?.path;
@@ -77,7 +75,7 @@ export function ToolLabel({ call, bare = false }: { call: AgentToolCallView; bar
   return <span className={`flex min-w-0 items-center gap-2 ${bare ? '' : 'flex-1'}`}>
     {icon}
     <span className="sr-only">{name}</span>
-    <span className={`shrink-0 ${active && !bare ? 'activity-shimmer' : 'text-ink'}`}>
+    <span className={`shrink-0 ${active ? 'activity-shimmer' : 'text-ink'}`}>
       {active ? verbs.active : call.status === 'completed' ? verbs.done : verbs.other}
     </span>
     {call.kind !== 'execute' && <FileTypeIcon path={target} />}
@@ -86,32 +84,39 @@ export function ToolLabel({ call, bare = false }: { call: AgentToolCallView; bar
   </span>;
 }
 
-function ToolMeta({ call }: { call: AgentToolCallView }) {
+function ToolMeta({ call, answer }: { call: AgentToolCallView; answer?: string }) {
   const changes = call.status === 'completed' && !call.diffs?.some(({ truncated }) => truncated)
     ? call.diffs : undefined;
-  return <>
-    {changes && changes.length > 0 && <span className="me-2 tabular-nums">
+  return <span className="flex items-center gap-2">
+    {answer && <span>{answer}</span>}
+    {changes && changes.length > 0 && <span className="tabular-nums">
       <span className="text-positive">+{changes.reduce((total, { added }) => total + (added ?? 0), 0)}</span>{' '}
       <span className="text-danger">−{changes.reduce((total, { removed }) => total + (removed ?? 0), 0)}</span>
     </span>}
     {call.status === 'completed' ? <span className="sr-only">Completed</span>
       : <StatusLabel indicator={statusIndicators[call.status]}>{toolLabels[call.status]}</StatusLabel>}
-  </>;
+  </span>;
 }
 
 type ToolDetailsProps = { call: AgentToolCallView; scope: TurnScope; openFile: OpenToolFile };
 
-export function ToolRow({ call, scope, openFile, setDisclosure }: ToolDetailsProps & { setDisclosure: SetDisclosure }) {
+/** The details a row opens to, as one box under its label. */
+export const detailsBox = 'my-1 ms-8 me-2 min-w-0 overflow-hidden rounded-field border border-solid border-line bg-sidebar';
+
+export function ToolRow({ call, answer, scope, openFile, setDisclosure }: ToolDetailsProps & {
+  /** How you answered when the agent asked to make this call. */
+  answer?: string; setDisclosure: SetDisclosure;
+}) {
   const hasDetails = call.bodyKey || ((call.kind === 'read' || call.kind === 'edit') && call.paths?.length) ||
     (call.kind === 'execute' && call.command);
   // A command still running or failed starts open until you choose otherwise.
   const open = call.detailsOpen ?? (call.kind === 'execute' && (call.status === 'failed' || call.status === 'in_progress'));
-  return hasDetails ? <Disclosure variant="call" label={<ToolLabel call={call} />} summary={<ToolMeta call={call} />} open={open}
+  return hasDetails ? <Disclosure label={<ToolLabel call={call} />} summary={<ToolMeta call={call} answer={answer} />} open={open}
       onOpenChange={(next) => setDisclosure({ kind: 'details', toolCallId: call.id }, next)}>
       <ToolDetails call={call} scope={scope} openFile={openFile} open={open} />
     </Disclosure> : <div className="flex min-h-7.5 min-w-0 items-center justify-between gap-2 px-2 py-1 text-xs text-muted">
       <ToolLabel call={call} />
-      <span className="shrink-0"><ToolMeta call={call} /></span>
+      <span className="shrink-0 text-subtle"><ToolMeta call={call} answer={answer} /></span>
     </div>;
 }
 
@@ -129,7 +134,7 @@ function ShellOutput({ output, ruled }: { output: string; ruled: boolean }) {
 }
 
 function ShellDetails({ command, output }: { command?: string; output?: string }) {
-  return <section aria-label="Shell details" className="min-w-0 overflow-hidden rounded-field bg-inset font-mono text-xs leading-5">
+  return <section aria-label="Shell details" className="min-w-0 font-mono text-xs leading-5">
     <div className="flex items-start gap-2 px-3 py-2">
       {command && <pre tabIndex={0} aria-label="Command" className="max-h-24 min-w-0 flex-1 overflow-auto font-mono
         whitespace-pre-wrap wrap-anywhere"><span aria-hidden="true" className="text-subtle">$ </span>{command}</pre>}
@@ -152,7 +157,7 @@ function ToolDetails({ call, scope, openFile, open }: ToolDetailsProps & { open:
   // A search or another unclassified tool reports its result as streamed text; a file read only names its file.
   const result = kind ? output : commandOutput;
 
-  return <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] rule-t bg-inset *:rounded-none [&>*+*]:rule-t">
+  return <div className={`grid grid-cols-[minmax(0,1fr)] [&>*+*]:rule-t ${detailsBox}`}>
     {paths.length > 0 && <ul aria-label="File paths" className="grid grid-cols-[minmax(0,1fr)] gap-1 px-3 py-2 text-muted">
       {paths.map(({ path, line }) => <li key={path}>
         <Button className="h-auto! max-w-full justify-start px-0 text-start whitespace-normal! text-muted hover:text-ink hover:underline"
@@ -178,6 +183,6 @@ function ToolDetails({ call, scope, openFile, open }: ToolDetailsProps & { open:
 function ToolField({ label, text }: { label: string; text: string }) {
   return <div className="px-3 py-2">
     <p className="mb-1 text-xs text-muted">{label}</p>
-    <DetailsBlock flush label={label} text={text} />
+    <DetailsBlock label={label} text={text} />
   </div>;
 }
