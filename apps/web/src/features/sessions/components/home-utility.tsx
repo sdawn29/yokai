@@ -1,4 +1,4 @@
-import { BlocksIcon, BranchIcon, Button, CollapseIcon, DiffIcon, ExpandIcon, FolderIcon, GhostIcon, GlobeIcon, PanelRightCloseIcon, PaneTabs, StatusLabel, TerminalIcon,
+import { BlocksIcon, BranchIcon, GitlabIcon, Button, CollapseIcon, DiffIcon, ExpandIcon, FolderIcon, GhostIcon, GlobeIcon, PanelRightCloseIcon, PaneTabs, StatusLabel, TerminalIcon,
   Toggle, FileTypeIcon, IconButton, Keycaps, SubagentsIcon } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import type { PaneView } from '../../../app/workspace-frame';
@@ -67,7 +67,11 @@ const kinds = {
 
 const nameOf = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
 
-const viewIcon = (icon?: 'branch') => icon === 'branch' ? <BranchIcon size={16} /> : <BlocksIcon size={16} />;
+const viewIcons = { branch: BranchIcon, gitlab: GitlabIcon };
+const viewIcon = (icon?: keyof typeof viewIcons) => {
+  const Icon = icon ? viewIcons[icon] : BlocksIcon;
+  return <Icon size={16} />;
+};
 
 export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile, scope, savedFilesPane, turn, earlierTurn, onLatestTurn, onOpenActivity, onActivityHandled, tabs, tab, onPaneChange, onCloseTab, work, view: { full, setFull } }: {
   view: PaneView;

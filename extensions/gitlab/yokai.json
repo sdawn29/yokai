@@ -7,7 +7,7 @@
   "programs": ["glab", "git"],
   "contributes": {
     "commands": [],
-    "views": [{"id": "yokai.gitlab.requests", "title": "Merge requests", "location": "pane", "icon": "branch"}],
+    "views": [{"id": "yokai.gitlab.requests", "title": "GitLab", "location": "pane", "icon": "gitlab"}],
     "tools": []
   }
 }

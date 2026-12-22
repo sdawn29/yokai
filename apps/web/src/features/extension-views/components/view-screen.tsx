@@ -8,7 +8,7 @@ import { workbenchClient } from '../../../platform/client';
 import { useRunCommand } from '../../command-palette';
 import { viewKeys } from '../data/view-keys';
 import { viewOptions } from '../data/view-queries';
-import { edit, emptyScreen, follow, payload, tick } from '../screen-state';
+import { edit, emptyScreen, follow, payload, pendingScreen, tick } from '../screen-state';
 import type { Held, ScreenState } from '../screen-state';
 import { ViewBlocks } from './view-blocks';
 
@@ -17,6 +17,11 @@ export type Screen = ScreenState & {
   setValue(id: string, value: string | boolean): void;
   setTicked(list: string, row: string, on: boolean): void;
   act(ref: ViewActionRef): void;
+  /** Leaves a page, whether or not it has arrived. */
+  back(action: string): void;
+  /** The row that is filling in. */
+  loading?: ViewActionRef['row'];
+  spinning?: boolean;
   command(id: string): void;
   open(url: string): void;
   copy(text: string): Promise<unknown>;
@@ -46,6 +51,10 @@ export function ViewScreen({ viewId, scope, onOpen }: { viewId: string; scope?: 
   const [dialogInput, setDialogInput] = useScreenState(dialog?.title ?? '', dialog?.blocks);
   const operation = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => operation.current?.abort(), [viewId]);
+  /** What was pressed on the view, and what it showed then. */
+  const [waited, setWaited] = useState<{ place: string; ref: ViewActionRef; values: ScreenState['values']; from: readonly ViewBlock[] }>();
+  /** The list a page was opened from, so Back shows it at once. */
+  const [behind, setBehind] = useState<{ place: string; blocks: readonly ViewBlock[] }>();
 
   const action = useMutation({
     mutationFn: ({ request, signal }: { request: Parameters<typeof workbenchClient.views.act>[1]; signal: AbortSignal }) =>
@@ -68,11 +77,18 @@ export function ViewScreen({ viewId, scope, onOpen }: { viewId: string; scope?: 
     run(controller.signal, () => { operation.current = undefined; });
   }
 
+  const waiting = action.isPending && waited?.place === place
+    ? pendingScreen(waited.from, waited.ref, waited.values, behind?.place === place ? behind.blocks : undefined) : undefined;
+
   function screen(blocks: readonly ViewBlock[], revision: number, inDialog: boolean): Screen {
     const state = inDialog ? dialogInput : input;
     const set = inDialog ? setDialogInput : setInput;
     const send = (ref: ViewActionRef, next: ScreenState) => start((signal, done) => {
       command.reset();
+      if (!inDialog) {
+        setWaited({ place, ref, values: next.values, from: blocks });
+        if (pendingScreen(blocks, ref, next.values)?.leave) setBehind({ place, blocks });
+      }
       action.mutate({ request: { ref, dialog: inDialog, revision, ...payload(next) }, signal }, { onSettled: done });
     });
     return {
@@ -85,6 +101,16 @@ export function ViewScreen({ viewId, scope, onOpen }: { viewId: string; scope?: 
       },
       setTicked: (list, row, on) => set(tick(state, list, row, on)),
       act: (ref) => send(ref, state),
+      back(id) {
+        if (!action.isPending) return send({ action: id }, state);
+        // Stop what is on its way, then say Back from the screen that was pressed.
+        const leave = waiting?.leave ?? { action: id };
+        operation.current?.abort();
+        operation.current = undefined;
+        void cache.cancelQueries({ queryKey: viewKeys.detail(viewId) }).then(() => send(leave, state));
+      },
+      loading: waiting?.row,
+      spinning: waiting?.spinning,
       open: (url) => void workbenchClient.agents.openReplyLink(url),
       copy: (text) => workbenchClient.agents.copyReplyCode(text),
       command: (id) => start((signal, done) => {
@@ -97,7 +123,7 @@ export function ViewScreen({ viewId, scope, onOpen }: { viewId: string; scope?: 
   const message = action.data?.message ?? command.data?.message;
   const failure = action.error ?? command.error;
   const status = <>
-    {(action.isPending || command.isPending) && <>
+    {(action.isPending || command.isPending) && !waiting && <>
       <Loading>Loading</Loading>
       <Button variant="secondary" onClick={() => {
         operation.current?.abort();
@@ -114,7 +140,8 @@ export function ViewScreen({ viewId, scope, onOpen }: { viewId: string; scope?: 
   if (!view.data) return unloaded || <PageLoading>Loading view</PageLoading>;
   return <>
     {unloaded}
-    <ViewBlocks blocks={view.data.blocks} screen={screen(view.data.blocks, view.data.revision, false)} />
+    <ViewBlocks blocks={waiting?.blocks ?? view.data.blocks}
+      screen={screen(waited && waiting ? waited.from : view.data.blocks, view.data.revision, false)} />
     {workbenchClient.mode !== 'desktop' && <p className="text-xs text-subtle">Open Yokai desktop to run this view's commands.</p>}
     {!dialog && status}
     <Modal open={Boolean(dialog)} onOpenChange={(open) => { if (!open) setDialog(undefined); }} title={dialog?.title ?? ''}>

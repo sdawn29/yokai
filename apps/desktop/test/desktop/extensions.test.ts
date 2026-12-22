@@ -610,7 +610,7 @@ test('GitLab merge requests open from the pane to a diff', { timeout: 60_000 }, 
   const request = (iid: number, author: string, title: string, branch: string) => ({ iid, title, author: { username: author }, state: 'opened',
     source_branch: branch, target_branch: 'main', created_at: '2026-12-19T10:00:00Z', sha: `sha${iid}`, user_notes_count: 1,
     web_url: `https://gitlab.example.com/platform/model-service/-/merge_requests/${iid}`, has_conflicts: false, changes_count: '1',
-    description: 'Reads the model list once and keeps it, so the picker opens without waiting.', source_project_id: 1, target_project_id: 1 });
+    description: 'Reads the model list **once** and keeps it, so the picker opens without waiting.\n\n## Testing\n\n- Start twice\n- See [the notes](https://example.com/notes) and ![a chart](https://example.com/chart.png)', source_project_id: 1, target_project_id: 1 });
   const cache = request(17, 'alex', 'Cache the model list between launches', 'model-cache');
   const answers = {
     [at('merge_requests?state=opened&per_page=100&page=1')]: [cache, request(19, 'you', 'Report token counts for local models', 'token-counts')],
@@ -621,7 +621,7 @@ test('GitLab merge requests open from the pane to a diff', { timeout: 60_000 }, 
     [at('pipelines/5/jobs?per_page=100')]: [{ name: 'test', status: 'failed' }],
     [at('merge_requests/17/approvals')]: { approved: false, approvals_left: 1, approved_by: [] },
     [at('merge_requests/17/diffs?per_page=100')]: [{ new_path: 'src/models/cache.ts', diff: '@@ -1 +1,2 @@\n-const models = await read();\n+const saved = await store.read();\n+if (saved) return saved;\n' }],
-    [at('merge_requests/17/discussions?per_page=100&page=1')]: [{ notes: [{ body: 'Should this cache be cleared when a model is deleted?',
+    [at('merge_requests/17/discussions?per_page=100&page=1')]: [{ notes: [{ body: 'Should `clear()` run when a model is deleted?',
       system: false, author: { username: 'mira' }, created_at: '2026-12-22T08:00:00Z', position: { new_path: 'src/models/cache.ts', new_line: 4 } }] }],
   };
   const tools = path.join(profile, 'tools');
@@ -631,8 +631,9 @@ const args = process.argv.slice(2);
 const answers = ${JSON.stringify(answers)};
 if (args[0] === 'api') {
   if (!(args[1] in answers)) process.exit(1);
-  // A slow diff, so the wait can be seen.
-  setTimeout(() => process.stdout.write(JSON.stringify(answers[args[1]])), args[1].includes('/diffs') ? 1500 : 0);
+  // A slow request and diff, so the waits can be seen.
+  const slow = args[1].includes('/diffs') || args[1].endsWith('merge_requests/17');
+  setTimeout(() => process.stdout.write(JSON.stringify(answers[args[1]])), slow ? 1500 : 0);
 }
 `, { mode: 0o700 });
   await application.evaluate(({ dialog }, { folder, bin }) => {
@@ -648,20 +649,37 @@ if (args[0] === 'api') {
   if (await expand.isVisible()) await expand.click();
   const pane = sidePane(page);
   await pane.getByRole('button', { name: 'Add to the side pane' }).click();
-  await page.getByRole('menuitem', { name: 'Merge requests' }).click();
+  await page.getByRole('menuitem', { name: 'GitLab' }).click();
+  await pane.getByRole('tab', { name: 'GitLab' }).waitFor();
   await pane.getByText('platform/model-service').waitFor();
   // A pane view is no page, so the sidebar has no empty heading for it.
   assert.equal(await page.getByRole('navigation', { name: 'Extension views' }).count(), 0);
   await pane.getByRole('button', { name: /Report token counts for local models/ }).waitFor();
+  await pane.getByRole('button', { name: 'Refresh' }).click();
+  await pane.getByRole('button', { name: /Cache the model list/ }).click();
+  // The page shows at once, and Back leaves it before it has arrived.
+  await pane.getByRole('status', { name: 'Loading page' }).waitFor();
+  await pane.getByRole('heading', { name: '!17' }).waitFor();
+  assert.equal(await pane.getByRole('button', { name: 'Cancel' }).count(), 0);
+  await pane.getByRole('button', { name: 'Back' }).click();
   await pane.getByRole('button', { name: /Cache the model list/ }).click();
   await pane.getByText('Needs 1 approval').waitFor();
+  assert.equal(await pane.getByText('The action failed').count(), 0);
+  await pane.locator('.markdown-reply strong', { hasText: 'once' }).waitFor();
+  await pane.getByRole('heading', { name: 'Testing' }).waitFor();
+  await pane.getByRole('link', { name: 'the notes' }).waitFor();
+  // A picture in GitLab's text is never fetched.
+  assert.equal(await pane.locator('.markdown-reply img').count(), 0);
+  // Each tab keeps its count while another is open.
+  await pane.getByRole('tab', { name: 'Changes 1' }).waitFor();
+  await pane.getByRole('tab', { name: 'Comments 1' }).waitFor();
   await pane.getByRole('tab', { name: /Changes/ }).click();
   const file = pane.getByRole('button', { name: /src\/models\/cache\.ts/ });
   await file.click();
   // The redraw is slow, so the wait shows and a second press cannot undo the first.
-  await pane.getByText('Loading', { exact: true }).waitFor();
+  await pane.getByRole('status', { name: 'Loading changes' }).waitFor();
   assert.equal(await file.isDisabled(), true);
   await pane.getByText('if (saved) return saved;').waitFor();
   await pane.getByRole('tab', { name: /Comments/ }).click();
-  await pane.getByText('Should this cache be cleared when a model is deleted?').waitFor();
+  await pane.locator('.markdown-reply code', { hasText: 'clear()' }).waitFor();
 });

@@ -4,7 +4,7 @@ Status: draft for approval. Mock: `docs/mocks/gitlab-mr-pane.html`.
 
 ## Intent
 
-A GitLab extension adds a **Merge requests** tab to the right pane for the open project, so merge requests can be read without leaving the thread. It comes first in three parts: read, then act (comment, approve, create), then Yokai (agent review, send to thread).
+A GitLab extension adds a **GitLab** tab to the right pane for the open project, so merge requests can be read without leaving the thread. It comes first in three parts: read, then act (comment, approve, create), then Yokai (agent review, send to thread).
 
 ## In scope
 

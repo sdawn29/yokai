@@ -1,3 +1,4 @@
+import catppuccin from '@iconify-json/catppuccin/icons.json';
 import solar from '@iconify-json/solar/icons.json';
 import type { SVGProps } from 'react';
 
@@ -25,10 +26,18 @@ function drawn(body: string) {
 }
 const stroke = (d: string) => drawn(`<path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="${d}"/>`);
 
+/** Solar has no brand marks, so this is Catppuccin's, on its own 16 px grid, in the text's color like its neighbors. */
+const tanuki = (catppuccin.icons as Record<string, { body: string }>).gitlab!.body.replace(/stroke="#[0-9a-f]+"/i, 'stroke="currentColor"');
+export function GitlabIcon({ size = 16, ...props }: IconProps) {
+  return <svg viewBox="0 0 16 16" width={size} height={size} fill="none" aria-hidden="true" focusable="false"
+    {...props} dangerouslySetInnerHTML={{ __html: tanuki }} />;
+}
+
 export const ArrowDownIcon = solarIcon('arrow-down');
 export const ArrowUpIcon = solarIcon('arrow-up');
 export const ArrowRightIcon = solarIcon('arrow-right');
 export const BranchIcon = solarIcon('git-branch');
+export const UserIcon = solarIcon('user');
 export const LaptopIcon = solarIcon('laptop');
 export const SummaryIcon = solarIcon('notes');
 export const SubagentsIcon = solarIcon('users-group-rounded');

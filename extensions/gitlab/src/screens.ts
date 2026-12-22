@@ -1,4 +1,4 @@
-/** What the Merge requests tab shows. GitLab's text is untrusted and is only ever shown as text. */
+/** What the Merge requests tab shows. GitLab's text is untrusted: it is shown as text, or as markdown the window cleans. */
 import type { ViewBlock, ViewRow, ViewState } from '@yokai/sdk';
 import { get, GitLabProblem, openProject } from './gitlab';
 import type { Project } from './gitlab';
@@ -104,10 +104,11 @@ async function list(project: Project, read: Read, place: Place): Promise<ViewBlo
     const iid = number(item.iid);
     const comments = number(item.user_notes_count);
     const status = pipelineStatus(runs.find((run) => run.sha === item.sha)?.status);
+    const link = webLink(item.web_url);
     return {
-      id: `mr${iid}`, title: named(item.title, `!${iid}`, 256),
+      id: `mr${iid}`, icon: 'branch', title: named(item.title, `!${iid}`, 256),
       meta: [`!${iid}`, named(username(item.author), 'unknown'), age(item.created_at), ...(comments ? [`${comments} ${comments === 1 ? 'comment' : 'comments'}`] : [])].join(', '),
-      ...(status && { status }), open: { id: 'open', args: iid },
+      ...(status && { status }), open: { id: 'open', args: iid, page: { title: `!${iid}`, back: 'back', ...(link && { link }) } },
     };
   };
   const onBranch = (items: Record_[]) => items.find((item) => item.source_branch === project.branch && item.source_project_id === item.target_project_id);
@@ -120,12 +121,12 @@ async function list(project: Project, read: Read, place: Place): Promise<ViewBlo
   const shown = place.whose === 'yours' ? yours : others;
   const listed = fitting(shown.slice(0, 200).map(row), 80_000);
   return [
-    { type: 'text', text: project.path },
-    { type: 'actions', actions: again('Refresh') },
+    { type: 'text', text: project.path, icon: 'folder', actions: [{ id: 'refresh', label: 'Refresh', icon: 'refresh' }] },
     ...(current ? [{ type: 'list' as const, id: 'branch', label: 'This branch', rows: [row(current)] }]
       : project.branch ? [{ type: 'text' as const, text: `${clip(project.branch, 256)} has no merge request.` }] : []),
     { type: 'field', id: 'whose', label: 'Whose requests', kind: 'tabs', value: place.whose, changes: true,
-      options: [{ value: 'review', label: 'For review', suffix: String(others.length) }, { value: 'yours', label: 'Yours', suffix: String(yours.length) }] },
+      options: [{ value: 'review', label: 'For review', bones: 'list', suffix: String(others.length) },
+        { value: 'yours', label: 'Yours', bones: 'list', suffix: String(yours.length) }] },
     listed.length
       ? { type: 'list', id: 'requests', label: 'Open requests', searchable: true, rows: listed }
       : place.whose === 'yours' ? empty('No requests of yours', 'Requests you open appear here.') : empty('Nothing to review', 'New requests from others appear here.'),
@@ -145,12 +146,12 @@ async function detail(read: Read, place: Place, iid: number): Promise<ViewBlock[
     { type: 'heading', title: `!${iid}`, back: { id: 'back' }, ...(link && { link }) },
     { type: 'text', text: named(request.title, `!${iid}`, 256), strong: true },
     { type: 'status', ...state },
-    { type: 'text', text: `${named(username(request.author), 'unknown')}, ${age(request.created_at)}` },
+    { type: 'text', text: `${named(username(request.author), 'unknown')}, ${age(request.created_at)}`, icon: 'user' },
     { type: 'branches', source: named(request.source_branch, 'unknown', 256), target: named(request.target_branch, 'unknown', 256) },
     { type: 'field', id: 'tab', label: 'Merge request', kind: 'tabs', value: place.tab, changes: true, options: [
-      { value: 'overview', label: 'Overview' },
-      { value: 'changes', label: 'Changes', ...(files && { suffix: files }) },
-      { value: 'comments', label: 'Comments', suffix: String(number(request.user_notes_count)).slice(0, 8) },
+      { value: 'overview', label: 'Overview', bones: 'text' },
+      { value: 'changes', label: 'Changes', bones: 'list', ...(files && { suffix: files }) },
+      { value: 'comments', label: 'Comments', bones: 'comments', suffix: String(number(request.user_notes_count)).slice(0, 8) },
     ] },
   ];
   const body = place.tab === 'changes' ? await changes(read, at, place.file, link)
@@ -168,7 +169,7 @@ async function overview(read: Read, at: string, request: Record_): Promise<ViewB
   if (run && status) {
     const failed = run.status === 'failed'
       ? (await optional(read, `pipelines/${number(run.id)}/jobs?per_page=100`)).filter((job) => job.status === 'failed').map((job) => string(job.name)) : [];
-    rows.push({ id: 'pipeline', title: 'Pipeline', status,
+    rows.push({ id: 'pipeline', icon: 'checks', title: 'Pipeline', status,
       ...(failed.length && { meta: clip(`Failed: ${failed.join(', ')}`, 512) }) });
   }
   if (approval) {
@@ -177,7 +178,7 @@ async function overview(read: Read, at: string, request: Record_): Promise<ViewB
     const left = number(approval.approvals_left);
     const approved = approval.approved === true && !left;
     const text = approved ? 'Approved' : left ? `Needs ${left} ${left === 1 ? 'approval' : 'approvals'}` : 'Not approved';
-    rows.push({ id: 'approval', title: 'Approval', status: { text, state: approved ? 'on' : 'off' },
+    rows.push({ id: 'approval', icon: 'user', title: 'Approval', status: { text, state: approved ? 'on' : 'off' },
       ...(by.length && { meta: clip(`Approved by ${by.join(', ')}`, 512) }) });
   }
   const description = string(request.description).trim();
@@ -185,7 +186,7 @@ async function overview(read: Read, at: string, request: Record_): Promise<ViewB
   return [
     ...(request.has_conflicts === true && request.state === 'opened'
       ? [{ type: 'notice' as const, tone: 'caution' as const, title: 'This branch has conflicts', text: 'Resolve them in the branch before it can merge.' }] : []),
-    ...(shown ? [{ type: 'text' as const, text: shown }] : []),
+    ...(shown ? [{ type: 'text' as const, text: shown, markdown: true }] : []),
     ...(shown !== description ? [{ type: 'text' as const, text: 'The rest is in GitLab.' }] : []),
     ...(rows.length ? [{ type: 'list' as const, id: 'checks', label: 'Checks', rows }] : []),
   ];
@@ -238,8 +239,10 @@ async function comments(read: Read, at: string): Promise<ViewBlock[]> {
     const line = number(position?.new_line);
     const body = string(item.body);
     const text = clip(body, 2000);
-    return { type: 'comment', author: named(username(item.author), 'unknown'), time: age(item.created_at),
-      ...(file && { file: clip(line ? `${file}:${line}` : file, 1024) }), text: text === body ? text : `${text}\n\nThe rest is in GitLab.` };
+    // A cut that lands inside a code block is closed, so the note after it reads as a note.
+    const fence = (text.match(/^ {0,3}```/gm)?.length ?? 0) % 2 ? '\n```' : '';
+    return { type: 'comment', markdown: true, author: named(username(item.author), 'unknown'), time: age(item.created_at),
+      ...(file && { file: clip(line ? `${file}:${line}` : file, 1024) }), text: text === body ? text : `${text}${fence}\n\nThe rest is in GitLab.` };
   });
   const shown = fitting(newest, 80_000).reverse();
   return [

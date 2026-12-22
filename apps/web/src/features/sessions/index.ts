@@ -13,3 +13,4 @@ export { useUpdateAgentSession } from './data/agent-mutations';
 export { threadActivity, threadAge, threadStatus } from './thread-status';
 export { nameIn, splitName } from './components/workspace-names';
 export { diffLineStyle } from './components/tool-diff';
+export { MarkdownReply } from './components/markdown/markdown-reply';

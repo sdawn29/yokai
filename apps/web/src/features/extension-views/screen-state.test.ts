@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ViewBlock } from '@yokai/workbench-contract';
-import { blockKeys, edit, emptyScreen, follow, payload, receive, tick } from './screen-state.ts';
+import { blockKeys, edit, emptyScreen, follow, payload, receive, tick, pendingScreen } from './screen-state.ts';
 
 const field = (value: string): ViewBlock => ({ type: 'field', id: 'note', label: 'Note', kind: 'text', value });
 const list = (rows: { id: string; selected?: boolean }[]): ViewBlock =>
@@ -54,4 +54,38 @@ test('a block keeps its key when another appears above it', () => {
   const columns: ViewBlock = { type: 'columns', main: [], side: [] };
   const notice: ViewBlock = { type: 'notice', tone: 'info', title: 'New', text: '' };
   assert.equal(blockKeys([columns])[0], blockKeys([notice, columns])[1]);
+});
+
+const page = { title: '!17', back: 'back', link: 'https://gitlab.example.com/a/-/merge_requests/17' };
+const listScreen: ViewBlock[] = [
+  { type: 'text', text: 'group/repo', actions: [{ id: 'refresh', label: 'Refresh', icon: 'refresh' }] },
+  { type: 'list', id: 'requests', label: 'Open requests', rows: [{ id: 'mr17', title: 'Cache it', open: { id: 'open', args: 17, page } }] },
+];
+const requestScreen: ViewBlock[] = [
+  { type: 'heading', title: '!17', back: { id: 'back' } },
+  { type: 'field', id: 'tab', label: 'Request', kind: 'tabs', value: 'overview', changes: true,
+    options: [{ value: 'overview', label: 'Overview' }, { value: 'changes', label: 'Changes', bones: 'list' }] },
+  { type: 'list', id: 'files', label: 'Files', rows: [{ id: 'f0', title: 'a.ts', lines: { added: 1, removed: 0 }, open: { id: 'file', args: 'a.ts' } }] },
+];
+
+test('opening a row shows its page at once, with a skeleton for the rest', () => {
+  const next = pendingScreen(listScreen, { action: 'open', row: { list: 'requests', id: 'mr17' } }, {})!;
+  assert.deepEqual(next.blocks, [
+    { type: 'heading', title: '!17', back: { id: 'back' }, link: page.link },
+    { type: 'text', text: 'Cache it', strong: true },
+    { type: 'bones', shape: 'page' },
+  ]);
+  assert.deepEqual(next.leave, { action: 'back', row: { list: 'requests', id: 'mr17' } });
+});
+
+test('a tab keeps what is above it and shows the shape of what is coming', () => {
+  const next = pendingScreen(requestScreen, { action: 'tab' }, { tab: 'changes' })!;
+  assert.deepEqual(next.blocks, [...requestScreen.slice(0, 2), { type: 'bones', shape: 'list' }]);
+});
+
+test('a file opens in its own row, and Back and Refresh keep the list with a turning button', () => {
+  assert.deepEqual(pendingScreen(requestScreen, { action: 'file', row: { list: 'files', id: 'f0' } }, {})!.row, { list: 'files', id: 'f0' });
+  assert.deepEqual(pendingScreen(requestScreen, { action: 'back' }, {}, listScreen), { blocks: listScreen, spinning: true });
+  assert.deepEqual(pendingScreen(listScreen, { action: 'refresh' }, {}), { blocks: listScreen, spinning: true });
+  assert.equal(pendingScreen(requestScreen, { action: 'something' }, {}), undefined);
 });

@@ -11,7 +11,7 @@ export interface CommandContribution {
 export interface ViewContribution extends CommandContribution {
   location: 'sidebar' | 'main' | 'pane';
   /** The icon of a pane tab. */
-  icon?: 'branch';
+  icon?: 'branch' | 'gitlab';
 }
 
 export interface ToolContribution extends CommandContribution {
@@ -57,6 +57,8 @@ export interface ViewAction {
   confirm?: { title: string; details: string[]; button: string };
   /** An https link to open. The extension is not called. */
   link?: string;
+  /** Draws the button as its icon alone. */
+  icon?: ViewIcon;
 }
 
 /** What pressing a row or a Back button does. */
@@ -65,24 +67,28 @@ export interface ViewPress {
   args?: Json;
 }
 
+export type ViewIcon = 'branch' | 'checks' | 'user' | 'folder' | 'refresh';
+
 export interface ViewRow {
   id: string;
   title: string;
   meta?: string;
+  icon?: ViewIcon;
   status?: { text: string; state: ViewState };
   actions?: ViewAction[];
   selected?: boolean;
-  open?: ViewPress;
+  /** `page` names the page the row leads to and its Back action, so both work while it loads. */
+  open?: ViewPress & { page?: { title: string; back: string; link?: string } };
   lines?: { added: number; removed: number };
   /** Drawn under the row. */
   diff?: string;
 }
 
 export type ViewLeafBlock =
-  | { type: 'text'; text: string; strong?: boolean; copy?: boolean }
+  | { type: 'text'; text: string; strong?: boolean; copy?: boolean; markdown?: boolean; icon?: ViewIcon; actions?: ViewAction[] }
   | { type: 'heading'; title: string; description?: string; back?: ViewPress; link?: string }
   | { type: 'branches'; source: string; target: string }
-  | { type: 'comment'; author: string; time: string; file?: string; text: string }
+  | { type: 'comment'; author: string; time: string; file?: string; text: string; markdown?: boolean }
   | { type: 'status'; text: string; state: ViewState }
   | { type: 'notice'; tone: 'info' | 'caution' | 'danger'; title: string; text: string; actions?: ViewAction[] }
   | { type: 'loading'; text: string }
@@ -90,7 +96,7 @@ export type ViewLeafBlock =
   | { type: 'list'; id: string; label: string; selectable?: boolean; searchable?: boolean; rows: ViewRow[] }
   | {
     type: 'field'; id: string; label: string; kind: 'text' | 'textarea' | 'select' | 'switch' | 'segments' | 'tabs';
-    value: string | boolean; options?: { value: string; label: string; suffix?: string }[]; changes?: boolean;
+    value: string | boolean; options?: { value: string; label: string; suffix?: string; bones?: 'text' | 'list' | 'comments' }[]; changes?: boolean;
   }
   | { type: 'diff'; file: string; line?: number; text: string }
   | { type: 'actions'; actions: ViewAction[] }

@@ -76,7 +76,7 @@ export const commandContribution = z.strictObject({ id: contributionId, title })
 export const viewContribution = commandContribution.extend({
   location: z.enum(['sidebar', 'main', 'pane']),
   /** A pane tab's icon, from a fixed set. */
-  icon: z.enum(['branch']).optional(),
+  icon: z.enum(['branch', 'gitlab']).optional(),
 });
 export const toolSummary = commandContribution.extend({
   description: message,

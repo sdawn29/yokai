@@ -40,7 +40,7 @@ context.views.register('publisher.sample.panel', {
 
 | Block | Fields |
 |---|---|
-| `text` | `text` |
+| `text` | `text`, `markdown?`, `icon?`, `actions?` |
 | `heading` | `title`, `description?` |
 | `status` | `text`, `state`: on, off, running, attention, failed |
 | `notice` | `tone`: info, caution, danger; `title`, `text`, `actions?` |
@@ -49,13 +49,13 @@ context.views.register('publisher.sample.panel', {
 | `list` | `id`, `label`, `selectable?`, `searchable?`, `rows` of `id`, `title`, `meta?`, `status?`, `actions?`, `selected?` |
 | `field` | `id`, `label`, `kind`: text, textarea, select, switch, segments, tabs; `value`, `options?` (each may have a short `suffix`), `changes?` |
 | `branches` | `source`, `target`; the source can be copied |
-| `comment` | `author`, `time` (as shown), `file?`, `text` |
+| `comment` | `author`, `time` (as shown), `file?`, `text`, `markdown?` |
 | `diff` | `file`, `line?`, `text` (unified diff) |
 | `actions` | `actions` of `id`, `label`, `args?`, `style?`, `confirm?` |
 | `columns` | `main` and `side` block lists, no nesting; they stack when narrow |
 | `command` | `commandId`, `label`; a command of the same extension |
 
-`action({ id, args, values, selected }, context)` returns any of `message`, `dialog` (`{ title, blocks }`), `close` and `open` (another view of the same extension). The view renders again after every action. A list row may carry `open` (pressing it sends that action), `lines` (added and removed counts) and `diff` (drawn under it). A `heading` may carry `back` and `link`, `text` may be `strong` or `copy` (a command to copy), and a button with `link` opens that https address in the browser without calling the extension. A `select`, `segments` or `tabs` field with `changes: true` sends an action named after the field. `values` holds the fields of the screen the button is on. List and field ids, and the ids of buttons outside rows, are unique within one view or dialog.
+`action({ id, args, values, selected }, context)` returns any of `message`, `dialog` (`{ title, blocks }`), `close` and `open` (another view of the same extension). The view renders again after every action. A list row may carry `open` (pressing it sends that action), `lines` (added and removed counts) and `diff` (drawn under it). A `heading` may carry `back` and `link`, `text` may be `strong` or `copy` (a command to copy), and a button with `link` opens that https address in the browser without calling the extension. A `select`, `segments` or `tabs` field with `changes: true` sends an action named after the field. `values` holds the fields of the screen the button is on. List and field ids, and the ids of buttons outside rows, are unique within one view or dialog. A row, a `text` or a button may carry an `icon` (`branch`, `checks`, `user`, `folder` or `refresh`); a button with an icon draws as the icon alone, named by its label. `markdown` text is cleaned and drawn like an agent's reply: links open in the browser when pressed, and pictures are shown as their alt text and never fetched. After a press the window shows what it can at once: a row's `open.page` (`title`, `back`, `link?`) draws the page it leads to with a working Back, a tab option's `bones` (`text`, `list` or `comments`) shapes the skeleton under the tabs, a row with `lines` fills in where it is, and Back and a `refresh` icon button keep the list with the button turning.
 
 `context.views.refresh(id)` asks Yokai to render an open view again. Typed text and ticks stay unless the extension sends a different value.
 

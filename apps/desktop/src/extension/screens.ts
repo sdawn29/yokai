@@ -39,8 +39,9 @@ export class Screens {
     const { action: id, row } = request.ref;
     const pressed = row && lists.get(row.list)?.rows.find((item) => item.id === row.id);
     const buttons: (Partial<ViewAction> & { id: string })[] = row
-      ? [...pressed?.actions ?? [], ...pressed?.open ? [pressed.open] : []]
-      : all.flatMap((block) => block.type === 'actions' || block.type === 'notice' || block.type === 'empty' ? block.actions ?? []
+      ? [...pressed?.actions ?? [], ...pressed?.open ? [pressed.open] : [],
+        ...pressed?.open?.page ? [{ id: pressed.open.page.back }] : []]
+      : all.flatMap((block) => block.type === 'actions' || block.type === 'notice' || block.type === 'empty' || block.type === 'text' ? block.actions ?? []
         : block.type === 'heading' && block.back ? [block.back] : []);
     // A link opens in the browser and is never the extension's to run.
     const button = buttons.find((item) => item.id === id && !item.link);

@@ -274,3 +274,32 @@ test('the newest comments are read past three pages, and a cut one says so', asy
   assert.equal(comments.length, 1);
   assert.match(comments[0]!.text, /^y+\n\nThe rest is in GitLab\.$/);
 });
+
+test('GitLab text is marked as markdown, and the screens carry icons', async (context) => {
+  const { read, press } = await extension(context);
+  const blocks = await read();
+  const project = blocks[0]!;
+  assert.ok(project.type === 'text' && project.icon === 'folder');
+  assert.deepEqual(project.actions, [{ id: 'refresh', label: 'Refresh', icon: 'refresh' }]);
+  assert.equal(rows(blocks, 'requests')[0]!.icon, 'branch');
+  assert.deepEqual(rows(blocks, 'requests')[0]!.open?.page,
+    { title: '!17', back: 'back', link: 'https://gitlab.example.com/group/sub/repo/-/merge_requests/17' });
+  await press({ action: 'refresh' });
+  const overview = await press(openRow('requests', 'mr17'));
+  assert.ok(overview.some((block) => block.type === 'text' && block.markdown && block.text === 'Keeps the model list.'));
+  assert.deepEqual(rows(overview, 'checks').map((row) => row.icon), ['checks', 'user']);
+  const tabs = overview.find((block) => block.type === 'field');
+  assert.deepEqual(tabs?.type === 'field' && tabs.options?.map((option) => option.bones), ['text', 'list', 'comments']);
+  const comments = await press({ action: 'tab' }, { tab: 'comments' });
+  assert.ok(comments.every((block) => block.type !== 'comment' || block.markdown));
+});
+
+test('a cut comment closes its code fence before saying so', async (context) => {
+  const { read, press } = await extension(context, answers(undefined, undefined, {
+    [api(`${at(17)}/discussions?per_page=100&page=1`)]: [note(1, { body: '```\n' + 'z'.repeat(5000) })],
+  }));
+  await read();
+  await press(openRow('requests', 'mr17'));
+  const comments = await press({ action: 'tab' }, { tab: 'comments' });
+  assert.match(comments.find((block) => block.type === 'comment')!.text, /z\n```\n\nThe rest is in GitLab\.$/);
+});

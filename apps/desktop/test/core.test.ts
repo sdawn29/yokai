@@ -3234,3 +3234,26 @@ test('turning an extension off is queued at once, so quitting waits for it', asy
   await store.flush();
   assert.deepEqual((await new TrustStore(file).load()).map(({ id, enabled }) => [id, enabled]), [['fixture.one', false]]);
 });
+
+test('a line of text may carry an icon and a button of its own', () => {
+  const blocks = [{ type: 'text', text: 'group/repo', icon: 'folder', actions: [{ id: 'refresh', label: 'Refresh', icon: 'refresh' }] }];
+  const content = viewContent.parse({ blocks });
+  const screens = new Screens();
+  const revision = screens.store('view', 'view', content.blocks);
+  const request = { ref: { action: 'refresh' }, dialog: false, revision, values: {}, selected: {} };
+  assert.equal(screens.resolve('view', request).input.id, 'refresh');
+  assert.equal(viewContent.safeParse({ blocks: [...blocks, { type: 'actions', actions: [{ id: 'refresh', label: 'Again' }] }] }).success, false);
+  assert.equal(viewContent.safeParse({ blocks: [{ type: 'text', text: 'x', icon: 'unknown' }] }).success, false);
+});
+
+test('the page a row leads to can be left before it arrives', () => {
+  const open = { id: 'open', args: 17, page: { title: '!17', back: 'back' } };
+  const content = viewContent.parse({ blocks: [{ type: 'list', id: 'requests', label: 'Requests', rows: [{ id: 'mr17', title: 'Cache it', open }] }] });
+  const screens = new Screens();
+  const revision = screens.store('view', 'view', content.blocks);
+  const request = (action: string) => ({ ref: { action, row: { list: 'requests', id: 'mr17' } }, dialog: false, revision, values: {}, selected: {} });
+  assert.deepEqual(screens.resolve('view', request('back')).input, { id: 'back', values: {}, selected: {} });
+  assert.throws(() => screens.resolve('view', request('other')));
+  const same = { type: 'list', id: 'l', label: 'L', rows: [{ id: 'r', title: 't', open: { id: 'back', page: { title: 't', back: 'back' } } }] };
+  assert.equal(viewContent.safeParse({ blocks: [same] }).success, false);
+});

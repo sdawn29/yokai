@@ -15,35 +15,48 @@ const link = z.string().max(2048).refine((value) => {
   const url = URL.parse(value);
   return !!url && url.protocol === 'https:' && !url.username && !url.password;
 }, 'Expected an https link without credentials');
+/** The window's own glyphs, by what they stand for. */
+const icon = z.enum(['branch', 'checks', 'user', 'folder', 'refresh']);
 const press = z.strictObject({ id, args: json.optional() });
+/** A row that leads to another page says what that page is called and how to leave it, so both work while it loads. */
+const open = press.extend({ page: z.strictObject({ title: longTitle, back: id, link: link.optional() }).optional() });
 const utf8 = new TextEncoder();
 const diffText = z.string().refine((text) => utf8.encode(text).length <= viewLimits.diffBytes, 'Diff is too large');
 const confirmation = z.strictObject({ title, details: z.array(z.string().max(1024)).max(8), button: title });
 const action = z.strictObject({
   id, label: title, args: json.optional(), style: z.enum(['primary', 'secondary', 'danger']).optional(),
   confirm: confirmation.optional(), link: link.optional(),
+  /** Draws the button as its icon alone; the label is its name and tooltip. */
+  icon: icon.optional(),
 });
 const actions = z.array(action).max(viewLimits.actions)
   .refine((list) => new Set(list.map((item) => item.id)).size === list.length, 'Action ids must be unique in a group');
 const row = z.strictObject({
-  id, title: longTitle, meta: z.string().max(512).optional(),
+  id, title: longTitle, meta: z.string().max(512).optional(), icon: icon.optional(),
   status: z.strictObject({ text: title, state: states }).optional(),
   actions: actions.optional(), selected: z.boolean().optional(),
   /** What pressing the row does. */
-  open: press.optional(),
+  open: open.optional(),
   lines: z.strictObject({ added: z.int().nonnegative(), removed: z.int().nonnegative() }).optional(),
   /** Drawn under the row, for the one the person opened. */
   diff: diffText.optional(),
-}).refine((item) => !item.open || !item.actions?.some((other) => other.id === item.open?.id), 'Action ids must be unique in a row');
+}).refine((item) => !item.open || (item.open.page?.back !== item.open.id
+  && !item.actions?.some((other) => other.id === item.open?.id || other.id === item.open?.page?.back)), 'Action ids must be unique in a row');
 
 const leaves = [
-  z.strictObject({ type: z.literal('text'), text: message, strong: z.boolean().optional(), copy: z.boolean().optional() }),
+  z.strictObject({
+    type: z.literal('text'), text: message, strong: z.boolean().optional(), copy: z.boolean().optional(),
+    markdown: z.boolean().optional(), icon: icon.optional(), actions: actions.optional(),
+  }),
   z.strictObject({
     type: z.literal('heading'), title: longTitle, description: z.string().max(512).optional(),
     back: press.optional(), link: link.optional(),
   }),
   z.strictObject({ type: z.literal('branches'), source: z.string().min(1).max(256), target: z.string().min(1).max(256) }),
-  z.strictObject({ type: z.literal('comment'), author: title, time: title, file: z.string().max(1024).optional(), text: message }),
+  z.strictObject({
+    type: z.literal('comment'), author: title, time: title, file: z.string().max(1024).optional(), text: message,
+    markdown: z.boolean().optional(),
+  }),
   z.strictObject({ type: z.literal('status'), text: title, state: states }),
   z.strictObject({ type: z.literal('notice'), tone: z.enum(['info', 'caution', 'danger']), title, text: message, actions: actions.optional() }),
   z.strictObject({ type: z.literal('loading'), text: title }),
@@ -55,7 +68,10 @@ const leaves = [
   z.strictObject({
     type: z.literal('field'), id, label: title, kind: z.enum(['text', 'textarea', 'select', 'switch', 'segments', 'tabs']),
     value: z.union([z.string().max(viewLimits.valueBytes), z.boolean()]),
-    options: z.array(z.strictObject({ value: z.string().max(256), label: title, suffix: z.string().max(8).optional() })).max(64).optional(),
+    options: z.array(z.strictObject({ value: z.string().max(256), label: title, suffix: z.string().max(8).optional(),
+      /** The shape of what a tab brings, drawn while it loads. */
+      bones: z.enum(['text', 'list', 'comments']).optional(),
+    })).max(64).optional(),
     changes: z.boolean().optional(),
   }),
   z.strictObject({
@@ -84,7 +100,7 @@ const blocks = z.array(block).max(viewLimits.blocks).superRefine((list, context)
   if (all.length > viewLimits.blocks) refuse('Too many blocks');
   const seen = new Set<string>();
   const buttons = all.flatMap((item): { id: string }[] => {
-    if (item.type === 'actions' || item.type === 'notice' || item.type === 'empty') return item.actions ?? [];
+    if (item.type === 'actions' || item.type === 'notice' || item.type === 'empty' || item.type === 'text') return item.actions ?? [];
     if (item.type === 'field') return item.changes ? [item] : [];
     return item.type === 'heading' && item.back ? [item.back] : [];
   });
