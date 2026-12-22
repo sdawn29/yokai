@@ -74,7 +74,7 @@ function Diff({ block }: { block: Of<'diff'> }) {
 
 function Block({ block, screen }: { block: ViewBlock; screen: Screen }) {
   switch (block.type) {
-    case 'text': return <p className="whitespace-pre-wrap break-words text-ui">{block.text}</p>;
+    case 'text': return <p className="min-w-0 whitespace-pre-wrap wrap-anywhere text-ui">{block.text}</p>;
     case 'heading': return <PageHeading title={block.title} description={block.description} />;
     case 'status': return <div><StatusLabel indicator={block.state} tint>{block.text}</StatusLabel></div>;
     case 'notice': return <Notice tone={block.tone} title={block.title}

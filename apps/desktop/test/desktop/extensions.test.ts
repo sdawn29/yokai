@@ -463,6 +463,8 @@ test('an extension adds a right pane tab', { timeout: 60_000 }, async (context) 
   await pane.getByRole('button', { name: 'Add to the side pane' }).click();
   await page.getByRole('menuitem', { name: 'Side notes' }).click();
   await pane.getByText('Shown beside the thread.').waitFor();
+  // A long folder path wraps inside the pane.
+  assert.ok(await pane.getByText(/source$/).evaluate((element) => element.getBoundingClientRect().right <= window.innerWidth));
 
   await page.reload();
   await sidePane(page).getByText('Shown beside the thread.').waitFor();
