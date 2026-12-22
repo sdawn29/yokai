@@ -9,7 +9,7 @@ export interface CommandContribution {
 }
 
 export interface ViewContribution extends CommandContribution {
-  location: 'sidebar' | 'main';
+  location: 'sidebar' | 'main' | 'pane';
 }
 
 export interface ToolContribution extends CommandContribution {
@@ -42,15 +42,76 @@ export interface CommandResult {
   message: string;
 }
 
+export type ViewState = 'on' | 'off' | 'running' | 'attention' | 'failed';
+
+export interface ViewAction {
+  id: string;
+  label: string;
+  args?: Json;
+  style?: 'primary' | 'secondary' | 'danger';
+  /** Yokai asks this before calling the extension. A safeguard for the person, not a limit on the extension. */
+  confirm?: { title: string; details: string[]; button: string };
+}
+
+export interface ViewRow {
+  id: string;
+  title: string;
+  meta?: string;
+  status?: { text: string; state: ViewState };
+  actions?: ViewAction[];
+  selected?: boolean;
+}
+
+export type ViewLeafBlock =
+  | { type: 'text'; text: string }
+  | { type: 'heading'; title: string; description?: string }
+  | { type: 'status'; text: string; state: ViewState }
+  | { type: 'notice'; tone: 'info' | 'caution' | 'danger'; title: string; text: string; actions?: ViewAction[] }
+  | { type: 'loading'; text: string }
+  | { type: 'empty'; title: string; description?: string; actions?: ViewAction[] }
+  | { type: 'list'; id: string; label: string; selectable?: boolean; searchable?: boolean; rows: ViewRow[] }
+  | {
+    type: 'field'; id: string; label: string; kind: 'text' | 'textarea' | 'select' | 'switch' | 'segments';
+    value: string | boolean; options?: { value: string; label: string }[]; changes?: boolean;
+  }
+  | { type: 'diff'; file: string; line?: number; text: string }
+  | { type: 'actions'; actions: ViewAction[] }
+  | { type: 'command'; commandId: string; label: string };
+
+export type ViewBlock = ViewLeafBlock | { type: 'columns'; main: ViewLeafBlock[]; side: ViewLeafBlock[] };
+
 export interface ViewContent {
-  blocks: (
-    | { type: 'text'; text: string }
-    | { type: 'command'; commandId: string; label: string }
-  )[];
+  blocks: ViewBlock[];
+}
+
+export interface ViewActionInput {
+  id: string;
+  args?: Json;
+  values: Record<string, string | boolean>;
+  selected: Record<string, string[]>;
+}
+
+export interface ViewActionResult {
+  message?: string;
+  dialog?: { title: string; blocks: ViewBlock[] };
+  close?: true;
+  open?: string;
 }
 
 export interface Invocation {
   signal: AbortSignal;
+}
+
+export interface ViewInvocation extends Invocation {
+  /** The first source folder of the open project or thread. */
+  folder?: string;
+}
+
+export type ViewRender = (context: ViewInvocation) => Awaitable<ViewContent>;
+
+export interface ViewHandlers {
+  render: ViewRender;
+  action(input: ViewActionInput, context: ViewInvocation): Awaitable<ViewActionResult>;
 }
 
 export interface CommandInvocation extends Invocation {
@@ -70,7 +131,11 @@ export interface Disposable {
 export interface ExtensionContext {
   readonly signal: AbortSignal;
   readonly commands: { register(id: string, handler: (context: CommandInvocation) => Awaitable<CommandResult>): void };
-  readonly views: { register(id: string, handler: (context: Invocation) => Awaitable<ViewContent>): void };
+  readonly views: {
+    register(id: string, handler: ViewRender | ViewHandlers): void;
+    /** Says the view changed, so an open one renders again. */
+    refresh(id: string): void;
+  };
   readonly tools: { register(id: string, handler: (input: Json, context: ToolInvocation) => Awaitable<Json>): void };
   readonly subscriptions: Disposable[];
   readonly log: (message: string) => void;

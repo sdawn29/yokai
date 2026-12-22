@@ -90,7 +90,7 @@ export function startHost(send: (message: HostMessage) => void, listen: (receive
     await extension.activate({
       signal: lifetime.signal,
       commands: { register: (id, handler) => register(commands, contributes.commands, id, handler) },
-      views: { register: (id, handler) => register(views, contributes.views, id, handler) },
+      views: { register: (id, handler) => register(views, contributes.views, id, handler), refresh: () => {} },
       tools: { register: (id, handler) => register(tools, contributes.tools, id, handler) },
       subscriptions,
       log,
@@ -156,7 +156,8 @@ export function startHost(send: (message: HostMessage) => void, listen: (receive
       }));
     }
     if (request.op === 'view') {
-      const handler = views.get(request.contribution);
+      const view = views.get(request.contribution);
+      const handler = typeof view === 'function' ? view : view?.render;
       if (handler) {
         const content = parseOutput(viewContent, await handler(context));
         if (content.blocks.some((block) => block.type === 'command' && !commands.has(block.commandId))) {

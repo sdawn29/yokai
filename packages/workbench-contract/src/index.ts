@@ -8,6 +8,12 @@ export type { DefaultAccessLevel, Preferences, PreferencesPatch, ProjectOverride
 import { terminalActions } from './terminal';
 import type { TerminalOutput } from './terminal';
 import { z } from 'zod';
+import { contributionId, json, message, title } from './basics';
+import { viewContent } from './views';
+export { contributionId, json, message, title } from './basics';
+export type { Json } from './basics';
+export { flatBlocks, viewActionInput, viewActionRef, viewActionRequest, viewActionResult, viewContent, viewLimits } from './views';
+export type { ViewAction, ViewActionInput, ViewActionRef, ViewActionRequest, ViewActionResult, ViewBlock, ViewContent } from './views';
 import { agentActions } from './agents';
 import type { AgentUpdate } from './agents';
 export { diffLines, textLines } from './diff';
@@ -38,12 +44,6 @@ export interface Confirmation {
 }
 
 export const extensionId = z.string().max(80).regex(/^[a-z0-9-]+\.[a-z0-9-]+$/);
-export const contributionId = z.string().max(120).regex(/^[a-z0-9-]+\.[a-z0-9-]+\.[a-z0-9-]+(?:\.[a-z0-9-]+)*$/);
-export const title = z.string().trim().min(1).max(120);
-export const message = z.string().max(4096);
-export const json = z.json();
-export type Json = z.infer<typeof json>;
-
 export const errorCodes = [
   'INVALID_REQUEST', 'FORBIDDEN', 'INVALID_MANIFEST', 'DUPLICATE_ID', 'NOT_FOUND',
   'BUSY', 'CANCELLED', 'TIMEOUT', 'HOST_EXITED', 'PROTOCOL', 'EXTENSION_FAILED',
@@ -72,7 +72,7 @@ export function problem(error: unknown, fallback: Problem): Problem {
 
 export const jsonSchema = z.union([z.boolean(), z.record(z.string(), json)]);
 export const commandContribution = z.strictObject({ id: contributionId, title });
-export const viewContribution = commandContribution.extend({ location: z.enum(['sidebar', 'main']) });
+export const viewContribution = commandContribution.extend({ location: z.enum(['sidebar', 'main', 'pane']) });
 export const toolSummary = commandContribution.extend({
   description: message,
   inputSchema: jsonSchema,
@@ -100,13 +100,6 @@ export type Workbench = z.infer<typeof workbenchSnapshotSchema>;
 export type ExtensionSummary = z.infer<typeof extensionSummary>;
 
 export const commandResult = z.strictObject({ message });
-export const viewContent = z.strictObject({
-  blocks: z.array(z.discriminatedUnion('type', [
-    z.strictObject({ type: z.literal('text'), text: message }),
-    z.strictObject({ type: z.literal('command'), commandId: contributionId, label: title }),
-  ])).max(24),
-});
-
 const operation = { id: contributionId, requestId: z.uuid() };
 export { configuredModelName, executablePath, localModelPort, localProviderSettings, settingsLimits } from './settings';
 export type { ProviderId, ProviderSetupState, ProviderUpdates, SettingsSnapshot, SetupJobKind, SetupSnapshot } from './settings';

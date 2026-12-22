@@ -21,7 +21,7 @@ import type { ExtensionManifest } from '@yokai/sdk';
 import type { AccessLevel, AgentWork, AgentAttachment, AgentQuestion, AgentUsage } from '@yokai/workbench-contract';
 import type { AgentUpdate } from '@yokai/workbench-contract';
 import type { AgentTurn } from '@yokai/workbench-contract';
-import { defaultCommitPrompt, actionSchemas, agentActivityLimits, agentLimits, agentSessionSchema, agentUpdateSchema, agentViewSchema, applyAgentUpdate, defaultPreferences, diffAgentSnapshot, openPaneTabs, retainTabFiles, agentSnapshotSchema, changedFiles, modelSettingsFromCatalog, projectSkillLimits, YokaiError } from '@yokai/workbench-contract';
+import { defaultCommitPrompt, actionSchemas, viewContent, agentActivityLimits, agentLimits, agentSessionSchema, agentUpdateSchema, agentViewSchema, applyAgentUpdate, defaultPreferences, diffAgentSnapshot, openPaneTabs, retainTabFiles, agentSnapshotSchema, changedFiles, modelSettingsFromCatalog, projectSkillLimits, YokaiError } from '@yokai/workbench-contract';
 import { codexAgent } from '../src/agents/codex-adapter';
 import { previewCodex } from '../src/agents/codex-models';
 import { CodexWork, terminal } from '../src/agents/codex-work';
@@ -2918,4 +2918,51 @@ test('a reply picture comes only from a public https address', async () => {
   await assert.rejects(get('https://example.com/a', new Response(null, { status: 302, headers: { location: 'https://inside.example/b' } })), { code: 'FORBIDDEN' });
   await assert.rejects(get('https://example.com/a', new Response('<svg/>')), { code: 'INVALID_OUTPUT' });
   assert.ok(!asked.some((url) => url.includes('inside') || url.includes('127.')));
+});
+
+const everyBlock = [
+  { type: 'text', text: 'Hello' },
+  { type: 'heading', title: 'Reviews', description: 'Open requests' },
+  { type: 'status', text: 'Signed in', state: 'on' },
+  { type: 'notice', tone: 'caution', title: 'Careful', text: 'Read first', actions: [{ id: 'ok', label: 'OK' }] },
+  { type: 'loading', text: 'Loading requests' },
+  { type: 'empty', title: 'Nothing yet' },
+  { type: 'list', id: 'prs', label: 'Requests', selectable: true, searchable: true,
+    rows: [{ id: '44', title: 'Add review', meta: 'Now', status: { text: 'Draft', state: 'attention' }, selected: true,
+      actions: [{ id: 'open', label: 'Open', args: { number: 44 } }] }] },
+  { type: 'field', id: 'title', label: 'Title', kind: 'text', value: '' },
+  { type: 'diff', file: 'a.ts', line: 3, text: '@@ -1 +1 @@\n-a\n+b' },
+  { type: 'actions', actions: [{ id: 'save', label: 'Save', style: 'danger',
+    confirm: { title: 'Save this?', details: ['main'], button: 'Save' } }] },
+  { type: 'columns', main: [{ type: 'text', text: 'Main' }], side: [{ type: 'text', text: 'Side' }] },
+  { type: 'command', commandId: 'example.hello.greet', label: 'Say hello' },
+];
+
+test('view content accepts every block', () => {
+  const parsed = viewContent.safeParse({ blocks: everyBlock });
+  assert.ok(parsed.success, parsed.error?.message);
+});
+
+test('view content refuses nesting, duplicates and oversize content', () => {
+  const text = { type: 'text', text: 'x' };
+  const field = { type: 'field', id: 'a', label: 'A', kind: 'text', value: '' };
+  const action = { id: 'a', label: 'A' };
+  const row = (id: number) => ({ id: String(id), title: 'Row' });
+  const cases: Record<string, unknown[]> = {
+    unknown: [{ type: 'html', html: '<b>' }],
+    nested: [{ type: 'columns', main: [{ type: 'columns', main: [], side: [] }], side: [] }],
+    blocks: Array.from({ length: 41 }, () => text),
+    counted: [{ type: 'columns', main: Array.from({ length: 20 }, () => text), side: Array.from({ length: 20 }, () => text) }],
+    fields: [field, field],
+    rows: [{ type: 'list', id: 'l', label: 'L', rows: Array.from({ length: 201 }, (_, index) => row(index)) }],
+    sameRow: [{ type: 'list', id: 'l', label: 'L', rows: [row(1), row(1)] }],
+    actions: [{ type: 'actions', actions: Array.from({ length: 9 }, (_, index) => ({ ...action, id: 'a' + index })) }],
+    sameAction: [{ type: 'actions', actions: [action, action] }],
+    switchValue: [{ ...field, kind: 'switch', value: 'yes' }],
+    option: [{ ...field, kind: 'select', value: 'z', options: [{ value: 'a', label: 'A' }] }],
+    changes: [{ ...field, changes: true }],
+    diff: [{ type: 'diff', file: 'a', text: 'é'.repeat(30_721) }],
+    extra: [{ ...text, className: 'red' }],
+  };
+  for (const [name, blocks] of Object.entries(cases)) assert.equal(viewContent.safeParse({ blocks }).success, false, name);
 });
