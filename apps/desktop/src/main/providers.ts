@@ -32,6 +32,7 @@ export function nativeProvider(provider: NativeAgentProvider, { enabled, configu
   const adapter = localAdapters[provider](model, port);
   return {
     model: { id: model, name: model },
+    adapter,
     create: (previousTurns: Parameters<typeof nativeThread>[2], summary: NonNullable<Parameters<typeof nativeThread>[4]>,
       helper?: Parameters<typeof nativeThread>[5]) => nativeThread(adapter, localTools, previousTurns, provider, summary, helper),
     async generateTitle(prompt: string, signal: AbortSignal) {

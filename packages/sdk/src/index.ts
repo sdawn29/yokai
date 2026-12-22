@@ -27,6 +27,8 @@ export type ExtensionCredential =
   | { tool: string; endpoint: string; accept: { json: string; text?: string } };
 
 export interface ExtensionManifest {
+  /** Whether it may ask the person's agents to review code. */
+  reviews?: boolean;
   sdkVersion: typeof SDK_VERSION;
   id: string;
   name: string;
@@ -116,6 +118,8 @@ export interface ViewActionInput {
 }
 
 export interface ViewActionResult {
+  /** Added to the open thread's message box, and never sent. */
+  draft?: string;
   message?: string;
   dialog?: { title: string; blocks: ViewBlock[] };
   close?: true;
@@ -153,6 +157,12 @@ export interface Disposable {
 }
 
 export interface ExtensionContext {
+  /** Reviews by the person's agents. Needs `"reviews": true` in the manifest; Yokai asks the person each time. */
+  readonly agents: {
+    list(): Promise<ReviewAgent[]>;
+    /** Resolves when the review ends, which can take minutes. Do not await it inside a view action. */
+    review(input: ReviewInput, signal: AbortSignal): Promise<ReviewResult>;
+  };
   readonly signal: AbortSignal;
   readonly commands: { register(id: string, handler: (context: CommandInvocation) => Awaitable<CommandResult>): void };
   readonly views: {
@@ -172,6 +182,30 @@ export interface ReviewFinding {
   line?: number;
   title: string;
   comment: string;
+}
+
+/** An agent that can review. */
+export interface ReviewAgent {
+  id: string;
+  label: string;
+}
+
+export interface ReviewInput {
+  /** The project folder this view was given. */
+  folder: string;
+  /** A commit the folder's repository already holds. */
+  commit: string;
+  agent: string;
+  /** What the change is: its title, description and diff. At most 80,000 characters. */
+  instructions: string;
+  /** Paths the change touches, for a model that cannot read the files itself. */
+  changed: string[];
+}
+
+export interface ReviewResult {
+  findings: ReviewFinding[];
+  /** False when the model saw only the instructions and the changed files. */
+  readCheckout: boolean;
 }
 
 export const extensionErrorCodes = ['INVALID_INPUT', 'INVALID_OUTPUT', 'BUSY'] as const;

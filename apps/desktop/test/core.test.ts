@@ -1103,7 +1103,8 @@ test('an edit inside the project can raise the thread to Accept edits, and a com
   assert.equal(session().access, 'edit');
 });
 
-function harness(context: TestContext, credentials?: CredentialBroker, viewChanged?: (id: string) => void) {
+function harness(context: TestContext, credentials?: CredentialBroker, viewChanged?: (id: string) => void,
+  agents?: ConstructorParameters<typeof ExtensionManager>[4]) {
   const children: ChildProcess[] = [];
   const manager = new ExtensionManager(() => {
     const child = fork(path.join(__dirname, '../src/extension/entry.js'), [], { env: {}, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
@@ -1114,13 +1115,28 @@ function harness(context: TestContext, credentials?: CredentialBroker, viewChang
       onMessage: (callback) => { child.on('message', callback); },
       onExit: (callback) => { child.once('exit', callback); child.once('error', callback); },
     };
-  }, undefined, credentials, viewChanged);
+  }, undefined, credentials, viewChanged, agents);
   context.after(async () => {
     await manager.shutdown();
     for (const child of children) child.kill();
   });
   return { manager, children };
 }
+
+const reviewSource = `
+  exports.activate = (context) => {
+    context.views.register('${IDs.view}', {
+      render: async () => ({ blocks: [{ type: 'actions', actions: [{ id: 'go', label: 'Go' }, { id: 'elsewhere', label: 'Else' }] }] }),
+      action: async (input, { folder, signal }) => {
+        const agents = await context.agents.list();
+        const run = context.agents.review({ folder: input.id === 'elsewhere' ? '/elsewhere' : folder,
+          commit: 'a'.repeat(40), agent: agents[0].id, instructions: 'x', changed: ['a.ts'] }, signal);
+        const { findings } = await run;
+        return { message: agents[0].label + ' ' + findings.length };
+      },
+    });
+  };
+`;
 
 async function fixture(context: TestContext, source = '', edit?: (manifest: ExtensionManifest) => void) {
   const folder = await mkdtemp(path.join(tmpdir(), 'yokai-test-'));
@@ -3256,4 +3272,37 @@ test('the page a row leads to can be left before it arrives', () => {
   assert.throws(() => screens.resolve('view', request('other')));
   const same = { type: 'list', id: 'l', label: 'L', rows: [{ id: 'r', title: 't', open: { id: 'back', page: { title: 't', back: 'back' } } }] };
   assert.equal(viewContent.safeParse({ blocks: [same] }).success, false);
+});
+
+test('an extension asks for a review only when its manifest says so, for a folder it was shown', async (context) => {
+  const asked: { name: string; folder: string }[] = [];
+  let aborted = false;
+  const { manager } = harness(context, undefined, undefined, {
+    list: () => [{ id: 'mock', label: 'Mock agent' }],
+    async review(name, input, signal) {
+      asked.push({ name, folder: input.folder });
+      signal.addEventListener('abort', () => { aborted = true; });
+      return { findings: [{ level: 'low', file: 'a.ts', title: 't', comment: 'c' }], readCheckout: true };
+    },
+  });
+  const source = reviewSource.replaceAll('${IDs.view}', IDs.view);
+  const quiet = await discover(await fixture(context, source, (manifest) => { manifest.contributes.commands = []; manifest.contributes.tools = []; }));
+  manager.installTrusted(quiet);
+  const press = async (value: string) => {
+    const { revision } = await manager.view(IDs.view, { folder: '/work' });
+    return manager.action(IDs.view, { ref: { action: value }, dialog: false, revision, values: {}, selected: {} }, { folder: '/work', confirm: async () => true });
+  };
+  await assert.rejects(press('go'), { code: 'FORBIDDEN' });
+  assert.equal(asked.length, 0);
+  await manager.remove(quiet.manifest.id);
+
+  const allowed = await discover(await fixture(context, source, (manifest) => {
+    manifest.reviews = true; manifest.contributes.commands = []; manifest.contributes.tools = [];
+  }));
+  manager.installTrusted(allowed);
+  assert.deepEqual(await press('go'), { message: 'Mock agent 1' });
+  assert.deepEqual(asked, [{ name: allowed.manifest.name, folder: '/work' }]);
+  await assert.rejects(press('elsewhere'), { code: 'FORBIDDEN' });
+  assert.equal(asked.length, 1);
+  assert.equal(aborted, false);
 });

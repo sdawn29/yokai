@@ -3,6 +3,7 @@ import { app, BrowserWindow, ipcMain, nativeTheme, session } from 'electron';
 import { macWindowChrome } from '@yokai/workbench-contract';
 import { running } from '../agents/attention';
 import { confirmOver } from './confirmation-view';
+import { removeLeftoverReviews } from '../projects/review-checkout';
 import { receive } from './ipc';
 import { isWorkbenchDocument, workbenchOrigin, workbenchUrl } from '../config/constants';
 import { fullscreenChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
@@ -99,6 +100,8 @@ function startupFailure(error: unknown) {
 }
 
 void app.whenReady().then(async () => {
+  // Copies a quit or a crash left behind.
+  void removeLeftoverReviews().catch(() => {});
   if (!primary) return;
   app.dock?.setIcon(appIcon);
   const [, providers] = await Promise.all([

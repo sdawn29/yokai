@@ -12,6 +12,9 @@ import { CredentialBroker } from '../extension/credential-broker';
 import { macKeychain } from '../extension/keychain';
 import { promptForCredential } from './credential-prompt';
 import { ExtensionManager } from '../extension/manager';
+import { createReviews } from '../agents/review-run';
+import { withReviewCheckout } from '../projects/review-checkout';
+import { agents } from './agents';
 import { YokaiError } from '@yokai/workbench-contract';
 import type { Actions, ViewActionRequest, WorkspaceScope } from '@yokai/workbench-contract';
 import { confirmOver } from './confirmation-view';
@@ -27,6 +30,13 @@ export const trust = new TrustStore(path.join(app.getPath('userData'), 'trusted-
 const credentials = new CredentialBroker(macKeychain(profileKey));
 export const credentialPrompts = new AbortController();
 export let credentialWrite: Promise<void> | undefined;
+const reviews = createReviews({
+  agents: () => agents.reviewers(),
+  external: (id) => agents.externalFactory(id),
+  native: (id) => agents.nativeModel(id),
+  confirm: (question) => asking((owner) => confirmOver(owner, question)),
+  checkout: withReviewCheckout,
+});
 export const manager = new ExtensionManager(
   async ({ root, manifest }) => {
     const env = await programEnvironment(manifest.programs, process.env,
@@ -55,6 +65,7 @@ export const manager = new ExtensionManager(
       window.webContents.send(viewChanged, viewId);
     }
   },
+  reviews,
 );
 
 /** A view outlives a folder that cannot be read; it is only told of none. */
@@ -106,7 +117,8 @@ async function install(owner: BrowserWindow, candidate: Candidate, enabled = tru
   const { manifest, root } = candidate;
   const agreed = await confirmOver(owner, {
     title: `Trust ${manifest.name}?`,
-    details: [`${manifest.id}  •  ${manifest.version}`, root, ...(manifest.programs?.length ? [`Runs: ${manifest.programs.join(', ')}`] : [])],
+    details: [`${manifest.id}  •  ${manifest.version}`, root, ...(manifest.programs?.length ? [`Runs: ${manifest.programs.join(', ')}`] : []),
+      ...(manifest.reviews ? ['Can ask your agents to review code. Yokai asks you each time.'] : [])],
     body: 'Allow this folder to run code with your user account until you remove it. Yokai asks again if its manifest or main file changes, not when its other files do. Only continue if you trust its contents.',
     confirm: 'Trust this extension',
   });

@@ -12,7 +12,7 @@ import { commitMessagePrompt, externalCommitMessage, externalThreadTitle, readCo
 import { promptWithSummary, promptWithTranscript } from './transcript-context';
 import type { ExternalContextSummary } from './transcript-context';
 import { ContextWindowError } from './context-window';
-import type { nativeThread, NativeContextSummary } from './native-thread';
+import type { nativeThread, NativeContextSummary, NativeModel } from './native-thread';
 
 type ApprovalDecision = 'approved' | 'denied' | 'expired' | 'cancelled';
 
@@ -37,6 +37,8 @@ interface NativeProvider {
   create(previousTurns: () => readonly AgentTurn[], summary: NonNullable<Parameters<typeof nativeThread>[4]>,
     helper?: Parameters<typeof nativeThread>[5]): AgentThread;
   generateTitle?(prompt: string, signal: AbortSignal): Promise<string | undefined>;
+  /** The model itself, for a review, which has its own loop and tools. */
+  adapter?: NativeModel;
 }
 
 function activityPosition(turn: AgentTurn) {
@@ -276,6 +278,22 @@ export class AgentSessions {
     const message = readCommitMessage(output);
     if (!message) throw new YokaiError('NOT_FOUND', 'This agent could not write a commit message. Type one instead.');
     return message;
+  }
+
+  /** The connected agents that can review. */
+  reviewers() {
+    return [
+      ...(Object.keys(this.external) as ExternalAgentProvider[]).filter((id) => this.external[id]),
+      ...(Object.keys(this.native) as NativeAgentProvider[]).filter((id) => this.native[id]?.adapter),
+    ].map((id) => ({ id }));
+  }
+
+  externalFactory(id: AgentProvider) {
+    return isExternalAgent(id) ? this.external[id] : undefined;
+  }
+
+  nativeModel(id: AgentProvider) {
+    return isNativeAgent(id) ? this.native[id]?.adapter : undefined;
   }
 
   workspace(sessionId: string) {

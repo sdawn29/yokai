@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Confirmation } from '@yokai/workbench-contract';
+import { createReviews } from '../src/agents/review-run';
+
+const input = { folder: '/work', commit: 'a'.repeat(40), agent: 'codex', instructions: 'Change !4', changed: ['a.ts'] };
+const signal = () => AbortSignal.timeout(5_000);
+
+function reviews(options: { agree?: boolean; answer?: string } = {}) {
+  const seen: { asked: Confirmation[]; checkouts: string[]; prompts: string[] } = { asked: [], checkouts: [], prompts: [] };
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let held = false;
+  const service = createReviews({
+    agents: () => [{ id: 'codex' }, { id: 'ollama' }],
+    external: (id) => id !== 'codex' ? undefined : () => ({
+      async run({ prompt }, turn) { seen.prompts.push(prompt); if (held) await gate; turn.emitText(options.answer ?? '[]'); },
+      close: () => {},
+    }),
+    native: (id) => id !== 'ollama' ? undefined : {
+      supportsTools: async () => true, reply: async () => ({ role: 'assistant' as const, text: '[]' }),
+    },
+    confirm: async (question) => { seen.asked.push(question); return options.agree ?? true; },
+    checkout: async (folder, commit, _signal, use) => { seen.checkouts.push(`${folder}@${commit}`); return use(process.cwd()); },
+  });
+  return { service, seen, hold: () => { held = true; }, release: () => release() };
+}
+
+test('a review asks first, naming the agent and what limits it', async () => {
+  const { service, seen } = reviews({ answer: '[{"level":"low","file":"a.ts","title":"t","comment":"c"}]' });
+  assert.deepEqual(service.list(), [{ id: 'codex', label: 'Codex' }, { id: 'ollama', label: 'Ollama' }]);
+  const result = await service.review('GitLab', input, signal());
+  assert.equal(result.findings.length, 1);
+  assert.equal(result.readCheckout, true);
+  assert.match(seen.asked[0]!.title, /Codex/);
+  assert.match(seen.asked[0]!.body!, /read files outside the copy/);
+  assert.equal(seen.asked[0]!.confirm, 'Start review');
+  assert.deepEqual(seen.checkouts, [`/work@${input.commit}`]);
+  assert.match(seen.prompts[0]!, /Change !4/);
+  assert.deepEqual((await service.review('GitLab', { ...input, agent: 'ollama' }, signal())).findings, []);
+});
+
+test('saying no starts nothing', async () => {
+  const { service, seen } = reviews({ agree: false });
+  await assert.rejects(service.review('GitLab', input, signal()), { code: 'CANCELLED' });
+  assert.equal(seen.checkouts.length, 0);
+});
+
+test('one review at a time, only with a connected agent, and stopping ends it', async () => {
+  const { service, hold, release } = reviews();
+  await assert.rejects(service.review('GitLab', { ...input, agent: 'claude' }, signal()), { code: 'NOT_FOUND' });
+  hold();
+  const stop = new AbortController();
+  const first = service.review('GitLab', input, stop.signal);
+  await new Promise((resolve) => setImmediate(resolve));
+  await assert.rejects(service.review('GitLab', input, signal()), { code: 'BUSY' });
+  stop.abort();
+  release();
+  await assert.rejects(first, { code: 'CANCELLED' });
+  await service.review('GitLab', { ...input, agent: 'ollama' }, signal());
+});

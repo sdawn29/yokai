@@ -139,6 +139,7 @@ export const viewActionResult = z.strictObject({
   dialog: z.strictObject({ title, blocks }).optional(),
   close: z.literal(true).optional(),
   open: contributionId.optional(),
+  draft: z.string().min(1).max(20_000).optional(),
 });
 export type ViewActionResult = z.infer<typeof viewActionResult>;
 

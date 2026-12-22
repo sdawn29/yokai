@@ -3,11 +3,11 @@ import { z } from 'zod';
 import Ajv from 'ajv';
 import type { ValidateFunction } from 'ajv';
 import { extensionErrorCodes } from '@yokai/sdk';
-import type { ExtensionContext, ExtensionModule, Invocation, Json, ToolContribution } from '@yokai/sdk';
+import type { ExtensionContext, ExtensionModule, Invocation, Json, ReviewAgent, ReviewResult, ToolContribution } from '@yokai/sdk';
 import { YokaiError, flatBlocks, problem, viewLimits } from '@yokai/workbench-contract';
 import type { ViewBlock } from '@yokai/workbench-contract';
 import { hostRequest, RPC_VERSION } from '../shared/rpc';
-import type { CredentialFormat, HostMessage, HostRequest } from '../shared/rpc';
+import type { AgentsRequest, CredentialFormat, HostMessage, HostRequest } from '../shared/rpc';
 import { commandResult, fitsJsonBudget, json, viewActionResult, viewContent } from '../shared/validation';
 
 type CredentialResult = Extract<HostRequest, { op: 'credential-result' }>['result'];
@@ -50,6 +50,8 @@ export function startHost(send: (message: HostMessage) => void, listen: (receive
   const lifetime = new AbortController();
   const pending = new Map<number, AbortController>();
   const credentialReplies = new Map<number, (reply: CredentialResult) => void>();
+  const agentReplies = new Map<number, (reply: CredentialResult) => void>();
+  let agentRequests = 0;
   const commands = new Map<string, Parameters<ExtensionContext['commands']['register']>[1]>();
   const views = new Map<string, Parameters<ExtensionContext['views']['register']>[1]>();
   const tools = new Map<string, Parameters<ExtensionContext['tools']['register']>[1]>();
@@ -62,6 +64,33 @@ export function startHost(send: (message: HostMessage) => void, listen: (receive
   function log(message: string) {
     if (typeof message !== 'string') throw new TypeError('Logs must be strings');
     send({ v: RPC_VERSION, kind: 'log', message: message.slice(0, 4096) });
+  }
+
+  function askAgents(request: AgentsRequest, signal: AbortSignal): Promise<Json> {
+    signal.throwIfAborted();
+    if (state !== 'active') throw new YokaiError('PROTOCOL', 'Extension is inactive');
+    const message: HostMessage = { v: RPC_VERSION, kind: 'agents-request', id: ++agentRequests, request };
+    // Main stops the host on a message over its limit.
+    if (!fitsJsonBudget(message, 126_976)) throw new YokaiError('INVALID_INPUT', 'This change is too large to send for review.');
+    const { id } = message;
+    return new Promise((resolve, reject) => {
+      const cleanup = () => {
+        agentReplies.delete(id);
+        signal.removeEventListener('abort', cancel);
+      };
+      const cancel = () => {
+        cleanup();
+        send({ v: RPC_VERSION, kind: 'agents-stop', id });
+        reject(new YokaiError('CANCELLED', 'Review cancelled.'));
+      };
+      agentReplies.set(id, (reply) => {
+        cleanup();
+        if (reply.ok) resolve(reply.value);
+        else reject(new YokaiError(reply.error.code, reply.error.message));
+      });
+      signal.addEventListener('abort', cancel, { once: true });
+      send(message);
+    });
   }
 
   async function activate(request: Extract<HostRequest, { op: 'activate' }>) {
@@ -96,6 +125,11 @@ export function startHost(send: (message: HostMessage) => void, listen: (receive
     lifetime.signal.throwIfAborted();
     await extension.activate({
       signal: lifetime.signal,
+      agents: {
+        list: async () => await askAgents({ op: 'list' }, lifetime.signal) as unknown as ReviewAgent[],
+        review: async (input, signal) => await askAgents({ op: 'review', input },
+          AbortSignal.any([signal, lifetime.signal])) as unknown as ReviewResult,
+      },
       commands: { register: (id, handler) => register(commands, contributes.commands, id, handler) },
       views: {
         register: (id, handler) => register(views, contributes.views, id, handler),
@@ -162,7 +196,7 @@ export function startHost(send: (message: HostMessage) => void, listen: (receive
     }
   }
 
-  async function invoke(request: Exclude<HostRequest, { op: 'cancel' | 'credential-result' }>, context: Invocation): Promise<Json> {
+  async function invoke(request: Exclude<HostRequest, { op: 'cancel' | 'credential-result' | 'agents-result' }>, context: Invocation): Promise<Json> {
     if (request.op === 'activate') return activate(request);
     if (request.op === 'deactivate') return deactivate();
     if (state !== 'active') throw new YokaiError('PROTOCOL', 'Extension is inactive');
@@ -228,6 +262,10 @@ export function startHost(send: (message: HostMessage) => void, listen: (receive
     const request = parsed.data;
     if (request.op === 'credential-result') {
       credentialReplies.get(request.id)?.(request.result);
+      return;
+    }
+    if (request.op === 'agents-result') {
+      agentReplies.get(request.id)?.(request.result);
       return;
     }
     if (request.op === 'cancel') {

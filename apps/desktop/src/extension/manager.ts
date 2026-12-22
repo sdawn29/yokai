@@ -9,6 +9,8 @@ import type { Candidate } from './discovery';
 import { Supervisor } from './supervisor';
 import type { Transport } from './supervisor';
 import type { CredentialBroker, CredentialScope } from './credential-broker';
+import type { Reviews } from '../agents/review-run';
+import type { AgentsRequest } from '../shared/rpc';
 
 interface ExtensionRecord {
   candidate: Candidate;
@@ -18,6 +20,8 @@ interface ExtensionRecord {
   host?: Supervisor;
   activation?: Promise<Supervisor>;
   stopping?: Promise<void>;
+  /** The project folders its views have been given, which are all it can ask to have reviewed. */
+  folders: Set<string>;
 }
 
 function isAvailable(record: ExtensionRecord) {
@@ -39,13 +43,14 @@ export class ExtensionManager {
     private readonly changed: () => void = () => {},
     private readonly credentials?: CredentialBroker,
     private readonly viewChanged: (id: string) => void = () => {},
+    private readonly reviews?: Reviews,
   ) {}
 
   installTrusted(candidate: Candidate) {
     const { id } = candidate.manifest;
     if (this.records.has(id)) throw new YokaiError('DUPLICATE_ID', `${id} is already installed`);
     if (this.records.size >= 24) throw new YokaiError('BUSY', 'The local extension limit has been reached');
-    this.records.set(id, { candidate, status: 'ready', logs: [] });
+    this.records.set(id, { candidate, status: 'ready', logs: [], folders: new Set() });
     this.publish();
   }
 
@@ -126,6 +131,7 @@ export class ExtensionManager {
 
   async view(id: string, { folder, signal }: { folder?: string; signal?: AbortSignal } = {}) {
     const host = await this.findHost('views', id, signal);
+    if (folder) this.records.get(ownerId(id))?.folders.add(folder);
     const output = viewContent.safeParse(await host.call(
       { op: 'view', contribution: id, ...(folder && { folder }) }, signal, desktopLimits.viewCallMs));
     if (!output.success) throw new YokaiError('INVALID_OUTPUT', 'Invalid view result');
@@ -141,6 +147,7 @@ export class ExtensionManager {
     if (!fitsJsonBudget(input, 126_976)) throw new YokaiError('INVALID_REQUEST', 'This is too much to send at once.');
     if (confirmation && !await confirm(confirmation)) return {};
     signal?.throwIfAborted();
+    if (folder) this.records.get(ownerId(id))?.folders.add(folder);
     const output = viewActionResult.safeParse(await host.call(
       { op: 'action', contribution: id, ...(folder && { folder }), input }, signal, desktopLimits.viewCallMs));
     if (!output.success) throw new YokaiError('INVALID_OUTPUT', 'Invalid view action result');
@@ -237,7 +244,7 @@ export class ExtensionManager {
         return this.credentials.get(scope, signal, format, input);
       }, (view) => {
         if (ownerId(view) === record.candidate.manifest.id) this.refresh(view);
-      });
+      }, (request, signal) => this.review(record, request, signal));
       record.host = host;
       const { entry, manifest } = record.candidate;
       await host.call({ op: 'activate', entry, manifest });
@@ -252,6 +259,21 @@ export class ExtensionManager {
       if (record.status === 'activating') this.fail(record, error);
       throw error;
     }
+  }
+
+  private async review(record: ExtensionRecord, request: AgentsRequest, signal: AbortSignal): Promise<Json> {
+    const { manifest } = record.candidate;
+    if (!manifest.reviews || !this.reviews || record.status !== 'active') {
+      throw new YokaiError('FORBIDDEN', 'This extension may not ask for reviews.');
+    }
+    if (request.op === 'list') return this.reviews.list() as unknown as Json;
+    if (!record.folders.has(request.input.folder)) {
+      throw new YokaiError('FORBIDDEN', 'A review is only for a project this extension is showing.');
+    }
+    const result = await this.reviews.review(manifest.name, request.input, signal);
+    // The host stops on a message over its limit.
+    while (result.findings.length && !fitsJsonBudget(result, 110_000)) result.findings.pop();
+    return result as unknown as Json;
   }
 
   private fail(record: ExtensionRecord, error: unknown) {
