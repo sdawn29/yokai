@@ -107,7 +107,7 @@ async function install(owner: BrowserWindow, candidate: Candidate, enabled = tru
   const agreed = await confirmOver(owner, {
     title: `Trust ${manifest.name}?`,
     details: [`${manifest.id}  •  ${manifest.version}`, root, ...(manifest.programs?.length ? [`Runs: ${manifest.programs.join(', ')}`] : [])],
-    body: 'Allow this folder to run code with your user account until you remove it. Only continue if you trust its contents.',
+    body: 'Allow this folder to run code with your user account until you remove it. Yokai asks again if its manifest or main file changes, not when its other files do. Only continue if you trust its contents.',
     confirm: 'Trust this extension',
   });
   if (!agreed || owner.isDestroyed() || quitting) return false;

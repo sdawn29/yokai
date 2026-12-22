@@ -43,7 +43,7 @@ How the extension reaches GitLab:
 - Main saves, in the app's data folder, the extension's folder, ID and a hash of its manifest and entry file.
 - On launch a saved extension loads again if the hash matches. If not, the person is asked again.
 - The question says so: **Trust this extension**, with "until you remove it" in place of "until Yokai exits". The Extensions page gets **Remove**.
-- Limit: the hash does not cover files the entry imports. A change there runs without a new question. Project folders are trusted the same way.
+- Limit: the hash does not cover files the entry imports. A change there runs without a new question, and the trust question says so. Project folders are trusted the same way.
 
 ### Screens
 
