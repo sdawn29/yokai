@@ -35,7 +35,7 @@ export class ExtensionManager {
   private readonly refreshes = new Map<string, { timer: NodeJS.Timeout; again: boolean }>();
 
   constructor(
-    private readonly spawn: (candidate: Candidate) => Transport,
+    private readonly spawn: (candidate: Candidate) => Transport | Promise<Transport>,
     private readonly changed: () => void = () => {},
     private readonly credentials?: CredentialBroker,
     private readonly viewChanged: (id: string) => void = () => {},
@@ -120,7 +120,8 @@ export class ExtensionManager {
 
   async view(id: string, { folder, signal }: { folder?: string; signal?: AbortSignal } = {}) {
     const host = await this.findHost('views', id, signal);
-    const output = viewContent.safeParse(await host.call({ op: 'view', contribution: id, ...(folder && { folder }) }, signal));
+    const output = viewContent.safeParse(await host.call(
+      { op: 'view', contribution: id, ...(folder && { folder }) }, signal, desktopLimits.viewCallMs));
     if (!output.success) throw new YokaiError('INVALID_OUTPUT', 'Invalid view result');
     return { ...output.data, revision: this.screens.store(id, 'view', output.data.blocks) };
   }
@@ -134,7 +135,8 @@ export class ExtensionManager {
     if (!fitsJsonBudget(input, 126_976)) throw new YokaiError('INVALID_REQUEST', 'This is too much to send at once.');
     if (confirmation && !await confirm(confirmation)) return {};
     signal?.throwIfAborted();
-    const output = viewActionResult.safeParse(await host.call({ op: 'action', contribution: id, ...(folder && { folder }), input }, signal));
+    const output = viewActionResult.safeParse(await host.call(
+      { op: 'action', contribution: id, ...(folder && { folder }), input }, signal, desktopLimits.viewCallMs));
     if (!output.success) throw new YokaiError('INVALID_OUTPUT', 'Invalid view action result');
     const { dialog, ...result } = output.data;
     if (result.close) this.screens.closeDialog(id);
@@ -208,7 +210,12 @@ export class ExtensionManager {
     try {
       await verifyEntry(record.candidate);
       if (record.status !== 'activating') throw new YokaiError('CANCELLED', 'Extension disabled');
-      host = new Supervisor(this.spawn(record.candidate), (error) => {
+      const transport = await this.spawn(record.candidate);
+      if (record.status !== 'activating') {
+        transport.kill();
+        throw new YokaiError('CANCELLED', 'Extension disabled');
+      }
+      host = new Supervisor(transport, (error) => {
         record.host = undefined;
         this.fail(record, error);
       }, (message) => {

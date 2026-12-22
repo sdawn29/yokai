@@ -49,6 +49,8 @@ import type { ExternalContextSummary } from '../src/agents/transcript-context';
 import { ContextWindowError } from '../src/agents/context-window';
 import { CredentialBroker } from '../src/extension/credential-broker';
 import { discover } from '../src/extension/discovery';
+import { programEnvironment } from '../src/extension/program-environment';
+import { manifestSchema } from '../src/shared/validation';
 import { ExtensionManager } from '../src/extension/manager';
 import { Supervisor } from '../src/extension/supervisor';
 import { listProjectSkills, readProjectSkill } from '../src/projects/project-skills';
@@ -3108,4 +3110,36 @@ test('too much to send is refused without stopping the extension', async (contex
   await assert.rejects(manager.action(IDs.view, viewRequest(revision, 'go', { values: { note: 'x'.repeat(65_000) } }), { confirm: agree }),
     { code: 'INVALID_REQUEST', message: 'This is too much to send at once.' });
   assert.equal(manager.snapshot().extensions[0]?.status, 'active');
+});
+
+test('a manifest names programs, never paths', () => {
+  const manifest = { sdkVersion: 1, id: 'fixture.programs', name: 'Programs', version: '1.0.0', main: 'entry.cjs',
+    contributes: { commands: [], views: [], tools: [] } };
+  assert.ok(manifestSchema.safeParse({ ...manifest, programs: ['glab', 'git'] }).success);
+  for (const programs of [['/bin/sh'], ['a b'], ['..'], ['glab', 'glab']]) {
+    assert.equal(manifestSchema.safeParse({ ...manifest, programs }).success, false, programs.join());
+  }
+});
+
+test('only an extension that names programs gets an environment', async (context) => {
+  const folder = await mkdtemp(path.join(tmpdir(), 'yokai-programs-'));
+  context.after(() => rm(folder, { recursive: true, force: true }));
+  await writeFile(path.join(folder, 'glab'), '', { mode: 0o700 });
+  const env = { PATH: folder, HOME: '/home/fixture', HTTPS_PROXY: 'http://proxy.invalid', GLAB_CONFIG_DIR: '/config',
+    GITLAB_TOKEN: 'fixture-token', SECRET: 'no' };
+  assert.deepEqual(await programEnvironment(undefined, env, ['/opt/fixture'], ['/usr/bin']), {});
+  const given = await programEnvironment(['glab'], env, ['/opt/fixture'], ['/usr/bin']);
+  assert.deepEqual(Object.keys(given).sort(), ['GLAB_CONFIG_DIR', 'HOME', 'HTTPS_PROXY', 'PATH']);
+  assert.equal(given.PATH, [folder, '/opt/fixture', '/usr/bin'].join(path.delimiter));
+});
+
+test('a slow view gets longer than a slow activation', async (context) => {
+  const folder = await fixture(context, `exports.activate = ({ views }) => views.register('${IDs.view}',
+    () => new Promise((resolve) => setTimeout(() => resolve({ blocks: [] }), 5500)));`, (manifest) => {
+    manifest.contributes.commands = [];
+    manifest.contributes.tools = [];
+  });
+  const { manager } = harness(context);
+  manager.installTrusted(await discover(folder));
+  assert.deepEqual((await manager.view(IDs.view)).blocks, []);
 });

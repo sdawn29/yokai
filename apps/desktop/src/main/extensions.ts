@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { app, dialog, utilityProcess } from 'electron';
 import { discover } from '../extension/discovery';
+import { programEnvironment } from '../extension/program-environment';
 import { CredentialBroker } from '../extension/credential-broker';
 import { macKeychain } from '../extension/keychain';
 import { promptForCredential } from './credential-prompt';
@@ -10,7 +11,7 @@ import { ExtensionManager } from '../extension/manager';
 import { YokaiError } from '@yokai/workbench-contract';
 import type { Actions, ViewActionRequest, WorkspaceScope } from '@yokai/workbench-contract';
 import { confirmOver } from './confirmation-view';
-import { desktopLimits, isWorkbenchDocument } from '../config/constants';
+import { desktopLimits, isWorkbenchDocument, setupConfig } from '../config/constants';
 import { viewChanged, workbenchChanged } from '@yokai/workbench-contract/channels';
 import { dialogs, ensureSettingsWritable, quitting, window } from './runtime';
 import { workspaceRoots } from './workspaces';
@@ -22,9 +23,11 @@ const credentials = new CredentialBroker(macKeychain(profileKey));
 export const credentialPrompts = new AbortController();
 export let credentialWrite: Promise<void> | undefined;
 export const manager = new ExtensionManager(
-  ({ root, manifest }) => {
+  async ({ root, manifest }) => {
+    const env = await programEnvironment(manifest.programs, process.env,
+      setupConfig.fallbackDirectories, setupConfig.systemDirectories);
     const child = utilityProcess.fork(path.join(__dirname, '../extension/entry.js'), [], {
-      cwd: root, env: {}, stdio: 'ignore', serviceName: `Yokai Extension ${manifest.id}`,
+      cwd: root, env, stdio: 'ignore', serviceName: `Yokai Extension ${manifest.id}`,
     });
     return {
       send: (message) => child.postMessage(message),

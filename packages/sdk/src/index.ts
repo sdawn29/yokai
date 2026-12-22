@@ -30,6 +30,8 @@ export interface ExtensionManifest {
   name: string;
   version: string;
   main: string;
+  /** Program names the extension runs, such as `git`. It gets a PATH and HOME for them. */
+  programs?: string[];
   credential?: ExtensionCredential;
   contributes: {
     commands: CommandContribution[];

@@ -32,7 +32,7 @@ How the extension reaches GitLab:
 ### Running `glab`
 
 - A manifest may declare `"programs": ["glab"]`. Names only, no paths or arguments.
-- Main finds each on the person's `PATH`, then `/opt/homebrew/bin` and `/usr/local/bin`, and starts that extension's process with `HOME` and a `PATH` of those folders and the system ones. An extension that declares nothing still gets an empty environment.
+- Main finds each on the person's `PATH`, then `/opt/homebrew/bin` and `/usr/local/bin`, and starts that extension's process with `HOME` and a `PATH` of those folders and the system ones. It also passes `USER`, `TMPDIR`, the proxy variables and where `glab` keeps its settings, when set; never a token. An extension that declares nothing still gets an empty environment.
 - The trust question lists the programs.
 - The declaration is what the person is told, not a limit: trusted code can run anything.
 - Every `glab` call has its own 20 second limit and passes arguments as a list, never through a shell. View calls get a 30 second limit in the host; today's 5 seconds would stop the extension on a slow network.

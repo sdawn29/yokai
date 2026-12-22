@@ -41,6 +41,8 @@ export const manifestSchema = z.strictObject({
   name: title,
   version: z.string().max(80).refine((value) => valid(value) === value, 'Expected a semantic version'),
   main: z.string().max(240).regex(/^(?:[\w-]+\/)*[\w.-]+\.(?:js|cjs|mjs)$/),
+  programs: z.array(z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/i)).max(8)
+    .refine((names) => new Set(names).size === names.length, 'Program names must be unique').optional(),
   credential: z.union([
     z.strictObject({ command: contributionId, endpoint: credentialEndpoint }),
     z.strictObject({ tool: contributionId, endpoint: pathTemplate, accept: z.strictObject({ json: mediaType, text: mediaType.optional() }) }),
