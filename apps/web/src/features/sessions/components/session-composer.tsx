@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import { ActionMenu, Keycaps, ArrowUpIcon, BaseButton, Button, ClockIcon, CornerDownLeftIcon, ListChecksIcon, PaperclipIcon, PlusIcon, QuestionIcon, SlashMenu, SlashMenuInput,
-  StopIcon, XIcon } from '@yokai/ui';
+import { ActionMenu, Keycaps, ArrowUpIcon, BaseButton, Button, ClockIcon, CornerDownLeftIcon, ListChecksIcon, PaperclipIcon, PlusIcon, QuestionIcon,
+  SlashMenu, SlashMenuInput, StopIcon, XIcon, Notice } from '@yokai/ui';
 import { attachmentBytes } from '@yokai/workbench-contract';
 import type { AgentAttachment, WorkspaceScope } from '@yokai/workbench-contract';
 import { mentionCodec } from '../data/mention-codec';
@@ -154,7 +154,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
           event.preventDefault();
           void attach(Array.from(event.dataTransfer.files));
         }}>
-        {items.length > 0 && <div className="border-b border-line p-2.5">
+        {items.length > 0 && <div className="border-b border-line p-3">
           <AttachmentList items={items.map((item) => ({ kind: item.kind, name: item.name, size: attachmentBytes(item), ...(item.kind === 'image' && { thumbnail: item.thumbnail }) }))}
             onRemove={(index) => {
               setProblem(undefined);
@@ -204,14 +204,14 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
               if (canSend && !event.repeat) event.currentTarget.closest('form')?.requestSubmit();
             }
           }} className={`${addable ? 'px-1' : 'px-4'} max-h-40 min-h-8 min-w-0 flex-1 py-1.5 text-ui leading-5`} />
-        {showHint && <span id={hintId} className={`order-last flex basis-full items-center gap-1.5 text-caption text-muted ${addable ? 'ps-11' : 'ps-4'} @lg:order-none @lg:h-8 @lg:basis-auto @lg:ps-0`}>
+        {showHint && <span id={hintId} className={`order-last flex basis-full items-center gap-2 text-caption text-muted ${addable ? 'ps-11' : 'ps-4'} @lg:order-none @lg:h-8 @lg:basis-auto @lg:ps-0`}>
           {pending ? <span role="status">{followUp === 'queue' ? 'Queueing' : 'Steering'}</span> : shortcut ? <>
             <Keycaps keys={shortcut} />
             <span className="sr-only">{sendHint.aria}</span>
             {followUp ? `to ${followUp}` : 'to send'}
           </> : 'Set a Send message shortcut in Settings to steer.'}
         </span>}
-        <div className="flex h-8 shrink-0 items-center gap-1.5">
+        <div className="flex h-8 shrink-0 items-center gap-2">
           {draft.length >= limit * 0.9 && <span aria-label={`${draft.length} of ${limit} characters`}
             className="text-xs tabular-nums text-muted">{draft.length}/{limit}</span>}
           <div className="composer-action relative grid size-main place-items-center" data-running={Boolean(activeControl)}>
@@ -221,7 +221,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
               {showEnter ? <CornerDownLeftIcon size={16} /> : <ArrowUpIcon size={16} />}
             </Button>
             {activeControl}
-            <span aria-hidden="true" className="stop-symbol pointer-events-none absolute text-danger"><StopIcon size={15} /></span>
+            <span aria-hidden="true" className="stop-symbol pointer-events-none absolute text-danger"><StopIcon size={16} /></span>
           </div>
         </div>
         </div>
@@ -230,23 +230,20 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
         </div>}
       </form>
       </SlashMenu>
-      {blocked ? <p role="alert" className="px-2 text-xs text-muted">{attachments!.refusedBy} does not take attachments. Remove them to send.</p>
-        : problem && <div role="alert" className="px-2">
-          <p className="text-xs text-danger">{problem.title}</p>
-          <p className="text-xs text-muted">{problem.text}</p>
-        </div>}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 px-1">
-        {context && <div ref={contextSlot} className="flex min-w-0 max-w-full items-center gap-1.5">{context}</div>}
+      {blocked ? <Notice form="line" tone="caution" role="alert" className="px-2">{attachments!.refusedBy} does not take attachments. Remove them to send.</Notice>
+        : problem && <Notice form="line" className="px-2" title={problem.title}>{problem.text}</Notice>}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-1">
+        {context && <div ref={contextSlot} className="flex min-w-0 max-w-full items-center gap-2">{context}</div>}
         {/* The switch sits in a menu, so an active plan stays in view here. */}
         {plan?.active && <BaseButton type="button" aria-label="Turn off Plan mode" disabled={plan.disabled}
           className="ui-chip ui-press text-info enabled:hover:bg-raised disabled:opacity-60"
           onClick={() => { input.current?.focus(); plan.onChange(false); }}>
-          <ListChecksIcon size={14} />Plan<XIcon size={12} />
+          <ListChecksIcon size={16} />Plan<XIcon size={12} />
         </BaseButton>}
         {ask?.active && <BaseButton type="button" aria-label="Turn off Q&A mode" disabled={ask.disabled}
           className="ui-chip ui-press text-info enabled:hover:bg-raised disabled:opacity-60"
           onClick={() => { input.current?.focus(); ask.onChange(false); }}>
-          <QuestionIcon size={14} />Q&amp;A<XIcon size={12} />
+          <QuestionIcon size={16} />Q&amp;A<XIcon size={12} />
         </BaseButton>}
         <span className="flex-1" />
         <div ref={accessSlot} className="contents">{access && <AccessSelect {...access} />}</div>

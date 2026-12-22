@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { conversationSearchLimits } from '@yokai/workbench-contract';
-import { Button, CommandMenu, createToaster, SearchIcon, Toast, ToastClose, ToastRegion, ToastTitle, XIcon } from '@yokai/ui';
+import { Button, CommandMenu, createToaster, SearchIcon, Toast, ToastClose, ToastRegion, ToastTitle, XIcon, IconButton } from '@yokai/ui';
 import { BlocksIcon, CircleXIcon, ComposeIcon, MessageIcon, DiffIcon, FileTypeIcon, FolderIcon, SettingsIcon, TerminalIcon, TriangleAlertIcon, CodeIcon } from '@yokai/ui';
 import { projectFolderLabel, useProjects } from '../projects';
 import { nameIn, splitName, threadActivity, threadAge, threadStatus, useAgentSnapshot, useSessionPreview, useUpdateAgentSession } from '../sessions';
@@ -31,8 +31,8 @@ export function SearchLauncher() {
 }
 
 const actionIcons: Partial<Record<ActionId, Entry['icon']>> = {
-  'thread.new': <ComposeIcon size={17}/>, 'side.changes': <DiffIcon size={17}/>,
-  'side.terminal': <TerminalIcon size={17}/>, 'app.settings': <SettingsIcon size={17}/>,
+  'thread.new': <ComposeIcon size={16}/>, 'side.changes': <DiffIcon size={16}/>,
+  'side.terminal': <TerminalIcon size={16}/>, 'app.settings': <SettingsIcon size={16}/>,
 };
 
 export function CommandPalette() {
@@ -98,8 +98,8 @@ export function CommandPalette() {
       detail: archived ? 'Archived' : projectId && projectsById.get(projectId)?.name,
       snippet: snippets.get(id), matched: snippets.has(id),
       time: activity === undefined ? undefined : threadAge(activity, now),
-      icon: failed ? <CircleXIcon size={17} className="text-danger"/> : status
-        ? <TriangleAlertIcon size={17} className="text-caution"/> : <MessageIcon size={17}/>,
+      icon: failed ? <CircleXIcon size={16} className="text-danger"/> : status
+        ? <TriangleAlertIcon size={16} className="text-caution"/> : <MessageIcon size={16}/>,
       verb: status ? 'Review' : 'Open',
       select: () => void navigate({ to: paths.home, search: { session: id } }),
       pin: () => update.mutate({ sessionId: id, pinned: !pinned }),
@@ -110,7 +110,7 @@ export function CommandPalette() {
     const folder = folders[0];
     const duplicate = projects.some(project => project.id !== id && project.name === name);
     entries.push({
-      id: 'project:' + id, kind: 'Projects', title: name, icon: <FolderIcon size={17}/>,
+      id: 'project:' + id, kind: 'Projects', title: name, icon: <FolderIcon size={16}/>,
       detail: duplicate && folder ? projectFolderLabel(folder) : count + (count === 1 ? ' thread' : ' threads'),
       keywords: folders.map(projectFolderLabel).join(' '),
       select: () => void navigate({ to: paths.home, search: { project: id } }),
@@ -125,7 +125,7 @@ export function CommandPalette() {
     for (const path of new Set([...saved, ...search.paths])) {
       const { base, folder } = splitName(nameIn(search.roots, path).replaceAll('\\', '/'));
       entries.push({
-        id: prefix + path, kind: 'Files', matched: true, title: base, detail: folder, icon: <FileTypeIcon path={path} size={17}/>,
+        id: prefix + path, kind: 'Files', matched: true, title: base, detail: folder, icon: <FileTypeIcon path={path} size={16}/>,
         group: needle ? 'Files' : pins.includes(prefix + path) ? 'Pinned' : saved.includes(path) ? 'Recent' : 'Changed files',
         select: () => target.open(path),
       });
@@ -145,21 +145,21 @@ export function CommandPalette() {
     const owner = (key: string) => data.extensions.find(extension => key.startsWith(extension.id + '.'))?.name;
     if (desktop) for (const { id, title } of data.commands) {
       entries.push({ id: 'command:' + id, title, kind: 'Extensions', group: 'Commands', keywords: id,
-        detail: owner(id), icon: <BlocksIcon size={17}/>, verb: 'Run', select: () => run(id) });
+        detail: owner(id), icon: <BlocksIcon size={16}/>, verb: 'Run', select: () => run(id) });
     }
     for (const { id, title } of data.tools) {
       entries.push({ id: 'tool:' + id, title, kind: 'Extensions', group: 'Tools', keywords: id,
-        detail: owner(id), icon: <CodeIcon size={17}/>,
+        detail: owner(id), icon: <CodeIcon size={16}/>,
         select: () => void navigate({ to: paths.tool, params: { toolId: id } }) });
     }
     for (const { id, title } of data.views) {
       entries.push({ id: 'view:' + id, title, kind: 'Extensions', group: 'Views', keywords: id,
-        detail: owner(id), icon: <BlocksIcon size={17}/>,
+        detail: owner(id), icon: <BlocksIcon size={16}/>,
         select: () => void navigate({ to: paths.view, params: { viewId: id } }) });
     }
     for (const { id, name } of data.extensions) {
       entries.push({ id: 'extension:' + id, title: name, kind: 'Extensions', group: 'Installed', keywords: id,
-        detail: 'Extension', icon: <BlocksIcon size={17}/>,
+        detail: 'Extension', icon: <BlocksIcon size={16}/>,
         select: () => void navigate({ to: paths.extension, params: { extensionId: id } }) });
     }
   }
@@ -193,13 +193,11 @@ export function CommandPalette() {
         item.select();
       }}/>
     <ToastRegion toaster={toast} side="bottom" align="end" expanded shortcut={null} className="command-notices">
-      {(item) => <Toast className="command-notice ui-overlay-surface flex-nowrap gap-3 rounded-surface px-3 py-2 text-ui shadow-overlay">
+      {(item) => <Toast className="command-notice ui-overlay-surface ui-edge flex-nowrap gap-3 rounded-field px-3 py-2 text-ui shadow-overlay">
         <ToastTitle className="min-w-0 wrap-anywhere font-normal" />
         {item.type === 'loading'
           ? <Button onClick={() => operation.current?.abort()}>Cancel</Button>
-          : <ToastClose aria-label="Dismiss message" className="ui-press grid size-control shrink-0 place-items-center rounded-control border-0 bg-transparent text-muted hover:bg-raised hover:text-ink">
-            <XIcon size={15} aria-hidden="true" />
-          </ToastClose>}
+          : <ToastClose render={<IconButton label="Dismiss message"><XIcon size={16} aria-hidden="true" /></IconButton>} />}
       </Toast>}
     </ToastRegion>
   </>;

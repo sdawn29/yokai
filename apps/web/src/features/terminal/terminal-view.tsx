@@ -4,7 +4,7 @@ import { Terminal } from '@xterm/xterm';
 import type { ITheme } from '@xterm/xterm';
 import { terminalLimits } from '@yokai/workbench-contract';
 import type { TerminalOutput, WorkspaceTerminalTab } from '@yokai/workbench-contract';
-import { Button } from '@yokai/ui';
+import { Button, Notice } from '@yokai/ui';
 import { workbenchClient } from '../../platform/client';
 import { usePreferences, useResolvedTheme } from '../../app/preferences';
 import { isShortcut, mac, runAction, useHint } from '../shortcuts';
@@ -163,13 +163,13 @@ export function TerminalView({ sessionId, slot }: { sessionId: string; slot: Wor
       runAction('composer.focus');
     }}>
     <p id={describedBy} className="sr-only">{hint ? `${hint} returns to the message box.` : ''}</p>
-    {error && <p role="alert" className="px-3 py-2 text-ui text-muted">{error}</p>}
+    {error && <Notice form="strip">{error}</Notice>}
     <div className={`min-h-0 flex-1 overflow-hidden py-1 ps-2 ${error ? 'hidden' : ''}`}>
       <div ref={host} className="size-full" />
     </div>
-    {exit !== undefined && <div className="rule-t flex shrink-0 items-center justify-between gap-2 px-3 py-1.5">
+    {exit !== undefined && <div className="rule-t flex shrink-0 items-center justify-between gap-2 px-3 py-2">
       <p role="status" className="text-xs text-muted">The shell exited{exit ? ` with code ${exit}` : ''}.</p>
-      <Button className="h-7 min-h-7! px-2.5 text-xs" onClick={() => { restart.current = true; setRun((value) => value + 1); }}>Restart</Button>
+      <Button variant="secondary" onClick={() => { restart.current = true; setRun((value) => value + 1); }}>Restart</Button>
     </div>}
   </section>;
 }

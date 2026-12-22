@@ -1,3 +1,5 @@
+import { IconButton } from '../icon-button/icon-button';
+import { Spinner } from '../loading/loading';
 import { Keycaps } from '../keycaps/keycaps';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -83,12 +85,12 @@ export function CommandMenu({ open, onOpenChange, groups, onSelect, filters, que
         value={active?.id ?? null} onValueChange={setHighlight} className="group/command flex min-h-0 w-full flex-1 flex-col border-0 bg-transparent" data-modality={pointer ? 'pointer' : 'keyboard'}
         onKeyDownCapture={() => setPointer(false)}>
         <div className="ui-focus-proxy flex h-14 shrink-0 items-center gap-3 px-4 text-muted">
-          {pending ? <span role="status" className="grid size-5 place-items-center"><span aria-hidden="true" className="command-progress size-4 rounded-full ui-round border-2 border-info border-t-transparent"/><span className="sr-only">Searching</span></span>
-            : <SearchIcon size={19}/>}
+          {pending ? <span role="status" className="grid size-4 place-items-center"><Spinner /><span className="sr-only">Searching</span></span>
+            : <SearchIcon size={16}/>}
           <CommandInput id={inputId} maxLength={maxLength} ref={input} aria-label={label} autoComplete="off"
             placeholder={scope === 'All' ? filters ? 'Search workspace' : label : 'Search ' + scope.toLowerCase()}
-            className="ui-focus-delegate min-w-0 flex-1 border-0 bg-transparent p-0 text-[15px] text-ink placeholder:text-subtle"/>
-          <DialogClose className="ui-press grid size-control shrink-0 place-items-center rounded-control border-0 bg-transparent text-muted hover:bg-raised hover:text-ink" aria-label="Close search" title="Close (Esc)"><XIcon size={16}/></DialogClose>
+            className="ui-focus-delegate min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-ink placeholder:text-subtle"/>
+          <DialogClose render={<IconButton label="Close search" shortcut="Esc" side="bottom"><XIcon /></IconButton>} />
         </div>
         {filters && <div className="rule-b grid shrink-0 grid-cols-3 gap-1 px-3 py-2 min-[520px]:flex">
           {filters.names.map(name => <BaseButton key={name} aria-pressed={scope === name}
@@ -100,15 +102,15 @@ export function CommandMenu({ open, onOpenChange, groups, onSelect, filters, que
             <CommandGroupLabel className="block px-3 py-1 text-caption font-semibold text-subtle">{group}</CommandGroupLabel>
             {items.map(item => (
               <CommandItem key={item.id} value={item.id} label={item.title} onSelect={() => { changeOpen(false); onSelect(item.id); }}
-                className="flex min-h-10 cursor-pointer items-center gap-3 rounded-control px-3 py-2 text-ui text-ink data-highlighted:bg-selected group-data-[modality=keyboard]/command:data-highlighted:outline-2 group-data-[modality=keyboard]/command:data-highlighted:-outline-offset-2 group-data-[modality=keyboard]/command:data-highlighted:outline-ink">
-                <span className="shrink-0 text-muted">{item.icon ?? <CommandIcon size={17}/>}</span>
+                className="flex min-h-10 cursor-pointer items-center gap-3 rounded-control px-3 py-2 text-ui text-ink data-highlighted:bg-selected group-data-[modality=keyboard]/command:data-highlighted:ui-focus-ring">
+                <span className="shrink-0 text-muted">{item.icon ?? <CommandIcon size={16}/>}</span>
                 <span className="min-w-0 flex-1 wrap-anywhere">{item.title}
                   {item.snippet && <span className="block text-xs text-muted">{item.snippet}</span>}</span>
                 {item.status && <span className={item.failed ? 'text-xs text-danger' : 'text-xs text-caution'}>{item.status}</span>}
                 {item.detail && !item.status && <span className="max-w-1/3 wrap-anywhere text-right text-xs text-muted">{item.detail}</span>}
                 {item.time && <span className="w-7 shrink-0 text-right text-xs text-muted">{item.time}</span>}
                 {item.shortcut && <Keycaps keys={item.shortcut} />}
-                {item.pinned && <PinIcon size={14} aria-label="Pinned" className="text-muted"/>}
+                {item.pinned && <PinIcon size={16} aria-label="Pinned" className="text-muted"/>}
               </CommandItem>
             ))}
           </CommandGroup>)}
@@ -125,10 +127,10 @@ export function CommandMenu({ open, onOpenChange, groups, onSelect, filters, que
       </Command>
       {active && <footer className="rule-t flex min-h-11 shrink-0 flex-wrap items-center justify-end gap-4 px-4 py-2 text-caption text-muted">
           {onPin && active.pinnable !== false && <BaseButton aria-label={active.pinned ? 'Unpin' : 'Pin'} aria-keyshortcuts={mod === '⌘' ? 'Meta+P' : 'Control+P'} onClick={pin} className="mr-auto flex items-center gap-2 border-0 bg-transparent p-0 text-caption text-muted hover:text-ink">
-            <kbd className="ui-keycap">{mod}P</kbd>{active.pinned ? 'Unpin' : 'Pin'}
+            <Keycaps keys={mod === '⌘' ? '⌘P' : 'Ctrl+P'} />{active.pinned ? 'Unpin' : 'Pin'}
           </BaseButton>}
-          <span className="flex items-center gap-1"><kbd className="ui-keycap">↑</kbd><kbd className="ui-keycap">↓</kbd> Navigate</span>
-          <span className="flex items-center gap-1"><kbd className="ui-keycap">↵</kbd>{active.verb ?? 'Open'}</span>
+          <span className="flex items-center gap-1"><Keycaps keys="↑" /><Keycaps keys="↓" /> Navigate</span>
+          <span className="flex items-center gap-1"><Keycaps keys="↵" />{active.verb ?? 'Open'}</span>
       </footer>}
     </DialogContent>
   </Dialog>;

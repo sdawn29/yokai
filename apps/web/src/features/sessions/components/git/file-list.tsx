@@ -30,7 +30,7 @@ function nest(files: readonly ChangedFile[]): Folder {
   return { ...root, folders: root.folders.map(compact) };
 }
 
-const treeRow = `flex min-h-control min-w-0 cursor-default items-center gap-1.5 rounded-control px-1.5 py-1 text-xs text-ink
+const treeRow = `flex min-h-control min-w-0 cursor-default items-center gap-2 rounded-control px-2 py-1 text-xs text-ink
   hover:bg-selected/65 data-selected:bg-selected group-focus-visible/file:ui-focus-ring`;
 
 function Status({ file }: { file: ChangedFile }) {
@@ -51,7 +51,7 @@ function Items({ folder, open, quiet }: { folder: Folder; open: readonly string[
     </TreeItem>)}
     {folder.files.map((file) => <TreeItem key={file.path} value={file.path} label={`${file.name}, ${statusName[file.status]}`} branch={false} className="ui-focus-delegate group/file rounded-control">
       <TreeItemLabel className={treeRow}>
-        <FileTypeIcon path={file.name} className="ms-4.5" />
+        <FileTypeIcon path={file.name} className="ms-4" />
         <span className={`min-w-0 truncate font-mono ${quiet(file)}`}>{splitName(file.name).base}</span>
         <Status file={file} />
       </TreeItemLabel>
@@ -93,7 +93,7 @@ export function FileList({ files, selected, flat, quiet, seen, limited, onSelect
   const closed = query ? shutInResults : shut;
   const open = paths(root).filter((path) => !closed.includes(path));
   return <>
-    <div className="flex shrink-0 items-center gap-1 px-1.5 pt-1">
+    <div className="flex shrink-0 items-center gap-1 px-2 pt-1">
       <SearchField className="flex-1" label="Filter files" shortcut="/" value={filter} onChange={(event) => { setFilter(event.currentTarget.value); setShutInResults([]); }}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && shown.length) onSelect(shown[0]!.path);
@@ -104,11 +104,11 @@ export function FileList({ files, selected, flat, quiet, seen, limited, onSelect
       <span>{shown.length === 1 ? '1 file' : `${shown.length} files`}</span>
       <span className="ms-auto tabular-nums">{seen}/{files.length} viewed</span>
     </p>
-    <nav ref={list} aria-label="Files changed" className="min-h-0 flex-1 overflow-auto overscroll-contain px-1.5 py-2">
-      {!shown.length ? <p role="status" className="m-0 px-1.5 text-xs text-muted">No files match.</p>
+    <nav ref={list} aria-label="Files changed" className="min-h-0 flex-1 overflow-auto overscroll-contain px-2 py-2">
+      {!shown.length ? <p role="status" className="m-0 px-2 text-xs text-muted">No files match.</p>
         : flat ? <ul className="m-0 list-none p-0">{shown.map((file) => <li key={file.path}>
           <Button aria-label={`${file.name}, ${statusName[file.status]}`} aria-current={file.path === selected ? 'true' : undefined} title={file.name}
-            onClick={() => onSelect(file.path)} className="w-full min-w-0 justify-start! gap-1.5 rounded-control px-1.5! text-xs! font-normal aria-current:bg-selected">
+            onClick={() => onSelect(file.path)} className="w-full min-w-0 justify-start! gap-2 rounded-control px-2! text-xs! font-normal aria-current:bg-selected">
             <FileTypeIcon path={file.name} />
             <span className={`shrink-0 font-mono ${quiet(file)}`}>{splitName(file.name).base}</span>
             <span className="min-w-0 truncate font-mono text-subtle">{splitName(file.name).folder}</span>
@@ -121,6 +121,6 @@ export function FileList({ files, selected, flat, quiet, seen, limited, onSelect
             <Items folder={root} open={open} quiet={quiet} />
           </Tree>}
     </nav>
-    {limited && <p className="m-0 px-3 pb-1.5 text-xs text-muted">Only some changes are shown.</p>}
+    {limited && <p className="m-0 px-3 pb-2 text-xs text-muted">Only some changes are shown.</p>}
   </>;
 }

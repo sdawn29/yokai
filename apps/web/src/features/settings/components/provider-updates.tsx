@@ -1,5 +1,5 @@
 import { agentProviderNames } from '@yokai/workbench-contract';
-import { Button, Modal, StatusLabel } from '@yokai/ui';
+import { Button, Modal, StatusLabel, Notice } from '@yokai/ui';
 import { usePreferences } from '../../../app/preferences';
 import { AgentLogo } from '../../sessions';
 import { useProviderUpdates, useSetup, useSetupAction } from '../data/settings-queries';
@@ -35,11 +35,11 @@ export function UpdatesDialog() {
     title={reviewing.length === 1 ? `Update ${agentProviderNames[reviewing[0]!.provider]}` : 'Provider updates'}>
     <div className="grid gap-4 pt-2">
       <p className="text-ui text-muted">Nothing is installed until you choose Update. Yokai runs each command with your account’s access.</p>
-      {action.error && <p role="alert" className="text-ui text-danger">{action.error.message}</p>}
+      {action.error && <Notice>{action.error.message}</Notice>}
       <ul className="ui-list">
         {rows.map(({ provider, version, latest, command, running, queued, failure, updated }) => <li key={provider} className="ui-row block p-3">
           <div className="flex items-center gap-3">
-            <AgentLogo provider={provider} size={18} />
+            <AgentLogo provider={provider} size={16} />
             <div className="grid min-w-0 flex-1">
               <span className="text-ui font-medium">{agentProviderNames[provider]}</span>
               <span className="text-xs tabular-nums text-muted">{version} <span aria-label="to" className="text-subtle">→</span> {latest}</span>
@@ -53,13 +53,13 @@ export function UpdatesDialog() {
                   onClick={() => action.mutate({ kind: 'update', providers: [provider] })}>{failure ? 'Try again' : 'Update'}</Button>}
               </>}
           </div>
-          {failure && <p role="alert" className="mt-2 text-xs text-danger">{failure.message}</p>}
-          {!updated && <code className="ui-inset mt-2 block px-2.5 py-2 font-mono wrap-anywhere text-muted">{command}</code>}
+          {failure && <Notice form="line" className="mt-2">{failure.message}</Notice>}
+          {!updated && <code className="ui-inset mt-2 block px-3 py-2 font-mono wrap-anywhere text-muted">{command}</code>}
         </li>)}
       </ul>
       <div className="flex justify-end gap-2">
         {setup?.job?.kind === 'update' && <Button variant="secondary" onClick={() => cancel.mutate({ kind: 'cancel' })}>Cancel update</Button>}
-        <Button id="close-updates" variant="ghost" onClick={() => { action.reset(); close(); }}>{waiting.length > 0 ? 'Later' : 'Close'}</Button>
+        <Button id="close-updates" variant="secondary" onClick={() => { action.reset(); close(); }}>{waiting.length > 0 ? 'Later' : 'Close'}</Button>
         {waiting.length > 0 && <Button variant="primary" disabled={busy}
           onClick={() => action.mutate({ kind: 'update', providers: waiting })}>{reviewing.length === 1 ? 'Update' : 'Update all'}</Button>}
       </div>

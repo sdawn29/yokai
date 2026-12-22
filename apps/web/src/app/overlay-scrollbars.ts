@@ -26,6 +26,7 @@ export function overlayScrollbars(root: Document) {
   let timer = 0;
   let hovered = false;
   let dragging = false;
+  let frame = 0;
 
   const scroller = (event: Event) => event.target instanceof Element ? event.target : root.documentElement;
   const measure = (element: Element) => {
@@ -57,6 +58,8 @@ export function overlayScrollbars(root: Document) {
     layer.dataset.shown = '';
   };
   const hide = () => { delete layer.dataset.shown; target = undefined; };
+  // Resizing a pane moves or resizes the scroller without any scroll event, so follow it every frame while the bar shows.
+  const follow = () => { frame = 0; if (!target) return; place(); if (target) frame = requestAnimationFrame(follow); };
   const rest = () => {
     clearTimeout(timer);
     timer = window.setTimeout(() => { if (!hovered && !dragging) hide(); else rest(); }, visibleFor);
@@ -69,6 +72,7 @@ export function overlayScrollbars(root: Document) {
     else if (target !== element && !dragging) { layer.hidePopover(); layer.showPopover(); }
     target = element;
     place();
+    if (!frame) frame = requestAnimationFrame(follow);
     rest();
   };
 
@@ -117,6 +121,7 @@ export function overlayScrollbars(root: Document) {
   return () => {
     root.removeEventListener('scroll', onScroll, { capture: true });
     clearTimeout(timer);
+    cancelAnimationFrame(frame);
     layer.remove();
   };
 }

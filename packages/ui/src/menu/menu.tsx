@@ -3,6 +3,7 @@ import { Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuRadioGroup, MenuRadi
   MenuSubTrigger, MenuTrigger } from '@ui-sdk/react/menu';
 import { Keycaps } from '../keycaps/keycaps';
 import { CheckIcon, ChevronRightIcon } from '../icons';
+import { iconButtonClass, quietIconButton } from '../icon-button/icon-button';
 import { Tooltip } from '../tooltip/tooltip';
 
 const tones = { neutral: 'text-ink', violet: 'text-violet', caution: 'text-caution', danger: 'text-danger' };
@@ -33,7 +34,7 @@ export interface ActionMenuItem {
   choices?: { value: string; options: readonly ActionMenuChoice[]; onChoose(value: string): void };
 }
 
-const popup = 'ui-overlay-surface ui-popup-motion ui-edge z-50 min-w-52 max-w-72 rounded-surface p-1 shadow-overlay';
+const popup = 'ui-overlay-surface ui-popup-motion ui-edge z-50 min-w-52 max-w-72 rounded-field p-1 shadow-overlay';
 const rowClass = 'flex min-h-control cursor-pointer items-center gap-2 rounded-control px-2 py-1 text-ui data-highlighted:bg-selected data-disabled:cursor-default data-disabled:text-subtle';
 const iconColumn = 'grid size-4 shrink-0 place-items-center';
 
@@ -67,10 +68,12 @@ function ChoiceRow({ item }: { item: ActionMenuItem & { choices: NonNullable<Act
 }
 
 /** A short list of actions behind an icon button. */
-export function ActionMenu({ label, hint, trigger, triggerId, size = 'control', side = 'bottom', align = 'end', items, onAction }: {
+export function ActionMenu({ label, hint = label, shortcut, trigger, triggerId, size = 'control', side = 'bottom', align = 'end', items, onAction }: {
   label: string;
-  /** Shown on hovering the trigger. */
+  /** Shown on hovering the trigger, in place of its name. */
   hint?: string;
+  /** The key that opens the menu, shown in the hint. */
+  shortcut?: string;
   trigger: ReactNode;
   triggerId?: string;
   /** main matches the composer's send button. */
@@ -82,13 +85,13 @@ export function ActionMenu({ label, hint, trigger, triggerId, size = 'control', 
   onAction(value: string): void;
 }) {
   const button = <MenuTrigger id={triggerId} type="button" aria-label={label}
-    className={`ui-press inline-flex shrink-0 items-center justify-center rounded-control border-0 bg-transparent text-muted hover:bg-raised hover:text-ink data-open:bg-selected data-open:text-ink ${size === 'main' ? 'size-main p-0' : 'h-control min-w-control px-1.5 has-[>svg:only-child]:w-control has-[>svg:only-child]:px-0'}`}>
+    className={`${iconButtonClass} ${quietIconButton} ${size === 'main' ? 'size-main!' : 'not-has-[>svg:only-child]:w-auto not-has-[>svg:only-child]:min-w-control not-has-[>svg:only-child]:px-1'}`}>
     {trigger}
   </MenuTrigger>;
   // Rows that tick or open choices end in a slot; the others keep one so every row's keys end together.
   const trailing = items.some((item) => item.checked !== undefined || item.choices);
   return <Menu onAction={onAction}>
-    {hint ? <Tooltip text={hint}>{button}</Tooltip> : button}
+    <Tooltip text={hint} shortcut={shortcut}>{button}</Tooltip>
     <MenuContent side={side} align={align} sideOffset={4} collisionPadding={12} className={popup}>
       {items.map((item) => {
         const danger = item.danger && !item.disabled;
@@ -102,7 +105,7 @@ export function ActionMenu({ label, hint, trigger, triggerId, size = 'control', 
             {item.shortcut && <Keycaps keys={item.shortcut} />}
         </>;
         return <Fragment key={item.value}>
-          {item.separated && <MenuSeparator className="mx-1.5 my-1 h-(--ui-rule-width) border-0 bg-edge" />}
+          {item.separated && <MenuSeparator className="mx-1 my-1 h-(--ui-rule-width) border-0 bg-edge" />}
           {item.choices ? <ChoiceRow item={{ ...item, choices: item.choices }} />
             : item.checked === undefined
             ? <MenuItem value={item.value} disabled={item.disabled} className={row}>{content}{trailing && <span aria-hidden="true" className={iconColumn} />}</MenuItem>

@@ -1,9 +1,9 @@
 import { Keycaps } from '../keycaps/keycaps';
-import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu';
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { Button } from '../button/button';
+import { ActionMenu } from '../menu/menu';
 import { PlusIcon, XIcon } from '../icons';
 
 export interface PaneTab<Value extends string> {
@@ -73,7 +73,7 @@ export function PaneTabs<Value extends string>({ label, tabs, value, onChange, o
           {tabs.map((tab) => <TabsTab key={tab.value} value={tab.value} aria-keyshortcuts="Delete Backspace"
             data-current={tab.value === value ? '' : undefined}
             onKeyDown={(event) => { if (event.key === 'Delete' || event.key === 'Backspace') close(tab.value); }}
-            className={`ui-control group/pill relative mb-0 flex h-7 shrink-0 items-center gap-1 rounded-control border-0 ps-2 pe-1 text-xs font-medium text-muted aria-[selected=false]:hover:bg-raised hover:text-ink aria-selected:text-ink`}>
+            className={`ui-control group/pill relative mb-0 flex h-7 shrink-0 items-center gap-1 rounded-control border-0 ps-2 pe-1 text-xs font-medium text-muted aria-[selected=false]:hover:bg-raised hover:text-ink aria-selected:text-accent`}>
             <span aria-hidden="true" className="shrink-0">{tab.icon}</span>
             <span className="whitespace-nowrap">{tab.label}</span>
             {tab.suffix && <span className="shrink-0">{tab.suffix}</span>}
@@ -82,25 +82,12 @@ export function PaneTabs<Value extends string>({ label, tabs, value, onChange, o
               onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
               onClick={(event) => { event.stopPropagation(); close(tab.value); }}
               className="ui-press grid size-4 shrink-0 place-items-center rounded-sm text-subtle opacity-0 hover:text-ink group-hover/pill:opacity-100 group-data-current/pill:opacity-100 hover:bg-raised">
-              <XIcon size={11} />
+              <XIcon size={12} />
             </span>
           </TabsTab>)}
         </TabsList>}
       </div>
-      <Menu onAction={add}>
-        <MenuTrigger type="button" aria-label="Add to the side pane"
-          className="ui-press inline-flex size-7 shrink-0 items-center justify-center rounded-control border-0 bg-transparent p-0 text-muted hover:bg-raised hover:text-ink data-open:bg-selected data-open:text-ink">
-          <PlusIcon size={15} />
-        </MenuTrigger>
-        <MenuContent side="bottom" align="start" sideOffset={4} collisionPadding={12}
-          className="ui-overlay-surface ui-popup-motion ui-edge z-50 grid min-w-44 gap-0.5 rounded-field p-1 shadow-overlay">
-          {additions.map((item) => <MenuItem key={item.value} value={item.value}
-            className="flex h-7 cursor-pointer items-center justify-start gap-2 rounded-control px-2 text-ui data-highlighted:bg-selected">
-            <span aria-hidden="true" className="shrink-0 text-muted">{item.icon}</span>{item.label}
-            {item.shortcut && <Keycaps keys={item.shortcut} className="ms-auto ps-4" />}
-          </MenuItem>)}
-        </MenuContent>
-      </Menu>
+      <ActionMenu label="Add to the side pane" align="start" trigger={<PlusIcon size={16} />} items={additions} onAction={add} />
       {actions && <div className="ms-auto flex shrink-0 items-center gap-1">{actions}</div>}
     </div>
     {!tabs.length && <div className="grid min-h-0 flex-1 content-center gap-0.5 overflow-y-auto p-2">

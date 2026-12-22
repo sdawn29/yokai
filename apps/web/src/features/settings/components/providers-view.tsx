@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import { agentProviderNames, externalAgentProvider, nativeAgentProvider } from '@yokai/workbench-contract';
 import type { ProviderId, SettingsSnapshot } from '@yokai/workbench-contract';
-import { Button, PageHeading, StatusLabel, SwitchRow } from '@yokai/ui';
+import { Button, PageHeading, StatusLabel, SwitchRow, Notice } from '@yokai/ui';
 import { usePreferences, useSetPreferences } from '../../../app/preferences';
 import { paths } from '../../../config/constants';
 import { AgentLogo } from '../../sessions';
@@ -42,7 +42,7 @@ export function ProvidersView({ settings, selected, busy, saved, error, onChange
         {checking ? 'Checking' : 'Check for updates'}
       </Button>} />
     {[error, query.error?.message, check.error?.message].map((message) => message &&
-      <p key={message} role="alert" className="ui-surface p-3 text-ui">{message}</p>)}
+      <Notice key={message}>{message}</Notice>)}
     <ul className="ui-list">
       <li className="ui-row block px-1 py-1">
         <SwitchRow label="Notify me about updates" description="Checks when Yokai starts and once a day."
@@ -58,7 +58,7 @@ export function ProvidersView({ settings, selected, busy, saved, error, onChange
             return <Link key={id} to={paths.settings} search={{ panel, provider: id }} resetScroll={false}
               aria-current={selected === id ? 'true' : undefined}
               className="flex min-h-12 items-center gap-3 rounded-control px-2 py-1 text-ink no-underline hover:bg-raised aria-[current]:bg-selected">
-              <AgentLogo provider={id} size={18} />
+              <AgentLogo provider={id} size={16} />
               <span className="grid min-w-0">
                 <span className="truncate text-ui font-medium">{agentProviderNames[id]}</span>
                 <span aria-hidden="true" className="text-xs tabular-nums"><StatusLabel indicator={status.indicator}>{status.label}</StatusLabel></span>

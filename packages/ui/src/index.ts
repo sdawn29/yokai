@@ -7,6 +7,10 @@ export { Toggle } from '@ui-sdk/react/toggle';
 export { Checkbox, CheckboxGroup, CheckboxIndicator } from '@ui-sdk/react/checkbox';
 export { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
 export { Button } from './button/button';
+export { IconButton } from './icon-button/icon-button';
+export { Segments } from './segments/segments';
+export { Notice } from './notice/notice';
+export { Loading, Spinner } from './loading/loading';
 export { CopyButton } from './copy-button/copy-button';
 export { Disclosure } from './disclosure/disclosure';
 export type { ButtonProps } from './button/button';
@@ -40,11 +44,11 @@ export { EmptyState, PageGroup, PageHeading, StatusLabel } from './workbench/wor
 
 export {
   ArrowDownIcon, ArrowUpIcon, BlocksIcon, BrainIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon,
-  CircleDashedIcon, CircleIcon, CircleXIcon, CollapseIcon, CommandIcon, ComposeIcon, CopyIcon, CornerDownLeftIcon, DiffIcon, EllipsisIcon, EllipsisSolidIcon, ExpandIcon, FileTextIcon, ImageIcon, PaperclipIcon,
+  CircleDashedIcon, CircleIcon, CircleXIcon, CollapseIcon, CommandIcon, ComposeIcon, CopyIcon, CornerDownLeftIcon, DiffIcon, EllipsisIcon, ExpandIcon, FileTextIcon, ImageIcon, PaperclipIcon,
   FolderAddIcon, FolderIcon, FolderOpenIcon, GhostIcon, GlobeIcon, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon,
-  PanelRightOpenIcon, PlusIcon, RetryIcon, SearchIcon, SettingsIcon, SlidersIcon, StopIcon, TerminalIcon, TitleIcon, TrashIcon, TreeViewIcon, TriangleAlertIcon,
+  PanelRightOpenIcon, PlusIcon, RetryIcon, SearchIcon, SettingsIcon, SlidersIcon, StopIcon, TerminalIcon, TitleIcon, TrashIcon, UndoIcon, TreeViewIcon, TriangleAlertIcon,
   WrenchIcon, XIcon,
-  ArrowRightIcon, BranchIcon, LaptopIcon, SummaryIcon, FilesPanelIcon, ListIcon, TreeIcon,
+  ArchiveIcon, ArrowRightIcon, BranchIcon, ForkIcon, LayersIcon, LockIcon, PaletteIcon, ShieldKeyholeIcon, SubagentsIcon, LaptopIcon, SummaryIcon, FilesPanelIcon, ListIcon, TreeIcon,
   HandIcon, LightningIcon, ListChecksIcon, PencilIcon, PinIcon, QuestionIcon, ShieldWarningIcon,
   BellIcon, BellOffIcon, ClockIcon, CodeIcon, EyeIcon, InfoIcon, MessageIcon, MoveIcon, PlugIcon, ZoomInIcon, ZoomOutIcon,
 } from './icons';

@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { Actions, AgentToolCallView } from '@yokai/workbench-contract';
-import { Button, ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, ComposeIcon, CopyButton,
-  FileTextIcon, FolderIcon, SearchIcon, StatusLabel, TerminalIcon, WrenchIcon, FileTypeIcon } from '@yokai/ui';
+import { Button, ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, ComposeIcon, CopyButton, FileTextIcon, FolderIcon, SearchIcon,
+  StatusLabel, TerminalIcon, WrenchIcon, FileTypeIcon, Notice, Loading } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { useTurnDetails } from '../data/turn-details';
 import { ToolDiff } from './tool-diff';
@@ -54,7 +54,7 @@ export function Disclosure({ label, summary, children, open, onOpenChange, varia
 function ToolIcon({ kind, title, failed }: { kind?: AgentToolCallView['kind']; title: string; failed: boolean }) {
   const Icon = kind ? toolIcons[kind]
     : title.startsWith('List files') ? FolderIcon : title.startsWith('Search') ? SearchIcon : WrenchIcon;
-  return <Icon size={14} className={`shrink-0 ${failed ? 'text-danger' : 'text-subtle'}`} />;
+  return <Icon size={16} className={`shrink-0 ${failed ? 'text-danger' : 'text-subtle'}`} />;
 }
 
 export function DetailsBlock({ label, text, flush }: { label: string; text: string; flush?: boolean }) {
@@ -90,7 +90,7 @@ function ToolMeta({ call }: { call: AgentToolCallView }) {
   const changes = call.status === 'completed' && !call.diffs?.some(({ truncated }) => truncated)
     ? call.diffs : undefined;
   return <>
-    {changes && changes.length > 0 && <span className="me-1.5 tabular-nums">
+    {changes && changes.length > 0 && <span className="me-2 tabular-nums">
       <span className="text-positive">+{changes.reduce((total, { added }) => total + (added ?? 0), 0)}</span>{' '}
       <span className="text-danger">−{changes.reduce((total, { removed }) => total + (removed ?? 0), 0)}</span>
     </span>}
@@ -157,14 +157,13 @@ function ToolDetails({ call, scope, openFile, open }: ToolDetailsProps & { open:
       {paths.map(({ path, line }) => <li key={path}>
         <Button className="h-auto! max-w-full justify-start px-0 text-start whitespace-normal! text-muted hover:text-ink hover:underline"
           onClick={() => openFile(call.id, path)}>
-          <FileTypeIcon path={path} size={13} />
+          <FileTypeIcon path={path} size={16} />
           <code className="min-w-0 bg-transparent p-0 font-mono wrap-anywhere">{path}{line ? `:${line}` : ''}</code>
         </Button>
       </li>)}
     </ul>}
-    {call.bodyKey && !body && <p role="status" className="px-3 py-2 text-muted">
-      {details.error ? `Couldn’t load these details. ${details.error.message}` : 'Loading details'}
-    </p>}
+    {call.bodyKey && !body && (details.error ? <Notice role="status" form="line" className="px-3 py-2">Couldn’t load these details. {details.error.message}</Notice>
+    : <Loading size="line" className="px-3 py-2">Loading details</Loading>)}
     {diffs?.map((diff) => {
       const text = body?.diffs?.find(({ path }) => path === diff.path);
       return text && <ToolDiff key={diff.path} scope={{ ...scope, toolCallId: call.id }} {...diff} {...text}

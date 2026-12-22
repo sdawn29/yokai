@@ -10,7 +10,7 @@ export function UserMessage({ children, steered, fresh, actions, find }: { find?
     <div role="group" aria-label="You" className="flex min-w-0 max-w-full flex-col items-end">
       <p className="conversation-message" data-find={find} data-fresh={fresh || undefined}><MentionText text={children} /></p>
       {steered && <span className="mt-1 flex items-center gap-1 pe-2 text-xs text-muted">
-        <CheckIcon size={13} className="text-positive" />Steered
+        <CheckIcon size={16} className="text-positive" />Steered
       </span>}
     </div>
     {actions}
@@ -19,9 +19,9 @@ export function UserMessage({ children, steered, fresh, actions, find }: { find?
 
 export function AgentReply({ provider, model, reaction, children }: { reaction?: ReactNode; provider?: AgentProvider; model?: string; children: ReactNode }) {
   const author = provider ? agentProviderNames[provider] : 'Yokai';
-  return <div role="group" aria-label={author} className="group/message grid w-full min-w-0 gap-2.5 self-start text-ui">
-    <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-subtle">
-      {provider && provider !== 'mock' ? <AgentLogo provider={provider} /> : <GhostIcon size={14} />}
+  return <div role="group" aria-label={author} className="group/message grid w-full min-w-0 gap-2 self-start text-ui">
+    <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-subtle">
+      {provider && provider !== 'mock' ? <AgentLogo provider={provider} /> : <GhostIcon size={16} />}
       <span aria-hidden="true" className="font-semibold text-ink">{author}</span>
       {model && <><span aria-hidden="true">·</span><span className="min-w-0 wrap-anywhere">{model}</span></>}
       {reaction}

@@ -3,6 +3,7 @@ import {
   Select as SdkSelect, SelectContent, SelectGroup, SelectGroupLabel, SelectItem, SelectItemIndicator,
   SelectLabel, SelectTrigger, SelectValue,
 } from '@ui-sdk/react/select';
+import { Chevron } from '../chevron/chevron';
 import { CheckIcon } from '../icons';
 import { Hinted } from '../tooltip/tooltip';
 
@@ -28,7 +29,7 @@ export function Select({ label, hint, value, items, onValueChange, disabled, ico
   icon?: ReactNode;
   side?: 'top' | 'bottom';
   align?: 'start' | 'end';
-  /** quiet: text only; filled: a selected fill; outline: the composer's outlined chip. */
+  /** quiet: text only; filled: a choice in Settings, with a chevron; outline: the composer's outlined chip. */
   variant?: 'quiet' | 'filled' | 'outline';
 }) {
   const chosen = items.find((item) => item.value === value);
@@ -42,32 +43,33 @@ export function Select({ label, hint, value, items, onValueChange, disabled, ico
       className={[
         'ui-press min-w-0 max-w-48 justify-start font-medium after:content-none enabled:hover:bg-raised enabled:hover:text-ink data-open:bg-selected data-open:text-ink disabled:opacity-60',
         variant === 'outline' ? 'ui-chip data-[tone=info]:bg-info-soft data-[tone=caution]:bg-caution-soft data-[tone=violet]:bg-violet-soft data-[tone=danger]:bg-danger-soft'
-          : 'inline-flex h-control items-center gap-1.5 rounded-control border-0 px-2.5 text-xs ' + (variant === 'filled' ? 'min-w-24 bg-selected text-ink' : 'bg-transparent text-muted'),
+          : 'inline-flex h-control items-center gap-2 rounded-control border-0 px-3 text-xs ' + (variant === 'filled' ? 'min-w-24 bg-selected text-ink' : 'bg-transparent text-muted'),
       ].join(' ')}>
       {triggerIcon && <span key={value} className={'ui-feedback grid shrink-0 place-items-center ' + (tone ?? 'text-muted')} aria-hidden="true">{triggerIcon}</span>}
       <SelectValue className={'min-w-0 truncate motion-safe:transition-colors ' + (tone ?? '')} />
+      {variant === 'filled' && <span className="ms-auto text-subtle"><Chevron /></span>}
     </SelectTrigger></Hinted>
     <SelectContent side={side} align={align} sideOffset={5} collisionPadding={12}
       className={[
-        'ui-overlay-surface ui-popup-motion ui-edge group/select z-50 h-auto max-h-[min(21rem,var(--available-height,21rem))] w-max max-w-[min(24rem,var(--available-width,100vw))] overflow-auto overscroll-contain rounded-surface p-1.5 shadow-overlay',
+        'ui-overlay-surface ui-popup-motion ui-edge group/select z-50 h-auto max-h-[min(21rem,var(--available-height,21rem))] w-max max-w-[min(24rem,var(--available-width,100vw))] overflow-auto overscroll-contain rounded-field p-1 shadow-overlay',
         variant === 'filled' ? 'min-w-[min(max(14rem,var(--anchor-width,0px)),var(--available-width,100vw))]'
           : 'min-w-[min(max(11rem,var(--anchor-width,0px)),var(--available-width,100vw))]',
       ].join(' ')}>
       <SelectGroup>
-        <SelectGroupLabel className="block px-2.5 py-1 text-xs font-medium text-muted">{label}</SelectGroupLabel>
+        <SelectGroupLabel className="block px-2 py-1 text-xs font-medium text-muted">{label}</SelectGroupLabel>
         {items.map((item) => item.icon ? <SelectItem value={item.value} label={item.label} key={item.value} data-tone={item.tone}
-          className={'flex items-start gap-2.5 rounded-control px-2.5 py-1.5 data-highlighted:bg-selected group-data-[modality=keyboard]/select:data-highlighted:ui-focus-ring ' + tones[item.tone ?? 'neutral'].selected}>
+          className={'flex items-start gap-2 rounded-control px-2 py-1 data-highlighted:bg-selected group-data-[modality=keyboard]/select:data-highlighted:ui-focus-ring ' + tones[item.tone ?? 'neutral'].selected}>
           <span aria-hidden="true" className={'mt-0.5 grid shrink-0 place-items-center ' + tones[item.tone ?? 'neutral'].text}>{item.icon}</span>
           <span className="grid min-w-0 flex-1">
             <span className={'text-ui font-medium wrap-break-word ' + (item.value === value ? tones[item.tone ?? 'neutral'].text : '')}>{item.label}</span>
             {item.detail && <span className="text-caption text-muted wrap-anywhere">{item.detail}</span>}
           </span>
         </SelectItem> : <SelectItem value={item.value} label={item.label} key={item.value}
-          className="flex min-h-control items-center gap-2 rounded-control px-2.5 py-1 text-ui data-highlighted:bg-selected data-selected:font-medium group-data-[modality=keyboard]/select:data-highlighted:ui-focus-ring">
+          className="flex min-h-control items-center gap-2 rounded-control px-2 py-1 text-ui data-highlighted:bg-selected data-selected:font-medium group-data-[modality=keyboard]/select:data-highlighted:ui-focus-ring">
           <span className="min-w-0 flex-1 whitespace-normal wrap-break-word">{item.label}</span>
           {item.detail && <span className="min-w-0 max-w-28 wrap-anywhere font-mono text-caption text-muted">{item.detail}</span>}
-          <span className="grid size-3.5 shrink-0 place-items-center">
-            <SelectItemIndicator><CheckIcon size={12} /></SelectItemIndicator>
+          <span className="grid size-4 shrink-0 place-items-center">
+            <SelectItemIndicator><CheckIcon size={16} /></SelectItemIndicator>
           </span>
         </SelectItem>)}
       </SelectGroup>

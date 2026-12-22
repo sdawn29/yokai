@@ -17,8 +17,8 @@ function WebPicture({ url, alt }: { url: URL; alt: string }) {
   const [load, setLoad] = useState(false);
   if (load) return <Picture alt={alt} queryKey={['reply-web-image', url.href]}
     read={(signal) => workbenchClient.agents.fetchReplyImage({ url: url.href }, { signal })} />;
-  return <span className="inline-flex max-w-full flex-col items-start gap-1 rounded-control border border-solid border-line px-2 py-1.5 text-xs">
-    <button type="button" className="rounded-control px-1.5 py-0.5 text-ink hover:bg-raised" onClick={() => setLoad(true)}>Load picture</button>
+  return <span className="inline-flex max-w-full flex-col items-start gap-1 rounded-control border border-solid border-line px-2 py-2 text-xs">
+    <button type="button" className="rounded-control px-2 py-0.5 text-ink hover:bg-raised" onClick={() => setLoad(true)}>Load picture</button>
     <span className="wrap-anywhere text-muted">{url.href}</span>
   </span>;
 }

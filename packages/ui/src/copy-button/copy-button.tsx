@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button } from '../button/button';
+import { IconButton } from '../icon-button/icon-button';
 import { CheckIcon, CopyIcon, TriangleAlertIcon } from '../icons';
 
 const feedback = { idle: '', copied: 'Copied', failed: 'Copy failed' };
@@ -19,8 +19,7 @@ export function CopyButton({ label, onCopy, className = '' }: {
   }, [status]);
 
   return <>
-    <Button type="button" aria-label={label} title={feedback[status] || 'Copy'}
-      className={`size-control min-h-control! shrink-0 justify-center rounded-control p-0 text-subtle hover:bg-raised hover:text-ink ${className}`}
+    <IconButton label={label} hint={feedback[status] || label} data-status={status} className={className}
       onClick={async () => {
         try {
           await onCopy();
@@ -29,9 +28,9 @@ export function CopyButton({ label, onCopy, className = '' }: {
           setStatus('failed');
         }
       }}>
-      {status === 'copied' ? <CheckIcon size={14} className="ui-feedback text-positive" />
-        : status === 'failed' ? <TriangleAlertIcon size={14} className="ui-feedback text-danger" /> : <CopyIcon size={14} className="ui-feedback" />}
-    </Button>
+      {status === 'copied' ? <CheckIcon size={16} className="ui-feedback text-positive" />
+        : status === 'failed' ? <TriangleAlertIcon size={16} className="ui-feedback text-danger" /> : <CopyIcon size={16} className="ui-feedback" />}
+    </IconButton>
     <span role="status" className="sr-only">{feedback[status]}</span>
   </>;
 }

@@ -1,12 +1,10 @@
 import { use, useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { ExpandIcon, Modal } from '@yokai/ui';
+import { ExpandIcon, Modal, IconButton, Button, Notice } from '@yokai/ui';
 import { CodeBlock } from './code-block';
 import { StreamingContext } from './context';
 import { useViewerZoom, ViewerHeader, ZoomButtons } from '../viewer-zoom';
 import { drawDiagram } from './draw-diagram';
-
-const action = 'h-6 shrink-0 whitespace-nowrap rounded-control text-subtle enabled:hover:bg-raised enabled:hover:text-ink disabled:opacity-50';
 
 function darkness(changed: () => void) {
   const observer = new MutationObserver(changed);
@@ -37,12 +35,8 @@ export function Diagram({ source, children }: { source: string; children: React.
   return <div className="flex min-w-0 flex-col gap-1">
     {picture?.url && <div className="flex flex-wrap items-center gap-1">
       {shown === 'diagram' && <ZoomButtons controls={controls} />}
-      <button type="button" className={`${action} ms-auto px-1.5 text-xs`}
-        onClick={() => setShown(shown === 'diagram' ? 'source' : 'diagram')}>{shown === 'diagram' ? 'Show source' : 'Show diagram'}</button>
-      {shown === 'diagram' && <button id={trigger} type="button" aria-label="Expand diagram" title="Expand diagram"
-        aria-haspopup="dialog" className={`${action} grid w-6 place-items-center`} onClick={() => setOpen(true)}>
-        <ExpandIcon size={15} />
-      </button>}
+      <Button className="ms-auto text-xs text-muted" onClick={() => setShown(shown === 'diagram' ? 'source' : 'diagram')}>{shown === 'diagram' ? 'Show source' : 'Show diagram'}</Button>
+      {shown === 'diagram' && <IconButton id={trigger} label="Expand diagram" aria-haspopup="dialog" onClick={() => setOpen(true)}><ExpandIcon size={16} /></IconButton>}
     </div>}
     {shown === 'diagram' && picture?.url ? <>
       <DiagramFrame controls={controls} url={picture.url} source={source} />
@@ -51,7 +45,7 @@ export function Diagram({ source, children }: { source: string; children: React.
         <ExpandedDiagram url={picture.url} source={source} close={() => setOpen(false)} />
       </Modal>, document.body)}
     </> : <CodeBlock language="mermaid">{children}</CodeBlock>}
-    {picture?.error && <p role="status" className="text-xs text-muted">Couldn’t draw this diagram. {picture.error}</p>}
+    {picture?.error && <Notice role="status" form="line">Couldn’t draw this diagram. {picture.error}</Notice>}
   </div>;
 }
 

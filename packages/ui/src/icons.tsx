@@ -7,7 +7,7 @@ const icons: Record<string, { body: string }> = solar.icons;
 
 /**
  * Workbench glyphs are the Solar linear set: 1.5 px strokes with rounded caps and soft corners, which sit with the
- * squircle surfaces. They inherit their parent's color; icon-only controls own the accessible name. The markup comes
+ * squircle surfaces. One meaning has one glyph, at 16 px, or 12 px for chevrons and status shapes. They inherit their parent's color; icon-only controls own the accessible name. The markup comes
  * only from the pinned icon package; a name chooses an entry and never becomes part of it.
  */
 function solarIcon(name: string) {
@@ -30,9 +30,17 @@ export const ArrowUpIcon = solarIcon('arrow-up');
 export const ArrowRightIcon = solarIcon('arrow-right');
 export const BranchIcon = solarIcon('git-branch');
 export const LaptopIcon = solarIcon('laptop');
-export const SummaryIcon = solarIcon('document-text');
+export const SummaryIcon = solarIcon('notes');
+export const SubagentsIcon = solarIcon('users-group-rounded');
+export const ForkIcon = solarIcon('branching-paths-up');
+export const LockIcon = solarIcon('lock-keyhole');
+export const ShieldKeyholeIcon = solarIcon('shield-keyhole');
+export const PaletteIcon = solarIcon('palette');
+export const LayersIcon = solarIcon('layers');
+export const ArchiveIcon = solarIcon('archive-down-minimalistic');
 export const CollapseIcon = solarIcon('quit-full-screen');
 export const ExpandIcon = solarIcon('full-screen');
+export const UndoIcon = solarIcon('undo-left-round');
 export const RetryIcon = solarIcon('refresh');
 export const DiffIcon = solarIcon('git-diff');
 export const FilesPanelIcon = solarIcon('folder-with-files');
@@ -52,9 +60,8 @@ export const CommandIcon = solarIcon('command');
 export const CopyIcon = solarIcon('copy');
 export const ComposeIcon = solarIcon('pen-new-square');
 export const CornerDownLeftIcon = solarIcon('arrow-left-down');
-export const EllipsisSolidIcon = drawn('<path fill="currentColor" d="M7 12a2 2 0 1 1-4 0a2 2 0 0 1 4 0Zm7 0a2 2 0 1 1-4 0a2 2 0 0 1 4 0Zm7 0a2 2 0 1 1-4 0a2 2 0 0 1 4 0Z"/>');
 /** One set of dots for every row and toolbar menu. */
-export const EllipsisIcon = EllipsisSolidIcon;
+export const EllipsisIcon = drawn('<path fill="currentColor" d="M7 12a2 2 0 1 1-4 0a2 2 0 0 1 4 0Zm7 0a2 2 0 1 1-4 0a2 2 0 0 1 4 0Zm7 0a2 2 0 1 1-4 0a2 2 0 0 1 4 0Z"/>');
 export const FileTextIcon = solarIcon('document-text');
 export const ImageIcon = solarIcon('gallery');
 export const PaperclipIcon = solarIcon('paperclip');

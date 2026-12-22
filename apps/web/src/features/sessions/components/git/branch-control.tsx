@@ -45,7 +45,7 @@ export function BranchControl({ scope, repositories, actions, variant, side }: {
     <Modal title={`Switch to ${asked?.branch.name ?? ''}?`} open={Boolean(asked)} onOpenChange={(next) => { if (!next) setAsked(undefined); }}>
       <p className="mt-2 text-ui text-muted">{stashing === 1 ? '1 file is' : `${stashing} files are`} uncommitted on <span className="font-mono">{asked && branchLabel(asked.repository)}</span>. Bring them along, or stash them and find them here later.</p>
       <div className="mt-4 flex flex-wrap justify-end gap-2">
-        <Button className="me-auto" onClick={() => setAsked(undefined)}>Cancel</Button>
+        <Button variant="secondary" onClick={() => setAsked(undefined)}>Cancel</Button>
         <Button variant="secondary" onClick={() => { void switchTo(asked!.repository, asked!.branch, true); setAsked(undefined); }}>Stash and switch</Button>
         <Button variant="primary" onClick={() => { void switchTo(asked!.repository, asked!.branch); setAsked(undefined); }}>Bring changes</Button>
       </div>

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, CircleXIcon, CopyButton, ExpandIcon, GlobeIcon, Modal, MoveIcon, RetryIcon, Toggle, Tooltip } from '@yokai/ui';
+import { Button, CopyButton, ExpandIcon, GlobeIcon, Modal, MoveIcon, RetryIcon, IconButton, Notice, Loading } from '@yokai/ui';
 import { ViewToggle } from './file-render';
-import { useViewerZoom, ViewerHeader, viewerAction } from './viewer-zoom';
+import { useViewerZoom, ViewerHeader } from './viewer-zoom';
 import { useQuery } from '@tanstack/react-query';
 import { workbenchClient } from '../../../platform/client';
 
@@ -55,8 +55,7 @@ function ExpandedPage({ title, frame, close }: { title: string; frame: React.Ref
 
   return <>
     <ViewerHeader title={title} controls={controls} close={close} closeLabel="Close expanded page">
-      <Toggle pressed={pan} onPressedChange={setPan} title="Pinch to zoom and drag to pan" aria-label="Pan"
-        className={`${viewerAction} grid w-control place-items-center hover:bg-raised data-pressed:bg-selected data-pressed:text-ink`}><MoveIcon size={16} /></Toggle>
+      <IconButton label="Pan" hint="Pinch to zoom and drag to pan" side="bottom" aria-pressed={pan} onClick={() => setPan(!pan)}><MoveIcon size={16} /></IconButton>
     </ViewerHeader>
     <div data-expanded-page ref={setFrame} tabIndex={0} role="region" aria-label="Page" onKeyDown={onKeyDown}
       className={`relative flex min-h-0 flex-1 overflow-auto bg-canvas p-4 [container-type:size] ${pan ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}>
@@ -125,8 +124,6 @@ function VisualFrame({ id, title, html, style, trigger, open, setOpen, onError, 
   </div>;
 }
 
-const iconButton = 'size-control min-h-control! shrink-0 justify-center rounded-control p-0 text-subtle hover:bg-raised hover:text-ink';
-
 /** The most a page can put in the message box at once. */
 const askLimit = 2000;
 
@@ -165,31 +162,23 @@ export function TurnVisual({ sessionId, turnId, visual, onPrompt }: {
     <figcaption className="flex min-w-0 items-center gap-1 text-xs text-muted">
       <span title={visual.title} className="min-w-0 flex-1 truncate">{visual.title}</span>
       {page.data && <>
-        {error && <Tooltip text="Reload page"><Button type="button" aria-label="Reload page" className={iconButton}
-          onClick={() => { setError(undefined); setReloads(reloads + 1); }}><RetryIcon size={16} /></Button></Tooltip>}
+        {error && <IconButton label="Reload page" onClick={() => { setError(undefined); setReloads(reloads + 1); }}><RetryIcon size={16} /></IconButton>}
         <ViewToggle label="Page view" preview={!source} onChange={(preview) => setSource(!preview)} />
         <CopyButton label="Copy source" onCopy={() => navigator.clipboard.writeText(page.data.html)} />
-        {!source && <Tooltip text="Expand page"><Button id={trigger} type="button" aria-label="Expand page" aria-haspopup="dialog"
-          className={iconButton} onClick={() => setOpen(true)}><ExpandIcon size={16} /></Button></Tooltip>}
+        {!source && <IconButton id={trigger} label="Expand page" aria-haspopup="dialog" onClick={() => setOpen(true)}><ExpandIcon size={16} /></IconButton>}
       </>}
     </figcaption>
-    {!page.data ? (page.error ? <p role="status" className="m-0 text-xs text-muted">{`Couldn’t show this page. ${page.error.message}`}</p>
-        : <div role="status" aria-label="Loading page" className="h-40 rounded-field bg-raised motion-safe:animate-pulse" />)
+    {!page.data ? (page.error ? <Notice role="status" form="line">Couldn’t show this page. {page.error.message}</Notice>
+        : <Loading className="min-h-40">Loading page</Loading>)
       : source ? <pre className="m-0 max-h-128 overflow-auto rounded-field border border-solid border-line p-3 text-xs">{page.data.html}</pre>
       // A reload is a new frame: the page is written into it once.
       : <VisualFrame key={reloads} open={open} setOpen={setOpen} trigger={trigger} id={visual.id} title={visual.title}
         html={page.data.html} style={style} onError={fail} onLink={ask} onPrompt={fill} />}
-    {error && !source && <div role="alert" className="flex items-start gap-2 rounded-field bg-danger-soft p-3">
-      <CircleXIcon aria-hidden="true" size={12} className="mt-0.75 shrink-0 text-danger" />
-      <div className="min-w-0">
-        <p className="text-ui font-semibold text-danger">This page stopped with an error</p>
-        <p className="text-xs leading-5 wrap-anywhere">{error}</p>
-      </div>
-    </div>}
+    {error && !source && <Notice title="This page stopped with an error">{error}</Notice>}
     {link && <div role="group" aria-label="Open link" className="flex items-center gap-2 rounded-field bg-raised py-1 pe-1 ps-3 text-xs">
       <GlobeIcon aria-hidden="true" size={16} className="shrink-0 text-subtle" />
       <span className="min-w-0 flex-1 text-muted break-all">{linkFailed ? 'Could not open link.' : link}</span>
-      <Button type="button" onClick={() => setLink(undefined)}>Cancel</Button>
+      <Button type="button" variant="secondary" onClick={() => setLink(undefined)}>Cancel</Button>
       <Button type="button" variant="primary" onClick={() => void workbenchClient.agents.openReplyLink(link).then(() => setLink(undefined), () => setLinkFailed(true))}>Open in browser</Button>
     </div>}
   </figure>;

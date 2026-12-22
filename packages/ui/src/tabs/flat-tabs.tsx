@@ -25,7 +25,7 @@ export function FlatTabs<Value extends string>({ label, tabs, value, onChange, c
     <TabsList aria-label={label} className="flex gap-1 border-0 p-0">
       {tabs.map((tab) => <TabsTab key={tab.value} value={tab.value}
         className={`ui-control mb-0 flex h-7 shrink-0 items-center rounded-control border-0 text-ui text-muted whitespace-nowrap
-          aria-[selected=false]:hover:bg-raised hover:text-ink aria-selected:bg-selected aria-selected:font-semibold aria-selected:text-ink ${compact ? 'gap-1.5 px-2' : 'gap-2 px-3'}`}>
+          aria-[selected=false]:hover:bg-raised hover:text-ink aria-selected:bg-selected aria-selected:font-semibold aria-selected:text-accent ${compact ? 'gap-2 px-2' : 'gap-2 px-3'}`}>
         {tab.label}
         {tab.suffix && (!compact || tab.value === value) && <span className="text-caption font-normal text-subtle">{tab.suffix}</span>}
       </TabsTab>)}

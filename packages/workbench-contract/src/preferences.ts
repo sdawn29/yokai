@@ -29,6 +29,7 @@ const fields = {
   threadTitles: z.enum(['generated', 'prompt']),
   confirmDelete: z.boolean(),
   theme: z.enum(['dark', 'light', 'system']),
+  palette: z.enum(['ink', 'ruri', 'matcha']),
   textSize: z.enum(['small', 'default', 'large']),
   fadeReplies: z.boolean(),
   motion: z.enum(['system', 'reduced']),
@@ -68,7 +69,7 @@ export type PreferencesPatch = z.infer<typeof preferencesPatch>;
 export const defaultPreferences: Preferences = {
   openOnLaunch: 'last', newThreadProject: 'last', keepAwake: true, confirmQuit: true, followUp: 'steer',
   threadTitles: 'generated', confirmDelete: true,
-  theme: 'dark', textSize: 'default', fadeReplies: true, motion: 'system',
+  theme: 'dark', palette: 'ink', textSize: 'default', fadeReplies: true, motion: 'system',
   notifyDone: 'unfocused', notifyAsk: 'unfocused', notifySound: false, dockBadge: true, notifyUpdates: true,
   agent: 'last', planMode: false, models: {}, helperModel: 'thread',
   access: 'ask', approvalMinutes: 10, shareTools: true, localTools: true,

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Button, PageGroup, SegmentedControl, SegmentedControlItem, Select, Switch } from '@yokai/ui';
+import { Button, PageGroup, Select, Switch, Segments } from '@yokai/ui';
 
 export interface SettingRow {
   id: string;
@@ -38,18 +38,7 @@ export function Toggle({ label, checked, onChange }: { label: string; checked: b
   return <Switch aria-label={label} checked={checked} onCheckedChange={onChange} />;
 }
 
-export function Segments<T extends string>({ label, value, options, onChange }: {
-  label: string; value: T; options: Option<T>[]; onChange(value: T): void;
-}) {
-  return <SegmentedControl aria-label={label} value={value} className="flex shrink-0 gap-0.5 rounded-control bg-inset p-0.5"
-    onValueChange={(next) => {
-      const chosen = options.find((option) => option.value === next);
-      if (chosen) onChange(chosen.value);
-    }}>
-    {options.map((option) => <SegmentedControlItem key={option.value} value={option.value}
-      className="ui-control min-h-6 rounded-control border-0 bg-transparent px-2 text-xs text-muted hover:text-ink aria-checked:bg-selected aria-checked:font-semibold aria-checked:text-ink">{option.label}</SegmentedControlItem>)}
-  </SegmentedControl>;
-}
+export { Segments };
 
 export function Choice<T extends string>({ label, value, options, onChange }: {
   label: string; value: T; options: Option<T>[]; onChange(value: T): void;

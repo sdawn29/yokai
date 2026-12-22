@@ -30,21 +30,25 @@ export function PageGroup({ label, id, action, children }: { label: string; id: 
   </section>;
 }
 
-/** Explains why an area is empty and offers one recovery action. */
-export function EmptyState({ title, description, icon, action, heading = 'h2' }: {
+/**
+ * Explains why an area is empty and offers one recovery action, in the middle of that area.
+ * Titles take no final period. A sidebar or menu says the same in one line of text instead.
+ */
+export function EmptyState({ title, description, icon, mark, action, heading = 'h2' }: {
   title: string;
   description?: string;
   icon?: ReactNode;
+  /** The Yokai face, for a whole page that cannot be shown. Replaces the icon. */
+  mark?: ReactNode;
   action?: ReactNode;
-  heading?: 'h2' | 'h3';
+  heading?: 'h1' | 'h2' | 'h3';
 }) {
   const Heading = heading;
-  // Flat and laid out at the page inset: an icon tile, a short reason and one way forward.
-  return <section className="flex min-w-0 flex-col items-start gap-2 py-2">
-    {icon && <span className="ui-emblem" aria-hidden="true">{icon}</span>}
-    <div className="grid min-w-0 gap-0.5">
-      <Heading className="text-sm font-semibold">{title}</Heading>
-      {description && <p className="text-ui text-muted">{description}</p>}
+  return <section className={`m-auto flex w-full max-w-md min-w-0 flex-col items-center text-center ${mark ? 'gap-4 p-8' : 'gap-3 px-4 py-6'}`}>
+    {mark ?? (icon && <span className="ui-emblem" aria-hidden="true">{icon}</span>)}
+    <div className="grid min-w-0 gap-1">
+      <Heading className={mark ? 'ui-page-title' : 'text-sm font-semibold'}>{title}</Heading>
+      {description && <p className="text-ui text-muted wrap-anywhere">{description}</p>}
     </div>
     {action}
   </section>;

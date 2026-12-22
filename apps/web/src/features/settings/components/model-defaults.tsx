@@ -36,7 +36,7 @@ export function ModelDefaults() {
     const listed = catalog?.options.map(({ id, name }) => ({ value: id, label: name })) ?? [];
     return {
       id: provider, label: name,
-      description: catalog ? undefined : 'Reading its model list',
+      description: catalog ? undefined : 'Loading its models',
       reset: chosen ? () => choose(provider) : undefined,
       control: <div className="flex flex-wrap justify-end gap-1">
         <Choice label={`${name} model`} value={chosen?.modelId ?? none}
@@ -51,6 +51,6 @@ export function ModelDefaults() {
   });
 
   return <PageGroup label="Model and effort by agent" id="settings-models">
-    {rows.length ? <SettingRows rows={rows} /> : <p className="text-ui text-muted">Set up an agent under Providers to choose its model.</p>}
+    {rows.length ? <SettingRows rows={rows} /> : <p className="ui-list px-3 py-3 text-ui text-muted">Set up an agent under Providers to choose its model.</p>}
   </PageGroup>;
 }

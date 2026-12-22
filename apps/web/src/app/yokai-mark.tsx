@@ -10,6 +10,20 @@ export function YokaiMark({ size = 20 }: { size?: number }) {
   </svg>;
 }
 
+/** The mark while a whole page is on its way: its eyes look around. */
+export function WorkingYokaiMark({ size = 40 }: { size?: number }) {
+  const mask = useId();
+  return <svg aria-hidden="true" focusable="false" width={size} height={size} viewBox="0 0 24 24" className="shrink-0 text-ink">
+    <mask id={mask}>
+      <rect width="24" height="24" fill="white" />
+      <g className="spirit-look"><g className="spirit-blink" fill="black">
+        <ellipse cx="9" cy="11.5" rx="1.4" ry="2.8" /><ellipse cx="15" cy="11.5" rx="1.4" ry="2.8" />
+      </g></g>
+    </mask>
+    <path mask={`url(#${mask})`} fill="currentColor" d={body} />
+  </svg>;
+}
+
 /** How far the watching eyes travel inside the mark, and how near the pointer must be for less than that. */
 const gaze = { x: 2.4, y: 2, reach: 160 };
 

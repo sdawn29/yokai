@@ -2,7 +2,7 @@ import { useSelectionMotion } from '../../../app/workbench-motion';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, RefObject } from 'react';
 import type { AgentTurnView } from '@yokai/workbench-contract';
-import { Button, ChevronDownIcon, SearchField, SearchIcon, XIcon } from '@yokai/ui';
+import { SearchField, SearchIcon, XIcon, IconButton, ArrowUpIcon, ArrowDownIcon } from '@yokai/ui';
 import { useShortcut } from '../../shortcuts';
 import { findLimit, findMatches, findPattern } from '../find';
 import type { FindMatch } from '../find';
@@ -165,22 +165,18 @@ export function useThreadFind(turns: AgentTurnView[], log: RefObject<HTMLDivElem
   const bar = open && <div role="search" aria-label="Find in thread" onKeyDown={onKeyDown}
     className="ui-thread-find absolute top-3 right-3 z-10 w-[min(22rem,calc(100%-1.5rem))]">
     <div className="flex items-center gap-1">
-      <SearchIcon size={14} aria-hidden="true" className="ms-1.5 shrink-0 text-subtle" />
+      <SearchIcon size={16} aria-hidden="true" className="ms-2 shrink-0 text-subtle" />
       <SearchField ref={input} autoFocus label="Find in thread" value={query} maxLength={200} spellCheck={false} autoComplete="off"
         className="flex-1 border-0! bg-transparent!" onValueChange={(value) => { setQuery(value); setActive(0); }} />
       <span aria-live="polite" className={`min-w-10 text-center text-xs tabular-nums ${count === '0/0' ? 'text-danger' : 'text-subtle'}`}>{count}</span>
-      <Button aria-label="Previous match" disabled={!matches.length} onClick={() => step(-1)} className="size-7! justify-center">
-        <ChevronDownIcon size={14} className="rotate-180" />
-      </Button>
-      <Button aria-label="Next match" disabled={!matches.length} onClick={() => step(1)} className="size-7! justify-center">
-        <ChevronDownIcon size={14} />
-      </Button>
-      <Button aria-label="Close find" onClick={close} className="size-7! justify-center"><XIcon size={14} /></Button>
+      <IconButton label="Previous match" side="bottom" disabled={!matches.length} onClick={() => step(-1)}><ArrowUpIcon size={16} /></IconButton>
+      <IconButton label="Next match" side="bottom" disabled={!matches.length} onClick={() => step(1)}><ArrowDownIcon size={16} /></IconButton>
+      <IconButton label="Close find" side="bottom" onClick={close}><XIcon size={16} /></IconButton>
     </div>
     {matches.length > 0 && <ul ref={list} aria-label="Matches" className="m-0 mt-1 max-h-64 list-none overflow-y-auto border-t border-line p-0 pt-1">
       {matches.map((found, at) => <li key={`${found.turnId}:${found.part}:${found.nth}`}>
         <button type="button" aria-current={at === index || undefined} onClick={() => go(at)}
-          className={`flex w-full cursor-pointer gap-2 rounded-control border-0 px-1.5 py-1 text-start text-xs hover:bg-raised ${at === index ? 'bg-selected' : 'bg-transparent'}`}>
+          className={`flex w-full cursor-pointer gap-2 rounded-control border-0 px-2 py-1 text-start text-xs hover:bg-raised ${at === index ? 'bg-selected' : 'bg-transparent'}`}>
           <span className="w-10 shrink-0 text-subtle">{found.author}</span>
           <span className="min-w-0 truncate text-muted">{found.snippet[0]}<b className="font-semibold text-ink">{found.snippet[1]}</b>{found.snippet[2]}</span>
         </button>

@@ -14,7 +14,7 @@ export function Tooltip({ text, shortcut, side = 'top', disabled = false, classN
   return <SdkTooltip disabled={disabled}>
     <TooltipTrigger render={children} />
     {!disabled && <TooltipContent side={side} sideOffset={6}
-      className={`ui-overlay-surface ui-popup-motion z-[60] max-w-64 wrap-anywhere rounded-control px-2 py-1 text-xs shadow-overlay ${className}`}>
+      className={`ui-overlay-surface ui-popup-motion ui-edge z-[60] max-w-64 wrap-anywhere rounded-control px-2 py-1 text-xs shadow-overlay ${className}`}>
       {text}
       {shortcut && <Keycaps keys={shortcut} className="ms-2 align-middle" />}
     </TooltipContent>}

@@ -58,7 +58,7 @@
   }
 
   .sidebar-toolbar, .workspace-header {
-    @apply rule-b flex min-h-toolbar items-center justify-between gap-1.5;
+    @apply rule-b flex min-h-toolbar items-center justify-between gap-2;
   }
 
   .workspace-shell[data-native-traffic-lights="true"] :is(.sidebar-toolbar, .workspace-header) {
@@ -98,7 +98,7 @@
   .sidebar-header { @apply min-w-0 shrink-0; }
   .sidebar-toolbar { @apply px-2; }
   .sidebar-brand {
-    @apply inline-flex items-center gap-1.5 text-base leading-none font-bold whitespace-nowrap;
+    @apply inline-flex items-center gap-2 text-base leading-none font-bold whitespace-nowrap;
     font-family: Outfit, var(--font-sans);
   }
   .sidebar-history { @apply flex items-center gap-0.5; }
@@ -115,8 +115,7 @@
   /* A thread or project row with its actions laid over the end. */
   .thread-row { @apply relative flex min-w-0; }
   .thread-row > .section-link { @apply min-w-0; }
-  .thread-row-actions { @apply absolute end-0.5 top-0.5 flex opacity-0; }
-  .thread-row-actions button { @apply h-6.5 min-h-0; }
+  .thread-row-actions { @apply absolute end-0.5 top-px flex opacity-0; }
   .thread-row-actions button[aria-haspopup] { @apply bg-transparent!; }
   .thread-row:is(:hover, :focus-within, :has([data-popup-open])) > .thread-row-actions { @apply opacity-100; }
   .thread-row:is(:hover, :focus-within) .thread-meta { @apply invisible; }
@@ -124,22 +123,20 @@
   .thread-notices { @apply w-80; }
   .section-nav-link {
     @apply grid size-main shrink-0 place-items-center rounded-control border-0 bg-transparent p-0 text-muted no-underline hover:bg-raised hover:text-ink
-      aria-[current=page]:bg-selected aria-[current=page]:text-ink ui-press;
+      aria-[current=page]:bg-selected aria-[current=page]:text-accent ui-press;
   }
   .utility-pane { @apply rule-t relative min-w-0 bg-canvas; grid-column: 2; }
-  /* 32 px page inset (16 px when narrow), 24 px between sections, 760 px of readable content. */
-  .page-content { @apply me-auto flex w-full max-w-[51.5rem] flex-col gap-6 px-4 py-6 md:px-8; }
-  /* Settings, Extensions and Tools sit in the middle of the workspace. */
-  .page-content.page-centered { @apply mx-auto; }
+  /* Every page sits in the middle of the workspace: 32 px inset (16 px when narrow), 24 px between sections, 760 px of readable content. */
+  .page-content { @apply mx-auto flex w-full flex-auto shrink-0 max-w-[51.5rem] flex-col gap-6 px-4 py-6 md:px-8; }
   .section-heading { @apply flex min-h-6 items-center justify-between gap-1 px-2 pt-3 pb-0.5; }
   .section-link {
-    @apply flex min-h-[1.875rem] min-w-0 items-center gap-2.5 rounded-control border-0 bg-transparent px-2 py-1 text-ui text-ink no-underline
+    @apply flex min-h-[1.875rem] min-w-0 items-center gap-2 rounded-control border-0 bg-transparent px-2 py-1 text-ui text-ink no-underline
       hover:bg-raised aria-[current=page]:bg-selected aria-[current=true]:bg-selected motion-safe:transition-colors;
   }
   .section-link:active, .ui-list-link:active { @apply bg-selected; }
-  .section-item { @apply text-muted hover:text-ink aria-[current=page]:text-ink aria-[current=true]:text-ink; }
-  .action-link { @apply ui-edge inline-flex min-h-control w-fit items-center gap-1.5 rounded-control bg-raised px-3 text-ui font-medium text-ink no-underline hover:bg-selected ui-press; }
-  .workspace-caption { @apply hidden max-w-40 truncate rounded-control bg-sidebar px-1.5 py-0.5; }
+  .section-item { @apply text-muted hover:text-ink aria-[current=page]:text-accent aria-[current=true]:text-accent; }
+  .action-link { @apply inline-flex min-h-control w-fit items-center gap-2 rounded-control bg-raised px-3 text-ui font-medium text-ink no-underline hover:bg-selected ui-press; }
+  .workspace-caption { @apply hidden max-w-40 truncate rounded-control bg-sidebar px-2 py-0.5; }
   .activity-shimmer { color: var(--color-ink); }
   @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
     .activity-shimmer {
@@ -171,7 +168,7 @@
   .after-reply:empty { display: none; }
   article:has(.stream-word) .after-reply { opacity: 0; }
   .conversation-message {
-    @apply ui-squircle min-w-0 max-w-full rounded-surface bg-raised px-3.5 py-2 text-chat whitespace-pre-wrap wrap-anywhere;
+    @apply ui-squircle min-w-0 max-w-full rounded-surface bg-raised px-4 py-2 text-chat whitespace-pre-wrap wrap-anywhere;
   }
 
   .markdown-reply { @apply text-chat; }
@@ -187,26 +184,36 @@
   .markdown-reply li::marker { @apply text-subtle; }
   .markdown-reply li + li { @apply mt-1; }
   .markdown-reply li.task-list-item { @apply -ms-5 list-none; }
-  .markdown-reply li.task-list-item input { @apply me-1.5 accent-muted; }
+  .markdown-reply li.task-list-item input { @apply me-2 accent-muted; }
   .markdown-reply blockquote { @apply border-s-2 border-edge ps-3 text-muted; }
-  .markdown-reply a { @apply text-info underline decoration-transparent underline-offset-2 hover:decoration-current; }
-  .markdown-reply :not(pre) > code { @apply rounded-md bg-ink/8 px-1.25 py-px font-mono text-xs; }
+  .markdown-reply a { @apply text-link underline decoration-transparent underline-offset-2 hover:decoration-current; }
+  .markdown-reply :not(pre) > code { @apply rounded-md bg-ink/8 px-1 py-px font-mono text-xs; }
   .markdown-reply pre > code {
     @apply rounded-none bg-transparent p-0;
     font-size: inherit;
   }
   .markdown-reply .reply-table { @apply overflow-x-auto rounded-field border border-solid border-line; }
   .markdown-reply table { @apply w-full border-collapse; }
-  .markdown-reply :is(th, td) { @apply rule-b px-3 py-1.5 text-start; }
+  .markdown-reply :is(th, td) { @apply rule-b px-3 py-2 text-start; }
   .markdown-reply tbody tr:last-child td { @apply border-b-0; }
   /* A header stays on one line; a table too wide for the reply scrolls sideways. */
   .markdown-reply th { @apply text-xs leading-5.5 font-semibold whitespace-nowrap text-subtle; }
   .markdown-reply hr { @apply rule-t my-6; }
   /* A file is its icon and a monospace name in the link color; a long name wraps instead of widening the table. */
-  .markdown-reply .reply-file { @apply text-start break-all text-info hover:underline; }
+  .markdown-reply .reply-file { @apply text-start break-all text-link hover:underline; }
   .markdown-reply .reply-file > svg { @apply relative -top-px me-1 inline-block align-middle; }
   .markdown-reply > svg[role="img"] { @apply max-w-full; }
   .markdown-reply details > summary { @apply cursor-pointer text-muted; }
+  .markdown-reply kbd { @apply rounded-md bg-ink/8 px-1 py-px font-mono text-xs; }
+  .markdown-reply mark { @apply rounded-md bg-ink/16 px-1 text-ink; }
+  .markdown-reply ins { @apply underline; }
+  .markdown-reply del { @apply text-muted; }
+  .markdown-reply abbr[title] { @apply cursor-help underline decoration-dotted underline-offset-2; }
+  .markdown-reply dt { @apply font-semibold; }
+  .markdown-reply dd { @apply ps-5 text-muted; }
+  .markdown-reply figure { @apply flex flex-col gap-2; }
+  .markdown-reply figcaption { @apply text-xs text-muted; }
+  .markdown-reply .footnotes { @apply rule-t pt-3 text-xs text-muted; }
   .markdown-reply details > summary ~ * { @apply mt-2; }
   .markdown-reply blockquote[data-alert]::before { @apply block text-xs font-semibold text-ink; }
   .markdown-reply blockquote[data-alert="note"]::before { content: "Note"; }
@@ -377,7 +384,7 @@
   .workspace-shell[data-pane-drag], .workspace-shell[data-pane-drag] * { cursor: col-resize; user-select: none; }
   .workspace-shell[data-pane-armed="true"] .utility-pane { border-left-color: var(--color-ink); }
   .pane-fill-hint {
-    @apply pointer-events-none absolute z-[9] rounded-control border border-edge bg-selected px-3 py-1.5 text-xs whitespace-nowrap;
+    @apply pointer-events-none absolute z-[9] rounded-control border border-edge bg-selected px-3 py-2 text-xs whitespace-nowrap;
     top: 50%;
     left: calc(var(--pane-left, var(--left-width)) + 1rem);
     translate: 0 -50%;
@@ -442,15 +449,6 @@
   .composer-action[data-running="false"] .stop-symbol,
   .drop-target[data-over="false"] { opacity: 0; }
 
-  .loading-placeholder::after {
-    content: "";
-    @apply mt-3 block h-2.5 w-full max-w-64 rounded-sm;
-    background: linear-gradient(90deg, var(--color-raised), var(--color-selected), var(--color-raised));
-    background-size: 200% 100%;
-    box-shadow: 0 1rem var(--color-raised);
-    margin-bottom: 1rem;
-  }
-
   @media (prefers-reduced-motion: no-preference) {
     .composer-action .stop-symbol {
       transition: opacity 120ms var(--ease-out), scale 150ms var(--ease-out), color 120ms ease;
@@ -465,11 +463,6 @@
     .session-composer [role="alert"], .reveal-detail {
       transition: opacity 150ms var(--ease-out), translate 180ms var(--ease-out);
       @starting-style { opacity: 0; translate: 0 5px; }
-    }
-    .loading-placeholder::after { animation: activity-shimmer 1.8s linear infinite; }
-    :is(.page-content, [data-slot="resizable-panel"]):has(> .loading-placeholder) { opacity: 0.8; }
-    :is(.page-content, [data-slot="resizable-panel"]):not(:has(> .loading-placeholder)) {
-      transition: opacity 160ms var(--ease-out);
     }
     .welcome-mark > svg {
       transition: scale 240ms var(--ease-out), opacity 180ms var(--ease-out);
@@ -523,13 +516,6 @@
   0%, 100% { translate: 0; }
   45% { translate: 0 2px; }
 }
-@keyframes command-turn { to { rotate: 1turn; } }
-@keyframes draw-check { from { stroke-dashoffset: 24; } }
-
-.thread-exit {
-  @apply pointer-events-none absolute inset-x-2 truncate ps-8 text-ui text-muted;
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .moving-selection {
     position: relative;
@@ -563,7 +549,6 @@
     background: none;
     color: var(--color-ink);
   }
-  .command-progress { animation: command-turn 1s linear infinite; }
   [data-working="edit"] .spirit-look { animation: spirit-write 1s steps(4) infinite; }
   [data-working="execute"] :is(.spirit-look, .spirit-blink) { animation: none; }
   [data-mood="waiting"] .spirit-look { transform: translate(1.5px, 2px); }

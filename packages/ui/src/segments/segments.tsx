@@ -1,0 +1,15 @@
+import { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
+
+/** One of a few short choices, all in view. */
+export function Segments<T extends string>({ label, value, options, onChange }: {
+  label: string; value: T; options: readonly { value: T; label: string }[]; onChange(value: T): void;
+}) {
+  return <SegmentedControl aria-label={label} value={value} className="flex w-fit shrink-0 gap-0.5 rounded-control bg-inset p-0.5"
+    onValueChange={(next) => {
+      const chosen = options.find((option) => option.value === next);
+      if (chosen) onChange(chosen.value);
+    }}>
+    {options.map((option) => <SegmentedControlItem key={option.value} value={option.value}
+      className="ui-control min-h-6 rounded-md border-0 bg-transparent px-3 text-xs text-muted hover:text-ink aria-checked:bg-selected aria-checked:font-semibold aria-checked:text-ink">{option.label}</SegmentedControlItem>)}
+  </SegmentedControl>;
+}

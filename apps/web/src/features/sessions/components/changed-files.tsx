@@ -1,7 +1,7 @@
 import { changedFiles, turnPatches } from '@yokai/workbench-contract';
 import { useMemo, useState } from 'react';
 import type { AgentTurnView, TurnPatch } from '@yokai/workbench-contract';
-import { Button, ChevronRightIcon, FileTypeIcon } from '@yokai/ui';
+import { Button, ChevronRightIcon, FileTypeIcon, Notice, Loading } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import { turnStamp, useTurnDetails } from '../data/turn-details';
 import { DiffTable, DiffViewSwitch } from './tool-diff';
@@ -29,9 +29,8 @@ type PatchSummary = NonNullable<AgentTurnView['patches']>[number];
 function PatchLines({ sessionId, turn, path }: { sessionId: string; turn: AgentTurnView; path: string }) {
   const details = useTurnDetails({ sessionId, turnId: turn.id }, turnStamp(turn), true);
   const patch = useMemo(() => turnPatches(details.data?.turnDiff)?.find((entry) => entry.path === path), [details.data, path]);
-  if (!patch) return <p role="status" className="px-3 py-1 text-muted">
-    {details.error ? `Couldn’t load these changes. ${details.error.message}` : 'Loading changes'}
-  </p>;
+  if (!patch) return details.error ? <Notice role="status" form="line" className="px-3 py-1">Couldn’t load these changes. {details.error.message}</Notice>
+    : <Loading size="line" className="px-3 py-1">Loading changes</Loading>;
   return <div tabIndex={0} role="region" aria-label={`Turn diff for ${path}`} className="max-h-80 overflow-auto">
     <PatchView patch={patch} />
   </div>;

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { WorkspaceEntry, WorkspaceScope } from '@yokai/workbench-contract';
-import { Button, FileTypeIcon, SearchField } from '@yokai/ui';
+import { Button, FileTypeIcon, SearchField, Notice, Loading } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { nameIn, splitName } from './workspace-names';
 
@@ -38,22 +38,22 @@ export function FileSearch({ scope, roots, query, onQueryChange, onOpen }: {
         }} />
     </div>
     {wanted && <div className="min-h-0 flex-1 overflow-auto overscroll-contain p-1">
-      {error ? <p role="alert" className="px-1.5 text-xs wrap-anywhere">{error.message}</p>
-        : !data ? <p role="status" className="px-1.5 text-xs text-muted">Searching</p>
-          : !data.entries.length ? <p role="status" className="px-1.5 text-xs text-muted">No matching files.</p>
+      {error ? <Notice form="line" className="px-2">{error.message}</Notice>
+        : !data ? <Loading size="line" className="px-2">Searching</Loading>
+          : !data.entries.length ? <p role="status" className="px-2 text-xs text-muted">No matching files.</p>
             : <ul aria-label="Matching files">{data.entries.map(({ path }) => {
               const name = nameIn(roots, path);
               const { folder, base } = splitName(name);
               return <li key={path}>
                 <Button aria-label={name} onClick={() => onOpen(path)}
-                  className="w-full min-w-0 justify-start gap-1.5 rounded-control px-1.5 text-start text-xs font-normal">
+                  className="w-full min-w-0 justify-start gap-2 rounded-control px-2 text-start text-xs font-normal">
                   <FileTypeIcon path={path} />
                   <span className="min-w-0 shrink-0 truncate">{base}</span>
                   <span className="min-w-0 truncate text-subtle">{folder}</span>
                 </Button>
               </li>;
             })}</ul>}
-      {data?.limited && <p className="px-1.5 pt-1 text-xs text-muted">Only some matches are shown.</p>}
+      {data?.limited && <p className="px-2 pt-1 text-xs text-muted">Only some matches are shown.</p>}
     </div>}
   </>;
 }

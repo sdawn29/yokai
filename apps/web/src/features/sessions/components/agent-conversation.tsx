@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario, replyParts } from '@yokai/workbench-contract';
 import type { AccessLevel, AgentModelSettings, AgentSessionView, MockScenario, NativeModels, AgentAttachment } from '@yokai/workbench-contract';
-import { ArrowDownIcon, Button, CircleXIcon, Select, SlidersIcon, Tooltip } from '@yokai/ui';
+import { ArrowDownIcon, Button, Select, SlidersIcon, Tooltip, Notice } from '@yokai/ui';
 import { paths } from '../../../config/constants';
 import { useHint, useShortcut } from '../../shortcuts';
 import { YokaiMark } from '../../../app/yokai-mark';
@@ -90,6 +90,11 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const [history] = useState(() => new Map(session.turns.map((turn) => [turn.id, turn.steers?.length ?? 0])));
   const latest = session.turns.at(-1);
   const active = latest?.status === 'running' ? latest : undefined;
+  // A subagent pill belongs to the turn that called it: work is credited to the latest turn when first seen, and work already listed when the thread opens to none.
+  const workTurns = useRef<{ sessionId: string; turns: Map<string, string | undefined> }>({ sessionId: '', turns: new Map() });
+  if (workTurns.current.sessionId !== session.id) workTurns.current = { sessionId: session.id, turns: new Map(session.work?.map(({ id }) => [id, active?.id])) };
+  for (const { id } of session.work ?? []) if (!workTurns.current.turns.has(id)) workTurns.current.turns.set(id, latest?.id);
+  const turnWork = session.work?.filter(({ id }) => latest && workTurns.current.turns.get(id) === latest.id);
   const approval = active?.approval?.status === 'pending' ? active.approval : undefined;
   const [decision, setDecision] = useState<string>();
   useEffect(() => {
@@ -264,13 +269,9 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
             {hasReply && <AgentReply provider={turn.provider ?? session.provider} model={turn.model?.name} reaction={turn === latest && <TurnReaction status={turn.status} />}>
               {turn.questions?.map((request) => request.status !== 'pending' &&
                 <QuestionRecord key={request.id} request={{ ...request, status: request.status }} />)}
-              {turn.notices?.map((notice, index) => <div key={index} role="status" className="flex items-start gap-2 rounded-field bg-danger-soft p-3">
-                <CircleXIcon aria-hidden="true" size={12} className="mt-0.75 shrink-0 text-danger" />
-                <div className="min-w-0">
-                  <p className="text-ui font-semibold text-danger">{typeof notice === 'string' ? 'Request denied: too large to show' : notice.title}</p>
-                  <p className="text-xs leading-5 wrap-anywhere">{typeof notice === 'string' ? notice : notice.text}</p>
-                </div>
-              </div>)}
+              {turn.notices?.map((notice, index) => <Notice key={index} role="status" title={typeof notice === 'string' ? 'Request denied: too large to show' : notice.title}>
+                {typeof notice === 'string' ? notice : notice.text}
+              </Notice>)}
               {parts.map((part) => {
                 if (part.kind === 'visual') return <TurnVisual key={part.visual.id} sessionId={session.id} turnId={turn.id} visual={part.visual} onPrompt={editPrompt} />;
                 if (part.kind === 'text') return <div key={part.key} className="contents" data-find={part.key}>
@@ -296,15 +297,9 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
               {turn.responseTruncated && <p className="text-xs text-muted">The response exceeded the transcript display limit.</p>}
               {turn.status === 'stopped' && <p className="text-xs text-muted">Response stopped.</p>}
               {turn.status === 'interrupted' && <p className="text-xs text-muted">Response interrupted when Yokai closed.</p>}
-              {turn.error && <div role="alert" className="flex items-start gap-2 rounded-field bg-danger-soft p-3">
-                <CircleXIcon aria-hidden="true" size={12} className="mt-0.75 shrink-0 text-danger" />
-                <div className="min-w-0">
-                  <p className="text-ui font-semibold text-danger">The turn failed</p>
-                  <p className="text-xs leading-5 wrap-anywhere">{turn.error}</p>
-                </div>
-              </div>}
+              {turn.error && <Notice title="The turn failed">{turn.error}</Notice>}
               {/* Arrives once the text above has finished appearing. */}
-              {turn.status !== 'running' && <div className="after-reply grid min-w-0 gap-2.5">
+              {turn.status !== 'running' && <div className="after-reply grid min-w-0 gap-2">
                 <ChangedFiles turn={turn} onViewChanges={() => viewChanges(turn.id)} />
                 <ReplyActions response={turn.response}
                   // When the reply finished.
@@ -321,19 +316,19 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
                     log.current?.focus();
                     sendPrompt(turn.prompt);
                   } : undefined} />
-                {forkTarget && fork.error && <p role="alert" className="text-xs text-danger">Couldn’t fork this reply. {fork.error.message}</p>}
+                {forkTarget && fork.error && <Notice form="line">Couldn’t fork this reply. {fork.error.message}</Notice>}
               </div>}
             </AgentReply>}
           </article>;
         }}</TurnList></ReplyContext>
-        {actions.error && !connectionError && <p role="alert" className="text-ui">{actions.error.message}</p>}
+        {actions.error && !connectionError && <Notice>{actions.error.message}</Notice>}
       </div>
     </div>
     </div>
     {away && <div className="relative h-0 shrink-0">
       <Button variant="secondary" onClick={jumpToLatest}
-        className="reveal-detail absolute bottom-2 left-1/2 -translate-x-1/2 gap-1.5 rounded-control text-xs shadow-overlay">
-        <ArrowDownIcon size={13} />Jump to latest
+        className="reveal-detail absolute bottom-2 left-1/2 -translate-x-1/2 gap-2 rounded-control text-xs shadow-overlay">
+        <ArrowDownIcon size={16} />Jump to latest
       </Button>
     </div>}
     <p role="status" className="sr-only">
@@ -344,8 +339,8 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
     {showConnectionOptions && <div className="rule-t conversation-column flex shrink-0 flex-wrap items-center justify-between gap-2 py-3">
       <div className="min-w-0 text-xs text-muted">
         {isNativeAgent(session.provider) && <p>To continue, enable this thread’s provider and configure its model in Settings → Local models.</p>}
-        {providerUnavailable && <p>{providerName} is unavailable. Check Settings → Providers.</p>}
-        {connectionError && !providerUnavailable && <p role="alert" className="wrap-anywhere">Couldn’t reconnect. {connectionError.message}</p>}
+        {providerUnavailable && <Notice form="line" tone="caution">{providerName} is unavailable. Check Settings → Providers.</Notice>}
+        {connectionError && !providerUnavailable && <Notice form="line">Couldn’t reconnect. {connectionError.message}</Notice>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {canReconnect && connectionError && !providerUnavailable && <Button variant="secondary"
@@ -366,9 +361,9 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
         <Link to={paths.home} search={{ session: 'new', project: session.projectId, agent: session.provider }} className="action-link">Start a new thread</Link>
       </div>
     </div>}
-    {session.work?.length ? <AgentWorkLink work={session.work} onOpen={openSubagents} /> : null}
+    {turnWork?.length ? <AgentWorkLink work={turnWork} onOpen={openSubagents} /> : null}
     {decision && !approval && !question && <p role="status" className="conversation-column motion-change pb-2 text-xs text-muted">{decision}</p>}
-    {(approval || question || plan) && <div className="conversation-column flex min-h-0 flex-col pb-2 pt-1.5">
+    {(approval || question || plan) && <div className="conversation-column flex min-h-0 flex-col pb-2 pt-2">
       {approval && active ? <PendingApproval key={approval.id} approval={approval} disabled={actions.isPending}
         provider={active.provider ?? session.provider}
         onAnswer={(approve, acceptEdits) => {
@@ -403,9 +398,9 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       placeholder={approval ? 'Waiting for your approval above' : question ? 'Waiting for your answer above'
         : queueing ? 'Queue a message for after this response' : canSteer ? 'Guide the current response' : askSwitch?.active ? 'Ask about the code' : planSwitch?.active ? 'Describe what to plan or revise' : !isMock ? `Message ${providerName}` : 'Message the mock agent'}
       feedback={<>
-        {steering.error && (steering.variables?.type === 'steer' || steering.variables?.type === 'queue') && <p role="alert" className="px-2 pb-1.5 text-xs text-danger">{steering.error.message}</p>}
-        {(canSteer || queueing) && Boolean(attachments?.length) && <p className="px-2 pb-1.5 text-xs text-muted">Remove files to send a message now, or send them after this response.</p>}
-        {session.queued && <div className="flex items-center gap-2 px-2 pb-1.5 text-xs">
+        {steering.error && (steering.variables?.type === 'steer' || steering.variables?.type === 'queue') && <Notice form="line" className="px-2 pb-2">{steering.error.message}</Notice>}
+        {(canSteer || queueing) && Boolean(attachments?.length) && <p className="px-2 pb-2 text-xs text-muted">Remove files to send a message now, or send them after this response.</p>}
+        {session.queued && <div className="flex items-center gap-2 px-2 pb-2 text-xs">
           <p role="status" className="min-w-0 flex-1 truncate text-muted">Queued{active ? '' : ', not sent'}: {session.queued}</p>
           <Button variant="ghost" onClick={() => {
             editPrompt(session.queued!);
@@ -414,22 +409,22 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
           <Button variant="ghost" onClick={() => actions.mutate({ type: 'queue', args: { sessionId: session.id, prompt: null } })}>Remove</Button>
         </div>}
         <ModelCatalogFeedback catalogs={catalogs} />
-        {session.contextLimitReached && !active && <p role="status" className="px-2 pb-1.5 text-xs text-muted">
+        {session.contextLimitReached && !active && <p role="status" className="px-2 pb-2 text-xs text-muted">
           Your next message will start a fresh {providerName} session with a shorter version of the saved context.
         </p>}
-        {usingTranscript && <div className="flex flex-wrap items-center justify-between gap-1 px-2 pb-1.5 text-xs text-muted">
+        {usingTranscript && <div className="flex flex-wrap items-center justify-between gap-1 px-2 pb-2 text-xs text-muted">
           <p>Your next message will send recent saved prompts and replies to a fresh {providerName} session.</p>
           {!noSavedSession && <Button variant="ghost" disabled={busy} onClick={() => setConnectionView('returning')}>Connection options</Button>}
         </div>}
-        {providerUnavailable && !showConnectionOptions && <p role="status" className="px-2 pb-1.5 text-xs text-muted">
+        {providerUnavailable && !showConnectionOptions && <p role="status" className="px-2 pb-2 text-xs text-muted">
           {providerName} is unavailable. Choose another model or check Settings → Providers.
         </p>}
-        {session.newAgentSession && !session.historyOnly && <p role="status" className="px-2 pb-1.5 text-xs text-muted">
+        {session.newAgentSession && !session.historyOnly && <p role="status" className="px-2 pb-2 text-xs text-muted">
           {providerName} will answer the next message in a fresh agent session. Include any earlier context it needs.
         </p>}
       </>}
       context={(isMock || session.projectId) && <>{isMock && <Select label="Scenario" variant="outline" value={scenario} items={scenarios} disabled={busy}
-        icon={<SlidersIcon size={14} />} side="top" onValueChange={(value) => setScenario(mockScenario.parse(value))} />}
+        icon={<SlidersIcon size={16} />} side="top" onValueChange={(value) => setScenario(mockScenario.parse(value))} />}
         {session.projectId && <ComposerBranch scope={{ kind: 'thread', sessionId: session.id }} stamp={`${active?.id ?? ''}:${busy}`} />}</>}
       options={!isMock || groups.length > 1 ? <ModelPicker value={modelValue} disabled={busy || pickerLocked}
         agents={groups} settings={session.modelSettings} scope={{ kind: 'thread', sessionId: session.id }}

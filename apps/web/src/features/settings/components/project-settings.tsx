@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Project, ProjectOverride } from '@yokai/workbench-contract';
-import { Button, ChevronLeftIcon, ChevronRightIcon, Modal, PageGroup } from '@yokai/ui';
+import { Button, ChevronRightIcon, Modal, PageGroup, Notice, PageHeading, FolderIcon } from '@yokai/ui';
 import { preferencesOptions, usePreferences, useSetPreferences } from '../../../app/preferences';
 import { workbenchClient } from '../../../platform/client';
 import { NewProjectDialog, projectFolderLabel, useProjects, useRemoveProject } from '../../projects';
@@ -23,15 +23,17 @@ export function ProjectSettings({ openId, onOpen }: { openId?: string; onOpen(id
       const threads = sessions.filter((session) => session.projectId === id).length;
       return <li key={id}>
         <button type="button" className="ui-list-link min-h-11 w-full cursor-pointer justify-between gap-3 border-0 bg-transparent text-start" onClick={() => onOpen(id)}>
+          <FolderIcon size={16} className="shrink-0 text-subtle" />
           <span className="grid min-w-0 flex-1">
             <span className="truncate text-ui font-medium">{name}</span>
             <span className="truncate text-xs text-subtle">{folders.map(projectFolderLabel).join(', ')}</span>
           </span>
           <span className="shrink-0 text-xs text-subtle">{threads === 1 ? '1 thread' : `${threads} threads`}</span>
-          <ChevronRightIcon size={13} className="shrink-0 text-subtle" />
+          <ChevronRightIcon size={12} className="shrink-0 text-subtle" />
         </button>
       </li>;
-    })}</ul> : <p className="text-ui text-muted">{projects.error?.message ?? 'No projects. Add one to give its threads shared folders.'}</p>}
+    })}</ul> : projects.error ? <Notice>{projects.error.message}</Notice>
+      : <p className="ui-list px-3 py-3 text-ui text-muted">No projects yet. Add one to give its threads shared folders.</p>}
   </PageGroup>;
 }
 
@@ -51,8 +53,7 @@ function ProjectDetail({ project, onBack }: { project: Project; onBack(): void }
   const reset = (key: keyof ProjectOverride) => override[key] === undefined ? undefined : () => change({ [key]: undefined });
 
   return <>
-    <Button className="-ms-2 -mb-3 w-fit text-xs text-muted" onClick={onBack}><ChevronLeftIcon size={13} />All projects</Button>
-    <h2 className="ui-section-title wrap-anywhere">{project.name}</h2>
+    <PageHeading title={project.name} id="settings-panel" description="Overrides apply to threads in this project." />
     <PageGroup label="Folders" id="settings-project-folders">
       <SettingRows rows={project.folders.map((folder) => ({ id: folder.id, label: projectFolderLabel(folder), control: null }))} />
     </PageGroup>
@@ -70,8 +71,11 @@ function ProjectDetail({ project, onBack }: { project: Project; onBack(): void }
             onChange={(value) => change({ planMode: value === inherit ? undefined : value === 'on' })} /> },
       ]} />
     </PageGroup>
-    {(remove.error || save.error) && <p role="alert" className="text-ui text-danger">{(remove.error ?? save.error)!.message}</p>}
-    <Button variant="danger" className="w-fit" disabled={remove.isPending} onClick={() => setAsked(true)}>Remove project</Button>
+    {(remove.error || save.error) && <Notice>{(remove.error ?? save.error)!.message}</Notice>}
+    <PageGroup label="Project" id="settings-project-remove">
+      <SettingRows rows={[{ id: 'remove', label: 'Remove project', description: 'Threads are kept. Folders are not touched.',
+        control: <Button variant="danger" disabled={remove.isPending} aria-label="Remove project" onClick={() => setAsked(true)}>Remove</Button> }]} />
+    </PageGroup>
     <Modal title={`Remove ${project.name}?`} open={asked} initialFocus="#remove-project-cancel" onOpenChange={setAsked}>
       <p className="mt-3 text-ui text-muted">Its threads are kept without a project. Folders are not touched.</p>
       <div className="mt-4 flex justify-end gap-2">

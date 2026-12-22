@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useR
 import type { ReactNode } from 'react';
 import type { Actions, AgentToolCallView, DiffLine } from '@yokai/workbench-contract';
 import { activityDiffLineLimit, diffLines, textLines } from '@yokai/workbench-contract';
-import { ArrowDownIcon, ArrowUpIcon, Button, SegmentedControl, SegmentedControlItem, FileTypeIcon } from '@yokai/ui';
+import { ArrowDownIcon, ArrowUpIcon, Button, SegmentedControl, SegmentedControlItem, FileTypeIcon, IconButton, Notice } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import { workbenchClient } from '../../../platform/client';
 import { lineSyntax } from './file-syntax';
@@ -106,8 +106,8 @@ function DiffBody({ sections, expanded, toggle, columns, renderRows }: DiffConte
 function LineNumber({ line, value, offset }: { line?: DiffLine; value?: number; offset: number }) {
   return <td className={`ps-2 pe-1 text-end align-top whitespace-nowrap tabular-nums select-none
     ${line ? `${lineStyle[line.sign]} ${signStyle[line.sign]}` : 'bg-ink/3'}`}>
-    {value === undefined ? value : value + offset}{line && line.sign !== ' ' && <span className="ms-1.5 inline-block w-2 text-start">{line.sign === '-' ? '−' : '+'}</span>}
-    {line?.sign === ' ' && <span aria-hidden="true" className="ms-1.5 inline-block w-2" />}
+    {value === undefined ? value : value + offset}{line && line.sign !== ' ' && <span className="ms-2 inline-block w-2 text-start">{line.sign === '-' ? '−' : '+'}</span>}
+    {line?.sign === ' ' && <span aria-hidden="true" className="ms-2 inline-block w-2" />}
   </td>;
 }
 
@@ -305,20 +305,12 @@ export function ToolDiff({ scope, path, before, after, truncated, startLine, exp
         <span role="status" className="px-1 text-caption text-subtle tabular-nums">
           {activeChange < 0 ? `${changeCount} ${changeCount === 1 ? 'change' : 'changes'}` : `Change ${activeChange + 1} of ${changeCount}`}
         </span>
-        <Button aria-label="Previous change" title="Previous change" aria-disabled={!hasPrevious}
-          className="size-6 min-h-6! justify-center rounded-control p-0 text-muted hover:bg-raised aria-disabled:opacity-40"
-          onClick={() => { if (hasPrevious) setChange(activeChange - 1); }}>
-          <ArrowUpIcon size={13} />
-        </Button>
-        <Button aria-label="Next change" title="Next change" aria-disabled={!hasNext}
-          className="size-6 min-h-6! justify-center rounded-control p-0 text-muted hover:bg-raised aria-disabled:opacity-40"
-          onClick={() => { if (hasNext) setChange(activeChange + 1); }}>
-          <ArrowDownIcon size={13} />
-        </Button>
+        <IconButton label="Previous change" aria-disabled={!hasPrevious} onClick={() => { if (hasPrevious) setChange(activeChange - 1); }}><ArrowUpIcon size={16} /></IconButton>
+        <IconButton label="Next change" aria-disabled={!hasNext} onClick={() => { if (hasNext) setChange(activeChange + 1); }}><ArrowDownIcon size={16} /></IconButton>
       </div>}
       {rows.length > 0 && <DiffViewSwitch />}
     </div>
-    {contextError && <p role="alert" className="rule-b px-3 py-1 text-muted">{contextError}</p>}
+    {contextError && <Notice form="line" className="rule-b px-3 py-2">{contextError}</Notice>}
     {rows.length > 0 && <div ref={viewport} role="region" tabIndex={0} aria-label={`Changes to ${path}`}
       onScroll={(event) => recordPosition(event.currentTarget)}
       className="max-h-52 overflow-auto overscroll-x-contain py-1 [overflow-anchor:none]">

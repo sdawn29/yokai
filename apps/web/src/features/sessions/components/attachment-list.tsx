@@ -26,7 +26,7 @@ export function AttachmentList({ items, onRemove, className = '' }: { items: Att
     {items.map((item, index) => <li key={`${index} ${item.name}`} title={`${item.name} · ${size(item.size)}`} className="attachment-chip relative min-w-0">
       {item.thumbnail
         ? <img src={item.thumbnail} alt={item.name} className="block h-14 w-20 rounded-control border border-solid border-line object-cover" />
-        : <span className="flex h-14 max-w-48 items-center gap-2 rounded-control border border-solid border-line bg-canvas px-2.5">
+        : <span className="flex h-14 max-w-48 items-center gap-2 rounded-control border border-solid border-line bg-canvas px-3">
           {item.kind === 'image' ? <ImageIcon size={16} className="shrink-0 text-muted" /> : <FileTextIcon size={16} className="shrink-0 text-muted" />}
           <span className="grid min-w-0 text-left">
             <span className="truncate text-ui">{item.name}</span>
@@ -38,8 +38,8 @@ export function AttachmentList({ items, onRemove, className = '' }: { items: Att
         if (event.detail > 0) shrinkPreview(event.currentTarget);
         onRemove(index);
       }}
-        className="ui-press absolute -end-1.5 -top-1.5 flex size-5 items-center justify-center rounded-sm border border-solid border-edge bg-raised p-0 text-ink hover:bg-selected">
-        <XIcon size={11} />
+        className="ui-press absolute -end-1.5 -top-1.5 flex size-5 items-center justify-center rounded-md border-0 bg-selected p-0 text-ink hover:bg-raised">
+        <XIcon size={12} />
       </button>}
     </li>)}
   </ul>;

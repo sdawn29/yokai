@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { agentProviderNames, externalAgentProvider } from '@yokai/workbench-contract';
 import type { ExternalAgentProvider, NativeAgentProvider, ProviderId, ProviderSetupState, SettingsSnapshot, SetupSnapshot } from '@yokai/workbench-contract';
-import { Button, CopyButton, StatusLabel, Switch } from '@yokai/ui';
+import { Button, CopyButton, StatusLabel, Switch, Notice } from '@yokai/ui';
 import { AgentLogo } from '../../sessions';
 import { useSetupAction } from '../data/settings-queries';
 import type { SettingsChange } from '../data/settings-queries';
@@ -53,7 +53,7 @@ export function ProviderDetail({ provider, settings, setup, busy, saved, onChang
       : state?.installed && enabled && <Updates provider={external} custom={Boolean(config?.custom)} setup={setup!} state={state} />}
     {external && config ? <Block title="Executable" hint="The command-line tool Yokai runs for this agent.">
       <div className="flex flex-wrap items-center gap-2">
-        <div className={'ui-inset flex min-h-8 min-w-0 flex-1 basis-48 items-center px-3 py-1.5 font-mono text-xs wrap-anywhere ' + (config.available ? 'text-ink' : 'text-subtle')}>
+        <div className={'ui-inset flex min-h-8 min-w-0 flex-1 basis-48 items-center px-3 py-1 font-mono text-xs wrap-anywhere ' + (config.available ? 'text-ink' : 'text-subtle')}>
           {config.available || config.custom || config.overridden ? config.path : 'No executable found'}
         </div>
         <Button variant="secondary" disabled={busy || config.overridden || Boolean(job)} aria-label={`Choose ${name} executable`}
@@ -74,7 +74,7 @@ export function ProviderDetail({ provider, settings, setup, busy, saved, onChang
 function Block({ title, hint, children }: { title: string; hint: string; children?: ReactNode }) {
   return <div className="rule-t grid gap-3 pt-5">
     <div className="grid gap-0.5">
-      <h3 className="ui-section-title">{title}</h3>
+      <h3 className="ui-group-label">{title}</h3>
       <p className="text-xs text-subtle">{hint}</p>
     </div>
     {children}
@@ -127,7 +127,7 @@ function NextStep({ settings, setup, state }: { settings: SettingsSnapshot; setu
   return <div className="ui-surface grid justify-items-start gap-3 p-4">
     <StatusLabel indicator={status.indicator}><span className="tabular-nums">{status.label}</span></StatusLabel>
     <p role="status" className="text-ui">{text}</p>
-    {(failure?.message ?? action.error?.message) && <p role="alert" className="text-ui text-danger">{failure?.message ?? action.error?.message}</p>}
+    {(failure?.message ?? action.error?.message) && <Notice form="line">{failure?.message ?? action.error?.message}</Notice>}
     {button}
   </div>;
 }

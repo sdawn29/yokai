@@ -4,8 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { FileSearch } from './file-search';
 import { retainTabFiles, workspaceExpandedLimit, workspaceTreeWidth } from '@yokai/workbench-contract';
 import type { Actions, WorkspaceEntry, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope, WorkspaceScroll } from '@yokai/workbench-contract';
-import { Button, ChevronDownIcon, CopyButton, EmptyState, FileTextIcon, Resizable, ResizableHandle, ResizablePanel, Tooltip,
-  TreeViewIcon, Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel, FileTypeIcon, FolderTypeIcon } from '@yokai/ui';
+import { ChevronDownIcon, CopyButton, EmptyState, FileTextIcon, Resizable, ResizableHandle, ResizablePanel, TreeViewIcon, Tree, TreeGroup, TreeItem,
+  TreeItemIndicator, TreeItemLabel, FileTypeIcon, FolderTypeIcon, IconButton, Notice, Loading } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { ActivityFilePreview, FileHeader } from './activity-file-preview';
 import { EditorMenu } from './editor-menu';
@@ -295,12 +295,9 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
     setTreeHidden(!shown);
     void remember({ treeHidden: !shown });
   }
-  const treeToggle = <Tooltip text={treeHidden ? 'Show file tree' : 'Hide file tree'} side="bottom">
-    <Button aria-label={treeHidden ? 'Show file tree' : 'Hide file tree'} aria-pressed={!treeHidden} onClick={() => showTree(treeHidden)}
-      className="size-7 min-h-7! shrink-0 justify-center rounded-control! p-0 text-muted aria-pressed:bg-selected aria-pressed:text-ink">
-      <TreeViewIcon size={14} />
-    </Button>
-  </Tooltip>;
+  const treeToggle = <IconButton label={treeHidden ? 'Show file tree' : 'Hide file tree'} side="bottom" aria-pressed={!treeHidden} onClick={() => showTree(treeHidden)}>
+      <TreeViewIcon size={16} />
+  </IconButton>;
   const kind = previewPath ? renderKind(previewPath) : undefined;
   const rendered = kind && shown?.file && !shown.file.line && !codePaths.has(shown.file.path) ? kind : undefined;
   const root = previewPath ? roots?.find(({ path }) => previewPath.startsWith(path + '/') || previewPath.startsWith(path + '\\')) : undefined;
@@ -320,8 +317,8 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
         {treeToggle}
       </>} />
       : <div className="rule-b flex h-10 shrink-0 items-center justify-end px-3">{treeToggle}</div>}
-    {editorError && <p role="alert" className="rule-b shrink-0 px-3 py-1.5 text-xs wrap-anywhere">{editorError}</p>}
-    {treeError && <p role="alert" className="rule-b shrink-0 px-3 py-1.5 text-xs wrap-anywhere">{treeError}</p>}
+    {editorError && <Notice form="strip">{editorError}</Notice>}
+    {treeError && <Notice form="strip">{treeError}</Notice>}
     <Resizable orientation="horizontal" className="min-h-0 min-w-0 flex-1 rounded-none! border-0"
       layout={treeHidden ? [100, 0] : [100 - shownShare, shownShare]}
       onLayoutChange={([, share], details) => {
@@ -345,13 +342,13 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
           if (previous?.path === path && previous.scroll?.top === scroll.top && previous.scroll.left === scroll.left) return;
           lastPreviewScroll.current[tab] = { path, scroll };
           queueScroll({ fileTab: tab, previewScroll: { path, scroll } });
-        }} /> : <div className="m-auto p-3"><EmptyState icon={<FileTextIcon size={17} />} title="No file open"
+        }} /> : <div className="m-auto p-3"><EmptyState icon={<FileTextIcon size={16} />} title="No file open"
           description={treeHidden ? 'Show the file tree to pick a file.' : 'Choose a file from the tree to preview it.'} /></div>}
     </ResizablePanel>
     <ResizableHandle aria-label="Resize file preview and tree" className="relative z-10 w-px shrink-0 cursor-col-resize bg-line hover:bg-edge data-dragging:bg-edge before:absolute before:inset-y-0 before:-inset-x-1" />
     <ResizablePanel minSize={minShare} maxSize={workspaceTreeWidth.max} collapsible
       className="flex min-h-0 min-w-0 flex-col gap-1 overflow-hidden p-0!">
-    {!roots ? !treeError && <p role="status" className="loading-placeholder p-2 text-xs text-muted">Loading workspace</p>
+    {!roots ? !treeError && <Loading className="p-3">Loading files</Loading>
         : !roots.length ? <p className="p-2 text-xs text-muted">This thread has no workspace folder.</p>
           : <><FileSearch scope={scope} roots={roots} query={query} onQueryChange={setQuery} onOpen={openFound} />
           <div ref={tree} hidden={Boolean(query.trim())} className="min-h-0 flex-1 overflow-auto p-1 overscroll-contain [overflow-anchor:none]" onScroll={(event) => {
@@ -387,7 +384,7 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
             </Tree>
           </div></>}
     {Object.values(directories).some(({ limited }) => limited) &&
-      <p className="px-2 pb-1.5 text-xs text-muted">Some folders show a limited set of entries.</p>}
+      <p className="px-2 pb-2 text-xs text-muted">Some folders show a limited set of entries.</p>}
     </ResizablePanel>
     </Resizable>
   </section>;

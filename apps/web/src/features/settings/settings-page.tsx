@@ -3,11 +3,12 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { externalAgentProvider, nativeAgentProvider } from '@yokai/workbench-contract';
 import type { ExternalAgentProvider, NativeAgentProvider } from '@yokai/workbench-contract';
-import { ArrowUpIcon, Button, ArrowRightIcon, EmptyState, PageHeading, SearchField, TerminalIcon, Tooltip } from '@yokai/ui';
+import { ArrowUpIcon, Button, ArrowRightIcon, EmptyState, PageHeading, SearchField, TerminalIcon, Tooltip, Notice, Loading } from '@yokai/ui';
 import { WorkspaceFrame } from '../../app/workspace-frame';
 import { SidebarAction, SidebarGroupHeading } from '../../app/sidebar';
 import { paths } from '../../config/constants';
 import { workbenchClient } from '../../platform/client';
+import { useProjects } from '../projects';
 import { useSessionPreview } from '../sessions';
 import { CommitPromptField } from './components/commit-prompt-field';
 import { InstructionsField } from './components/instructions-field';
@@ -38,6 +39,7 @@ export function SettingsPage({ panel, provider }: { panel: SettingsPanel; provid
   const [projectId, setProjectId] = useState<string>();
   const navigate = useNavigate();
   const needle = query.trim();
+  const project = useProjects().data?.find(({ id }) => page === 'projects' && id === projectId);
   const title = needle ? 'Search' : pages[page].title;
 
   function open(next: PageId, project?: string) {
@@ -46,23 +48,24 @@ export function SettingsPage({ panel, provider }: { panel: SettingsPanel; provid
     void navigate({ to: paths.settings, search: { panel: next } });
   }
 
-  return <WorkspaceFrame section="Settings" title={title} parent="Settings" heading={false}
+  return <WorkspaceFrame section="Settings" title={project && !needle ? project.name : title} parent={project && !needle
+    ? ['Settings', { label: 'Projects', onSelect: () => setProjectId(undefined) }] : 'Settings'} heading={false}
     sidebar={<SettingsNavigation page={needle ? undefined : page} selected={selected} query={query} onQuery={setQuery} />}>
-    <section className="page-content page-centered @container" aria-labelledby="settings-panel">
+    <section className="page-content @container" aria-labelledby="settings-panel">
       {needle ? <SettingsSearch query={needle} onOpen={open} />
         : page === 'providers' ? <ProviderPanel title={title} selected={selected ?? 'claude'} />
-        : <Page key={page} page={page} projectId={projectId} onProject={setProjectId} />}
+        : <Page key={page} page={page} projectId={projectId} openProject={Boolean(project)} onProject={setProjectId} />}
     </section>
   </WorkspaceFrame>;
 }
 
-function Page({ page, projectId, onProject }: { page: PageId; projectId?: string; onProject(id?: string): void }) {
+function Page({ page, projectId, openProject, onProject }: { page: PageId; projectId?: string; openProject: boolean; onProject(id?: string): void }) {
   const { groups, message, error } = useSettingGroups(page);
   const shown = groups[page] ?? [];
 
   return <>
-    <PageHeading title={pages[page].title} id="settings-panel" description={pages[page].description} />
-    {error && <p role="alert" className="ui-surface p-3 text-ui">{error.message}</p>}
+    {!openProject && <PageHeading title={pages[page].title} id="settings-panel" description={pages[page].description} />}
+    {error && <Notice>{error.message}</Notice>}
     <p role="status" className="text-xs text-muted empty:-mt-6">{message}</p>
     {page === 'instructions' && <InstructionsField />}
     {page === 'shortcuts' && <ShortcutSettings />}
@@ -120,7 +123,7 @@ function SettingsNavigation({ page, selected, query, onQuery }: {
             </Link>
             {id === 'providers' && updates.length > 0 && <Tooltip text={updatesLabel} side="right">
               <button type="button" aria-label={updatesLabel} aria-haspopup="dialog" onClick={() => review(updates)}
-                className="ui-press absolute end-1 top-1 flex h-5.5 items-center gap-0.5 rounded-control border-0 bg-info-soft px-1.5 text-xs font-semibold text-info">
+                className="ui-press absolute end-1 top-1 flex h-5.5 items-center gap-0.5 rounded-control border-0 bg-info-soft px-2 text-xs font-semibold text-info">
                 <ArrowUpIcon size={12} />{updates.length}
               </button>
             </Tooltip>}
@@ -141,13 +144,11 @@ function ProviderPanel({ title, selected }: { title: string; selected: Provider 
     {content}
   </>;
 
-  if (workbenchClient.mode === 'preview') return notice(<EmptyState title="Available in Yokai desktop" icon={<TerminalIcon size={17} />}
+  if (workbenchClient.mode === 'preview') return notice(<EmptyState title="Available in Yokai desktop" icon={<TerminalIcon size={16} />}
     description="Open the desktop app to set up providers on this device." />);
-  if (query.isPending) return notice(<p className="loading-placeholder ui-surface p-4 text-ui text-muted" role="status">Loading provider settings</p>);
-  if (query.isError || !settings) return notice(<div className="ui-surface flex flex-wrap items-center gap-2 p-4">
-    <p role="alert" className="text-ui">{query.error?.message ?? 'Provider settings are unavailable.'}</p>
-    <Button variant="secondary" onClick={() => { void query.refetch(); }}>Retry</Button>
-  </div>);
+  if (query.isPending) return notice(<Loading>Loading provider settings</Loading>);
+  if (query.isError || !settings) return notice(<Notice title="Provider settings could not be loaded"
+    actions={<Button variant="secondary" onClick={() => { void query.refetch(); }}>Try again</Button>}>{query.error?.message}</Notice>);
 
   return <ProvidersView settings={settings} selected={selected} busy={busy} onChange={change.mutate}
     error={settings.loadError ?? change.error?.message}

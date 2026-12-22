@@ -101,7 +101,7 @@ export function useSlashCommands({ projectId, agent, agentCommands: reported, de
   /** A row for one setting, whose card applies a level straight away and keeps the others. */
   function settingItem(kind: 'effort' | 'contextLength', title: string, description: string, setting: SlashSetting): SlashMenuItem {
     return {
-      id: kind, name: kind === 'effort' ? 'effort' : 'context', title, description, icon: <SlidersIcon size={14} />, run: openModel,
+      id: kind, name: kind === 'effort' ? 'effort' : 'context', title, description, icon: <SlidersIcon size={16} />, run: openModel,
       current: setting.options.find(({ id }) => id === setting.selected)?.name,
       card: <SlashMenuChoices choices={setting.options.map(({ id, name, recommended }) => ({
         id, name: recommended ? `${name} · Recommended` : name, selected: id === setting.selected,
@@ -116,16 +116,16 @@ export function useSlashCommands({ projectId, agent, agentCommands: reported, de
   const projectSkills = projectId ? skills.data?.skills ?? [] : [];
   const skillId = (skill: ProjectSkill) => `skill:${skill.folder.id}:${skill.name}`;
   const skillItem = (skill: ProjectSkill, card = false): SlashMenuItem => ({
-    id: skillId(skill), name: skill.name, source: projectFolderLabel(skill.folder), icon: <FileTextIcon size={14} />,
+    id: skillId(skill), name: skill.name, source: projectFolderLabel(skill.folder), icon: <FileTextIcon size={16} />,
     card: card && projectId ? <SkillCard projectId={projectId} skill={skill} /> : undefined,
     run: () => { void insertSkill(skill); },
   });
   const agentItems: SlashMenuItem[] = agentCommands.map(({ name, description }) => ({
-    id: 'agent:' + name, name, description, icon: <TerminalIcon size={14} />,
+    id: 'agent:' + name, name, description, icon: <TerminalIcon size={16} />,
   }));
   const levels = access && accessOptions(access.asks);
   const threadItems: SlashMenuItem[] = [
-    { id: 'model', name: 'model', title: 'Model', shortcut: keys.model, description: 'Choose agent and model', icon: <WrenchIcon size={14} />, run: openModel,
+    { id: 'model', name: 'model', title: 'Model', shortcut: keys.model, description: 'Choose agent and model', icon: <WrenchIcon size={16} />, run: openModel,
       current: modelChoices.find(({ selected }) => selected)?.label,
       card: models && modelChoices.length ? <SlashMenuChoices footer="Enter opens the full model picker"
         choices={modelChoices.map(({ value, label, provider, selected }) => ({
@@ -134,30 +134,30 @@ export function useSlashCommands({ projectId, agent, agentCommands: reported, de
     ...(effort ? [settingItem('effort', 'Effort', 'Choose how hard the model thinks', effort)] : []),
     ...(context ? [settingItem('contextLength', 'Context', 'Choose how much the model reads', context)] : []),
     ...(access && levels ? [{
-      id: 'access', name: 'access', title: 'Access', description: 'Choose what the agent may do without asking', icon: <HandIcon size={14} />, run: openAccess,
+      id: 'access', name: 'access', title: 'Access', description: 'Choose what the agent may do without asking', icon: <HandIcon size={16} />, run: openAccess,
       current: levels.find(({ value }) => value === access.value)?.label,
       card: <SlashMenuChoices detail={({ id }) => <p className="m-0 text-caption text-muted">{levels.find(({ value }) => value === id)?.detail}</p>}
         choices={levels.map(({ value, label }) => ({ id: value, name: label, selected: value === access.value, run: () => access.onChange(value) }))} />,
     }] : []),
     ...(plan ? [{
-      id: 'plan', name: 'plan', title: 'Plan mode', description: 'Plan first, change nothing', icon: <ListChecksIcon size={14} />, run: () => plan.onChange(!plan.active),
+      id: 'plan', name: 'plan', title: 'Plan mode', description: 'Plan first, change nothing', icon: <ListChecksIcon size={16} />, run: () => plan.onChange(!plan.active),
       current: plan.active ? 'On' : 'Off',
       card: <SlashMenuChoices choices={[
         { id: 'off', name: 'Off', selected: !plan.active, run: () => plan.onChange(false) },
         { id: 'on', name: 'On', selected: plan.active, run: () => plan.onChange(true) },
       ]} />,
     }] : []),
-    { id: 'project', name: 'project', title: 'Project', shortcut: keys.project, description: 'Choose a project', icon: <FolderIcon size={14} />, run: openProject },
-    { id: 'new', name: 'new', title: 'New thread', shortcut: keys.new, description: 'Start a new thread', icon: <ComposeIcon size={14} />,
+    { id: 'project', name: 'project', title: 'Project', shortcut: keys.project, description: 'Choose a project', icon: <FolderIcon size={16} />, run: openProject },
+    { id: 'new', name: 'new', title: 'New thread', shortcut: keys.new, description: 'Start a new thread', icon: <ComposeIcon size={16} />,
       run: () => { void navigate({ to: paths.home, search: { session: 'new', project: projectId } }); } },
-    { id: 'delete', name: 'delete', title: 'Delete thread', shortcut: keys.delete, description: 'Delete this thread', icon: <CircleXIcon size={14} />,
+    { id: 'delete', name: 'delete', title: 'Delete thread', shortcut: keys.delete, description: 'Delete this thread', icon: <CircleXIcon size={16} />,
       run: () => setDeleteRequest(deletableSessionId!) },
   ].filter(({ id }) => id === 'new' || id === 'effort' || id === 'context' || id === 'access' || id === 'plan' || (id === 'model' && canChooseModel) || (id === 'project' && canChooseProject) || (id === 'delete' && deletableSessionId));
   const extensionItems: SlashMenuItem[] = (desktop ? data?.commands ?? [] : []).map((item) => ({
     // Typed the way it is read: "Say hello" is `/say-hello`.
     id: 'extension:' + item.id, name: item.title.trim().toLowerCase().replace(/\s+/g, '-'), title: item.title,
     source: data?.extensions.find(({ id }) => item.id.startsWith(id + '.'))?.name,
-    icon: <GlobeIcon size={14} />, run: () => runExtensionCommand(item.id),
+    icon: <GlobeIcon size={16} />, run: () => runExtensionCommand(item.id),
   }));
 
   const groups: SlashMenuGroup[] = [
@@ -172,7 +172,7 @@ export function useSlashCommands({ projectId, agent, agentCommands: reported, de
     { label: 'Skills', items: [
       ...projectSkills.slice(0, 3).map((skill) => skillItem(skill, true)),
       ...(projectSkills.length > 3 ? [{
-        id: 'all-skills', name: 'all-skills', title: 'All skills', browse: 'Skills', icon: <FileTextIcon size={14} />,
+        id: 'all-skills', name: 'all-skills', title: 'All skills', browse: 'Skills', icon: <FileTextIcon size={16} />,
         card: <SlashMenuChoices choices={skillChoices} detail={({ id }) => {
           const skill = projectSkills.find((candidate) => skillId(candidate) === id);
           return skill && projectId ? <SkillCard projectId={projectId} skill={skill} /> : null;
@@ -181,7 +181,7 @@ export function useSlashCommands({ projectId, agent, agentCommands: reported, de
     ] },
     { items: [...threadItems, ...extensionItems] },
     { items: agentCommands.length ? [{
-      id: 'all-commands', name: 'all-commands', title: 'All commands', browse: 'Agent commands', icon: <TerminalIcon size={14} />,
+      id: 'all-commands', name: 'all-commands', title: 'All commands', browse: 'Agent commands', icon: <TerminalIcon size={16} />,
       card: <SlashMenuChoices choices={commandChoices} detail={({ description }) => <p className="m-0 text-caption text-muted">{description ?? 'No description.'}</p>} />,
     }] : [] },
   ];
@@ -193,7 +193,7 @@ export function useSlashCommands({ projectId, agent, agentCommands: reported, de
   const status = [commandStatus, skillStatus].filter(Boolean).join(' ');
   const notice = problem ?? command.error?.message ?? command.data?.message;
   const feedback = (notice || command.isPending) && <div role={problem || command.error ? 'alert' : 'status'}
-    className="flex items-center justify-between gap-2 px-2 pb-1.5 text-xs text-muted">
+    className="flex items-center justify-between gap-2 px-2 pb-2 text-xs text-muted">
     <span className="min-w-0 wrap-anywhere">{command.isPending ? 'Running command' : notice}</span>
     {command.isPending
       ? <Button variant="ghost" onClick={() => operation.current?.abort()}>Cancel</Button>

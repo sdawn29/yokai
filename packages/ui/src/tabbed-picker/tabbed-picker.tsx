@@ -6,6 +6,7 @@ import { Radio, RadioGroup } from '@ui-sdk/react/radio';
 import { Slider, SliderControl, SliderThumb, SliderTrack } from '@ui-sdk/react/slider';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
 import { CheckIcon, SearchIcon, SlidersIcon } from '../icons';
+import { Keycaps } from '../keycaps/keycaps';
 import { Tooltip } from '../tooltip/tooltip';
 import { Hinted } from '../tooltip/tooltip';
 
@@ -36,7 +37,7 @@ export function PickerChoices({ label, value, items, onValueChange, disabled }: 
   return <RadioGroup aria-label={label} value={value} disabled={disabled} onValueChange={(next) => { if (next) onValueChange(next); }}
     className="flex w-fit max-w-full flex-row flex-wrap gap-0.5 rounded-control bg-canvas p-0.5">
     {items.map((item) => <Radio key={item.value} value={item.value} aria-label={item.label} aria-description={item.detail}
-      className="flex h-auto min-h-6 w-auto max-w-full cursor-pointer items-center justify-center appearance-none rounded-[calc(var(--radius-control)-0.125rem)] border-0 bg-transparent px-2.5 text-xs text-muted hover:text-ink aria-checked:bg-edge aria-checked:font-semibold aria-checked:text-ink data-disabled:cursor-default">
+      className="flex h-auto min-h-6 w-auto max-w-full cursor-pointer items-center justify-center appearance-none rounded-[calc(var(--radius-control)-0.125rem)] border-0 bg-transparent px-3 text-xs text-muted hover:text-ink aria-checked:bg-edge aria-checked:font-semibold aria-checked:text-ink data-disabled:cursor-default">
       <span className="break-words">{item.label}</span>
     </Radio>)}
   </RadioGroup>;
@@ -154,7 +155,7 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
           const group = leaving ? groups.find((entry) => entry.items.some((item) => item.value === choice)) : selectedGroup;
           const item = leaving ? group?.items.find((entry) => entry.value === choice) : selected;
           if (leaving && !item) return null;
-          return <span key={choice} aria-hidden={leaving} className="picker-choice flex min-w-0 items-center gap-1.5">
+          return <span key={choice} aria-hidden={leaving} className="picker-choice flex min-w-0 items-center gap-2">
             {group?.icon && <span aria-hidden="true" className="grid shrink-0 place-items-center text-muted">{group.icon}</span>}
             {group && <span aria-hidden="true" className="hidden shrink-0 whitespace-nowrap @2xl:inline">{group.label} <span className="text-subtle">·</span></span>}
             <span className="min-w-0 truncate">{item?.label ?? label}</span>
@@ -175,7 +176,7 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
           <CommandInput id={inputId} aria-label={searchLabel} placeholder={searchLabel} autoComplete="off"
             onKeyDown={(event) => { if (event.key === 'Enter' && results.length === 0) event.preventDefault(); }}
             className="ui-focus-delegate h-control min-w-0 flex-1 border-0 bg-transparent p-0 text-ui text-ink placeholder:text-subtle" />
-          <kbd aria-hidden="true" className="ui-keycap shrink-0 text-subtle">Esc</kbd>
+          <Keycaps keys="Esc" />
         </div>
         <Tabs orientation="vertical" value={activeGroup?.id ?? null} onValueChange={(next) => {
           if (!next) return;
@@ -184,7 +185,7 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
           setQuery('');
         }} className="flex min-h-0 min-w-0 flex-1 flex-row gap-0">
           {/* A rail of agent logos. Search spans every group, so the rail steps aside while it is in use. */}
-          <TabsList aria-label={groupLabel} className={`m-0 h-auto w-auto shrink-0 flex-col items-center justify-start gap-0.5 overflow-y-auto rounded-none border-0 border-e border-solid border-line bg-transparent p-1.5 ${searching ? 'hidden' : 'flex'}`}>
+          <TabsList aria-label={groupLabel} className={`m-0 h-auto w-auto shrink-0 flex-col items-center justify-start gap-0.5 overflow-y-auto rounded-none border-0 border-e border-solid border-line bg-transparent p-2 ${searching ? 'hidden' : 'flex'}`}>
             {groups.map((group) => <Tooltip key={group.id} side="right" text={group.items.length ? group.label : group.label + ' · Off'}>
               <TabsTab value={group.id} type="button" aria-label={group.label}
                 aria-description={group === selectedGroup ? 'Current agent' : group.items.length ? undefined : 'Not set up'}
@@ -196,11 +197,11 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
               </TabsTab>
             </Tooltip>)}
           </TabsList>
-          {groups.map((group) => <TabsPanel key={group.id} value={group.id} className="m-0 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain bg-transparent p-1.5">
+          {groups.map((group) => <TabsPanel key={group.id} value={group.id} className="m-0 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain bg-transparent p-2">
             {activeGroup?.id === group.id && <>
               {!searching && <p aria-hidden="true" className="m-0 px-3 pt-0.5 pb-1 text-caption font-semibold text-subtle">{group.label}</p>}
               {!searching && !group.items.length ? emptyGroup?.(group, close)
-                : <CommandEmpty className="hidden px-2 py-1.5 text-xs text-muted data-empty:block">
+                : <CommandEmpty className="hidden px-2 py-2 text-xs text-muted data-empty:block">
                   No matches. Try another search.
                 </CommandEmpty>}
               <CommandList aria-label={searching ? 'Search results' : group.label + ' options'} // The panel scrolls. The list's own overflow and scroll containment would trap the wheel.
@@ -218,21 +219,21 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
                       onValueChange(item.value);
                     }
                   }}>
-                  <span aria-hidden="true" className="grid w-3.5 shrink-0 place-items-center">{item.value === value && <CheckIcon size={14} />}</span>
+                  <span aria-hidden="true" className="grid w-4 shrink-0 place-items-center">{item.value === value && <CheckIcon size={16} />}</span>
                   <span className="min-w-0 flex-1 wrap-anywhere">{item.label}
                     {item.detail && <small className="block text-xs text-subtle">{item.detail}</small>}
                   </span>
                   {searching && resultGroup.icon && <span aria-hidden="true" className="grid shrink-0 place-items-center text-muted">{resultGroup.icon}</span>}
                   {searching ? <span aria-hidden="true" className="shrink-0 text-xs text-muted">{resultGroup.label}</span>
-                    : item.hasOptions && <span aria-hidden="true" className="grid shrink-0 place-items-center text-muted"><SlidersIcon size={14} /></span>}
+                    : item.hasOptions && <span aria-hidden="true" className="grid shrink-0 place-items-center text-muted"><SlidersIcon size={16} /></span>}
                 </CommandItem>)}
               </CommandList>
             </>}
           </TabsPanel>)}
         </Tabs>
       </Command>
-      {switching && groupChangeNotice && <p className="rule-t shrink-0 px-3 py-1.5 text-xs text-caution">{groupChangeNotice}</p>}
-      {footer && <div className="rule-t shrink-0 p-1.5">{footer(close)}</div>}
+      {switching && groupChangeNotice && <p className="rule-t shrink-0 px-3 py-2 text-xs text-caution">{groupChangeNotice}</p>}
+      {footer && <div className="rule-t shrink-0 p-2">{footer(close)}</div>}
       </div>
       {/* Settings sit beside the list, so choosing a model never moves it. */}
       {settings && <div key={configuring} className="min-h-0 w-60 shrink-0 overflow-y-auto overscroll-contain border-0 border-s border-solid border-line bg-sidebar max-[40rem]:max-h-1/2 max-[40rem]:w-auto max-[40rem]:border-s-0 max-[40rem]:border-t">

@@ -10,6 +10,7 @@ This is the design system for Yokai's renderer (`apps/web`) and shared UI packag
 - **One clear hierarchy.** One page title, then headings, then body text, then metadata. Each level differs in size or weight, never both at once without reason.
 - **Shared pieces.** Every surface is built from components in `@yokai/ui`, which wrap UI SDK behaviors. A feature does not restyle a shared component or draw its own copy of one. Every copy action is `CopyButton`: a copy icon with an accessible name, which shows a check, or a warning if copying failed, for two seconds.
 - **No ellipses.** UI text never uses `…`, `...` or `⋯`, including menu items that open a dialog and loading messages. Text the user wrote may be marked where it is cut short. The `EllipsisIcon` menu button is an icon, not text.
+- **The face speaks for the app, icons speak for things.** The Yokai mark appears only where the app itself is loading, waiting or lost: a whole page. An area inside a page uses a skeleton or an icon tile.
 - **Dense, but legible.** Compact rows and controls, a little inset padding everywhere, readable secondary text.
 
 ## Layout
@@ -23,7 +24,7 @@ The window is a row of three regions on the canvas color:
 | Utility pane (Home only) | 288 px default, resizable | canvas | Browser and Files tabs; in Files, the file header, then the preview and the tree. |
 
 - Toolbars and headers are 44 px tall. The breadcrumb names the section and the page, such as **Settings / Providers / Codex**, with the last part in ink and semibold.
-- Page content starts 32 px from the workspace edges (24 px from the header) and is capped at a readable width: 768 px for thread content inside a shared 832 px column, 760 px for detail and settings pages, 960 px for the tool runner.
+- Every page (`.page-content`) is centred in the workspace with a 32 px inset (16 px when narrow), starts 24 px below the header and is capped at a readable width: 768 px for thread content inside a shared 832 px column, 760 px for detail and settings pages, 960 px for the tool runner.
 - Below 960 px the utility pane stays on the right and opens over the workspace, up to 22rem wide; it never moves under the composer. A left sidebar with no room to dock opens over the workspace too. A hidden sidebar can be peeked at: it floats over the workspace as an overlay with no header of its own. Columns inside the pane, such as a file and its tree, stay side by side at every width, except in Changes: below 480 px its file list goes under the diff.
 
 ## Color
@@ -67,8 +68,33 @@ Rules:
 - Every rounded corner is a squircle except a radio, which stays a circle so one choice never looks like several.
 - Provider marks keep their own colors, such as Claude Code's terracotta.
 - A file preview's header has one joined editor button on a single raised fill with a hairline between its halves: the left half shows the logo and name of the editor last used (Default for the system editor) and opens the file there; the chevron half opens a menu of Default text editor and each editor found on the computer (VS Code, Cursor, Zed, Windsurf, Sublime Text, Xcode, each with its own app icon), then Show in Finder and Editor settings. Choosing an editor opens the file and saves it as the one the button uses. The line number column has the file's own background and a hairline on its right edge. Mock: `docs/mocks/file-preview-editor-menu.html`.
+- A Markdown preview with two or more headings has an outline mini map on its right edge: one 2 px tick per heading (longer for the top levels, subtle, ink for the heading in view), no fill or border. Pointing at it or focusing it opens a floating list of the headings, indented by level, that scrolls the chosen one to the top. Mock: `docs/mocks/markdown-outline.html`.
 - Scroll bars float over the content and take no room: the native ones are off (`scrollbar-width: none`) and `overlayScrollbars` draws a 4 px pill in ink at low opacity, only while an area scrolls (about a second, then it fades). Pointing at the pill thickens it to 8 px and brightens it, and it can be dragged. There is no rail or track. An area that scrolls without a bar, such as the tab strip, carries `data-no-scrollbar`. Mock: `docs/mocks/scroll-bars.html`.
 - Diffs use positive and danger for added and removed lines; code uses syntax colors only in code blocks, file previews and diff lines, from the Catppuccin Mocha palette. The terminal is the other place: its 16 colors are the same palette, on the canvas, in 13 px monospace with no frame or padding box around it.
+
+## Brand
+
+Yokai are small spirits that live in tools. The brand is one quiet spirit beside your work. Mock: `docs/mocks/brand.html`.
+
+- **Mark.** A squircle face (`#f4f4f4`, 83.5% of the tile) with two upright eyes (`#111111`, 12 × 24 on a 100 grid, 25 apart, 2 units above center). This is the shipped app icon (`apps/desktop/assets/yokai.png`). In light contexts it inverts to a dark face with light eyes. No gradient, no mouth, no circle, no added color.
+- **Expressions.** The eyes show state, always with a label beside them: resting, working (looks side to side), needs you (wide), done (arcs), failed (crosses), asleep (lines). Use the resting face except where the app shows that state. The resting face blinks every five seconds and the working face looks around; both stop under reduced motion.
+- **Wordmark.** Lowercase `yokai`, system font, weight 600, tight tracking. Lockups: horizontal (mark left, gap of one eye width) and stacked. The wordmark is not used alone unless the mark is already on the page.
+- **Color.** The brand has no accent. It uses `canvas`, `ink` and the face and eye values above; tones stay reserved for state.
+- **Use.** Empty thread, splash and loading (the working face replaces a spinner), the dock badge and notifications (the needs-you face), README and release banners. Keep one eye width of clear space; minimum 16 px for the mark and 64 px for the lockup.
+- **Voice.** Plain, quiet, honest: say what happened and what to do, no exclamation marks, and call extensions trusted code, never safe.
+
+### Color themes
+
+Settings, Appearance, Reading has **Color theme** beside **Theme** (Dark, Light, System): **Ink**, **Ruri** and **Matcha**, saved as the `palette` preference and set on the document as `data-palette`. Each has a dark and a light set of the same roles, in `packages/ui/src/theme.css`, so no component names a theme. Mock: `docs/mocks/brand.html`.
+
+| Theme | Surfaces | Primary button and switch | Text on primary |
+|---|---|---|---|
+| Ink | Plain gray (the tables above) | `#ececec` dark, `#262626` light | `#141414` dark, `#ffffff` light |
+| Ruri (lapis) | Gray tinted toward blue, for example canvas `#0d0f14` dark, `#f9fafc` light | `#5a8dee`, hover `#78a2f2` dark and `#4a7ed9` light | `#111111` |
+| Matcha | Gray tinted toward olive, for example canvas `#0f100c` dark, `#fafbf6` light | `#c5d86d`, hover `#d3e384` dark and `#b4c95a` light | `#111111` |
+
+- A theme changes neutrals and the primary fill only. The state tones, provider marks and syntax colors never change, and the accent is never used for a status. Ruri is more saturated than `info`, so Running keeps its shape and words.
+- A theme also sets four accent roles, which Ink maps to today's values: `accent` (selected tab and navigation labels; Ink is `ink`), `link` (links in replies; Ink is `info`), `focus` (the keyboard-focus fill; Ink is `edge`) and `focus-line` (the focus line on fields; Ink is `subtle`). Ruri: accent and link `#7fa6f5` dark, `#1f4fb8` light; focus `#2e3e60` / `#c9d8f5`; field line `#5a8dee` / `#3b72e0`. Matcha: accent and link `#c5d86d` dark, `#4f6a0a` light; focus `#45502a` / `#d6e29a`; field line `#c5d86d` / `#7d9a14`. Light-mode text uses the deeper values because the fills fail as text on white.
 
 ## Typography
 
@@ -109,9 +135,9 @@ Controls are 28 px tall, sidebar rows 30 px, fields 32 px, and the composer's se
 |---|---|
 | 6 px | Chips, status labels, segments inside a segmented control |
 | 10 px | Controls, rows, icon tiles |
-| 14 px | Fields, grouped lists, notices, code blocks |
+| 14 px | Fields, grouped lists, notices, code blocks, menus, selects, hover cards, toasts |
 | 18 px | Panels, the composer, message bubbles |
-| 22 px | Overlays |
+| 22 px | Dialogs and Search |
 
 | Level | Treatment | Use |
 |---|---|---|
@@ -134,7 +160,12 @@ Use these from `@yokai/ui`. Each wraps a UI SDK primitive; follow the `ui-sdk` s
 
 - At most one primary button per screen.
 - A disabled button keeps its shape at reduced opacity and says why beside it, such as *Open Yokai desktop to run tools*.
-- Icon-only buttons have an accessible name and the shared `Tooltip`.
+- `IconButton` is every button that is only an icon: 28 × 28 px with a 16 px icon. Its `label` is its name and its tooltip; `shortcut` adds the key, `danger` the danger tint and `dot` a mark that something waits. `aria-pressed` and `data-open` take the `selected` fill. A feature never sizes its own.
+- A dialog's buttons sit at the end: **Cancel** (secondary), then the actions, the main one last.
+
+### Icons
+
+Icons are 16 px. Only chevrons and small status shapes are 12 px. One glyph has one meaning: people for subagents, a fork for **Fork conversation**, a branch for Git, a box for **Archive**, a palette for Appearance, layers for Defaults, a shield with a keyhole for Permissions, a lock for Privacy.
 
 ### Fields and choices
 
@@ -143,7 +174,8 @@ Use these from `@yokai/ui`. Each wraps a UI SDK primitive; follow the `ui-sdk` s
 - `SegmentedControl` (and `PickerChoices` in the model picker) chooses between two to four options: an `inset` track with the selected segment in `selected` and semibold.
 - `PickerSlider` chooses along an ordered scale, such as effort, as one segment per level: the chosen one `ink`, lower ones `subtle`, higher ones `edge`. It sits in the model picker's settings pane beside the list ([mock](mocks/model-picker.html#J)).
 - `Switch` and `SwitchRow` change settings that apply at once.
-- `Select` and `ActionMenu` open floating lists; their triggers use a label or chip with no chevron. The **Changes** tab is the exception: its folder, branch and Git action dropdowns sit among plain text and show a 12 px `Chevron`.
+- `Select` and `ActionMenu` open floating lists; a chip under the composer has no chevron. A choice on a filled control, as in Settings, and the dropdowns that sit among plain text in **Changes** show a 12 px `Chevron`.
+- `Segments` is the ready-made segmented control for short text choices. `SearchField` is 28 px in a sidebar or pane and 32 px on a page (`page`).
 
 ### Status label
 
@@ -166,13 +198,25 @@ Use these from `@yokai/ui`. Each wraps a UI SDK primitive; follow the `ui-sdk` s
 
 ### Notices
 
-An inline notice is a soft-tinted block with 14 px radius: a tone shape, a semibold title in the tone's color, a short body in near-ink, and its actions below. Use it for failures that need a fix (danger) and context the user should know (info).
+`Notice` is the one way to say that something failed or needs care: a tone shape, the words and what to do next. Its place decides its form:
+
+| Form | Look | Place |
+|---|---|---|
+| `block` | Soft tint, 14 px radius, semibold title in the tone's color, body in ink, actions below | In the flow of a page, pane, dialog or reply |
+| `strip` | Soft tint edge to edge, one line, actions at the end | Under a header, about the whole page or pane |
+| `line` | A 12 px shape and tone text, no fill | Under the field, row or control it is about |
+
+Danger is announced as an alert, other tones as a status. Never write a bare `role="alert"` paragraph. A fault that affects the whole app is said once, in a strip; the parts it empties only say **Not available**.
 
 An approval is not a tinted notice. It is a flat `sidebar` panel where only the ▲ and the warnings are caution, so the color points at the risk. The request sits in an `inset` block. **Allow once** is the primary action, **Deny** is ghost, and **Allow all edits**, where offered, is secondary. Each key hint sits with its button and brightens while the card has focus.
 
 ### Empty state
 
-`EmptyState` shows a 32 px icon tile, a 15 px heading, one line explaining why the area is empty and one recovery action, laid out at the page inset.
+`EmptyState` shows a 32 px icon tile, a 15 px heading with no final period, one line explaining why the area is empty and one recovery action, centred in the area it fills. A whole page that cannot be shown uses `PageUnavailable`: the same layout with the Yokai mark in place of the tile. An empty group keeps its hairline box with one muted sentence in it.
+
+### Loading
+
+`Loading` takes the size of what is missing: `area` (words and three quiet bars) for a pane or group, `line` (`Spinner` and words) for a list, row or control. A whole page uses `PageLoading`, the working face with one line. The words are **Loading** and the thing.
 
 ### Overlays
 
@@ -276,22 +320,24 @@ The audit's changes are all in the code as of December 2026:
 6. **Spacing.** Pages use a 32 px inset (16 px when narrow), 24 px from the header and 760 px of content; the tool runner allows 960 px.
 7. **Settings.** The sidebar holds a settings search and pages grouped App, Agents, Workspace and System. Rows sit in boxed `ui-list` groups with the label and description at the start and the control, with **Reset** when changed, at the end. Providers stays one combined list with a kind filter, and provider pages open from it under **Settings / Providers**. A light theme swaps the same tokens under `data-theme="light"`.
 8. **Composer.** The box holds the message and Send; project and model are chips (`ui-chip`) beneath it. `/` opens a short command menu (`SlashMenu`, 17rem) at the start of the draft or after any space, so it works in the middle of a message: up to three skills, then Model, Effort, Context, Access and Plan mode (each only when the agent offers it, with the current value at the row's end and its levels in the card, applied on click), Project, New thread and extension commands with their shortcuts, then All commands. A row with a chevron opens a rounded card on its right while highlighted: a skill's description (read from its file when pointed at), for Model, the models of every agent (the agent in use first, the current one checked) that switch the thread when clicked; Enter on Model still opens the full picker; or, for All skills and All commands, the full list with the description of the one in focus in a second rounded card beside it. Typing replaces the menu with matching commands in one grouped list. From the keyboard, Right enters the card of the highlighted row, Up and Down move inside it (the active choice is announced), Enter or Tab picks, and Left or Escape returns to the list. The cards hide below 44rem.
-9. **Empty and preview states.** `EmptyState` is flat at the page inset with an icon tile; preview-only commands say why they are unavailable.
+9. **Empty and preview states.** `EmptyState` is flat with an icon tile; preview-only commands say why they are unavailable.
 
 10. **Design review.** A second walk through the Electron app (mocks in `mocks/design-review.html`) fixed the following:
     - Every icon button is 28 × 28, including menu triggers, copy buttons, message actions and the viewer's zoom controls, which are icons rather than the characters − and +.
     - Fields draw no resting edge; only an error draws a hairline. The composer's Send button is a flat fill.
     - A chip uses the sans face throughout, so a branch is not monospace. The agent's name leaves the model chip below 42 rem.
-    - Every row of a menu has an icon when any row does; the sidebar options menu has one on each row. Ellipsis menus use the solid dots.
+    - Every row of a menu has an icon when any row does; the sidebar options menu has one on each row. Ellipsis menus use `EllipsisIcon`.
     - Each settings page and each pane tab has its own icon: bell, plug, terminal, info. `TerminalIcon` is a prompt window and `CodeIcon` is for tools, so no two meanings share a glyph.
-    - Settings, Extensions and Tools are centred in the workspace at their own capped width (`page-centered`); other pages sit 32 px from the workspace edge. Tools has a title and a Tools / Runner breadcrumb.
+    - Tools has a title and a Tools / Runner breadcrumb.
     - Destructive settings buttons (Delete, Revoke, Reset) use the danger variant, and About's Copy buttons are `CopyButton`. A switch, not an Off and On segment, turns Plan mode on.
-    - Search (Command K) is a fixed 420 px panel, keeps the keyboard focus ring on the highlighted row, uses a message icon for threads, a 28 px Close icon and tabs, shows the running ring in place of the search icon while it works, and lists Pin, Navigate and Open as the same keycap and label.
+    - Search (Command K) is a fixed 420 px panel, shows the highlighted row with the keyboard-focus fill, uses a message icon for threads, a 28 px Close icon and tabs, shows the running ring in place of the search icon while it works, and lists Pin, Navigate and Open as the same keycap and label.
     - Pane tabs always show their full names. The tab strip scrolls sideways instead of shrinking or cutting a name; the selected tab scrolls into view.
     - In Changes the Commit button and its menu are two buttons, not a split block. A struck name means a deleted file; a file left out of a commit is only dimmed. An empty Files preview uses `EmptyState`.
     - A failed turn is the danger notice, never bare red text. The plan dock and Summary both say "Step N of M" while running. Plan progress marks are 4 px squircles and the update dot is a squircle.
     - Pages an agent draws start from a base stylesheet that gives plain buttons the Yokai look and squircle corners.
     - The terminal falls back to an installed Nerd Font for prompt symbols. Bundling a symbols font is not done yet.
+
+11. **Consistency pass** (mock `mocks/consistency-pass.html`). One part for each job, used everywhere: `IconButton`, `Notice`, `Loading` and `Spinner`, `Segments`, and `EmptyState` with the Yokai mark for whole pages. Every page is centred. Project settings open under **Settings / Projects / name**, with **Remove project** as a row. A tool's result has its status and a copy button.
 
 Thread rows in the sidebar show a state shape before the name: needs you, failed, running, or unread once a reply finishes unseen. Screen readers hear it as the link's description.
 

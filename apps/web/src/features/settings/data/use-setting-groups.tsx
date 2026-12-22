@@ -121,6 +121,8 @@ export function useSettingGroups(page: PageId | 'search') {
       { label: 'Reading', rows: [
         segments('theme', 'Theme', 'System follows your computer.',
           [{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }, { value: 'system', label: 'System' }]),
+        segments('palette', 'Color theme', 'Ink is plain gray. Ruri and Matcha tint every surface and color the primary button.',
+          [{ value: 'ink', label: 'Ink' }, { value: 'ruri', label: 'Ruri' }, { value: 'matcha', label: 'Matcha' }]),
         segments('textSize', 'Conversation text size', 'Messages and replies only.',
           [{ value: 'small', label: 'Small' }, { value: 'default', label: 'Default' }, { value: 'large', label: 'Large' }]),
         { id: 'diffView', label: 'Diff layout', description: 'How edits open in the transcript and Changes.',
@@ -215,7 +217,7 @@ export function useSettingGroups(page: PageId | 'search') {
         rows: info.data?.savedTokens.map(({ id, name, endpoint }) => button('token-' + id, name, endpoint, 'Remove token', async () => {
           const result = await workbenchClient.extensions.updateCredential({ id, action: 'remove' });
           return result === 'removed' ? `Removed the token for ${name}.` : undefined;
-        })) ?? [] },
+        }, false, true)) ?? [] },
     ],
     about: [
       { label: 'Yokai', rows: [

@@ -127,21 +127,21 @@ export function SlashMenuChoices({ choices, detail, footer }: {
       <div ref={list} className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
         {choices.map((choice, index) => <div key={choice.id} className="contents">
           {choice.group && choice.group !== choices[index - 1]?.group &&
-            <div className="px-2 pt-1.5 pb-1 text-caption font-semibold text-subtle">{choice.group}</div>}
+            <div className="px-2 pt-2 pb-1 text-caption font-semibold text-subtle">{choice.group}</div>}
           <button type="button" tabIndex={-1} data-active={nav.inCard && nav.active === index ? '' : undefined}
             onPointerEnter={() => setPointed(choice)}
             onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
             onClick={(event) => { event.stopPropagation(); choose(choice); }}
             className={'ui-control flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-field border-0 px-2 text-start text-ui text-ink hover:bg-raised ' + (showing?.id === choice.id ? 'bg-raised' : 'bg-transparent')}>
             <span className="min-w-0 flex-1 truncate">{choice.name}</span>
-            {choice.selected && <CheckIcon size={14} />}
+            {choice.selected && <CheckIcon size={16} />}
           </button>
         </div>)}
       </div>
-      {footer && <div className="rule-t mt-1 px-2 py-1.5 text-caption text-subtle">{footer}</div>}
+      {footer && <div className="rule-t mt-1 px-2 py-2 text-caption text-subtle">{footer}</div>}
     </div>
     {/* Its own card beside this one: the nearest positioned ancestor is the card, whose edge it sits against. */}
-    {detail && showing && <div className="ui-slash-detail absolute top-0 inset-s-[calc(100%+2px)] w-56 rounded-field border border-solid border-edge p-2.5 text-start shadow-lg">{detail(showing)}</div>}
+    {detail && showing && <div className="ui-slash-detail absolute top-0 inset-s-[calc(100%+2px)] w-56 rounded-field border border-solid border-edge p-3 text-start shadow-lg">{detail(showing)}</div>}
   </div>;
 }
 
@@ -262,7 +262,7 @@ export function SlashMenu({ field, files, groups, overview, anchor, status, onOp
     <div role="status" className="sr-only">{announcement}</div>
     {trigger === '@' ? <TriggerMenuContent side="top" align="center" sideOffset={-1} anchor={anchor ?? undefined}
       className="ui-slash-menu ui-mention-menu" style={{ width: Math.max(0, ((anchor as HTMLElement | null | undefined)?.offsetWidth ?? 640) - 32) }}>
-      <TriggerMenuEmpty className="px-2.5 py-1.5 text-xs text-muted empty:hidden">{files?.status}</TriggerMenuEmpty>
+      <TriggerMenuEmpty className="px-3 py-2 text-xs text-muted empty:hidden">{files?.status}</TriggerMenuEmpty>
       <TriggerMenuList className="ui-slash-list">
         {files?.entries.map((file) => <TriggerMenuItem key={file.path} value={file.path} label={file.name}
           keywords={[file.path, file.folder]} className="ui-slash-row">
@@ -274,13 +274,13 @@ export function SlashMenu({ field, files, groups, overview, anchor, status, onOp
         </TriggerMenuItem>)}
       </TriggerMenuList>
     </TriggerMenuContent> : <TriggerMenuContent side="top" align="start" sideOffset={6} anchor={anchor ?? undefined} className="ui-slash-menu">
-      {status && <div className="px-2.5 py-1.5 text-caption text-subtle">{status}</div>}
-      <TriggerMenuEmpty className="px-2.5 py-1.5 text-ui text-muted empty:hidden">No matching command</TriggerMenuEmpty>
+      {status && <div className="px-3 py-2 text-caption text-subtle">{status}</div>}
+      <TriggerMenuEmpty className="px-3 py-2 text-ui text-muted empty:hidden">No matching command</TriggerMenuEmpty>
       <Choose.Provider value={choose}><Nav.Provider value={nav}>
         <TriggerMenuList className="ui-slash-list">
           {shown.map((group, index) => group.items.length > 0 && <TriggerMenuGroup key={group.label ?? index}>
             {index > 0 && !listed && <div aria-hidden="true" className="rule-t my-1" />}
-            {group.label && <TriggerMenuGroupLabel className="px-2.5 pt-2 pb-1 text-caption font-semibold text-subtle">{group.label}</TriggerMenuGroupLabel>}
+            {group.label && <TriggerMenuGroupLabel className="px-3 pt-2 pb-1 text-caption font-semibold text-subtle">{group.label}</TriggerMenuGroupLabel>}
             {group.items.map((item) => <TriggerMenuItem key={item.id} value={item.id} label={item.name}
               keywords={item.description ? [item.description] : undefined} className="ui-slash-row">
               {({ highlighted }) => <>

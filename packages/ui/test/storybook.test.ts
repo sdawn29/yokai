@@ -65,15 +65,15 @@ test('built stories support keyboard navigation and pass component accessibility
     assert.deepEqual(violations, []);
   }
 
-  async function assertFocusRing(control: ReturnType<typeof page.locator>, shown: boolean) {
+  async function assertNoOutline(control: ReturnType<typeof page.locator>) {
     assert.deepEqual(await control.evaluate((element) => {
       const { backgroundImage, outlineStyle } = getComputedStyle(element);
       return { backgroundImage, outlineStyle };
-    }), { backgroundImage: 'none', outlineStyle: shown ? 'solid' : 'none' });
+    }), { backgroundImage: 'none', outlineStyle: 'none' });
   }
 
   async function assertFocusFill(control: Locator) {
-    await assertFocusRing(control, false);
+    await assertNoOutline(control);
     assert.ok(await control.evaluate(element => {
       const style = getComputedStyle(element);
       const context = document.createElement('canvas').getContext('2d')!;
@@ -170,9 +170,9 @@ test('built stories support keyboard navigation and pass component accessibility
   await command.getByText('Hello Yokai', { exact: true }).waitFor();
   await command.hover();
   assert.equal(await command.getAttribute('title'), null);
-  await assertFocusRing(command, false);
+  await assertNoOutline(command);
   await search.press('ArrowDown');
-  await assertFocusRing(command, true);
+  await assertFocusFill(command);
   await audit('[role="dialog"]');
   await search.press('Enter');
   await page.getByRole('status').getByText('Selected example.hello.greet').waitFor();
@@ -202,7 +202,7 @@ test('built stories support keyboard navigation and pass component accessibility
   const research = page.getByRole('option', { name: 'Research workspace' });
   await research.hover();
   await research.and(page.locator('[data-highlighted]')).waitFor();
-  await assertFocusRing(research, false);
+  await assertNoOutline(research);
   await assertTranslucent(page.getByRole('listbox'));
   await audit('[role="listbox"]');
   await page.keyboard.press('Escape');
@@ -415,6 +415,17 @@ test('built stories support keyboard navigation and pass component accessibility
 
   await open('layout-workbench--empty');
   await page.getByRole('heading', { name: 'No tools available' }).waitFor();
+  await audit();
+
+  for (const story of ['notice--block', 'notice--strip', 'notice--line', 'loading--area', 'loading--line', 'loading--page']) {
+    await open('feedback-' + story);
+    await page.getByRole(story.startsWith('notice') ? 'alert' : 'status').first().waitFor();
+    await audit();
+  }
+  await open('controls-icon-button--states');
+  await page.locator('#storybook-root button').first().waitFor();
+  assert.deepEqual(await page.locator('#storybook-root button').evaluateAll((buttons) =>
+    [...new Set(buttons.map((button) => `${button.clientWidth} ${button.clientHeight}`))]), ['28 28']);
   await audit();
 
   const highDensity = await browser.newPage({ deviceScaleFactor: 2 });

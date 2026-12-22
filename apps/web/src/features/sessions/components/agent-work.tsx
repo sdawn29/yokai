@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { ArrowDownIcon, ArrowRightIcon, BrainIcon, BranchIcon, Button, CheckIcon, ChevronLeftIcon, ChevronRightIcon, ComposeIcon, CopyButton,
-  EmptyState, FileTextIcon, SearchIcon, StatusLabel, StopIcon, TerminalIcon, Tooltip, WrenchIcon } from '@yokai/ui';
+import { ArrowDownIcon, ArrowRightIcon, BrainIcon, SubagentsIcon, Button, CheckIcon, ChevronLeftIcon, ChevronRightIcon, ComposeIcon, CopyButton,
+  EmptyState, FileTextIcon, SearchIcon, StatusLabel, StopIcon, TerminalIcon, WrenchIcon, IconButton, Notice, Spinner } from '@yokai/ui';
 import { groupWorkSteps, isCurrentStep, isWorkTool, summarizeWorkSteps } from '@yokai/workbench-contract';
 import type { AgentWork, AgentWorkStep } from '@yokai/workbench-contract';
 import { workbenchClient } from '../../../platform/client';
@@ -26,7 +26,7 @@ const resultLines = 4;
 
 function StepIcon({ step }: { step: AgentWorkStep }) {
   const Icon = step.kind === 'thought' ? BrainIcon : step.kind === 'tool' && step.tool ? toolIcons[step.tool] : WrenchIcon;
-  return <Icon size={14} className={`shrink-0 ${isWorkTool(step) && step.status === 'failed' ? 'text-danger' : 'text-subtle'}`} />;
+  return <Icon size={16} className={`shrink-0 ${isWorkTool(step) && step.status === 'failed' ? 'text-danger' : 'text-subtle'}`} />;
 }
 
 /** One heading for a run: the call being made now, Thinking while it reasons, a summary once it is over. */
@@ -59,23 +59,20 @@ function StopButton({ sessionId, item, focusAfter }: { sessionId: string; item: 
   if (!item.canStop || !isActive(item)) return null;
   const label = `Stop ${item.name}`;
   return <>
-    <Tooltip text={label} side="bottom">
-      <Button variant="danger" aria-label={label} disabled={stop.isPending || item.status === 'stopping'}
-        className="size-control min-h-control! shrink-0 p-0"
+    <IconButton danger label={label} side="bottom" disabled={stop.isPending || item.status === 'stopping'}
         onClick={() => {
           focusAfter();
           stop.mutate({ sessionId, workId: item.id });
-        }}><StopIcon size={16} aria-hidden="true" /></Button>
-    </Tooltip>
+        }}><StopIcon size={16} /></IconButton>
     {stop.error && <span role="alert" className="sr-only">{stop.error.message}</span>}
   </>;
 }
 
 function CardHeader({ sessionId, item, focusAfter }: { sessionId: string; item: AgentWork; focusAfter(): void }) {
   const shell = item.kind === 'shell';
-  const Icon = shell ? TerminalIcon : BranchIcon;
+  const Icon = shell ? TerminalIcon : SubagentsIcon;
   return <div className="flex min-w-0 items-center gap-2">
-    <Icon size={14} className={`shrink-0 ${item.status === 'failed' ? 'text-danger' : 'text-subtle'}`} />
+    <Icon size={16} className={`shrink-0 ${item.status === 'failed' ? 'text-danger' : 'text-subtle'}`} />
     <span className={`min-w-0 flex-1 font-semibold text-ink wrap-anywhere ${shell ? 'font-mono' : ''}`}>{item.name}</span>
     <span className="shrink-0"><StatusLabel indicator={indicators[item.status]}>{states[item.status]}</StatusLabel></span>
     <StopButton sessionId={sessionId} item={item} focusAfter={focusAfter} />
@@ -105,7 +102,7 @@ function WorkCard({ sessionId, item, ui, openTranscript }: { sessionId: string; 
     body = item.output ? <DetailsBlock label={`Output from ${item.name}`} text={item.output} />
       : <p className="rounded-field bg-inset px-3 py-2 text-subtle">{isActive(item) ? 'No output yet' : 'No output reported'}</p>;
   } else if (failed && item.output) {
-    body = <p className="whitespace-pre-wrap rounded-field bg-danger-soft px-3 py-2 text-danger wrap-anywhere">{item.output}</p>;
+    body = <Notice role="status"><p className="whitespace-pre-wrap">{item.output}</p></Notice>;
   } else if (item.status === 'completed' && item.output) {
     body = <Result text={item.output} expanded={ui.has(`more:${item.id}`)} onToggle={() => ui.toggle(`more:${item.id}`)} />;
   } else if (isActive(item) && !steps.length && item.output) {
@@ -126,8 +123,8 @@ function WorkCard({ sessionId, item, ui, openTranscript }: { sessionId: string; 
     {body}
     {!shell && (item.status === 'completed' && item.output || item.steps) && <div className="flex items-center gap-2">
       {item.status === 'completed' && item.output && <CopyButton label={`Copy result of ${item.name}`} onCopy={() => workbenchClient.agents.copyReplyCode(item.output!)} />}
-      {item.steps && <Button variant="secondary" data-transcript={item.id} className="min-h-control! gap-1 px-2 text-xs"
-        onClick={() => openTranscript(item.id)}><ArrowRightIcon size={12} aria-hidden="true" />Transcript</Button>}
+      {item.steps && <Button variant="secondary" data-transcript={item.id} className="gap-2 text-xs"
+        onClick={() => openTranscript(item.id)}><ArrowRightIcon size={16} aria-hidden="true" />Transcript</Button>}
     </div>}
     {!shell && !item.steps && <p className="text-subtle">This agent reports no transcript for subagents</p>}
   </li>;
@@ -158,12 +155,8 @@ function Transcript({ sessionId, item, ui, onBack }: { sessionId: string; item: 
     return () => document.removeEventListener('keydown', onKey);
   }, [onBack]);
   return <section aria-label={`${item.name} transcript`} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-    <div className="flex h-11 shrink-0 items-center gap-2 px-2">
-      <Tooltip text="Back to subagents" side="bottom">
-        <Button aria-label="Back to subagents" autoFocus className="size-control min-h-control! shrink-0 p-0 text-muted" onClick={onBack}>
-          <ChevronLeftIcon size={16} aria-hidden="true" />
-        </Button>
-      </Tooltip>
+    <div className="flex h-toolbar shrink-0 items-center gap-2 px-2">
+      <IconButton label="Back to subagents" side="bottom" autoFocus onClick={onBack}><ChevronLeftIcon size={16} /></IconButton>
       <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1 text-xs text-subtle">
         <span>Subagents</span><ChevronRightIcon size={12} aria-hidden="true" /><h2 className="min-w-0 font-semibold text-ink wrap-anywhere">{item.name}</h2>
       </nav>
@@ -179,13 +172,13 @@ function Transcript({ sessionId, item, ui, onBack }: { sessionId: string; item: 
             onOpenChange={(open) => ui.toggle(`run:${item.id}:${group.start}`, open)} />
           : <div key={index} className="min-w-0 px-1"><MarkdownReply text={group.message} streaming={isActive(item) && index === groups.length - 1} /></div>)}
         {!said && item.output && (item.status === 'failed'
-          ? <p className="whitespace-pre-wrap rounded-field bg-danger-soft px-3 py-2 text-danger wrap-anywhere">{item.output}</p>
+          ? <Notice role="status"><p className="whitespace-pre-wrap">{item.output}</p></Notice>
           : <div className="min-w-0 px-1"><MarkdownReply text={item.output} /></div>)}
         {isActive(item) && <p role="status" className="flex min-h-control items-center gap-2 px-2 text-xs"><StatusLabel indicator="running">Working</StatusLabel></p>}
       </div>
     </div>
-    {away && <Button variant="secondary" onClick={() => follow(true)} className="absolute bottom-3 left-1/2 min-h-control! -translate-x-1/2 gap-1 px-2 text-xs shadow-overlay">
-      <ArrowDownIcon size={12} aria-hidden="true" />Latest
+    {away && <Button variant="secondary" onClick={() => follow(true)} className="absolute bottom-3 left-1/2 min-h-control! -translate-x-1/2 gap-2 px-3 text-xs shadow-overlay">
+      <ArrowDownIcon size={16} aria-hidden="true" />Latest
     </Button>}
   </section>;
 }
@@ -219,7 +212,7 @@ export function AgentWorkPanel({ sessionId, work }: { sessionId: string; work: A
     <Transcript sessionId={sessionId} item={item} ui={ui} onBack={back} />
   </div>;
   return <section ref={panel} aria-label="Agent activity" className="grid h-full min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2 overflow-y-auto overscroll-contain p-2">
-    {work.length === 0 && <EmptyState icon={<BranchIcon size={16} />} title="No subagents yet" description="Subagents and background commands this thread starts are listed here." />}
+    {work.length === 0 && <EmptyState icon={<SubagentsIcon size={16} />} title="No subagents yet" description="Subagents and background commands this thread starts are listed here." />}
     <Group sessionId={sessionId} title="Running" work={work.filter(isActive)} ui={ui} openTranscript={setTranscript} />
     <Group sessionId={sessionId} title="Done" work={work.filter((entry) => !isActive(entry))} ui={ui} openTranscript={setTranscript} />
   </section>;
@@ -231,16 +224,16 @@ export function AgentWorkLink({ work, onOpen }: { work: AgentWork[]; onOpen(): v
     <ul aria-label="Subagents and background tasks" className="flex min-w-0 flex-wrap gap-2">
       {work.map((item) => {
         const calls = item.steps?.filter(isWorkTool).length ?? 0;
-        const Icon = item.kind === 'shell' ? TerminalIcon : BranchIcon;
+        const Icon = item.kind === 'shell' ? TerminalIcon : SubagentsIcon;
         const failed = item.status === 'failed';
         return <li key={item.id} className="min-w-0 max-w-full">
           <button type="button" onClick={onOpen} aria-label={`Open ${item.name}, ${states[item.status]}`}
             className="flex h-control max-w-full min-w-0 items-center gap-2 rounded-field border border-line ps-2 pe-3 text-xs text-muted hover:bg-raised hover:text-ink">
-            <Icon size={14} className={`shrink-0 ${failed ? 'text-danger' : 'text-subtle'}`} aria-hidden="true" />
+            <Icon size={16} className={`shrink-0 ${failed ? 'text-danger' : 'text-subtle'}`} aria-hidden="true" />
             <span className="min-w-0 max-w-48 truncate text-ink">{item.name}</span>
             {isActive(item) ? <>
               {calls > 0 && <span className="shrink-0 tabular-nums text-subtle">{plural(calls, 'call')}</span>}
-              <span role="status" aria-label="Running" className="command-progress size-3 shrink-0 rounded-full ui-round border border-info border-t-transparent" />
+              <span role="status" aria-label="Running" className="grid shrink-0 text-info"><Spinner /></span>
             </> : failed ? <span className="shrink-0 text-danger">Failed</span>
               : item.status === 'completed' ? <><span className="shrink-0 text-subtle">Done</span><CheckIcon size={12} className="shrink-0 text-positive" aria-hidden="true" /></>
                 : <span className="shrink-0 text-subtle">{states[item.status]}</span>}

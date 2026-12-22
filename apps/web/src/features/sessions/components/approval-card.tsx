@@ -1,9 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
 import type { AgentProvider, AgentTurnView } from '@yokai/workbench-contract';
 import { agentProviderNames } from '@yokai/workbench-contract';
-import { Button, ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, CommandIcon, CornerDownLeftIcon,
-  FileTypeIcon, TriangleAlertIcon } from '@yokai/ui';
+import { Button, ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, CommandIcon, CornerDownLeftIcon, FileTypeIcon,
+  TriangleAlertIcon, Keycaps } from '@yokai/ui';
 import { nativeTrafficLights } from '../../../platform/client';
 import { AgentLogo } from './agent-logo';
 import { MarkdownReply } from './markdown/markdown-reply';
@@ -27,7 +26,7 @@ export function PendingApproval({ approval, provider, disabled, onAnswer }: {
   // Without a layout of its own a request is named by what the agent called it.
   const said = view ? [view.requester, view.reason, ...view.notes ?? []].filter(Boolean).join(' · ') : plan ? '' : description;
 
-  return <section aria-label="Approval required" className="reveal-detail group flex min-h-0 min-w-0 flex-col gap-2.5 rounded-surface border border-solid border-line bg-sidebar p-3"
+  return <section aria-label="Approval required" className="reveal-detail group flex min-h-0 min-w-0 flex-col gap-2 rounded-surface border border-solid border-line bg-sidebar p-3"
     onKeyDown={(event) => {
       const allow = event.key === 'Enter' && (event.metaKey || event.ctrlKey);
       if (!allow && event.key !== 'Escape') return;
@@ -36,19 +35,19 @@ export function PendingApproval({ approval, provider, disabled, onAnswer }: {
       if (!disabled && !event.repeat) onAnswer(allow);
     }}>
     <div className="flex min-w-0 items-start gap-2">
-      <TriangleAlertIcon aria-hidden="true" size={13} className="mt-0.75 shrink-0 text-caution" />
+      <TriangleAlertIcon aria-hidden="true" size={16} className="mt-0.5 shrink-0 text-caution" />
       <h3 className="min-w-0 text-ui font-semibold wrap-anywhere">{title}</h3>
-      <p className="ms-auto flex max-w-1/2 shrink-0 items-center gap-1.5 text-xs leading-5 text-subtle">
-        {provider !== 'mock' && <AgentLogo provider={provider} size={13} />}
+      <p className="ms-auto flex max-w-1/2 shrink-0 items-center gap-2 text-xs leading-5 text-subtle">
+        {provider !== 'mock' && <AgentLogo provider={provider} size={16} />}
         <span className="sr-only">Asked by {agentProviderNames[provider]}</span>
         {/* A long path is cut at its start, which keeps the folder's own name. */}
         {view?.folder && <span dir="rtl" className="truncate" title={view.folder}><span className="sr-only">in </span><bdi dir="ltr">{view.folder}</bdi></span>}
       </p>
     </div>
     {said && <p className="max-h-20 shrink-0 overflow-auto text-xs leading-5 text-muted wrap-anywhere">{said}</p>}
-    <Collapsible className="flex min-h-0 flex-col gap-2.5">
+    <Collapsible className="flex min-h-0 flex-col gap-2">
       {/* The one part that gives up height in a short window, so the buttons never leave the card. */}
-      <div className="flex min-h-10 flex-col gap-2.5 overflow-auto">
+      <div className="flex min-h-10 flex-col gap-2 overflow-auto empty:hidden">
         {plan ? details && <div role="group" tabIndex={0} aria-label="Plan" className="max-h-48 shrink-0 overflow-auto rounded-field bg-inset px-3 py-2">
           <MarkdownReply text={details} />
         </div>
@@ -56,16 +55,16 @@ export function PendingApproval({ approval, provider, disabled, onAnswer }: {
             : details && <DetailsBlock label="Operation details" text={details} />}
         {view && details && <CollapsiblePanel className="shrink-0"><DetailsBlock label="Operation details" text={details} /></CollapsiblePanel>}
       </div>
-      {view?.warnings && <ul aria-label="Warnings" className="flex shrink-0 flex-wrap gap-1.5">
+      {view?.warnings && <ul aria-label="Warnings" className="flex shrink-0 flex-wrap gap-2">
         {view.warnings.map((warning) => <li key={warning} className="rounded-md bg-caution-soft px-2 text-xs leading-5 text-caution wrap-anywhere">{warning}</li>)}
       </ul>}
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-        {view && details && <CollapsibleTrigger className="group/full me-auto flex min-h-control items-center gap-1 rounded-control px-1.5
+        {view && details && <CollapsibleTrigger className="group/full me-auto flex min-h-control items-center gap-1 rounded-control px-2
           text-xs text-muted hover:bg-raised after:hidden">
-          <ChevronRightIcon size={11} className="group-aria-expanded/full:rotate-90 motion-safe:transition-transform" />Full request
+          <ChevronRightIcon size={12} className="group-aria-expanded/full:rotate-90 motion-safe:transition-transform" />Full request
         </CollapsibleTrigger>}
         <Button variant="ghost" aria-keyshortcuts="Escape" disabled={disabled} onClick={() => onAnswer(false)}>
-          {plan ? 'Keep planning' : 'Deny'}<Keys>esc</Keys>
+          {plan ? 'Keep planning' : 'Deny'}<Keys>Esc</Keys>
         </Button>
         {approval.allowsEdits && <Button variant="secondary" title="Allow this, and switch the thread to Accept edits" disabled={disabled}
           data-agent-confirm="Allow this and switch the thread to Accept edits" onClick={() => onAnswer(true, true)}>Allow all edits</Button>}
@@ -73,7 +72,7 @@ export function PendingApproval({ approval, provider, disabled, onAnswer }: {
           disabled={disabled} onClick={() => onAnswer(true)}>
           {plan ? 'Approve plan' : 'Allow once'}
           <span aria-hidden="true" className="flex items-center opacity-40 group-focus-within:opacity-70">
-            {nativeTrafficLights ? <CommandIcon size={11} /> : 'Ctrl'}<CornerDownLeftIcon size={11} />
+            {nativeTrafficLights ? <CommandIcon size={12} /> : 'Ctrl'}<CornerDownLeftIcon size={12} />
           </span>
         </Button>
       </div>
@@ -82,8 +81,8 @@ export function PendingApproval({ approval, provider, disabled, onAnswer }: {
 }
 
 /** A key that answers, faint until the card has focus and the key works. */
-function Keys({ children }: { children: ReactNode }) {
-  return <kbd aria-hidden="true" className="ui-keycap opacity-50 group-focus-within:opacity-100">{children}</kbd>;
+function Keys({ children }: { children: string }) {
+  return <span aria-hidden="true" className="opacity-50 group-focus-within:opacity-100"><Keycaps keys={children} /></span>;
 }
 
 /** The thing being approved, as itself: a command, changes to files, or the arguments of a call. */
@@ -123,7 +122,7 @@ function FileChange({ path, movedTo, diff }: NonNullable<View['files']>[number])
   const rows = diff ? diff.split('\n') : [];
   const count = (sign: string) => rows.filter((row) => row.startsWith(sign)).length;
   return <div>
-    <div className="rule-b flex min-w-0 items-center gap-2 px-3 py-1.5">
+    <div className="rule-b flex min-w-0 items-center gap-2 px-3 py-2">
       <FileTypeIcon path={movedTo ?? path} />
       <span className="min-w-0 wrap-anywhere">{path}{movedTo && <> → {movedTo}</>}</span>
       <span className="ms-auto shrink-0 tabular-nums">

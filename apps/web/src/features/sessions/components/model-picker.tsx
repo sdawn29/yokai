@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { agentProviderNames, isExternalAgent } from '@yokai/workbench-contract';
 import type { AgentModelConfiguration, AgentModelSettings, AgentProvider, WorkspaceScope } from '@yokai/workbench-contract';
-import { Button, GhostIcon, PickerChoices, PickerSlider, PlusIcon, TabbedPicker } from '@yokai/ui';
+import { Button, GhostIcon, PickerChoices, PickerSlider, PlusIcon, TabbedPicker, Notice } from '@yokai/ui';
 import type { Actions } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
 import { useModelSettings } from '../data/agent-queries';
@@ -21,7 +21,7 @@ function availableSteps(models?: AgentModelConfiguration | null) {
 }
 
 function providerIcon(provider: AgentProvider) {
-  return provider === 'mock' ? <GhostIcon size={14} /> : <AgentLogo provider={provider} />;
+  return provider === 'mock' ? <GhostIcon size={16} /> : <AgentLogo provider={provider} />;
 }
 
 export function ModelPicker({ agents, value, settings, scope, switchNotice, onValueChange, onConfigureChange, disabled }: {
@@ -172,7 +172,7 @@ function ModelSettingsPanel({ title, agent, icon, configuration, recommendedEffo
         <span className="min-w-0 wrap-anywhere">{title}</span>
         <span className="font-normal text-subtle">{agent}</span>
       </div>
-      {error && <p role="alert" className="m-0 wrap-anywhere text-muted">{error}</p>}
+      {error && <Notice form="line">{error}</Notice>}
       {kinds.map((kind) => {
         const choices = models?.[kind];
         if (!choices) return null;
@@ -187,7 +187,7 @@ function ModelSettingsPanel({ title, agent, icon, configuration, recommendedEffo
         ];
         // Effort is a scale. A single level has nothing to slide between.
         const Control = kind === 'effort' && items.length > 1 ? PickerSlider : PickerChoices;
-        return <div key={kind} className="grid min-w-0 gap-1.5">
+        return <div key={kind} className="grid min-w-0 gap-2">
           <span aria-hidden="true" className="text-muted">{kind === 'contextLength' ? 'Context' : settingLabels[kind]}</span>
           <Control label={settingLabels[kind]} value={checked ? choicePrefix + checked : providerDefault} items={items}
             onValueChange={(value) => {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { changedFiles } from '@yokai/workbench-contract';
 import type { AgentTurnView } from '@yokai/workbench-contract';
-import { ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, FileTextIcon, WrenchIcon } from '@yokai/ui';
+import { ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, FileTextIcon, WrenchIcon, Notice } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { CallOutcome, Timeline } from './activity-timeline';
 import { formatDuration, Spirit } from './live-status';
@@ -74,7 +74,7 @@ export function TurnActivity({ sessionId, turn: source, primary, openFile }: {
   }
   const body = <div className="grid grid-cols-[minmax(0,1fr)] gap-2 pb-1 text-xs">
         {!running && Boolean(turn.plan?.length) && <section aria-label="Agent plan">
-          <h3 className="flex items-center gap-2 px-2 py-1 text-ink"><FileTextIcon size={14} />Agent plan</h3>
+          <h3 className="flex items-center gap-2 px-2 py-1 text-ink"><FileTextIcon size={16} />Agent plan</h3>
           <ol className="list-inside list-decimal px-2">
             {turn.plan?.map(({ content, status }, index) => <li key={`${index}:${content}`} className="py-1 wrap-anywhere">
               {content} <span className="text-muted">· {planLabels[status]}</span>
@@ -89,12 +89,12 @@ export function TurnActivity({ sessionId, turn: source, primary, openFile }: {
             scope={scope} openFile={openFile} setDisclosure={setDisclosure} />
         </section>}
         {approvals.length > 0 && <section aria-label="Approval decisions">
-          <h3 className="flex items-center gap-2 px-2 py-1 text-ink"><WrenchIcon size={14} />Approval decisions</h3>
+          <h3 className="flex items-center gap-2 px-2 py-1 text-ink"><WrenchIcon size={16} />Approval decisions</h3>
           <ul>{approvals.map((approval) => <li key={approval.id}>
             {approval.details ? <Disclosure label={<span className="min-w-0 flex-1 wrap-anywhere">{approval.description}</span>}
               summary={approvalLabels[approval.status]}>
               <div className="px-2 pb-2"><DetailsBlock label="Operation details" text={approval.details} /></div>
-            </Disclosure> : <div className="flex flex-wrap items-baseline justify-between gap-x-2 px-2 py-1.5">
+            </Disclosure> : <div className="flex flex-wrap items-baseline justify-between gap-x-2 px-2 py-2">
               <span className="min-w-0 wrap-anywhere">{approval.description}</span>
               <span className="text-muted">{approvalLabels[approval.status]}</span>
             </div>}
@@ -134,6 +134,6 @@ export function TurnActivity({ sessionId, turn: source, primary, openFile }: {
     </CollapsibleTrigger>
     <CollapsiblePanel>{body}</CollapsiblePanel>
   </Collapsible>}
-  {disclosureError && <p role="alert" className="text-xs text-muted">{disclosureError}</p>}
+  {disclosureError && <Notice form="line">{disclosureError}</Notice>}
   </>;
 }

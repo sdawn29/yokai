@@ -5,8 +5,8 @@ import { FileTextIcon, GlobeIcon } from '../icons';
 import { PaneTabs } from './pane-tabs';
 
 const kinds = [
-  { value: 'browser' as const, label: 'Browser', icon: <GlobeIcon size={13} />, content: <p>Local preview</p> },
-  { value: 'files' as const, label: 'Files', icon: <FileTextIcon size={13} />, content: <p>README.md</p> },
+  { value: 'browser' as const, label: 'Browser', icon: <GlobeIcon size={16} />, content: <p>Local preview</p> },
+  { value: 'files' as const, label: 'Files', icon: <FileTextIcon size={16} />, content: <p>README.md</p> },
 ];
 type Kind = typeof kinds[number]['value'];
 

@@ -14,13 +14,13 @@ export const Models: Story = {
   args: {
     label: 'Model', groupLabel: 'Agents', searchLabel: 'Search agents or models', value: 'standard', onValueChange: () => {},
     groupChangeNotice: 'Switching agent starts a fresh session.',
-    emptyGroup: (group) => <p className="px-2 py-2.5 text-ui">{group.label} has no model yet.</p>,
+    emptyGroup: (group) => <p className="px-2 py-2 text-ui">{group.label} has no model yet.</p>,
     groups: [
-      { id: 'cursor', label: 'Cursor', icon: <TerminalIcon size={14} />, items: [
+      { id: 'cursor', label: 'Cursor', icon: <TerminalIcon size={16} />, items: [
         { value: 'standard', label: 'Standard' }, { value: 'fast', label: 'Fast', keywords: ['cursor-fast-v2'] },
       ] },
-      { id: 'codex', label: 'Codex', icon: <WrenchIcon size={14} />, items: [{ value: 'codex-default', label: 'Codex default', hasOptions: true }] },
-      { id: 'local', label: 'Local', icon: <GhostIcon size={14} />, items: [] },
+      { id: 'codex', label: 'Codex', icon: <WrenchIcon size={16} />, items: [{ value: 'codex-default', label: 'Codex default', hasOptions: true }] },
+      { id: 'local', label: 'Local', icon: <GhostIcon size={16} />, items: [] },
     ],
   },
   render: function Models(args) {
@@ -37,7 +37,7 @@ export const LongList: Story = {
   args: {
     ...Models.args,
     groups: [
-      { id: 'ollama', label: 'Ollama', icon: <GhostIcon size={14} />,
+      { id: 'ollama', label: 'Ollama', icon: <GhostIcon size={16} />,
         items: Array.from({ length: 30 }, (_, index) => ({ value: 'local-' + (index + 1), label: 'Local model ' + (index + 1) })) },
       ...Models.args.groups,
     ],

@@ -3,7 +3,7 @@ import { useLayoutEffect, useEffect, useRef, useState, Fragment } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { macWindowChrome } from '@yokai/workbench-contract';
-import { Button, ChevronRightIcon, ComposeIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightOpenIcon, SettingsIcon, Tooltip } from '@yokai/ui';
+import { ChevronRightIcon, ComposeIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightOpenIcon, SettingsIcon, Tooltip, IconButton, Button } from '@yokai/ui';
 import { paths, sidebarLayout } from '../config/constants';
 import { SidebarExtras } from '../features/sessions';
 import { useSessionPreview } from '../features/sessions/preview-state';
@@ -43,7 +43,7 @@ interface WorkspaceFrameProps {
   section: 'Home' | 'Extensions' | 'Tools' | 'Settings';
   title: string;
   /** Where this page sits, shown before the title, outermost first. */
-  parent?: string | readonly string[];
+  parent?: string | readonly (string | { label: string; onSelect(): void })[];
   /** False when the page body carries the title as its heading. */
   heading?: boolean;
   actions?: ReactNode;
@@ -237,15 +237,15 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
       <header className="sidebar-header">
         <div className="sidebar-toolbar">
           <div className="flex shrink-0 items-center gap-1">
-            <Tooltip text={leftOpen ? 'Collapse left sidebar' : 'Expand left sidebar'} shortcut={leftHint.text} side="bottom"><Button className="size-control shrink-0 px-0! text-muted" aria-expanded={leftOpen} aria-controls={panelId} aria-keyshortcuts={leftHint.aria}
-              aria-label={leftOpen ? 'Collapse left sidebar' : 'Expand left sidebar'} onClick={(event) => toggleLeft(event.detail > 0)}
+            <IconButton label={leftOpen ? 'Collapse left sidebar' : 'Expand left sidebar'} shortcut={leftHint.text} side="bottom"
+              aria-expanded={leftOpen} aria-controls={panelId} aria-keyshortcuts={leftHint.aria} onClick={(event) => toggleLeft(event.detail > 0)}
               onPointerEnter={() => enterPeek('button')} onPointerLeave={leavePeek}>
               {leftOpen ? <PanelLeftCloseIcon size={16} aria-hidden="true" /> : <PanelLeftOpenIcon size={16} aria-hidden="true" />}
-            </Button></Tooltip>
-            {!leftOpen && <Tooltip text="New thread" shortcut={newHint.text} side="bottom"><Button className="size-control shrink-0 px-0! text-muted" aria-label="New thread"
+            </IconButton>
+            {!leftOpen && <IconButton label="New thread" shortcut={newHint.text} side="bottom"
               aria-keyshortcuts={newHint.aria} onClick={() => { void navigate({ to: paths.home, search: { session: 'new' } }); }}>
               <ComposeIcon size={16} aria-hidden="true" />
-            </Button></Tooltip>}
+            </IconButton>}
           </div>
           {leftOpen && <HistoryControls />}
         </div>
@@ -263,7 +263,7 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
             <Tooltip text={settingsLabel} shortcut={settingsHint.text} side="top"><Link to={paths.settings} className="section-nav-link relative" aria-label={settingsLabel} aria-keyshortcuts={settingsHint.aria}
               aria-current={section === 'Settings' ? 'page' : undefined}>
               <SettingsIcon size={16} />
-              {updates > 0 && <span aria-hidden="true" className="absolute end-1.5 top-1.5 size-1.5 rounded-full ui-round bg-info" />}
+              {updates > 0 && <span aria-hidden="true" className="absolute end-1 top-1 size-1.5 rounded-full ui-round bg-info" />}
             </Link></Tooltip>
           </footer>
         </div>
@@ -272,24 +272,25 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
 
     <main className="workspace-main" inert={full}>
       <header className="workspace-header">
-        <div className="flex min-w-0 items-center gap-1.5 text-ui">
-          {(typeof parent === 'string' ? [parent] : parent ?? []).map((part) => <Fragment key={part}>
-            <span className="max-w-40 shrink truncate text-subtle">{part}</span>
-            <ChevronRightIcon size={13} className="shrink-0 text-subtle" />
+        <div className="flex min-w-0 items-center gap-2 text-ui">
+          {(typeof parent === 'string' ? [parent] : parent ?? []).map((part) => <Fragment key={typeof part === 'string' ? part : part.label}>
+            {typeof part === 'string' ? <span className="max-w-40 shrink truncate text-subtle">{part}</span>
+              : <Button className="-mx-2 px-2 font-normal text-subtle hover:text-ink" onClick={part.onSelect}>{part.label}</Button>}
+            <ChevronRightIcon size={12} className="shrink-0 text-subtle" />
           </Fragment>)}
           <Title className="min-w-0 truncate font-semibold">{title}</Title>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {workbenchClient.mode === 'preview' && <span className="workspace-caption mr-1 text-xs text-muted">Web preview</span>}
           {actions}
-          {rightPane && !rightPane.open && <Tooltip text="Expand right sidebar" shortcut={rightHint.text} side="bottom"><Button id="home-utility-open" className="size-7 shrink-0 justify-center rounded-control! p-0 text-muted"
-            aria-label="Expand right sidebar" aria-expanded={false} aria-controls="home-utility" aria-keyshortcuts={rightHint.aria}
+          {rightPane && !rightPane.open && <IconButton id="home-utility-open" label="Expand right sidebar" shortcut={rightHint.text} side="bottom"
+            aria-expanded={false} aria-controls="home-utility" aria-keyshortcuts={rightHint.aria}
             onClick={async () => {
               await rightPane.onOpen();
               requestAnimationFrame(() => document.getElementById('home-utility-close')?.focus());
             }}>
             <PanelRightOpenIcon size={16} aria-hidden="true" />
-          </Button></Tooltip>}
+          </IconButton>}
         </div>
       </header>
       <div className="workspace-body" data-own-scroll={ownScroll}>{children}</div>

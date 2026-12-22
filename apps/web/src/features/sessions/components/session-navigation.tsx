@@ -2,11 +2,10 @@ import { useThreadMotion } from './use-thread-motion';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import {
-  Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger, ActionMenu, BlocksIcon, Button, ChevronDownIcon,
-  ChevronRightIcon, CircleDashedIcon, CircleIcon, CircleXIcon, ComposeIcon, EllipsisSolidIcon, FolderIcon, FolderOpenIcon,
-  BellIcon, BellOffIcon, ClockIcon, CollapseIcon, ExpandIcon, HoverCard, HoverCardContent, HoverCardTrigger, PanelLeftOpenIcon, PinIcon, PlusIcon, SlidersIcon, Tooltip, TriangleAlertIcon, WrenchIcon,
-} from '@yokai/ui';
+import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger, ActionMenu, BlocksIcon, Button, ChevronDownIcon,
+  ChevronRightIcon, CircleDashedIcon, CircleIcon, CircleXIcon, ComposeIcon, EllipsisIcon, FolderIcon, FolderOpenIcon, BellIcon, BellOffIcon,
+  ClockIcon, CollapseIcon, ExpandIcon, HoverCard, HoverCardContent, HoverCardTrigger, PanelLeftOpenIcon, PinIcon, PlusIcon, SlidersIcon,
+  TriangleAlertIcon, WrenchIcon, EyeIcon, MoveIcon, CommandIcon, IconButton } from '@yokai/ui';
 import { plainMentions, agentProviderNames } from '@yokai/workbench-contract';
 import type { AgentSessionView, Project } from '@yokai/workbench-contract';
 import { useLayout } from '../../../app/layout-state';
@@ -38,11 +37,12 @@ const shown = 5;
 const next = <Value,>(values: readonly Value[], value: Value) => values[(values.indexOf(value) + 1) % values.length]!;
 const widthNames = ['narrow', 'regular', 'wide'] as const;
 const widthIcons = { narrow: <CollapseIcon size={16} />, regular: <PanelLeftOpenIcon size={16} />, wide: <ExpandIcon size={16} /> };
+const triggerIcons: Record<PeekTrigger, ReactNode> = { edge: <MoveIcon size={16} />, button: <PanelLeftOpenIcon size={16} />, keys: <CommandIcon size={16} /> };
 const triggerNames: Record<PeekTrigger, string> = { edge: 'Edge and button', button: 'Button only', keys: 'Keyboard only' };
 
 function Mark({ state }: { state: ThreadState }) {
   const { Shape, color } = marks[state];
-  return <Shape key={state} size={14} className={`ui-feedback ${color}`} />;
+  return <Shape key={state} size={16} className={`ui-feedback ${color}`} />;
 }
 
 /** Re-reads ages once a minute. */
@@ -74,7 +74,7 @@ function ThreadRow({ session, current, meta, project, thread }: RowProps) {
       <HoverCardTrigger render={<Link to={paths.home} search={{ session: session.id }} activeOptions={{ exact: true }} data-row=""
         aria-current={current ? 'page' : undefined} aria-description={status?.label} className="section-link section-item w-full">
         <span aria-hidden="true" className="grid w-4 shrink-0 place-items-center">
-          {status ? <Mark state={status.state} /> : session.pinned && <PinIcon size={14} className="text-subtle" />}
+          {status ? <Mark state={status.state} /> : session.pinned && <PinIcon size={16} className="text-subtle" />}
         </span>
         <span className={`min-w-0 flex-1 truncate text-left${status ? ' text-ink' : ''}`}>{session.title}</span>
         {meta && <span aria-hidden="true" className="thread-meta">{meta}</span>}
@@ -84,13 +84,13 @@ function ThreadRow({ session, current, meta, project, thread }: RowProps) {
           <p className="font-semibold wrap-anywhere">{session.title}</p>
           <p className="mt-0.5 text-subtle">{agentProviderNames[session.provider]}{project && ` · ${project}`}</p>
           {last && <p className="mt-2 line-clamp-4 text-muted wrap-anywhere">{last}</p>}
-          {session.queued && <p className="rule-t mt-2 pt-1.5 text-subtle">{session.queued.length} queued</p>}
+          {session.queued && <p className="rule-t mt-2 pt-2 text-subtle">{session.queued.length} queued</p>}
           {!isAsking(turn) && <Button variant="secondary" className="mt-2" onClick={() => thread.run(session, 'reply')}>Follow up</Button>}
         </div>
       </HoverCardContent>
     </HoverCard>
     <span className="thread-row-actions">
-      <ActionMenu label={`Actions for ${session.title}`} trigger={<EllipsisSolidIcon size={15} />}
+      <ActionMenu label={`Actions for ${session.title}`} hint="Thread actions" trigger={<EllipsisIcon size={16} />}
         items={commands.map((command) => threadMenuItem(session, command, thread))}
         onAction={(value) => thread.run(session, value as ThreadCommand)} />
     </span>
@@ -108,17 +108,17 @@ function ProjectDetails({ project, title, threadCount, current, onOpenOverview }
   project: Project; title: string; threadCount: number; current: boolean; onOpenOverview(): void;
 }) {
   return <section aria-label={`${title} details`} className="text-xs">
-    <div className="flex items-start justify-between gap-2 px-2.5 py-2">
+    <div className="flex items-start justify-between gap-2 px-3 py-2">
       <h4 className="min-w-0 wrap-anywhere text-ui font-semibold leading-5">{project.name}</h4>
-      <span className="shrink-0 rounded-control bg-raised px-1.5 py-0.5 text-muted tabular-nums">
+      <span className="shrink-0 rounded-control bg-raised px-2 py-0.5 text-muted tabular-nums">
         {threadCount} {threadCount === 1 ? 'thread' : 'threads'}
       </span>
     </div>
-    <div className="rule-t px-2.5 py-1.5">
+    <div className="rule-t px-3 py-2">
       <h5 className="mb-1 font-medium text-muted">Source folders · {project.folders.length}</h5>
       <ul className="grid gap-0.5" role="list">
-        {project.folders.map((folder) => <li key={folder.id} className="flex items-start gap-1.5 py-0.5">
-          <FolderIcon size={13} className="mt-0.5 shrink-0 text-muted" />
+        {project.folders.map((folder) => <li key={folder.id} className="flex items-start gap-2 py-0.5">
+          <FolderIcon size={16} className="mt-0.5 shrink-0 text-muted" />
           <span className="min-w-0 wrap-anywhere">
             {folder.name}
             {folder.parent && <span className="text-muted"> · {folder.parent}</span>}
@@ -166,15 +166,13 @@ function ProjectThreadGroup({ project, title, threads, rest, open, active, overv
         </HoverCardContent>
       </HoverCard>
       <span className="thread-row-actions">
-        <Tooltip text={`New thread in ${title}`}><Button className="size-control shrink-0 px-0! text-muted" aria-label={`New thread in ${title}`} onClick={onNewThread}>
-          <PlusIcon size={14} />
-        </Button></Tooltip>
+        <IconButton label={`New thread in ${title}`} onClick={onNewThread}><PlusIcon size={16} /></IconButton>
       </span>
     </div>
     <AccordionPanel className="pb-0">
       {rest.length > 0 && <ul role="list" className="grid grid-cols-[minmax(0,1fr)] gap-0.5">{(all ? rest : rest.slice(0, shown)).map(row)}</ul>}
-      {threads.length === 0 && <p className="py-1 ps-8.5 text-xs text-subtle">No threads yet.</p>}
-      {rest.length > shown && <button type="button" data-row="" className="section-link section-item w-full ps-8.5 text-xs" onClick={() => setAll(!all)}>
+      {threads.length === 0 && <p className="py-1 ps-8 text-xs text-subtle">No threads yet</p>}
+      {rest.length > shown && <button type="button" data-row="" className="section-link section-item w-full ps-8 text-xs" onClick={() => setAll(!all)}>
         {all ? 'Show less' : `Show ${rest.length - shown} more`}
       </button>}
     </AccordionPanel>
@@ -292,12 +290,12 @@ export function SessionNavigation({ sessionId, sessions, projects, projectId, pr
     collapse: useHint('sidebar.collapseAll').text, alerts: useHint('sidebar.alerts').text, quiet: useHint('sidebar.quiet').text,
   };
 
-  const options = <ActionMenu label="Sidebar options" hint="Sidebar options" trigger={<SlidersIcon size={16} />}
+  const options = <ActionMenu label="Sidebar options" trigger={<SlidersIcon size={16} />}
     onAction={(value) => optionRuns[value as keyof typeof optionRuns]?.()} items={[
       { value: 'recent', label: 'Sort by recent', shortcut: hints.recent, icon: <ClockIcon size={16} />, checked: sort === 'recent' },
-      { value: 'peek', label: 'Peek', shortcut: hints.peek, icon: <PanelLeftOpenIcon size={16} />, choices: {
+      { value: 'peek', label: 'Peek', shortcut: hints.peek, icon: <EyeIcon size={16} />, choices: {
         value: peekTrigger, onChoose: (value) => setOptions({ peekTrigger: value as PeekTrigger }),
-        options: (Object.keys(triggerNames) as PeekTrigger[]).map((value) => ({ value, label: triggerNames[value], icon: <PanelLeftOpenIcon size={16} />, tone: 'neutral' as const })),
+        options: (Object.keys(triggerNames) as PeekTrigger[]).map((value) => ({ value, label: triggerNames[value], icon: triggerIcons[value], tone: 'neutral' as const })),
       } },
       { value: 'width', label: 'Width', shortcut: hints.width, icon: <ExpandIcon size={16} />, choices: {
         value: currentWidth ?? '', onChoose: (value) => chooseWidth(value as typeof widthNames[number]),
@@ -333,7 +331,6 @@ export function SessionNavigation({ sessionId, sessions, projects, projectId, pr
           <WrenchIcon size={16} className="shrink-0" />Tools
         </Link>
       </nav>
-      {projectsError && <p role="alert" className="px-2.5 py-1 text-xs">{projectsError.message}</p>}
       {sort === 'recent' ? <Group label="Recent" action={options}>{list(recent, age, samples)}</Group> : <>
         {needs.length > 0 && <Group label="Needs you" count={needs.length}>{list(needs, projectName)}</Group>}
         {pinned.length > 0 && <Group label="Pinned" count={pinned.length}>{list(pinned, projectName)}</Group>}
@@ -341,6 +338,7 @@ export function SessionNavigation({ sessionId, sessions, projects, projectId, pr
           {options}
           <NewProjectDialog onCreated={(project) => { void navigate({ to: paths.home, search: { project: project.id } }); }} />
         </span>}>
+          {projectsError && <p className="px-2 py-1 text-xs text-subtle">Not available</p>}
           <Accordion multiple value={openProjects} className="border-t-0" onValueChange={(value) => {
             setProjectExpansion(Object.fromEntries(projects.filter(({ id }) => value.includes(id) !== openProjects.includes(id))
               .map(({ id }) => [id, value.includes(id)])));
@@ -354,13 +352,13 @@ export function SessionNavigation({ sessionId, sessions, projects, projectId, pr
         <nav aria-label="Standalone threads">
           <SidebarGroupHeading action={desktop ? undefined : options}>Threads</SidebarGroupHeading>
           {list(standalone, age, samples)}
-          {desktop && standalone.length === 0 && <p className="px-2 py-1 text-xs text-subtle">No threads yet.</p>}
+          {desktop && standalone.length === 0 && <p className="px-2 py-1 text-xs text-subtle">No threads yet</p>}
         </nav>
       </>}
       <ContributionNav />
       {archived.length > 0 && <section aria-label="Archived threads" className="pt-3">
         <button type="button" data-row="" className="section-link section-item w-full" aria-expanded={archiveOpen} onClick={() => setArchiveOpen(!archiveOpen)}>
-          <span className="grid w-4 shrink-0 place-items-center">{archiveOpen ? <ChevronDownIcon size={13} /> : <ChevronRightIcon size={13} />}</span>
+          <span className="grid w-4 shrink-0 place-items-center">{archiveOpen ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}</span>
           <span className="min-w-0 flex-1 text-left">Archived</span><span aria-hidden="true" className="thread-meta">{archived.length}</span>
         </button>
         {archiveOpen && list(archived, () => undefined)}

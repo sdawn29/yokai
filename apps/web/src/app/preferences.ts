@@ -49,10 +49,10 @@ export function useResolvedTheme(): 'dark' | 'light' {
 
 /** Puts the appearance choices on the document, where the stylesheet reads them. */
 export function useAppearance() {
-  const { textSize, motion }: Preferences = usePreferences();
+  const { textSize, motion, palette }: Preferences = usePreferences();
   const theme = useResolvedTheme();
   useLayoutEffect(() => {
-    Object.assign(document.documentElement.dataset, { theme, textSize, motion });
+    Object.assign(document.documentElement.dataset, { theme, palette, textSize, motion });
     const system = window.matchMedia('(prefers-reduced-motion: reduce)');
     const settle = () => {
       if (!system.matches && motion !== 'reduced') return;
@@ -63,5 +63,5 @@ export function useAppearance() {
     settle();
     system.addEventListener('change', settle);
     return () => system.removeEventListener('change', settle);
-  }, [theme, textSize, motion]);
+  }, [theme, palette, textSize, motion]);
 }

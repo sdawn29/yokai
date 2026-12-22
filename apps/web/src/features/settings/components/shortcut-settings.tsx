@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { Button, Keycaps, PageGroup, SearchField } from '@yokai/ui';
+import { Button, Keycaps, PageGroup, SearchField, Notice } from '@yokai/ui';
 import { actionList } from '../../shortcuts/actions';
 import type { ActionId } from '../../shortcuts/actions';
 import { chordFrom, formatChord, isReserved } from '../../shortcuts/chords';
@@ -61,7 +61,7 @@ export function ShortcutSettings() {
 
   return <>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <SearchField className="min-w-48 flex-1" label="Search shortcuts" value={query} onChange={(event) => setQuery(event.currentTarget.value)} />
+      <SearchField page className="min-w-48 flex-1" label="Search shortcuts" value={query} onChange={(event) => setQuery(event.currentTarget.value)} />
       <Button variant="secondary" disabled={Object.keys(overrides).length === 0}
         onClick={() => { setNotice(undefined); resetAll(); }}>Reset all</Button>
     </div>
@@ -84,10 +84,10 @@ export function ShortcutSettings() {
               </Button>
             </div>
             {notice?.id === id && <div className="flex basis-full flex-wrap items-center justify-end gap-2">
-              <p role="alert" className="text-xs text-caution">{notice.text}</p>
+              <Notice form="line" tone="caution" role="alert">{notice.text}</Notice>
               {notice.chord && <>
+                <Button variant="secondary" onClick={() => setNotice(undefined)}>Cancel</Button>
                 <Button variant="secondary" onClick={() => { assign(id, notice.chord!); setNotice(undefined); }}>Move it here</Button>
-                <Button onClick={() => setNotice(undefined)}>Cancel</Button>
               </>}
             </div>}
           </li>;

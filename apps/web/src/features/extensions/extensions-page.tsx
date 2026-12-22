@@ -1,6 +1,8 @@
+import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { BlocksIcon, Button, ChevronRightIcon, EmptyState, FolderIcon, PageGroup, PageHeading, StatusLabel, Disclosure } from '@yokai/ui';
+import { BlocksIcon, Button, ChevronRightIcon, EmptyState, FolderIcon, PageGroup, PageHeading, StatusLabel, Disclosure, CommandIcon, CodeIcon, Notice } from '@yokai/ui';
 import type { ExtensionSummary, Workbench } from '@yokai/workbench-contract';
+import { PageLoading, PageUnavailable } from '../../app/page-state';
 import { WorkspaceFrame } from '../../app/workspace-frame';
 import { paths, sampleExtension } from '../../config/constants';
 import { workbenchClient } from '../../platform/client';
@@ -19,15 +21,16 @@ const statusLabels = {
 } satisfies Record<ExtensionSummary['status'], string>;
 
 function ExtensionStatus({ status }: { status: ExtensionSummary['status'] }) {
-  return <StatusLabel tint indicator={status === 'disabled' ? 'off' : status === 'active' || status === 'ready' ? 'on' : status === 'failed' ? 'failed' : 'attention'}>
+  return <StatusLabel tint indicator={status === 'disabled' ? 'off' : status === 'active' || status === 'ready' ? 'on' : status === 'failed' ? 'failed' : 'running'}>
     {statusLabels[status]}
   </StatusLabel>;
 }
 
 const ownsContribution = (extensionId: string, contributionId: string) => contributionId.startsWith(extensionId + '.');
 
-function ContributionRow({ title, kind }: { title: string; kind: string }) {
+function ContributionRow({ icon, title, kind }: { icon: ReactNode; title: string; kind: string }) {
   return <>
+    <span aria-hidden="true" className="shrink-0 text-subtle">{icon}</span>
     <span className="min-w-0 flex-1 wrap-break-word">
       <span className="block">{title}</span>
       <span className="block text-xs text-subtle">{kind}</span>
@@ -41,19 +44,19 @@ function ExtensionContributions({ extensionId, data }: { extensionId: string; da
   const tools = data.tools.filter(({ id }) => ownsContribution(extensionId, id));
   return <PageGroup label="What it adds" id="extension-contributions">
     {commands.length + views.length + tools.length === 0
-      ? <p className="text-ui text-muted">No contributions are currently available.</p>
+      ? <p className="ui-list px-3 py-3 text-ui text-muted">Nothing yet. An extension adds its commands, views and tools once it is enabled.</p>
       : <ul role="list" className="ui-list text-ui">
-          {commands.map(({ id, title }) => <li key={id} className="ui-row py-2.5">
-            <ContributionRow title={title} kind="Command" />
+          {commands.map(({ id, title }) => <li key={id} className="ui-row gap-3 py-2">
+            <ContributionRow icon={<CommandIcon />} title={title} kind="Command" />
           </li>)}
           {views.map(({ id, title }) => <li key={id}>
-            <Link to={paths.view} params={{ viewId: id }} className="ui-list-link py-2.5">
-              <ContributionRow title={title} kind="View" /><ChevronRightIcon size={14} className="shrink-0 text-subtle" />
+            <Link to={paths.view} params={{ viewId: id }} className="ui-list-link gap-3 py-2">
+              <ContributionRow icon={<BlocksIcon />} title={title} kind="View" /><ChevronRightIcon size={12} className="shrink-0 text-subtle" />
             </Link>
           </li>)}
           {tools.map(({ id, title, sideEffects }) => <li key={id}>
-            <Link to={paths.tool} params={{ toolId: id }} className="ui-list-link py-2.5">
-              <ContributionRow title={title} kind={'Tool · ' + effectLabels[sideEffects]} /><ChevronRightIcon size={14} className="shrink-0 text-subtle" />
+            <Link to={paths.tool} params={{ toolId: id }} className="ui-list-link gap-3 py-2">
+              <ContributionRow icon={<CodeIcon />} title={title} kind={'Tool · ' + effectLabels[sideEffects]} /><ChevronRightIcon size={12} className="shrink-0 text-subtle" />
             </Link>
           </li>)}
         </ul>}
@@ -71,14 +74,14 @@ function ExtensionCredential({ id, endpoint }: { id: string; endpoint: string })
           <div className="text-xs text-subtle">Stored in macOS Keychain. Sent to <code className="wrap-break-word">{endpoint}</code></div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button focusableWhenDisabled disabled={credential.isPending}
+          <Button variant="danger" focusableWhenDisabled disabled={credential.isPending}
             onClick={() => credential.mutate({ id, action: 'remove' })}>Remove token</Button>
           <Button variant="primary" focusableWhenDisabled disabled={credential.isPending}
             onClick={() => credential.mutate({ id, action: 'set' })}>Set token</Button>
         </div>
       </div>
     </div>
-    {credential.error && <p role="alert" className="text-ui">{credential.error.message}</p>}
+    {credential.error && <Notice>{credential.error.message}</Notice>}
     {credential.data && <p role="status" className="text-xs text-muted">
       {credential.data === 'saved' ? 'Token saved in macOS Keychain.' : 'Token removed from macOS Keychain.'}
     </p>}
@@ -97,9 +100,9 @@ export function ExtensionsPage({ extensionId }: { extensionId?: string }) {
   return <WorkspaceFrame section="Extensions" title={extensionId ? extension?.name ?? 'Extensions' : 'Installed'}
     parent={!extensionId || extension ? 'Extensions' : undefined} heading={Boolean(extensionId && !extension)}
     sidebar={<HomeSidebar />}>
-    <div className="page-content page-centered">
-      {isPending && <p role="status" className="loading-placeholder text-ui text-muted">Loading extensions</p>}
-      {(error || actions.error) && <p role="alert" className="text-ui">{(error ?? actions.error)?.message}</p>}
+    <div className="page-content">
+      {isPending && <PageLoading>Loading extensions</PageLoading>}
+      {(error || actions.error) && <Notice>{(error ?? actions.error)?.message}</Notice>}
       {extensionId ? (extension && data ? <>
         <PageHeading title={extension.name} metadata={<>
           <ExtensionStatus status={extension.status} />
@@ -110,34 +113,35 @@ export function ExtensionsPage({ extensionId }: { extensionId?: string }) {
             onClick={() => actions.mutate({ kind: 'enable', id: extension.id, enabled: !enabled })}>
             {enabled ? 'Disable' : 'Enable'}
           </Button>} />
-        {extension.error && <p role="alert" className="text-ui">{extension.error.code} · {extension.error.message}</p>}
+        {extension.error && <Notice title="The extension failed">{extension.error.code} · {extension.error.message}</Notice>}
         {desktop && extension.credentialEndpoint && <ExtensionCredential
           key={extension.id} id={extension.id} endpoint={extension.credentialEndpoint} />}
         <ExtensionContributions extensionId={extension.id} data={data} />
         {extension.logs.length > 0 && <Disclosure summary="Extension logs" className="text-ui" triggerClassName="font-medium">
           <pre className="ui-inset mt-1 whitespace-pre-wrap break-words p-2 text-xs leading-5 text-muted">{extension.logs.join('\n')}</pre>
         </Disclosure>}
-      </> : !isPending && !error && <EmptyState title="Extension unavailable" icon={<BlocksIcon size={17} />}
+      </> : !isPending && !error && <PageUnavailable title="Extension unavailable" description="It is not loaded in this session."
         action={<Link to={paths.extensions} className="action-link">Back to installed extensions</Link>} />) : <>
         <PageHeading title="Installed extensions"
           description={desktop ? 'Manage extensions trusted for this session.' : 'Open Yokai desktop to add and manage local extensions.'}
           actions={desktop && <>
             {hasOtherExtensions && <Button variant="secondary" disabled={actions.isPending} onClick={() => actions.mutate({ kind: 'add-example' })}>Add Hello Yokai</Button>}
             <Button variant="secondary" disabled={actions.isPending} onClick={addFolder}>
-              <FolderIcon size={15} aria-hidden="true" />Add folder
+              <FolderIcon size={16} aria-hidden="true" />Add folder
             </Button>
           </>} />
-        {data?.extensions.length === 0 && <EmptyState title="No extensions added." icon={<BlocksIcon size={17} />}
+        {data?.extensions.length === 0 && <EmptyState title="No extensions yet" icon={<BlocksIcon size={16} />}
           description={desktop ? 'Start with Hello Yokai to try an extension command, view, and tool.' : 'The desktop app includes Hello Yokai to help you get started.'}
           action={desktop && <Button variant="primary" disabled={actions.isPending} onClick={() => actions.mutate({ kind: 'add-example' })}>Add Hello Yokai</Button>} />}
         {Boolean(data?.extensions.length) && <nav aria-label="Extension pages"><ul role="list" className="ui-list">
           {data?.extensions.map((item) => <li key={item.id}>
             <Link to={paths.extension} params={{ extensionId: item.id }}
-              aria-label={item.name} aria-description={statusLabels[item.status]} className="ui-list-link py-2.5">
+              aria-label={item.name} aria-description={statusLabels[item.status]} className="ui-list-link gap-3 py-2">
+              <BlocksIcon size={16} className="shrink-0 text-subtle" />
               <span className="min-w-0 flex-1 break-words"><strong className="block text-ui font-medium">{item.name}</strong>
                 <code className="block text-xs text-subtle">{item.id} · {item.version}</code></span>
               <ExtensionStatus status={item.status} />
-              <ChevronRightIcon size={14} className="shrink-0 text-subtle" aria-hidden="true" />
+              <ChevronRightIcon size={12} className="shrink-0 text-subtle" aria-hidden="true" />
             </Link>
           </li>)}
         </ul></nav>}

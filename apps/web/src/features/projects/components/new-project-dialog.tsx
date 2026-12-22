@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import { Button, FolderAddIcon, FolderIcon, Modal, TextField, Tooltip, XIcon, BaseButton } from '@yokai/ui';
+import { Button, FolderAddIcon, FolderIcon, Modal, TextField, XIcon, IconButton, Notice } from '@yokai/ui';
 import { projectFolderLimit, projectNameLimit } from '@yokai/workbench-contract';
 import type { Project, ProjectFolder } from '@yokai/workbench-contract';
 import { useAddProject, usePickProjectFolders } from '../data/project-queries';
@@ -31,12 +31,9 @@ export function NewProjectDialog({ onCreated }: { onCreated(project: Project): v
   }
 
   return <>
-    <Tooltip text="Add project" shortcut={hint.text} side="right">
-      <BaseButton type="button" className="grid size-control shrink-0 place-items-center rounded-control border-0 bg-transparent p-0 text-muted hover:bg-raised hover:text-ink motion-safe:transition-colors"
-        aria-label="Add project" aria-haspopup="dialog" aria-keyshortcuts={hint.aria} onClick={() => setOpen(true)}>
-        <FolderAddIcon size={14} className="size-3.5" />
-      </BaseButton>
-    </Tooltip>
+    <IconButton label="Add project" shortcut={hint.text} side="right" aria-haspopup="dialog" aria-keyshortcuts={hint.aria} onClick={() => setOpen(true)}>
+      <FolderAddIcon size={16} />
+    </IconButton>
     <Modal title="New project" open={open} initialFocus={'#' + inputId} dismissible={!pending}
       onOpenChange={(next) => { if (!next) close(); }}>
       <form className="mt-4 grid gap-4 [&_label]:font-medium [&_label]:text-muted" onSubmit={(event) => {
@@ -56,7 +53,7 @@ export function NewProjectDialog({ onCreated }: { onCreated(project: Project): v
           <legend className="text-xs font-medium text-muted">Source folders</legend>
           <p id={folderHelpId} className="mt-1 text-xs text-subtle">Add at least one folder. The first is the working directory.</p>
           <div className="ui-inset ui-squircle mt-2 overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
               <Button ref={addFoldersButton} type="button" variant="secondary"
                 disabled={pending || folders.length >= projectFolderLimit}
                 onClick={() => {
@@ -64,34 +61,33 @@ export function NewProjectDialog({ onCreated }: { onCreated(project: Project): v
                   pick.mutate({ retainedIds: folders.map(({ id }) => id) }, {
                     onSuccess: (selected) => { if (selected) setFolders(selected); },
                   });
-                }}><FolderAddIcon size={15} />Add folders</Button>
+                }}><FolderAddIcon size={16} />Add folders</Button>
               <p role="status" className="text-xs text-subtle tabular-nums">{folders.length} of {projectFolderLimit} selected</p>
             </div>
-            {folders.length > 0 && <ul aria-label="Selected source folders" className="rule-t ui-dividers max-h-44 overflow-y-auto overscroll-contain px-2.5">
-              {folders.map((folder, index) => <li key={folder.id} className="flex min-w-0 items-center gap-2.5 py-2">
-                <span className="grid size-control shrink-0 place-items-center rounded-control bg-raised text-muted"><FolderIcon size={15} /></span>
+            {folders.length > 0 && <ul aria-label="Selected source folders" className="rule-t ui-dividers max-h-44 overflow-y-auto overscroll-contain px-3">
+              {folders.map((folder, index) => <li key={folder.id} className="flex min-w-0 items-center gap-2 py-2">
+                <span className="grid size-control shrink-0 place-items-center rounded-control bg-raised text-muted"><FolderIcon size={16} /></span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                     <span className="min-w-0 wrap-anywhere text-ui font-medium">{folder.name}</span>
-                    {index === 0 && <span className="rounded-sm bg-raised px-1.5 text-caption text-muted">Working directory</span>}
+                    {index === 0 && <span className="rounded-sm bg-raised px-2 text-caption text-muted">Working directory</span>}
                   </div>
                   {folder.parent && <p className="wrap-anywhere text-xs text-subtle">{folder.parent}</p>}
                 </div>
-                <Button type="button" className="size-control shrink-0 px-0! text-muted" disabled={pending}
-                  aria-label={'Remove ' + projectFolderLabel(folder)}
+                <IconButton label={'Remove ' + projectFolderLabel(folder)} disabled={pending}
                   onClick={() => {
                     setFolders((current) => current.filter(({ id }) => id !== folder.id));
                     requestAnimationFrame(() => addFoldersButton.current?.focus());
                   }}>
-                  <XIcon size={14} />
-                </Button>
+                  <XIcon size={16} />
+                </IconButton>
               </li>)}
             </ul>}
           </div>
         </fieldset>
-        {error && <p role="alert" className="text-xs leading-relaxed">{error.message}</p>}
-        <div className="rule-t flex flex-wrap justify-end gap-1.5 pt-3">
-          <Button type="button" className="enabled:text-muted enabled:hover:text-ink" disabled={pending} onClick={close}>Cancel</Button>
+        {error && <Notice>{error.message}</Notice>}
+        <div className="rule-t flex flex-wrap justify-end gap-2 pt-3">
+          <Button type="button" variant="secondary" disabled={pending} onClick={close}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={!ready}>
             {add.isPending ? 'Creating project' : 'Create project'}
           </Button>

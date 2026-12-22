@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { isFilesTab, isTerminalTab, openPaneTabs, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
 import type { AgentProvider, WorkspaceFilesState, WorkspacePaneTab, WorkspaceScope, WorkspaceTerminalTab } from '@yokai/workbench-contract';
-import { Button, CheckIcon, ChevronRightIcon, EmptyState, Modal, TerminalIcon, Disclosure } from '@yokai/ui';
+import { Button, CheckIcon, ChevronRightIcon, Modal, TerminalIcon, Disclosure, Notice } from '@yokai/ui';
 import { useLayout } from '../../app/layout-state';
+import { PageLoading, PageUnavailable } from '../../app/page-state';
 import { WorkspaceFrame } from '../../app/workspace-frame';
 import { inputLimits, paths, sampleExtension } from '../../config/constants';
 import { workbenchClient } from '../../platform/client';
@@ -58,11 +60,11 @@ function Conversation({ sessionId }: { sessionId: SampleSessionId }) {
             <article>
               <h2 className="ui-section-title mb-1">{session.heading}</h2>
               <MarkdownReply text={session.response} />
-              {sessionId === 'release' && <Disclosure className="ui-surface mt-2 overflow-hidden bg-inset/45" triggerClassName="px-3 py-1.5"
+              {sessionId === 'release' && <Disclosure className="ui-surface mt-2 overflow-hidden bg-inset/45" triggerClassName="px-3 py-2"
                 summary={<>
-                  <span className="grid size-control shrink-0 place-items-center rounded-control bg-inset/45"><TerminalIcon size={14} /></span>
+                  <span className="grid size-control shrink-0 place-items-center rounded-control bg-inset/45"><TerminalIcon size={16} /></span>
                   <span className="min-w-0"><strong className="block font-medium">Echo</strong><small className="block text-xs text-muted">Hello Yokai</small></span>
-                  <span className="ml-auto flex items-center gap-1.5 text-xs text-muted"><CheckIcon size={13} />Completed</span>
+                  <span className="ml-auto flex items-center gap-2 text-xs text-muted"><CheckIcon size={16} />Completed</span>
                 </>}>
                 <pre className="bg-inset/45 p-2 text-xs whitespace-pre-wrap wrap-anywhere">{JSON.stringify({ echo: session.heading })}</pre>
               </Disclosure>}
@@ -79,7 +81,7 @@ function Conversation({ sessionId }: { sessionId: SampleSessionId }) {
     </div>
     <SessionComposer draft={draft} onDraft={(value) => write(sessionId, value)} onSend={submit}
       limit={inputLimits.sampleMessage} placeholder={sessionId === 'new' ? 'Describe a task' : 'Send a follow-up'}
-      context={<span className="px-1.5 text-xs text-muted">Messages stay in this preview.</span>} />
+      context={<span className="px-2 text-xs text-muted">Messages stay in this preview.</span>} />
   </>;
 }
 
@@ -88,16 +90,17 @@ function SampleExtensionLink() {
   const view = data?.views.find(({ id }) => id === sampleExtension.viewId);
   return view
     ? <Link to={paths.view} params={{ viewId: view.id }} className="action-link mt-2">
-        Open Hello Yokai<ChevronRightIcon size={14} aria-hidden="true" />
+        Open Hello Yokai<ChevronRightIcon size={12} aria-hidden="true" />
       </Link>
     : <Link to={paths.extensions} className="action-link mt-2">
-        Set up Hello Yokai<ChevronRightIcon size={14} aria-hidden="true" />
+        Set up Hello Yokai<ChevronRightIcon size={12} aria-hidden="true" />
       </Link>;
 }
 
 export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: HomeSessionId; projectId?: string; draftAgent?: AgentProvider }) {
   const agents = useAgentSnapshot();
   const projects = useProjects();
+  const dataFolder = useMutation({ mutationFn: () => workbenchClient.app.showFolder('data') });
   const project = projects.data?.find(({ id }) => id === projectId);
   const desktop = workbenchClient.mode === 'desktop';
   const parsedSample = sampleSessionSchema.safeParse(sessionId);
@@ -358,7 +361,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     {summary && summaryOpen && scope && <SummaryPanel key={`summary:${summary.id}`} session={summary} scope={scope}
       onClose={closeSummary} onOpenActivity={openActivityFile} onViewChanges={viewChanges} onReview={() => void reviewUncommitted()} />}
     {paneError && paneError.sessionId === workspaceSessionId &&
-      <p role="alert" className="rule-b shrink-0 px-4 py-2 text-ui">{paneError.message}</p>}
+      <Notice form="strip">{paneError.message}</Notice>}
     <Modal title="Close terminal?" open={Boolean(busyTerminal) && busyTerminal?.sessionId === terminalSessionId} initialFocus="#terminal-keep"
       onOpenChange={(next) => { if (!next) setBusyTerminal(undefined); }}>
       <p className="mt-3 text-ui text-muted">A program is still running in this terminal. Closing it ends the program.</p>
@@ -367,15 +370,17 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
         <Button variant="danger" onClick={() => { if (busyTerminal) void closeTab(busyTerminal.slot, true); }}>Close terminal</Button>
       </div>
     </Modal>
-    {agents.data?.historyError && <p role="alert" className="rule-b shrink-0 px-4 py-2 text-ui">{agents.data.historyError}</p>}
+    {(agents.data?.historyError ?? projects.error) && <Notice form="strip" actions={desktop && <Button disabled={dataFolder.isPending} onClick={() => dataFolder.mutate()}>Show folder</Button>}>
+      {agents.data?.historyError ?? projects.error?.message}{dataFolder.error && ` ${dataFolder.error.message}`}
+    </Notice>}
     {draft && desktop ? <NewThread onCreated={rememberComposer} projects={projects.data ?? []} projectId={projectId}
       draftAgent={draftAgent} grokAvailable={grokAvailable} cursorAvailable={cursorAvailable} codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}
       loading={agents.isPending || projects.isPending} />
       : overview ? project
       ? <ProjectOverview key={project.id} project={project} threads={agents.data?.sessions.filter((session) => session.projectId === project.id) ?? []} />
       : <div className="page-content">
-          {projects.isPending ? <p role="status" className="loading-placeholder text-ui text-muted">Loading project</p>
-            : <EmptyState title="Project unavailable" description={projects.error?.message} />}
+          {projects.isPending ? <PageLoading>Loading project</PageLoading>
+            : <PageUnavailable title="Project unavailable" description={projects.error ? undefined : 'It may have been removed.'} />}
         </div>
       : sample ? <Conversation key={sample} sessionId={sample} />
       : agent ? <AgentConversation key={agent.id} session={agent} grokAvailable={grokAvailable} cursorAvailable={cursorAvailable}
@@ -384,8 +389,9 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
         openSubagents={() => addTab('subagents')}
         runCommand={desktop ? (command) => runInTerminal(agent.id, command) : undefined} />
       : <div className="page-content">
-          {agents.isPending ? <p role="status" className="loading-placeholder text-ui text-muted">Loading session</p>
-            : <EmptyState title="Thread unavailable" description={agents.error?.message ?? 'Open a thread from the sidebar.'} />}
+          {agents.isPending ? <PageLoading>Opening your threads</PageLoading>
+            : <PageUnavailable title="Thread unavailable" description={agents.error?.message ?? 'It may have been deleted.'}
+              action={<Link to={paths.home} search={{ session: 'new' }} className="action-link">New thread</Link>} />}
         </div>}
   </WorkspaceFrame>;
 }

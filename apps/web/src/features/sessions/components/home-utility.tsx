@@ -1,5 +1,5 @@
-import { BranchIcon, Button, CollapseIcon, DiffIcon, ExpandIcon, FolderIcon, GhostIcon,
-  GlobeIcon, PanelRightCloseIcon, PaneTabs, StatusLabel, TerminalIcon, Toggle, Tooltip, FileTypeIcon } from '@yokai/ui';
+import { Button, CollapseIcon, DiffIcon, ExpandIcon, FolderIcon, GhostIcon, GlobeIcon, PanelRightCloseIcon, PaneTabs, StatusLabel, TerminalIcon,
+  Toggle, FileTypeIcon, IconButton, Keycaps, SubagentsIcon } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import type { PaneView } from '../../../app/workspace-frame';
 import { workspace } from '../../../config/constants';
@@ -18,11 +18,11 @@ import type { ActivitySelection, OpenedFile } from './workspace-files';
 function BrowserPreview() {
   return <div className="ui-inset overflow-hidden">
     <div className="ui-row rule-b text-muted">
-      <GlobeIcon size={14} className="shrink-0" aria-hidden="true" />
+      <GlobeIcon size={16} className="shrink-0" aria-hidden="true" />
       <code className="break-all text-caption">{samplePreviewUrl}</code>
     </div>
-    <div className="grid min-h-28 place-content-center justify-items-center gap-1.5 px-2 py-3 text-center">
-      <span className="ui-emblem"><GhostIcon size={15} aria-hidden="true" /></span>
+    <div className="grid min-h-28 place-content-center justify-items-center gap-2 px-2 py-3 text-center">
+      <span className="ui-emblem"><GhostIcon size={16} aria-hidden="true" /></span>
       <h2 className="text-ui font-semibold">Hello Yokai</h2>
       <StatusLabel>Sample content</StatusLabel>
     </div>
@@ -35,30 +35,30 @@ function FilesPreview() {
   const select = useLayout((state) => state.setUtilityFile);
   const file = sampleFiles[selected];
   return <section aria-label="Sample project files">
-    <h2 className="mb-1 flex items-center gap-1.5 px-1.5 text-xs font-semibold text-muted">
-      <FolderIcon size={14} aria-hidden="true" />{workspace.name}
+    <h2 className="mb-1 flex items-center gap-2 px-2 text-xs font-semibold text-muted">
+      <FolderIcon size={16} aria-hidden="true" />{workspace.name}
     </h2>
     <ul role="list" className="grid gap-0.5">
       {fileIds.map((id) => {
         return <li key={id}>
-          <Toggle className="h-auto min-h-control w-full justify-start gap-1.5 rounded-control border-0 px-3 text-xs data-pressed:bg-selected" pressed={selected === id}
+          <Toggle className="h-auto min-h-control w-full justify-start gap-2 rounded-control border-0 px-3 text-xs data-pressed:bg-selected" pressed={selected === id}
             onPressedChange={() => select(id)}><FileTypeIcon path={sampleFiles[id].name} />{sampleFiles[id].name}</Toggle>
         </li>;
       })}
     </ul>
     <div className="ui-inset mt-2 overflow-hidden">
       <p className="ui-row rule-b text-xs font-semibold">{file.name}</p>
-      <pre aria-label="Selected file preview" tabIndex={0} className="whitespace-pre-wrap break-words p-2.5 text-xs leading-5 text-muted">{file.text}</pre>
+      <pre aria-label="Selected file preview" tabIndex={0} className="whitespace-pre-wrap break-words p-3 text-xs leading-5 text-muted">{file.text}</pre>
     </div>
   </section>;
 }
 
 const kinds = {
-  browser: { label: 'Browser', icon: <GlobeIcon size={13} /> },
-  changes: { label: 'Changes', icon: <DiffIcon size={13} /> },
-  files: { label: 'Files', icon: <FolderIcon size={13} /> },
-  subagents: { label: 'Subagents', icon: <BranchIcon size={13} /> },
-  terminal: { label: 'Terminal', icon: <TerminalIcon size={13} /> },
+  browser: { label: 'Browser', icon: <GlobeIcon size={16} /> },
+  changes: { label: 'Changes', icon: <DiffIcon size={16} /> },
+  files: { label: 'Files', icon: <FolderIcon size={16} /> },
+  subagents: { label: 'Subagents', icon: <SubagentsIcon size={16} /> },
+  terminal: { label: 'Terminal', icon: <TerminalIcon size={16} /> },
 } satisfies Record<'browser' | 'changes' | 'files' | 'subagents' | 'terminal', unknown>;
 
 const nameOf = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
@@ -120,8 +120,8 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
 
   const files = scope
     ? <WorkspaceFiles scope={scope} tab={filesTab} openTabs={open} activity={activityFile} opened={opened} savedPane={savedFilesPane} onActivityHandled={onActivityHandled} onPathsChange={setPaths} />
-    : preview ? <FilesPreview /> : <p className="px-1.5 py-1 text-xs text-muted">Choose a project to browse its files.</p>;
-  const browser = <div className="h-full overflow-y-auto overscroll-contain p-2.5"><BrowserPreview /></div>;
+    : preview ? <FilesPreview /> : <p className="px-2 py-1 text-xs text-muted">Choose a project to browse its files.</p>;
+  const browser = <div className="h-full overflow-y-auto overscroll-contain p-3"><BrowserPreview /></div>;
   const filesView = <section aria-label="Files" className={`flex h-full min-w-0 flex-col overflow-y-auto overscroll-contain ${scope ? '' : 'p-2'}`}>{files}</section>;
 
   /** Shows a workspace file in the Files tab being read, else the first one. */
@@ -145,13 +145,13 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
       if (!isFilesTab(value)) return { value, content: browser, ...kinds.browser };
       const path = paths[value];
       // A Files tab is named for the file it is showing.
-      return { value, content: filesView, panel: 'files', ...kinds.files, ...(path ? { label: nameOf(path), icon: <FileTypeIcon path={path} size={13} /> } : {}) };
+      return { value, content: filesView, panel: 'files', ...kinds.files, ...(path ? { label: nameOf(path), icon: <FileTypeIcon path={path} size={16} /> } : {}) };
     })}
     onChange={(tab) => onPaneChange({ tab })}
     onClose={onCloseTab}
     // With a Files tab open, choosing Files opens another one, which has its own key.
     additions={offered.map((value) => ({ value, ...kinds[value], shortcut: value === 'changes' ? changesHint
-      : value === 'browser' ? browserHint : value === 'terminal' ? (open.some(isTerminalTab) ? undefined : terminalHint)
+      : value === 'subagents' ? undefined : value === 'browser' ? browserHint : value === 'terminal' ? (open.some(isTerminalTab) ? undefined : terminalHint)
       : open.some(isFilesTab) ? newFilesHint : filesHint }))}
     onAdd={(added) => {
       // Files and Terminal open another tab each time, up to the limit; then they show the last one.
@@ -161,11 +161,10 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
       onPaneChange({ tab: next, tabs: open.includes(next) ? open : [...open, next] });
     }}
     actions={full ? <Button id="home-utility-full" onClick={(event) => setFull?.(false, event.detail > 0)} aria-keyshortcuts="Escape"
-      className="h-7 min-h-7! shrink-0 gap-1.5 rounded-control! bg-raised px-2.5 text-xs">
-      <CollapseIcon size={13} />Exit full view<kbd aria-hidden="true" className="border-0 bg-transparent p-0 font-sans text-caption text-subtle">Esc</kbd>
-    </Button> : <>{setFull && <Tooltip text="Full view" shortcut={fullHint.text} side="bottom"><Button id="home-utility-full" aria-label="Full view" aria-keyshortcuts={fullHint.aria} className="size-7 shrink-0 justify-center rounded-control! p-0 text-muted"
-      onClick={(event) => setFull(true, event.detail > 0)}><ExpandIcon size={14} /></Button></Tooltip>}<Tooltip text="Collapse right sidebar" shortcut={closeHint.text} side="bottom"><Button id="home-utility-close" aria-label="Collapse right sidebar" aria-keyshortcuts={closeHint.aria} aria-expanded="true"
-      aria-controls="home-utility" className="size-7 shrink-0 justify-center rounded-control! p-0 text-muted" onClick={onClose}>
-      <PanelRightCloseIcon size={16} aria-hidden="true" />
-    </Button></Tooltip></>} />;
+      className="h-7 min-h-7! shrink-0 gap-2 rounded-control! bg-raised px-3 text-xs">
+      <CollapseIcon size={16} />Exit full view<Keycaps keys="Esc" />
+    </Button> : <>{setFull && <IconButton id="home-utility-full" label="Full view" shortcut={fullHint.text} side="bottom" aria-keyshortcuts={fullHint.aria}
+      onClick={(event) => setFull(true, event.detail > 0)}><ExpandIcon size={16} /></IconButton>}
+      <IconButton id="home-utility-close" label="Collapse right sidebar" shortcut={closeHint.text} side="bottom" aria-keyshortcuts={closeHint.aria}
+        aria-expanded="true" aria-controls="home-utility" onClick={onClose}><PanelRightCloseIcon size={16} /></IconButton></>} />;
 }

@@ -989,17 +989,17 @@ test('the GitHub read tool displays PR metadata and literal diff text', {
   await page.getByText('Enter a whole number.', { exact: true }).waitFor();
   assert.equal(await number.evaluate((element) => element === document.activeElement), true);
   await number.fill('3');
-  await page.getByRole('button', { name: 'Edit JSON' }).press('Enter');
+  await page.getByRole('radio', { name: 'JSON' }).click();
   const editor = page.getByRole('textbox', { name: 'JSON input' });
   const valid = await editor.inputValue();
   assert.deepEqual(JSON.parse(valid), { owner: 'example', repo: 'fixture', number: 3 });
   const extra = '{"owner":"example","repo":"fixture","number":3,"extra":true}';
   await editor.fill(extra);
-  await page.getByRole('button', { name: 'Use fields' }).press('Enter');
+  await page.getByRole('radio', { name: 'Form' }).click();
   await page.getByText('This JSON includes input that cannot be shown as fields.', { exact: true }).waitFor();
   assert.equal(await editor.inputValue(), extra);
   await editor.fill(valid);
-  await page.getByRole('button', { name: 'Use fields' }).press('Enter');
+  await page.getByRole('radio', { name: 'Form' }).click();
   assert.equal(await number.inputValue(), '3');
   await run.press('Enter');
   const metadata = page.getByLabel('Tool result', { exact: true });
@@ -2347,7 +2347,7 @@ test('a Cursor thread shows its plan for approval', { timeout: 40_000 }, async (
   await log.getByText('Delegated. allow-once', { exact: true }).waitFor();
   // The finished subagent stays in the Subagents tab of the right sidebar.
   const activity = page.getByRole('region', { name: 'Agent activity' });
-  await activity.getByText('Find the settings').waitFor();
+  await activity.getByText('Find the settings', { exact: true }).waitFor();
 
   // Q&A replaces Plan, and both switches sit in the Add menu.
   await page.getByRole('button', { name: 'Add', exact: true }).click();
@@ -2837,7 +2837,7 @@ test('Changes reviews what the last turn edited and what is not committed', { ti
   const tab = pane.getByRole('tab', { name: 'Changes', exact: true });
   await tab.waitFor();
   await pane.getByRole('button', { name: 'Full view', exact: true }).click();
-  await pane.getByText('The last turn edited no files.').waitFor();
+  await pane.getByText('The last turn edited no files').waitFor();
 
   const show = async (within: typeof pane, name: string) => {
     await within.getByRole('tab', { name: new RegExp(`^${name}`) }).click();
@@ -3879,7 +3879,7 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   };
   await answer('Cancel');
   await page.locator('button:enabled').filter({ hasText: 'Add Hello Yokai' }).waitFor();
-  assert.equal(await main.getByText('No extensions added.').count(), 1);
+  assert.equal(await main.getByText('No extensions yet').count(), 1);
   await answer('Trust for this session');
   await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).click();
   await button('Disable').waitFor();
@@ -3917,7 +3917,7 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   await searchDialog.getByRole('option', { name: 'Echo' }).click();
   await page.waitForURL(url => url.hash.includes('/tools/example.hello.echo'));
   assert.equal(await utility.isVisible(), false);
-  await button('Edit JSON').click();
+  await page.getByRole('radio', { name: 'JSON' }).click();
   await button('Use example').click();
   const editor = page.getByRole('textbox', { name: 'JSON input' });
   const result = page.getByRole('region', { name: 'Result' });
@@ -3954,7 +3954,7 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   assert.equal(await searchDialog.getByRole('option', { name: 'Say hello' }).count(), 0);
   await page.keyboard.press('Escape');
   await nav.getByRole('link', { name: 'Tools' }).click();
-  await page.getByText('No tools available.').waitFor();
+  await page.getByText('No tools available').waitFor();
 
   await main.getByRole('link', { name: 'Manage extensions' }).click();
   await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).click();
@@ -4041,10 +4041,10 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   await send('Second prompt');
   await complete.waitFor();
   await action('Copy message').first().press('Enter');
-  await log.getByRole('button', { name: 'Copy message', exact: true }).first().and(page.locator('[title="Copied"]')).waitFor();
+  await log.getByRole('button', { name: 'Copy message', exact: true }).first().and(page.locator('[data-status="copied"]')).waitFor();
   assert.equal(await clipboard(), 'First prompt');
   await action('Copy reply').first().press('Enter');
-  await action('Copy reply').first().and(page.locator('[title="Copied"]')).waitFor();
+  await action('Copy reply').first().and(page.locator('[data-status="copied"]')).waitFor();
   assert.match(await clipboard(), /Prompt: First prompt/);
   await message.fill('unrelated draft');
   await action('Edit and resend').first().press('Enter');
@@ -5335,6 +5335,12 @@ test('settings shape a new thread and a queued message, and clear trust and hist
   await settingsSearch.fill('theme');
   await page.getByRole('radio', { name: 'Light' }).click();
   await page.locator('html[data-theme="light"]').waitFor();
+  // A color theme tints the surfaces and fills the primary button, in either mode.
+  await page.getByRole('radio', { name: 'Matcha' }).click();
+  await page.locator('html[data-palette="matcha"]').waitFor();
+  assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim()), '#c5d86d');
+  await page.getByRole('radio', { name: 'Ink' }).click();
+  await page.locator('html[data-palette="ink"]').waitFor();
 
   await page.getByRole('link', { name: 'Home', exact: true }).click();
   await button('Add project').click();

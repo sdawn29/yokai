@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { agentProviderNames, changedFiles } from '@yokai/workbench-contract';
 import type { AgentSessionView, AgentTurnView, AgentUsage, WorkspaceEntry, WorkspaceScope } from '@yokai/workbench-contract';
-import { ArrowRightIcon, BranchIcon, Button, FileTypeIcon, FolderTypeIcon, GhostIcon, LaptopIcon, Progress, ProgressIndicator, ProgressTrack, StatusLabel, SummaryIcon, Tooltip } from '@yokai/ui';
+import { ArrowRightIcon, BranchIcon, Button, FileTypeIcon, FolderTypeIcon, GhostIcon, LaptopIcon, Progress, ProgressIndicator, ProgressTrack,
+  StatusLabel, SummaryIcon, IconButton } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { AgentLogo } from './agent-logo';
 import { useHint } from '../../shortcuts';
@@ -26,7 +27,7 @@ function Section({ label, aside, children }: { label: string; aside?: ReactNode;
 }
 
 function Counts({ added, removed }: { added: number; removed: number }) {
-  return <span className="flex shrink-0 gap-1.5 tabular-nums">
+  return <span className="flex shrink-0 gap-2 tabular-nums">
     <span className="text-positive">+{added}</span>{removed > 0 && <span className="text-danger">−{removed}</span>}
   </span>;
 }
@@ -37,7 +38,7 @@ const rowClass = 'flex min-h-7 w-full min-w-0 items-center gap-2 px-2 py-1 text-
 const buttonRowClass = 'h-auto min-h-7! w-full min-w-0 justify-start gap-2! rounded-control px-2! py-1! text-start text-ui font-normal! hover:bg-selected';
 
 function RowIcon({ children }: { children?: ReactNode }) {
-  return <span data-row-icon="" aria-hidden="true" className="grid size-3.5 shrink-0 place-items-center text-subtle">{children}</span>;
+  return <span data-row-icon="" aria-hidden="true" className="grid size-4 shrink-0 place-items-center text-subtle">{children}</span>;
 }
 
 /** What the last turn edited, with the first edit telling whether the agent made the file. */
@@ -77,8 +78,8 @@ const contextPercent = ({ used, size }: AgentUsage) => Math.min(100, Math.round(
 
 /** The context window is amber from 80% in use and red from 95%. Below that it has no tone of its own. */
 function contextTone(percent: number) {
-  if (percent >= 95) return { text: 'text-danger', fill: 'bg-danger' };
-  if (percent >= 80) return { text: 'text-caution', fill: 'bg-caution' };
+  if (percent >= 95) return { text: 'text-danger', fill: 'bg-danger', dot: 'danger' } as const;
+  if (percent >= 80) return { text: 'text-caution', fill: 'bg-caution', dot: 'caution' } as const;
   return undefined;
 }
 
@@ -162,7 +163,7 @@ export function SummaryPanel({ session, scope, onClose, onOpenActivity, onViewCh
       <Section label="Environment" aside={<><LaptopIcon size={12} />Local</>}>
         <ul>
           <li data-row="" className={rowClass}>
-            <RowIcon>{session.provider === 'mock' ? <GhostIcon size={14} /> : <AgentLogo provider={session.provider} />}</RowIcon>
+            <RowIcon>{session.provider === 'mock' ? <GhostIcon size={16} /> : <AgentLogo provider={session.provider} />}</RowIcon>
             <span data-row-text="" className="min-w-0 flex-1 font-medium wrap-anywhere">{agentProviderNames[session.provider]}</span>
             {session.model && <span className="shrink-0 text-xs text-subtle">{session.model.name}</span>}
           </li>
@@ -173,7 +174,7 @@ export function SummaryPanel({ session, scope, onClose, onOpenActivity, onViewCh
             return <li key={root.path} data-row="" title={root.path} className={rowClass}>
               <RowIcon><FolderTypeIcon path={root.name} /></RowIcon>
               <span data-row-text="" className="min-w-0 flex-1 wrap-anywhere">{root.name}</span>
-              <span className="flex min-w-0 max-w-[55%] shrink-0 items-center gap-1.5 text-xs text-subtle">
+              <span className="flex min-w-0 max-w-[55%] shrink-0 items-center gap-2 text-xs text-subtle">
                 {!git ? null : branch ? <>
                   <BranchIcon size={12} className="shrink-0" /><span className="sr-only">Branch </span>
                   <code className="min-w-0 truncate bg-transparent p-0 font-mono text-caption text-muted">{branch.branch ?? 'Detached'}</code>
@@ -256,13 +257,9 @@ export function SummaryButton({ open, waiting, usage, onToggle }: { open: boolea
   const tone = contextTone(percent);
   const full = tone && `context ${percent}% full`;
   // An answer the agent waits for comes first, so it keeps its own color.
-  const dot = waiting ? 'bg-caution' : tone?.fill;
-  return <Tooltip text={full ? `Summary · ${full}` : 'Summary'} shortcut={hint.text} side="bottom">
-    <Button id="thread-summary-toggle" aria-keyshortcuts={hint.aria} aria-label={['Summary', waiting && 'waiting for you', full].filter(Boolean).join(', ')}
-      aria-expanded={open} aria-controls="thread-summary"
-      className="relative size-7 shrink-0 justify-center rounded-control! p-0 text-muted aria-expanded:bg-selected aria-expanded:text-ink" onClick={onToggle}>
-      <SummaryIcon size={16} />
-      {dot && <span aria-hidden="true" className={`absolute end-1 top-1 size-1.5 rounded-full ui-round ${dot}`} />}
-    </Button>
-  </Tooltip>;
+  return <IconButton id="thread-summary-toggle" label={['Summary', waiting && 'waiting for you', full].filter(Boolean).join(', ')}
+    hint={full ? `Summary · ${full}` : 'Summary'} shortcut={hint.text} side="bottom" dot={waiting ? 'caution' : tone?.dot}
+    aria-keyshortcuts={hint.aria} aria-expanded={open} aria-controls="thread-summary" data-open={open || undefined} onClick={onToggle}>
+    <SummaryIcon size={16} />
+  </IconButton>;
 }

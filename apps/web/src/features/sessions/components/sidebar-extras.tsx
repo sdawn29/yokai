@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { Button, createToaster, Modal, Toast, ToastClose, ToastRegion, ToastTitle, XIcon } from '@yokai/ui';
+import { Button, createToaster, Modal, Toast, ToastClose, ToastRegion, ToastTitle, XIcon, IconButton } from '@yokai/ui';
 import type { AgentSessionView } from '@yokai/workbench-contract';
 import { useLayout } from '../../../app/layout-state';
 import { paths } from '../../../config/constants';
@@ -91,9 +91,7 @@ function Notices({ sessions }: { sessions?: AgentSessionView[] }) {
           else void navigate({ to: paths.home, search: { session: id } });
           toaster.dismiss(item.id);
         }}>{kind === 'undo' ? 'Undo' : 'Open'}</Button>
-        <ToastClose aria-label="Dismiss" className="ui-press grid size-control shrink-0 place-items-center rounded-control border-0 bg-transparent text-muted hover:bg-raised hover:text-ink">
-          <XIcon size={13} />
-        </ToastClose>
+        <ToastClose render={<IconButton label="Dismiss"><XIcon size={16} /></IconButton>} />
       </Toast>;
     }}
   </ToastRegion>;

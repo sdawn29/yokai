@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Modal, PageGroup } from '@yokai/ui';
+import { Button, Modal, PageGroup, Notice } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { useRevokeFolder, useTrustedFolders } from '../data/app-queries';
 import { SettingRows } from './rows';
@@ -14,9 +14,9 @@ export function TrustedFolders() {
     {folders.data?.length ? <SettingRows rows={folders.data.map((folder) => ({
       id: folder, label: folder,
       control: <Button variant="danger" aria-label={'Revoke ' + folder} onClick={() => setAsked(folder)}>Revoke</Button>,
-    }))} /> : <p className="text-ui text-muted">{workbenchClient.mode === 'preview' ? 'Available in Yokai desktop.'
-      : folders.error?.message ?? 'No folder is trusted yet.'}</p>}
-    {revoke.error && <p role="alert" className="text-ui text-danger">{revoke.error.message}</p>}
+    }))} /> : <p className="ui-list px-3 py-3 text-ui text-muted">{workbenchClient.mode === 'preview' ? 'Available in Yokai desktop.'
+      : folders.error?.message ?? 'No folder is trusted yet'}</p>}
+    {revoke.error && <Notice>{revoke.error.message}</Notice>}
     <Modal title="Revoke trust?" open={Boolean(asked)} initialFocus="#revoke-cancel" onOpenChange={(next) => { if (!next) setAsked(undefined); }}>
       <p className="mt-3 text-ui text-muted wrap-anywhere">
         Agents will ask again before running in {asked}. Turns running there now are stopped.

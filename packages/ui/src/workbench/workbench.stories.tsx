@@ -17,6 +17,6 @@ export const Detail: Story = {
 
 export const Empty: Story = {
   args: { title: 'No tools available' },
-  render: (args) => <EmptyState {...args} icon={<TerminalIcon size={17} />}
+  render: (args) => <EmptyState {...args} icon={<TerminalIcon size={16} />}
     description="Enable an extension that contributes a tool." action={<Button variant="primary">Manage extensions</Button>} />,
 };

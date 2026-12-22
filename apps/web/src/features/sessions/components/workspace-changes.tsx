@@ -1,13 +1,13 @@
 import { emphasize } from '../../../app/workbench-motion';
 import { reducedMotion } from '../../../app/motion';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent, ReactNode } from 'react';
+import type { KeyboardEvent } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { changedFiles, diffLines, textLines, turnPatches, workspaceTreeWidth } from '@yokai/workbench-contract';
 import type { Actions, AgentTurnView, ChangesState, GitAction, GitRepository, WorkspaceScope } from '@yokai/workbench-contract';
 import { ActionMenu, ArrowDownIcon, ArrowUpIcon, BranchIcon, Button, CheckIcon, Checkbox, CheckboxIndicator, Chevron, CircleCheckIcon, CollapseIcon,
   EllipsisIcon, EmptyState, ExpandIcon, FilesPanelIcon, FileTypeIcon, FlatTabs, FolderTypeIcon, ListIcon, Modal, Resizable, ResizableHandle,
-  ResizablePanel, RetryIcon, SlidersIcon, StatusLabel, Tooltip, TreeIcon } from '@yokai/ui';
+  ResizablePanel, RetryIcon, SlidersIcon, StatusLabel, TreeIcon, IconButton, Notice, Loading, DiffIcon, FileTextIcon, CopyIcon, TrashIcon } from '@yokai/ui';
 import { turnStamp, useTurnDetails } from '../data/turn-details';
 import { useLayout } from '../../../app/layout-state';
 import { workbenchClient } from '../../../platform/client';
@@ -81,17 +81,6 @@ function uncommittedFiles(result: Actions['readWorkspaceChanges']['result'] | un
 }
 
 const inside = (folder: string, path: string) => path.startsWith(folder.endsWith('/') ? folder : `${folder}/`);
-
-function IconButton({ label, shortcut, children, disabled, pressed, onClick }: {
-  label: string; shortcut?: string; children: ReactNode; disabled?: boolean; pressed?: boolean; onClick(): void;
-}) {
-  return <Tooltip text={label} shortcut={shortcut} side="bottom">
-    <Button aria-label={label} aria-disabled={disabled} aria-pressed={pressed} onClick={() => { if (!disabled) onClick(); }}
-      className="size-7 min-h-7! shrink-0 justify-center rounded-control! p-0 text-muted aria-disabled:opacity-40 aria-pressed:bg-selected aria-pressed:text-ink">
-      {children}
-    </Button>
-  </Tooltip>;
-}
 
 /** Each layout drawn as it looks: removed lines in danger, added lines in positive. */
 function ViewIcon({ view }: { view: 'unified' | 'split' }) {
@@ -333,7 +322,7 @@ export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn
   const about = (entry: GitRepository) => !entry.repository ? 'No Git'
     : `${branchLabel(entry)}, ${!entry.changes ? 'no changes' : entry.changes === 1 ? '1 change' : `${entry.changes} changes`}`;
   const picker = several && repo && <ActionMenu label="Folder" align="start" onAction={(value) => { setChosenFolder(value); setSelected(undefined); git.setProblem(undefined); }}
-    trigger={<span className="flex min-w-0 items-center gap-1.5 text-xs text-ink"><FolderTypeIcon path={repo.name} open={false} /><span className="truncate font-mono">{repo.name}</span><Chevron /></span>}
+    trigger={<span className="flex min-w-0 items-center gap-2 text-xs text-ink"><FolderTypeIcon path={repo.name} open={false} /><span className="truncate font-mono">{repo.name}</span><Chevron /></span>}
     items={repositories!.map((entry) => ({ value: entry.folder, label: entry.name, detail: about(entry), checked: entry.folder === repo.folder }))} />;
 
   const problem = git.problem && repo && git.problem.folder === repo.folder ? git.problem : undefined;
@@ -341,9 +330,10 @@ export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn
   const command = problem?.action === 'pull' ? 'git pull' : problem?.action === 'fetch' ? 'git fetch' : 'git push';
 
   const empty = source === 'turn'
-    ? !turn ? 'No turn yet.' : files.length ? undefined : !edited || details.data ? 'The last turn edited no files.'
-      : details.error ? `Couldn’t load these changes. ${details.error.message}` : 'Loading changes'
-    : uncommitted.error ? uncommitted.error.message : !uncommitted.data || !repositories ? 'Reading changes' : undefined;
+    ? !turn ? 'No turn yet' : files.length ? undefined : !edited || details.data ? 'The last turn edited no files'
+      : details.error ? undefined : 'loading'
+    : uncommitted.error ? undefined : !uncommitted.data || !repositories ? 'loading' : undefined;
+  const failure = source === 'turn' ? turn && !files.length && edited && !details.data ? details.error : undefined : uncommitted.error;
 
   const diffs = <div className="h-full min-h-0 overflow-auto overscroll-contain">{files.map((entry) => {
     const open = isOpen(entry);
@@ -355,14 +345,14 @@ export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn
         </span>}
         <Button aria-expanded={open} aria-label={`${entry.name}, ${statusName[entry.status]}`}
           onClick={() => { setSelected(entry.path); setOpenChoice((current) => new Map(current).set(entry.path, !open)); }}
-          className="min-w-0 flex-1 justify-start! gap-1.5 px-1.5! text-xs! font-normal enabled:hover:bg-transparent!">
+          className="min-w-0 flex-1 justify-start! gap-2 px-2! text-xs! font-normal enabled:hover:bg-transparent!">
           <span className="shrink-0 text-muted"><Chevron open={open} /></span>
           <FileTypeIcon path={entry.name} />
           <span className={`min-w-0 truncate font-mono ${quiet(entry)}`}>{splitName(entry.name).base}</span>
           {!stacked && <span className="min-w-0 shrink-[9999] truncate font-mono text-subtle">{splitName(entry.name).folder}</span>}
         </Button>
         <Counts added={entry.added} removed={entry.removed} />
-        <IconButton label="Viewed" pressed={viewed.get(entry.path) === entry.mark}
+        <IconButton label="Viewed" side="bottom" aria-pressed={viewed.get(entry.path) === entry.mark}
           onClick={() => toggleViewed(entry)}><CircleCheckIcon size={16} /></IconButton>
         <ActionMenu label={`Actions for ${entry.name}`} trigger={<EllipsisIcon size={16} />}
           onAction={(value) => {
@@ -372,9 +362,9 @@ export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn
             else onOpenFile(entry.path);
           }}
           items={[
-            { value: 'open', label: 'Open in Files', disabled: entry.status === 'D' || Boolean(entry.patch && !toolCall) },
-            { value: 'copy', label: 'Copy path' },
-            ...(source === 'uncommitted' ? [{ value: 'discard', label: 'Discard changes', danger: true, separated: true, disabled: busy }] : []),
+            { value: 'open', label: 'Open in Files', icon: <FileTextIcon size={16} />, disabled: entry.status === 'D' || Boolean(entry.patch && !toolCall) },
+            { value: 'copy', label: 'Copy path', icon: <CopyIcon size={16} /> },
+            ...(source === 'uncommitted' ? [{ value: 'discard', label: 'Discard changes', icon: <TrashIcon size={16} />, danger: true, separated: true, disabled: busy }] : []),
           ]} />
       </div>
       {open && <FileDiff file={entry} view={view} />}
@@ -395,8 +385,10 @@ export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn
         </li>)}</ul>
       </section> : <NoRepository busy={Boolean(git.running)} onInit={() => run({ type: 'init' })} />}</div>
     : source === 'history' ? repo ? <History key={repo.folder} scope={scope} folder={repo.folder} busy={busy} onAction={run} />
-      : <p role="status" className="m-auto p-3 text-xs text-muted">Reading commits</p>
-    : empty ? <p role="status" className="m-auto p-3 text-center text-xs text-muted">{empty}</p>
+      : <Loading className="flex-1 p-3">Loading commits</Loading>
+    : failure ? <div className="flex-1 p-3"><Notice title="The changes could not be loaded">{failure.message}</Notice></div>
+    : empty === 'loading' ? <Loading className="flex-1 p-3">Loading changes</Loading>
+    : empty ? <EmptyState icon={<DiffIcon size={16} />} title={empty} />
     : !files.length ? <div className="p-3"><EmptyState icon={<CheckIcon size={16} />} title="Everything is committed"
       description={repo?.upstream && !repo.ahead && !repo.behind ? `${branchLabel(repo)} matches ${repo.upstream}.` : 'Nothing is uncommitted.'} /></div>
     : !showList ? <div className="min-h-0 flex-1">{diffs}</div>
@@ -427,12 +419,12 @@ export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn
   const allChosen = working.length > 0 && chosen.length === working.length;
   return <section ref={attach} aria-label="Changes" tabIndex={-1}
     onKeyDown={onKeyDown} className="flex h-full min-h-72 min-w-0 flex-col outline-none">
-    {saveError && <p role="alert" className="rule-b shrink-0 px-3 py-1.5 text-xs wrap-anywhere">{saveError}</p>}
+    {saveError && <Notice form="strip">{saveError}</Notice>}
     <div className="rule-b flex h-toolbar min-w-0 shrink-0 items-center gap-1 ps-2 pe-2">
       <FlatTabs label="Changes shown" tabs={tabs} value={source} compact={stacked}
         onChange={(value) => { if (value === 'turn') onLatestTurn(); choose(value); }} />
       <span className="flex-1" />
-      {source === 'uncommitted' && !stacked && <IconButton label="Refresh changes" disabled={uncommitted.isFetching} onClick={refresh}><RetryIcon size={16} /></IconButton>}
+      {source === 'uncommitted' && !stacked && <IconButton label="Refresh changes" side="bottom" disabled={uncommitted.isFetching} onClick={refresh}><RetryIcon size={16} /></IconButton>}
       {source !== 'history' && <ActionMenu label="View options" trigger={<SlidersIcon size={16} />}
         onAction={(value) => {
           if (value === 'refresh') refresh();
@@ -448,7 +440,7 @@ export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn
           { value: 'list', label: 'List', icon: <ListIcon size={16} />, checked: flat, disabled: !listed || !showList },
           { value: 'all', label: allClosed ? 'Expand all files' : 'Collapse all files', icon: allClosed ? <ExpandIcon size={16} /> : <CollapseIcon size={16} />, separated: true, disabled: !listed },
         ]} />}
-      {listed && <IconButton label={showList ? 'Hide file list' : 'Show file list'} shortcut="/" pressed={showList} onClick={() => setList(!showList)}><FilesPanelIcon size={16} /></IconButton>}
+      {listed && <IconButton label={showList ? 'Hide file list' : 'Show file list'} shortcut="/" side="bottom" aria-pressed={showList} onClick={() => setList(!showList)}><FilesPanelIcon size={16} /></IconButton>}
     </div>
     {repo && <div className={`flex h-8 min-w-0 shrink-0 items-center gap-3 ps-3 pe-2 text-xs text-subtle ${several ? '[&>button]:min-w-0 [&>button]:shrink' : ''}`}>
       {picker}
@@ -504,7 +496,7 @@ export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn
       <p className="mt-2 text-ui text-muted wrap-anywhere">Your uncommitted changes to <span className="font-mono">{discarding?.name}</span> are removed.
         {discarding?.status === 'A' ? ' The file goes to the Trash.' : ' This cannot be undone.'}</p>
       <div className="mt-4 flex justify-end gap-2">
-        <Button onClick={() => setDiscarding(undefined)}>Cancel</Button>
+        <Button variant="secondary" onClick={() => setDiscarding(undefined)}>Cancel</Button>
         <Button variant="danger" onClick={() => { run({ type: 'discard', paths: [discarding!.path] }); setDiscarding(undefined); }}>Discard</Button>
       </div>
     </Modal>

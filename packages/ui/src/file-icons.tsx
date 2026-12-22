@@ -61,7 +61,7 @@ function fileIcon(path: string) {
 const icons: Record<string, { body: string }> = catppuccin.icons;
 
 /** The markup comes only from the pinned icon package; a path chooses an entry and never becomes part of it. */
-function Glyph({ icon, size = 14, className }: { icon: string; size?: number; className?: string }) {
+function Glyph({ icon, size = 16, className }: { icon: string; size?: number; className?: string }) {
   return <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" data-file-icon={icon}
     className={`shrink-0 ${className ?? ''}`} dangerouslySetInnerHTML={{ __html: icons[icon]!.body }} />;
 }

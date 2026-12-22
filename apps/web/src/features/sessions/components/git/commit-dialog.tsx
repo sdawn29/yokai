@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BranchIcon, Button, Checkbox, CheckboxIndicator, FileTypeIcon, Modal, StatusLabel, TextareaField, TextField } from '@yokai/ui';
+import { BranchIcon, Button, Checkbox, CheckboxIndicator, FileTypeIcon, Modal, StatusLabel, TextareaField, TextField, Notice, Loading } from '@yokai/ui';
 import { splitName } from '../workspace-names';
 import { Counts, Totals } from './counts';
 import type { ChangedFile } from './types';
@@ -53,11 +53,11 @@ export function CommitDialog({ open, onClose, agentWorking, branch, defaultBranc
     {canWrite && <div className="mt-2 flex justify-end">
       <Button variant="secondary" disabled={Boolean(pending) || !chosen.length} onClick={onWrite}>Write message</Button>
     </div>}
-    {pending && <p role="status" className="m-0 mt-2 text-xs text-muted">{pending}</p>}
-    {error && <p role="alert" className="m-0 mt-2 text-xs text-danger wrap-anywhere">{error}</p>}
+    {pending && <Loading size="line" className="mt-2">{pending}</Loading>}
+    {error && <Notice className="mt-3" title="The commit failed">{error}</Notice>}
     <div className="mt-4 flex flex-wrap justify-end gap-2">
-      <Button className="me-auto" onClick={() => { setNaming(false); onClose(); }}>Cancel</Button>
-      <Button variant="secondary" aria-pressed={naming} disabled={Boolean(pending)} onClick={() => setNaming(!naming)}>New branch</Button>
+      <Button className="me-auto aria-pressed:bg-selected" aria-pressed={naming} disabled={Boolean(pending)} onClick={() => setNaming(!naming)}>New branch</Button>
+      <Button variant="secondary" onClick={() => { setNaming(false); onClose(); }}>Cancel</Button>
       {canPush && <Button variant="secondary" disabled={blocked} onClick={() => commit(true)}>Commit and push</Button>}
       <Button variant="primary" disabled={blocked} onClick={() => commit()}>Commit</Button>
     </div>

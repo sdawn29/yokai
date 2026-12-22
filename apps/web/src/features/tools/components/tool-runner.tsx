@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, PageHeading, StatusLabel, TextareaField, TextField, Disclosure } from '@yokai/ui';
+import type { ReactNode } from 'react';
+import { Button, PageHeading, StatusLabel, TextareaField, TextField, Disclosure, CopyButton, Notice, Segments } from '@yokai/ui';
 import { effectLabels } from '../model/effect-labels';
 import type { Workbench } from '@yokai/workbench-contract';
 import { inputLimits } from '../../../config/constants';
@@ -7,7 +8,7 @@ import { workbenchClient } from '../../../platform/client';
 import { useRunTool } from '../data/tool-mutations';
 import { fieldValues, parseToolInput, toolFieldInput, toolFields, toolInputExample } from '../model/tool-input';
 
-export function ToolRunner({ tool }: { tool: Workbench['tools'][number] }) {
+export function ToolRunner({ tool, tabs }: { tool: Workbench['tools'][number]; tabs?: ReactNode }) {
   const example = toolInputExample(tool.inputSchema);
   const fields = toolFields(tool.inputSchema);
   const [mode, setMode] = useState(fields ? 'fields' : 'json');
@@ -95,16 +96,16 @@ export function ToolRunner({ tool }: { tool: Workbench['tools'][number] }) {
       <span aria-hidden="true">·</span>
       <code className="min-w-0 wrap-break-word">{tool.id}</code>
     </>} />
+    {tabs}
     <form onSubmit={(event) => { event.preventDefault(); submit(event.currentTarget); }} className="ui-surface">
       <div className="tool-console">
         <div className="min-w-0 p-3">
-          {fields && <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="mb-2 flex min-h-control flex-wrap items-center justify-between gap-2">
             <h2 className="ui-group-label">Input</h2>
-            <Button type="button" variant="secondary" onClick={switchEditor}>
-              {showFields ? 'Edit JSON' : 'Use fields'}
-            </Button>
-          </div>}
-          {showFields ? <div className="grid gap-2.5">
+            {fields && <Segments label="Input format" value={showFields ? 'fields' : 'json'} onChange={switchEditor}
+              options={[{ value: 'fields', label: 'Form' }, { value: 'json', label: 'JSON' }]} />}
+          </div>
+          {showFields ? <div className="grid gap-2">
             {fields.map((field) => <TextField key={field.name} name={field.name} label={field.label} value={Object.hasOwn(values, field.name) ? values[field.name] ?? '' : ''}
               placeholder={field.example} inputMode={field.kind === 'integer' ? 'numeric' : undefined}
               autoComplete="off" spellCheck={false} maxLength={inputLimits.toolJson}
@@ -113,7 +114,7 @@ export function ToolRunner({ tool }: { tool: Workbench['tools'][number] }) {
                 setValues((previous) => ({ ...previous, [field.name]: value }));
                 setInputError(undefined);
               }} />)}
-            {inputError && <p role="alert" className="text-xs text-muted">{inputError}</p>}
+            {inputError && <Notice form="line">{inputError}</Notice>}
           </div> : <TextareaField label="JSON input" rows={4} value={input} maxLength={inputLimits.toolJson}
             onValueChange={(value) => { setInput(value); setInputError(undefined); }} spellCheck={false} error={inputError}
             className="max-h-64 min-h-28 font-mono text-xs [field-sizing:content]" />}
@@ -121,34 +122,37 @@ export function ToolRunner({ tool }: { tool: Workbench['tools'][number] }) {
         <section className="tool-result min-w-0 p-3" aria-labelledby="tool-result-title" aria-busy={isPending}>
           <div className="mb-2 flex min-h-control items-center justify-between gap-2">
             <h2 id="tool-result-title" className="ui-group-label">Result</h2>
-            {data !== undefined && <span className="text-xs text-subtle">JSON</span>}
+            {data !== undefined && <span className="flex items-center gap-1">
+              <StatusLabel indicator="on">Completed</StatusLabel>
+              <CopyButton label="Copy result" onCopy={() => workbenchClient.agents.copyReplyCode(JSON.stringify(data, null, 2))} />
+            </span>}
           </div>
           <div className="ui-inset min-h-28">
-            {error && <p role="alert" className="wrap-break-word p-2.5 text-ui leading-relaxed">{'code' in error ? String(error.code) + ' · ' : ''}{error.message}</p>}
-            <p role="status" className={data !== undefined || error ? 'sr-only' : 'p-2.5 text-ui text-muted'}>
+            {error && <Notice title="The tool failed">{'code' in error ? String(error.code) + ' · ' : ''}{error.message}</Notice>}
+            <p role="status" className={data !== undefined || error ? 'sr-only' : 'p-3 text-ui text-muted'}>
               {isPending ? 'Running tool' : data !== undefined ? 'Tool finished.' : error ? '' : 'Run the tool to see its output here.'}
             </p>
             {data !== undefined && <pre aria-label="Tool result" tabIndex={0}
-              className="max-h-96 overflow-auto whitespace-pre-wrap wrap-break-word p-2.5 text-xs leading-5">{JSON.stringify(metadata, null, 2)}</pre>}
-            {textField && hasText && <div className="rule-t p-2.5">
-              <h3 className="mb-1.5 text-xs font-semibold">{textField.title}</h3>
+              className="max-h-96 overflow-auto whitespace-pre-wrap wrap-break-word p-3 text-xs leading-5">{JSON.stringify(metadata, null, 2)}</pre>}
+            {textField && hasText && <div className="rule-t p-3">
+              <h3 className="mb-2 text-xs font-semibold">{textField.title}</h3>
               <pre aria-label={textField.title} tabIndex={0}
                 className="max-h-96 overflow-auto whitespace-pre text-xs leading-5">{text || 'Empty result.'}</pre>
             </div>}
           </div>
         </section>
       </div>
-      <div className="rule-t flex flex-wrap items-center justify-end gap-1.5 px-3 py-2">
+      <div className="rule-t flex flex-wrap items-center justify-end gap-2 px-3 py-2">
         {!desktop && <p className="mr-auto text-xs text-muted">Open Yokai desktop to run tools.</p>}
         {desktop && !runnable && <p className="mr-auto text-xs text-muted">This tool is unavailable for manual execution.</p>}
-        {isPending && <Button type="button" onClick={() => operation.current?.abort()}>Cancel</Button>}
+        {isPending && <Button type="button" variant="secondary" onClick={() => operation.current?.abort()}>Cancel</Button>}
         {example && <Button type="button" variant="secondary" disabled={(!showFields && input === example) || isPending}
           onClick={useExample}>Use example</Button>}
         <Button type="submit" variant="primary" disabled={!canRun || isPending}>{isPending ? 'Running' : 'Run tool'}</Button>
       </div>
     </form>
     <Disclosure summary="Input schema" className="-mt-4 text-xs" triggerClassName="px-3 text-muted hover:text-ink">
-      <pre className="ui-inset mt-1.5 whitespace-pre-wrap break-words p-2.5 text-xs leading-5">{JSON.stringify(tool.inputSchema, null, 2)}</pre>
+      <pre className="ui-inset mt-2 whitespace-pre-wrap break-words p-3 text-xs leading-5">{JSON.stringify(tool.inputSchema, null, 2)}</pre>
     </Disclosure>
   </>;
 }

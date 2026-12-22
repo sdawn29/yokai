@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/react/dialog';
 
 const layouts = {
-  form: 'ui-dialog-surface ui-dialog-motion fixed inset-0 z-50 m-auto block h-fit max-h-[calc(100%-2rem)] w-[min(29rem,calc(100%-2rem))] overflow-auto p-4.5',
+  form: 'ui-dialog-surface ui-dialog-motion fixed inset-0 z-50 m-auto block h-fit max-h-[calc(100%-2rem)] w-[min(29rem,calc(100%-2rem))] overflow-auto p-4',
   expanded: 'fixed inset-[8%] z-50 m-0 flex h-auto max-h-none w-auto max-w-none flex-col gap-0 overflow-hidden rounded-overlay border border-solid border-edge bg-transparent p-0 text-ink shadow-overlay',
 } as const;
 

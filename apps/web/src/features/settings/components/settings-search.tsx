@@ -1,5 +1,5 @@
 import { agentProviderNames, externalAgentProvider, nativeAgentProvider } from '@yokai/workbench-contract';
-import { Button, PageGroup, PageHeading } from '@yokai/ui';
+import { Button, PageGroup, PageHeading, Notice, EmptyState, SearchIcon } from '@yokai/ui';
 import { useProjects } from '../../projects';
 import { actionList } from '../../shortcuts/actions';
 import { useSettingGroups } from '../data/use-setting-groups';
@@ -30,9 +30,9 @@ export function SettingsSearch({ query, onOpen }: { query: string; onOpen(page: 
 
   return <>
     <PageHeading title={`Results for “${query}”`} id="settings-panel" />
-    {error && <p role="alert" className="text-ui text-danger">{error.message}</p>}
+    {error && <Notice>{error.message}</Notice>}
     <p role="status" className="sr-only">{message}</p>
-    {results.length === 0 && elsewhere.length === 0 && <p className="text-ui text-muted">No setting matches. Try a shorter word.</p>}
+    {results.length === 0 && elsewhere.length === 0 && <EmptyState icon={<SearchIcon size={16} />} title="No setting matches" description="Try a shorter word." />}
     {results.map(({ page, label, rows }) => <PageGroup key={page + label} id={'result-' + page + label.replace(/\W+/g, '-')}
       label={`${pages[page].title} · ${label}`} action={<Button className="text-xs text-muted" onClick={() => onOpen(page)}>Open page</Button>}>
       <SettingRows rows={rows} />

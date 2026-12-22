@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { Actions, WorkspaceScroll } from '@yokai/workbench-contract';
-import { Tooltip, FileTypeIcon } from '@yokai/ui';
+import { Tooltip, FileTypeIcon, Notice, Loading } from '@yokai/ui';
 import { fileSyntax } from './file-syntax';
 import { usePreferences } from '../../../app/preferences';
 
@@ -83,16 +83,16 @@ export function ActivityFilePreview({ path, file, error, focusPreview, scroll, o
   }
 
   return <section aria-label="Activity file" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-    {selected && <p className="rule-b shrink-0 bg-raised px-2.5 py-1 text-xs font-medium text-muted">Line {selected}</p>}
-    {error ? <p role="alert" className="p-2.5 text-xs wrap-anywhere">{error}</p>
+    {selected && <p className="rule-b shrink-0 bg-raised px-3 py-1 text-xs font-medium text-muted">Line {selected}</p>}
+    {error ? <Notice className="m-3" title="The file could not be opened">{error}</Notice>
       : file && wrapLines ? <pre ref={preview} aria-label="Selected file preview" tabIndex={0}
         onScroll={(event) => onScroll(event.currentTarget)}
         className="file-source relative min-h-0 flex-1 overflow-auto overscroll-contain [overflow-anchor:none] font-mono text-xs leading-5">
-        <code key={file.path} className="motion-change hljs block min-h-full py-2.5">
+        <code key={file.path} className="motion-change hljs block min-h-full py-2">
           {rows.map((row, index) => <span key={index} ref={index + 1 === selected ? target : undefined}
             className={`grid grid-cols-[3rem_minmax(0,1fr)] ${index + 1 === selected ? 'bg-selected' : ''}`}>
             <span aria-hidden="true" data-line-numbers className="border-e border-line px-2 text-end text-subtle tabular-nums select-none">{index + 1}</span>
-            <span className="ps-2.5 pe-3 whitespace-pre-wrap wrap-anywhere">{row.length ? row : ' '}</span>
+            <span className="ps-3 pe-3 whitespace-pre-wrap wrap-anywhere">{row.length ? row : ' '}</span>
           </span>)}
         </code>
       </pre>
@@ -102,14 +102,14 @@ export function ActivityFilePreview({ path, file, error, focusPreview, scroll, o
           font-mono text-xs leading-5 whitespace-pre">
         <span key={file.path} className="motion-change grid w-max min-w-full grid-cols-[auto_1fr]">
           <span aria-hidden="true" data-line-numbers
-            className="sticky start-0 z-10 min-w-9 border-e border-line bg-canvas px-2 py-2.5 text-end text-subtle tabular-nums select-none">
+            className="sticky start-0 z-10 min-w-9 border-e border-line bg-canvas px-2 py-2 text-end text-subtle tabular-nums select-none">
             {selected ? <>
               {selected > 1 && numbers.slice(0, selected - 1).join('\n') + '\n'}
               <span className="inline-block w-full bg-selected font-semibold text-ink">{selected}</span>
               {selected < numbers.length && '\n' + numbers.slice(selected).join('\n')}
             </> : numbers.join('\n')}
           </span>
-          <code className="hljs min-w-full py-2.5 ps-2.5 pe-3">
+          <code className="hljs min-w-full py-2 ps-3 pe-3">
             {selected ? <>
               {source(0, start)}
               <mark ref={target} className="inline-block min-w-full bg-selected text-ink">
@@ -120,6 +120,6 @@ export function ActivityFilePreview({ path, file, error, focusPreview, scroll, o
           </code>
         </span>
       </pre>
-        : <p role="status" className="p-2.5 text-xs text-muted">Opening file</p>}
+        : <Loading className="p-3">Opening file</Loading>}
   </section>;
 }

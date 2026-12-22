@@ -22,7 +22,7 @@ export function accessOptions(asks: readonly AccessLevel[]) {
   return (Object.keys(levels) as AccessLevel[]).map((value) => {
     const { name, detail, tone, Icon } = levels[value];
     const asking = asks.includes(value);
-    return { value, tone, label: asking ? `${name} · asks` : name, detail: asking ? 'Not available here, so it asks' : detail, icon: <Icon size={14} /> };
+    return { value, tone, label: asking ? `${name} · asks` : name, detail: asking ? 'Not available here, so it asks' : detail, icon: <Icon size={16} /> };
   });
 }
 

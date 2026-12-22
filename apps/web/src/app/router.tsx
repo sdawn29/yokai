@@ -11,13 +11,13 @@ import { SettingsPage, settingsPanel } from '../features/settings/settings-page'
 import type { SettingsPanel } from '../features/settings/settings-page';
 import { ToolsPage } from '../features/tools';
 import { workbenchClient } from '../platform/client';
+import { PageUnavailable } from './page-state';
 import { WorkbenchRoot } from './workbench-root';
 
 const rootRoute = createRootRoute({
   component: WorkbenchRoot,
-  notFoundComponent: () => <main className="page-content items-start gap-3">
-    <h1 className="ui-page-title">Page unavailable</h1>
-    <Link to={paths.home} search={{}} className="text-ui underline">Back to Home</Link>
+  notFoundComponent: () => <main className="page-content h-dvh">
+    <PageUnavailable heading="h1" title="Page unavailable" action={<Link to={paths.home} search={{}} className="action-link">Back to Home</Link>} />
   </main>,
 });
 

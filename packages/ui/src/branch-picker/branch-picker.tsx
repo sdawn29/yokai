@@ -4,6 +4,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/r
 import { Button } from '../button/button';
 import { Chevron } from '../chevron/chevron';
 import { BranchIcon, CheckIcon, ChevronLeftIcon, FolderIcon, PlusIcon, SearchIcon } from '../icons';
+import { Keycaps } from '../keycaps/keycaps';
 import { Tooltip } from '../tooltip/tooltip';
 
 export interface BranchChoice {
@@ -65,13 +66,13 @@ export function BranchPicker({ label, detached, branches, onOpenChange, onPick, 
   }
 
   const face = <>
-    <BranchIcon size={variant === 'chip' ? 14 : 16} />
+    <BranchIcon size={16} />
     <span className="min-w-0 truncate">{label}</span>
     {detached && <span className="shrink-0 text-caution">detached</span>}
     {variant === 'bar' && <Chevron />}
   </>;
   const shape = variant === 'chip' ? 'ui-chip max-w-56'
-    : 'inline-flex h-control min-w-0 max-w-56 items-center gap-1.5 rounded-control border-0 bg-transparent px-1.5 text-ui';
+    : 'inline-flex h-control min-w-0 max-w-56 items-center gap-2 rounded-control border-0 bg-transparent px-2 text-ui';
 
   if (disabled) return <Tooltip text={disabled} side={side}>
     <Button aria-disabled="true" aria-label={`Branch ${label}. ${disabled}`} className={`${shape} cursor-default font-normal text-muted opacity-60`}>{face}</Button>
@@ -84,12 +85,12 @@ export function BranchPicker({ label, detached, branches, onOpenChange, onPick, 
       <PopoverTitle className="sr-only">Switch branch</PopoverTitle>
       {choosing ? <Command key="folders" filter={false} className="flex w-full flex-col border-0 bg-transparent">
         <CommandInput id={inputId} aria-label="Folders" readOnly className="sr-only" />
-        <CommandList aria-label="Folders" className="max-h-64 overflow-y-auto p-1.5">
+        <CommandList aria-label="Folders" className="max-h-64 overflow-y-auto p-2">
           <p aria-hidden="true" className="m-0 px-2 py-1 text-caption font-semibold text-subtle">Folders</p>
           {folders!.map((folder) => <CommandItem key={folder.value} value={folder.value} label={folder.name} className={row}
             aria-description={folder.branch ? `On ${folder.branch}` : 'No Git. Initialize Git'}
             onSelect={() => { if (!folder.branch) return onInit?.(folder.value); setQuery(''); onInside?.(folder.value); }}>
-            <span aria-hidden="true" className="grid w-4 shrink-0 place-items-center text-muted"><FolderIcon size={14} /></span>
+            <span aria-hidden="true" className="grid w-4 shrink-0 place-items-center text-muted"><FolderIcon size={16} /></span>
             <span className="min-w-0 flex-1 truncate font-mono text-xs">{folder.name}</span>
             {folder.branch ? <span className="min-w-0 truncate font-mono text-xs text-subtle">{folder.branch}</span>
               : <span className="shrink-0 text-xs text-info">Initialize Git</span>}
@@ -97,7 +98,7 @@ export function BranchPicker({ label, detached, branches, onOpenChange, onPick, 
         </CommandList>
       </Command> : <>
         {folders && <div className="rule-b flex h-9 shrink-0 items-center gap-2 px-2">
-          <Button className="min-h-control gap-1.5 px-1.5! text-xs!" onClick={() => onInside?.(undefined)}>
+          <Button className="min-h-control gap-2 px-2! text-xs!" onClick={() => onInside?.(undefined)}>
             <span aria-hidden="true" className="grid place-items-center [&>svg]:size-3!"><ChevronLeftIcon size={12} /></span>Folders
           </Button>
           <span className="min-w-0 truncate font-mono text-xs text-muted">{insideName}</span>
@@ -107,24 +108,24 @@ export function BranchPicker({ label, detached, branches, onOpenChange, onPick, 
             <SearchIcon size={16} className="shrink-0 text-subtle" aria-hidden="true" />
             <CommandInput id={inputId} aria-label="Find or create a branch" placeholder="Find or create a branch" autoComplete="off"
               className="ui-focus-delegate h-control min-w-0 flex-1 border-0 bg-transparent p-0 text-ui text-ink placeholder:text-subtle" />
-            <kbd aria-hidden="true" className="ui-keycap shrink-0 text-subtle">Esc</kbd>
+            <Keycaps keys="Esc" />
           </div>
-          <div className="max-h-64 overflow-y-auto overscroll-contain p-1.5">
-            <CommandEmpty className="hidden px-2 py-1.5 text-xs text-muted data-empty:block">No branches match.</CommandEmpty>
+          <div className="max-h-64 overflow-y-auto overscroll-contain p-2">
+            <CommandEmpty className="hidden px-2 py-2 text-xs text-muted data-empty:block">No branches match.</CommandEmpty>
             <CommandList aria-label="Branches" className="max-h-none overflow-visible overscroll-auto">
               {groups.map(([group, list]) => list.length > 0 && <div key={group} role="presentation">
                 <p aria-hidden="true" className="m-0 px-2 py-1 text-caption font-semibold text-subtle">{group}</p>
                 {list.map((branch) => <CommandItem key={branch.name} value={branch.name} label={branch.name} disabled={Boolean(branch.unavailable)}
                   aria-description={branch.current ? 'Current' : branch.unavailable ?? branch.detail} className={row}
                   onSelect={() => { change(false); if (!branch.current) onPick(branch); }}>
-                  <span aria-hidden="true" className="grid w-4 shrink-0 place-items-center">{branch.current && <CheckIcon size={14} />}</span>
+                  <span aria-hidden="true" className="grid w-4 shrink-0 place-items-center">{branch.current && <CheckIcon size={16} />}</span>
                   <span className="min-w-0 flex-1 truncate font-mono text-xs">{branch.name}</span>
                   <span className="shrink-0 text-xs text-subtle">{branch.unavailable ?? branch.detail}</span>
                 </CommandItem>)}
               </div>)}
               {creatable && <CommandItem value={`create:${wanted}`} label={wanted} className={row}
                 onSelect={() => { change(false); onCreate(wanted); }}>
-                <span aria-hidden="true" className="grid w-4 shrink-0 place-items-center"><PlusIcon size={14} /></span>
+                <span aria-hidden="true" className="grid w-4 shrink-0 place-items-center"><PlusIcon size={16} /></span>
                 <span className="min-w-0 flex-1 truncate">Create <span className="font-mono text-xs">{wanted}</span></span>
                 <span className="shrink-0 truncate text-xs text-subtle">from {label}</span>
               </CommandItem>}

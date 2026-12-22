@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Button, Modal, TextField } from '@yokai/ui';
+import { Button, Modal, TextField, Notice } from '@yokai/ui';
 import type { AgentSessionView } from '@yokai/workbench-contract';
 import { usePreferences } from '../../../app/preferences';
 import { paths } from '../../../config/constants';
@@ -47,7 +47,7 @@ function DeleteThread({ session, open }: { session: AgentSessionView; open: bool
     <p className="mt-3 text-ui text-muted wrap-anywhere">
       “{session.title}” and its saved messages will be permanently deleted. Project files stay on disk.
     </p>
-    {remove.error && <p role="alert" className="mt-2 text-ui">{remove.error.message}</p>}
+    {remove.error && <Notice className="mt-3">{remove.error.message}</Notice>}
     <div className="mt-4 flex justify-end gap-2">
       <Button id="delete-thread-cancel" variant="secondary" disabled={remove.isPending} onClick={() => setDeleteRequest(undefined)}>Cancel</Button>
       <Button variant="danger" disabled={remove.isPending || running} onClick={() => { void deleteThread(); }}>Delete</Button>

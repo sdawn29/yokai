@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { FolderIcon, Select } from '@yokai/ui';
+import { FolderIcon, Select, Notice } from '@yokai/ui';
 import { agentLimits, isExternalAgent, agentProviderNames } from '@yokai/workbench-contract';
 import type { AccessLevel, AgentModelSettings, AgentProvider, NativeModels, Project } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
@@ -131,7 +131,7 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
   }
 
   return <>
-    <div className="welcome-mark flex min-h-28 flex-1 flex-col items-center justify-end gap-2.5 pb-5 px-5 text-center">
+    <div className="welcome-mark flex min-h-28 flex-1 flex-col items-center justify-end gap-2 pb-5 px-5 text-center">
       <WatchingYokaiMark />
       <h2 className="ui-page-title">Start a conversation</h2>
     </div>
@@ -147,17 +147,17 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
       draft={draft} onDraft={(value) => setDraft('new', value)} onSend={send}
       disabled={disabled || configuringModel} limit={agentLimits.prompt} placeholder={askSwitch?.active ? "Ask about the code" : planSwitch?.active ? "Describe what to plan" : "Describe a task"} focusOnMount
       feedback={<>
-        {planMode && !canPlan && <p role="status" className="px-2 pb-1.5 text-xs text-muted">
+        {planMode && !canPlan && <p role="status" className="px-2 pb-2 text-xs text-muted">
           Plan mode is unavailable. Turn it off to send a regular message.
         </p>}
-        {create.error && <p role="alert" className="px-2 pb-1.5 text-xs">{create.error.message}</p>}
+        {create.error && <Notice form="line" className="px-2 pb-2">{create.error.message}</Notice>}
         <ModelCatalogFeedback catalogs={catalogs} />
-        {!selection && <p role="status" className="px-2 pb-1.5 text-xs text-muted">Choose an available model for this project.</p>}
+        {!selection && <p role="status" className="px-2 pb-2 text-xs text-muted">Choose an available model for this project.</p>}
         {!loading && projectId && !project &&
-          <p role="status" className="px-2 pb-1.5 text-xs text-muted">Choose an available project or No project.</p>}
+          <p role="status" className="px-2 pb-2 text-xs text-muted">Choose an available project or No project.</p>}
       </>}
       context={<><Select label="Project" hint={{ text: 'Choose project', shortcut: projectHint }} variant="outline" value={projectId ?? noProject} disabled={loading || create.isPending}
-          icon={<FolderIcon size={14} />} side="top"
+          icon={<FolderIcon size={16} />} side="top"
           items={[
             { value: noProject, label: 'No project' },
             ...projects.map(({ id, name }) => ({ value: id, label: name })),
