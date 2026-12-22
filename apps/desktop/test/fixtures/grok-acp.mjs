@@ -15,6 +15,8 @@ const args = process.argv.slice(2);
 // Yokai passes `--trust` for folders the person agreed to.
 const trusted = args[1] === '--trust';
 if (trusted) args.splice(1, 1);
+// A review adds its sandbox in the same place.
+if (args[1] === '--sandbox') args.splice(1, 4);
 // Other project folders are launch flags, ahead of `agent`.
 const folders = [];
 for (let index = 1; args[index] === '--add-dir';) folders.push(args.splice(index, 2)[1]);
@@ -405,6 +407,7 @@ lines.on('line', (line) => {
             : text === 'model' ? 'Model: ' + model + settings
               : text === 'check resumed context' ? 'Resumed: ' + resumed
                 : text === 'folder trust' ? 'Folder trusted: ' + trusted
+                : text === 'argv' ? JSON.stringify(process.argv.slice(2))
                 : 'Reply received.');
       reply(id, { stopReason: 'end_turn', _meta: { totalTokens: 1_000 * prompts, usage: { costUsdTicks: 2_500_000_000 } } });
       break;

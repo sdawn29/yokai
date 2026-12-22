@@ -4,9 +4,10 @@ import path from 'node:path';
 import type { ExternalAgentFactory, ExternalTextTask } from './adapter';
 
 export async function externalText(create: ExternalAgentFactory, modelId: string | undefined, purpose: ExternalTextTask,
-  prompt: string, limit: number, signal: AbortSignal) {
+  prompt: string, limit: number, signal: AbortSignal, folder?: string) {
   signal.throwIfAborted();
-  const workspace = await mkdtemp(path.join(tmpdir(), `yokai-acp-${purpose}-`));
+  // A review is given the code to read. The others work from their prompt, in an empty folder.
+  const workspace = folder ?? await mkdtemp(path.join(tmpdir(), `yokai-acp-${purpose}-`));
   try {
     const cwd = await realpath(workspace);
     signal.throwIfAborted();
@@ -24,6 +25,6 @@ export async function externalText(create: ExternalAgentFactory, modelId: string
       await thread.close();
     }
   } finally {
-    await rm(workspace, { recursive: true, force: true });
+    if (!folder) await rm(workspace, { recursive: true, force: true });
   }
 }

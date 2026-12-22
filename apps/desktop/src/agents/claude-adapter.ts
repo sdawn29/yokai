@@ -1,4 +1,4 @@
-import type { EffortLevel, ModelInfo, PermissionMode, Query, SDKControlInitializeResponse, SDKMessage, SDKUserMessage, SessionMessage } from '@anthropic-ai/claude-agent-sdk' with { 'resolution-mode': 'import' };
+import type { EffortLevel, ModelInfo, Options, PermissionMode, Query, SDKControlInitializeResponse, SDKMessage, SDKUserMessage, SessionMessage } from '@anthropic-ai/claude-agent-sdk' with { 'resolution-mode': 'import' };
 import { yokaiContext } from './yokai-context';
 import { randomUUID } from 'node:crypto';
 import type { UUID } from 'node:crypto';
@@ -83,10 +83,21 @@ interface ActiveTurn {
   finish(outcome: TurnOutcome): void;
 }
 
+/**
+ * A review reads someone else's code, so it gets the read tools and nothing of anyone's settings. Nothing is
+ * allowed ahead: Claude reads inside the folder without asking, and `dontAsk` refuses everything else.
+ */
+const reviewOptions = {
+  tools: ['Read', 'Grep', 'Glob'],
+  disallowedTools: ['Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch'],
+  settingSources: [],
+  settings: { disableAllHooks: true, permissions: { blockReadsOutsideWorkingDirectories: true } },
+} satisfies Partial<Options>;
+
 /** One `claude` process and one Claude session per Yokai thread. */
 export function claudeAgent(executable: string, workspace: string, additionalDirectories: string[],
   modelsChanged: (models?: AgentModels) => void, initialModel?: string, tools?: ToolRegistry,
-  initialSettings?: AgentModelSettings, ephemeral?: boolean, load: LoadClaudeSdk = loadClaudeSdk,
+  initialSettings?: AgentModelSettings, ephemeral?: boolean | 'review', load: LoadClaudeSdk = loadClaudeSdk,
   promptMs: number = acpLimits.promptMs): AgentThread {
   let connection: Connection | undefined;
   let active: ActiveTurn | undefined;
@@ -112,6 +123,8 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
 
   /** Yokai names the mode itself, so the person's `defaultMode` never decides. Only Auto and Plan differ from asking. */
   function wantedMode(choice: ClaudeChoice = chosen): PermissionMode {
+    // A review has nobody to ask.
+    if (ephemeral === 'review') return 'dontAsk';
     if (choice.planMode) return 'plan';
     return access === 'auto' && models.length && !claudeSelection(models, choice, policy).asksAt?.includes('auto') ? 'auto' : 'default';
   }
@@ -228,6 +241,7 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
         permissionMode: (sessionMode = wantedMode()),
         // Titles and summaries read the thread's text only, and leave no session behind.
         ...(ephemeral && { tools: [], persistSession: false, strictMcpConfig: true }),
+        ...(ephemeral === 'review' && reviewOptions),
       },
     });
     const opened: Connection = { query, prompts };

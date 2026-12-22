@@ -49,15 +49,18 @@ interface AdapterStart {
   tools?: ToolRegistry;
   settings: Parameters<ExternalAgentFactory>[5];
   textOnly: boolean;
+  /** Reads someone else's code, locked down. */
+  review: boolean;
   /** These are the person's folders, which they trusted, rather than one of Yokai's own. */
   trusted: boolean;
 }
 
 const externalAdapters: Record<ExternalAgentProvider, (start: AdapterStart) => ReturnType<ExternalAgentFactory>> = {
-  grok: (s) => grokAgent(s.executable, s.workspace, s.roots, s.modelsChanged, s.model, s.tools, s.settings, s.trusted),
-  codex: (s) => codexAgent(s.executable, s.workspace, s.roots, s.modelsChanged, s.model, s.tools, s.settings, s.textOnly, s.trusted),
-  claude: (s) => claudeAgent(s.executable, s.workspace, s.roots, s.modelsChanged, s.model, s.tools, s.settings, s.textOnly),
-  cursor: (s) => cursorAgent(s.executable, s.workspace, s.roots, s.modelsChanged, s.model, s.tools, s.settings),
+  grok: (s) => grokAgent(s.executable, s.workspace, s.roots, s.modelsChanged, s.model, s.tools, s.settings, s.trusted, s.review),
+  codex: (s) => codexAgent(s.executable, s.workspace, s.roots, s.modelsChanged, s.model, s.tools, s.settings, s.textOnly, s.trusted, s.review),
+  claude: (s) => claudeAgent(s.executable, s.workspace, s.roots, s.modelsChanged, s.model, s.tools, s.settings, s.review ? 'review' : s.textOnly),
+  cursor: (s) => cursorAgent(s.executable, s.workspace, s.roots, s.modelsChanged, s.model, s.tools,
+    s.review ? { askMode: true } : s.settings, s.review),
 };
 export const activeProviders: Partial<Record<ExternalAgentProvider, {
   executable: string; controller: AbortController; factory: ExternalAgentFactory;
@@ -89,7 +92,7 @@ export function configureExternalProvider(provider: ExternalAgentProvider, { ena
       throw new YokaiError('FORBIDDEN', 'Yokai starts agents only in folders you trust.');
     }
     return Object.assign(externalAdapters[provider]({ executable, workspace, roots, modelsChanged, model,
-      tools: purpose ? undefined : preferences.get().shareTools ? agentTools : noTools, settings, textOnly: Boolean(purpose), trusted }), { executable });
+      tools: purpose ? undefined : preferences.get().shareTools ? agentTools : noTools, settings, textOnly: Boolean(purpose), review: purpose === 'review', trusted: trusted && purpose !== 'review' }), { executable });
   };
   activeProviders[provider] = { executable, controller: new AbortController(), factory };
   return factory;

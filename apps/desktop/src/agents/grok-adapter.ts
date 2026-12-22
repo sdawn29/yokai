@@ -10,10 +10,10 @@ import { grokPreview } from './grok-models';
 import type { ToolRegistry } from './agent-tools';
 
 /** `trust` tells Grok Build the folder is trusted, which it records and which lets its project settings load. */
-export function launchGrok(executable: string, workspace: string, additionalRoots: readonly string[] = [], trust = false) {
+export function launchGrok(executable: string, workspace: string, additionalRoots: readonly string[] = [], trust = false, review = false) {
   const home = process.env[grokAcp.homeEnv];
   const folders = additionalRoots.flatMap((folder) => ['--add-dir', folder]);
-  return spawn(executable, [...grokAcp.globalArgs, ...(trust ? [grokAcp.trustFlag] : []), ...folders, ...grokAcp.agentArgs], {
+  return spawn(executable, [...grokAcp.globalArgs, ...(review ? grokAcp.reviewArgs : trust ? [grokAcp.trustFlag] : []), ...folders, ...grokAcp.agentArgs], {
     cwd: workspace,
     env: { ...agentEnvironment(), ...(home && { [grokAcp.homeEnv]: home }) },
     stdio: ['pipe', 'pipe', 'ignore'],
@@ -22,11 +22,11 @@ export function launchGrok(executable: string, workspace: string, additionalRoot
 
 export function grokAgent(executable: string, workspace: string, additionalRoots: string[],
   modelsChanged: (models?: AgentModels) => void, initialModel?: string, tools?: ToolRegistry, initialSettings?: AgentModelSettings,
-  trusted = false) {
+  trusted = false, review = false) {
   return acpThread({
     provider: 'grok', workspace, additionalDirectories: additionalRoots, initialModel, initialSettings, modelsChanged, tools,
     authMethods: grokAcp.authMethods,
-    launch: () => launchGrok(executable, workspace, additionalRoots, trusted),
+    launch: () => launchGrok(executable, workspace, additionalRoots, trusted, review),
   });
 }
 

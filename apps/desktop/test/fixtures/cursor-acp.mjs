@@ -227,6 +227,10 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       // Yokai leads a session's first prompt with what it is running in.
       if (params.prompt[0]?.text?.startsWith('<yokai_context>')) params.prompt.shift();
       const text = params.prompt[0]?.text ?? '';
+      if (text === 'review launch') {
+        notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: JSON.stringify({ argv: process.argv.slice(2), mode }) } });
+        return reply(id, { stopReason: 'end_turn' });
+      }
       const known = Object.hasOwn(prompts, text) && prompts[text];
       if (known) return known();
       say('Cursor reply.');

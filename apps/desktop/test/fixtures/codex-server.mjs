@@ -12,7 +12,7 @@ const marker = (name) => existsSync(path.join(path.dirname(process.argv[1]), '.'
 const send = (message) => process.stdout.write(JSON.stringify(message) + '\n');
 const notify = (method, params) => send({ method, params });
 let threadId = 'server-thread';
-let initialized = false, resumed = false, count = 0, mode, scope, roots, delegated;
+let started, initialized = false, resumed = false, count = 0, mode, scope, roots, delegated;
 const text = (delta, target = scope) => notify('item/agentMessage/delta', { ...target, itemId: 'answer', delta });
 const finish = (target = scope, status = 'completed') =>
   notify('turn/completed', { threadId: target.threadId, turn: { id: target.turnId, status } });
@@ -61,7 +61,10 @@ for await (const line of createInterface({ input: process.stdin })) {
       reply({ requirements: marker('restricted') ? { allowedApprovalPolicies: ['on-request'] } : null });
     } else if (method === 'permissionProfile/list') {
       reply({ data: [{ id: 'docs', allowed: true }, { id: 'denied', allowed: false }] });
+    } else if (method === 'config/read') {
+      reply({ config: { mcp_servers: { mine: { command: 'x' }, other: { url: 'y' } } } });
     } else if (method === 'thread/start' || method === 'thread/resume' || method === 'thread/fork') {
+      started = params;
       resumed = method === 'thread/resume';
       assert.equal(params.sandbox, 'read-only');
       assert.equal(params.approvalPolicy, 'on-request');
@@ -113,6 +116,11 @@ for await (const line of createInterface({ input: process.stdin })) {
       const turn = { id: scope.turnId };
       reply({ turn });
       notify('turn/started', { threadId, turn });
+      if (prompt === 'review launch') {
+        text(JSON.stringify({ config: started.config ?? null, sandbox: params.sandboxPolicy, developer: started.developerInstructions ?? null }));
+        finish();
+        continue;
+      }
       if (marker('no-plans')) assert.equal(params.collaborationMode, undefined);
       else assert.deepEqual(params.collaborationMode.settings, {
         model: params.model, reasoning_effort: params.effort, developer_instructions: null,

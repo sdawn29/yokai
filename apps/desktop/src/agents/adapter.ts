@@ -3,7 +3,7 @@ import type { AccessLevel, AgentTurn, AgentAnswer, AgentAttachment, AgentCommand
 
 import type { ApprovalSubject } from './access';
 
-export type ExternalTextTask = 'title' | 'summary';
+export type ExternalTextTask = 'title' | 'summary' | 'review';
 
 export type ExternalAgentFactory = (workspace: string, additionalRoots: string[],
   modelsChanged: (models?: AgentModels) => void, initialModel?: string, purpose?: ExternalTextTask, initialSettings?: AgentModelSettings) => AgentThread;

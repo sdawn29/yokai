@@ -9,10 +9,10 @@ import { probeAcp } from './acp-probe';
 import type { ToolRegistry } from './agent-tools';
 
 /** `trust` tells Cursor the folder is trusted, which it records. Cursor opens no session in any other folder. */
-export function launchCursor(executable: string, workspace: string, additionalRoots: readonly string[] = [], trust = false) {
+export function launchCursor(executable: string, workspace: string, additionalRoots: readonly string[] = [], trust = false, review = false) {
   const config = process.env[cursorAcp.configEnv];
   const folders = additionalRoots.flatMap((folder) => [cursorAcp.additionalRootFlag, folder]);
-  return spawn(executable, [...(trust ? [cursorAcp.trustFlag] : []), ...folders, ...cursorAcp.args], {
+  return spawn(executable, [...(trust ? [cursorAcp.trustFlag] : []), ...(review ? cursorAcp.reviewArgs : []), ...folders, ...cursorAcp.args], {
     cwd: workspace,
     env: { ...agentEnvironment(), ...(config && { [cursorAcp.configEnv]: config }) },
     stdio: ['pipe', 'pipe', 'ignore'],
@@ -21,10 +21,10 @@ export function launchCursor(executable: string, workspace: string, additionalRo
 
 /** Yokai makes a thread only in folders the person trusted, or in an empty one of its own. */
 export function cursorAgent(executable: string, workspace: string, additionalRoots: string[],
-  modelsChanged: (models?: AgentModels) => void, initialModel?: string, tools?: ToolRegistry, initialSettings?: AgentModelSettings) {
+  modelsChanged: (models?: AgentModels) => void, initialModel?: string, tools?: ToolRegistry, initialSettings?: AgentModelSettings, review = false) {
   return acpThread({
     provider: 'cursor', workspace, additionalDirectories: additionalRoots, initialModel, initialSettings, modelsChanged, tools,
-    launch: () => launchCursor(executable, workspace, additionalRoots, true),
+    launch: () => launchCursor(executable, workspace, additionalRoots, true, review),
   });
 }
 

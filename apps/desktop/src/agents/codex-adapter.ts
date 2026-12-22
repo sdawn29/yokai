@@ -51,9 +51,16 @@ function permissions(access: AccessLevel, limits: Awaited<ReturnType<typeof code
     : { sandboxPolicy: readOnly, approvalPolicy: 'on-request', approvalsReviewer: 'user' };
 }
 
+/** For a review: the person's MCP servers, apps and plugins, which the read-only sandbox does not reach, are off. */
+async function nothingLoaded(server: CodexRpc) {
+  const { config } = await server.request('config/read', {}, z.object({ config: z.object({ mcp_servers: z.record(z.string(), z.unknown()).nullish() }) }));
+  return { mcp_servers: Object.fromEntries(Object.keys(config.mcp_servers ?? {}).map((name) => [name, { enabled: false }])),
+    features: { apps: false, plugins: false } };
+}
+
 export function codexAgent(executable: string, workspace: string, additionalDirectories: string[],
   modelsChanged: (models?: AgentModels) => void, initialModel?: string, tools?: ToolRegistry,
-  initialSettings?: AgentModelSettings, ephemeral = false, trusted = false): AgentThread {
+  initialSettings?: AgentModelSettings, ephemeral = false, trusted = false, review = false): AgentThread {
   const lifetime = new AbortController();
   const roots = [workspace, ...additionalDirectories];
   const work = new CodexWork();
@@ -159,7 +166,7 @@ export function codexAgent(executable: string, workspace: string, additionalDire
       const bridge = endpoint?.type === 'http' ? { mcp_servers: { yokai: { url: endpoint.url,
         http_headers: { Authorization: endpoint.headers[0]!.value } } } } : undefined;
       // Loads the folders' own `.codex` settings for this thread, without writing to the person's Codex config.
-      const config = trusted
+      const config = review ? await nothingLoaded(server) : trusted
         ? { ...bridge, projects: Object.fromEntries(roots.map((root) => [root, { trust_level: 'trusted' }])) }
         : bridge;
       const method = lastTurnId ? 'thread/fork' : resumeId ? 'thread/resume' : 'thread/start';

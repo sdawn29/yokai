@@ -52,6 +52,8 @@ export const grokAcp = {
   // Options of `grok` go before `agent`, and options of the agent go before its transport.
   globalArgs: ['--no-auto-update'],
   trustFlag: '--trust',
+  // Its smallest sandbox, which reads the folder and little else, and no questions.
+  reviewArgs: ['--sandbox', 'minimal', '--permission-mode', 'dontAsk'],
   agentArgs: ['agent', '--no-leader', 'stdio'],
   // Sign-ins that need no browser, in the order Grok Build itself prefers them.
   authMethods: ['cached_token', 'xai.api_key'],
@@ -65,6 +67,7 @@ export const cursorAcp = {
   args: ['acp'],
   additionalRootFlag: '--add-dir',
   trustFlag: '--trust',
+  reviewArgs: ['--sandbox', 'enabled'],
   // Asks for a model, its effort and its context length as separate settings.
   // `subagents` has Cursor report its subagents as they run, and wait for them before it ends a turn.
   clientCapabilities: { _meta: { parameterizedModelPicker: true, subagents: true } },
