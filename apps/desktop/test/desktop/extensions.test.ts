@@ -1,0 +1,386 @@
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { test } from 'node:test';
+import { launchWorkbench, openFiles } from './workbench';
+
+test('extension credential controls expose the endpoint and open a confirmation by keyboard', {
+  skip: process.platform !== 'darwin', timeout: 30_000,
+}, async (context) => {
+  const { application, page, profile } = await launchWorkbench(context, false, false, { askTrust: true });
+  const folder = path.join(profile, 'credential-fixture');
+  const endpoint = 'https://fixture.example.invalid/identity';
+  await mkdir(folder);
+  await writeFile(path.join(folder, 'yokai.json'), JSON.stringify({
+    sdkVersion: 1, id: 'fixture.credential', name: 'Credential Fixture', version: '1.0.0', main: 'entry.cjs',
+    credential: { endpoint, command: 'fixture.credential.identity' },
+    contributes: { commands: [{ id: 'fixture.credential.identity', title: 'Read identity' }], views: [], tools: [] },
+  }));
+  await writeFile(path.join(folder, 'entry.cjs'), '');
+  await application.evaluate(({ dialog }, root) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
+  }, folder);
+
+  await page.getByRole('link', { name: 'Extensions', exact: true }).click();
+  let asked = application.waitForEvent('window');
+  await page.getByRole('button', { name: 'Add folder' }).click();
+  const trust = await asked;
+  await trust.getByRole('button', { name: 'Trust for this session' }).click();
+  await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Credential Fixture' }).click();
+  const credentials = page.getByRole('region', { name: 'Extension credential' });
+  await credentials.getByText(endpoint, { exact: true }).waitFor();
+  await credentials.getByRole('button', { name: 'Set token' }).focus();
+  await page.keyboard.press('Shift+Tab');
+  const remove = credentials.getByRole('button', { name: 'Remove token' });
+  assert.equal(await remove.evaluate((element) => element === document.activeElement), true);
+  asked = application.waitForEvent('window');
+  await page.keyboard.press('Enter');
+  const prompt = await asked;
+  await prompt.getByRole('dialog', { name: 'Remove the saved token for fixture.credential?' }).waitFor();
+  assert.equal(await prompt.getByRole('list', { name: 'Details' }).textContent(), endpoint);
+  await remove.and(page.locator('[aria-disabled="true"]')).waitFor();
+  await prompt.getByRole('button', { name: 'Cancel' }).click();
+  await remove.and(page.locator(':not([aria-disabled="true"])')).waitFor();
+  assert.equal(await remove.evaluate((element) => element === document.activeElement), true);
+  assert.equal(await credentials.getByRole('alert').count(), 0);
+  assert.equal(await credentials.getByRole('textbox').count(), 0);
+});
+
+test('the GitHub read tool displays PR metadata and literal diff text', {
+  skip: process.platform !== 'darwin', timeout: 30_000,
+}, async (context) => {
+  const { application, page } = await launchWorkbench(context);
+  const root = path.resolve('../../extensions/github');
+  const sha = 'a'.repeat(40);
+  const diff = 'diff --git a/one b/one\n-old\n+<new>\n';
+  await application.evaluate(({ dialog }, fixture) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [fixture.root] });
+    const { createRequire } = process.getBuiltinModule('node:module')!;
+    const requireDesktop = createRequire(process.cwd() + '/package.json');
+    const broker = (requireDesktop('./dist/compiled/src/extension/credential-broker.js') as {
+      CredentialBroker: { prototype: {
+        get(scope: { endpoint: string }, signal: AbortSignal, format: string, input: unknown): Promise<unknown>;
+      } };
+    }).CredentialBroker;
+    broker.prototype.get = async (scope, _signal, format, input) => {
+      const expected = { owner: 'example', repo: 'fixture', number: 3 };
+      if (scope.endpoint !== 'https://api.github.com/repos/{owner}/{repo}/pulls/{number}' ||
+          JSON.stringify(input) !== JSON.stringify(expected)) throw new Error('Unexpected GitHub fixture scope.');
+      return format === 'text' ? fixture.diff : {
+        number: expected.number, title: 'Fixture pull request', head: { sha: fixture.sha },
+        base: { sha: 'b'.repeat(40), repo: { full_name: 'example/fixture' } },
+      };
+    };
+  }, { root, sha, diff });
+
+  await page.getByRole('link', { name: 'Extensions', exact: true }).click();
+  await page.getByRole('button', { name: 'Add folder' }).click();
+  await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'GitHub' }).click();
+  await page.getByRole('link', { name: /Read GitHub pull request/ }).click();
+  const owner = page.getByRole('textbox', { name: 'Owner', exact: true });
+  const repository = page.getByRole('textbox', { name: 'Repository', exact: true });
+  const number = page.getByRole('textbox', { name: 'Pull request number', exact: true });
+  const run = page.getByRole('button', { name: 'Run tool' });
+  await owner.fill('example');
+  await repository.fill('fixture');
+  await number.fill('3.5');
+  await run.press('Enter');
+  await page.getByText('Enter a whole number.', { exact: true }).waitFor();
+  assert.equal(await number.evaluate((element) => element === document.activeElement), true);
+  await number.fill('3');
+  await page.getByRole('radio', { name: 'JSON' }).click();
+  const editor = page.getByRole('textbox', { name: 'JSON input' });
+  const valid = await editor.inputValue();
+  assert.deepEqual(JSON.parse(valid), { owner: 'example', repo: 'fixture', number: 3 });
+  const extra = '{"owner":"example","repo":"fixture","number":3,"extra":true}';
+  await editor.fill(extra);
+  await page.getByRole('radio', { name: 'Form' }).click();
+  await page.getByText('This JSON includes input that cannot be shown as fields.', { exact: true }).waitFor();
+  assert.equal(await editor.inputValue(), extra);
+  await editor.fill(valid);
+  await page.getByRole('radio', { name: 'Form' }).click();
+  assert.equal(await number.inputValue(), '3');
+  await run.press('Enter');
+  const metadata = page.getByLabel('Tool result', { exact: true });
+  await metadata.filter({ hasText: /Fixture pull request/ }).waitFor();
+  assert.match(await metadata.textContent() ?? '', new RegExp(sha));
+  assert.equal(await page.getByLabel('Diff', { exact: true }).textContent(), diff);
+});
+
+test('the Jira read tool displays issue details and description as text', {
+  skip: process.platform !== 'darwin', timeout: 30_000,
+}, async (context) => {
+  const { application, page } = await launchWorkbench(context);
+  const root = path.resolve('../../extensions/jira');
+  const input = { cloudId: '12345678-1234-1234-1234-123456789abc', issueKey: 'DEMO-42' };
+  await application.evaluate(({ dialog }, fixture) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [fixture.root] });
+    const { createRequire } = process.getBuiltinModule('node:module')!;
+    const requireDesktop = createRequire(process.cwd() + '/package.json');
+    const { CredentialBroker } = requireDesktop('./dist/compiled/src/extension/credential-broker.js') as
+      typeof import('../../src/extension/credential-broker');
+    CredentialBroker.prototype.get = async (scope, _signal, format, input) => {
+      if (scope.endpoint !== 'https://api.atlassian.com/ex/jira/{cloudId}/rest/api/3/issue/{issueKey}?fields=summary,status,description&updateHistory=false' ||
+          format !== 'json' || JSON.stringify(input) !== JSON.stringify(fixture.input)) throw new Error('Unexpected Jira fixture scope.');
+      return { key: 'DEMO-42', fields: {
+        summary: 'Preserve draft', status: { name: 'Open' },
+        description: { type: 'doc', version: 1, content: [{
+          type: 'paragraph', content: [{ type: 'text', text: 'Show <draft> after reopening.' }],
+        }] },
+      } };
+    };
+  }, { root, input });
+
+  await page.getByRole('link', { name: 'Extensions', exact: true }).click();
+  await page.getByRole('button', { name: 'Add folder' }).click();
+  await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Jira', exact: true }).click();
+  await page.getByRole('link', { name: /Read Jira issue/ }).click();
+  await page.getByRole('textbox', { name: 'Cloud ID', exact: true }).fill(input.cloudId);
+  await page.getByRole('textbox', { name: 'Issue key', exact: true }).fill(input.issueKey);
+  await page.getByRole('button', { name: 'Run tool' }).press('Enter');
+  const metadata = page.getByLabel('Tool result', { exact: true });
+  await metadata.filter({ hasText: /Preserve draft/ }).waitFor();
+  assert.match(await metadata.textContent() ?? '', /DEMO-42/);
+  assert.match(await metadata.textContent() ?? '', /Open/);
+  assert.equal(await page.getByLabel('Description', { exact: true }).textContent(), 'Show <draft> after reopening.');
+});
+
+test('desktop workbench trusts the sample on consent and runs its command, view and tool', { timeout: 40_000 }, async (context) => {
+  const { application, page } = await launchWorkbench(context, false, false, { askTrust: true });
+  const rendererErrors: string[] = [];
+  page.on('pageerror', (error) => rendererErrors.push(error.message));
+  const nav = page.getByRole('navigation', { name: 'App sections' });
+  const main = page.getByRole('main');
+  const utility = page.getByRole('complementary', { name: 'Additional windows' });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await page.getByRole('heading', { name: 'New thread', exact: true }).waitFor();
+  // The desktop opens on an empty draft, without sample conversations or files.
+  assert.equal(await page.getByText('Draft release notes').count(), 0);
+  assert.equal(await page.locator('.workspace-header').evaluate((element) => element.getBoundingClientRect().height), 44);
+  const searchButton = page.getByRole('region', { name: 'Home sidebar' }).getByRole('button', { name: 'Search', exact: true });
+  const searchDialog = page.getByRole('dialog', { name: 'Search', exact: true });
+  const searchInput = searchDialog.getByRole('combobox', { name: 'Search conversations and commands' });
+  assert.equal(await main.getByRole('button', { name: 'Search', exact: true }).count(), 0);
+  await searchButton.click();
+  await searchInput.and(page.locator(':focus')).waitFor();
+  const panelAlpha = await searchDialog.evaluate((element) => {
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = getComputedStyle(element).backgroundColor;
+    context.fillRect(0, 0, 1, 1);
+    return context.getImageData(0, 0, 1, 1).data[3]!;
+  });
+  assert.ok(panelAlpha > 0 && panelAlpha < 255);
+  await page.keyboard.press('Escape');
+  await searchButton.and(page.locator(':focus')).waitFor();
+  await openFiles(page);
+  const utilityBar = utility.getByRole('tablist').locator('xpath=ancestor::div[2]');
+  assert.equal(await utilityBar.evaluate((element) => element.getBoundingClientRect().height), 44);
+  assert.equal(await page.evaluate(() => typeof Reflect.get(window, 'require')), 'undefined');
+  assert.equal(await page.evaluate(() => typeof Reflect.get(window, 'process')), 'undefined');
+  assert.equal(await page.evaluate(() => window.location.origin), 'yokai://workbench');
+
+  // A long thread scrolls to its latest message while the input and docked shell stay put.
+  const composer = page.getByRole('region', { name: 'Message composer' });
+  const message = composer.getByRole('textbox', { name: 'Message' });
+  await message.focus();
+  assert.equal(await message.evaluate((element) => getComputedStyle(element).outlineStyle), 'none');
+  assert.ok(await composer.evaluate((element) => element.matches(':focus-within')));
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  const send = (text: string) => message.fill(text).then(() => message.press('Enter'));
+  await send('Review the extension and its registered tools.\n'.repeat(45).trim());
+  await page.getByRole('status').filter({ hasText: 'Response complete.' }).waitFor();
+  const composerTop = await composer.evaluate((element) => element.getBoundingClientRect().top);
+  await send('Follow-up on the registered tools');
+  await log.getByRole('group', { name: 'You', exact: true }).getByText('Follow-up on the registered tools', { exact: true }).waitFor();
+  await page.waitForFunction(() => {
+    const log = document.querySelector('[role="log"]');
+    return log && log.scrollTop > 0 && log.scrollHeight - log.clientHeight - log.scrollTop <= 1;
+  });
+  assert.equal(await composer.evaluate((element) => element.getBoundingClientRect().top), composerTop);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), await page.evaluate(() => window.innerHeight));
+
+  const leftDivider = page.getByRole('separator', { name: 'Resize left sidebar' });
+  const rightDivider = page.getByRole('separator', { name: 'Resize right sidebar' });
+  const width = (divider: typeof leftDivider) => divider.getAttribute('aria-valuetext').then((text) => parseInt(text!, 10));
+  const previousLeft = await width(leftDivider);
+  const previousRight = await width(rightDivider);
+  const handle = await leftDivider.boundingBox();
+  assert.ok(handle);
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  assert.deepEqual(await leftDivider.evaluate((element) => ({
+    outline: getComputedStyle(element).outlineStyle,
+    guide: getComputedStyle(element, '::after').width,
+  })), { outline: 'none', guide: '1px' });
+  await page.mouse.move(handle.x + handle.width / 2 + 56, handle.y + handle.height / 2, { steps: 5 });
+  await page.mouse.up();
+  assert.equal(await width(leftDivider), previousLeft + 56);
+  assert.equal(await width(rightDivider), previousRight);
+  assert.equal(await page.locator('#workbench-sidebar').evaluate((element) => element.getBoundingClientRect().width), previousLeft + 56);
+
+  await rightDivider.press('ArrowLeft');
+  await rightDivider.and(page.locator(':focus-visible')).waitFor();
+  await page.waitForFunction(() => {
+    const divider = document.activeElement;
+    return divider && getComputedStyle(divider, '::after').opacity === '1';
+  });
+  assert.ok(await width(rightDivider) > previousRight);
+  assert.equal(await width(leftDivider), previousLeft + 56);
+  // End takes the divider as far as it goes, which is full view. Enter brings the pane back.
+  const beforeFull = await width(rightDivider);
+  await rightDivider.press('End');
+  await utility.getByRole('button', { name: 'Exit full view' }).waitFor();
+  await rightDivider.press('Enter');
+  await utility.getByRole('button', { name: 'Full view' }).waitFor();
+  assert.equal(await width(rightDivider), beforeFull);
+  // A drag a little past the workspace minimum stops at the widest docked size.
+  const limit = await width(leftDivider) + 360;
+  const grip = await rightDivider.boundingBox();
+  assert.ok(grip);
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(limit - 50, grip.y + grip.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await leftDivider.press('End');
+  assert.equal(await leftDivider.getAttribute('aria-valuenow'), await leftDivider.getAttribute('aria-valuemax'));
+  assert.equal(await utility.evaluate((element) => element.getBoundingClientRect().width), await width(rightDivider));
+  // Escape during a drag puts the sidebar back where it started.
+  const widest = await width(rightDivider);
+  const edge = await rightDivider.boundingBox();
+  assert.ok(edge);
+  await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(edge.x + edge.width / 2 + 40, edge.y + edge.height / 2, { steps: 4 });
+  assert.equal(await width(rightDivider), widest - 40);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  assert.equal(await width(rightDivider), widest);
+  assert.ok(await main.evaluate((element) => element.getBoundingClientRect().width) >= 360);
+  const retainedLeft = await width(leftDivider);
+  const retainedRight = await width(rightDivider);
+
+  await openFiles(page);
+  await button('Collapse right sidebar').click();
+  // A real thread saves its pane state before the pane hides.
+  await utility.waitFor({ state: 'hidden' });
+  assert.equal(await rightDivider.isVisible(), false);
+  await button('Expand right sidebar').click();
+  await utility.waitFor();
+  assert.equal(await width(rightDivider), retainedRight);
+  await button('Collapse right sidebar').click();
+  await button('Collapse left sidebar').click();
+  assert.equal(await page.getByRole('navigation', { name: 'Yokai workspace' }).isVisible(), false);
+  await button('Expand left sidebar').click();
+  assert.equal(await width(leftDivider), retainedLeft);
+  await nav.getByRole('link', { name: 'Extensions' }).click();
+  await main.getByRole('heading', { name: 'Installed extensions' }).waitFor();
+  assert.equal(await utility.isVisible(), false);
+  assert.equal(await button('Expand right sidebar').isVisible(), false);
+
+  const add = page.getByRole('button', { name: 'Add Hello Yokai' });
+  const answer = async (choice: string) => {
+    const asked = application.waitForEvent('window');
+    await add.click();
+    const prompt = await asked;
+    await prompt.getByRole('dialog', { name: 'Trust Hello Yokai?' }).waitFor();
+    const closed = prompt.waitForEvent('close');
+    await prompt.getByRole('button', { name: choice }).click();
+    await closed;
+  };
+  await answer('Cancel');
+  await page.locator('button:enabled').filter({ hasText: 'Add Hello Yokai' }).waitFor();
+  assert.equal(await main.getByText('No extensions yet').count(), 1);
+  await answer('Trust for this session');
+  await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).click();
+  await button('Disable').waitFor();
+  await main.getByRole('link', { name: 'Hello Yokai View' }).click();
+  const viewUrl = page.url();
+  assert.match(viewUrl, /#\/views\/example\.hello\.panel$/);
+  await page.reload();
+  await page.getByText('Greetings sent: 0', { exact: true }).waitFor();
+
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+  await searchInput.fill('say hello');
+  await page.keyboard.press('Enter');
+  const commandNotice = page.getByRole('region', { name: 'Notifications' }).getByText('Hello from Yokai! Greeting 1.', { exact: true });
+  await commandNotice.waitFor();
+  assert.match(await commandNotice.locator('..').evaluate((element) => getComputedStyle(element).backdropFilter), /blur\(/);
+  await page.getByText('Greetings sent: 1', { exact: true }).waitFor();
+  await searchInput.waitFor({ state: 'detached' });
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+  await searchInput.fill('say hello');
+  await page.keyboard.press('Enter');
+  const nextNotice = page.getByRole('region', { name: 'Notifications' }).getByText('Hello from Yokai! Greeting 2.', { exact: true });
+  await nextNotice.waitFor();
+  await page.waitForFunction(() => {
+    const [front, previous] = Array.from(document.querySelectorAll('.command-notice'));
+    return front && previous && previous.getBoundingClientRect().bottom < front.getBoundingClientRect().top;
+  });
+  await nextNotice.locator('..').getByRole('button', { name: 'Dismiss message' }).click();
+  await nextNotice.waitFor({ state: 'detached' });
+  await button('Dismiss message').click();
+  await commandNotice.waitFor({ state: 'detached' });
+
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+  await searchDialog.getByRole('group', { name: 'Recent' }).getByRole('option', { name: 'Say hello' }).waitFor();
+  await searchDialog.getByRole('button', { name: 'Extensions', exact: true }).click();
+  await searchDialog.getByRole('option', { name: 'Echo' }).click();
+  await page.waitForURL(url => url.hash.includes('/tools/example.hello.echo'));
+  assert.equal(await utility.isVisible(), false);
+  await page.getByRole('radio', { name: 'JSON' }).click();
+  await button('Use example').click();
+  const editor = page.getByRole('textbox', { name: 'JSON input' });
+  const result = page.getByRole('region', { name: 'Result' });
+  assert.ok((await result.boundingBox())!.x > (await editor.boundingBox())!.x);
+  const output = page.getByLabel('Tool result');
+  await button('Run tool').click();
+  await output.filter({ hasText: 'Hello Yokai' }).waitFor();
+  await page.getByLabel('JSON input').fill('{"text":1}');
+  await button('Run tool').click();
+  await page.getByText(/INVALID_INPUT/).waitFor();
+  await button('Use example').click();
+  assert.deepEqual(JSON.parse(await page.getByLabel('JSON input').inputValue()), { text: 'Hello Yokai' });
+  await page.getByLabel('JSON input').fill('{"text":"hello desktop"}');
+  await button('Run tool').click();
+  await output.filter({ hasText: 'hello desktop' }).waitFor();
+  assert.deepEqual(JSON.parse(await output.textContent() ?? ''), { echo: 'hello desktop' });
+  await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(760, 560));
+  await page.waitForFunction(() => window.innerWidth <= 760);
+  assert.ok((await result.boundingBox())!.y > (await editor.boundingBox())!.y);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth === window.innerWidth), true);
+  await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1180, 770));
+  await page.waitForFunction(() => window.innerWidth >= 1180);
+
+  await nav.getByRole('link', { name: 'Extensions' }).click();
+  await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).click();
+  await button('Disable').click();
+  await button('Enable').waitFor();
+  assert.equal(await button('Search').count(), 1);
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+  await searchDialog.getByText('Quick actions').waitFor();
+  await searchDialog.getByRole('button', { name: 'Extensions', exact: true }).click();
+  await searchInput.fill('example.hello.greet');
+  await searchDialog.getByText('No matches in extensions.').waitFor();
+  assert.equal(await searchDialog.getByRole('option', { name: 'Say hello' }).count(), 0);
+  await page.keyboard.press('Escape');
+  await nav.getByRole('link', { name: 'Tools' }).click();
+  await page.getByText('No tools available').waitFor();
+
+  await main.getByRole('link', { name: 'Manage extensions' }).click();
+  await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).click();
+  await button('Enable').click();
+  await main.getByRole('link', { name: 'Hello Yokai View' }).click();
+  await page.getByText('Greetings sent: 0', { exact: true }).waitFor();
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  // After the reload, Home returns to the thread that was open, with its Files pane as it was left.
+  await log.waitFor();
+  await button('Expand right sidebar').click();
+  await openFiles(page);
+  await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(800, 600));
+  await page.waitForFunction(() => {
+    const pane = document.querySelector('.workspace-shell[data-right-docked="false"] #home-utility')?.getBoundingClientRect();
+    return pane && pane.y <= 1 && Math.abs(pane.right - 800) <= 1;
+  });
+  assert.deepEqual(rendererErrors, []);
+});

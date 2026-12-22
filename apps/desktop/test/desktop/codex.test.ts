@@ -1,0 +1,441 @@
+import assert from 'node:assert/strict';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { test } from 'node:test';
+import { launchWorkbench, chooseEffort, sidePane } from './workbench';
+
+test('only Grok Build reuses cached models while Codex checks the signed-in account after restart', { timeout: 30_000 }, async (context) => {
+  const { page, profile, relaunch } = await launchWorkbench(context, true, true);
+  async function openModels(target: typeof page) {
+    await target.getByRole('button', { name: 'New thread', exact: true }).click();
+    await target.getByRole('button', { name: 'Model', exact: true }).click();
+  }
+  async function expectModel(target: typeof page, provider: 'Grok Build' | 'Codex', model: string) {
+    await target.getByRole('tab', { name: provider, exact: true }).click();
+    await target.getByRole('option', { name: model, exact: true }).waitFor();
+  }
+
+  await openModels(page);
+  await expectModel(page, 'Grok Build', 'Standard');
+  await expectModel(page, 'Codex', 'Standard');
+
+  const gate = path.join(profile, '.defer-catalogs');
+  await writeFile(gate, '');
+  await writeFile(path.join(profile, '.updated-catalogs'), '');
+  const restored = await relaunch();
+  await openModels(restored);
+  await expectModel(restored, 'Grok Build', 'Standard');
+  await restored.getByRole('tab', { name: 'Codex', exact: true }).click();
+  assert.equal(await restored.getByRole('option', { name: 'Standard', exact: true }).count(), 0);
+  // The default is there to use before the list is.
+  await restored.getByRole('option', { name: 'Codex default', exact: true }).click();
+  await restored.getByRole('dialog', { name: 'Model', exact: true }).waitFor({ state: 'hidden' });
+  await restored.getByRole('button', { name: 'Model', exact: true }).getByText('Codex default', { exact: true }).waitFor();
+  await rm(gate);
+  await restored.getByRole('button', { name: 'Model', exact: true }).click();
+  await expectModel(restored, 'Codex', 'Updated Standard');
+  await expectModel(restored, 'Grok Build', 'Updated Standard');
+});
+
+test('Codex excludes hidden models and uses the account default before the first prompt', { timeout: 30_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, false, true);
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Add project').click();
+  await page.getByRole('textbox', { name: 'Project name' }).fill('Model workspace');
+  await button('Add folders').click();
+  await button('Create project').click();
+  await page.getByRole('heading', { name: 'Model workspace', level: 1 }).waitFor();
+  await button('New thread').click();
+  const checkModels = async () => {
+    await button('Model').getByText('Standard', { exact: true }).waitFor();
+    await button('Model').click();
+    await page.getByRole('option', { name: 'Fast', exact: true }).waitFor();
+    assert.equal(await page.getByRole('option', { name: 'Unavailable model' }).count(), 0);
+    await page.keyboard.press('Escape');
+  };
+  await checkModels();
+  await page.getByRole('textbox', { name: 'Message' }).fill('model');
+  await button('Send message').click();
+  await page.getByRole('log').getByText(/Codex turn 1. Model: standard/).waitFor();
+  await checkModels();
+});
+
+test('Codex child approvals and background command controls stay scoped after the reply', { timeout: 30_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, false, true);
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('New thread').click();
+  await page.getByRole('textbox', { name: 'Message' }).fill('delegate');
+  await button('Send message').click();
+  const childCard = page.getByRole('region', { name: 'Approval required' });
+  await childCard.getByRole('heading', { name: 'Run this command?', exact: true }).waitFor();
+  await childCard.getByText('Subagent Explorer', { exact: true }).waitFor();
+  await childCard.getByLabel('Command', { exact: true }).filter({ hasText: 'cat notes' }).waitFor();
+  const dock = page.getByRole('region', { name: 'Agent activity' });
+  await dock.getByText('Explorer', { exact: true }).click();
+  await dock.getByText('Check the docs').waitFor();
+  await dock.getByText('Reading notes').waitFor();
+  await button('Deny').click();
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  await log.getByText(/Delegation done/).waitFor();
+  await dock.getByText('Child result deny').waitFor();
+  await dock.getByText('Completed', { exact: true }).waitFor();
+  assert.equal(await log.getByText(/Child result/).count(), 0);
+  assert.equal(await dock.getByText('Unrelated task').count(), 0);
+  await dock.getByText('preview server', { exact: true }).click();
+  await dock.getByText('ready on localhost').waitFor();
+  await dock.getByText('Started by Explorer').waitFor();
+  await button('Stop preview server').click();
+  await dock.getByText('Stopped', { exact: true }).waitFor();
+  assert.equal(await button('Stop preview server').count(), 0);
+  assert.equal(await button('Stop response').count(), 0);
+});
+
+test('Codex applies the chosen access level and steers only the running turn', { timeout: 30_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, false, true);
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  const input = page.getByRole('textbox', { name: 'Message' });
+  const access = page.getByRole('combobox', { name: 'Access', exact: true });
+  await button('Add project').click();
+  await page.getByRole('textbox', { name: 'Project name' }).fill('Steering workspace');
+  await button('Add folders').click();
+  await button('Create project').click();
+  await page.getByRole('heading', { name: 'Steering workspace', level: 1 }).waitFor();
+  await button('New thread').click();
+  await access.getByText('Ask', { exact: true }).waitFor();
+  await access.click();
+  await page.getByRole('option', { name: /^Full access/ }).waitFor();
+  assert.equal(await page.getByRole('option').count(), 4);
+  await page.getByRole('option', { name: /^Ask/ }).click();
+  await input.fill('show mode');
+  await button('Send message').click();
+  await log.getByText(/Active mode is workspace-write/).waitFor();
+
+  // The `+` menu keeps each row on one line and opens the levels to its side.
+  await button('Add').and(page.locator(':enabled')).click();
+  const accessRow = page.getByRole('menuitem', { name: /^Access/ });
+  for (const row of [accessRow, page.getByRole('menuitem', { name: 'Attach files' }), page.getByRole('menuitemcheckbox', { name: 'Plan mode' })]) {
+    // Its layout height, which the opening animation does not scale.
+    assert.equal(await row.evaluate((element) => (element as HTMLElement).offsetHeight), 28);
+  }
+  await accessRow.press('ArrowRight');
+  const levels = page.getByRole('menuitemradio');
+  await levels.first().waitFor();
+  assert.deepEqual((await levels.allInnerTexts()).map((text) => text.trim()), ['Ask', 'Accept edits', 'Auto', 'Full access']);
+  await page.getByRole('menuitemradio', { name: 'Auto' }).click();
+  await access.getByText('Auto', { exact: true }).waitFor();
+  await levels.first().waitFor({ state: 'detached' });
+  await input.fill('stop');
+  await button('Send message').click();
+  await log.getByText(/Codex turn 2/).waitFor();
+  assert.ok(await access.isDisabled());
+  const hint = page.getByText(/to steer$/);
+  await hint.waitFor();
+  assert.equal(await button('Steer').count(), 0);
+  const stop = button('Stop response');
+  const stopBox = await stop.boundingBox();
+  assert.ok(stopBox && stopBox.width === 32 && stopBox.height === 32);
+  for (const item of [input, hint, button('Add')]) {
+    const box = await item.boundingBox();
+    assert.ok(box && Math.abs(box.y + box.height / 2 - stopBox.y - 16) <= 1);
+  }
+  await input.fill('First line');
+  await input.press('Shift+Enter');
+  await input.pressSequentially('Second line');
+  assert.equal(await input.innerText(), 'First line\nSecond line');
+  const multiline = await input.boundingBox();
+  const alignedStop = await stop.boundingBox();
+  assert.ok(multiline && alignedStop && multiline.height > 32 &&
+    Math.abs(multiline.y + multiline.height - alignedStop.y - alignedStop.height) <= 1);
+  await page.setViewportSize({ width: 460, height: 640 });
+  const narrowHint = await hint.boundingBox();
+  const narrowInput = await input.boundingBox();
+  const narrowStop = await stop.boundingBox();
+  assert.ok(narrowHint && narrowInput && narrowStop && narrowHint.y >= narrowInput.y + narrowInput.height &&
+    narrowStop.x + narrowStop.width <= 460 && narrowInput.width >= 120);
+  await page.setViewportSize({ width: 1180, height: 770 });
+  await input.fill('too late');
+  await input.press('Enter');
+  await page.getByText(/Codex cannot take instructions now/).waitFor();
+  assert.equal(await input.innerText(), 'too late');
+  await input.fill('Focus on the README');
+  await input.press('Enter');
+  await log.getByText(/Adjusted in auto-review mode/).waitFor();
+  await log.getByText('Steered', { exact: true }).waitFor();
+  await log.getByText('Focus on the README', { exact: true }).waitFor();
+  assert.equal(await log.getByRole('article').count(), 2);
+  assert.equal(await input.innerText(), '');
+  await input.fill('stop');
+  await button('Send message').click();
+  await hint.waitFor();
+  await input.fill('hold');
+  await input.press('Enter');
+  await button('Stop response').click();
+  await log.getByText('Response stopped.').waitFor();
+  assert.equal(await input.innerText(), 'hold');
+});
+
+test('Codex plans read-only, accepts revisions and implements at the chosen access level', { timeout: 35_000 }, async (context) => {
+  const { application, page, workspace, relaunch } = await launchWorkbench(context, false, true);
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const input = page.getByRole('textbox', { name: 'Message' });
+  // Plan mode is a row of the slash menu. Reading or flipping it leaves the draft as it was.
+  const planning = async (flip = false) => {
+    const draft = await input.innerText();
+    await input.fill('/');
+    const row = page.getByRole('option', { name: /^Plan mode/ });
+    await row.waitFor();
+    const on = /\bOn$/.test((await row.innerText()).trim());
+    if (flip) await row.click();
+    await input.fill(draft);
+    return on;
+  };
+  await button('New thread').click();
+  await page.getByRole('combobox', { name: 'Access', exact: true }).click();
+  await page.getByRole('option', { name: /^Full access/ }).click();
+  assert.equal(await button('Plan mode').count(), 0);
+  assert.equal(await planning(), false);
+  await planning(true);
+  assert.equal(await planning(), true);
+  await input.fill('design');
+  await button('Send message').click();
+  await button('Implement plan').waitFor();
+  const plans = page.getByRole('region', { name: 'Proposed plan' });
+  await plans.getByText('schema', { exact: true }).waitFor();
+  assert.doesNotMatch(await plans.innerText(), /Draft preview/);
+  await button('Request changes').click();
+  assert.equal(await planning(), true);
+  assert.ok(await input.evaluate((node) => document.activeElement === node));
+  await input.fill('revise');
+  await input.press('Enter');
+  await plans.getByText('Revised steps').waitFor();
+  await input.fill('Unsent draft');
+  await button('Implement plan').click();
+  await page.getByText('Implementation using danger-full-access').waitFor();
+  assert.equal(await input.innerText(), 'Unsent draft');
+  assert.equal(await planning(), false);
+  assert.equal(await button('Implement plan').count(), 0);
+  const restored = await relaunch();
+  await restored.getByRole('region', { name: 'Proposed plan' }).getByText('Revised steps').waitFor();
+  // Full access does not survive a restart.
+  await restored.getByRole('combobox', { name: 'Access', exact: true }).getByText('Ask', { exact: true }).waitFor();
+});
+
+test('Codex shows only the latest turn patch and restores its line numbers after restart', { timeout: 35_000 }, async (context) => {
+  const { application, page, workspace, relaunch } = await launchWorkbench(context, false, true);
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  await page.getByRole('button', { name: 'New thread', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Message' }).fill('turn patch');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  const check = async (window: typeof page) => {
+    const card = window.getByRole('log').getByRole('region', { name: 'Changed files' });
+    await card.getByText('1 file changed').waitFor();
+    assert.doesNotMatch(await card.innerText(), /transient/);
+    await card.getByRole('button', { name: 'View changes', exact: true }).press('Enter');
+    const patch = sidePane(window).getByRole('region', { name: 'Changes', exact: true }).locator('[data-file="demo.ts"]');
+    await patch.getByText('final version', { exact: true }).waitFor();
+    assert.match(await patch.innerText(), /43/);
+    assert.match(await patch.innerText(), /before/);
+  };
+  await check(page);
+  const restored = await relaunch();
+  await check(restored);
+  // An older reply opens its own changes, not the latest turn's.
+  await restored.getByRole('textbox', { name: 'Message' }).fill('turn patch');
+  await restored.getByRole('button', { name: 'Send message' }).click();
+  const view = restored.getByRole('log').getByRole('button', { name: 'View changes', exact: true });
+  await view.nth(1).waitFor();
+  const shown = sidePane(restored).getByRole('tablist', { name: 'Changes shown', exact: true });
+  await view.first().press('Enter');
+  await shown.getByRole('tab', { name: /^Earlier turn/ }).waitFor();
+  await view.nth(1).press('Enter');
+  await shown.getByRole('tab', { name: /^Last turn/ }).waitFor();
+});
+
+test('Codex forks at the selected reply, keeps the original draft and resumes the fork', { timeout: 35_000 }, async (context) => {
+  const { application, page, workspace, relaunch } = await launchWorkbench(context, false, true);
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const input = page.getByRole('textbox', { name: 'Message' });
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  const fork = button('Fork conversation');
+  await button('New thread').click();
+  await input.fill('First question');
+  await button('Send message').click();
+  await fork.waitFor();
+  await input.fill('Second question');
+  await button('Send message').click();
+  await fork.nth(1).waitFor();
+  await input.fill('Original draft');
+  const links = page.getByRole('navigation', { name: 'Standalone threads' }).getByRole('link');
+  const original = await links.first().getAttribute('href');
+  assert.ok(original);
+  await page.setViewportSize({ width: 600, height: 750 });
+  await fork.first().press('Enter');
+  await page.getByRole('heading', { name: /^Fork · / }).waitFor();
+  await input.and(page.locator(':focus')).waitFor();
+  assert.equal(await input.innerText(), '');
+  assert.equal(await log.getByRole('article').count(), 1);
+  await log.getByText('First question').waitFor();
+  await log.getByText('Codex turn 1.').waitFor();
+  assert.equal(await log.getByText('Second question').count(), 0);
+  await input.fill('identify');
+  await input.press('Enter');
+  await log.getByText(/fork-thread workspace-write/).waitFor();
+  await page.setViewportSize({ width: 1180, height: 770 });
+  await page.locator('a[href="' + original + '"]').click();
+  await log.getByText('Second question').waitFor();
+  assert.equal(await input.innerText(), 'Original draft');
+  assert.equal(await log.getByText(/fork-thread/).count(), 0);
+  await page.getByRole('link', { name: /^Fork · / }).click();
+  await log.getByText(/fork-thread workspace-write/).waitFor();
+  const restored = await relaunch();
+  await restored.getByRole('button', { name: 'Fork conversation' }).nth(1).waitFor();
+  await restored.getByRole('textbox', { name: 'Message' }).fill('identify');
+  await restored.getByRole('button', { name: 'Send message' }).click();
+  await restored.getByRole('log').getByText(/fork-thread workspace-write/).nth(1).waitFor();
+});
+
+test('Codex resumes a multi-folder project after restart and supports turn controls', { timeout: 45_000 }, async (context) => {
+  const { application, page, workspace, relaunch } = await launchWorkbench(context, true, true);
+  const shared = path.join(workspace, 'shared');
+  await mkdir(shared);
+  await application.evaluate(({ dialog }, folders) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: folders });
+  }, [workspace, shared]);
+
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const model = page.getByRole('button', { name: 'Model', exact: true });
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  async function prompt(message: string) {
+    await page.getByRole('textbox', { name: 'Message' }).fill(message);
+    await button('Send message').click();
+  }
+
+  await button('Add project').click();
+  await page.getByRole('textbox', { name: 'Project name' }).fill('Codex workspace');
+  await button('Add folders').click();
+  await button('Create project').click();
+  await page.getByRole('heading', { name: 'Codex workspace', level: 1 }).waitFor();
+  await button('New thread').click();
+  await model.click();
+  const search = page.getByRole('combobox', { name: 'Search agents or models' });
+  await page.getByRole('tab', { name: 'Codex', exact: true }).click();
+  await page.getByRole('option', { name: 'Standard', exact: true }).waitFor();
+  await page.getByRole('tab', { name: 'Grok Build', exact: true }).click();
+  await search.fill('codex standard');
+  await page.getByRole('tablist', { name: 'Agents' }).waitFor({ state: 'hidden' });
+  assert.equal(await page.getByRole('tab', { name: 'Grok Build', exact: true, includeHidden: true }).getAttribute('aria-selected'), 'true');
+  await page.getByRole('option').filter({ hasText: 'Standard' }).waitFor();
+  assert.equal(await page.getByRole('option').count(), 1);
+  const deferSettings = path.join(workspace, '.defer-model-settings');
+  await writeFile(deferSettings, '');
+  await search.press('Enter');
+  const effort = page.getByRole('slider', { name: 'Effort', exact: true });
+  const contextLength = page.getByRole('radiogroup', { name: 'Context length', exact: true });
+  const focusedEffort = effort.and(page.locator(':focus'));
+  await focusedEffort.waitFor();
+  const modelDialog = page.getByRole('dialog', { name: 'Model', exact: true });
+  // The agent answers nothing while the marker is there, so every setting has to come from the list already loaded.
+  assert.equal(await modelDialog.locator('[aria-busy="true"]').count(), 0);
+  assert.doesNotMatch(await modelDialog.innerText(), /loading|checking/i);
+  await chooseEffort(effort, 'High');
+  assert.equal(await contextLength.count(), 0);
+  await button('Use model').and(page.locator(':enabled')).press('Enter');
+  await model.getByText('High', { exact: true }).waitFor();
+  await rm(deferSettings);
+  await model.and(page.locator(':focus')).waitFor();
+  await model.locator('img[src*="codex"]').evaluate((image: HTMLImageElement) => image.decode());
+  await prompt('workspace');
+  await log.getByText(/Codex turn 1\. Workspace: workspace, shared\. Model: standard\. Effort: high/).waitFor();
+
+  await model.and(page.locator(':enabled')).click();
+  await page.getByRole('option', { name: 'Fast', exact: true }).click();
+  await focusedEffort.waitFor();
+  await effort.press('End');
+  assert.notEqual(await effort.getAttribute('aria-valuetext'), 'High');
+  await button('Use model').and(page.locator(':enabled')).waitFor();
+  await page.keyboard.press('Escape');
+  await model.getByText('Standard', { exact: true }).waitFor();
+  await writeFile(deferSettings, '');
+  await model.click();
+  await page.getByRole('option', { name: 'Fast', exact: true }).click();
+  await focusedEffort.waitFor();
+  assert.equal(await modelDialog.locator('[aria-busy="true"]').count(), 0);
+  await rm(deferSettings);
+  await chooseEffort(effort, 'Medium');
+  await button('Use model').press('Enter');
+  await model.getByText('Fast', { exact: true }).waitFor();
+  await model.getByText('Medium', { exact: true }).waitFor();
+  await prompt('model');
+  await log.getByText(/Codex turn 2\. Model: fast\. Effort: medium/).waitFor();
+  await prompt('approve');
+  await button('Deny').click();
+  await log.getByText(/Codex turn 3\. Permission outcome: deny/).waitFor();
+  await prompt('stop');
+  await log.getByText('Codex turn 4.', { exact: true }).waitFor();
+  await page.getByText(/to steer$/).waitFor();
+  await button('Stop response').click();
+  await log.getByText('Response stopped.', { exact: true }).waitFor();
+
+  // The thread reopens and reconnects at launch, so the folder is gone before then.
+  const moved = shared + '-moved';
+  await rename(shared, moved);
+  const restored = await relaunch();
+  await restored.getByRole('alert').filter({ hasText: /Couldn’t reconnect.*folder/i }).waitFor();
+  const message = restored.getByRole('textbox', { name: 'Message' });
+  await message.fill('check resumed context');
+  assert.equal(await restored.getByRole('button', { name: 'Send message' }).isDisabled(), true);
+  await rename(moved, shared);
+  await restored.getByRole('button', { name: 'Retry connection', exact: true }).press('Enter');
+  await message.and(restored.locator(':focus')).waitFor();
+  assert.equal(await message.innerText(), 'check resumed context');
+  const restoredModel = restored.getByRole('button', { name: 'Model', exact: true });
+  await restoredModel.getByText('Fast', { exact: true }).waitFor();
+  await restoredModel.getByText('Medium', { exact: true }).waitFor();
+  await restored.getByRole('button', { name: 'Send message', exact: true }).click();
+  const history = restored.getByRole('log', { name: 'Agent conversation' });
+  await history.getByText(/Resumed: true\. Roots: shared/).waitFor();
+  assert.equal(await history.getByRole('article').count(), 5);
+});
+
+test('Codex tool calls read as short rows with their output and formatted reasoning', { timeout: 40_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, false, true);
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  await page.getByRole('button', { name: 'New thread', exact: true }).and(page.locator(':enabled')).press('Enter');
+  await page.getByRole('textbox', { name: 'Message' }).fill('codex tools');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  await log.locator('[data-turn-summary]').click();
+  const tools = log.getByRole('region', { name: 'Tool calls' });
+
+  await tools.getByRole('button', { name: /^List files in src/ }).or(tools.getByText('List files in src', { exact: true })).first().waitFor();
+  assert.equal(await tools.getByText('exec_command').count(), 0);
+  const reasoning = tools.locator('strong', { hasText: 'Checking hidden symlinks' });
+  await reasoning.waitFor();
+  assert.equal(await tools.getByText('**', { exact: false }).count(), 0);
+
+  await tools.getByRole('button', { name: /pnpm test/ }).press('Enter');
+  assert.equal((await tools.getByLabel('Command output', { exact: true }).textContent())?.trim(),
+    'line 1 of pnpm test\nline 2 of pnpm test');
+  await tools.getByRole('button', { name: /^Search for 'alpha'/ }).press('Enter');
+  await tools.getByLabel('Output', { exact: true }).getByText('src/a.ts:1:alpha').waitFor();
+});

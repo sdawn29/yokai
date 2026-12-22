@@ -181,7 +181,7 @@ Use `node-pty` 1.1.0, `@xterm/xterm` 6.0.0 and `@xterm/addon-fit` 0.11.0, checke
 
 ## Open decisions
 
-SQLite, outbound MCP client integration, cross-platform extension credentials, and later daemon extraction still need validation in their respective milestones. OS support beyond the tested macOS arm64 development setup, package distribution, SDK compatibility policy beyond v1, enforceable extension isolation and the connector authentication model remain open. Effect, a custom archive, a marketplace, a workflow DSL, Monaco and terminal integration are deferred.
+Outbound MCP client integration, cross-platform extension credentials, and later daemon extraction still need validation in their respective milestones. OS support beyond the tested macOS arm64 development setup, package distribution, SDK compatibility policy beyond v1, enforceable extension isolation and the connector authentication model remain open. Effect, a custom archive, a marketplace, a workflow DSL and Monaco are deferred.
 
 ## One set of access levels for every agent
 

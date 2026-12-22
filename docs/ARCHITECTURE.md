@@ -28,6 +28,23 @@ TanStack Query owns async data and mutation state. Feature key factories define 
 
 `packages/ui` wraps UI SDK controls with the dark grayscale Tailwind theme and supplies Storybook examples. Features depend on the component library and a typed platform client. The renderer interprets declarative contribution data and never imports extension code.
 
+## Main process
+
+`apps/desktop/src/main` holds what the Electron main process shares and wires together. Each file imports only from those above it.
+
+| File | Holds |
+|---|---|
+| `runtime.ts` | The stores, the one window, whether Yokai is closing, and the one-dialog-at-a-time lock |
+| `assets.ts` | The `yokai://` protocol and the content security policy of each page |
+| `extensions.ts` | The extension manager, trust prompt and saved tokens |
+| `providers.ts` | Available agents and local models, and their model catalogs |
+| `agents.ts` | The session controller, history, notifications, badge and keep-awake |
+| `operations.ts` | Cancellable requests from the window |
+| `workspaces.ts` | Choosing, trusting and reading thread folders, and terminals |
+| `provider-settings.ts` | Provider settings, installs and updates |
+| `handlers.ts` | One handler for each operation in the workbench contract |
+| `index.ts` | The window, startup and quitting |
+
 ## Extension runtime
 
 The manager validates the manifest before asking for trust, exposes contributions after consent, and coalesces concurrent activation requests. Each active extension runs in an Electron utility process. The worker receives a validated versioned manifest and binds SDK handlers to the declared IDs. It validates tool inputs and results using synchronous draft-07 JSON Schema and forwards bounded SDK logs.
@@ -38,7 +55,7 @@ The supervisor uses a five-second deadline for activation and operations. Cancel
 
 Electron main owns the bounded live session controller. The mock adapter streams deterministic text chunks and can pause for a simulated approval. The selected folder is the working directory for Codex App Server and the Grok Build ACP v1 adapter. Claude Code runs through the Claude Agent SDK, which drives the installed `claude`. Codex and Grok Build use bounded newline-delimited JSON-RPC over stdio. Yokai reuses the provider session ID until the connection ends. Stop sends Codex `turn/interrupt`, the ACP cancel notification or the SDK's `interrupt()`. If the agent fails to settle within two seconds, Yokai closes the connection and terminates the adapter process. App shutdown also closes agent processes.
 
-The controller assigns turn and approval IDs, cancels active work with an abort signal, and publishes revisioned updates through the validated Electron bridge. Each update holds only the threads that changed or were removed since the one sent before it, and a changed thread the window already holds carries only its changed turns. Main sends at most one update every 50 ms, and sends any waiting one before answering a request for the whole snapshot. A window holding any other revision, or missing a turn an update relies on, reads the whole snapshot again. Neither carries tool input, output or diff text: a tool call lists its files with their line counts, and a turn diff lists its files. The window reads the bodies with `readTurnDetails` when a row or the Changes view is open, and reads them again when they change. Past eight connected external sessions, the controller closes the least recently used one that can resume and has nothing under way. Navigation leaves the run active, and a renderer reload fetches the latest snapshot. Drafts live in the renderer until their first prompt is submitted. The desktop host loads Grok Build's account catalog from the `modelState` of its ACP `initialize` response, Codex with `model/list` and Claude Code with `session/options`. Yokai saves Grok Build and Claude Code catalogs in the local workbench database and shows them while discovery refreshes in the background. Entries are scoped to the provider executable and, for Claude Code, the project or standalone draft. Codex model lists stay in memory because the signed-in account can change independently of the executable. Main checks explicit choices against the available catalog, then confirms them with the live session. A running thread advertises its own models through the adapter. The controller serializes those model changes with turns.
+The controller assigns turn and approval IDs, cancels active work with an abort signal, and publishes revisioned updates through the validated Electron bridge. Each update holds only the threads that changed or were removed since the one sent before it, and a changed thread the window already holds carries only its changed turns. Main sends at most one update every 50 ms, and sends any waiting one before answering a request for the whole snapshot. A window holding any other revision, or missing a turn an update relies on, reads the whole snapshot again. Neither carries tool input, output or diff text: a tool call lists its files with their line counts, and a turn diff lists its files. The window reads the bodies with `readTurnDetails` when a row or the Changes view is open, and reads them again when they change. Past eight connected external sessions, the controller closes the least recently used one that can resume and has nothing under way. Navigation leaves the run active, and a renderer reload fetches the latest snapshot. Drafts live in the renderer until their first prompt is submitted. The desktop host loads Grok Build's account catalog from the `modelState` of its ACP `initialize` response, Codex with `model/list` and Claude Code from the Agent SDK's `initializationResult()`. Yokai saves Grok Build and Claude Code catalogs in the local workbench database and shows them while discovery refreshes in the background. Entries are scoped to the provider executable and, for Claude Code, the project or standalone draft. Codex model lists stay in memory because the signed-in account can change independently of the executable. Main checks explicit choices against the available catalog, then confirms them with the live session. A running thread advertises its own models through the adapter. The controller serializes those model changes with turns.
 
 The typed `switchAgent` operation swaps an idle thread's adapter while preserving the Yokai thread ID, title and recorded turns. It locks the thread while resolving project folders or a standalone workspace and rejects a concurrent prompt or model change. Main revalidates project roots and reuses an unchanged standalone folder selected earlier in the launch. A switch closes the old adapter. The next prompt opens a fresh provider session and carries the user's prompt alone. New turn records include their provider. The history reader accepts earlier records and a switch records the prior provider on those turns before changing the thread's active agent.
 
@@ -74,7 +91,7 @@ The optional extension manifest credential binds one registered command to one H
 
 ## Local projects
 
-Electron main owns the project registry. It resolves directories from the native picker and stages their opaque IDs for the New project form. Saving persists the entered name, stable IDs and canonical source paths in the app profile using atomic file replacement. Version 1 records load as single-folder projects with their existing IDs and are written in version 2 on the next change. A thread has one optional project ID. Main revalidates every registered root before starting a project thread. The first root is the working directory and ACP session cwd. Grok Build receives additional roots as `--add-dir` launch flags and in the session's rules. Codex receives all roots in `runtimeWorkspaceRoots`. Claude Code receives additional folders through `session/new.additionalDirectories` after capability negotiation. Removing a project clears the thread associations while existing processes retain their launch configuration.
+Electron main owns the project registry. It resolves directories from the native picker and stages their opaque IDs for the New project form. Saving persists the entered name, stable IDs and canonical source paths in the workbench database. A thread has one optional project ID. Main revalidates every registered root before starting a project thread. The first root is the working directory and ACP session cwd. Grok Build receives additional roots as `--add-dir` launch flags and in the session's rules. Codex receives all roots in `runtimeWorkspaceRoots`. Claude Code receives additional folders in the Agent SDK's `additionalDirectories` option. Removing a project clears the thread associations while existing processes retain their launch configuration.
 
 ## GitHub extension
 
@@ -94,4 +111,4 @@ The composer lists direct `.agents/skills/<name>/SKILL.md` entries from the sele
 
 ## Later milestones
 
-Browser and Files display fixture content. Live browsing and file access require separately scoped capabilities. SQLite and outbound MCP client integrations remain later additions. A separate daemon remains an extraction option.
+The Browser tab exists only in the web preview, with fixture content; live browsing requires a separately scoped capability. Outbound MCP client integrations remain a later addition. A separate daemon remains an extraction option.

@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { chmod, copyFile, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { TestContext } from 'node:test';
+import { _electron as electron } from 'playwright-core';
+import type { Locator, Page } from 'playwright-core';
+import { claudeCli, codexCli, cursorAcp, grokAcp, lmStudioConfig, ollamaConfig, setupConfig } from '../../src/config/constants';
+
+export async function launchWorkbench(context: TestContext, useGrokFixture: boolean | 'mcp' = false, useCodexFixture = false, localModels: {
+  ollamaPort?: number; lmStudioPort?: number; settingsMode?: boolean; editableLmStudio?: boolean; editableCodex?: boolean; editableClaude?: boolean; claude?: boolean; cursor?: boolean; askTrust?: boolean; toolsOnly?: boolean; terminal?: boolean; prepareProfile?: (profile: string) => Promise<void>;
+} = {},
+) {
+  const { ollamaPort, lmStudioPort, settingsMode, prepareProfile } = localModels;
+  const profile = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-desktop-')));
+  const workspace = path.join(profile, 'workspace');
+  const fixtures = [
+    { config: grokAcp, provider: 'grok', enabled: useGrokFixture },
+    { config: codexCli, provider: 'codex', enabled: useCodexFixture },
+  ];
+  const executables: Record<string, string> = {};
+  if (localModels.claude || localModels.cursor || fixtures.some(({ enabled }) => enabled)) await mkdir(workspace);
+  for (const { config, provider, enabled } of fixtures) {
+    const name = provider === 'grok' && useGrokFixture === 'mcp' ? 'grok-mcp' : provider;
+    const executable = path.join(profile, `${name}-fixture.mjs`);
+    executables[config.executableEnv] = executable;
+    if (enabled) {
+      await copyFile(path.resolve(provider === 'codex' ? 'test/fixtures/codex-server.mjs' : 'test/fixtures/grok-acp.mjs'), executable);
+      await chmod(executable, 0o700);
+      // The fake Codex expects the folders these tests work in to be trusted.
+      if (provider === 'codex') await writeFile(path.join(profile, '.trusted'), '');
+    }
+  }
+  if (localModels.claude) {
+    const claude = path.join(profile, 'claude-fixture.mjs');
+    await copyFile(path.resolve('test/fixtures/claude-cli.mjs'), claude);
+    await chmod(claude, 0o700);
+    executables[claudeCli.executableEnv] = claude;
+  }
+  if (localModels.cursor) {
+    const cursor = path.join(profile, 'cursor-fixture.mjs');
+    await copyFile(path.resolve('test/fixtures/cursor-acp.mjs'), cursor);
+    await chmod(cursor, 0o700);
+    executables[cursorAcp.executableEnv] = cursor;
+    // Keeps Cursor's own folder, where it saves pictures, inside the test profile.
+    executables[cursorAcp.configEnv] = path.join(profile, 'cursor-home');
+  }
+  const launchEnv: Record<string, string> = {
+    ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
+    ...(settingsMode ? { HOME: profile, USERPROFILE: profile } : {}),
+    PATH: [path.dirname(process.execPath), process.env.PATH].filter(Boolean).join(path.delimiter),
+    ...executables,
+    [claudeCli.executableEnv]: executables[claudeCli.executableEnv] ?? path.join(profile, 'unavailable-claude'),
+    [cursorAcp.executableEnv]: executables[cursorAcp.executableEnv] ?? path.join(profile, 'unavailable-cursor'),
+    [ollamaConfig.modelEnv]: ollamaPort ? 'fixture-model' : '',
+    [ollamaConfig.portEnv]: String(ollamaPort ?? ollamaConfig.defaultPort),
+    [lmStudioConfig.modelEnv]: lmStudioPort ? 'fixture-lm-studio' : '',
+    [lmStudioConfig.portEnv]: String(lmStudioPort ?? lmStudioConfig.defaultPort),
+    ANTHROPIC_API_KEY: 'fixture-key-must-not-be-forwarded',
+    // No test asks a vendor for its newest version unless it fakes the answer and presses the button.
+    [setupConfig.checkEnv]: 'off',
+  };
+  if (settingsMode) {
+    for (const key of [grokAcp.executableEnv, cursorAcp.executableEnv, ollamaConfig.modelEnv, ollamaConfig.portEnv]) delete launchEnv[key];
+  }
+  if (localModels.editableLmStudio) {
+    delete launchEnv[lmStudioConfig.modelEnv];
+    delete launchEnv[lmStudioConfig.portEnv];
+  }
+  if (localModels.editableCodex) delete launchEnv[codexCli.executableEnv];
+  if (localModels.editableClaude) delete launchEnv[claudeCli.executableEnv];
+  // A plain shell with an empty home, so no startup files or secrets of the person running the tests reach it.
+  if (localModels.terminal) Object.assign(launchEnv, { SHELL: '/bin/sh', HOME: profile });
+  // Keeps a real npm off PATH, so install tests only ever reach their fake.
+  if (localModels.toolsOnly) launchEnv.PATH = [path.join(profile, 'tools'), '/usr/bin', '/bin'].join(path.delimiter);
+  await prepareProfile?.(profile);
+  // Tests close the app while turns run, and must not raise notifications on the machine running them.
+  await mkdir(path.join(profile, 'workbench'), { recursive: true });
+  await writeFile(path.join(profile, 'workbench', 'preferences.json'),
+    JSON.stringify({ version: 1, preferences: { confirmQuit: false, keepAwake: false, notifyDone: 'never', notifyAsk: 'never' } }));
+  const launch = () => electron.launch({
+    args: [`--user-data-dir=${profile}`, '.'],
+    cwd: process.cwd(),
+    env: launchEnv,
+    timeout: 15_000,
+  }).catch(async (error: unknown) => {
+    await rm(profile, { recursive: true, force: true });
+    throw error;
+  });
+  // Most tests are not about trust, so they agree to it. Only a confirmation has these buttons.
+  const agreeToTrust = () => {
+    if (localModels.askTrust) return;
+    application.on('window', (page) => {
+      void page.getByRole('button', { name: /^Trust (folders?|for this session)$/ }).click().catch(() => {});
+    });
+  };
+  let application = await launch();
+  agreeToTrust();
+  context.after(async () => {
+    await application.close();
+    await rm(profile, { recursive: true, force: true });
+  });
+  async function currentPage() {
+    const page = await application.firstWindow();
+    page.setDefaultTimeout(5000);
+    return page;
+  }
+  return { application, page: await currentPage(), workspace, profile, async relaunch() {
+    await application.close();
+    application = await launch();
+    agreeToTrust();
+    return currentPage();
+  }, current: () => application };
+}
+
+/** Waits until a picture has its bytes, so a broken one does not pass. */
+export async function waitForImage(image: Locator) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (await image.evaluate((element) => (element as HTMLImageElement).naturalWidth > 0)) return;
+    await delay(50);
+  }
+  assert.fail('The picture did not load');
+}
+
+/** Opens a provider's settings page through the Providers list. */
+export async function openProviderPage(page: Page, provider: string) {
+  await page.getByRole('navigation', { name: 'Settings pages' }).getByRole('link', { name: 'Providers' }).click();
+  await page.getByRole('main').getByRole('navigation', { name: 'Providers' }).getByRole('link', { name: provider, exact: true }).click();
+  await page.getByRole('main').getByRole('heading', { name: provider, exact: true }).waitFor();
+}
+
+/** Moves the effort slider to a named level with the keyboard. */
+export async function chooseEffort(effort: Locator, level: string) {
+  await effort.press('Home');
+  for (let step = 0; step < 12; step += 1) {
+    if ((await effort.getAttribute('aria-valuetext'))?.split(', ')[0] === level) return;
+    await effort.press('ArrowRight');
+  }
+  assert.fail('No effort level ' + level);
+}
+
+export const sidePane = (page: Page) => page.getByRole('complementary', { name: 'Additional windows' });
+
+/** Opens the Files tab unless the pane already has one. */
+export async function openFiles(page: Page) {
+  const tab = sidePane(page).getByRole('tab').first();
+  const row = sidePane(page).getByRole('button', { name: 'Files', exact: true });
+  await tab.or(row).first().waitFor();
+  if (await row.isVisible()) await row.click();
+  await tab.waitFor();
+}
+
+export async function openThread(page: Page, title: string, query: string) {
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  const search = page.getByRole('dialog', { name: 'Search' });
+  await search.getByRole('combobox').fill(query);
+  await search.getByRole('option', { name: title }).click();
+}
+
+/** Two saved conversations in one project whose folder holds the files the pane tests read. */
+export function filesProfile(projectId: string, sessionId: string, secondId: string) {
+  return async (profile: string) => {
+    const root = path.join(profile, 'source');
+    await mkdir(path.join(root, 'src', 'nested'), { recursive: true });
+    await mkdir(path.join(root, 'notes'));
+    await writeFile(path.join(root, 'src', 'nested', 'draft.txt'),
+      ['The last file I opened', ...Array.from({ length: 90 }, (_, index) => `Line ${index + 2} ${'content '.repeat(24)}`)].join('\n'));
+    await Promise.all(Array.from({ length: 40 }, (_, index) =>
+      writeFile(path.join(root, 'src', 'nested', `file-${index + 1}.txt`), 'Another file')));
+    await writeFile(path.join(root, 'notes', 'note.txt'), 'Another folder');
+    const workbench = path.join(profile, 'workbench');
+    await mkdir(workbench);
+    await Promise.all([
+      writeFile(path.join(workbench, 'projects.json'), JSON.stringify({
+        version: 2, projects: [{ id: projectId, name: 'File project', folders: [{ id: randomUUID(), root }] }],
+      })),
+      writeFile(path.join(workbench, 'threads.json'), JSON.stringify({ version: 2, sessions: [
+        { id: sessionId, title: 'Files conversation', provider: 'mock', projectId, turns: [
+          { id: randomUUID(), prompt: 'Locate the saved draft', response: 'Here is the draft.', status: 'completed' },
+        ] },
+        { id: secondId, title: 'Another conversation', provider: 'mock', projectId, turns: [
+          { id: randomUUID(), prompt: 'Review the independent workspace', response: 'Workspace opened.', status: 'completed' },
+        ] },
+      ] })),
+    ]);
+  };
+}
+
+export async function togglePlan(page: Page) {
+  await page.getByRole('button', { name: 'Add', exact: true }).and(page.locator(':enabled')).click();
+  await page.getByRole('menuitemcheckbox', { name: /^Plan mode/ }).click();
+}

@@ -1,0 +1,305 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { test } from 'node:test';
+import { launchWorkbench, chooseEffort, togglePlan } from './workbench';
+
+test('Claude Code advertises its models, and receives every project root', { timeout: 40_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, false, false, { claude: true });
+  const shared = path.join(workspace, 'shared');
+  await mkdir(shared);
+  await application.evaluate(({ dialog }, folders) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: folders });
+  }, [workspace, shared]);
+
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  await button('Add project').click();
+  await page.getByRole('textbox', { name: 'Project name' }).fill('Claude workspace');
+  await button('Add folders').click();
+  await button('Create project').click();
+  await page.getByRole('heading', { name: 'Claude workspace', level: 1 }).waitFor();
+
+  await button('New thread').click();
+  await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
+  await button('Model').click();
+  assert.equal(await page.getByRole('tab', { name: 'Claude Code', exact: true }).getAttribute('aria-selected'), 'true');
+  const search = page.getByRole('combobox', { name: 'Search agents or models' });
+  await search.fill('claude code haiku');
+  const results = page.getByRole('listbox', { name: 'Search results' }).getByRole('option');
+  await results.filter({ hasText: 'Haiku' }).waitFor();
+  assert.equal(await results.count(), 1);
+  await search.press('Enter');
+  const effort = page.getByRole('slider', { name: 'Effort', exact: true });
+  await effort.and(page.locator('[aria-valuetext="Default, Current"]')).waitFor();
+  await chooseEffort(effort, 'Medium');
+  await button('Use model').click();
+  await button('Model').getByText('Haiku', { exact: true }).waitFor();
+  // The picker cross-fades, so the choice on its way out is briefly in the button too.
+  await button('Model').locator('.picker-choice:not([aria-hidden="true"]) img[src*="claude"]').evaluate((image: HTMLImageElement) => image.decode());
+  await page.getByRole('textbox', { name: 'Message' }).fill('workspace');
+  await button('Send message').click();
+  await log.getByText('Claude Code turn 1. Workspace: workspace, shared. Model: haiku. Effort: medium', { exact: true }).waitFor();
+  await page.getByText('Response complete.', { exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Multi-folder Workspace Setup', exact: true }).waitFor();
+  assert.equal(await log.getByRole('article').count(), 1);
+});
+
+test('Claude access levels, plan approval and the size notice work in a thread', { timeout: 40_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, false, false, { claude: true });
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  const access = page.getByRole('combobox', { name: 'Access', exact: true });
+  const chooseAccess = async (name: string) => {
+    await access.and(page.locator(':enabled')).click();
+    await page.getByRole('option', { name: new RegExp('^' + name) }).click();
+    await access.getByText(name, { exact: true }).waitFor();
+  };
+  const prompt = async (message: string) => {
+    await page.getByRole('textbox', { name: 'Message' }).fill(message);
+    await button('Send message').click();
+  };
+
+  await button('Add project').click();
+  await page.getByRole('textbox', { name: 'Project name' }).fill('Mode workspace');
+  await button('Add folders').click();
+  await button('Create project').click();
+  await page.getByRole('heading', { name: 'Mode workspace', level: 1 }).waitFor();
+  await button('New thread').click();
+  await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
+  await access.getByText('Ask', { exact: true }).waitFor();
+  // Plan is a switch of its own: turning it on and off leaves the access level as it was.
+  const planChip = button('Turn off Plan mode');
+  await chooseAccess('Accept edits');
+  await togglePlan(page);
+  await planChip.waitFor();
+  await access.getByText('Accept edits', { exact: true }).waitFor();
+  await planChip.click();
+  await planChip.waitFor({ state: 'detached' });
+  await access.getByText('Accept edits', { exact: true }).waitFor();
+  await chooseAccess('Ask');
+  await togglePlan(page);
+  await planChip.waitFor();
+
+  // Each level has its own icon and color, and the chosen one is marked by its color, not a tick.
+  await access.and(page.locator('[data-tone="neutral"]')).waitFor();
+  await access.click();
+  const rows = page.getByRole('option');
+  assert.deepEqual(await rows.evaluateAll((elements) => elements.map((element) =>
+    [element.getAttribute('data-tone'), element.querySelectorAll('svg').length])),
+  [['neutral', 1], ['violet', 1], ['caution', 1], ['danger', 1]]);
+  // The default model has no auto mode, so that level says it asks.
+  await page.getByRole('option', { name: /^Auto · asks/ }).waitFor();
+  await page.keyboard.press('Escape');
+
+  // A later model choice must not drop planning.
+  await button('Model').click();
+  await page.getByRole('option', { name: 'Haiku', exact: true }).click();
+  await button('Use model').click();
+  await button('Model').getByText('Haiku', { exact: true }).waitFor();
+  await planChip.waitFor();
+
+  await prompt('approve plan');
+  const card = page.getByRole('region', { name: 'Approval required' });
+  await card.getByRole('heading', { name: 'Start on this plan?', exact: true }).waitFor();
+  await card.getByLabel('Plan', { exact: true }).getByRole('listitem').filter({ hasText: 'Second' }).waitFor();
+  await card.getByRole('button', { name: 'Keep planning', exact: true }).waitFor();
+  await card.getByRole('button', { name: 'Approve plan', exact: true }).click();
+  await log.getByText(/Permission outcome: exit-plan-default/).waitFor();
+  await planChip.waitFor({ state: 'detached' });
+  await access.getByText('Ask', { exact: true }).waitFor();
+
+  // An edit inside the project is shown as its change, and can raise the thread to Accept edits.
+  await prompt('approve edit');
+  await card.getByRole('heading', { name: 'Edit this file?', exact: true }).waitFor();
+  await card.getByLabel('Changes', { exact: true }).filter({ hasText: 'changed' }).waitFor();
+  await card.getByRole('button', { name: 'Allow all edits', exact: true }).click();
+  await log.getByText(/Edit outcome: allow/).waitFor();
+  await access.getByText('Accept edits', { exact: true }).waitFor();
+  await chooseAccess('Ask');
+
+  await prompt('approve huge');
+  await log.getByText('Request denied: too large to show', { exact: true }).waitFor();
+  await log.getByText(/up to 64 KB, so it denied the request\. Nothing was run\./).waitFor();
+  // At Accept edits, Yokai answers for an edit inside the project, so no card is needed at any size.
+  await chooseAccess('Accept edits');
+  await prompt('approve huge');
+  await log.getByText(/Permission outcome: allow/).waitFor();
+});
+
+test('images and text files go with a message, from the picker, a paste or a drop', { timeout: 40_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, false, false, { claude: true });
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const composer = page.getByRole('region', { name: 'Message composer' });
+  const waiting = composer.getByRole('list', { name: 'Attachments' });
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  const pixel = await page.screenshot({ clip: { x: 60, y: 0, width: 220, height: 140 } });
+
+  await button('Add project').click();
+  await page.getByRole('textbox', { name: 'Project name' }).fill('Attachment workspace');
+  await button('Add folders').click();
+  await button('Create project').click();
+  await page.getByRole('heading', { name: 'Attachment workspace', level: 1 }).waitFor();
+  await button('New thread').click();
+  await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
+
+  const clip = (await button('Add').locator('svg').boundingBox())!;
+  const sendButton = (await button('Send message').boundingBox())!;
+  assert.equal(clip.width, 16);
+  assert.equal(clip.y + clip.height / 2, sendButton.y + sendButton.height / 2);
+
+  // The menu's Attach files row opens the system picker.
+  const chooser = page.waitForEvent('filechooser');
+  await button('Add').click();
+  await page.getByRole('menuitem', { name: 'Attach files', exact: true }).click();
+  await chooser;
+
+  // A message may be a file alone, from the new thread screen too.
+  await composer.locator('input[type="file"]').setInputFiles({ name: 'shot.png', mimeType: 'image/png', buffer: pixel });
+  await waiting.getByRole('img', { name: 'shot.png' }).waitFor();
+  await button('Send message').click();
+  await log.getByText(/Blocks: .*"type":"image","mimeType":"image\/png"/).waitFor();
+  await log.getByRole('img', { name: 'shot.png' }).waitFor();
+  assert.equal(await log.getByRole('img', { name: 'shot.png' }).evaluate((image: HTMLImageElement) => image.naturalWidth > 0), true);
+  assert.equal(await button('Retry').count(), 0);
+  assert.equal(await waiting.count(), 0);
+
+  const offer = (event: 'paste' | 'drop', name: string, type: string, content: string) => page.getByRole('textbox', { name: 'Message' })
+    .evaluate((node, file) => {
+      const data = new DataTransfer();
+      data.items.add(new File([file.content], file.name, { type: file.type }));
+      node.dispatchEvent(file.event === 'paste'
+        ? new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+        : new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+    }, { event, name, type, content });
+  await offer('drop', 'notes.md', 'text/markdown', '# Notes');
+  await waiting.getByText('notes.md', { exact: true }).waitFor();
+  // A file's remove button is inside its chip, at the size of any other.
+  assert.equal((await button('Remove notes.md').boundingBox())!.width, 28);
+  await offer('paste', 'clip.mov', 'video/quicktime', 'x');
+  await composer.getByRole('alert').getByText('clip.mov not attached', { exact: true }).waitFor();
+  await offer('paste', 'extra.txt', 'text/plain', 'x');
+  await button('Remove extra.txt').click();
+  assert.equal(await waiting.getByRole('listitem').count(), 1);
+
+  await page.getByRole('textbox', { name: 'Message' }).fill('Read this');
+  await page.getByRole('textbox', { name: 'Message' }).press('Enter');
+  await log.getByText(/Attached file notes\.md:\\n\\n# Notes/).waitFor();
+  await log.getByRole('list', { name: 'Attachments' }).last().getByText('notes.md', { exact: true }).waitFor();
+
+  // A picture too large for one agent message is redrawn smaller, not refused.
+  const large = await page.getByRole('textbox', { name: 'Message' }).evaluate(async (node) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1600;
+    const paint = canvas.getContext('2d')!;
+    const pixels = paint.createImageData(1600, 1600);
+    for (let at = 0; at < pixels.data.length; at += 65536) crypto.getRandomValues(pixels.data.subarray(at, at + 65536));
+    paint.putImageData(pixels, 0, 0);
+    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((made) => resolve(made!), 'image/png'));
+    const data = new DataTransfer();
+    data.items.add(new File([blob], 'large.png', { type: 'image/png' }));
+    node.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    return blob.size;
+  });
+  assert.ok(large > 2_621_440);
+  await waiting.getByRole('img', { name: 'large.png' }).waitFor();
+  assert.match((await waiting.getByRole('listitem').getAttribute('title'))!, /large\.png · (\d+ KB|[12]\.\d MB)$/);
+  await button('Send message').click();
+  await log.getByRole('img', { name: 'large.png' }).waitFor();
+  await log.getByText(/Blocks: .*"mimeType":"image\/jpeg"/).waitFor();
+});
+
+test('Summary shows the context and cost the agent reports', { timeout: 40_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, false, false, { claude: true });
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+
+  await button('Add project').click();
+  await page.getByRole('textbox', { name: 'Project name' }).fill('Meter workspace');
+  await button('Add folders').click();
+  await button('Create project').click();
+  await page.getByRole('heading', { name: 'Meter workspace', level: 1 }).waitFor();
+  await button('New thread').click();
+  await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
+  await page.getByRole('textbox', { name: 'Message' }).fill('usage');
+  await button('Send message').click();
+  await page.getByRole('log', { name: 'Agent conversation' }).getByText(/Counted\./).waitFor();
+
+  // The reading lives in the Summary card, not under the composer.
+  assert.equal(await page.getByRole('button', { name: /Context \d+% used/ }).count(), 0);
+  await button('Summary').click();
+  const usage = page.getByRole('region', { name: 'Usage', exact: true });
+  await usage.getByRole('heading').getByText('35%', { exact: true }).waitFor();
+  assert.equal(await usage.getByRole('progressbar', { name: 'Context window used' }).getAttribute('aria-valuenow'), '35');
+  await usage.getByText('70K of 200K tokens', { exact: true }).waitFor();
+  await usage.getByTitle('By Claude Code’s count').getByText('$0.42, by Claude Code’s count', { exact: true }).waitFor();
+
+  // Nearly full is said on the button only while the card is shut.
+  await page.getByRole('textbox', { name: 'Message' }).fill('fill context');
+  await button('Send message').click();
+  await usage.getByRole('heading').getByText('88%', { exact: true }).waitFor();
+  await button('Summary').click();
+  await button('Summary, context 88% full').click();
+  await button('Summary').waitFor();
+});
+
+test('Claude questions are answered or skipped from the card and kept in the reply', { timeout: 40_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, false, false, { claude: true });
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  const card = page.getByRole('region', { name: 'Question' });
+  const prompt = async (message: string) => {
+    await page.getByRole('textbox', { name: 'Message' }).fill(message);
+    await button('Send message').click();
+  };
+
+  await button('Add project').click();
+  await page.getByRole('textbox', { name: 'Project name' }).fill('Question workspace');
+  await button('Add folders').click();
+  await button('Create project').click();
+  await page.getByRole('heading', { name: 'Question workspace', level: 1 }).waitFor();
+  await button('New thread').click();
+  await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
+
+  await prompt('ask');
+  await card.getByRole('heading', { name: 'Which storage?', exact: true }).waitFor();
+  await card.getByText('Claude Code has a question', { exact: true }).waitFor();
+  await card.getByText('1 of 2', { exact: true }).waitFor();
+  assert.equal(await card.getByRole('button', { name: 'Next', exact: true }).isDisabled(), true);
+  // A digit picks the option beside it.
+  await card.getByRole('radio', { name: /SQLite/ }).click();
+  await page.keyboard.press('2');
+  assert.equal(await card.getByRole('radio', { name: /SQLite/ }).getAttribute('aria-checked'), 'false');
+  await card.getByRole('radio', { name: /SQLite/ }).click();
+  await card.getByRole('button', { name: 'Next', exact: true }).click();
+  await card.getByRole('checkbox', { name: /Models/ }).click();
+  await card.getByRole('checkbox', { name: /Commands/ }).click();
+  await card.getByRole('button', { name: 'Back', exact: true }).click();
+  assert.equal(await card.getByRole('radio', { name: /SQLite/ }).getAttribute('aria-checked'), 'true');
+  // Typing an answer replaces a single pick.
+  await card.getByRole('textbox', { name: 'Other' }).fill('A flat file');
+  assert.equal(await card.getByRole('radio', { name: /SQLite/ }).getAttribute('aria-checked'), 'false');
+  await card.getByRole('button', { name: 'Next', exact: true }).click();
+  await card.getByRole('button', { name: 'Send answers', exact: true }).click();
+  await log.getByText(/"Which storage\?":"A flat file","What should be cached\?":"Models, Commands"/).waitFor();
+  await log.getByText('You answered', { exact: true }).waitFor();
+  await log.getByText('Models, Commands', { exact: true }).waitFor();
+
+  await prompt('ask');
+  await card.getByRole('radio', { name: /SQLite/ }).press('Escape');
+  await log.getByText('You skipped. Claude carries on without an answer.', { exact: true }).waitFor();
+
+  await prompt('ask twins');
+  await log.getByText('Claude Code asked questions Yokai can’t show in full, so Yokai declined them.', { exact: true }).waitFor();
+});
