@@ -58,9 +58,9 @@ export function ExtensionViewPage({ viewId }: { viewId: string }) {
       {owner && view.error && <Notice title="The view could not be loaded" actions={<Button variant="secondary" onClick={() => void view.refetch()}>Try again</Button>}>{view.error.message}</Notice>}
       {owner && view.data?.blocks.map((block, index) => block.type === 'text'
         ? <p className="whitespace-pre-wrap break-words text-ui" key={index}>{block.text}</p>
-        : <Button key={index} variant="secondary" disabled={command.isPending || workbenchClient.mode !== 'desktop'}
+        : block.type === 'command' && <Button key={index} variant="secondary" disabled={command.isPending || workbenchClient.mode !== 'desktop'}
           onClick={() => run(block.commandId)}>{block.label}</Button>)}
-      {owner && workbenchClient.mode !== 'desktop' && view.data?.blocks.some((block) => block.type !== 'text') &&
+      {owner && workbenchClient.mode !== 'desktop' && view.data?.blocks.some((block) => block.type === 'command') &&
         <p className="text-xs text-subtle">Open Yokai desktop to run this view's commands.</p>}
       {command.isPending && <Button variant="secondary" onClick={() => operation.current?.abort()}>Cancel</Button>}
       {command.data && <p role="status" className="text-ui">{command.data.message}</p>}
