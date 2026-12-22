@@ -1,5 +1,7 @@
+import { createReadStream } from 'node:fs';
 import { open, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import type { ExtensionManifest } from '@yokai/sdk';
 import { YokaiError } from '@yokai/workbench-contract';
 import { fitsJsonBudget, manifestSchema } from '../shared/validation';
@@ -8,6 +10,8 @@ export interface Candidate {
   root: string;
   entry: string;
   manifest: ExtensionManifest;
+  /** Of the manifest and the entry file, so a change to either asks for trust again. */
+  hash: string;
 }
 
 async function extensionFile(root: string, relative: string) {
@@ -26,6 +30,7 @@ export async function discover(directory: string): Promise<Candidate> {
     const file = await extensionFile(root, 'yokai.json');
     const handle = await open(file, 'r');
     let value: unknown;
+    const hash = createHash('sha256');
     try {
       const maxBytes = 65_536;
       // A bounded stream also covers files that grow during discovery.
@@ -35,6 +40,7 @@ export async function discover(directory: string): Promise<Candidate> {
       }
       const buffer = Buffer.concat(chunks);
       if (buffer.length > maxBytes) throw new YokaiError('INVALID_MANIFEST', 'Manifest exceeds 64 KiB');
+      hash.update(buffer);
       value = JSON.parse(buffer.toString('utf8'));
     } finally {
       await handle.close();
@@ -46,7 +52,8 @@ export async function discover(directory: string): Promise<Candidate> {
       throw new YokaiError('INVALID_MANIFEST', issue ? `${issue.path.join('.')}: ${issue.message}` : 'Invalid manifest');
     }
     const entry = await extensionFile(root, parsed.data.main);
-    return { root, manifest: parsed.data, entry };
+    for await (const chunk of createReadStream(entry)) hash.update(chunk as Uint8Array);
+    return { root, manifest: parsed.data, entry, hash: hash.digest('hex') };
   } catch (error) {
     if (error instanceof YokaiError) throw error;
     throw new YokaiError('INVALID_MANIFEST', 'Cannot read yokai.json or its compiled entry point');

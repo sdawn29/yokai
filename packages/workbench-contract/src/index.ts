@@ -118,6 +118,7 @@ const actions = {
   addFolder: { args: z.undefined(), result: z.null() },
   addExample: { args: z.undefined(), result: z.null() },
   setEnabled: { args: z.strictObject({ id: extensionId, enabled: z.boolean() }), result: z.null() },
+  removeExtension: { args: z.strictObject({ id: extensionId }), result: z.literal('removed').nullable() },
   updateExtensionCredential: {
     args: z.strictObject({ id: extensionId, action: z.enum(['set', 'remove']) }),
     result: z.enum(['saved', 'removed']).nullable(),

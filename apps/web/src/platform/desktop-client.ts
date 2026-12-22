@@ -146,6 +146,7 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       addExample: () => call('addExample', undefined),
       updateCredential: (args) => call('updateExtensionCredential', args),
       setEnabled: (args) => call('setEnabled', args),
+      remove: (args) => call('removeExtension', args),
     },
     views: {
       get: (id, options) => run((requestId) => call('view', { id, requestId, ...(options?.scope && { scope: options.scope }) }), options),

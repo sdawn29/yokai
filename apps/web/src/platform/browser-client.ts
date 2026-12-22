@@ -83,7 +83,7 @@ export const browserClient: WorkbenchClient = {
     create: desktopOnly, fork: desktopOnly, resume: desktopOnly, send: desktopOnly, setAccess: desktopOnly, setModel: desktopOnly, switchAgent: desktopOnly, stopWork: desktopOnly, steer: desktopOnly, stop: desktopOnly, answer: desktopOnly, answerQuestion: desktopOnly, delete: desktopOnly, update: desktopOnly, queue: desktopOnly,
   },
   workbench: { getSnapshot, subscribe: () => () => {} },
-  extensions: { addFolder: desktopOnly, addExample: desktopOnly, updateCredential: desktopOnly, setEnabled: desktopOnly },
+  extensions: { addFolder: desktopOnly, addExample: desktopOnly, updateCredential: desktopOnly, setEnabled: desktopOnly, remove: desktopOnly },
   views: { get: async (id, { signal } = {}) => {
     if (id !== sampleExtension.viewId) throw new YokaiError('NOT_FOUND', 'Preview view unavailable');
     const { data } = await http.get<unknown>(previewHttp.viewPath, { signal });

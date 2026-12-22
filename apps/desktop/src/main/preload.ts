@@ -102,6 +102,7 @@ const api: DesktopApi = {
   addFolder: () => call('addFolder', undefined),
   addExample: () => call('addExample', undefined),
   setEnabled: (args) => call('setEnabled', args),
+  removeExtension: (args) => call('removeExtension', args),
   updateExtensionCredential: (args) => call('updateExtensionCredential', args),
   command: (args) => call('command', args),
   view: (args) => call('view', args),

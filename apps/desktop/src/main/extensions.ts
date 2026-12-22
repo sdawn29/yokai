@@ -2,7 +2,11 @@
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { app, dialog, utilityProcess } from 'electron';
+import type { BrowserWindow } from 'electron';
 import { discover } from '../extension/discovery';
+import type { Candidate } from '../extension/discovery';
+import type { Trusted } from '../extension/trust-store';
+import { TrustStore } from '../extension/trust-store';
 import { programEnvironment } from '../extension/program-environment';
 import { CredentialBroker } from '../extension/credential-broker';
 import { macKeychain } from '../extension/keychain';
@@ -19,6 +23,7 @@ import { workspaceRoots } from './workspaces';
 let snapshotTimer: ReturnType<typeof setTimeout> | undefined;
 
 const profileKey = createHash('sha256').update(app.getPath('userData')).digest('hex');
+export const trust = new TrustStore(path.join(app.getPath('userData'), 'trusted-extensions.json'));
 const credentials = new CredentialBroker(macKeychain(profileKey));
 export const credentialPrompts = new AbortController();
 export let credentialWrite: Promise<void> | undefined;
@@ -83,29 +88,90 @@ export async function runViewAction(id: string, scope: WorkspaceScope | undefine
   });
 }
 
-export async function addExtension(useExample: boolean) {
+/** Runs one question at a time over the window. */
+async function asking<T>(ask: (owner: BrowserWindow) => Promise<T>) {
   const owner = window;
   if (!owner || quitting) throw new YokaiError('FORBIDDEN', 'Workbench is unavailable');
   if (dialogs.open) throw new YokaiError('BUSY', 'An extension dialog is already open');
   dialogs.open = true;
   try {
+    return await ask(owner);
+  } finally {
+    dialogs.open = false;
+  }
+}
+
+/** Installs what the person agrees to, and remembers it. False when they do not. */
+async function install(owner: BrowserWindow, candidate: Candidate, enabled = true) {
+  const { manifest, root } = candidate;
+  const agreed = await confirmOver(owner, {
+    title: `Trust ${manifest.name}?`,
+    details: [`${manifest.id}  •  ${manifest.version}`, root, ...(manifest.programs?.length ? [`Runs: ${manifest.programs.join(', ')}`] : [])],
+    body: 'Allow this folder to run code with your user account until you remove it. Only continue if you trust its contents.',
+    confirm: 'Trust this extension',
+  });
+  if (!agreed || owner.isDestroyed() || quitting) return false;
+  manager.installTrusted(candidate);
+  await trust.save({ id: manifest.id, root, hash: candidate.hash, enabled });
+  if (!enabled) await manager.setEnabled(manifest.id, false);
+  return true;
+}
+
+export async function addExtension(useExample: boolean) {
+  return asking(async (owner) => {
     const root = useExample
       ? path.resolve(app.getAppPath(), '../../extensions/example')
       : (await dialog.showOpenDialog(owner, { title: 'Select an extension folder', properties: ['openDirectory'] })).filePaths[0];
     if (!root || owner.isDestroyed() || quitting) return null;
     const candidate = await discover(root);
-    if (owner.isDestroyed() || quitting) return null;
-    const agreed = await confirmOver(owner, {
-      title: `Trust ${candidate.manifest.name}?`,
-      details: [`${candidate.manifest.id}  •  ${candidate.manifest.version}`, candidate.root],
-      body: 'Allow this folder to run code with your user account until Yokai exits. Only continue if you trust its contents.',
-      confirm: 'Trust for this session',
-    });
-    if (agreed && !owner.isDestroyed() && !quitting) manager.installTrusted(candidate);
+    if (!owner.isDestroyed() && !quitting) await install(owner, candidate);
     return null;
-  } finally {
-    dialogs.open = false;
+  });
+}
+
+/** Brings back the trusted extensions. Unchanged ones load at once; a changed one asks again. */
+export async function restoreExtensions() {
+  const changed: { saved: Trusted; candidate: Candidate }[] = [];
+  for (const saved of await trust.load()) {
+    // A folder that is gone or unreadable is kept, so it returns with its folder.
+    const candidate = await discover(saved.root).catch(() => undefined);
+    if (!candidate || quitting) continue;
+    if (candidate.manifest.id !== saved.id || candidate.hash !== saved.hash) {
+      changed.push({ saved, candidate });
+      continue;
+    }
+    manager.installTrusted(candidate);
+    if (!saved.enabled) await manager.setEnabled(saved.id, false);
   }
+  for (const { saved, candidate } of changed) {
+    if (quitting) return;
+    await asking(async (owner) => {
+      const agreed = await install(owner, candidate, saved.enabled);
+      // Saying no forgets it. Closing Yokai while asked is not an answer.
+      if (quitting || owner.isDestroyed()) return;
+      if (!agreed || candidate.manifest.id !== saved.id) await trust.remove(saved.id);
+    });
+  }
+}
+
+export async function setExtensionEnabled(id: string, enabled: boolean) {
+  await manager.setEnabled(id, enabled);
+  const saved = (await trust.load()).find((entry) => entry.id === id);
+  if (saved) await trust.save({ ...saved, enabled });
+}
+
+export async function removeExtension({ id }: Actions['removeExtension']['args']) {
+  const name = manager.snapshot().extensions.find((extension) => extension.id === id)?.name;
+  if (!name) throw new YokaiError('NOT_FOUND', 'Extension is not installed');
+  return asking(async (owner) => {
+    const agreed = await confirmOver(owner, {
+      title: `Remove ${name}?`, details: ['Its folder and any saved token are kept.'], confirm: 'Remove extension', danger: true,
+    });
+    if (!agreed || quitting) return null;
+    await manager.remove(id);
+    await trust.remove(id);
+    return 'removed' as const;
+  });
 }
 
 /** Tokens of the extensions loaded in this run. The Keychain cannot be listed by extension otherwise. */

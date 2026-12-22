@@ -26,7 +26,7 @@ test('extension credential controls expose the endpoint and open a confirmation 
   let asked = application.waitForEvent('window');
   await page.getByRole('button', { name: 'Add folder' }).click();
   const trust = await asked;
-  await trust.getByRole('button', { name: 'Trust for this session' }).click();
+  await trust.getByRole('button', { name: 'Trust this extension' }).click();
   await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Credential Fixture' }).click();
   const credentials = page.getByRole('region', { name: 'Extension credential' });
   await credentials.getByText(endpoint, { exact: true }).waitFor();
@@ -292,7 +292,7 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   await answer('Cancel');
   await page.locator('button:enabled').filter({ hasText: 'Add Hello Yokai' }).waitFor();
   assert.equal(await main.getByText('No extensions yet').count(), 1);
-  await answer('Trust for this session');
+  await answer('Trust this extension');
   await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).click();
   await button('Disable').waitFor();
   await main.getByRole('link', { name: 'Hello Yokai View' }).click();
@@ -491,4 +491,56 @@ test('an extension adds a right pane tab', { timeout: 60_000 }, async (context) 
     .yokai.setEnabled({ id: 'example.hello', enabled: false }));
   await sidePane(page).getByRole('tab', { name: 'Side notes' }).waitFor({ state: 'detached' });
   await page.getByRole('textbox', { name: 'Message' }).waitFor();
+});
+
+test('a trusted extension is back after a restart, disabled if left so, and asks again when changed', {
+  timeout: 90_000,
+}, async (context) => {
+  const workbench = await launchWorkbench(context, false, false, { askTrust: true });
+  const { application, profile } = workbench;
+  let { page } = workbench;
+  const folder = path.join(profile, 'kept-fixture');
+  await mkdir(folder);
+  await writeFile(path.join(folder, 'yokai.json'), JSON.stringify({
+    sdkVersion: 1, id: 'fixture.kept', name: 'Kept Fixture', version: '1.0.0', main: 'entry.cjs',
+    contributes: { commands: [], views: [], tools: [] },
+  }));
+  await writeFile(path.join(folder, 'entry.cjs'), 'exports.activate = () => {};');
+  await application.evaluate(({ dialog }, root) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] });
+  }, folder);
+  const list = () => page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Kept Fixture' });
+  const openExtensions = () => page.getByRole('link', { name: 'Extensions', exact: true }).click();
+
+  await openExtensions();
+  const asked = application.waitForEvent('window');
+  await page.getByRole('button', { name: 'Add folder' }).click();
+  await (await asked).getByRole('button', { name: 'Trust this extension' }).click();
+  await list().click();
+  await page.getByRole('button', { name: 'Disable' }).click();
+  await page.getByRole('button', { name: 'Enable' }).waitFor();
+
+  page = await workbench.relaunch();
+  await openExtensions();
+  await list().click();
+  await page.getByRole('button', { name: 'Enable' }).click();
+  await page.getByRole('button', { name: 'Disable' }).waitFor();
+
+  await writeFile(path.join(folder, 'entry.cjs'), 'exports.activate = () => {}; // changed');
+  const again = workbench.current;
+  page = await workbench.relaunch();
+  const application2 = again();
+  const trust = application2.windows().length > 1 ? application2.windows()[1]! : await application2.waitForEvent('window');
+  await trust.getByRole('button', { name: 'Trust this extension' }).click();
+  await openExtensions();
+  await list().click();
+
+  await page.getByRole('button', { name: 'Remove' }).click();
+  const confirm = application2.windows().length > 1 ? application2.windows().at(-1)! : await application2.waitForEvent('window');
+  await confirm.getByRole('button', { name: 'Remove extension' }).click();
+  await page.getByText('No extensions yet').waitFor();
+
+  page = await workbench.relaunch();
+  await openExtensions();
+  await page.getByText('No extensions yet').waitFor();
 });

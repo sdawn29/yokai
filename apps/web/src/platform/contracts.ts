@@ -111,6 +111,7 @@ export interface WorkbenchClient {
     addExample(): Promise<null>;
     updateCredential(args: Actions['updateExtensionCredential']['args']): Promise<Actions['updateExtensionCredential']['result']>;
     setEnabled(args: Actions['setEnabled']['args']): Promise<null>;
+    remove(args: Actions['removeExtension']['args']): Promise<Actions['removeExtension']['result']>;
   };
   views: {
     get(id: string, options?: ViewOptions): Promise<Actions['view']['result']>;

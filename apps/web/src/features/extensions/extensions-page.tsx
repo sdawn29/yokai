@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { BlocksIcon, Button, ChevronRightIcon, EmptyState, FolderIcon, PageGroup, PageHeading, StatusLabel, Disclosure, CommandIcon, CodeIcon, Notice } from '@yokai/ui';
 import type { ExtensionSummary, Workbench } from '@yokai/workbench-contract';
 import { PageLoading, PageUnavailable } from '../../app/page-state';
@@ -91,6 +91,7 @@ function ExtensionCredential({ id, endpoint }: { id: string; endpoint: string })
 export function ExtensionsPage({ extensionId }: { extensionId?: string }) {
   const { data, isPending, error } = useWorkbench();
   const actions = useExtensionActions();
+  const navigate = useNavigate();
   const extension = data?.extensions.find(({ id }) => id === extensionId);
   const desktop = workbenchClient.mode === 'desktop';
   const hasOtherExtensions = Boolean(data?.extensions.length) && !data?.extensions.some(({ id }) => id === sampleExtension.id);
@@ -109,10 +110,16 @@ export function ExtensionsPage({ extensionId }: { extensionId?: string }) {
           <span aria-hidden="true">·</span><span>{extension.version}</span>
           <span aria-hidden="true">·</span><span>{desktop ? 'Local folder' : 'Sample data'}</span>
           <span aria-hidden="true">·</span><code className="min-w-0 wrap-break-word">{extension.id}</code>
-        </>} actions={<Button variant="secondary" disabled={!desktop || actions.isPending || extension.status === 'stopping'}
+        </>} actions={<>
+          <Button variant="danger" disabled={!desktop || actions.isPending || extension.status === 'stopping'}
+            onClick={() => actions.mutate({ kind: 'remove', id: extension.id }, {
+              onSuccess: (result) => { if (result === 'removed') void navigate({ to: paths.extensions }); },
+            })}>Remove</Button>
+          <Button variant="secondary" disabled={!desktop || actions.isPending || extension.status === 'stopping'}
             onClick={() => actions.mutate({ kind: 'enable', id: extension.id, enabled: !enabled })}>
             {enabled ? 'Disable' : 'Enable'}
-          </Button>} />
+          </Button>
+        </>} />
         {extension.error && <Notice title="The extension failed">{extension.error.code} · {extension.error.message}</Notice>}
         {desktop && extension.credentialEndpoint && <ExtensionCredential
           key={extension.id} id={extension.id} endpoint={extension.credentialEndpoint} />}
@@ -120,10 +127,10 @@ export function ExtensionsPage({ extensionId }: { extensionId?: string }) {
         {extension.logs.length > 0 && <Disclosure summary="Extension logs" className="text-ui" triggerClassName="font-medium">
           <pre className="ui-inset mt-1 whitespace-pre-wrap break-words p-2 text-xs leading-5 text-muted">{extension.logs.join('\n')}</pre>
         </Disclosure>}
-      </> : !isPending && !error && <PageUnavailable title="Extension unavailable" description="It is not loaded in this session."
+      </> : !isPending && !error && <PageUnavailable title="Extension unavailable" description="It is not installed."
         action={<Link to={paths.extensions} className="action-link">Back to installed extensions</Link>} />) : <>
         <PageHeading title="Installed extensions"
-          description={desktop ? 'Manage extensions trusted for this session.' : 'Open Yokai desktop to add and manage local extensions.'}
+          description={desktop ? 'Manage the extensions you trust.' : 'Open Yokai desktop to add and manage local extensions.'}
           actions={desktop && <>
             {hasOtherExtensions && <Button variant="secondary" disabled={actions.isPending} onClick={() => actions.mutate({ kind: 'add-example' })}>Add Hello Yokai</Button>}
             <Button variant="secondary" disabled={actions.isPending} onClick={addFolder}>

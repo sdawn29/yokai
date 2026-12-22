@@ -49,6 +49,7 @@ import type { ExternalContextSummary } from '../src/agents/transcript-context';
 import { ContextWindowError } from '../src/agents/context-window';
 import { CredentialBroker } from '../src/extension/credential-broker';
 import { discover } from '../src/extension/discovery';
+import { TrustStore } from '../src/extension/trust-store';
 import { programEnvironment } from '../src/extension/program-environment';
 import { manifestSchema } from '../src/shared/validation';
 import { ExtensionManager } from '../src/extension/manager';
@@ -3142,4 +3143,43 @@ test('a slow view gets longer than a slow activation', async (context) => {
   const { manager } = harness(context);
   manager.installTrusted(await discover(folder));
   assert.deepEqual((await manager.view(IDs.view)).blocks, []);
+});
+
+test('discovery hashes the manifest and the entry', async (context) => {
+  const folder = await fixture(context, 'exports.activate = () => {};');
+  const first = (await discover(folder)).hash;
+  assert.match(first, /^[a-f0-9]{64}$/);
+  assert.equal((await discover(folder)).hash, first);
+  await writeFile(path.join(folder, 'extension.cjs'), 'exports.activate = () => {}; // changed');
+  const second = (await discover(folder)).hash;
+  assert.notEqual(second, first);
+  const manifest = await readFile(path.join(folder, 'yokai.json'), 'utf8');
+  await writeFile(path.join(folder, 'yokai.json'), manifest + '\n');
+  assert.notEqual((await discover(folder)).hash, second);
+});
+
+test('saved trust round trips and a broken file reads as none', async (context) => {
+  const folder = await mkdtemp(path.join(tmpdir(), 'yokai-trust-'));
+  context.after(() => rm(folder, { recursive: true, force: true }));
+  const file = path.join(folder, 'trusted-extensions.json');
+  const entry = { id: 'fixture.one', root: '/one', hash: 'a'.repeat(64), enabled: true };
+  const store = new TrustStore(file);
+  assert.deepEqual(await store.load(), []);
+  await Promise.all([store.save(entry), store.save({ ...entry, id: 'fixture.two' })]);
+  await store.save({ ...entry, enabled: false });
+  await store.remove('fixture.two');
+  assert.deepEqual(await new TrustStore(file).load(), [{ ...entry, enabled: false }]);
+  await writeFile(file, '{ broken');
+  assert.deepEqual(await new TrustStore(file).load(), []);
+});
+
+test('removing an extension frees its id', async (context) => {
+  const folder = await fixture(context, 'exports.activate = () => {};');
+  const { manager } = harness(context);
+  const candidate = await discover(folder);
+  manager.installTrusted(candidate);
+  await manager.remove(IDs.extension);
+  assert.deepEqual(manager.snapshot().extensions, []);
+  manager.installTrusted(candidate);
+  await assert.rejects(manager.remove('fixture.missing'), { code: 'NOT_FOUND' });
 });

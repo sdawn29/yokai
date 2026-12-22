@@ -5,10 +5,11 @@ import { workbenchClient } from '../../../platform/client';
 export function useExtensionActions() {
   const cache = useQueryClient();
   return useMutation({
-    mutationFn: (action: { kind: 'add-folder' | 'add-example' } | { kind: 'enable'; id: string; enabled: boolean }) => {
+    mutationFn: (action: { kind: 'add-folder' | 'add-example' } | { kind: 'enable'; id: string; enabled: boolean } | { kind: 'remove'; id: string }) => {
       switch (action.kind) {
         case 'add-folder': return workbenchClient.extensions.addFolder();
         case 'add-example': return workbenchClient.extensions.addExample();
+        case 'remove': return workbenchClient.extensions.remove({ id: action.id });
         case 'enable': return workbenchClient.extensions.setEnabled({ id: action.id, enabled: action.enabled });
       }
     },

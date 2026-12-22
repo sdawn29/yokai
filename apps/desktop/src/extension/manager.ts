@@ -95,6 +95,12 @@ export class ExtensionManager {
     }
   }
 
+  async remove(id: string) {
+    await this.setEnabled(id, false);
+    this.records.delete(id);
+    this.publish();
+  }
+
   private async disable(record: ExtensionRecord) {
     record.status = 'stopping';
     this.publish();

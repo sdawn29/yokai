@@ -95,6 +95,7 @@ function handler(tool: IpcHandlers['tool']): IpcHandlers {
     addFolder: async () => null,
     addExample: async () => null,
     setEnabled: async () => null,
+    removeExtension: async () => null,
     updateExtensionCredential: async () => null,
     command: async () => ({ message: 'ok' }),
     view: async () => ({ blocks: [], revision: 1 }),

@@ -82,6 +82,7 @@ export const workbenchChannels = {
   addFolder: 'yokai:addFolder',
   addExample: 'yokai:addExample',
   setEnabled: 'yokai:setEnabled',
+  removeExtension: 'yokai:removeExtension',
   updateExtensionCredential: 'yokai:updateExtensionCredential',
   command: 'yokai:command',
   view: 'yokai:view',

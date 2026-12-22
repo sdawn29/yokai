@@ -93,7 +93,7 @@ export async function launchWorkbench(context: TestContext, useGrokFixture: bool
   const agreeToTrust = () => {
     if (localModels.askTrust) return;
     application.on('window', (page) => {
-      void page.getByRole('button', { name: /^Trust (folders?|for this session)$/ }).click().catch(() => {});
+      void page.getByRole('button', { name: /^Trust (folders?|this extension)$/ }).click().catch(() => {});
     });
   };
   let application = await launch();

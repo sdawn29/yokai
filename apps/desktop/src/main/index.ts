@@ -9,7 +9,7 @@ import { fullscreenChanged, workbenchChannels } from '@yokai/workbench-contract/
 import type { IpcHandlers } from './ipc';
 import { folderTrust, log, preferences, primary, projects, quitting, setWindow, settings, startQuitting, storage, window } from './runtime';
 import { framePolicies, loadWorkbenchAssets } from './assets';
-import { credentialPrompts, credentialWrite, manager } from './extensions';
+import { credentialPrompts, credentialWrite, manager, restoreExtensions, trust } from './extensions';
 import { agents, applyPreferences, createAgents, history, savedHistoryError } from './agents';
 import { cancelOperations } from './operations';
 import { terminals } from './workspaces';
@@ -129,6 +129,7 @@ void app.whenReady().then(async () => {
     callback({ cancel: !details.url.startsWith(workbenchOrigin + '/') });
   });
   await createWindow();
+  void restoreExtensions().catch(() => log('Trusted extensions could not be loaded.'));
   watchForUpdates();
   app.on('activate', () => {
     if (!window && !quitting) void createWindow().catch(startupFailure);
@@ -150,6 +151,6 @@ app.on('before-quit', (event) => {
   startQuitting();
   credentialPrompts.abort();
   terminals.dispose();
-  void Promise.allSettled([cancelOperations(true), manager.shutdown(), setup.dispose().then(() => settings.flush()), preferences.flush(), credentialWrite])
+  void Promise.allSettled([cancelOperations(true), manager.shutdown(), setup.dispose().then(() => settings.flush()), preferences.flush(), trust.flush(), credentialWrite])
     .then(() => history.flush()).finally(() => { storage.close(); app.quit(); });
 });

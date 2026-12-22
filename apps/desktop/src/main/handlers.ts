@@ -32,7 +32,7 @@ import {
   dataFolder, ensureSettingsWritable, folderTrust, logFolder, preferences, projects, quitting, selectFolders, settings, storage,
   window, withDialog,
 } from './runtime';
-import { addExtension, manager, savedTokens, updateExtensionCredential, readView, runViewAction } from './extensions';
+import { addExtension, manager, removeExtension, setExtensionEnabled, savedTokens, updateExtensionCredential, readView, runViewAction } from './extensions';
 import { catalogs, knownCatalog, nativeProvider, requestedModel, requireExternalProvider, saveCatalog } from './providers';
 import { agentFeed, agents, applyPreferences, history, showNotification } from './agents';
 import { operations, run, runExternal } from './operations';
@@ -493,9 +493,10 @@ export const handlers: IpcHandlers = {
   addExample: () => addExtension(true),
   setEnabled: async ({ id, enabled }) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
-    await manager.setEnabled(id, enabled);
+    await setExtensionEnabled(id, enabled);
     return null;
   },
+  removeExtension,
   updateExtensionCredential,
   command: ({ id, requestId }) => run(requestId, (signal) => manager.command(id, signal)),
   view: ({ id, scope, requestId }) => run(requestId, (signal) => readView(id, scope, signal)),
