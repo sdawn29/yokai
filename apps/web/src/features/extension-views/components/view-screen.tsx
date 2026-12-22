@@ -8,37 +8,34 @@ import { workbenchClient } from '../../../platform/client';
 import { useRunCommand } from '../../command-palette';
 import { viewKeys } from '../data/view-keys';
 import { viewOptions } from '../data/view-queries';
+import { edit, emptyScreen, payload, receive, tick } from '../screen-state';
+import type { ScreenState } from '../screen-state';
 import { ViewBlocks } from './view-blocks';
 
-export type Input = { values: Record<string, string | boolean>; ticked: Record<string, string[]> };
-export type Screen = Input & {
+export type Screen = ScreenState & {
   pending: boolean;
   setValue(id: string, value: string | boolean): void;
-  setTicked(list: string, rows: string[]): void;
+  setTicked(list: string, row: string, on: boolean): void;
   act(ref: ViewActionRef): void;
   command(id: string): void;
 };
 
-/** Every field and ticked row on screen, as the person left them. */
-function payload(blocks: readonly ViewBlock[], { values, ticked }: Input) {
-  const all = flatBlocks(blocks);
-  return {
-    values: Object.fromEntries(all.flatMap((block) => block.type === 'field' ? [[block.id, values[block.id] ?? block.value]] : [])),
-    selected: Object.fromEntries(all.flatMap((block) => block.type === 'list' && block.selectable ? [[block.id,
-      block.rows.filter((row) => ticked[block.id]?.includes(row.id) ?? row.selected).map((row) => row.id)]] : [])),
-  };
+/** Input for one screen, brought up to date each time its content changes. */
+function useScreenState(blocks: readonly ViewBlock[] | undefined) {
+  const [held, setHeld] = useState<{ blocks?: readonly ViewBlock[]; state: ScreenState }>({ state: emptyScreen() });
+  if (held.blocks !== blocks) setHeld({ blocks, state: blocks ? receive(held.state, blocks) : emptyScreen() });
+  return [held.state, (state: ScreenState) => setHeld({ blocks, state })] as const;
 }
-
-const empty: Input = { values: {}, ticked: {} };
 
 /** One view: its blocks, its dialog and the actions they run. The page and the side pane both show it. */
 export function ViewScreen({ viewId, scope, onOpen }: { viewId: string; scope?: WorkspaceScope; onOpen(viewId: string): void }) {
   const cache = useQueryClient();
   const view = useQuery(viewOptions(viewId, true, scope));
   const command = useRunCommand();
-  const [input, setInput] = useState(empty);
+  const [input, setInput] = useScreenState(view.data?.blocks);
   const [dialog, setDialog] = useState<NonNullable<ViewOutcome['dialog']>>();
-  const [dialogInput, setDialogInput] = useState(empty);
+  // A closed dialog has no blocks, so what was typed in it is forgotten.
+  const [dialogInput, setDialogInput] = useScreenState(dialog?.blocks);
   const operation = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => operation.current?.abort(), [viewId]);
 
@@ -46,10 +43,8 @@ export function ViewScreen({ viewId, scope, onOpen }: { viewId: string; scope?: 
     mutationFn: ({ request, signal }: { request: Parameters<typeof workbenchClient.views.act>[1]; signal: AbortSignal }) =>
       workbenchClient.views.act(viewId, request, { scope, signal }),
     onSuccess: (outcome) => {
-      if (outcome.dialog) {
-        setDialog(outcome.dialog);
-        setDialogInput(empty);
-      } else if (outcome.close) setDialog(undefined);
+      if (outcome.dialog) setDialog(outcome.dialog);
+      else if (outcome.close) setDialog(undefined);
       if (outcome.open) onOpen(outcome.open);
       void cache.invalidateQueries({ queryKey: viewKeys.detail(viewId) });
     },
@@ -66,19 +61,19 @@ export function ViewScreen({ viewId, scope, onOpen }: { viewId: string; scope?: 
   function screen(blocks: readonly ViewBlock[], revision: number, inDialog: boolean): Screen {
     const state = inDialog ? dialogInput : input;
     const set = inDialog ? setDialogInput : setInput;
-    const send = (ref: ViewActionRef, next: Input) => start((signal, done) => {
+    const send = (ref: ViewActionRef, next: ScreenState) => start((signal, done) => {
       command.reset();
-      action.mutate({ request: { ref, dialog: inDialog, revision, ...payload(blocks, next) }, signal }, { onSettled: done });
+      action.mutate({ request: { ref, dialog: inDialog, revision, ...payload(next) }, signal }, { onSettled: done });
     });
     return {
       ...state,
       pending: action.isPending || command.isPending || workbenchClient.mode !== 'desktop',
       setValue(id, value) {
-        const next = { ...state, values: { ...state.values, [id]: value } };
+        const next = edit(state, id, value);
         set(next);
         if (flatBlocks(blocks).some((block) => block.type === 'field' && block.id === id && block.changes)) send({ action: id }, next);
       },
-      setTicked: (list, rows) => set({ ...state, ticked: { ...state.ticked, [list]: rows } }),
+      setTicked: (list, row, on) => set(tick(state, list, row, on)),
       act: (ref) => send(ref, state),
       command: (id) => start((signal, done) => {
         action.reset();
@@ -95,12 +90,12 @@ export function ViewScreen({ viewId, scope, onOpen }: { viewId: string; scope?: 
     {failure && <Notice title="The action failed">{failure.message}</Notice>}
   </>;
 
-  if (view.isPending) return <PageLoading>Loading view</PageLoading>;
-  if (view.error) {
-    return <Notice title="The view could not be loaded"
-      actions={<Button variant="secondary" onClick={() => void view.refetch()}>Try again</Button>}>{view.error.message}</Notice>;
-  }
+  const unloaded = view.error && <Notice title="The view could not be loaded"
+    actions={<Button variant="secondary" onClick={() => void view.refetch()}>Try again</Button>}>{view.error.message}</Notice>;
+  // A failed redraw keeps what is on screen.
+  if (!view.data) return unloaded || <PageLoading>Loading view</PageLoading>;
   return <>
+    {unloaded}
     <ViewBlocks blocks={view.data.blocks} screen={screen(view.data.blocks, view.data.revision, false)} />
     {workbenchClient.mode !== 'desktop' && <p className="text-xs text-subtle">Open Yokai desktop to run this view's commands.</p>}
     {!dialog && status}

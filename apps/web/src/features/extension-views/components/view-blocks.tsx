@@ -20,7 +20,7 @@ function Actions({ actions, screen, row }: { actions?: ViewAction[]; screen: Scr
 function List({ block, screen }: { block: Of<'list'>; screen: Screen }) {
   const [query, setQuery] = useState('');
   const heading = useId();
-  const ticked = screen.ticked[block.id] ?? block.rows.filter((row) => row.selected).map((row) => row.id);
+  const ticked = screen.ticked[block.id] ?? [];
   const wanted = query.trim().toLowerCase();
   const rows = wanted ? block.rows.filter((row) => `${row.title} ${row.meta ?? ''}`.toLowerCase().includes(wanted)) : block.rows;
   return <PageGroup label={block.label} id={heading}>
@@ -29,8 +29,7 @@ function List({ block, screen }: { block: Of<'list'>; screen: Screen }) {
     <ul role="list" className="ui-inset overflow-hidden">
       {rows.map((row) => <li key={row.id} className="ui-row flex-wrap not-first:rule-t">
         {block.selectable && <Checkbox aria-label={`Select ${row.title}`} checked={ticked.includes(row.id)}
-          onCheckedChange={(on) => screen.setTicked(block.id,
-            on === true ? [...ticked, row.id] : ticked.filter((id) => id !== row.id))}><CheckboxIndicator /></Checkbox>}
+          onCheckedChange={(on) => screen.setTicked(block.id, row.id, on === true)}><CheckboxIndicator /></Checkbox>}
         <span className="grid min-w-0 flex-1">
           <span className="text-ui wrap-anywhere">{row.title}</span>
           {row.meta && <span className="text-xs text-subtle wrap-anywhere">{row.meta}</span>}

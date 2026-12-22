@@ -420,10 +420,30 @@ test('an extension view draws blocks and runs actions', { timeout: 60_000 }, asy
   await dialog.waitFor({ state: 'hidden' });
   await main.getByText('Noted Seen').waitFor();
 
+  // Typed text and focus outlive a redraw the extension asks for.
+  const typed = main.getByRole('textbox', { name: 'About' });
+  await main.getByRole('button', { name: 'Refresh me' }).click();
+  await typed.fill('Half written');
+  await main.getByText(/Refreshes: 1/).waitFor();
+  assert.equal(await typed.inputValue(), 'Half written');
+  assert.equal(await typed.evaluate((element) => element === document.activeElement), true);
+
+  await main.getByText(/Saves: 1\./).waitFor();
+  await save.evaluate((element: HTMLElement) => { element.click(); element.click(); });
+  await main.getByText('Saved Ada, 1 selected').waitFor();
+  await main.getByText(/Saves: 2\./).waitFor();
+
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(720, 600));
   await page.waitForFunction(() => window.innerWidth === 720);
   const side = await main.getByText('Side column').boundingBox();
   const name = await main.getByRole('textbox', { name: 'Name' }).boundingBox();
   assert.ok(side!.y > name!.y, 'the side column stacks below the main one');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
+
+  await main.getByRole('button', { name: 'Details' }).click();
+  await dialog.waitFor();
+  await page.evaluate(() => (window as unknown as { yokai: { setEnabled(args: unknown): Promise<unknown> } })
+    .yokai.setEnabled({ id: 'example.hello', enabled: false }));
+  await main.getByText('Extension view unavailable').waitFor();
+  assert.equal(await dialog.count(), 0);
 });

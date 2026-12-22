@@ -54,7 +54,7 @@ export function registerBlocks(views: ExtensionContext['views']) {
         setTimeout(() => {
           refreshed++;
           views.refresh(id);
-        }, 100);
+        }, 1000);
       }
       return {};
     },
