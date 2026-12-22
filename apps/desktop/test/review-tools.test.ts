@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import type { NativeModel, ToolCall } from '../src/agents/native-thread';
+import { ollama } from '../src/agents/ollama';
 import { nativeReview } from '../src/agents/review-tools';
 
 async function folder(context: TestContext) {
@@ -67,4 +70,37 @@ test('a model without tools is given the changed files, and says it read no more
   assert.match(seen.prompt, /secretName = 1/);
   assert.match(seen.prompt, /only the text below/);
   assert.ok(seen.prompt.length < 110_000);
+});
+
+/** An Ollama that reads the same large file for as long as it is offered tools. */
+async function server(context: TestContext, tools: boolean) {
+  const sent: { bytes: number; predict: number }[] = [];
+  const http = createServer((request, response) => {
+    let body = '';
+    request.on('data', (chunk) => { body += chunk; });
+    request.on('end', () => {
+      if (request.url === '/api/show') {
+        response.end(JSON.stringify({ capabilities: tools ? ['tools'] : [] }));
+        return;
+      }
+      const asked = JSON.parse(body) as { tools: unknown[]; options: { num_predict: number } };
+      sent.push({ bytes: Buffer.byteLength(body), predict: asked.options.num_predict });
+      const message = asked.tools.length
+        ? { role: 'assistant', content: '', tool_calls: [{ function: { name: 'read_file', arguments: { path: 'big.txt' }, index: 0 } }] }
+        : { role: 'assistant', content: '[]' };
+      response.end(`${JSON.stringify({ message, done: true, done_reason: 'stop' })}\n`);
+    });
+  });
+  await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
+  context.after(() => new Promise((resolve) => http.close(resolve)));
+  return { sent, model: ollama('fixture', (http.address() as AddressInfo).port) };
+}
+
+test('a long local review stays within what the server takes, and can answer at length', async (context) => {
+  const root = await folder(context);
+  for (const tools of [true, false]) {
+    const { sent, model: local } = await server(context, tools);
+    assert.equal((await nativeReview(local, root, 'd'.repeat(70_000), ['big.txt'], signal())).answer, '[]');
+    assert.ok(sent.every(({ bytes, predict }) => bytes <= 131_072 && predict === 8_192), JSON.stringify(sent));
+  }
 });

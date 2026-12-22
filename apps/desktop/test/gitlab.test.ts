@@ -317,6 +317,7 @@ async function reviewing(context: TestContext) {
   let stopped = false;
   const reviews: Reviews = {
     list: () => [{ id: 'codex', label: 'Codex' }],
+    close: async () => {},
     review: (_name, input, signal) => new Promise((resolve, reject) => {
       asked.push(input);
       signal.addEventListener('abort', () => { stopped = true; reject(new Error('stopped')); });
@@ -337,8 +338,8 @@ async function reviewing(context: TestContext) {
   await writeFile(ssh, `#!/bin/sh\nexec git-upload-pack '${bare}'\n`, { mode: 0o700 });
   git('config', 'core.sshCommand', ssh);
   git('config', 'ssh.variant', 'simple');
-  const respond = (more: object = {}) => set({ responses: answers(undefined, { ...one, sha: commit, ...more },
-    { [api(`${at(17)}/diffs?per_page=100`)]: [{ new_path: 'src/cache.ts', diff: patch }] }) });
+  const respond = (more: object = {}, diffs: object[] = [{ new_path: 'src/cache.ts', diff: patch }]) => set({
+    responses: answers(undefined, { ...one, sha: commit, ...more }, { [api(`${at(17)}/diffs?per_page=100`)]: diffs }) });
   await respond();
   await fixture.read();
   await fixture.press(openRow('requests', 'mr17'));
@@ -356,7 +357,7 @@ async function reviewing(context: TestContext) {
     for (let attempt = 0; attempt < 200 && asked.length < count; attempt++) await new Promise((resolve) => setTimeout(resolve, 25));
     assert.equal(asked.length, count);
   };
-  return { ...fixture, commit, asked, open, until, started, respond, finish: (answer: Parameters<typeof finish>[0]) => finish(answer),
+  return { ...fixture, bare, commit, asked, open, until, started, respond, finish: (answer: Parameters<typeof finish>[0]) => finish(answer),
     stopped: () => stopped, changes: () => changes };
 }
 
@@ -422,5 +423,49 @@ test('a review can be stopped, can fail, find nothing, or read only the changed 
   await at17.respond({ sha: 'c'.repeat(40) });
   await at17.read();
   await at17.press({ action: 'again' }, { tab: 'review' });
-  assert.ok(text(await at17.until('The review failed')).includes('14 days'));
+  assert.ok(text(await at17.until('The review failed')).includes('changed while it was fetched'));
+});
+
+test('files that are not sent are named to the agent and counted on the screen', async (context) => {
+  const at17 = await reviewing(context);
+  await at17.respond({}, [{ new_path: 'huge.ts', diff: `@@ -0,0 +1 @@\n+${'x'.repeat(80_000)}\n` }, { new_path: 'src/cache.ts', diff: patch },
+    { new_path: 'gen.lock', diff: '', too_large: true }]);
+  await at17.open();
+  await at17.press({ action: 'review' }, { tab: 'review', agent: 'codex' });
+  await at17.started(1);
+  assert.match(at17.asked[0]!.instructions, /const b = 2/);
+  assert.match(at17.asked[0]!.instructions, /not shown[\s\S]*huge\.ts[\s\S]*gen\.lock/);
+  at17.finish({ findings: [], readCheckout: true });
+  assert.ok(text(await at17.until('No findings')).includes('2 files were left out of this review.'));
+});
+
+test('many long findings still draw, and only whole ones that fit go to the thread', async (context) => {
+  const at17 = await reviewing(context);
+  await at17.open();
+  await at17.press({ action: 'review' }, { tab: 'review', agent: 'codex' });
+  await at17.started(1);
+  at17.finish({ readCheckout: true, findings: Array.from({ length: 30 }, (_, index) =>
+    ({ level: 'high' as const, file: 'src/cache.ts', line: 2, title: `Finding ${index}`, comment: `${'é'.repeat(1990)} end${index}` })) });
+  const done = await at17.until('Finding 0');
+  await at17.press({ action: 'send' }, { tab: 'review' }, undefined, { findings: rows(done, 'findings').map((row) => row.id) });
+  const { draft, message } = at17.result();
+  assert.ok(draft && draft.length <= 7_000, String(draft?.length));
+  assert.match(draft, /end2$/);
+  assert.match(message!, /did not fit/);
+});
+
+test('a fetch that fails says why', async (context) => {
+  const at17 = await reviewing(context);
+  await at17.open();
+  const failure = async () => {
+    await at17.press({ action: 'review' }, { tab: 'review', agent: 'codex' });
+    return text(await at17.until('The review failed'));
+  };
+  execFileSync('git', ['-C', at17.bare, 'update-ref', '-d', 'refs/merge-requests/17/head']);
+  assert.match(await failure(), /no longer keeps this change/);
+  at17.git('config', 'core.sshCommand', "echo 'git@host: Permission denied (publickey).' >&2; exit 255;");
+  await at17.open();
+  await at17.press({ action: 'tab' }, { tab: 'review' });
+  await at17.press({ action: 'review' }, { tab: 'review', agent: 'codex' });
+  assert.match(text(await at17.until('could not sign in')), /could not sign in/);
 });

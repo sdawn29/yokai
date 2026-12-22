@@ -85,3 +85,9 @@ No real agent or GitLab is used. A fake agent and a real git repository cover: h
 ## Left to the plan
 
 Exact wording of the agent's instructions, and how rows with an editable comment are drawn with the existing blocks.
+
+## Changes after review
+
+- A finding whose path points outside the repository is kept under the file's name alone, so an answer of only such paths never reads as no findings.
+- Files that are not sent to the agent are named to it and counted on the screen.
+- Send to thread takes whole findings up to 7,000 characters and says how many did not fit.

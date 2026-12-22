@@ -209,7 +209,7 @@ function toolIdentity({ title, name, kind }: ToolCallUpdate) {
 }
 
 /** One child and one remote session per Yokai thread. Context is lost if the child exits. */
-export function acpThread({ provider, workspace, additionalDirectories = [], launch, modelsChanged = () => {}, initialModel, initialSettings, tools, authMethods, promptMs = acpLimits.promptMs }: {
+export function acpThread({ provider, workspace, additionalDirectories = [], launch, modelsChanged = () => {}, initialModel, initialSettings, tools, authMethods, promptMs = acpLimits.promptMs, review = false }: {
   provider: 'grok' | 'cursor';
   workspace: string;
   additionalDirectories?: string[];
@@ -221,6 +221,8 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
   /** Sign-ins to use without a person, best first. Omit for an agent that needs no `authenticate` call. */
   authMethods?: readonly string[];
   promptMs?: number;
+  /** A review: its one long turn carries its prompt alone, which asks for a list and nothing else. */
+  review?: boolean;
 }): AgentThread {
   const name = agentProviderNames[provider];
   /** Grok Build and Cursor share the protocol, not their extensions. */
@@ -253,6 +255,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
   const subagents = new CursorWork();
   const contextSizes = new Map<string, number>();
   let spent: number | undefined;
+  const turnMs = review ? acpLimits.reviewMs : promptMs;
   let turnDiff: GrokTurnDiff | CursorTurnDiff | undefined;
   let takes: { image?: boolean; embeddedContext?: boolean } = {};
 
@@ -770,7 +773,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
           return await ask();
         } finally {
           // An agent can ask again while a card is open; only the last answer restarts the deadline.
-          if (!--waiting && active === turn && !signal.aborted) deadline = setTimeout(expire, promptMs);
+          if (!--waiting && active === turn && !signal.aborted) deadline = setTimeout(expire, turnMs);
         }
       };
       const turn: TurnContext = {
@@ -803,12 +806,12 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         signal.throwIfAborted();
         if (!connection || !acp || !sessionId) throw new YokaiError('PROTOCOL', `${name} session setup is incomplete.`);
         if (autoOn !== (access === 'auto' && !planMode)) await applyAccess();
-        deadline = setTimeout(expire, promptMs);
+        deadline = setTimeout(expire, turnMs);
         endToolTurn = mcp?.beginTurn(turn);
         const pending = connection.agent.request(acp.methods.agent.session.prompt, {
           sessionId,
           // A leading slash is a command, which has to come first.
-          prompt: [...(briefed === sessionId || prompt.startsWith('/') ? [] : [brief()]), ...promptBlocks(prompt, attachments)],
+          prompt: [...(review || briefed === sessionId || prompt.startsWith('/') ? [] : [brief()]), ...promptBlocks(prompt, attachments)],
         });
         const live = sessionId;
         // A second prompt would cancel Cursor's turn, so it cannot be steered.

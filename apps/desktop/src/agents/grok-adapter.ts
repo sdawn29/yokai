@@ -24,7 +24,7 @@ export function grokAgent(executable: string, workspace: string, additionalRoots
   modelsChanged: (models?: AgentModels) => void, initialModel?: string, tools?: ToolRegistry, initialSettings?: AgentModelSettings,
   trusted = false, review = false) {
   return acpThread({
-    provider: 'grok', workspace, additionalDirectories: additionalRoots, initialModel, initialSettings, modelsChanged, tools,
+    provider: 'grok', workspace, additionalDirectories: additionalRoots, initialModel, initialSettings, modelsChanged, tools, review,
     authMethods: grokAcp.authMethods,
     launch: () => launchGrok(executable, workspace, additionalRoots, trusted, review),
   });

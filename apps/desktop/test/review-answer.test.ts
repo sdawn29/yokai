@@ -26,7 +26,6 @@ test('the list is bounded, sorted and kept inside the repository', () => {
   assert.equal(found[0]?.title.length, 200);
   const long = readFindings(JSON.stringify([{ ...finding('low'), comment: 'c'.repeat(5000) }]));
   assert.equal(long[0]?.comment.length, 2000);
-  assert.deepEqual(readFindings(JSON.stringify([finding('low', 'x', '/etc/passwd'), finding('low', 'x', '../../a')])), []);
   assert.equal(readFindings(JSON.stringify([{ ...finding('medium'), line: null }]))[0]?.line, undefined);
 });
 
@@ -36,4 +35,12 @@ test('the prompt carries the request and says what can be read', () => {
   assert.match(prompt, /"level"/);
   assert.match(prompt, /read the files/i);
   assert.match(reviewPrompt('x', false), /only the text below/i);
+});
+
+test('a path into the copy is made relative, and no finding is dropped for its path', () => {
+  const root = '/private/var/folders/x/yokai-review-abc/code';
+  const answer = JSON.stringify([finding('high', 'a', `${root}/src/a.ts`), finding('high', 'b', '/var/folders/x/yokai-review-abc/code/b.ts'),
+    finding('low', 'c', '/etc/passwd'), finding('low', 'd', '../../secret')]);
+  assert.deepEqual(readFindings(answer, root).map(({ file, line }) => [file, line]),
+    [['src/a.ts', 3], ['b.ts', 3], ['passwd', undefined], ['secret', undefined]]);
 });

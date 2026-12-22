@@ -30,7 +30,7 @@ export const trust = new TrustStore(path.join(app.getPath('userData'), 'trusted-
 const credentials = new CredentialBroker(macKeychain(profileKey));
 export const credentialPrompts = new AbortController();
 export let credentialWrite: Promise<void> | undefined;
-const reviews = createReviews({
+export const reviews = createReviews({
   agents: () => agents.reviewers(),
   external: (id) => agents.externalFactory(id),
   native: (id) => agents.nativeModel(id),

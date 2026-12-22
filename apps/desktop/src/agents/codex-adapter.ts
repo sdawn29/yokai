@@ -62,6 +62,7 @@ export function codexAgent(executable: string, workspace: string, additionalDire
   modelsChanged: (models?: AgentModels) => void, initialModel?: string, tools?: ToolRegistry,
   initialSettings?: AgentModelSettings, ephemeral = false, trusted = false, review = false): AgentThread {
   const lifetime = new AbortController();
+  const turnMs = review ? acpLimits.reviewMs : acpLimits.promptMs;
   const roots = [workspace, ...additionalDirectories];
   const work = new CodexWork();
   let usage: ((usage: AgentUsage) => void) | undefined;
@@ -279,7 +280,7 @@ export function codexAgent(executable: string, workspace: string, additionalDire
           clearTimeout(deadline);
           try { return await ask(); }
           finally {
-            if (!--waiting && active === run && !signal.aborted) deadline = setTimeout(expire, acpLimits.promptMs);
+            if (!--waiting && active === run && !signal.aborted) deadline = setTimeout(expire, turnMs);
           }
         };
         const turn: TurnContext = {
@@ -301,7 +302,7 @@ export function codexAgent(executable: string, workspace: string, additionalDire
             settings: { model: selection.current, reasoning_effort: selection.effort?.current ?? null, developer_instructions: null },
           } }) }, z.object({ turn: z.object({ id }) }));
         const expectedTurnId = run.id = result.turn.id;
-        if (!waiting) deadline = setTimeout(expire, acpLimits.promptMs);
+        if (!waiting) deadline = setTimeout(expire, turnMs);
         context.enableSteering?.(async (text) => {
           if (active !== run || signal.aborted) throw new YokaiError('CANCELLED', 'This turn has ended.');
           await server.request('turn/steer', { threadId: remote, expectedTurnId, input: [textInput(text)] },

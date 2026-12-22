@@ -99,6 +99,7 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
   modelsChanged: (models?: AgentModels) => void, initialModel?: string, tools?: ToolRegistry,
   initialSettings?: AgentModelSettings, ephemeral?: boolean | 'review', load: LoadClaudeSdk = loadClaudeSdk,
   promptMs: number = acpLimits.promptMs): AgentThread {
+  const turnMs = ephemeral === 'review' ? acpLimits.reviewMs : promptMs;
   let connection: Connection | undefined;
   let active: ActiveTurn | undefined;
   let sessionId: string | undefined;
@@ -405,7 +406,7 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
             try {
               return await ask();
             } finally {
-              if (!--waiting && active?.context === turn && !signal.aborted) deadline = setTimeout(expire, promptMs);
+              if (!--waiting && active?.context === turn && !signal.aborted) deadline = setTimeout(expire, turnMs);
             }
           };
           const turn: TurnContext = {
@@ -424,7 +425,7 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
             void current.query.interrupt().catch(() => stop(stopped));
           };
           signal.addEventListener('abort', abort, { once: true });
-          deadline = setTimeout(expire, promptMs);
+          deadline = setTimeout(expire, turnMs);
           const promptId = randomUUID();
           own.add(promptId);
           current.prompts.push(userMessage(content(prompt, attachments), promptId));

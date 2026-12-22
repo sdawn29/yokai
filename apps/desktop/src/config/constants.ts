@@ -41,6 +41,8 @@ export const acpLimits = {
   /** How long a new session has to say which commands it offers. */
   commandsMs: 5_000,
   promptMs: 180_000,
+  /** A review reads a whole change, so its one turn may take as long as the review may. */
+  reviewMs: 600_000,
   cancelGraceMs: 2_000,
   killGraceMs: 1_000,
 } as const;

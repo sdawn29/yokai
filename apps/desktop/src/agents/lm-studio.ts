@@ -63,9 +63,9 @@ export function lmStudio(model: string, port: number): NativeModel {
         (entry.key === model || entry.loaded_instances?.some(({ id }) => id === model)));
       return selected?.capabilities?.trained_for_tool_use === true;
     },
-    async reply(messages, tools, { signal, emitText, emitThought }) {
+    async reply(messages, tools, { signal, emitText, emitThought, maxTokens = nativeLimits.outputTokens }) {
       const body = {
-        model, stream: true, max_tokens: nativeLimits.outputTokens,
+        model, stream: true, max_tokens: maxTokens,
         ...(tools.length ? { tools: tools.map(({ name, description, schema }) => ({
           type: 'function', function: { name, description, parameters: schema },
         })) } : {}),

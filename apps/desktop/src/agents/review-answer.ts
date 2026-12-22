@@ -1,4 +1,5 @@
 /** What a review is asked for, and the one shape its answer is read in. */
+import path from 'node:path';
 import { z } from 'zod';
 import type { ReviewFinding } from '@yokai/sdk';
 import { YokaiError } from '@yokai/workbench-contract';
@@ -26,7 +27,18 @@ export function reviewPrompt(instructions: string, readable: boolean) {
   ].join('\n\n');
 }
 
-export function readFindings(answer: string): ReviewFinding[] {
+/** The path inside the repository. One that points elsewhere keeps only its name, so the finding is not lost. */
+function placed(file: string, line: number | null | undefined, copy?: string) {
+  // The copy's own two folder names, which hold however the system spells the temporary folder above them.
+  const own = copy && `/${path.basename(path.dirname(copy))}/${path.basename(copy)}/`;
+  const from = own ? file.indexOf(own) : -1;
+  const at = own && from >= 0 ? file.slice(from + own.length) : file;
+  if (inside(at)) return { file: at, ...(line && { line }) };
+  const name = at.split(/[/\\]/).pop();
+  return { file: name && name !== '..' ? name : 'unknown' };
+}
+
+export function readFindings(answer: string, copy?: string): ReviewFinding[] {
   const end = answer.lastIndexOf(']');
   // Prose around the list may hold brackets of its own, so each opening one is tried.
   for (let start = answer.indexOf('['), tries = 0; start >= 0 && start < end && tries < 50; start = answer.indexOf('[', start + 1), tries++) {
@@ -38,8 +50,7 @@ export function readFindings(answer: string): ReviewFinding[] {
     }
     const parsed = z.array(finding).safeParse(value);
     if (!parsed.success) break;
-    return parsed.data.filter((item) => inside(item.file))
-      .map(({ line, ...item }) => ({ ...item, ...(line && { line }) }))
+    return parsed.data.map(({ file, line, ...item }) => ({ ...item, ...placed(file, line, copy) }))
       .sort((a, b) => levels.indexOf(a.level) - levels.indexOf(b.level))
       .slice(0, maxFindings);
   }

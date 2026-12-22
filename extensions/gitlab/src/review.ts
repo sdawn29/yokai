@@ -8,7 +8,7 @@ export type Run = { agent: ReviewAgent } & (
   | { status: 'running'; controller: AbortController }
   | { status: 'stopped' }
   | { status: 'failed'; message: string }
-  | { status: 'done'; sha: string; title: string; findings: Finding[]; readCheckout: boolean; ticked: number[]; editing?: number }
+  | { status: 'done'; sha: string; title: string; findings: Finding[]; readCheckout: boolean; left: number; ticked: number[]; editing?: number }
 );
 
 /** A few lines around the one a finding names, as a diff of their own. */
@@ -58,13 +58,18 @@ export function reviews(agents: ExtensionContext['agents'], refresh: () => void)
       const title = named(request.title, `!${iid}`, 256);
       // Bounded as it is sent, where a new line takes two bytes.
       let instructions = `Merge request !${iid}: ${title}\n\n${clip(string(request.description), 4000)}`;
+      const left: string[] = [];
       for (const file of files) {
         const next = `\n\n--- ${string(file.new_path)}\n${string(file.diff)}`;
-        if (Buffer.byteLength(JSON.stringify(instructions + next)) > 70_000) {
-          instructions += '\n\nThe rest of the diff is left out. Read the files.';
-          break;
-        }
-        instructions += next;
+        // Only what does not fit is left out, so a smaller file after a large one is still sent.
+        if (file.too_large === true || file.collapsed === true || Buffer.byteLength(JSON.stringify(instructions + next)) > 66_000) {
+          left.push(`${clip(string(file.new_path), 500)}${file.deleted_file === true ? ' (deleted)' : ''}`);
+        } else instructions += next;
+      }
+      // GitLab sends the first 100 files, and says how many there are.
+      const more = Math.max(0, (parseInt(string(request.changes_count), 10) || 0) - 100);
+      if (left.length || more) {
+        instructions += `\n\nChanges not shown above: ${clip(left.join(', '), 3000)}${more ? `, and ${more} more files` : ''}.`;
       }
       const changed = files.filter((file) => file.deleted_file !== true).map((file) => clip(string(file.new_path), 500));
       const result = await agents.review({ folder, commit, agent: agent.id, instructions, changed }, signal);
@@ -74,7 +79,7 @@ export function reviews(agents: ExtensionContext['agents'], refresh: () => void)
         const shown = finding.line ? snippet(string(diff), finding.line) : undefined;
         return { ...finding, ...(shown && { diff: shown }) };
       });
-      runs.set(at, { status: 'done', agent, sha: commit, title, findings, readCheckout: result.readCheckout,
+      runs.set(at, { status: 'done', agent, sha: commit, title, findings, readCheckout: result.readCheckout, left: left.length + more,
         ticked: findings.map((_, index) => index) });
     } catch (error) {
       if (runs.get(at) !== mine || signal.aborted) return;
@@ -119,9 +124,17 @@ export function reviews(agents: ExtensionContext['agents'], refresh: () => void)
       if (id === 'send') {
         const chosen = now.findings.filter((_, index) => now.ticked.includes(index));
         if (!chosen.length) return { message: 'Choose at least one finding.' };
-        const list = chosen.map((item, index) =>
-          `${index + 1}. [${item.level}] ${item.file}${item.line ? `:${item.line}` : ''}: ${item.title}\n${item.comment}`).join('\n\n');
-        return { draft: clip(`Please look at these review findings on !${iid} (${now.title}).\n\n${list}`, 18_000) };
+        // Whole findings only, and room left in the message box, which takes 8,192 characters.
+        let draft = `Please look at these review findings on !${iid} (${now.title}).`;
+        let fitted = 0;
+        for (const item of chosen) {
+          const next = `${draft}\n\n${fitted + 1}. [${item.level}] ${item.file}${item.line ? `:${item.line}` : ''}: ${item.title}\n${item.comment}`;
+          if (next.length > 7_000) break;
+          draft = next;
+          fitted++;
+        }
+        const over = chosen.length - fitted;
+        return { draft, ...(over && { message: `${over} chosen ${over === 1 ? 'finding' : 'findings'} did not fit in one message.` }) };
       }
       return {};
     },
@@ -130,6 +143,16 @@ export function reviews(agents: ExtensionContext['agents'], refresh: () => void)
       return screen(runs.get(key(folder, iid)), sha, await agents.list().catch(() => []));
     },
   };
+}
+
+/** A view holds only so much: the lines of code go first, then long comments are cut short on screen. */
+function fitted(rows: ViewRow[]) {
+  const size = (items: ViewRow[]) => Buffer.byteLength(JSON.stringify(items));
+  if (size(rows) <= 70_000) return rows;
+  const bare = rows.map((row) => ({ ...row, diff: undefined })).map((row) => JSON.parse(JSON.stringify(row)) as ViewRow);
+  if (size(bare) <= 70_000) return bare;
+  const each = Math.floor(45_000 / bare.length);
+  return bare.map((row) => ({ ...row, text: clip(row.text ?? '', each) }));
 }
 
 const levels: Record<ReviewFinding['level'], { text: string; state: ViewState }> = {
@@ -165,8 +188,10 @@ function screen(run: Run | undefined, sha: string, agents: ReviewAgent[]): ViewB
   }
   const stale: ViewBlock[] = sha === run.sha ? [] : [{ type: 'notice', tone: 'caution', title: 'New commits since this review',
     text: 'Line numbers may have moved.', actions: [{ id: 'again', label: 'Review again' }] }];
-  const unread: ViewBlock[] = run.readCheckout ? []
-    : [{ type: 'text', text: `${run.agent.label} saw only the changed files and the diff.` }];
+  const unread: ViewBlock[] = [
+    ...(run.readCheckout ? [] : [{ type: 'text' as const, text: `${run.agent.label} saw only the changed files and the diff.` }]),
+    ...(run.left ? [{ type: 'text' as const, text: `${run.left} ${run.left === 1 ? 'file was' : 'files were'} left out of this review.` }] : []),
+  ];
   if (!run.findings.length) {
     return [...stale, { type: 'empty', title: 'No findings', description: `${run.agent.label} found nothing to raise.` }, ...unread,
       ...start('Review again')];
@@ -181,7 +206,7 @@ function screen(run: Run | undefined, sha: string, agents: ReviewAgent[]): ViewB
     { type: 'text', text: `Reviewed by ${run.agent.label}`,
       ...(!stale.length && { actions: [{ id: 'again', label: 'Review again', icon: 'refresh' as const }] }) },
     ...unread,
-    { type: 'list', id: 'findings', label: 'Findings', selectable: true, rows },
+    { type: 'list', id: 'findings', label: 'Findings', selectable: true, rows: fitted(rows) },
     { type: 'actions', actions: [{ id: 'send', label: 'Send to thread', style: 'primary' }] },
   ];
 }

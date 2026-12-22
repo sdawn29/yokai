@@ -232,6 +232,11 @@ lines.on('line', (line) => {
     }
     case 'session/prompt': {
       // Yokai leads a session's first prompt with what it is running in.
+      if (params.prompt.at(-1)?.text === 'context check') {
+        update(JSON.stringify(params.prompt));
+        reply(id, { stopReason: 'end_turn' });
+        break;
+      }
       if (params.prompt[0]?.text?.startsWith('<yokai_context>')) {
         if (briefed) { reject(id, 'Briefed twice'); break; }
         briefed = true;

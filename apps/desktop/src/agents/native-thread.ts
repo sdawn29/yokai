@@ -29,6 +29,8 @@ export interface NativeModel {
     signal: AbortSignal;
     emitText(text: string): void;
     emitThought?(text: string): void;
+    /** Room for the answer, when a turn's usual limit is too small. */
+    maxTokens?: number;
   }): Promise<Extract<ConversationMessage, { role: 'assistant' }>>;
 }
 

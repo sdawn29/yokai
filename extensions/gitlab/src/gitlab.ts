@@ -15,9 +15,10 @@ class Missing extends Error {}
 /** The program ran and said no. A call that was stopped or timed out is not this. */
 class Refused extends GitLabProblem {}
 
-function run(program: string, args: string[], signal: AbortSignal, timeout = 20_000) {
+function run(program: string, args: string[], signal: AbortSignal, timeout = 20_000, failed?: (killed: boolean, said: string) => void) {
   return new Promise<string>((resolve, reject) => {
-    execFile(program, args, { signal, timeout, maxBuffer: 32 * 1024 * 1024 }, (error, stdout) => {
+    execFile(program, args, { signal, timeout, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
+      if (error) failed?.(Boolean(error.killed), stderr);
       if (!error) resolve(stdout);
       else if (error.code === 'ENOENT') reject(new Missing());
       else reject(typeof error.code === 'number' ? new Refused('failed') : new GitLabProblem('failed'));
@@ -82,11 +83,22 @@ export async function get(project: Project, endpoint: string, signal: AbortSigna
  * `commit` is what GitLab says the head is, so a fetch of someone else's cannot take its place.
  */
 export async function fetchHead(folder: string, iid: number, commit: string, signal: AbortSignal) {
+  // What git printed only chooses the message. It can hold addresses, so it is never shown.
+  let why = 'The change could not be fetched. Check that git fetch works in this project.';
   try {
     await run('git', ['-C', folder, 'fetch', '--quiet', '--no-tags', '--no-recurse-submodules', 'origin', `refs/merge-requests/${iid}/head`],
-      signal, 120_000);
+      signal, 120_000, (killed, said) => {
+        if (/couldn't find remote ref/i.test(said)) why = 'GitLab no longer keeps this change. It is removed 14 days after a request is closed or merged.';
+        else if (/permission denied|could not read from remote|authentication failed|could not read username/i.test(said)) {
+          why = 'git could not sign in to the remote. Check that git fetch works in this project.';
+        } else if (killed) why = 'git fetch took too long.';
+      });
+  } catch {
+    throw new Error(why);
+  }
+  try {
     await run('git', ['-C', folder, 'cat-file', '-e', `${commit}^{commit}`], signal);
   } catch {
-    throw new Error('The change could not be fetched. Check that git fetch works in this project. GitLab removes it 14 days after a request is closed or merged.');
+    throw new Error('The request changed while it was fetched. Refresh and review again.');
   }
 }

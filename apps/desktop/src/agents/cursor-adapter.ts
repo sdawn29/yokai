@@ -23,7 +23,7 @@ export function launchCursor(executable: string, workspace: string, additionalRo
 export function cursorAgent(executable: string, workspace: string, additionalRoots: string[],
   modelsChanged: (models?: AgentModels) => void, initialModel?: string, tools?: ToolRegistry, initialSettings?: AgentModelSettings, review = false) {
   return acpThread({
-    provider: 'cursor', workspace, additionalDirectories: additionalRoots, initialModel, initialSettings, modelsChanged, tools,
+    provider: 'cursor', workspace, additionalDirectories: additionalRoots, initialModel, initialSettings, modelsChanged, tools, review,
     launch: () => launchCursor(executable, workspace, additionalRoots, true, review),
   });
 }

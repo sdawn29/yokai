@@ -14,12 +14,20 @@ import { grokAgent } from '../src/agents/grok-adapter';
 import { fakeClaudeSdk } from './fixtures/claude-sdk';
 
 async function fixture(context: TestContext, name: string) {
-  const workspace = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-review-test-')));
+  const workspace = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-providers-test-')));
   context.after(() => rm(workspace, { recursive: true, force: true }));
   const executable = path.join(workspace, name);
   await copyFile(path.resolve('test/fixtures', name), executable);
   await chmod(executable, 0o700);
   return { workspace, executable };
+}
+
+/** The delays asked of the clock, to see how long a turn is given. */
+function clock(context: TestContext) {
+  const asked: unknown[] = [];
+  const real = globalThis.setTimeout;
+  context.mock.method(globalThis, 'setTimeout', ((...args: Parameters<typeof setTimeout>) => { asked.push(args[1]); return real(...args); }) as typeof setTimeout);
+  return { given: () => asked.includes(600_000) && !asked.includes(180_000) };
 }
 
 async function ask(context: TestContext, thread: AgentThread, prompt: string) {
@@ -32,11 +40,14 @@ async function ask(context: TestContext, thread: AgentThread, prompt: string) {
 }
 
 test('Claude reviews with read tools only, no settings, no hooks and no MCP', async (context) => {
+  const time = clock(context);
   const sdk = fakeClaudeSdk();
   const thread = claudeAgent('/opt/claude', '/work', [], () => {}, undefined, undefined, undefined, 'review', sdk.load);
   context.after(() => thread.close());
   void ask(context, thread, 'Review').catch(() => {});
   while (!sdk.queries[0]) await sleep(5);
+  for (let i = 0; i < 100 && !time.given(); i++) await sleep(5);
+  assert.ok(time.given(), 'a review turn gets the review time');
   const { options } = sdk.queries[0];
   assert.deepEqual(options.tools, ['Read', 'Grep', 'Glob']);
   assert.deepEqual(options.disallowedTools, ['Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch']);
@@ -50,28 +61,40 @@ test('Claude reviews with read tools only, no settings, no hooks and no MCP', as
 });
 
 test('Codex reviews in its read-only sandbox with the person’s MCP servers, apps and plugins off', async (context) => {
+  const time = clock(context);
   const { workspace, executable } = await fixture(context, 'codex-server.mjs');
   const thread = codexAgent(executable, workspace, [], () => {}, undefined, undefined, undefined, true, false, true);
   const seen = JSON.parse(await ask(context, thread, 'review launch')) as Record<string, unknown>;
   assert.deepEqual(seen.config, { mcp_servers: { mine: { enabled: false }, other: { enabled: false } }, features: { apps: false, plugins: false }, web_search: 'disabled' });
   assert.deepEqual(seen.sandbox, { type: 'readOnly', networkAccess: false });
   assert.equal(seen.developer, null);
+  assert.ok(time.given());
 });
 
 test('Grok Build reviews in its smallest sandbox, asking nothing, without folder trust', async (context) => {
+  const time = clock(context);
   const { workspace, executable } = await fixture(context, 'grok-acp.mjs');
   const thread = grokAgent(executable, workspace, [], () => {}, undefined, undefined, undefined, true, true);
   const argv = JSON.parse((await ask(context, thread, 'argv')).replace(/^[^[]*/, '')) as string[];
   assert.ok(!argv.includes('--trust'));
   assert.deepEqual(argv.slice(argv.indexOf('--sandbox'), argv.indexOf('agent')), ['--sandbox', 'minimal', '--permission-mode', 'dontAsk']);
+  assert.ok(time.given());
+});
+
+test('a review over ACP carries its prompt alone, with nothing asking for Markdown', async (context) => {
+  const { workspace, executable } = await fixture(context, 'grok-acp.mjs');
+  const thread = grokAgent(executable, workspace, [], () => {}, undefined, undefined, undefined, false, true);
+  assert.doesNotMatch(await ask(context, thread, 'context check'), /yokai_context/);
 });
 
 test('Cursor reviews in its sandbox and Q&A mode', async (context) => {
+  const time = clock(context);
   const { workspace, executable } = await fixture(context, 'cursor-acp.mjs');
   const thread = cursorAgent(executable, workspace, [], () => {}, undefined, undefined, { askMode: true }, true);
   const seen = JSON.parse(await ask(context, thread, 'review launch')) as { argv: string[]; mode: string };
   assert.deepEqual(seen.argv, ['--trust', '--sandbox', 'enabled', 'acp']);
   assert.equal(seen.mode, 'ask');
+  assert.ok(time.given());
 });
 
 test('a review runs in the folder it is given and leaves it there', async (context) => {

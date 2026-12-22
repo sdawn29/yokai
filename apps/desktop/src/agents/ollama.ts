@@ -31,10 +31,10 @@ export function ollama(model: string, port: number): NativeModel {
       if (!result.success) throw new YokaiError('PROTOCOL', 'Ollama returned invalid model capabilities.');
       return result.data.capabilities.includes('tools');
     },
-    async reply(messages, tools, { signal, emitText, emitThought }) {
+    async reply(messages, tools, { signal, emitText, emitThought, maxTokens = nativeLimits.outputTokens }) {
       const requestBody = {
         model, stream: true,
-        options: { num_predict: nativeLimits.outputTokens },
+        options: { num_predict: maxTokens },
         tools: tools.map(({ name, description, schema }) => ({ type: 'function', function: { name, description, parameters: schema } })),
         messages: messages.map((message) => ({
           role: message.role, content: message.text,

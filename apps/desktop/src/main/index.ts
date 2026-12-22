@@ -10,7 +10,7 @@ import { fullscreenChanged, workbenchChannels } from '@yokai/workbench-contract/
 import type { IpcHandlers } from './ipc';
 import { folderTrust, log, preferences, primary, projects, quitting, setWindow, settings, startQuitting, storage, window } from './runtime';
 import { framePolicies, loadWorkbenchAssets } from './assets';
-import { credentialPrompts, credentialWrite, manager, restoreExtensions, trust } from './extensions';
+import { credentialPrompts, credentialWrite, manager, restoreExtensions, reviews, trust } from './extensions';
 import { agents, applyPreferences, createAgents, history, savedHistoryError } from './agents';
 import { cancelOperations } from './operations';
 import { terminals } from './workspaces';
@@ -101,8 +101,9 @@ function startupFailure(error: unknown) {
 
 void app.whenReady().then(async () => {
   // Copies a quit or a crash left behind.
-  void removeLeftoverReviews().catch(() => {});
   if (!primary) return;
+  // Only the one instance that runs: a second launch would remove the copy a review is reading.
+  void removeLeftoverReviews().catch(() => {});
   app.dock?.setIcon(appIcon);
   const [, providers] = await Promise.all([
     storage.initialize().catch(() => {}), settings.load(), folderTrust.load(), preferences.load(),
@@ -154,6 +155,8 @@ app.on('before-quit', (event) => {
   startQuitting();
   credentialPrompts.abort();
   terminals.dispose();
-  void Promise.allSettled([cancelOperations(true), manager.shutdown(), setup.dispose().then(() => settings.flush()), preferences.flush(), trust.flush(), credentialWrite])
+  // Its agent is ended and its copy removed before the app goes, but quitting does not hang on it.
+  const reviewsClosed = Promise.race([reviews.close(), new Promise((resolve) => { setTimeout(resolve, 5_000).unref(); })]);
+  void Promise.allSettled([reviewsClosed, cancelOperations(true), manager.shutdown(), setup.dispose().then(() => settings.flush()), preferences.flush(), trust.flush(), credentialWrite])
     .then(() => history.flush()).finally(() => { storage.close(); app.quit(); });
 });

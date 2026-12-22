@@ -59,3 +59,32 @@ test('one review at a time, only with a connected agent, and stopping ends it', 
   await assert.rejects(first, { code: 'CANCELLED' });
   await service.review('GitLab', { ...input, agent: 'ollama' }, signal());
 });
+
+test('Grok says what stays allowed, as Cursor does', async () => {
+  const asked: Confirmation[] = [];
+  const service = createReviews({ agents: () => [{ id: 'grok' }], external: () => () => ({ run: async () => {}, close: () => {} }),
+    native: () => undefined, confirm: async (question) => { asked.push(question); return false; }, checkout: async () => { throw new Error('unused'); } });
+  await assert.rejects(service.review('GitLab', { ...input, agent: 'grok' }, signal()), { code: 'CANCELLED' });
+  assert.match(asked[0]!.body!, /could use them/);
+});
+
+test('closing stops the review and waits until its copy is gone', async () => {
+  let removed = false;
+  const service = createReviews({
+    agents: () => [{ id: 'codex' }],
+    external: () => () => ({
+      run: (_input, turn) => new Promise<void>((_, reject) => turn.signal.addEventListener('abort', () => reject(new Error('stopped')))),
+      close: () => {},
+    }),
+    native: () => undefined, confirm: async () => true,
+    checkout: async (_folder, _commit, _signal, use) => {
+      try { return await use(process.cwd()); }
+      finally { await new Promise((resolve) => setTimeout(resolve, 20)); removed = true; }
+    },
+  });
+  const running = assert.rejects(service.review('GitLab', input, signal()), { code: 'CANCELLED' });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await service.close();
+  assert.ok(removed);
+  await running;
+});
