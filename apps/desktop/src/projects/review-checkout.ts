@@ -1,11 +1,11 @@
 /** A copy of one commit for an agent to read. It is someone else's code, so nothing in it may run or configure anything. */
 import { execFile } from 'node:child_process';
-import { mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { devNull, tmpdir } from 'node:os';
+import { mkdir, mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { YokaiError } from '@yokai/workbench-contract';
-import { filtersOff, hardening } from './workspace-changes';
+import { git } from './workspace-changes';
 
 const run = promisify(execFile);
 const prefix = 'yokai-review-';
@@ -13,10 +13,16 @@ const prefix = 'yokai-review-';
 const agentNames = new Set(['.git', '.claude', '.codex', '.cursor', '.grok', '.agents', '.mcp.json', '.cursorrules',
   'agents.md', 'agents.override.md', 'agents.local.md', 'agent.md', 'claude.md', 'claude.local.md', 'grok.md']);
 
+const remove = (at: string) => rm(at, { recursive: true, force: true });
+/** As a disk that ignores case compares names, which also takes `\u017f` for `s`. */
+const folded = (name: string) => name.normalize('NFKC').toUpperCase().toLowerCase();
+
 async function clean(folder: string) {
+  // By name too: whatever the disk itself takes to be one of these is what an agent would open.
+  for (const name of agentNames) await remove(path.join(folder, name));
   for (const entry of await readdir(folder, { withFileTypes: true })) {
     const at = path.join(folder, entry.name);
-    if (agentNames.has(entry.name.toLowerCase())) await rm(at, { recursive: true, force: true });
+    if (agentNames.has(folded(entry.name))) await remove(at);
     else if (entry.isDirectory()) await clean(at);
   }
 }
@@ -26,13 +32,19 @@ export async function withReviewCheckout<T>(repository: string, commit: string, 
   const root = await realpath(await mkdtemp(path.join(tmpdir(), prefix)));
   try {
     const folder = path.join(root, 'code');
-    // An index of its own, so the person's index and working copy are not touched, and nothing is registered.
+    const objects = (await git(repository, ['rev-parse', '--path-format=absolute', '--git-path', 'objects'], signal)).toString('utf8').trim();
+    // An empty repository of our own that borrows the person's objects. No configuration of the repository
+    // or the person is read, so no filter or hook exists, and nothing can be written to the repository.
     const env = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))),
-      ...await filtersOff(repository, signal), GIT_INDEX_FILE: path.join(root, 'index'), GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' };
-    const git = (...args: string[]) => run('git', ['-C', repository, ...hardening, '-c', 'core.symlinks=false', ...args],
-      { env, signal, timeout: 120_000, maxBuffer: 1024 * 1024 });
-    await git('read-tree', commit);
-    await git('checkout-index', '--all', '--force', `--prefix=${folder}/`);
+      GIT_DIR: path.join(root, 'git'), GIT_ALTERNATE_OBJECT_DIRECTORIES: objects,
+      GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: devNull, GIT_ATTR_NOSYSTEM: '1',
+      GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0', GIT_LFS_SKIP_SMUDGE: '1' };
+    const own = (...args: string[]) => run('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.symlinks=false',
+      '-c', `core.attributesFile=${devNull}`, ...args], { cwd: root, env, signal, timeout: 120_000, maxBuffer: 1024 * 1024 });
+    await own('init', '--quiet', '--bare', '--template=', ...(commit.length === 64 ? ['--object-format=sha256'] : []));
+    await mkdir(folder);
+    await own(`--work-tree=${folder}`, 'read-tree', commit);
+    await own(`--work-tree=${folder}`, 'checkout-index', '--all', '--force');
     await clean(folder);
     signal.throwIfAborted();
     return await use(folder);

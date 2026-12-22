@@ -59,6 +59,39 @@ test('the copy is removed after success, failure and stopping', async (context) 
   assert.ok(await missing(folder));
 });
 
+test('names the disk folds to an agent file are removed too', async (context) => {
+  const { root, git } = await repository(context);
+  const names = ['a/AGENT\u017f.md', 'a/.cur\u017for/hooks.json'];
+  for (const name of names) {
+    await mkdir(path.dirname(path.join(root, name)), { recursive: true });
+    await writeFile(path.join(root, name), 'run me');
+  }
+  git('add', '-A');
+  git('commit', '-qm', 'two');
+  await withReviewCheckout(root, git('rev-parse', 'HEAD'), signal(), async (folder) => {
+    for (const name of ['a/AGENTS.md', 'a/.cursor/hooks.json', ...names]) assert.ok(await missing(path.join(folder, name)), name);
+  });
+});
+
+test('no git setting of the repository or the person runs during the checkout', async (context) => {
+  const { root, git } = await repository(context);
+  const ran = (name: string) => `touch '${path.join(root, name)}'; cat`;
+  await writeFile(path.join(root, '.gitattributes'), '*.ts filter=mine\n*.md filter=theirs\n');
+  await writeFile(path.join(root, 'note.md'), 'text');
+  git('add', '-A');
+  git('commit', '-qm', 'two');
+  git('config', 'filter.mine.smudge', ran('local-filter'));
+  git('config', 'hook.x.command', `touch '${path.join(root, 'config-hook')}'`);
+  git('config', 'hook.x.event', 'post-index-change');
+  const home = await mkdtemp(path.join(tmpdir(), 'yokai-test-home-'));
+  await writeFile(path.join(home, '.gitconfig'), `[filter "theirs"]\n\tsmudge = ${JSON.stringify(ran('global-filter'))}\n`);
+  const before = process.env.HOME;
+  process.env.HOME = home;
+  context.after(async () => { process.env.HOME = before; await rm(home, { recursive: true, force: true }); });
+  await withReviewCheckout(root, git('rev-parse', 'HEAD'), signal(), async () => {});
+  for (const name of ['local-filter', 'global-filter', 'config-hook', 'ran']) assert.ok(await missing(path.join(root, name)), name);
+});
+
 test('only a full commit id is checked out', async (context) => {
   const { root } = await repository(context);
   for (const commit of ['main', 'HEAD', '--all', 'abc123']) {
