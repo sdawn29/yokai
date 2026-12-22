@@ -18,6 +18,8 @@ export type Screen = ScreenState & {
   setTicked(list: string, row: string, on: boolean): void;
   act(ref: ViewActionRef): void;
   command(id: string): void;
+  open(url: string): void;
+  copy(text: string): Promise<unknown>;
 };
 
 /** What was typed into each view, kept while its page or tab is not on screen. Dialogs are not kept. */
@@ -82,6 +84,8 @@ export function ViewScreen({ viewId, scope, onOpen }: { viewId: string; scope?: 
       },
       setTicked: (list, row, on) => set(tick(state, list, row, on)),
       act: (ref) => send(ref, state),
+      open: (url) => void workbenchClient.agents.openReplyLink(url),
+      copy: (text) => workbenchClient.agents.copyReplyCode(text),
       command: (id) => start((signal, done) => {
         action.reset();
         command.mutate({ id, signal }, { onSettled: done });

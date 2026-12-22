@@ -1,4 +1,4 @@
-import { BlocksIcon, Button, CollapseIcon, DiffIcon, ExpandIcon, FolderIcon, GhostIcon, GlobeIcon, PanelRightCloseIcon, PaneTabs, StatusLabel, TerminalIcon,
+import { BlocksIcon, BranchIcon, Button, CollapseIcon, DiffIcon, ExpandIcon, FolderIcon, GhostIcon, GlobeIcon, PanelRightCloseIcon, PaneTabs, StatusLabel, TerminalIcon,
   Toggle, FileTypeIcon, IconButton, Keycaps, SubagentsIcon } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import type { PaneView } from '../../../app/workspace-frame';
@@ -66,6 +66,8 @@ const kinds = {
 } satisfies Record<'browser' | 'changes' | 'files' | 'subagents' | 'terminal', unknown>;
 
 const nameOf = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
+
+const viewIcon = (icon?: 'branch') => icon === 'branch' ? <BranchIcon size={16} /> : <BlocksIcon size={16} />;
 
 export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile, scope, savedFilesPane, turn, earlierTurn, onLatestTurn, onOpenActivity, onActivityHandled, tabs, tab, onPaneChange, onCloseTab, work, view: { full, setFull } }: {
   view: PaneView;
@@ -160,14 +162,14 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
     ...offered.map((value) => ({ value: value as WorkspacePaneTab, ...kinds[value], shortcut: value === 'changes' ? changesHint
       : value === 'subagents' ? undefined : value === 'browser' ? browserHint : value === 'terminal' ? (open.some(isTerminalTab) ? undefined : terminalHint)
       : open.some(isFilesTab) ? newFilesHint : filesHint })),
-    ...paneViews.map(({ id, title }) => ({ value: `view:${id}` as WorkspacePaneTab, label: title, icon: <BlocksIcon size={16} />, shortcut: undefined })),
+    ...paneViews.map(({ id, title, icon }) => ({ value: `view:${id}` as WorkspacePaneTab, label: title, icon: viewIcon(icon), shortcut: undefined })),
   ];
 
   return <PaneTabs label="Open tabs" value={active}
     tabs={open.map((value) => {
       const view = paneView(value);
       if (view) {
-        return { value, label: view.title, icon: <BlocksIcon size={16} />,
+        return { value, label: view.title, icon: viewIcon(view.icon),
           content: <div className="h-full overflow-y-auto overscroll-contain p-3">
             <div className="grid gap-3 [&>button]:w-fit"><ViewScreen key={view.id} viewId={view.id} scope={scope} onOpen={openView} /></div>
           </div> };

@@ -1,10 +1,12 @@
 import type { ExtensionModule } from '@yokai/sdk';
 import { registerBlocks } from './blocks';
+import { registerBrowse } from './browse';
 
 const extension: ExtensionModule = {
   activate({ commands, views, tools, log }) {
     let count = 0;
     registerBlocks(views);
+    registerBrowse(views);
     commands.register('example.hello.greet', ({ signal }) => {
       signal.throwIfAborted();
       count += 1;

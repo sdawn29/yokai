@@ -544,3 +544,55 @@ test('a trusted extension is back after a restart, disabled if left so, and asks
   await openExtensions();
   await page.getByText('No extensions yet').waitFor();
 });
+
+test('a pane view opens a row, moves between tabs, goes back, copies and follows a link', { timeout: 60_000 }, async (context) => {
+  const { application, page } = await launchWorkbench(context, false, false, {
+    prepareProfile: filesProfile(randomUUID(), randomUUID(), randomUUID()),
+  });
+  await page.getByRole('link', { name: 'Extensions', exact: true }).click();
+  await page.getByRole('button', { name: 'Add Hello Yokai' }).click();
+  await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).waitFor();
+  await application.evaluate(({ clipboard, shell }) => {
+    const seen = globalThis as unknown as { copied: string[]; opened: string[] };
+    seen.copied = [];
+    seen.opened = [];
+    clipboard.writeText = async (text) => { seen.copied.push(text); };
+    shell.openExternal = async (url) => { seen.opened.push(url); };
+  });
+  const seen = () => application.evaluate(() => {
+    const { copied, opened } = globalThis as unknown as { copied: string[]; opened: string[] };
+    return { copied, opened };
+  });
+  await openThread(page, 'Files conversation', 'saved draft');
+  const expand = page.getByRole('button', { name: 'Expand right sidebar' });
+  if (await expand.isVisible()) await expand.click();
+  const pane = sidePane(page);
+  await pane.getByRole('button', { name: 'Add to the side pane' }).click();
+  await page.getByRole('menuitem', { name: 'Browse' }).click();
+
+  const row = pane.getByRole('button', { name: /Cache the model list/ });
+  await row.focus();
+  await page.keyboard.press('Enter');
+  await pane.getByRole('button', { name: 'Back' }).waitFor();
+  await pane.getByRole('img', { name: 'into' }).waitFor();
+  await pane.getByRole('button', { name: 'Copy branch name' }).click();
+  await pane.getByRole('button', { name: 'Copy command' }).click();
+  await pane.getByRole('button', { name: 'Open in browser' }).click();
+
+  await pane.getByRole('tab', { name: 'Overview' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  const file = pane.getByRole('button', { name: /src\/cache\.ts/ });
+  await file.click();
+  await pane.getByText('after').waitFor();
+  await file.click();
+  await pane.getByText('after').waitFor({ state: 'detached' });
+  await pane.getByRole('tab', { name: 'Comments' }).click();
+  await pane.getByText('Should this expire?').waitFor();
+
+  await pane.getByRole('button', { name: 'Back' }).click();
+  await pane.getByRole('button', { name: 'Read the docs' }).click();
+  await row.waitFor();
+  assert.deepEqual(await seen(), { copied: ['model-cache', 'npm run example'],
+    opened: ['https://example.invalid/1', 'https://example.invalid/docs'] });
+});
