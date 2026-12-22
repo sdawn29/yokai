@@ -1,0 +1,226 @@
+/** What the Merge requests tab shows. GitLab's text is untrusted and is only ever shown as text. */
+import type { ViewBlock, ViewRow, ViewState } from '@yokai/sdk';
+import { get, GitLabProblem, openProject } from './gitlab';
+import type { Project } from './gitlab';
+
+export type Place = { whose: 'review' | 'yours'; tab: 'overview' | 'changes' | 'comments'; open?: number; file?: string };
+
+type Record_ = Record<string, unknown>;
+const record = (value: unknown): Record_ => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new GitLabProblem('failed');
+  return value as Record_;
+};
+const records = (value: unknown): Record_[] => {
+  if (!Array.isArray(value)) throw new GitLabProblem('failed');
+  return value.map(record);
+};
+const string = (value: unknown) => typeof value === 'string' ? value : '';
+const number = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0;
+const username = (value: unknown) => string(value && typeof value === 'object' ? (value as Record_).username : '') || 'unknown';
+
+/** Cuts to a number of bytes without splitting a character. */
+function clip(text: string, bytes: number) {
+  const buffer = Buffer.from(text);
+  return buffer.length <= bytes ? text : buffer.subarray(0, bytes).toString('utf8').replace(/�+$/, '');
+}
+const named = (text: unknown, fallback: string, length = 120) => clip(string(text).trim(), length) || fallback;
+
+const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+function age(value: unknown) {
+  const seconds = (Date.parse(string(value)) - Date.now()) / 1000;
+  if (!Number.isFinite(seconds)) return 'at an unknown time';
+  for (const [unit, size] of [['year', 31_536_000], ['month', 2_592_000], ['day', 86_400], ['hour', 3600], ['minute', 60]] as const) {
+    if (Math.abs(seconds) >= size) return relative.format(Math.round(seconds / size), unit);
+  }
+  return 'just now';
+}
+
+function webLink(value: unknown) {
+  const url = URL.parse(string(value));
+  return url?.protocol === 'https:' && !url.username && !url.password && url.href.length <= 2048 ? url.href : undefined;
+}
+
+const pipelines: Record<string, ViewState> = {
+  success: 'on', failed: 'failed', running: 'running', pending: 'running', preparing: 'running', created: 'running',
+  waiting_for_resource: 'running', manual: 'attention', scheduled: 'attention', canceled: 'off', canceling: 'off', skipped: 'off',
+};
+const words: Record<string, string> = { success: 'passed', waiting_for_resource: 'waiting', canceling: 'canceled' };
+function pipelineStatus(status: unknown) {
+  const value = string(status);
+  return Object.hasOwn(pipelines, value)
+    ? { text: `Pipeline ${words[value] ?? value}`, state: pipelines[value]! } : undefined;
+}
+
+const again = (label: string) => [{ id: 'refresh', label }];
+const empty = (title: string, description: string, retry?: string): ViewBlock =>
+  ({ type: 'empty', title, description, ...(retry && { actions: again(retry) }) });
+const command = (text: string): ViewBlock => ({ type: 'text', text, copy: true });
+
+function problemScreen(problem: GitLabProblem, place: Place): ViewBlock[] {
+  switch (problem.problem) {
+    case 'no-project': return [empty('Open a project', 'Merge requests are shown for the open project.')];
+    case 'not-gitlab': return [empty('No GitLab remote', 'This project does not point at GitLab.')];
+    case 'no-tool': return [empty('The glab tool is not installed', 'The extension reads GitLab through glab.', 'Check again'), command('brew install glab')];
+    case 'signin': return [empty('Sign in to GitLab', 'Run this in a terminal. Yokai stores no token.', 'Check again'),
+      command(`glab auth login --hostname ${problem.host}`)];
+    case 'failed': return place.open
+      ? [{ type: 'heading', title: `!${place.open}`, back: { id: 'back' } }, empty('This request could not be loaded', 'GitLab did not answer.', 'Try again')]
+      : [empty('Merge requests could not be loaded', 'GitLab did not answer. Check your connection.', 'Try again')];
+  }
+}
+
+export async function screen(folder: string | undefined, place: Place, signal: AbortSignal): Promise<ViewBlock[]> {
+  // Under the host's own limit, so a slow GitLab gives a screen and not a stopped extension.
+  const limited = AbortSignal.any([signal, AbortSignal.timeout(25_000)]);
+  try {
+    const project = await openProject(folder, limited);
+    const read = (endpoint: string) => get(project, endpoint, limited);
+    return place.open ? await detail(read, place, place.open) : await list(project, read, place);
+  } catch (error) {
+    if (error instanceof GitLabProblem) return problemScreen(error, place);
+    throw error;
+  }
+}
+
+type Read = (endpoint: string) => Promise<unknown>;
+/** For what a screen can do without. */
+const optional = (read: Read, endpoint: string) => read(endpoint).then(records).catch(() => []);
+
+async function list(project: Project, read: Read, place: Place): Promise<ViewBlock[]> {
+  const page = (index: number) => read(`merge_requests?state=opened&per_page=100&page=${index}`).then(records);
+  const [first, runs, user] = await Promise.all([page(1), optional(read, 'pipelines?per_page=100'), read('/user').then(record)]);
+  const second = first.length === 100 ? await page(2) : [];
+  const all = [...first, ...second];
+  const row = (item: Record_): ViewRow => {
+    const iid = number(item.iid);
+    const comments = number(item.user_notes_count);
+    const status = pipelineStatus(runs.find((run) => run.sha === item.sha)?.status);
+    return {
+      id: `mr${iid}`, title: named(item.title, `!${iid}`, 256),
+      meta: [`!${iid}`, named(username(item.author), 'unknown'), age(item.created_at), ...(comments ? [`${comments} ${comments === 1 ? 'comment' : 'comments'}`] : [])].join(', '),
+      ...(status && { status }), open: { id: 'open', args: iid },
+    };
+  };
+  const current = project.branch
+    ? all.find((item) => item.source_branch === project.branch && item.source_project_id === item.target_project_id) : undefined;
+  const me = username(user);
+  const yours = all.filter((item) => username(item.author) === me);
+  const others = all.filter((item) => username(item.author) !== me);
+  const shown = place.whose === 'yours' ? yours : others;
+  return [
+    { type: 'text', text: project.path },
+    { type: 'actions', actions: again('Refresh') },
+    ...(current ? [{ type: 'list' as const, id: 'branch', label: 'This branch', rows: [row(current)] }]
+      : project.branch ? [{ type: 'text' as const, text: `${clip(project.branch, 256)} has no merge request.` }] : []),
+    { type: 'field', id: 'whose', label: 'Whose requests', kind: 'tabs', value: place.whose, changes: true,
+      options: [{ value: 'review', label: 'For review', suffix: String(others.length) }, { value: 'yours', label: 'Yours', suffix: String(yours.length) }] },
+    shown.length
+      ? { type: 'list', id: 'requests', label: 'Merge requests', searchable: true, rows: shown.slice(0, 200).map(row) }
+      : place.whose === 'yours' ? empty('No requests of yours', 'Requests you open appear here.') : empty('Nothing to review', 'New requests from others appear here.'),
+    ...(second.length === 100 ? [{ type: 'text' as const, text: 'Only the newest 200 are shown.' }] : []),
+  ];
+}
+
+async function detail(read: Read, place: Place, iid: number): Promise<ViewBlock[]> {
+  const at = `merge_requests/${iid}`;
+  const request = record(await read(at));
+  const link = webLink(request.web_url);
+  const state = request.state === 'merged' ? { text: 'Merged', state: 'on' as const }
+    : request.state === 'closed' ? { text: 'Closed', state: 'off' as const } : { text: 'Open', state: 'off' as const };
+  const files = string(request.changes_count).slice(0, 8);
+  const head: ViewBlock[] = [
+    { type: 'heading', title: `!${iid}`, back: { id: 'back' }, ...(link && { link }) },
+    { type: 'text', text: named(request.title, `!${iid}`, 256), strong: true },
+    { type: 'status', ...state },
+    { type: 'text', text: `${named(username(request.author), 'unknown')}, ${age(request.created_at)}` },
+    { type: 'branches', source: named(request.source_branch, 'unknown', 256), target: named(request.target_branch, 'unknown', 256) },
+    { type: 'field', id: 'tab', label: 'Merge request', kind: 'tabs', value: place.tab, changes: true, options: [
+      { value: 'overview', label: 'Overview' },
+      { value: 'changes', label: 'Changes', ...(files && { suffix: files }) },
+      { value: 'comments', label: 'Comments', suffix: String(number(request.user_notes_count)).slice(0, 8) },
+    ] },
+  ];
+  const body = place.tab === 'changes' ? await changes(read, at, place.file, link)
+    : place.tab === 'comments' ? await comments(read, at) : await overview(read, at, request);
+  return [...head, ...body];
+}
+
+async function overview(read: Read, at: string, request: Record_): Promise<ViewBlock[]> {
+  const [runs, approval] = await Promise.all([
+    optional(read, `${at}/pipelines`), read(`${at}/approvals`).then(record).catch(() => undefined),
+  ]);
+  const rows: ViewRow[] = [];
+  const run = runs[0];
+  const status = pipelineStatus(run?.status);
+  if (run && status) {
+    const failed = run.status === 'failed'
+      ? (await optional(read, `pipelines/${number(run.id)}/jobs?per_page=100`)).filter((job) => job.status === 'failed').map((job) => string(job.name)) : [];
+    rows.push({ id: 'pipeline', title: status.text, status: { text: status.text.slice('Pipeline '.length), state: status.state },
+      ...(failed.length && { meta: clip(`Failed: ${failed.join(', ')}`, 512) }) });
+  }
+  if (approval) {
+    const by = Array.isArray(approval.approved_by)
+      ? approval.approved_by.map((item) => username((item as Record_ | null)?.user)) : [];
+    const left = number(approval.approvals_left);
+    const approved = approval.approved === true && !left;
+    rows.push({ id: 'approval', title: approved ? 'Approved' : left ? `Needs ${left} ${left === 1 ? 'approval' : 'approvals'}` : 'Not approved',
+      status: { text: approved ? 'Approved' : 'Waiting', state: approved ? 'on' : 'off' },
+      ...(by.length && { meta: clip(`Approved by ${by.join(', ')}`, 512) }) });
+  }
+  const description = string(request.description).trim();
+  const shown = clip(description, 4096);
+  return [
+    ...(request.has_conflicts === true && request.state === 'opened'
+      ? [{ type: 'notice' as const, tone: 'caution' as const, title: 'This branch has conflicts', text: 'Resolve them in the branch before it can merge.' }] : []),
+    ...(shown ? [{ type: 'text' as const, text: shown }] : []),
+    ...(shown !== description ? [{ type: 'text' as const, text: 'The rest is in GitLab.' }] : []),
+    ...(rows.length ? [{ type: 'list' as const, id: 'checks', label: 'Checks', rows }] : []),
+  ];
+}
+
+async function changes(read: Read, at: string, open: string | undefined, link: string | undefined): Promise<ViewBlock[]> {
+  const files = records(await read(`${at}/diffs?per_page=100`)).slice(0, 100);
+  let large = false;
+  const rows = files.map((file, index): ViewRow => {
+    const path = named(file.new_path, `File ${index + 1}`, 256);
+    const diff = string(file.diff);
+    const lines = diff.split('\n');
+    // Measured as it is sent, where a new line or a tab takes two bytes.
+    const tooLarge = file.too_large === true || file.collapsed === true || Buffer.byteLength(JSON.stringify(diff)) > 61_440;
+    const chosen = open === path;
+    if (chosen && tooLarge) large = true;
+    return {
+      id: `f${index}`, title: path, open: { id: 'file', args: path },
+      lines: { added: lines.filter((line) => line.startsWith('+')).length, removed: lines.filter((line) => line.startsWith('-')).length },
+      ...(tooLarge ? { meta: 'This file is too large to show' } : !diff ? { meta: 'No text changes' } : chosen ? { diff } : {}),
+    };
+  });
+  return [
+    rows.length ? { type: 'list', id: 'files', label: 'Files', rows } : empty('No changes', 'This request changes no files.'),
+    ...(large && link ? [{ type: 'actions' as const, actions: [{ id: 'gitlab', label: 'Open in GitLab', link }] }] : []),
+    ...(files.length === 100 ? [{ type: 'text' as const, text: 'Only the first 100 files are shown.' }] : []),
+  ];
+}
+
+async function comments(read: Read, at: string): Promise<ViewBlock[]> {
+  const discussions: Record_[] = [];
+  // ponytail: three pages, oldest first. A request with more loses the newest; page from the end if that happens.
+  for (let index = 1; index <= 3; index++) {
+    const page = records(await read(`${at}/discussions?per_page=100&page=${index}`));
+    discussions.push(...page);
+    if (page.length < 100) break;
+  }
+  const notes = discussions.flatMap((item) => records(item.notes)).filter((item) => item.system !== true)
+    .sort((a, b) => string(a.created_at).localeCompare(string(b.created_at)));
+  if (!notes.length) return [{ type: 'empty', title: 'No comments yet' }];
+  return [
+    ...(notes.length > 30 ? [{ type: 'text' as const, text: 'Only the newest 30 are shown.' }] : []),
+    ...notes.slice(-30).map((item): ViewBlock => {
+      const position = item.position && typeof item.position === 'object' ? item.position as Record_ : undefined;
+      const file = string(position?.new_path);
+      const line = number(position?.new_line);
+      return { type: 'comment', author: named(username(item.author), 'unknown'), time: age(item.created_at),
+        ...(file && { file: clip(line ? `${file}:${line}` : file, 1024) }), text: clip(string(item.body), 2000) };
+    }),
+  ];
+}

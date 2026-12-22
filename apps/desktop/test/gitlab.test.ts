@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, fork } from 'node:child_process';
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { createRequire } from 'node:module';
 import type { TestContext } from 'node:test';
+import type { ViewActionRef, ViewBlock } from '@yokai/workbench-contract';
+import { discover } from '../src/extension/discovery';
+import { ExtensionManager } from '../src/extension/manager';
 
 type Project = { host: string; path: string; branch?: string };
-const gitlab = require(path.resolve('../../extensions/gitlab/dist/gitlab.js')) as {
+const gitlab = createRequire(__filename)(path.resolve('../../extensions/gitlab/dist/gitlab.js')) as {
   parseRemote(url: string): { host: string; path: string } | undefined;
   openProject(folder: string | undefined, signal: AbortSignal): Promise<Project>;
   get(project: Project, endpoint: string, signal: AbortSignal): Promise<unknown>;
@@ -88,4 +92,139 @@ test('a call that hangs is stopped when it is cancelled', { timeout: 10_000 }, a
   const project = await gitlab.openProject(folder, signal());
   await set({ hang: true });
   await assert.rejects(gitlab.get(project, 'merge_requests', AbortSignal.timeout(500)), { problem: 'failed' });
+});
+
+const view = 'yokai.gitlab.requests';
+const at = (iid: number) => `merge_requests/${iid}`;
+const api = (endpoint: string) => `projects/group%2Fsub%2Frepo/${endpoint}`;
+const list = (page = 1) => api(`merge_requests?state=opened&per_page=100&page=${page}`);
+
+function request(iid: number, author: string, more: object = {}) {
+  return { iid, title: `Request ${iid}`, author: { username: author }, state: 'opened', source_branch: `branch-${iid}`, target_branch: 'main',
+    created_at: '2026-12-19T10:00:00Z', sha: `sha${iid}`, user_notes_count: 2, web_url: `https://gitlab.example.com/group/sub/repo/-/merge_requests/${iid}`,
+    description: 'Keeps the model list.', has_conflicts: false, changes_count: '2', source_project_id: 1, target_project_id: 1, ...more };
+}
+
+const note = (index: number, more: object = {}) => ({ notes: [{ body: `Note ${index}`, system: false, author: { username: 'mira' },
+  created_at: new Date(Date.UTC(2026, 11, 1, 0, index)).toISOString(), ...more }] });
+
+function answers(mine = request(19, 'you', { source_branch: 'token-counts' }), one = request(17, 'alex'), more: Record<string, unknown> = {}) {
+  return {
+    [list()]: [one, mine],
+    [api('pipelines?per_page=100')]: [{ id: 5, sha: 'sha17', status: 'failed' }],
+    user: { username: 'you' },
+    [api(at(17))]: one,
+    [api(`${at(17)}/pipelines`)]: [{ id: 5, status: 'failed' }],
+    [api('pipelines/5/jobs?per_page=100')]: [{ name: 'test', status: 'failed' }, { name: 'lint', status: 'success' }],
+    [api(`${at(17)}/approvals`)]: { approved: false, approvals_left: 1, approved_by: [] },
+    [api(`${at(17)}/diffs?per_page=100`)]: [{ new_path: 'src/cache.ts', diff: '@@ -1 +1,2 @@\n-before\n+after\n+more\n' }, { new_path: 'big.lock', diff: '', too_large: true }],
+    [api(`${at(17)}/discussions?per_page=100&page=1`)]: [note(1, { position: { new_path: 'src/cache.ts', new_line: 4 } }), note(2, { system: true })],
+    ...more,
+  };
+}
+
+async function extension(context: TestContext, responses: object = answers()) {
+  const fixture = await machine(context);
+  await fixture.set({ responses });
+  const manager = new ExtensionManager(() => {
+    const child = fork(path.join(__dirname, '../src/extension/entry.js'), [], { env: { PATH: process.env.PATH }, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+    return {
+      send: (message) => { child.send(message); },
+      kill: () => { child.kill(); },
+      onMessage: (callback) => { child.on('message', callback); },
+      onExit: (callback) => { child.once('exit', callback); },
+    };
+  });
+  context.after(() => manager.shutdown());
+  manager.installTrusted(await discover(path.resolve('../../extensions/gitlab')));
+  let revision = 0;
+  const read = async (folder: string | undefined = fixture.folder) => {
+    const content = await manager.view(view, { folder });
+    revision = content.revision;
+    return content.blocks;
+  };
+  const press = async (ref: ViewActionRef, values: Record<string, string> = {}, folder: string | undefined = fixture.folder) => {
+    await manager.action(view, { ref, dialog: false, revision, values, selected: {} }, { folder, confirm: async () => true });
+    return read(folder);
+  };
+  return { ...fixture, read, press };
+}
+
+const rows = (blocks: ViewBlock[], id: string) => blocks.flatMap((block) => block.type === 'list' && block.id === id ? block.rows : []);
+const text = (blocks: ViewBlock[]) => JSON.stringify(blocks);
+const openRow = (list: string, id: string) => ({ action: 'open', row: { list, id } });
+
+test('the list puts this branch first and splits the rest by author', async (context) => {
+  const { read, press } = await extension(context);
+  const blocks = await read();
+  assert.deepEqual(rows(blocks, 'branch').map((row) => row.title), ['Request 19']);
+  assert.deepEqual(rows(blocks, 'requests').map((row) => row.title), ['Request 17']);
+  assert.match(rows(blocks, 'requests')[0]!.meta!, /^!17, alex, .+ago, 2 comments$/);
+  assert.equal(rows(blocks, 'requests')[0]!.status?.state, 'failed');
+  const yours = await press({ action: 'whose' }, { whose: 'yours' });
+  assert.deepEqual(rows(yours, 'requests').map((row) => row.title), ['Request 19']);
+});
+
+test('an open request shows its overview, one diff and its comments, and Back returns', async (context) => {
+  const { read, press } = await extension(context);
+  await read();
+  const overview = await press(openRow('requests', 'mr17'));
+  for (const part of ['"!17"', 'Keeps the model list.', 'branch-17', 'Pipeline failed', 'test', 'Needs 1 approval']) {
+    assert.ok(text(overview).includes(part), part);
+  }
+  const changes = await press({ action: 'tab' }, { tab: 'changes' });
+  assert.deepEqual(rows(changes, 'files').map((row) => [row.title, row.lines, Boolean(row.diff)]),
+    [['src/cache.ts', { added: 2, removed: 1 }, false], ['big.lock', { added: 0, removed: 0 }, false]]);
+  assert.match(rows(changes, 'files')[1]!.meta!, /too large to show/);
+  const open = await press({ action: 'file', row: { list: 'files', id: 'f0' } }, { tab: 'changes' });
+  assert.ok(rows(open, 'files')[0]!.diff?.includes('+after'));
+  const closed = await press({ action: 'file', row: { list: 'files', id: 'f0' } }, { tab: 'changes' });
+  assert.equal(rows(closed, 'files')[0]!.diff, undefined);
+  const comments = await press({ action: 'tab' }, { tab: 'comments' });
+  const notes = comments.filter((block) => block.type === 'comment');
+  assert.deepEqual(notes.map((block) => [block.author, block.file, block.text]), [['mira', 'src/cache.ts:4', 'Note 1']]);
+  assert.equal(rows(await press({ action: 'back' }, { tab: 'comments' }), 'requests').length, 1);
+});
+
+test('long text and many files still draw, and say what is left out', async (context) => {
+  const long = request(17, 'alex', { title: 'T'.repeat(255), description: 'é'.repeat(50_000) });
+  const { read, press } = await extension(context, answers(undefined, long, {
+    [api(`${at(17)}/diffs?per_page=100`)]: Array.from({ length: 100 }, (_, index) => ({ new_path: `src/${'x'.repeat(200)}${index}.ts`, diff: '@@ -1 +1 @@\n-a\n+b\n' })),
+    [api(`${at(17)}/discussions?per_page=100&page=1`)]: Array.from({ length: 80 }, (_, index) => note(index, { body: 'ü'.repeat(5000) })),
+  }));
+  await read();
+  const overview = await press(openRow('requests', 'mr17'));
+  assert.ok(text(overview).includes('T'.repeat(255)) && text(overview).includes('The rest is in GitLab.'));
+  assert.ok(text(await press({ action: 'tab' }, { tab: 'changes' })).includes('Only the first 100 files are shown.'));
+  const comments = await press({ action: 'tab' }, { tab: 'comments' });
+  assert.equal(comments.filter((block) => block.type === 'comment').length, 30);
+  assert.ok(text(comments).includes('Only the newest 30 are shown.'));
+});
+
+test('a request merged since the list shows Merged', async (context) => {
+  const { read, press, set } = await extension(context);
+  await read();
+  await set({ responses: answers(undefined, request(17, 'alex'), { [api(at(17))]: request(17, 'alex', { state: 'merged' }) }) });
+  assert.ok(text(await press(openRow('requests', 'mr17'))).includes('"Merged"'));
+});
+
+test('each setup problem has its screen, and each project keeps its own place', async (context) => {
+  const { read, press, set, git, folder, root } = await extension(context);
+  assert.ok(text(await read('')).includes('Open a project'));
+  await read();
+  await press(openRow('requests', 'mr17'));
+  const other = path.join(root, 'other');
+  execFileSync('git', ['init', '-q', other]);
+  assert.ok(text(await read(other)).includes('No GitLab remote'));
+  assert.ok(text(await read(folder)).includes('"!17"'));
+  await set({ signedOut: true });
+  const signin = text(await read());
+  assert.ok(signin.includes('Sign in to GitLab') && signin.includes('glab auth login --hostname gitlab.example.com'));
+  await set({ responses: {} });
+  assert.ok(text(await read()).includes('This request could not be loaded'));
+  await press({ action: 'back' });
+  assert.ok(text(await read()).includes('Merge requests could not be loaded'));
+  await rm(path.join(root, 'glab'));
+  assert.ok(text(await read()).includes('The glab tool is not installed'));
+  git('remote', 'remove', 'origin');
 });
