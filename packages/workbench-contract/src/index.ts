@@ -73,7 +73,11 @@ export function problem(error: unknown, fallback: Problem): Problem {
 
 export const jsonSchema = z.union([z.boolean(), z.record(z.string(), json)]);
 export const commandContribution = z.strictObject({ id: contributionId, title });
-export const viewContribution = commandContribution.extend({ location: z.enum(['sidebar', 'main', 'pane']) });
+export const viewContribution = commandContribution.extend({
+  location: z.enum(['sidebar', 'main', 'pane']),
+  /** A pane tab's icon, from a fixed set. */
+  icon: z.enum(['branch']).optional(),
+});
 export const toolSummary = commandContribution.extend({
   description: message,
   inputSchema: jsonSchema,

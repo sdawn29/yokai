@@ -47,13 +47,15 @@ context.views.register('publisher.sample.panel', {
 | `loading` | `text` |
 | `empty` | `title`, `description?`, `actions?` |
 | `list` | `id`, `label`, `selectable?`, `searchable?`, `rows` of `id`, `title`, `meta?`, `status?`, `actions?`, `selected?` |
-| `field` | `id`, `label`, `kind`: text, textarea, select, switch, segments; `value`, `options?`, `changes?` |
+| `field` | `id`, `label`, `kind`: text, textarea, select, switch, segments, tabs; `value`, `options?` (each may have a short `suffix`), `changes?` |
+| `branches` | `source`, `target`; the source can be copied |
+| `comment` | `author`, `time` (as shown), `file?`, `text` |
 | `diff` | `file`, `line?`, `text` (unified diff) |
 | `actions` | `actions` of `id`, `label`, `args?`, `style?`, `confirm?` |
 | `columns` | `main` and `side` block lists, no nesting; they stack when narrow |
 | `command` | `commandId`, `label`; a command of the same extension |
 
-`action({ id, args, values, selected }, context)` returns any of `message`, `dialog` (`{ title, blocks }`), `close` and `open` (another view of the same extension). The view renders again after every action. A `select` or `segments` field with `changes: true` sends an action named after the field. `values` holds the fields of the screen the button is on. List and field ids, and the ids of buttons outside rows, are unique within one view or dialog.
+`action({ id, args, values, selected }, context)` returns any of `message`, `dialog` (`{ title, blocks }`), `close` and `open` (another view of the same extension). The view renders again after every action. A list row may carry `open` (pressing it sends that action), `lines` (added and removed counts) and `diff` (drawn under it). A `heading` may carry `back` and `link`, `text` may be `strong` or `copy` (a command to copy), and a button with `link` opens that https address in the browser without calling the extension. A `select`, `segments` or `tabs` field with `changes: true` sends an action named after the field. `values` holds the fields of the screen the button is on. List and field ids, and the ids of buttons outside rows, are unique within one view or dialog.
 
 `context.views.refresh(id)` asks Yokai to render an open view again. Typed text and ticks stay unless the extension sends a different value.
 
@@ -61,7 +63,7 @@ A button with `confirm` asks the person before the extension is called. It does 
 
 A property set to `undefined` makes the whole result invalid; leave it out instead. Input a view receives is limited to what fits one message.
 
-Limits: 96 KiB of content, 40 blocks, 200 rows in a list, 8 actions in a group, 60 KiB of diff, 64 KiB of typed values, four refreshes a second, 5 seconds a call. There is no password field.
+Limits: 96 KiB of content, 40 blocks, 200 rows in a list, 8 actions in a group, 60 KiB of diff, 64 KiB of typed values, four refreshes a second, 30 seconds a call. There is no password field.
 
 ## Authenticated reads on macOS
 

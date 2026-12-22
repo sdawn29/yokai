@@ -8,23 +8,42 @@ export const viewLimits = {
 
 const id = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/i);
 const states = z.enum(['on', 'off', 'running', 'attention', 'failed']);
+/** Longer than a label: a row or a header may be named by someone else's title. */
+const longTitle = z.string().trim().min(1).max(256);
+/** Opened in the person's browser. The extension is not told. */
+const link = z.string().max(2048).refine((value) => {
+  const url = URL.parse(value);
+  return !!url && url.protocol === 'https:' && !url.username && !url.password;
+}, 'Expected an https link without credentials');
+const press = z.strictObject({ id, args: json.optional() });
+const utf8 = new TextEncoder();
+const diffText = z.string().refine((text) => utf8.encode(text).length <= viewLimits.diffBytes, 'Diff is too large');
 const confirmation = z.strictObject({ title, details: z.array(z.string().max(1024)).max(8), button: title });
 const action = z.strictObject({
   id, label: title, args: json.optional(), style: z.enum(['primary', 'secondary', 'danger']).optional(),
-  confirm: confirmation.optional(),
+  confirm: confirmation.optional(), link: link.optional(),
 });
 const actions = z.array(action).max(viewLimits.actions)
   .refine((list) => new Set(list.map((item) => item.id)).size === list.length, 'Action ids must be unique in a group');
 const row = z.strictObject({
-  id, title, meta: z.string().max(512).optional(),
+  id, title: longTitle, meta: z.string().max(512).optional(),
   status: z.strictObject({ text: title, state: states }).optional(),
   actions: actions.optional(), selected: z.boolean().optional(),
-});
-const utf8 = new TextEncoder();
+  /** What pressing the row does. */
+  open: press.optional(),
+  lines: z.strictObject({ added: z.int().nonnegative(), removed: z.int().nonnegative() }).optional(),
+  /** Drawn under the row, for the one the person opened. */
+  diff: diffText.optional(),
+}).refine((item) => !item.open || !item.actions?.some((other) => other.id === item.open?.id), 'Action ids must be unique in a row');
 
 const leaves = [
-  z.strictObject({ type: z.literal('text'), text: message }),
-  z.strictObject({ type: z.literal('heading'), title, description: z.string().max(512).optional() }),
+  z.strictObject({ type: z.literal('text'), text: message, strong: z.boolean().optional(), copy: z.boolean().optional() }),
+  z.strictObject({
+    type: z.literal('heading'), title: longTitle, description: z.string().max(512).optional(),
+    back: press.optional(), link: link.optional(),
+  }),
+  z.strictObject({ type: z.literal('branches'), source: z.string().min(1).max(256), target: z.string().min(1).max(256) }),
+  z.strictObject({ type: z.literal('comment'), author: title, time: title, file: z.string().max(1024).optional(), text: message }),
   z.strictObject({ type: z.literal('status'), text: title, state: states }),
   z.strictObject({ type: z.literal('notice'), tone: z.enum(['info', 'caution', 'danger']), title, text: message, actions: actions.optional() }),
   z.strictObject({ type: z.literal('loading'), text: title }),
@@ -34,14 +53,14 @@ const leaves = [
     rows: z.array(row).max(viewLimits.rows).refine((rows) => new Set(rows.map((item) => item.id)).size === rows.length, 'Row ids must be unique'),
   }),
   z.strictObject({
-    type: z.literal('field'), id, label: title, kind: z.enum(['text', 'textarea', 'select', 'switch', 'segments']),
+    type: z.literal('field'), id, label: title, kind: z.enum(['text', 'textarea', 'select', 'switch', 'segments', 'tabs']),
     value: z.union([z.string().max(viewLimits.valueBytes), z.boolean()]),
-    options: z.array(z.strictObject({ value: z.string().max(256), label: title })).max(64).optional(),
+    options: z.array(z.strictObject({ value: z.string().max(256), label: title, suffix: z.string().max(8).optional() })).max(64).optional(),
     changes: z.boolean().optional(),
   }),
   z.strictObject({
     type: z.literal('diff'), file: z.string().min(1).max(1024), line: z.int().positive().optional(),
-    text: z.string().refine((text) => utf8.encode(text).length <= viewLimits.diffBytes, 'Diff is too large'),
+    text: diffText,
   }),
   z.strictObject({ type: z.literal('actions'), actions }),
   z.strictObject({ type: z.literal('command'), commandId: contributionId, label: title }),
@@ -64,15 +83,18 @@ const blocks = z.array(block).max(viewLimits.blocks).superRefine((list, context)
   const refuse = (problem: string) => context.addIssue({ code: 'custom', message: problem });
   if (all.length > viewLimits.blocks) refuse('Too many blocks');
   const seen = new Set<string>();
-  const buttons = all.flatMap((item) => item.type === 'actions' || item.type === 'notice' || item.type === 'empty'
-    ? item.actions ?? [] : item.type === 'field' && item.changes ? [item] : []);
+  const buttons = all.flatMap((item): { id: string }[] => {
+    if (item.type === 'actions' || item.type === 'notice' || item.type === 'empty') return item.actions ?? [];
+    if (item.type === 'field') return item.changes ? [item] : [];
+    return item.type === 'heading' && item.back ? [item.back] : [];
+  });
   if (new Set(buttons.map((item) => item.id)).size !== buttons.length) refuse('Action ids must be unique in a view');
   for (const item of all) {
     if (item.type !== 'list' && item.type !== 'field') continue;
     if (seen.has(item.id)) refuse('List and field ids must be unique');
     seen.add(item.id);
     if (item.type !== 'field') continue;
-    const choice = item.kind === 'select' || item.kind === 'segments';
+    const choice = item.kind === 'select' || item.kind === 'segments' || item.kind === 'tabs';
     if (typeof item.value !== (item.kind === 'switch' ? 'boolean' : 'string')) refuse('A field value does not fit its kind');
     if (choice && !item.options?.some((option) => option.value === item.value)) refuse('A choice needs options that include its value');
     if (!choice && (item.changes || item.options)) refuse('Only a choice has options or reports changes');

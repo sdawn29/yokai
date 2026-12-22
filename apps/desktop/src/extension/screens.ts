@@ -1,6 +1,6 @@
 /** Main's own copy of what each view shows, so a button means what the person saw. */
 import { flatBlocks, viewLimits, YokaiError } from '@yokai/workbench-contract';
-import type { Confirmation, ViewActionInput, ViewActionRequest, ViewBlock } from '@yokai/workbench-contract';
+import type { Confirmation, ViewActionInput, ViewAction, ViewActionRequest, ViewBlock } from '@yokai/workbench-contract';
 
 type Slot = 'view' | 'dialog';
 type Stored = { revision: number; text: string; blocks: readonly ViewBlock[] };
@@ -37,10 +37,13 @@ export class Screens {
     const lists = new Map(all.flatMap((block) => block.type === 'list' ? [[block.id, block] as const] : []));
 
     const { action: id, row } = request.ref;
-    const buttons = row
-      ? lists.get(row.list)?.rows.find((item) => item.id === row.id)?.actions
-      : all.flatMap((block) => block.type === 'actions' || block.type === 'notice' || block.type === 'empty' ? block.actions ?? [] : []);
-    const button = buttons?.find((item) => item.id === id);
+    const pressed = row && lists.get(row.list)?.rows.find((item) => item.id === row.id);
+    const buttons: (Partial<ViewAction> & { id: string })[] = row
+      ? [...pressed?.actions ?? [], ...pressed?.open ? [pressed.open] : []]
+      : all.flatMap((block) => block.type === 'actions' || block.type === 'notice' || block.type === 'empty' ? block.actions ?? []
+        : block.type === 'heading' && block.back ? [block.back] : []);
+    // A link opens in the browser and is never the extension's to run.
+    const button = buttons.find((item) => item.id === id && !item.link);
     if (!button && (row || !fields.get(id)?.changes)) throw refuse();
 
     for (const [field, value] of Object.entries(request.values)) {

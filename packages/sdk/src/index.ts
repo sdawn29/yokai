@@ -10,6 +10,8 @@ export interface CommandContribution {
 
 export interface ViewContribution extends CommandContribution {
   location: 'sidebar' | 'main' | 'pane';
+  /** The icon of a pane tab. */
+  icon?: 'branch';
 }
 
 export interface ToolContribution extends CommandContribution {
@@ -53,6 +55,14 @@ export interface ViewAction {
   style?: 'primary' | 'secondary' | 'danger';
   /** Yokai asks this before calling the extension. A safeguard for the person, not a limit on the extension. */
   confirm?: { title: string; details: string[]; button: string };
+  /** An https link to open. The extension is not called. */
+  link?: string;
+}
+
+/** What pressing a row or a Back button does. */
+export interface ViewPress {
+  id: string;
+  args?: Json;
 }
 
 export interface ViewRow {
@@ -62,19 +72,25 @@ export interface ViewRow {
   status?: { text: string; state: ViewState };
   actions?: ViewAction[];
   selected?: boolean;
+  open?: ViewPress;
+  lines?: { added: number; removed: number };
+  /** Drawn under the row. */
+  diff?: string;
 }
 
 export type ViewLeafBlock =
-  | { type: 'text'; text: string }
-  | { type: 'heading'; title: string; description?: string }
+  | { type: 'text'; text: string; strong?: boolean; copy?: boolean }
+  | { type: 'heading'; title: string; description?: string; back?: ViewPress; link?: string }
+  | { type: 'branches'; source: string; target: string }
+  | { type: 'comment'; author: string; time: string; file?: string; text: string }
   | { type: 'status'; text: string; state: ViewState }
   | { type: 'notice'; tone: 'info' | 'caution' | 'danger'; title: string; text: string; actions?: ViewAction[] }
   | { type: 'loading'; text: string }
   | { type: 'empty'; title: string; description?: string; actions?: ViewAction[] }
   | { type: 'list'; id: string; label: string; selectable?: boolean; searchable?: boolean; rows: ViewRow[] }
   | {
-    type: 'field'; id: string; label: string; kind: 'text' | 'textarea' | 'select' | 'switch' | 'segments';
-    value: string | boolean; options?: { value: string; label: string }[]; changes?: boolean;
+    type: 'field'; id: string; label: string; kind: 'text' | 'textarea' | 'select' | 'switch' | 'segments' | 'tabs';
+    value: string | boolean; options?: { value: string; label: string; suffix?: string }[]; changes?: boolean;
   }
   | { type: 'diff'; file: string; line?: number; text: string }
   | { type: 'actions'; actions: ViewAction[] }

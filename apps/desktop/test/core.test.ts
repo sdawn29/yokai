@@ -49,6 +49,7 @@ import type { ExternalContextSummary } from '../src/agents/transcript-context';
 import { ContextWindowError } from '../src/agents/context-window';
 import { CredentialBroker } from '../src/extension/credential-broker';
 import { discover } from '../src/extension/discovery';
+import { Screens } from '../src/extension/screens';
 import { TrustStore } from '../src/extension/trust-store';
 import { programEnvironment } from '../src/extension/program-environment';
 import { manifestSchema } from '../src/shared/validation';
@@ -3182,4 +3183,42 @@ test('removing an extension frees its id', async (context) => {
   assert.deepEqual(manager.snapshot().extensions, []);
   manager.installTrusted(candidate);
   await assert.rejects(manager.remove('fixture.missing'), { code: 'NOT_FOUND' });
+});
+
+const newBlocks = [
+  { type: 'heading', title: '!17', back: { id: 'back', args: 'to-list' }, link: 'https://gitlab.invalid/a/b/-/merge_requests/17' },
+  { type: 'text', text: 'T'.repeat(255), strong: true },
+  { type: 'text', text: 'glab auth login', copy: true },
+  { type: 'branches', source: 'model-cache', target: 'main' },
+  { type: 'field', id: 'tab', label: 'Merge request', kind: 'tabs', value: 'a', changes: true, options: [{ value: 'a', label: 'Overview', suffix: '2' }] },
+  { type: 'list', id: 'files', label: 'Files', rows: [{ id: 'f', title: 'R'.repeat(255), open: { id: 'file', args: 'src/a.ts' },
+    lines: { added: 2, removed: 1 }, diff: '@@ -1 +1 @@\n-a\n+b' }] },
+  { type: 'comment', author: 'mira', time: '2 hours ago', file: 'src/a.ts:4', text: 'Why?' },
+  { type: 'actions', actions: [{ id: 'web', label: 'Open in GitLab', link: 'https://gitlab.invalid/x' }] },
+];
+
+test('new blocks are accepted and checked', () => {
+  assert.ok(viewContent.safeParse({ blocks: newBlocks }).success, viewContent.safeParse({ blocks: newBlocks }).error?.message);
+  const refused = [
+    { type: 'heading', title: 'x', link: 'http://gitlab.invalid' },
+    { type: 'actions', actions: [{ id: 'web', label: 'Open', link: 'https://user:pw@gitlab.invalid' }] },
+    { type: 'actions', actions: [{ id: 'web', label: 'Open', link: 'file:///etc/passwd' }] },
+    { type: 'field', id: 'tab', label: 'Tabs', kind: 'tabs', value: 'gone', options: [{ value: 'a', label: 'A' }] },
+    { type: 'list', id: 'l', label: 'L', rows: [{ id: 'r', title: 'R', open: { id: 'same' }, actions: [{ id: 'same', label: 'S' }] }] },
+    { type: 'list', id: 'l', label: 'L', rows: [{ id: 'r', title: 'R', diff: 'x'.repeat(61_441) }] },
+  ];
+  for (const block of refused) assert.equal(viewContent.safeParse({ blocks: [block] }).success, false, JSON.stringify(block).slice(0, 80));
+});
+
+test('pressing a row or Back sends what main has, and a link is never sent', () => {
+  const screens = new Screens();
+  const { blocks } = viewContent.parse({ blocks: newBlocks });
+  const revision = screens.store('a.b.c', 'view', blocks);
+  const send = (action: string, row?: { list: string; id: string }) => screens.resolve('a.b.c',
+    { ref: { action, ...(row && { row }) }, dialog: false, revision, values: {}, selected: {} });
+  assert.equal(send('back').input.args, 'to-list');
+  assert.equal(send('file', { list: 'files', id: 'f' }).input.args, 'src/a.ts');
+  assert.equal(send('tab').input.args, undefined);
+  assert.throws(() => send('web'), { code: 'INVALID_REQUEST' });
+  assert.throws(() => send('other', { list: 'files', id: 'f' }), { code: 'INVALID_REQUEST' });
 });
