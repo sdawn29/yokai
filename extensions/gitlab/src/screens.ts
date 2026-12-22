@@ -5,7 +5,12 @@ import type { Project } from './gitlab';
 import { clip, named, record, records, string } from './text';
 import type { Record_ } from './text';
 
-export type Place = { whose: 'review' | 'yours'; tab: 'overview' | 'changes' | 'comments' | 'review'; open?: number; file?: string };
+export type Place = { whose: 'review' | 'yours'; tab: 'overview' | 'changes' | 'comments' | 'review'; open?: number; file?: string;
+  /** The branch whose new request form is shown. */
+  create?: string;
+  /** The request just created from it. */
+  created?: number;
+};
 
 const number = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0;
 const username = (value: unknown) => string(value && typeof value === 'object' ? (value as Record_).username : '') || 'unknown';
@@ -65,8 +70,11 @@ export type ReviewTab = { count(folder: string, iid: number): string | undefined
 
 /** What a person can write under an open request. */
 export type Acting = { comment(folder: string, iid: number): ViewBlock[] };
+export type Creating = { blocks(folder: string, branch: string): ViewBlock[] | undefined };
 
-export async function screen(folder: string | undefined, place: Place, signal: AbortSignal, review: ReviewTab, act: Acting): Promise<ViewBlock[]> {
+export async function screen(folder: string | undefined, place: Place, signal: AbortSignal, review: ReviewTab, act: Acting, create: Creating): Promise<ViewBlock[]> {
+  const form = place.create ? create.blocks(folder ?? '', place.create) : undefined;
+  if (form) return form;
   // Under the host's own limit, so a slow GitLab gives a screen and not a stopped extension.
   const limited = AbortSignal.any([signal, AbortSignal.timeout(25_000)]);
   try {
@@ -85,7 +93,8 @@ const optional = (read: Read, endpoint: string) => read(endpoint).then(records).
 
 async function list(project: Project, read: Read, place: Place): Promise<ViewBlock[]> {
   const page = (index: number) => read(`merge_requests?state=opened&per_page=100&page=${index}`).then(records);
-  const [first, runs, user] = await Promise.all([page(1), optional(read, 'pipelines?per_page=100'), read('/user').then(record)]);
+  const [first, runs, user, main] = await Promise.all([page(1), optional(read, 'pipelines?per_page=100'), read('/user').then(record),
+    read('').then((value) => string(record(value).default_branch)).catch(() => '')]);
   const second = first.length === 100 ? await page(2) : [];
   const all = [...first, ...second];
   const row = (item: Record_): ViewRow => {
@@ -111,7 +120,9 @@ async function list(project: Project, read: Read, place: Place): Promise<ViewBlo
   return [
     { type: 'text', text: project.path, icon: 'folder', actions: [{ id: 'refresh', label: 'Refresh', icon: 'refresh' }] },
     ...(current ? [{ type: 'list' as const, id: 'branch', label: 'This branch', rows: [row(current)] }]
-      : project.branch ? [{ type: 'text' as const, text: `${clip(project.branch, 256)} has no merge request.` }] : []),
+      : project.branch ? [{ type: 'text' as const, text: `${clip(project.branch, 256)} has no merge request.` },
+        ...(project.branch === main ? [] : [{ type: 'actions' as const, actions: [{ id: 'create', label: 'Create merge request', style: 'primary' as const }] }])]
+        : []),
     { type: 'field', id: 'whose', label: 'Whose requests', kind: 'tabs', value: place.whose, changes: true,
       options: [{ value: 'review', label: 'For review', bones: 'list', suffix: String(others.length) },
         { value: 'yours', label: 'Yours', bones: 'list', suffix: String(yours.length) }] },
@@ -134,6 +145,7 @@ async function detail(read: Read, place: Place, iid: number, folder: string, rev
   const tab = place.tab === 'review' && !open ? 'overview' : place.tab;
   const count = review.count(folder, iid);
   const head: ViewBlock[] = [
+    ...(place.created === iid ? [{ type: 'notice' as const, tone: 'info' as const, title: `Created !${iid}`, text: 'Reviewers can see it now.' }] : []),
     { type: 'heading', title: `!${iid}`, back: { id: 'back' }, ...(link && { link }) },
     { type: 'text', text: named(request.title, `!${iid}`, 256), strong: true },
     { type: 'status', ...state },

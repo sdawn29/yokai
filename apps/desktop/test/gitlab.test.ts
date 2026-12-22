@@ -544,3 +544,110 @@ test('a second press while a write runs does nothing', async (context) => {
   await Promise.all([press({ action: 'post' }, { note0: 'once' }), press({ action: 'post' }, { note0: 'once' })]);
   assert.equal((await writes(log)).length, 1);
 });
+
+const created = { [api('').slice(0, -1)]: { default_branch: 'main' }, [`POST ${api('merge_requests')}`]: { iid: 20 },
+  [api(at(20))]: request(20, 'you', { source_branch: 'token-counts' }) };
+
+/** `token-counts` is one commit ahead of `main`, on a remote served by a stand-in for ssh. */
+async function branching(context: TestContext, more: object = {}, reviews?: Reviews) {
+  const responses = answers(undefined, undefined, { [list()]: [request(17, 'alex')], ...created, ...more });
+  const fixture = await extension(context, responses, reviews);
+  const { folder, root, git, set } = fixture;
+  const commit = (message: string) => git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', message);
+  const bare = path.join(root, 'remote.git');
+  commit('Base');
+  execFileSync('git', ['clone', '-q', '--bare', folder, bare]);
+  execFileSync('git', ['-C', bare, 'branch', '-m', 'token-counts', 'main']);
+  const ssh = path.join(root, 'ssh');
+  await writeFile(ssh, `#!/bin/sh\ncase "$*" in *receive-pack*) exec git-receive-pack '${bare}';; *) exec git-upload-pack '${bare}';; esac\n`, { mode: 0o700 });
+  git('config', 'core.sshCommand', ssh);
+  git('config', 'ssh.variant', 'simple');
+  git('fetch', '-q', 'origin');
+  commit('Count tokens\n\nFor local models.');
+  const head = execFileSync('git', ['-C', folder, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const pushed = () => execFileSync('git', ['-C', bare, 'for-each-ref', '--format=%(objectname)', 'refs/heads/token-counts'], { encoding: 'utf8' }).trim();
+  const until = async (words: string) => {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      const blocks = await fixture.read();
+      if (text(blocks).includes(words)) return blocks;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error(`Never showed ${words}: ${text(await fixture.read())}`);
+  };
+  const form = async () => {
+    await fixture.read();
+    await fixture.press({ action: 'create' });
+    return until('Push and create');
+  };
+  return { ...fixture, bare, head, pushed, until, form, commit, responses, respond: (next: object) => set({ responses: { ...responses, ...next } }) };
+}
+
+const typed = { target: 'main', title: 'T', description: 'D' };
+const values = (blocks: ViewBlock[]) => Object.fromEntries(blocks.flatMap((block) => block.type === 'field' ? [[block.id, block.value]] : []));
+
+test('a branch without a request offers to create one', async (context) => {
+  const { read, set, responses, git } = await branching(context);
+  assert.ok(actions(await read()).some((item) => item.id === 'create' && item.label === 'Create merge request'));
+  await set({ responses: { ...responses, [api('').slice(0, -1)]: { default_branch: 'token-counts' } } });
+  assert.ok(!actions(await read()).some((item) => item.id === 'create'), 'the default branch');
+  await set({ responses: { ...responses, [list()]: [request(19, 'you', { source_branch: 'token-counts' })] } });
+  assert.ok(!actions(await read()).some((item) => item.id === 'create'), 'it has one');
+  git('checkout', '-q', '--detach');
+  await set({ responses });
+  assert.ok(!actions(await read()).some((item) => item.id === 'create'), 'no branch');
+});
+
+test('push and create pushes the form’s branch and opens the new request', async (context) => {
+  const { form, press, until, pushed, head, log, git } = await branching(context);
+  const blocks = await form();
+  assert.deepEqual(values(blocks), { target: 'main', title: 'Count tokens', description: 'For local models.', draft: false });
+  assert.match(text(blocks), /1 commit is not pushed yet\. Creating the request pushes it\./);
+  // A checkout made after the form opened does not change what is pushed.
+  git('checkout', '-q', '-b', 'other');
+  await press({ action: 'submit' }, { ...typed, draft: true as never });
+  assert.match(text(await until('Created !20')), /Reviewers can see it now/);
+  assert.equal(pushed(), head);
+  const sent = (await writes(log)).at(-1)!;
+  for (const value of ['source_branch=token-counts', 'target_branch=main', 'title=Draft: T', 'description=D']) assert.ok(sent.includes(value), value);
+});
+
+test('a refused push or request keeps the text', async (context) => {
+  const { form, press, until, bare, log, respond } = await branching(context);
+  const hook = path.join(bare, 'hooks', 'pre-receive');
+  await writeFile(hook, '#!/bin/sh\nexit 1\n', { mode: 0o700 });
+  await form();
+  await press({ action: 'submit' }, typed);
+  assert.deepEqual(values(await until('git push was refused. Your text is kept.')), { ...typed, draft: false });
+  assert.equal((await writes(log).catch(() => [])).length, 0);
+  await rm(hook);
+  await respond({ [`POST ${api('merge_requests')}`]: undefined });
+  await press({ action: 'submit' }, typed);
+  assert.equal(values(await until('GitLab refused the request. Your text is kept.')).title, 'T');
+});
+
+test('a second press creates one request, and an empty title is asked for', async (context) => {
+  const { form, press, result, until, log } = await branching(context);
+  await form();
+  await press({ action: 'submit' }, { ...typed, title: ' ' });
+  assert.equal(result().message, 'Write a title first.');
+  await Promise.all([press({ action: 'submit' }, typed), press({ action: 'submit' }, typed)]);
+  await until('Created !20');
+  assert.equal((await writes(log)).length, 1);
+});
+
+test('Back keeps what was typed, and Cancel does not', async (context) => {
+  const { form, press } = await branching(context);
+  await form();
+  await press({ action: 'back' }, { ...typed, title: 'Mine' });
+  assert.equal(values(await form()).title, 'Mine');
+  await press({ action: 'cancel' }, { ...typed, title: 'Mine' });
+  assert.equal(values(await form()).title, 'Count tokens');
+});
+
+test('a branch with nothing beyond the target says so', async (context) => {
+  const { read, press, until, git } = await branching(context);
+  git('reset', '-q', '--hard', 'origin/main');
+  await read();
+  await press({ action: 'create' });
+  await until('There is nothing to request');
+});

@@ -68,9 +68,9 @@ export async function openProject(folder: string | undefined, signal: AbortSigna
   return { ...remote, ...(branch && { branch }) };
 }
 
-/** `endpoint` is under the project, or under the API itself when it starts with `/`. */
+/** `endpoint` is under the project, the project itself when empty, or under the API when it starts with `/`. */
 export async function get(project: Project, endpoint: string, signal: AbortSignal): Promise<unknown> {
-  const path = endpoint.startsWith('/') ? endpoint.slice(1) : `projects/${encodeURIComponent(project.path)}/${endpoint}`;
+  const path = endpoint.startsWith('/') ? endpoint.slice(1) : ['projects', encodeURIComponent(project.path), endpoint].filter(Boolean).join('/');
   try {
     return JSON.parse(await run('glab', ['api', path, '--hostname', project.host], signal));
   } catch (error) {
@@ -124,5 +124,37 @@ export async function fetchHead(folder: string, iid: number, commit: string, sig
     await run('git', ['-C', folder, 'cat-file', '-e', `${commit}^{commit}`], signal);
   } catch {
     throw new Error('The request changed while it was fetched. Refresh and review again.');
+  }
+}
+
+const git = async (folder: string, signal: AbortSignal, ...args: string[]) => (await run('git', ['-C', folder, ...args], signal)).trim();
+
+/** The branches `origin` had at the last fetch. */
+export async function remoteBranches(folder: string, signal: AbortSignal) {
+  const refs = await git(folder, signal, 'for-each-ref', '--format=%(refname:lstrip=3)', 'refs/remotes/origin');
+  return refs.split('\n').filter((name) => name && name !== 'HEAD' && name.length <= 256);
+}
+
+/** What the branch adds to the target, and how much of it `origin` does not have. */
+export async function commits(folder: string, branch: string, target: string, signal: AbortSignal) {
+  // What was fetched before will do when this cannot run.
+  await run('git', ['-C', folder, 'fetch', '--quiet', '--no-tags', '--no-recurse-submodules', 'origin', `refs/heads/${target}`], signal, 120_000)
+    .catch(() => {});
+  const head = `refs/heads/${branch}`;
+  const count = async (from: string) => Number(await git(folder, signal, 'rev-list', '--count', `${from}..${head}`));
+  const beyond = await count(`refs/remotes/origin/${target}`);
+  // %x00 parts the subject from the body.
+  const [title = '', body = ''] = (await git(folder, signal, 'log', '-1', '--no-show-signature', '--format=%s%x00%b', head)).split('\0');
+  return { newest: { title, body: body.trim() }, count: beyond, unpushed: await count(`refs/remotes/origin/${branch}`).catch(() => beyond) };
+}
+
+/** Pushes the branch under its own name, never by force. The person's own hooks run. */
+export async function pushBranch(folder: string, branch: string, signal: AbortSignal) {
+  let why = 'git push was refused. Your text is kept.';
+  try {
+    await run('git', ['-C', folder, 'push', '--quiet', '--no-recurse-submodules', 'origin', `refs/heads/${branch}:refs/heads/${branch}`],
+      signal, 120_000, (killed) => { if (killed) why = 'git push took too long. Check the branch before trying again.'; });
+  } catch {
+    throw new Error(why);
   }
 }

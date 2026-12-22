@@ -1,0 +1,137 @@
+/** The new request form. Kept per project and branch while Yokai runs; nothing leaves before Push and create. */
+import type { ViewActionResult, ViewBlock } from '@yokai/sdk';
+import { commits, get, GitLabProblem, openProject, pushBranch, remoteBranches, send, WriteProblem } from './gitlab';
+import { clip, named, record } from './text';
+
+type Values = Record<string, string | boolean>;
+type Form = {
+  branch: string;
+  targets: string[];
+  target: string;
+  title: string;
+  description: string;
+  draft: boolean;
+  unpushed: number;
+  /** `empty` is a branch with nothing to request. */
+  status: 'preparing' | 'ready' | 'sending' | 'empty';
+  problem?: string;
+};
+
+const titleLength = 255;
+const descriptionBytes = 8_000;
+
+export function creating(refresh: () => void, opened: (folder: string, branch: string, iid: number) => void) {
+  const forms = new Map<string, Form>();
+  const key = (folder: string, branch: string) => `${folder}\n${branch}`;
+
+  async function prepare(folder: string, form: Form) {
+    try {
+      const found = await commits(folder, form.branch, form.target, AbortSignal.timeout(150_000));
+      form.unpushed = found.unpushed;
+      form.title = named(found.newest.title, form.branch, titleLength);
+      form.description = clip(found.newest.body, descriptionBytes);
+      form.status = found.count ? 'ready' : 'empty';
+    } catch {
+      form.status = 'ready';
+      form.problem = 'The commits could not be read. Check that git fetch works in this project.';
+    }
+    refresh();
+  }
+
+  async function submit(folder: string, form: Form) {
+    try {
+      const signal = AbortSignal.timeout(200_000);
+      const found = await commits(folder, form.branch, form.target, signal);
+      if (!found.count) throw new Error(`There is nothing to request: this branch has no commits beyond ${form.target}.`);
+      const project = await openProject(folder, signal);
+      await pushBranch(folder, form.branch, signal);
+      form.unpushed = 0;
+      const made = record(await send(project, 'merge_requests', {
+        source_branch: form.branch, target_branch: form.target,
+        title: form.draft ? `Draft: ${form.title}` : form.title, description: form.description,
+      }, signal));
+      forms.delete(key(folder, form.branch));
+      opened(folder, form.branch, Number(made.iid));
+    } catch (error) {
+      form.status = 'ready';
+      form.problem = error instanceof WriteProblem
+        ? error.why === 'unknown' ? 'GitLab did not answer. The request may have been created, so check before trying again.'
+          : 'GitLab refused the request. Your text is kept.'
+        : error instanceof GitLabProblem ? 'GitLab could not be reached. Your text is kept.'
+          : clip(error instanceof Error ? error.message : 'The request was not created.', 1000);
+    }
+    refresh();
+  }
+
+  const keep = (form: Form, values: Values) => {
+    if (form.status !== 'ready') return;
+    if (typeof values.target === 'string' && form.targets.includes(values.target)) form.target = values.target;
+    if (typeof values.title === 'string') form.title = values.title.slice(0, titleLength);
+    if (typeof values.description === 'string') form.description = values.description;
+    if (typeof values.draft === 'boolean') form.draft = values.draft;
+  };
+
+  return {
+    /** The checked out branch's form, kept from before or started now. Nothing without a branch or a target. */
+    async open(folder: string): Promise<string | undefined> {
+      const signal = AbortSignal.timeout(25_000);
+      const project = await openProject(folder, signal);
+      const { branch } = project;
+      if (!branch) return undefined;
+      if (forms.has(key(folder, branch)) && forms.get(key(folder, branch))!.status !== 'empty') return branch;
+      const main = await get(project, '', signal).then((value) => String(record(value).default_branch)).catch(() => '');
+      const names = (await remoteBranches(folder, signal)).filter((name) => name !== branch);
+      const targets = [...names.filter((name) => name === main), ...names.filter((name) => name !== main)].slice(0, 64);
+      if (!targets.length) return undefined;
+      const form: Form = { branch, targets, target: targets[0]!, title: '', description: '', draft: false, unpushed: 0, status: 'preparing' };
+      forms.set(key(folder, branch), form);
+      void prepare(folder, form);
+      return branch;
+    },
+
+    /** Returns `leave` when the person is done with the form's screen. */
+    action(folder: string, branch: string, id: string, values: Values): ViewActionResult & { leave?: boolean } {
+      const form = forms.get(key(folder, branch));
+      if (id === 'cancel') {
+        forms.delete(key(folder, branch));
+        return { leave: true };
+      }
+      if (form) keep(form, values);
+      if (id === 'back') return { leave: true };
+      if (id === 'submit' && form?.status === 'ready') {
+        if (!form.title.trim()) return { message: 'Write a title first.' };
+        form.status = 'sending';
+        form.problem = undefined;
+        // Not awaited: a push takes longer than an action may.
+        void submit(folder, form);
+      }
+      return {};
+    },
+
+    /** Nothing when the form is gone, as after a restart. */
+    blocks(folder: string, branch: string): ViewBlock[] | undefined {
+      const form = forms.get(key(folder, branch));
+      if (!form) return undefined;
+      const head: ViewBlock[] = [{ type: 'heading', title: 'New merge request', back: { id: 'back' } }];
+      if (form.status === 'empty') {
+        return [...head, { type: 'empty', title: 'There is nothing to request', description: clip(`This branch has no commits beyond ${form.target}.`, 512) }];
+      }
+      head.push({ type: 'branches', source: clip(branch, 256), target: form.target });
+      if (form.status !== 'ready') {
+        return [...head, { type: 'loading', text: form.status === 'sending' ? 'Creating the request' : 'Reading your commits' }];
+      }
+      const count = form.unpushed;
+      return [...head,
+        { type: 'field', id: 'target', label: 'Target branch', kind: 'select', value: form.target,
+          options: form.targets.map((name) => ({ value: name, label: named(name, name) })) },
+        { type: 'field', id: 'title', label: 'Title', kind: 'text', value: form.title },
+        { type: 'field', id: 'description', label: 'Description', kind: 'textarea', value: form.description },
+        { type: 'field', id: 'draft', label: 'Mark as draft', kind: 'switch', value: form.draft },
+        ...(count ? [{ type: 'text' as const, text: count === 1 ? '1 commit is not pushed yet. Creating the request pushes it.'
+          : `${count} commits are not pushed yet. Creating the request pushes them.` }] : []),
+        ...(form.problem ? [{ type: 'notice' as const, tone: 'danger' as const, title: 'Not created', text: form.problem }] : []),
+        { type: 'actions', actions: [{ id: 'cancel', label: 'Cancel' }, { id: 'submit', label: 'Push and create', style: 'primary' }] },
+      ];
+    },
+  };
+}
