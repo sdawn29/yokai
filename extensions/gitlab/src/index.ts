@@ -14,7 +14,7 @@ const extension: ExtensionModule = {
     /** Where the person is, in each project. */
     const places = new Map<string, Place>();
     const place = (folder = '') => places.get(folder) ?? { whose: 'review', tab: 'overview' };
-    const create = creating(() => views.refresh(view), (folder, branch, iid) => {
+    const create = creating(agents, () => views.refresh(view), (folder, branch, iid) => {
       // Someone who has left the form is not pulled away from what they are reading.
       if (place(folder).create === branch) places.set(folder, { whose: 'yours', tab: 'overview', open: iid, created: iid });
     });

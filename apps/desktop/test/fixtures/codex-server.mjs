@@ -126,6 +126,11 @@ for await (const line of createInterface({ input: process.stdin })) {
         finish();
         continue;
       }
+      if (prompt.startsWith('Write the title and description of a merge request')) {
+        text('Cache the model list\n\nKeeps the list between launches.');
+        finish();
+        continue;
+      }
       if (prompt === 'review launch') {
         text(JSON.stringify({ config: started.config ?? null, sandbox: params.sandboxPolicy, developer: started.developerInstructions ?? null }));
         finish();

@@ -1,6 +1,7 @@
 /** The new request form. Kept per project and branch while Yokai runs; nothing leaves before Push and create. */
-import type { ViewActionResult, ViewBlock } from '@yokai/sdk';
-import { commits, get, GitLabProblem, openProject, pushBranch, remoteBranches, send, WriteProblem } from './gitlab';
+import type { ExtensionContext, ViewActionResult, ViewBlock } from '@yokai/sdk';
+import { draftInstructions, readDraft } from './draft';
+import { changeText, commits, get, GitLabProblem, openProject, pushBranch, remoteBranches, send, WriteProblem } from './gitlab';
 import { clip, named, record } from './text';
 
 type Values = Record<string, string | boolean>;
@@ -15,12 +16,16 @@ type Form = {
   /** `empty` is a branch with nothing to request. */
   status: 'preparing' | 'ready' | 'sending' | 'empty';
   problem?: string;
+  /** Why the fields hold the newest commit and no draft. */
+  note?: string;
+  /** Stops the draft. */
+  controller: AbortController;
 };
 
 const titleLength = 255;
 const descriptionBytes = 8_000;
 
-export function creating(refresh: () => void, opened: (folder: string, branch: string, iid: number) => void) {
+export function creating(agents: ExtensionContext['agents'], refresh: () => void, opened: (folder: string, branch: string, iid: number) => void) {
   const forms = new Map<string, Form>();
   const key = (folder: string, branch: string) => `${folder}\n${branch}`;
 
@@ -30,12 +35,29 @@ export function creating(refresh: () => void, opened: (folder: string, branch: s
       form.unpushed = found.unpushed;
       form.title = named(found.newest.title, form.branch, titleLength);
       form.description = clip(found.newest.body, descriptionBytes);
+      if (found.count) await draft(folder, form);
       form.status = found.count ? 'ready' : 'empty';
     } catch {
       form.status = 'ready';
       form.problem = 'The commits could not be read. Check that git fetch works in this project.';
     }
-    refresh();
+    // A form that was cancelled meanwhile is gone.
+    if (forms.get(key(folder, form.branch)) === form) refresh();
+  }
+
+  /** Leaves the newest commit in the fields when no agent answers. */
+  async function draft(folder: string, form: Form) {
+    const { signal } = form.controller;
+    try {
+      const change = await changeText(folder, form.branch, form.target, signal);
+      const written = readDraft(await agents.write({ instructions: draftInstructions(change.log, change.diff) }, signal));
+      if (!written) throw new Error('No title');
+      form.title = written.title;
+      form.description = written.description;
+    } catch (error) {
+      form.note = (error as { code?: unknown }).code === 'NOT_FOUND' ? 'No agent is connected, so this is your newest commit.'
+        : 'Your agent could not write a draft, so this is your newest commit.';
+    }
   }
 
   async function submit(folder: string, form: Form) {
@@ -64,7 +86,7 @@ export function creating(refresh: () => void, opened: (folder: string, branch: s
   }
 
   const keep = (form: Form, values: Values) => {
-    if (form.status !== 'ready') return;
+    if (form.status === 'sending') return;
     if (typeof values.target === 'string' && form.targets.includes(values.target)) form.target = values.target;
     if (typeof values.title === 'string') form.title = values.title.slice(0, titleLength);
     if (typeof values.description === 'string') form.description = values.description;
@@ -83,7 +105,7 @@ export function creating(refresh: () => void, opened: (folder: string, branch: s
       const names = (await remoteBranches(folder, signal)).filter((name) => name !== branch);
       const targets = [...names.filter((name) => name === main), ...names.filter((name) => name !== main)].slice(0, 64);
       if (!targets.length) return undefined;
-      const form: Form = { branch, targets, target: targets[0]!, title: '', description: '', draft: false, unpushed: 0, status: 'preparing' };
+      const form: Form = { branch, targets, target: targets[0]!, title: '', description: '', draft: false, unpushed: 0, status: 'preparing', controller: new AbortController() };
       forms.set(key(folder, branch), form);
       void prepare(folder, form);
       return branch;
@@ -93,6 +115,7 @@ export function creating(refresh: () => void, opened: (folder: string, branch: s
     action(folder: string, branch: string, id: string, values: Values): ViewActionResult & { leave?: boolean } {
       const form = forms.get(key(folder, branch));
       if (id === 'cancel') {
+        form?.controller.abort();
         forms.delete(key(folder, branch));
         return { leave: true };
       }
@@ -117,20 +140,23 @@ export function creating(refresh: () => void, opened: (folder: string, branch: s
         return [...head, { type: 'empty', title: 'There is nothing to request', description: clip(`This branch has no commits beyond ${form.target}.`, 512) }];
       }
       head.push({ type: 'branches', source: clip(branch, 256), target: form.target });
-      if (form.status !== 'ready') {
-        return [...head, { type: 'loading', text: form.status === 'sending' ? 'Creating the request' : 'Reading your commits' }];
-      }
+      if (form.status === 'sending') return [...head, { type: 'loading', text: 'Creating the request' }];
+      const drafting = form.status === 'preparing';
       const count = form.unpushed;
       return [...head,
         { type: 'field', id: 'target', label: 'Target branch', kind: 'select', value: form.target,
           options: form.targets.map((name) => ({ value: name, label: named(name, name) })) },
-        { type: 'field', id: 'title', label: 'Title', kind: 'text', value: form.title },
-        { type: 'field', id: 'description', label: 'Description', kind: 'textarea', value: form.description },
+        ...(drafting ? [{ type: 'loading' as const, text: 'Your agent is writing the title and description' }] : [
+          { type: 'field' as const, id: 'title', label: 'Title', kind: 'text' as const, value: form.title },
+          { type: 'field' as const, id: 'description', label: 'Description', kind: 'textarea' as const, value: form.description },
+          ...(form.note ? [{ type: 'text' as const, text: form.note }] : []),
+        ]),
         { type: 'field', id: 'draft', label: 'Mark as draft', kind: 'switch', value: form.draft },
         ...(count ? [{ type: 'text' as const, text: count === 1 ? '1 commit is not pushed yet. Creating the request pushes it.'
           : `${count} commits are not pushed yet. Creating the request pushes them.` }] : []),
         ...(form.problem ? [{ type: 'notice' as const, tone: 'danger' as const, title: 'Not created', text: form.problem }] : []),
-        { type: 'actions', actions: [{ id: 'cancel', label: 'Cancel' }, { id: 'submit', label: 'Push and create', style: 'primary' }] },
+        { type: 'actions', actions: [{ id: 'cancel', label: 'Cancel' },
+          ...(drafting ? [] : [{ id: 'submit', label: 'Push and create', style: 'primary' as const }])] },
       ];
     },
   };

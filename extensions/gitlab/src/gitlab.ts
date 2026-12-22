@@ -158,3 +158,13 @@ export async function pushBranch(folder: string, branch: string, signal: AbortSi
     throw new Error(why);
   }
 }
+
+/** The commit messages and diff the branch adds to the target. A diff program the repository names does not run. */
+export async function changeText(folder: string, branch: string, target: string, signal: AbortSignal) {
+  const from = `refs/remotes/origin/${target}`;
+  const head = `refs/heads/${branch}`;
+  return {
+    log: await git(folder, signal, 'log', '--no-show-signature', '--format=%s%n%n%b', `${from}..${head}`),
+    diff: await git(folder, signal, 'diff', '--no-ext-diff', '--no-textconv', `${from}...${head}`),
+  };
+}
