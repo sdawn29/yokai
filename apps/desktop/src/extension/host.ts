@@ -71,7 +71,7 @@ export function startHost(send: (message: HostMessage) => void, listen: (receive
     if (state !== 'active') throw new YokaiError('PROTOCOL', 'Extension is inactive');
     const message: HostMessage = { v: RPC_VERSION, kind: 'agents-request', id: ++agentRequests, request };
     // Main stops the host on a message over its limit.
-    if (!fitsJsonBudget(message, 126_976)) throw new YokaiError('INVALID_INPUT', 'This change is too large to send for review.');
+    if (!fitsJsonBudget(message, 126_976)) throw new YokaiError('INVALID_INPUT', 'This is too large to send to an agent.');
     const { id } = message;
     return new Promise((resolve, reject) => {
       const cleanup = () => {
@@ -81,7 +81,7 @@ export function startHost(send: (message: HostMessage) => void, listen: (receive
       const cancel = () => {
         cleanup();
         send({ v: RPC_VERSION, kind: 'agents-stop', id });
-        reject(new YokaiError('CANCELLED', 'Review cancelled.'));
+        reject(new YokaiError('CANCELLED', 'The agent was stopped.'));
       };
       agentReplies.set(id, (reply) => {
         cleanup();
@@ -129,6 +129,8 @@ export function startHost(send: (message: HostMessage) => void, listen: (receive
         list: async () => await askAgents({ op: 'list' }, lifetime.signal) as unknown as ReviewAgent[],
         review: async (input, signal) => await askAgents({ op: 'review', input },
           AbortSignal.any([signal, lifetime.signal])) as unknown as ReviewResult,
+        write: async (input, signal) => await askAgents({ op: 'write', input },
+          AbortSignal.any([signal, lifetime.signal])) as string,
       },
       commands: { register: (id, handler) => register(commands, contributes.commands, id, handler) },
       views: {

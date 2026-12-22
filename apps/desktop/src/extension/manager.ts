@@ -244,7 +244,7 @@ export class ExtensionManager {
         return this.credentials.get(scope, signal, format, input);
       }, (view) => {
         if (ownerId(view) === record.candidate.manifest.id) this.refresh(view);
-      }, (request, signal) => this.review(record, request, signal));
+      }, (request, signal) => this.agents(record, request, signal));
       record.host = host;
       const { entry, manifest } = record.candidate;
       await host.call({ op: 'activate', entry, manifest });
@@ -261,12 +261,14 @@ export class ExtensionManager {
     }
   }
 
-  private async review(record: ExtensionRecord, request: AgentsRequest, signal: AbortSignal): Promise<Json> {
+  private async agents(record: ExtensionRecord, request: AgentsRequest, signal: AbortSignal): Promise<Json> {
     const { manifest } = record.candidate;
-    if (!manifest.reviews || !this.reviews || record.status !== 'active') {
-      throw new YokaiError('FORBIDDEN', 'This extension may not ask for reviews.');
+    const declared = { list: manifest.reviews || manifest.writes, review: manifest.reviews, write: manifest.writes }[request.op];
+    if (!declared || !this.reviews || record.status !== 'active') {
+      throw new YokaiError('FORBIDDEN', 'This extension may not ask your agents for this.');
     }
     if (request.op === 'list') return this.reviews.list() as unknown as Json;
+    if (request.op === 'write') return this.reviews.write(request.input.instructions, signal);
     if (!record.folders.has(request.input.folder)) {
       throw new YokaiError('FORBIDDEN', 'A review is only for a project this extension is showing.');
     }

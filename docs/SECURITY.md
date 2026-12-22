@@ -238,3 +238,9 @@ A review reads someone else's code. An extension can only ask for one; Electron 
 
 Extensions that name `git` are given `SSH_AUTH_SOCK`, so `git fetch` works over SSH.
 
+
+## Agent text
+
+An extension that declares `writes` can send text of its choosing to the person's helper model or last used agent and read the answer. The trust question says so; there is no question per call, so a trusted extension can use the agent's model, and spend its quota, whenever it runs. The run is the one that writes commit messages: no tools offered, every approval refused, an empty folder, a time limit, one at a time.
+
+**What this does not cover.** Cursor and Grok Build keep the person's own settings, including commands and MCP servers already allowed, so text in what is sent could try to use them. The text leaves this computer unless a local model is used.

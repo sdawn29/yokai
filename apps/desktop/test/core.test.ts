@@ -3280,6 +3280,7 @@ test('an extension asks for a review only when its manifest says so, for a folde
   const { manager } = harness(context, undefined, undefined, {
     list: () => [{ id: 'mock', label: 'Mock agent' }],
     close: async () => {},
+    write: async () => assert.fail('Unexpected text request'),
     async review(name, input, signal) {
       asked.push({ name, folder: input.folder });
       signal.addEventListener('abort', () => { aborted = true; });

@@ -74,6 +74,12 @@ An extension with `"reviews": true` in its manifest may ask the person's connect
 
 A review ends after 10 minutes. `folder` must be a project folder one of the extension's views was given, and `commit` a full commit id the repository already holds. Yokai asks the person before every run, checks out a clean copy, locks the agent down (see [SECURITY.md](SECURITY.md)) and allows one review at a time. A run takes longer than a view action may, so start it without awaiting and call `views.refresh` when it ends. `instructions` is at most 80,000 characters, and the whole request at most 126 KiB.
 
+## Agent text
+
+An extension with `"writes": true` in its manifest may call `context.agents.write({ instructions }, signal)` and get text back. The trust question says so, and Yokai does not ask again for each call.
+
+Yokai uses the person's helper model if one is chosen, otherwise the agent they last used. The agent has no tools and an empty folder, every approval is refused, and only `instructions` (at most 80,000 characters) reaches it. A call ends after 60 seconds, one runs at a time, and the answer is at most 8,000 characters. It can take longer than a view action may, so start it without awaiting and call `views.refresh` when it ends. See [SECURITY.md](SECURITY.md#agent-text).
+
 ## Authenticated reads on macOS
 
 Declare one HTTPS endpoint and the command that may use it in the optional root-level `credential` field. The endpoint appears in the workbench, so keep credentials out of its path.

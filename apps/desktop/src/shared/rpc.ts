@@ -21,6 +21,7 @@ export const reviewInput = z.strictObject({
 export const agentsRequest = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('list') }),
   z.strictObject({ op: z.literal('review'), input: reviewInput }),
+  z.strictObject({ op: z.literal('write'), input: z.strictObject({ instructions: z.string().min(1).max(80_000) }) }),
 ]);
 export type AgentsRequest = z.infer<typeof agentsRequest>;
 

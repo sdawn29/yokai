@@ -29,6 +29,8 @@ export type ExtensionCredential =
 export interface ExtensionManifest {
   /** Whether it may ask the person's agents to review code. */
   reviews?: boolean;
+  /** Whether it may ask the person's agents to write text from what it sends them. */
+  writes?: boolean;
   sdkVersion: typeof SDK_VERSION;
   id: string;
   name: string;
@@ -159,11 +161,16 @@ export interface Disposable {
 }
 
 export interface ExtensionContext {
-  /** Reviews by the person's agents. Needs `"reviews": true` in the manifest; Yokai asks the person each time. */
+  /** The person's agents. Reviews need `"reviews": true` in the manifest, and Yokai asks each time; text needs `"writes": true`. */
   readonly agents: {
     list(): Promise<ReviewAgent[]>;
     /** Resolves when the review ends, which can take minutes. Do not await it inside a view action. */
     review(input: ReviewInput, signal: AbortSignal): Promise<ReviewResult>;
+    /**
+     * Text written from the instructions alone, with no tools and no code to read. At most 80,000 characters, within 60 seconds.
+     * Yokai does not ask each time. Do not await it inside a view action.
+     */
+    write(input: { instructions: string }, signal: AbortSignal): Promise<string>;
   };
   readonly signal: AbortSignal;
   readonly commands: { register(id: string, handler: (context: CommandInvocation) => Awaitable<CommandResult>): void };

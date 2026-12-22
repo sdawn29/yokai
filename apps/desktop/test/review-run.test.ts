@@ -12,6 +12,7 @@ function reviews(options: { agree?: boolean; answer?: string } = {}) {
   const gate = new Promise<void>((resolve) => { release = resolve; });
   let held = false;
   const service = createReviews({
+    write: async () => '',
     agents: () => [{ id: 'codex' }, { id: 'ollama' }],
     external: (id) => id !== 'codex' ? undefined : () => ({
       async run({ prompt }, turn) { seen.prompts.push(prompt); if (held) await gate; turn.emitText(options.answer ?? '[]'); },
@@ -62,7 +63,7 @@ test('one review at a time, only with a connected agent, and stopping ends it', 
 
 test('Grok says what stays allowed, as Cursor does', async () => {
   const asked: Confirmation[] = [];
-  const service = createReviews({ agents: () => [{ id: 'grok' }], external: () => () => ({ run: async () => {}, close: () => {} }),
+  const service = createReviews({ write: async () => '', agents: () => [{ id: 'grok' }], external: () => () => ({ run: async () => {}, close: () => {} }),
     native: () => undefined, confirm: async (question) => { asked.push(question); return false; }, checkout: async () => { throw new Error('unused'); } });
   await assert.rejects(service.review('GitLab', { ...input, agent: 'grok' }, signal()), { code: 'CANCELLED' });
   assert.match(asked[0]!.body!, /could use them/);
@@ -71,6 +72,7 @@ test('Grok says what stays allowed, as Cursor does', async () => {
 test('closing stops the review and waits until its copy is gone', async () => {
   let removed = false;
   const service = createReviews({
+    write: async () => '',
     agents: () => [{ id: 'codex' }],
     external: () => () => ({
       run: (_input, turn) => new Promise<void>((_, reject) => turn.signal.addEventListener('abort', () => reject(new Error('stopped')))),

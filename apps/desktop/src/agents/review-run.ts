@@ -1,4 +1,4 @@
-/** A review an extension asked for. Yokai asks the person, makes the copy and holds the limits. */
+/** What an extension asks an agent for. For a review Yokai asks the person, makes the copy and holds the limits. */
 import { agentProviderNames, YokaiError } from '@yokai/workbench-contract';
 import type { Confirmation, ExternalAgentProvider, NativeAgentProvider } from '@yokai/workbench-contract';
 import type { ReviewAgent, ReviewInput, ReviewResult } from '@yokai/sdk';
@@ -25,17 +25,21 @@ const limits: Record<Reviewer, string> = {
 export interface Reviews {
   list(): ReviewAgent[];
   review(extension: string, input: ReviewInput, signal: AbortSignal): Promise<ReviewResult>;
+  /** Text from the instructions alone. One at a time. */
+  write(instructions: string, signal: AbortSignal): Promise<string>;
   /** Stops the review that runs, and waits until its agent has ended and its copy is gone. */
   close(): Promise<void>;
 }
 
-export function createReviews({ agents, external, native, confirm, checkout }: {
+export function createReviews({ agents, external, native, confirm, checkout, write }: {
   agents(): { id: Reviewer }[];
   external(id: Reviewer): ExternalAgentFactory | undefined;
   native(id: Reviewer): NativeModel | undefined;
   confirm(question: Confirmation): Promise<boolean>;
   checkout<T>(folder: string, commit: string, signal: AbortSignal, use: (copy: string) => Promise<T>): Promise<T>;
+  write(instructions: string, signal: AbortSignal): Promise<string>;
 }): Reviews {
+  let writing: { stop: AbortController; done: Promise<unknown> } | undefined;
   let active: { stop: AbortController; done: Promise<unknown> } | undefined;
 
   async function run(extension: string, input: ReviewInput, requested: AbortSignal, id: Reviewer) {
@@ -86,9 +90,21 @@ export function createReviews({ agents, external, native, confirm, checkout }: {
         active = undefined;
       }
     },
+    async write(instructions, requested) {
+      if (writing) throw new YokaiError('BUSY', 'An agent is already writing.');
+      const stop = new AbortController();
+      const done = write(instructions, AbortSignal.any([requested, stop.signal]));
+      writing = { stop, done };
+      try {
+        return await done;
+      } finally {
+        writing = undefined;
+      }
+    },
     async close() {
       active?.stop.abort();
-      await active?.done.catch(() => {});
+      writing?.stop.abort();
+      await Promise.allSettled([active?.done, writing?.done]);
     },
   };
 }

@@ -324,6 +324,7 @@ async function reviewing(context: TestContext) {
   const reviews: Reviews = {
     list: () => [{ id: 'codex', label: 'Codex' }],
     close: async () => {},
+    write: async () => assert.fail('Unexpected text request'),
     review: (_name, input, signal) => new Promise((resolve, reject) => {
       asked.push(input);
       signal.addEventListener('abort', () => { stopped = true; reject(new Error('stopped')); });

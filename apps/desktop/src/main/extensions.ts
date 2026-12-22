@@ -36,6 +36,7 @@ export const reviews = createReviews({
   native: (id) => agents.nativeModel(id),
   confirm: (question) => asking((owner) => confirmOver(owner, question)),
   checkout: withReviewCheckout,
+  write: (instructions, signal) => agents.writeText(instructions, signal),
 });
 export const manager = new ExtensionManager(
   async ({ root, manifest }) => {
@@ -118,7 +119,8 @@ async function install(owner: BrowserWindow, candidate: Candidate, enabled = tru
   const agreed = await confirmOver(owner, {
     title: `Trust ${manifest.name}?`,
     details: [`${manifest.id}  •  ${manifest.version}`, root, ...(manifest.programs?.length ? [`Runs: ${manifest.programs.join(', ')}`] : []),
-      ...(manifest.reviews ? ['Can ask your agents to review code. Yokai asks you each time.'] : [])],
+      ...(manifest.reviews ? ['Can ask your agents to review code. Yokai asks you each time.'] : []),
+      ...(manifest.writes ? ['Can ask your agents to write text from what it sends them. Yokai does not ask each time.'] : [])],
     body: 'Allow this folder to run code with your user account until you remove it. Yokai asks again if its manifest or main file changes, not when its other files do. Only continue if you trust its contents.',
     confirm: 'Trust this extension',
   });

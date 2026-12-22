@@ -75,11 +75,11 @@ export class Supervisor {
     this.agentRuns.set(id, controller);
     let result: Extract<HostRequest, { op: 'agents-result' }>['result'];
     try {
-      if (!this.agents) throw new YokaiError('FORBIDDEN', 'This extension may not ask for reviews.');
-      if (this.agentRuns.size > 4) throw new YokaiError('BUSY', 'Too many review requests at once.');
+      if (!this.agents) throw new YokaiError('FORBIDDEN', 'This extension may not ask your agents for this.');
+      if (this.agentRuns.size > 4) throw new YokaiError('BUSY', 'Too many agent requests at once.');
       result = { ok: true, value: await this.agents(request, controller.signal) };
     } catch (error) {
-      result = { ok: false, error: problem(error, { code: 'INTERNAL', message: 'The review failed.' }) };
+      result = { ok: false, error: problem(error, { code: 'INTERNAL', message: 'The agent could not do this.' }) };
     } finally {
       this.agentRuns.delete(id);
     }

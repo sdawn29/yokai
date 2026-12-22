@@ -8,6 +8,7 @@ import type { ApprovalSubject } from './access';
 import type { AgentThread, ExternalAgentFactory } from './adapter';
 import { interruptTurn, settleWork } from './history';
 import type { AgentResumeRecord, SavedAgentSession } from './history';
+import { externalText } from './external-text';
 import { commitMessagePrompt, externalCommitMessage, externalThreadTitle, readCommitMessage, readThreadTitle, shortThreadTitle, threadTitlePrompt } from './thread-title';
 import { promptWithSummary, promptWithTranscript } from './transcript-context';
 import type { ExternalContextSummary } from './transcript-context';
@@ -17,6 +18,8 @@ import type { nativeThread, NativeContextSummary, NativeModel } from './native-t
 type ApprovalDecision = 'approved' | 'denied' | 'expired' | 'cancelled';
 
 const threadTitleTimeoutMs = 20_000;
+const writeTimeoutMs = 60_000;
+const writeLimit = 8_000;
 /** Agent sessions kept connected. Any thread past this reconnects when it is next opened. */
 export const liveThreadLimit = 8;
 
@@ -278,6 +281,27 @@ export class AgentSessions {
     const message = readCommitMessage(output);
     if (!message) throw new YokaiError('NOT_FOUND', 'This agent could not write a commit message. Type one instead.');
     return message;
+  }
+
+  /**
+   * Text an extension asked for, from the helper model or else the agent the person last used.
+   * It runs as a title does: no tools, an empty folder, and nothing it asks for is allowed.
+   */
+  async writeText(instructions: string, requestSignal: AbortSignal) {
+    const { helperModel, agent, models } = this.preferences();
+    const connected = this.reviewers().map(({ id }) => id);
+    const latest = this.state.sessions.flatMap(({ provider, turns }) => turns.map(({ startedAt = 0 }) => ({ provider, startedAt })))
+      .sort((a, b) => b.startedAt - a.startedAt)[0]?.provider;
+    const wanted = helperModel !== 'thread' && this.native[helperModel]?.adapter ? helperModel : agent !== 'last' ? agent : latest;
+    const id = connected.find((item) => item === wanted) ?? connected[0];
+    if (!id) throw new YokaiError('NOT_FOUND', 'No agent is connected.');
+    const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(writeTimeoutMs)]);
+    const external = this.externalFactory(id);
+    const output = external
+      ? await externalText(external, isExternalAgent(id) ? models[id]?.modelId : undefined, 'title', instructions, writeLimit, signal)
+      : (await this.nativeModel(id)!.reply([{ role: 'user', text: instructions }], [], { signal, emitText: () => {}, maxTokens: 1_024 })).text;
+    signal.throwIfAborted();
+    return output.slice(0, writeLimit);
   }
 
   /** The connected agents that can review. */

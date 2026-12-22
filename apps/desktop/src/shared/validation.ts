@@ -44,6 +44,7 @@ export const manifestSchema = z.strictObject({
   programs: z.array(z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/i)).max(8)
     .refine((names) => new Set(names).size === names.length, 'Program names must be unique').optional(),
   reviews: z.boolean().optional(),
+  writes: z.boolean().optional(),
   credential: z.union([
     z.strictObject({ command: contributionId, endpoint: credentialEndpoint }),
     z.strictObject({ tool: contributionId, endpoint: pathTemplate, accept: z.strictObject({ json: mediaType, text: mediaType.optional() }) }),
