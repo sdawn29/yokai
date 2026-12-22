@@ -15,11 +15,12 @@ export function draftInstructions(log: string, diff: string) {
 }
 
 /** GitLab runs a line such as `/merge` as a command, so text the person did not write carries none. */
-export const withoutCommands = (text: string) => text.split('\n').filter((line) => !/^\s*\/[a-z_]+(\s|$)/i.test(line)).join('\n').trim();
+// Cut before this, never after: a cut can turn an ordinary line into a command.
+export const withoutCommands = (text: string) => text.split(/\r\n?|\n/).filter((line) => !/^\s*\/[a-z_]+(\s|$)/i.test(line)).join('\n').trim();
 
 export function readDraft(answer: string) {
   const text = answer.replace(/\r\n?/g, '\n').trim().replace(/^```[\w-]*\n?([\s\S]*?)\n?```$/, '$1').trim();
   const [first = '', ...rest] = text.split('\n');
   const title = first.replace(/^#+\s*/, '').replace(/^title:\s*/i, '').trim().slice(0, 255);
-  return title ? { title, description: clip(withoutCommands(rest.join('\n')), 8_000) } : undefined;
+  return title ? { title, description: withoutCommands(clip(rest.join('\n').trim(), 8_000)) } : undefined;
 }

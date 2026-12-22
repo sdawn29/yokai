@@ -661,7 +661,7 @@ test('a branch with nothing beyond the target says so', async (context) => {
 
 const draft = createRequire(__filename)(path.resolve('../../extensions/gitlab/dist/draft.js')) as {
   draftInstructions(log: string, diff: string): string;
-  readDraft(answer: string): { title: string; description: string } | undefined;
+  withoutCommands(text: string): string; readDraft(answer: string): { title: string; description: string } | undefined;
 };
 
 test('an agent’s answer is read as a title and a description', () => {
@@ -826,4 +826,11 @@ test('a draft or commit message cannot carry GitLab commands', async (context) =
   const { form, commit } = await branching(context);
   commit('Subject\n\n/approve\nBody');
   assert.equal(values(await form()).description, 'Body');
+});
+
+test('cutting or old line endings cannot leave a command behind', () => {
+  // The cut lands right after `/merge`, which the whole line is not.
+  assert.doesNotMatch(draft.readDraft(`T\n\n${'d'.repeat(7_993)}\n/merge.x`)!.description, /\/merge/);
+  // A commit message reaches this with its line endings as they were.
+  assert.equal(draft.withoutCommands('Text\r/merge\rMore'), 'Text\nMore');
 });

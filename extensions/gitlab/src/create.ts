@@ -36,7 +36,7 @@ export function creating(agents: ExtensionContext['agents'], refresh: () => void
       const found = await commits(folder, form.branch, form.target, AbortSignal.timeout(150_000));
       form.unpushed = found.unpushed;
       form.title = named(found.newest.title, form.branch, titleLength);
-      form.description = clip(withoutCommands(found.newest.body), descriptionBytes);
+      form.description = withoutCommands(clip(found.newest.body, descriptionBytes));
       if (found.count) await draft(folder, form);
       form.status = found.count ? 'ready' : 'empty';
     } catch {
