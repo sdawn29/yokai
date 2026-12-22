@@ -26,7 +26,8 @@ function Actions({ actions, screen, row }: { actions?: ViewAction[]; screen: Scr
 function RowText({ row }: { row: Of<'list'>['rows'][number] }) {
   return <>
     {row.lines && <span className="flex h-lh shrink-0 items-center self-start text-ui"><FileTypeIcon path={row.title} size={16} /></span>}
-    <span className="grid min-w-0 flex-1">
+    {/* The basis keeps the words readable: what does not fit beside them wraps below. */}
+    <span className={`grid min-w-0 flex-1 ${row.lines ? '' : 'basis-40'}`}>
       <span className="text-ui wrap-anywhere">{row.title}</span>
       {row.meta && <span className="text-xs text-subtle wrap-anywhere">{row.meta}</span>}
     </span>
@@ -54,7 +55,7 @@ function List({ block, screen }: { block: Of<'list'>; screen: Screen }) {
           {row.open
             ? <button type="button" disabled={screen.pending} aria-expanded={row.lines ? Boolean(row.diff) : undefined}
               onClick={(event) => { if (event.detail <= 1) screen.act({ action: row.open!.id, row: { list: block.id, id: row.id } }); }}
-              className="ui-press flex min-w-0 flex-1 flex-wrap items-center gap-2 rounded-field border-0 bg-transparent p-0 text-start text-ink">
+              className="ui-press flex min-w-0 flex-1 basis-40 flex-wrap items-center gap-2 rounded-field border-0 bg-transparent p-0 text-start text-ink">
               <RowText row={row} />
             </button>
             : <RowText row={row} />}

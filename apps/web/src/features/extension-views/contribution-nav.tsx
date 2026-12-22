@@ -5,7 +5,8 @@ import { useWorkbench } from '../workbench';
 
 export function ContributionNav() {
   const { data } = useWorkbench();
-  const views = data?.views ?? [];
+  // Pane views are opened from the side pane, not from here.
+  const views = data?.views.filter((view) => view.location !== 'pane') ?? [];
   if (views.length === 0) return null;
   return <nav aria-label="Extension views" className="grid gap-0.5">
     <SidebarGroupHeading>Extension views</SidebarGroupHeading>

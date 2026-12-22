@@ -115,7 +115,7 @@ async function list(project: Project, read: Read, place: Place): Promise<ViewBlo
     { type: 'field', id: 'whose', label: 'Whose requests', kind: 'tabs', value: place.whose, changes: true,
       options: [{ value: 'review', label: 'For review', suffix: String(others.length) }, { value: 'yours', label: 'Yours', suffix: String(yours.length) }] },
     shown.length
-      ? { type: 'list', id: 'requests', label: 'Merge requests', searchable: true, rows: shown.slice(0, 200).map(row) }
+      ? { type: 'list', id: 'requests', label: 'Open requests', searchable: true, rows: shown.slice(0, 200).map(row) }
       : place.whose === 'yours' ? empty('No requests of yours', 'Requests you open appear here.') : empty('Nothing to review', 'New requests from others appear here.'),
     ...(second.length === 100 ? [{ type: 'text' as const, text: 'Only the newest 200 are shown.' }] : []),
   ];
@@ -155,7 +155,7 @@ async function overview(read: Read, at: string, request: Record_): Promise<ViewB
   if (run && status) {
     const failed = run.status === 'failed'
       ? (await optional(read, `pipelines/${number(run.id)}/jobs?per_page=100`)).filter((job) => job.status === 'failed').map((job) => string(job.name)) : [];
-    rows.push({ id: 'pipeline', title: status.text, status: { text: status.text.slice('Pipeline '.length), state: status.state },
+    rows.push({ id: 'pipeline', title: 'Pipeline', status,
       ...(failed.length && { meta: clip(`Failed: ${failed.join(', ')}`, 512) }) });
   }
   if (approval) {
@@ -163,8 +163,8 @@ async function overview(read: Read, at: string, request: Record_): Promise<ViewB
       ? approval.approved_by.map((item) => username((item as Record_ | null)?.user)) : [];
     const left = number(approval.approvals_left);
     const approved = approval.approved === true && !left;
-    rows.push({ id: 'approval', title: approved ? 'Approved' : left ? `Needs ${left} ${left === 1 ? 'approval' : 'approvals'}` : 'Not approved',
-      status: { text: approved ? 'Approved' : 'Waiting', state: approved ? 'on' : 'off' },
+    const text = approved ? 'Approved' : left ? `Needs ${left} ${left === 1 ? 'approval' : 'approvals'}` : 'Not approved';
+    rows.push({ id: 'approval', title: 'Approval', status: { text, state: approved ? 'on' : 'off' },
       ...(by.length && { meta: clip(`Approved by ${by.join(', ')}`, 512) }) });
   }
   const description = string(request.description).trim();

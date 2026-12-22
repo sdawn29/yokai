@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -595,4 +596,64 @@ test('a pane view opens a row, moves between tabs, goes back, copies and follows
   await row.waitFor();
   assert.deepEqual(await seen(), { copied: ['model-cache', 'npm run example'],
     opened: ['https://example.invalid/1', 'https://example.invalid/docs'] });
+});
+
+test('GitLab merge requests open from the pane to a diff', { timeout: 60_000 }, async (context) => {
+  const { application, page, profile } = await launchWorkbench(context, false, false, {
+    prepareProfile: filesProfile(randomUUID(), randomUUID(), randomUUID()),
+  });
+  // The project becomes a GitLab checkout, and `glab` a program that answers from here.
+  const source = path.join(profile, 'source');
+  execFileSync('git', ['init', '-q', '-b', 'token-counts', source]);
+  execFileSync('git', ['-C', source, 'remote', 'add', 'origin', 'git@gitlab.example.com:platform/model-service.git']);
+  const at = (endpoint: string) => `projects/platform%2Fmodel-service/${endpoint}`;
+  const request = (iid: number, author: string, title: string, branch: string) => ({ iid, title, author: { username: author }, state: 'opened',
+    source_branch: branch, target_branch: 'main', created_at: '2026-12-19T10:00:00Z', sha: `sha${iid}`, user_notes_count: 1,
+    web_url: `https://gitlab.example.com/platform/model-service/-/merge_requests/${iid}`, has_conflicts: false, changes_count: '1',
+    description: 'Reads the model list once and keeps it, so the picker opens without waiting.', source_project_id: 1, target_project_id: 1 });
+  const cache = request(17, 'alex', 'Cache the model list between launches', 'model-cache');
+  const answers = {
+    [at('merge_requests?state=opened&per_page=100&page=1')]: [cache, request(19, 'you', 'Report token counts for local models', 'token-counts')],
+    [at('pipelines?per_page=100')]: [{ id: 5, sha: 'sha17', status: 'failed' }, { id: 6, sha: 'sha19', status: 'success' }],
+    user: { username: 'you' },
+    [at('merge_requests/17')]: cache,
+    [at('merge_requests/17/pipelines')]: [{ id: 5, status: 'failed' }],
+    [at('pipelines/5/jobs?per_page=100')]: [{ name: 'test', status: 'failed' }],
+    [at('merge_requests/17/approvals')]: { approved: false, approvals_left: 1, approved_by: [] },
+    [at('merge_requests/17/diffs?per_page=100')]: [{ new_path: 'src/models/cache.ts', diff: '@@ -1 +1,2 @@\n-const models = await read();\n+const saved = await store.read();\n+if (saved) return saved;\n' }],
+    [at('merge_requests/17/discussions?per_page=100&page=1')]: [{ notes: [{ body: 'Should this cache be cleared when a model is deleted?',
+      system: false, author: { username: 'mira' }, created_at: '2026-12-22T08:00:00Z', position: { new_path: 'src/models/cache.ts', new_line: 4 } }] }],
+  };
+  const tools = path.join(profile, 'tools');
+  await mkdir(tools);
+  await writeFile(path.join(tools, 'glab'), `#!${process.execPath}
+const args = process.argv.slice(2);
+const answers = ${JSON.stringify(answers)};
+if (args[0] === 'api') { if (args[1] in answers) process.stdout.write(JSON.stringify(answers[args[1]])); else process.exit(1); }
+`, { mode: 0o700 });
+  await application.evaluate(({ dialog }, { folder, bin }) => {
+    process.env.PATH = `${bin}:${process.env.PATH}`;
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, { folder: path.resolve('../../extensions/gitlab'), bin: tools });
+
+  await page.getByRole('link', { name: 'Extensions', exact: true }).click();
+  await page.getByRole('button', { name: 'Add folder' }).click();
+  await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'GitLab' }).waitFor();
+  await openThread(page, 'Files conversation', 'saved draft');
+  const expand = page.getByRole('button', { name: 'Expand right sidebar' });
+  if (await expand.isVisible()) await expand.click();
+  const pane = sidePane(page);
+  await pane.getByRole('button', { name: 'Add to the side pane' }).click();
+  await page.getByRole('menuitem', { name: 'Merge requests' }).click();
+  await pane.getByText('platform/model-service').waitFor();
+  // A pane view is no page, so the sidebar has no empty heading for it.
+  assert.equal(await page.getByRole('navigation', { name: 'Extension views' }).count(), 0);
+  await pane.getByRole('button', { name: /Report token counts for local models/ }).waitFor();
+  await pane.getByRole('button', { name: /Cache the model list/ }).click();
+  await pane.getByText('Needs 1 approval').waitFor();
+  await pane.getByRole('tab', { name: /Changes/ }).click();
+  await pane.getByRole('button', { name: /src\/models\/cache\.ts/ }).click();
+  await pane.getByText('if (saved) return saved;').waitFor();
+  await pane.getByRole('tab', { name: /Comments/ }).click();
+  await pane.getByText('Should this cache be cleared when a model is deleted?').waitFor();
 });
