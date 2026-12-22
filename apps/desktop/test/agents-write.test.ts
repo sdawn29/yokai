@@ -6,6 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { defaultPreferences } from '@yokai/workbench-contract';
 import type { Preferences } from '@yokai/workbench-contract';
+import { lockdown } from '../src/agents/adapter';
 import type { Reviews } from '../src/agents/review-run';
 import { AgentSessions } from '../src/agents/sessions';
 import { discover } from '../src/extension/discovery';
@@ -43,7 +44,7 @@ test('text for an extension comes from the helper model, else the agent last use
   assert.equal(asked.at(-1)!.tools, 0);
   preferences = { ...defaultPreferences, agent: 'codex', models: { codex: { modelId: 'small' } } };
   assert.equal(await write(), 'from codex');
-  assert.deepEqual(asked.at(-1), { who: 'codex', purpose: 'title', model: 'small', approval: 'denied' });
+  assert.deepEqual(asked.at(-1), { who: 'codex', purpose: 'write', model: 'small', approval: 'denied' });
   preferences = defaultPreferences;
   // With no thread to go by, the first connected agent.
   assert.equal(await write(), 'from codex');
@@ -94,4 +95,11 @@ test('an extension writes text only when its manifest says so', async (context) 
   await assert.rejects(asking(context, { reviews: true }, write, reviews), { code: 'FORBIDDEN' });
   const review = `context.agents.review({ folder: '/', commit: 'a', agent: 'codex', instructions: '', changed: [] }, signal)`;
   await assert.rejects(asking(context, { writes: true }, review, reviews), { code: 'FORBIDDEN' });
+});
+
+test('text from what an extension sends is written under a review’s lockdown, with no code to read', () => {
+  assert.deepEqual(lockdown('write'), { textOnly: true, locked: true, readsCode: false });
+  assert.deepEqual(lockdown('review'), { textOnly: true, locked: true, readsCode: true });
+  assert.deepEqual(lockdown('title'), { textOnly: true, locked: false, readsCode: false });
+  assert.deepEqual(lockdown(undefined), { textOnly: false, locked: false, readsCode: false });
 });

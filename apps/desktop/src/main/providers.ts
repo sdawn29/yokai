@@ -1,4 +1,5 @@
 /** The agents and local models Yokai can use now, and the models they offer. */
+import { lockdown } from '../agents/adapter';
 import { nativeThread } from '../agents/native-thread';
 import type { ToolRegistry } from '../agents/agent-tools';
 import { lmStudio } from '../agents/lm-studio';
@@ -50,8 +51,10 @@ interface AdapterStart {
   tools?: ToolRegistry;
   settings: Parameters<ExternalAgentFactory>[5];
   textOnly: boolean;
-  /** Reads someone else's code, locked down. */
+  /** Locked down: what a sandbox does not reach is off. */
   review: boolean;
+  /** Has code to read. */
+  readsCode: boolean;
   /** These are the person's folders, which they trusted, rather than one of Yokai's own. */
   trusted: boolean;
 }
@@ -59,7 +62,7 @@ interface AdapterStart {
 const externalAdapters: Record<ExternalAgentProvider, (start: AdapterStart) => ReturnType<ExternalAgentFactory>> = {
   grok: (s) => grokAgent(s.executable, s.workspace, s.roots, s.modelsChanged, s.model, s.tools, s.settings, s.trusted, s.review),
   codex: (s) => codexAgent(s.executable, s.workspace, s.roots, s.modelsChanged, s.model, s.tools, s.settings, s.textOnly, s.trusted, s.review),
-  claude: (s) => claudeAgent(s.executable, s.workspace, s.roots, s.modelsChanged, s.model, s.tools, s.settings, s.review ? 'review' : s.textOnly),
+  claude: (s) => claudeAgent(s.executable, s.workspace, s.roots, s.modelsChanged, s.model, s.tools, s.settings, s.readsCode ? 'review' : s.textOnly),
   cursor: (s) => cursorAgent(s.executable, s.workspace, s.roots, s.modelsChanged, s.model, s.tools,
     s.review ? { askMode: true } : s.settings, s.review),
 };
@@ -92,8 +95,9 @@ export function configureExternalProvider(provider: ExternalAgentProvider, { ena
     if (!trusted && !purpose && !ownFolders.has(workspace)) {
       throw new YokaiError('FORBIDDEN', 'Yokai starts agents only in folders you trust.');
     }
+    const { textOnly, locked, readsCode } = lockdown(purpose);
     return Object.assign(externalAdapters[provider]({ executable, workspace, roots, modelsChanged, model,
-      tools: purpose ? undefined : preferences.get().shareTools ? agentTools : noTools, settings, textOnly: Boolean(purpose), review: purpose === 'review', trusted: trusted && purpose !== 'review' }), { executable });
+      tools: purpose ? undefined : preferences.get().shareTools ? agentTools : noTools, settings, textOnly, review: locked, readsCode, trusted: trusted && !locked }), { executable });
   };
   activeProviders[provider] = { executable, controller: new AbortController(), factory };
   return factory;

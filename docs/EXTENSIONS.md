@@ -78,7 +78,7 @@ A review ends after 10 minutes. `folder` must be a project folder one of the ext
 
 An extension with `"writes": true` in its manifest may call `context.agents.write({ instructions }, signal)` and get text back. The trust question says so, and Yokai does not ask again for each call.
 
-Yokai uses the person's helper model if one is chosen, otherwise the agent they last used. The agent has no tools and an empty folder, every approval is refused, and only `instructions` (at most 80,000 characters) reaches it. A call ends after 60 seconds, one runs at a time, and the answer is at most 8,000 characters. It can take longer than a view action may, so start it without awaiting and call `views.refresh` when it ends. See [SECURITY.md](SECURITY.md#agent-text).
+Yokai uses the person's helper model if one is chosen, otherwise the agent they last used. The agent is held back as for a review, has an empty folder, every approval is refused, and only `instructions` (at most 80,000 characters) reaches it. A call ends after 60 seconds, one runs at a time, and the answer is at most 8,000 characters. It can take longer than a view action may, so start it without awaiting and call `views.refresh` when it ends. See [SECURITY.md](SECURITY.md#agent-text).
 
 ## Authenticated reads on macOS
 

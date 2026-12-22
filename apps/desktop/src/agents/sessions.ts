@@ -285,7 +285,7 @@ export class AgentSessions {
 
   /**
    * Text an extension asked for, from the helper model or else the agent the person last used.
-   * It runs as a title does: no tools, an empty folder, and nothing it asks for is allowed.
+   * It is locked down as a review is, in an empty folder, and nothing it asks for is allowed.
    */
   async writeText(instructions: string, requestSignal: AbortSignal) {
     const { helperModel, agent, models } = this.preferences();
@@ -298,7 +298,7 @@ export class AgentSessions {
     const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(writeTimeoutMs)]);
     const external = this.externalFactory(id);
     const output = external
-      ? await externalText(external, isExternalAgent(id) ? models[id]?.modelId : undefined, 'title', instructions, writeLimit, signal)
+      ? await externalText(external, isExternalAgent(id) ? models[id]?.modelId : undefined, 'write', instructions, writeLimit, signal)
       : (await this.nativeModel(id)!.reply([{ role: 'user', text: instructions }], [], { signal, emitText: () => {}, maxTokens: 1_024 })).text;
     signal.throwIfAborted();
     return output.slice(0, writeLimit);
