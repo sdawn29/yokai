@@ -17,6 +17,9 @@ const stopMs = 10_000;
 
 const gone = { code: 'INTERNAL', message: 'Yokai’s service stopped.' } as const;
 
+/** How a service ended. Neither is set if it never ran. */
+export interface Exit { code: number | null; signal: NodeJS.Signals | null }
+
 export interface ServiceProcess {
   /** The state of the first start. It never settles if that start fails, which `failed` or `ended` reports. */
   ready: Promise<DesktopState>;
@@ -34,10 +37,10 @@ export function startService(launch: Launch, on: {
   /** Also called with the first state, before `ready` settles. */
   state(state: DesktopState): void;
   /** A crashed service was replaced. The new one is starting and has no host. */
-  restarted(): void;
+  restarted(exit: Exit): void;
   /** The service exited cleanly without being asked: something else told it to stop. */
   ended(): void;
-  failed(reason: 'locked' | 'start' | 'crashed'): void;
+  failed(reason: 'locked' | 'start' | 'crashed', exit: Exit): void;
 }): ServiceProcess {
   let becameReady: (state: DesktopState) => void;
   const ready = new Promise<DesktopState>((resolve) => { becameReady = resolve; });
@@ -95,29 +98,29 @@ export function startService(launch: Launch, on: {
       else if (data?.kind === 'host') send({ kind: 'host-result', id: data.id, result: { ok: false, error } });
     });
     child.on('disconnect', lost);
-    const exited = new Promise<number | null>((resolve) => {
+    const exited = new Promise<Exit>((resolve) => {
       // Follows the channel's last message, which can arrive after 'exit'.
-      child.once('close', resolve);
+      child.once('close', (code, signal) => resolve({ code, signal }));
       // Without a process id it never started, and nothing follows.
-      child.on('error', () => { if (child.pid === undefined) resolve(1); });
+      child.on('error', () => { if (child.pid === undefined) resolve({ code: null, signal: null }); });
     });
-    void exited.then((code) => {
+    void exited.then((exit) => {
       clearTimeout(starting);
       lost();
-      if (!stopping) recover(code, reason);
+      if (!stopping) recover(exit, reason);
     });
     return { child, pending, send, exited, starting };
   }
 
-  function recover(code: number | null, reason: 'locked' | 'start') {
+  function recover(exit: Exit, reason: 'locked' | 'start') {
     host = undefined;
-    if (code === 0) return on.ended();
-    if (!wasReady) return on.failed(reason);
+    if (exit.code === 0) return on.ended();
+    if (!wasReady) return on.failed(reason, exit);
     const again = Date.now() - crashedAt < crashWindowMs;
     crashedAt = Date.now();
-    if (again) return on.failed('crashed');
+    if (again) return on.failed('crashed', exit);
     current = connect();
-    on.restarted();
+    on.restarted(exit);
   }
 
   return {

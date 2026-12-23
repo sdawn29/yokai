@@ -292,9 +292,11 @@ test('a host result of the wrong type is refused', async () => {
       pending.settle((message as { id: number }).id, result);
     }, pending);
   };
-  for (const result of [{ ok: true, value: 'yes' }, { ok: false, error: cancelled }, 'unsent'] as const) {
-    assert.equal(await reply(result).confirm(question), false);
+  // No answer is not a no, which would forget what was trusted before.
+  for (const [result, code] of [[{ ok: true, value: 'yes' }, 'PROTOCOL'], [{ ok: false, error: cancelled }, 'CANCELLED'], ['unsent', 'INTERNAL']] as const) {
+    await assert.rejects(reply(result).confirm(question), { name: 'YokaiError', code });
   }
+  for (const value of [true, false]) assert.equal(await reply({ ok: true, value }).confirm(question), value);
   await assert.rejects(reply({ ok: true, value: 'yes' }).openFolder('/a'), { name: 'YokaiError', code: 'PROTOCOL' });
   await assert.rejects(reply({ ok: false, error: cancelled }).trash('/a'), { name: 'YokaiError', ...cancelled });
 });
@@ -356,6 +358,8 @@ async function serviceProfile(context: TestContext) {
     });
     const exited = once(child, 'exit') as Promise<[number | null, NodeJS.Signals | null]>;
     ends.push(() => { child.kill('SIGKILL'); return exited; });
+    // `next` leaves a listener for each message it waits through.
+    child.setMaxListeners(0);
     const messages: FromService[] = [];
     child.on('message', (message) => { messages.push(fromService.parse(message)); });
 
@@ -399,6 +403,21 @@ test('a service that cannot start says so', { timeout: 20_000 }, async (context)
   const service = (await serviceProfile(context)).start('{}');
   assert.equal((await service.next('failed')).reason, 'start');
   assert.deepEqual(await service.exited, [1, null]);
+});
+
+test('a failed start logs what kind of error it was, and nothing private', { timeout: 20_000 }, async (context) => {
+  const { profile, start } = await serviceProfile(context);
+  await mkdir(path.join(profile, 'logs'));
+  // The lock cannot be made. The error's message names the file.
+  await chmod(profile, 0o500);
+  try {
+    const service = start();
+    assert.equal((await service.next('failed')).reason, 'start');
+    assert.deepEqual(await service.exited, [1, null]);
+  } finally {
+    await chmod(profile, 0o700);
+  }
+  assert.match(await readFile(path.join(profile, 'logs', 'main.log'), 'utf8'), /^\S+ Yokai could not start \(Error EACCES\)\.\n$/);
 });
 
 test('a second service cannot use the same profile', { timeout: 20_000 }, async (context) => {
@@ -454,6 +473,44 @@ test('ending the service is not an answer to its question', { timeout: 20_000 },
   assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), saved);
 });
 
+const failedToShow = { ok: false, error: { code: 'INTERNAL', message: 'The desktop could not do that' } } as const;
+
+test('a question that fails to show forgets no trust', { timeout: 20_000 }, async (context) => {
+  const { profile, start } = await serviceProfile(context);
+  const file = path.join(profile, 'trusted-extensions.json');
+  // Trusted with other contents, so the service asks again. A no would forget it.
+  const saved = JSON.stringify({ version: 1, extensions: [{
+    id: 'example.hello', root: await realpath('../../extensions/example'), hash: '0'.repeat(64), enabled: true,
+  }] });
+  await writeFile(file, saved);
+  const service = start();
+  service.send({ kind: 'attach' });
+  const { id, method } = await service.next('host');
+  assert.equal(method, 'confirm');
+  service.send({ kind: 'host-result', id, result: failedToShow });
+  // It is not loaded either.
+  assert.deepEqual((await service.value('snapshot')).extensions, []);
+  // Saves what is still being written.
+  service.send({ kind: 'shutdown' });
+  assert.deepEqual(await service.exited, [0, null]);
+  assert.equal(await readFile(file, 'utf8'), saved);
+});
+
+test('a question that fails to show agrees to nothing, and the next one can be asked', { timeout: 20_000 }, async (context) => {
+  const service = (await serviceProfile(context)).start();
+  service.send({ kind: 'attach' });
+  await service.value('setPreferences', { confirmQuit: false });
+  const reset = service.call('resetPreferences');
+  const first = await service.next('host');
+  service.send({ kind: 'host-result', id: first.id, result: failedToShow });
+  assert.deepEqual(await reset, failedToShow);
+  assert.equal((await service.value('getPreferences')).confirmQuit, false);
+  const again = service.value('resetPreferences');
+  const { id } = await service.next('host', (message) => message.id !== first.id);
+  service.send({ kind: 'host-result', id, result: { ok: true, value: false } });
+  assert.equal(await again, null);
+});
+
 test('malformed messages are answered or ignored', { timeout: 20_000 }, async (context) => {
   const service = (await serviceProfile(context)).start();
   await service.next('ready');
@@ -502,27 +559,39 @@ test('a second window gets a host, and extensions are restored once', { timeout:
   assert.equal(service.messages.filter((message) => message.kind === 'host' && message.method === 'confirm').length, 1);
 });
 
+/** A trusted project with two new files that are staged, and the request that discards them. */
+async function stagedFiles(profile: string) {
+  const [root, workbench] = [path.join(profile, 'source'), path.join(profile, 'workbench')];
+  await Promise.all([root, workbench].map((folder) => mkdir(folder)));
+  const git = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+  execFileSync(git, ['init', '-q', root]);
+  const names = ['one.txt', 'two.txt'];
+  await Promise.all(names.map((name) => writeFile(path.join(root, name), 'new')));
+  execFileSync(git, ['-C', root, 'add', '.']);
+  const projectId = randomUUID();
+  await writeFile(path.join(workbench, 'projects.json'), JSON.stringify({
+    version: 2, projects: [{ id: projectId, name: 'Project', folders: [{ id: randomUUID(), root }] }],
+  }));
+  await writeFile(path.join(profile, 'trusted-folders.json'), JSON.stringify({ version: 1, folders: [root] }));
+  const discard: Actions['runGitAction']['args'] = {
+    scope: { kind: 'project', projectId }, folder: root,
+    action: { type: 'discard', paths: names.map((name) => path.join(root, name)) }, requestId: randomUUID(),
+  };
+  return { git, root, names, discard };
+}
+
 for (const during of ['the Trash request', 'the Git command'] as const) {
   test(`quitting during ${during} of a discard loses no file`, { timeout: 20_000 }, async (context) => {
     const { profile, start } = await serviceProfile(context);
-    const [root, workbench, bin, bucket] = ['source', 'workbench', 'bin', 'trash'].map((name) => path.join(profile, name)) as [string, string, string, string];
-    await Promise.all([root, workbench, bin, bucket].map((folder) => mkdir(folder)));
-    const git = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
-    execFileSync(git, ['init', '-q', root]);
-    const names = ['one.txt', 'two.txt'];
-    await Promise.all(names.map((name) => writeFile(path.join(root, name), 'new')));
-    execFileSync(git, ['-C', root, 'add', '.']);
+    const { git, root, names, discard } = await stagedFiles(profile);
+    const [bin, bucket] = [path.join(profile, 'bin'), path.join(profile, 'trash')];
+    await Promise.all([bin, bucket].map((folder) => mkdir(folder)));
     // Changes the index, then goes on until it is ended.
     const changed = path.join(profile, 'index-changed');
     await writeFile(path.join(bin, 'git'), `#!/bin/sh
 case "$*" in *' rm --cached '*) '${git}' "$@"; touch '${changed}'; exec sleep 10;; esac
 exec '${git}' "$@"
 `, { mode: 0o700 });
-    const projectId = randomUUID();
-    await writeFile(path.join(workbench, 'projects.json'), JSON.stringify({
-      version: 2, projects: [{ id: projectId, name: 'Project', folders: [{ id: randomUUID(), root }] }],
-    }));
-    await writeFile(path.join(profile, 'trusted-folders.json'), JSON.stringify({ version: 1, folders: [root] }));
     /** Files that are neither in the index nor in the Trash. */
     const lost = () => {
       const indexed = execFileSync(git, ['-C', root, 'ls-files'], { encoding: 'utf8' }).split('\n');
@@ -531,10 +600,7 @@ exec '${git}' "$@"
 
     const service = start();
     service.send({ kind: 'attach' });
-    service.send({ kind: 'call', id: 900, action: 'runGitAction', args: {
-      scope: { kind: 'project', projectId }, folder: root,
-      action: { type: 'discard', paths: names.map((name) => path.join(root, name)) }, requestId: randomUUID(),
-    } });
+    service.send({ kind: 'call', id: 900, action: 'runGitAction', args: discard });
     const isTrash = ({ method }: { method: string }) => method === 'trash';
     if (during === 'the Trash request') await service.next('host', isTrash);
     else {
@@ -556,6 +622,29 @@ exec '${git}' "$@"
     assert.equal(existsSync(path.join(root, 'two.txt')), true);
   });
 }
+
+test('a file the Trash refuses stays, and the reason is said', { timeout: 20_000 }, async (context) => {
+  const { profile, start } = await serviceProfile(context);
+  const { git, root, names, discard } = await stagedFiles(profile);
+  const service = start();
+  service.send({ kind: 'attach' });
+  const asked: number[] = [];
+  for (const [error, expected] of [
+    [{ code: 'INTERNAL', message: 'The desktop could not do that' },
+      { code: 'INTERNAL', message: 'Could not move the file to the Trash. It was not discarded.' }],
+    // A closed window and a cancellation keep their own words.
+    [{ code: 'FORBIDDEN', message: 'Workbench is unavailable.' }, { code: 'FORBIDDEN', message: 'Workbench is unavailable.' }],
+    [cancelled, cancelled],
+  ]) {
+    const result = service.call('runGitAction', { ...discard, requestId: randomUUID() });
+    const { id } = await service.next('host', (message) => message.method === 'trash' && !asked.includes(message.id));
+    asked.push(id);
+    service.send({ kind: 'host-result', id, result: { ok: false, error } });
+    assert.deepEqual(await result, { ok: false, error: expected });
+    assert.deepEqual(execFileSync(git, ['-C', root, 'ls-files'], { encoding: 'utf8' }).trim().split('\n'), names);
+    for (const name of names) assert.equal(existsSync(path.join(root, name)), true);
+  }
+});
 
 test('an agent and a shell end when the service is killed', { timeout: 20_000 }, async (context) => {
   const { profile, env, start } = await serviceProfile(context);
@@ -603,10 +692,12 @@ async function mainService(context: TestContext) {
     Object.assign(process.env, before);
   });
   const told: string[] = [];
+  const exits: unknown[] = [];
   const begin = () => {
     const service = startService(launch, {
-      event: () => {}, state: () => { told.push('state'); }, restarted: () => { told.push('restarted'); },
-      ended: () => { told.push('ended'); }, failed: (reason) => { told.push(reason); },
+      event: () => {}, state: () => { told.push('state'); }, ended: () => { told.push('ended'); },
+      restarted: (exit) => { told.push('restarted'); exits.push(exit); },
+      failed: (reason, exit) => { told.push(reason); exits.push(exit); },
     });
     context.after(() => service.stop());
     return service;
@@ -619,14 +710,14 @@ async function mainService(context: TestContext) {
     assert.equal(found.length, 1);
     process.kill(Number(found[0]), signal);
   };
-  return { profile, told, begin, until, kill };
+  return { profile, told, exits, begin, until, kill };
 }
 
 const stopped = { ok: false, error: { code: 'INTERNAL', message: 'Yokai’s service stopped.' } };
 
 test('main restarts a crashed service, once a minute', { timeout: 30_000 }, async (context) => {
   context.mock.timers.enable({ apis: ['Date'] });
-  const { told, begin, until, kill } = await mainService(context);
+  const { told, exits, begin, until, kill } = await mainService(context);
   const service = begin();
   assert.equal((await service.ready).running, 0);
   assert.ok((await service.call('getAppInfo', undefined)).ok);
@@ -652,6 +743,7 @@ test('main restarts a crashed service, once a minute', { timeout: 30_000 }, asyn
   kill('SIGKILL');
   await until(6);
   assert.equal(told[5], 'crashed');
+  assert.deepEqual(exits, Array(3).fill({ code: null, signal: 'SIGKILL' }));
   assert.deepEqual(await service.call('getAppInfo', undefined), stopped);
   await service.stop();
 });

@@ -37,7 +37,7 @@ export class Pending {
   }
 }
 
-/** The host of the other process. A question it cannot answer properly is answered no. */
+/** The host of the other process. A question without a proper answer fails: taken for a no, it would undo what was agreed before. */
 export function remoteHost(send: (message: FromService) => void, pending: Pending): Host {
   const ask = async (method: keyof Host, args: unknown[]) => {
     const result = await pending.add((id) => send({ kind: 'host', id, method, args }));
@@ -48,7 +48,7 @@ export function remoteHost(send: (message: FromService) => void, pending: Pendin
   };
   const host = Object.fromEntries((Object.keys(hostSchemas) as (keyof Host)[])
     .map((method) => [method, (...args: unknown[]) => ask(method, args)])) as unknown as Host;
-  return { ...host, confirm: (question) => ask('confirm', [question]).then((agreed) => agreed === true, () => false) };
+  return { ...host, confirm: async (question) => await ask('confirm', [question]) === true };
 }
 
 /** Runs what the service asked of this host. Never throws. */

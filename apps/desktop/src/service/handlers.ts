@@ -280,7 +280,15 @@ export const handlers: IpcHandlers = {
       const state = await readRepositories(roots, await runningRoots(), signal);
       if (state.find((entry) => entry.folder === folder)?.busy) throw new YokaiError('BUSY', 'Stop the agent working in this folder first.');
     }
-    return runGitAction(repository, action, (filename) => requireHost().host.trash(filename), signal);
+    return runGitAction(repository, action, async (filename) => {
+      try {
+        await requireHost().host.trash(filename);
+      } catch (error) {
+        // A closed window or a cancellation says so itself.
+        if (error instanceof YokaiError && error.code !== 'INTERNAL') throw error;
+        throw new YokaiError('INTERNAL', 'Could not move the file to the Trash. It was not discarded.');
+      }
+    }, signal);
   }),
   writeCommitMessage: ({ sessionId, folder, paths, requestId }) => run(requestId, async (signal) => {
     const repository = await gitRepository({ kind: 'thread', sessionId }, folder, signal);

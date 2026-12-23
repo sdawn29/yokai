@@ -89,6 +89,9 @@ test('a second crash within a minute says so and quits', { timeout: 40_000 }, as
   assert.deepEqual(await exited, [1, null]);
   assert.deepEqual(JSON.parse(await readFile(shown, 'utf8')),
     ['Yokai stopped working', 'Your threads are saved. Open Yokai again to continue.']);
+  const log = await readFile(path.join(profile, 'logs', 'main.log'), 'utf8');
+  assert.match(log, /The service crashed and was started again \(SIGKILL\)\.\n/);
+  assert.match(log, /The service failed: crashed \(SIGKILL\)\.\n/);
 });
 
 test('a service told to stop ends the app', { timeout: 30_000 }, async (context) => {

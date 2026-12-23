@@ -12,7 +12,7 @@ import { confirmOver } from './confirmation-view';
 import { applyDesktopState, currentTheme, desktopHost } from './desktop-host';
 import { relay } from './ipc';
 import { startService } from './service-process';
-import type { ServiceProcess } from './service-process';
+import type { Exit, ServiceProcess } from './service-process';
 
 // Before the lock: the profile, which the lock is for, is found by this name.
 app.setName('Yokai');
@@ -48,20 +48,24 @@ function showState(state: DesktopState) {
   applyDesktopState(state);
 }
 
+const describe = ({ code, signal }: Exit) => signal ?? (code === null ? 'it did not run' : `exit code ${code}`);
+
 function launchService() {
+  // Set by Electron in main only, and missing from its types.
+  const { helperExecPath } = process as { helperExecPath?: string };
+  if (!helperExecPath) log('Electron’s helper is missing. Extensions run from Yokai’s own program.');
   return startService({
     profile: app.getPath('userData'), appFolder: app.getAppPath(), version: app.getVersion(),
     electron: process.versions.electron, chrome: process.versions.chrome, systemVersion: process.getSystemVersion(),
-    // Set by Electron in main only, and missing from its types.
-    helper: (process as { helperExecPath?: string }).helperExecPath ?? process.execPath,
+    helper: helperExecPath || process.execPath,
   }, {
     event(name, payload) {
       if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return;
       if (isWorkbenchDocument(window.webContents.getURL())) window.webContents.send(eventChannels[name], payload);
     },
     state: showState,
-    restarted() {
-      log('The service crashed and was started again.');
+    restarted(exit) {
+      log(`The service crashed and was started again (${describe(exit)}).`);
       questions.abort();
       // Its turns ended with it.
       if (desktop) showState({ ...desktop, running: 0, needingAnswer: 0 });
@@ -76,9 +80,9 @@ function launchService() {
       quitConfirmed = true;
       app.quit();
     },
-    failed(reason) {
+    failed(reason, exit) {
       const [title, content] = failures[reason];
-      log(`The service failed: ${reason}.`);
+      log(`The service failed: ${reason} (${describe(exit)}).`);
       quitting = true;
       questions.abort();
       // The box blocks, so an open question is taken away first.

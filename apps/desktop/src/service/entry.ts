@@ -53,9 +53,9 @@ function fail(reason: 'locked' | 'start') {
 async function start() {
   const launch = launchSchema.parse(JSON.parse(process.argv[2] ?? ''));
   setLaunch(launch);
+  log = createLog(path.join(launch.profile, 'logs'));
   lock = lockProfile(launch.profile);
   if (!lock) return fail('locked');
-  log = createLog(path.join(launch.profile, 'logs'));
   const loaded = await import('./backend.js');
   if (stopping) return;
   const state = await loaded.start();
@@ -122,7 +122,9 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal
 process.on('unhandledRejection', (error) => console.error('Unhandled rejection', error));
 
 const started = start().catch((error: unknown) => {
-  log?.('Yokai could not start.');
+  // Never its message or stack, which can hold paths and other private data.
+  const { name, code } = error instanceof Error ? error as NodeJS.ErrnoException : {};
+  log?.(`Yokai could not start (${[name ?? 'unknown error', code].filter(Boolean).join(' ')}).`);
   console.error('Yokai could not start', error);
   fail('start');
 });
