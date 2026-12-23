@@ -33,7 +33,7 @@ Home runs mock sessions and connects Codex through App Server, Grok Build and Cu
 
 A GitLab extension shows the open project's merge requests in a **GitLab** tab of the right pane, read through the person's signed in `glab`: the list, an **Overview** with what is left before the merge and the comments beside their code, and the **Changes**. What was read is kept in memory, shown at once and read again behind the screen. One of the person's agents, with the model they choose, reads an open request in a clean copy; its findings stand under their files and the chosen ones go to the thread. A request can be commented on and approved, and the checked out branch can be pushed and opened as a new request, with a title and description the person’s agent drafts.
 
-The first GitHub extension reads one pull request’s title, head SHA and unified diff from the Tools page. It uses the scoped credential broker and rechecks the head and base SHAs after fetching the diff. The Jira Cloud extension reads an issue’s summary, status and description for requirements. The cross-service review workflow remains a later slice.
+The first GitHub extension reads one pull request’s title, head SHA and unified diff from its extension page. It uses the scoped credential broker and rechecks the head and base SHAs after fetching the diff. The Jira Cloud extension reads an issue’s summary, status and description for requirements. The cross-service review workflow remains a later slice.
 
 ## Milestone 5 delivery
 

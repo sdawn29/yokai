@@ -101,7 +101,7 @@ test('Home scopes threads to a whole project and supports the unified model pick
   await page.keyboard.press('Tab');
   const search = button('Search');
   assert.equal(await search.evaluate((element) => element === document.activeElement), true);
-  // Extensions, Tools and the list's options come between Search and the new project button.
+  // Extensions and the list's options come between Search and the new project button.
   await addProject.focus();
   await page.keyboard.press('Enter');
   const modal = page.getByRole('dialog', { name: 'New project' });

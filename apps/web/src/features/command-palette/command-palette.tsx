@@ -150,7 +150,7 @@ export function CommandPalette() {
     for (const { id, title } of data.tools) {
       entries.push({ id: 'tool:' + id, title, kind: 'Extensions', group: 'Tools', keywords: id,
         detail: owner(id), icon: <CodeIcon size={16}/>,
-        select: () => void navigate({ to: paths.tool, params: { toolId: id } }) });
+        select: () => void navigate({ to: paths.extension, params: { extensionId: id.split('.').slice(0, 2).join('.') }, search: { tab: 'tools', tool: id } }) });
     }
     for (const { id, title } of data.views) {
       entries.push({ id: 'view:' + id, title, kind: 'Extensions', group: 'Views', keywords: id,

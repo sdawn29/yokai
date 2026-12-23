@@ -34,6 +34,10 @@ export interface ExtensionManifest {
   sdkVersion: typeof SDK_VERSION;
   id: string;
   name: string;
+  /** One line shown under its name. */
+  description?: string;
+  /** Its mark, from a fixed set. */
+  icon?: 'github' | 'gitlab' | 'jira' | 'yokai';
   version: string;
   main: string;
   /** Program names the extension runs, such as `git`. It gets a PATH and HOME for them. */

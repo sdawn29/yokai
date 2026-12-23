@@ -61,7 +61,7 @@ test('sidebar footer and history controls remain usable when collapsed', { timeo
   await page.getByRole('tooltip').filter({ hasText: 'Home' }).waitFor();
   await separator.press('ArrowRight');
   await appSections.getByRole('link', { name: 'Extensions', exact: true }).click();
-  await heading('Installed extensions').waitFor();
+  await heading('Extensions').waitFor();
   await settings.click();
   await heading('General').waitFor();
   await page.getByRole('navigation', { name: 'Settings pages' }).getByRole('link', { name: 'Appearance' }).click();
@@ -94,13 +94,13 @@ test('sidebar footer and history controls remain usable when collapsed', { timeo
   await button('Back').click();
   await heading('General').waitFor();
   await button('Back').click();
-  await heading('Installed extensions').waitFor();
+  await heading('Extensions').waitFor();
   await button('Back').click();
   await heading('New thread').waitFor();
   assert.equal(await page.getByRole('complementary', { name: 'Additional windows' }).isVisible(), false);
   assert.equal(await button('Back').isDisabled(), true);
   await button('Forward').click();
-  await heading('Installed extensions').waitFor();
+  await heading('Extensions').waitFor();
   await button('Forward').click();
   await heading('General').waitFor();
   await button('Forward').click();

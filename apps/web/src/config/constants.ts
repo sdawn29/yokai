@@ -4,15 +4,15 @@ export const paths = {
   home: '/',
   extensions: '/extensions',
   extension: '/extensions/$extensionId',
-  tools: '/tools',
   settings: '/settings',
-  tool: '/tools/$toolId',
   view: '/views/$viewId',
 } as const;
 
 export const workspace = { name: 'Yokai workspace', initialSession: 'release' } as const;
 export const sampleExtension = { id: 'example.hello', viewId: 'example.hello.panel' } as const;
 export const previewHttp = { timeoutMs: 5000, snapshotPath: 'fixtures/workbench.json', viewPath: 'fixtures/hello-view.json' } as const;
+export const extensionTabs = ['tools', 'views', 'access', 'logs'] as const;
+export type ExtensionTab = typeof extensionTabs[number];
 export const inputLimits = { sampleMessage: 500, toolJson: 32768 } as const;
 export const shortcutStorageKey = 'yokai:shortcuts';
 export const agentModelCacheMs = 5 * 60_000;

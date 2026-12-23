@@ -144,6 +144,9 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
     extensions: {
       addFolder: () => call('addFolder', undefined),
       addExample: () => call('addExample', undefined),
+      library: () => call('extensionLibrary', undefined),
+      install: (args) => call('installExtension', args),
+      removeFolder: (args) => call('removeExtensionFolder', args),
       updateCredential: (args) => call('updateExtensionCredential', args),
       setEnabled: (args) => call('setEnabled', args),
       remove: (args) => call('removeExtension', args),

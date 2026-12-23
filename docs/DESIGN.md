@@ -19,12 +19,12 @@ The window is a row of three regions on the canvas color:
 
 | Region | Width | Fill | Contents |
 |---|---|---|---|
-| Left sidebar | 232 px default, resizable (208 to 400) | sidebar | New thread and Search held at the top; Extensions, Tools and the threads scroll below; a bottom bar with the Yokai mark (Home) and Settings. |
+| Left sidebar | 232 px default, resizable (208 to 400) | sidebar | New thread and Search held at the top; Extensions and the threads scroll below; a bottom bar with the Yokai mark (Home) and Settings. |
 | Workspace | Remaining | canvas | 44 px header with the breadcrumb, the page status and page actions; then the page. |
 | Utility pane (Home only) | 288 px default, resizable | canvas | Browser and Files tabs; in Files, the file header, then the preview and the tree. |
 
 - Toolbars and headers are 44 px tall. The breadcrumb names the section and the page, such as **Settings / Providers / Codex**, with the last part in ink and semibold.
-- Every page (`.page-content`) is centred in the workspace with a 32 px inset (16 px when narrow), starts 24 px below the header and is capped at a readable width: 768 px for thread content inside a shared 832 px column, 760 px for detail and settings pages, 960 px for the tool runner.
+- Every page (`.page-content`) is centred in the workspace with a 32 px inset (16 px when narrow), starts 24 px below the header and is capped at a readable width: 768 px for thread content inside a shared 832 px column, 760 px for extension, detail and settings pages.
 - Below 960 px the utility pane stays on the right and opens over the workspace, up to 22rem wide; it never moves under the composer. A left sidebar with no room to dock opens over the workspace too. A hidden sidebar can be peeked at: it floats over the workspace as an overlay with no header of its own. Columns inside the pane, such as a file and its tree, stay side by side at every width, except in Changes: below 480 px its file list goes under the diff.
 
 ## Color
@@ -278,11 +278,12 @@ One 44 px bar of `FlatTabs` (**Last turn**, **Uncommitted**, **Commits**; the ch
 
 ### Extensions
 
-The page lists installed extensions with their status and **Add folder**. The detail page has an icon tile, the title, a metadata line (status label, version, ID, folder), a one-line description and the page actions (**Reload**, **Disable**). **What it adds** is a grouped list of contributions; **Recent logs** is an `inset` monospace block with levels in info, caution and danger; an info notice explains that extension processes are trusted code, not a security boundary.
+Mock: `docs/mocks/extensions.html`. The breadcrumb is **Extensions / Installed**, **Available** or the extension's name. The list has the title, **Add folder**, `FlatTabs` for **Installed** and **Available** with counts, and a 32 px search field.
 
-### Tools
-
-The runner page lists the registered tools across the top, then has the title, a metadata line (side effects status, ID, extension) and a description, then **Input** and **Result** as two flat panels side by side that stack when the workspace narrows. Input has a Form/JSON segmented choice, labelled fields, **Run tool** as the primary action and **Use example**. Result shows the run's status label, a copy action and the output in an `inset` block. **Recent runs** is a grouped list of time, arguments and status.
+- An extension is a card: a fill step only (`ui-surface`, 16 px padding) with its mark in a 32 px tile, name, version and one-line description. The whole card opens it. The switch and buttons on it are separate targets.
+- An installed card shows what it adds, or a status only when something needs you: **Failed**, or **Token needed** with **Set token**.
+- **Available** groups cards under each added folder, with **Scan again** and **Remove folder** icon buttons. **Install** is secondary; the trust question follows.
+- The detail page has a 48 px tile, title, description, a metadata line, a switch and a danger **Remove**, then tabs that exist only when they have something: **Tools**, **Views and commands**, **Access**, **Logs**. **Tools** holds the tool runner, with a second tab strip only when there is more than one tool.
 
 ### Settings
 
@@ -338,7 +339,6 @@ The audit's changes are all in the code as of December 2026:
     - A chip uses the sans face throughout, so a branch is not monospace. The agent's name leaves the model chip below 42 rem.
     - Every row of a menu has an icon when any row does; the sidebar options menu has one on each row. Ellipsis menus use `EllipsisIcon`.
     - Each settings page and each pane tab has its own icon: bell, plug, terminal, info. `TerminalIcon` is a prompt window and `CodeIcon` is for tools, so no two meanings share a glyph.
-    - Tools has a title and a Tools / Runner breadcrumb.
     - Destructive settings buttons (Delete, Revoke, Reset) use the danger variant, and About's Copy buttons are `CopyButton`. A switch, not an Off and On segment, turns Plan mode on.
     - Search (Command K) is a fixed 420 px panel, shows the highlighted row with the keyboard-focus fill, uses a message icon for threads, a 28 px Close icon and tabs, shows the running ring in place of the search icon while it works, and lists Pin, Navigate and Open as the same keycap and label.
     - Pane tabs always show their full names. The tab strip scrolls sideways instead of shrinking or cutting a name; the selected tab scrolls into view.

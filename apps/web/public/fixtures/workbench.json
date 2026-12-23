@@ -1,6 +1,6 @@
 {
   "revision": 0,
-  "extensions": [{"id":"example.hello","name":"Hello Yokai","version":"0.1.0","status":"ready","logs":[]}],
+  "extensions": [{"id":"example.hello","name":"Hello Yokai","description":"A sample command, view and tool to start from.","icon":"yokai","version":"0.1.0","status":"ready","logs":[]}],
   "commands": [{"id":"example.hello.greet","title":"Say hello"}],
   "views": [{"id":"example.hello.panel","title":"Hello Yokai","location":"sidebar"}],
   "tools": [{

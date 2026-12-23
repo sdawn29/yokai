@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { SDK_VERSION } from '@yokai/sdk';
 import { valid } from 'semver';
 
-import { commandContribution, contributionId, extensionId, jsonSchema, title, toolSummary, viewContribution } from '@yokai/workbench-contract';
+import { commandContribution, contributionId, extensionDescription, extensionIcon, extensionId, jsonSchema, title, toolSummary, viewContribution } from '@yokai/workbench-contract';
 
 export { commandResult, contributionId, json, message, viewActionResult, viewContent } from '@yokai/workbench-contract';
 
@@ -39,6 +39,8 @@ export const manifestSchema = z.strictObject({
   sdkVersion: z.literal(SDK_VERSION),
   id: extensionId,
   name: title,
+  description: extensionDescription.optional(),
+  icon: extensionIcon.optional(),
   version: z.string().max(80).refine((value) => valid(value) === value, 'Expected a semantic version'),
   main: z.string().max(240).regex(/^(?:[\w-]+\/)*[\w.-]+\.(?:js|cjs|mjs)$/),
   programs: z.array(z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/i)).max(8)

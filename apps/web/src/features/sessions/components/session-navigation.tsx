@@ -5,7 +5,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger, ActionMenu, BlocksIcon, Button, ChevronDownIcon,
   ChevronRightIcon, CircleDashedIcon, CircleIcon, CircleXIcon, ComposeIcon, EllipsisIcon, FolderIcon, FolderOpenIcon, BellIcon, BellOffIcon,
   ClockIcon, CollapseIcon, ExpandIcon, HoverCard, HoverCardContent, HoverCardTrigger, PanelLeftOpenIcon, PinIcon, PlusIcon, SlidersIcon,
-  TriangleAlertIcon, WrenchIcon, EyeIcon, MoveIcon, CommandIcon, IconButton } from '@yokai/ui';
+  TriangleAlertIcon, EyeIcon, MoveIcon, CommandIcon, IconButton } from '@yokai/ui';
 import { plainMentions, agentProviderNames } from '@yokai/workbench-contract';
 import type { AgentSessionView, Project } from '@yokai/workbench-contract';
 import { useLayout } from '../../../app/layout-state';
@@ -326,9 +326,6 @@ export function SessionNavigation({ sessionId, sessions, projects, projectId, pr
       <nav aria-label="App sections" className="grid gap-0.5">
         <Link to={paths.extensions} data-row="" className="section-link" activeProps={{ 'aria-current': 'page' }}>
           <BlocksIcon size={16} className="shrink-0" />Extensions
-        </Link>
-        <Link to={paths.tools} data-row="" className="section-link" activeProps={{ 'aria-current': 'page' }}>
-          <WrenchIcon size={16} className="shrink-0" />Tools
         </Link>
       </nav>
       {sort === 'recent' ? <Group label="Recent" action={options}>{list(recent, age, samples)}</Group> : <>

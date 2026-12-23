@@ -106,7 +106,31 @@ export const toolSummary = commandContribution.extend({
   sideEffects: z.enum(['none', 'read', 'write']),
   resultText: z.strictObject({ field: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,31}$/), title }).optional(),
 });
+export const extensionIcon = z.enum(['github', 'gitlab', 'jira', 'yokai']);
+export type ExtensionIconName = z.infer<typeof extensionIcon>;
+export const extensionDescription = z.string().min(1).max(200);
+const contributionCounts = z.strictObject({
+  commands: z.int().nonnegative(), views: z.int().nonnegative(), tools: z.int().nonnegative(),
+});
+const listedExtension = z.strictObject({
+  id: extensionId, name: title, version: z.string().max(80),
+  description: extensionDescription.optional(), icon: extensionIcon.optional(), adds: contributionCounts,
+});
+const folderPath = z.string().min(1).max(4096);
+/** The folders the person added and what each holds, and which installed extensions still need a token. */
+const extensionLibrary = z.strictObject({
+  folders: z.array(z.strictObject({
+    path: folderPath, extensions: z.array(listedExtension).max(64), unreadable: z.int().nonnegative(),
+  })).max(16),
+  missingTokens: z.array(extensionId).max(24),
+});
+export type ExtensionLibrary = z.infer<typeof extensionLibrary>;
+export type ListedExtension = z.infer<typeof listedExtension>;
+
 const extensionSummary = z.strictObject({
+  description: extensionDescription.optional(),
+  icon: extensionIcon.optional(),
+  adds: contributionCounts.optional(),
   id: extensionId,
   name: title,
   version: z.string().max(80),
@@ -143,6 +167,9 @@ const actions = {
   snapshot: { args: z.undefined(), result: workbenchSnapshotSchema },
   addFolder: { args: z.undefined(), result: z.null() },
   addExample: { args: z.undefined(), result: z.null() },
+  extensionLibrary: { args: z.undefined(), result: extensionLibrary },
+  installExtension: { args: z.strictObject({ folder: folderPath, id: extensionId }), result: z.null() },
+  removeExtensionFolder: { args: z.strictObject({ folder: folderPath }), result: z.literal('removed').nullable() },
   setEnabled: { args: z.strictObject({ id: extensionId, enabled: z.boolean() }), result: z.null() },
   removeExtension: { args: z.strictObject({ id: extensionId }), result: z.literal('removed').nullable() },
   updateExtensionCredential: {

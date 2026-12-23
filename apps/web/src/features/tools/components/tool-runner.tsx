@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Button, PageHeading, StatusLabel, TextareaField, TextField, Disclosure, CopyButton, Notice, Segments } from '@yokai/ui';
+import { Button, StatusLabel, TextareaField, TextField, Disclosure, CopyButton, Notice, Segments } from '@yokai/ui';
 import { effectLabels } from '../model/effect-labels';
 import type { Workbench } from '@yokai/workbench-contract';
 import { inputLimits } from '../../../config/constants';
@@ -89,14 +89,16 @@ export function ToolRunner({ tool, tabs }: { tool: Workbench['tools'][number]; t
   }
 
   return <>
-    <PageHeading title={tool.title} description={tool.description} metadata={<>
-      <StatusLabel tint indicator={tool.sideEffects === 'none' ? 'on' : 'attention'}>
-        {effectLabels[tool.sideEffects]}
-      </StatusLabel>
-      <span aria-hidden="true">·</span>
-      <code className="min-w-0 wrap-break-word">{tool.id}</code>
-    </>} />
     {tabs}
+    <div className="grid min-w-0 gap-1">
+      <h2 className="ui-section-title wrap-break-word">{tool.title}</h2>
+      <p className="wrap-break-word text-xs text-muted">{tool.description}</p>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-subtle">
+        <StatusLabel tint indicator={tool.sideEffects === 'none' ? 'on' : 'attention'}>{effectLabels[tool.sideEffects]}</StatusLabel>
+        <span aria-hidden="true">·</span>
+        <code className="min-w-0 wrap-break-word">{tool.id}</code>
+      </div>
+    </div>
     <form onSubmit={(event) => { event.preventDefault(); submit(event.currentTarget); }} className="ui-surface">
       <div className="tool-console">
         <div className="min-w-0 p-3">

@@ -28,6 +28,9 @@ function isAvailable(record: ExtensionRecord) {
   return record.status === 'ready' || record.status === 'activating' || record.status === 'active';
 }
 
+export const countContributions = ({ contributes: { commands, views, tools } }: Candidate['manifest']) =>
+  ({ commands: commands.length, views: views.length, tools: tools.length });
+
 function ownerId(contribution: string) {
   return contribution.split('.').slice(0, 2).join('.');
 }
@@ -61,6 +64,7 @@ export class ExtensionManager {
       revision: this.revision,
       extensions: installed.map(({ candidate: { manifest }, status, error, logs }) => ({
         id: manifest.id, name: manifest.name, version: manifest.version, status, error, logs: [...logs],
+        description: manifest.description, icon: manifest.icon, adds: countContributions(manifest),
         ...(manifest.credential && { credentialEndpoint: manifest.credential.endpoint }),
       })),
       commands: available.flatMap(({ contributes }) => contributes.commands),

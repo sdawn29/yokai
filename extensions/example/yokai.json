@@ -2,6 +2,8 @@
   "sdkVersion": 1,
   "id": "example.hello",
   "name": "Hello Yokai",
+  "description": "A sample command, view and tool to start from.",
+  "icon": "yokai",
   "version": "0.1.0",
   "main": "dist/index.js",
   "contributes": {

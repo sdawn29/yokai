@@ -2,6 +2,8 @@
   "sdkVersion": 1,
   "id": "yokai.github",
   "name": "GitHub",
+  "description": "Read a pull request with its title, head commit and diff.",
+  "icon": "github",
   "version": "0.1.0",
   "main": "dist/index.js",
   "credential": {

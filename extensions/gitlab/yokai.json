@@ -2,6 +2,8 @@
   "sdkVersion": 1,
   "id": "yokai.gitlab",
   "name": "GitLab",
+  "description": "Merge requests, pipelines and review beside your thread.",
+  "icon": "gitlab",
   "version": "0.1.0",
   "main": "dist/index.js",
   "programs": ["glab", "git"],

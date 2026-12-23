@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { open, realpath, stat } from 'node:fs/promises';
+import { open, readdir, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import type { ExtensionManifest } from '@yokai/sdk';
@@ -58,6 +58,23 @@ export async function discover(directory: string): Promise<Candidate> {
     if (error instanceof YokaiError) throw error;
     throw new YokaiError('INVALID_MANIFEST', 'Cannot read yokai.json or its compiled entry point');
   }
+}
+
+/** The extensions in a folder: the folder itself when it is one, else its subfolders that have a manifest. */
+export async function scanFolder(folder: string) {
+  const hasManifest = (directory: string) => stat(path.join(directory, 'yokai.json')).then(() => true, () => false);
+  const roots = await hasManifest(folder) ? [folder]
+    : (await readdir(folder, { withFileTypes: true }).catch(() => []))
+      .filter((entry) => entry.isDirectory()).map((entry) => path.join(folder, entry.name)).sort();
+  const candidates: Candidate[] = [];
+  let unreadable = 0;
+  for (const root of roots) {
+    if (candidates.length === 64 || !await hasManifest(root)) continue;
+    const candidate = await discover(root).catch(() => undefined);
+    if (!candidate) unreadable++;
+    else if (!candidates.some(({ manifest }) => manifest.id === candidate.manifest.id)) candidates.push(candidate);
+  }
+  return { candidates, unreadable };
 }
 
 export async function verifyEntry(candidate: Candidate) {

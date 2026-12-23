@@ -47,7 +47,7 @@ export { EmptyState, PageGroup, PageHeading, StatusLabel } from './workbench/wor
 export {
   ArrowDownIcon, ArrowUpIcon, BlocksIcon, BrainIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon,
   CircleDashedIcon, CircleIcon, CircleXIcon, CollapseIcon, CommandIcon, ComposeIcon, CopyIcon, CornerDownLeftIcon, DiffIcon, EllipsisIcon, ExpandIcon, FileTextIcon, ImageIcon, PaperclipIcon,
-  FolderAddIcon, FolderIcon, FolderOpenIcon, GhostIcon, GitlabIcon, GlobeIcon, UserIcon, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon,
+  FolderAddIcon, FolderIcon, FolderOpenIcon, GhostIcon, GitlabIcon, GithubIcon, JiraIcon, GlobeIcon, UserIcon, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon,
   PanelRightOpenIcon, PlusIcon, RetryIcon, SearchIcon, SettingsIcon, SlidersIcon, StopIcon, TerminalIcon, TitleIcon, TrashIcon, UndoIcon, TreeViewIcon, TriangleAlertIcon,
   WrapIcon, WrenchIcon, XIcon,
   ArchiveIcon, ArrowRightIcon, BranchIcon, ForkIcon, LayersIcon, LockIcon, PaletteIcon, ShieldKeyholeIcon, SubagentsIcon, LaptopIcon, SummaryIcon, FilesPanelIcon, ListIcon, TreeIcon,

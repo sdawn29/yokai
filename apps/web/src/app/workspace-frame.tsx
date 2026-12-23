@@ -40,7 +40,7 @@ export interface RightPane {
 }
 
 interface WorkspaceFrameProps {
-  section: 'Home' | 'Extensions' | 'Tools' | 'Settings';
+  section: 'Home' | 'Extensions' | 'Settings';
   title: string;
   /** Where this page sits, shown before the title, outermost first. */
   parent?: string | readonly (string | { label: string; onSelect(): void })[];

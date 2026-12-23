@@ -2,6 +2,8 @@
   "sdkVersion": 1,
   "id": "yokai.jira",
   "name": "Jira",
+  "description": "Read the summary, status and description of an issue.",
+  "icon": "jira",
   "version": "0.1.0",
   "main": "dist/index.js",
   "credential": {

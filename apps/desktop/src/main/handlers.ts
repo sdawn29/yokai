@@ -31,7 +31,7 @@ import {
   dataFolder, ensureSettingsWritable, folderTrust, logFolder, preferences, projects, quitting, selectFolders, settings, storage,
   window, withDialog,
 } from './runtime';
-import { addExtension, manager, removeExtension, setExtensionEnabled, savedTokens, updateExtensionCredential, readView, runViewAction } from './extensions';
+import { addExample, addExtensionFolder, extensionLibrary, installExtension, removeExtensionFolder, manager, removeExtension, setExtensionEnabled, savedTokens, updateExtensionCredential, readView, runViewAction } from './extensions';
 import { catalogs, knownCatalog, nativeProvider, requestedModel, requireExternalProvider } from './providers';
 import { loadCatalog } from './model-catalogs';
 import { agentFeed, agents, applyPreferences, history, showNotification } from './agents';
@@ -475,8 +475,11 @@ export const handlers: IpcHandlers = {
   answerAgentApproval: async (args) => { agents.answer(args); return null; },
   answerAgentQuestion: async (args) => { agents.answerQuestion(args); return null; },
   snapshot: async () => manager.snapshot(),
-  addFolder: () => addExtension(false),
-  addExample: () => addExtension(true),
+  addFolder: addExtensionFolder,
+  addExample,
+  extensionLibrary,
+  installExtension,
+  removeExtensionFolder,
   setEnabled: async ({ id, enabled }) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
     await setExtensionEnabled(id, enabled);

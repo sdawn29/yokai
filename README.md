@@ -155,9 +155,9 @@ LM Studio chat streams through its Chat Completions endpoint. Yokai checks the L
 
 ### Try the example extension
 
-1. Open **Extensions**, choose **Add Hello Yokai**, and select **Trust for this session** in the dialog. **Add folder** also accepts the built `extensions/example` directory or a local extension with a valid `yokai.json`.
-2. Open the extension and select the **Hello Yokai** view under **Contributions**. Open **Search** with **Cmd+K** or **Ctrl+K** and run **Say hello**. The greeting count in the view updates.
-3. Open **Tools**, enter `{"text":"hello"}`, and run **Echo**. The result is `{"echo":"hello"}`. An input such as `{"text":1}` is rejected.
+1. Open **Extensions**, choose **Add Hello Yokai**, and select **Trust for this session** in the dialog. Or choose **Add folder**, pick the built `extensions` directory (or one extension folder), and **Install** from the **Available** tab.
+2. Open the extension and select the **Hello Yokai** view under **Views and commands**. Open **Search** with **Cmd+K** or **Ctrl+K** and run **Say hello**. The greeting count in the view updates.
+3. On the extension's **Tools** tab, enter `{"text":"hello"}`, and run **Echo**. The result is `{"echo":"hello"}`. An input such as `{"text":1}` is rejected.
 4. Open **Extensions** and choose **Disable**. The command, view and tool disappear. **Enable** makes them available for a fresh activation.
 
 Only add folders you trust to run code as your user. Trust and enabled state last for the current app session. See [Extension development](docs/EXTENSIONS.md) and [Security](docs/SECURITY.md).
@@ -168,7 +168,7 @@ For a trusted extension that declares an authenticated read, open its **Extensio
 
 ### Read a GitHub pull request on macOS
 
-1. Run `pnpm build` and start Yokai. In **Extensions**, use **Add folder** to trust the built `extensions/github` directory.
+1. Run `pnpm build` and start Yokai. In **Extensions**, use **Add folder** on the built `extensions` directory, then **Install** GitHub.
 2. Open **GitHub** in Extensions and choose **Set token**. Use a fine-grained GitHub token with **Pull requests: Read-only** for the repositories you want to inspect. [GitHub token permissions](https://docs.github.com/en/rest/pulls/pulls?apiVersion=2022-11-28#get-a-pull-request)
 3. Open **Read GitHub pull request** under **Contributions**. Fill in **Owner**, **Repository**, and **Pull request number**, then choose **Run tool**.
 
@@ -180,7 +180,7 @@ The result shows the title and head SHA beside a scrollable unified diff. If Git
 
 ### Read a Jira Cloud issue on macOS
 
-1. Run `pnpm build` and start Yokai. In **Extensions**, use **Add folder** to trust the built `extensions/jira` directory.
+1. Run `pnpm build` and start Yokai. In **Extensions**, use **Add folder** on the built `extensions` directory, then **Install** Jira.
 2. Open **Jira** in Extensions and choose **Set token**. Use a scoped Jira Cloud service-account token that supports bearer authentication, or a Jira OAuth access token with issue read access. The account must be able to browse the project and view the issue. [Service-account tokens](https://support.atlassian.com/user-management/docs/manage-api-tokens-for-service-accounts/) · [Get issue permissions](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-issueidorkey-get)
 3. Open **Read Jira issue** under **Contributions**. Fill in **Cloud ID** and **Issue key**, then choose **Run tool**. Use the site Cloud ID from Atlassian administration. [Find your Cloud ID](https://support.atlassian.com/jira/kb/retrieve-my-atlassian-sites-cloud-id/)
 

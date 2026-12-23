@@ -1,2 +1,1 @@
-export { ToolsPage } from './tools-page';
-export { effectLabels } from './model/effect-labels';
+export { ToolRunner } from './components/tool-runner';

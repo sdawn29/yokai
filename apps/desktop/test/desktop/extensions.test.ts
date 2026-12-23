@@ -4,7 +4,16 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
+import type { Page } from 'playwright-core';
 import { filesProfile, launchWorkbench, openFiles, openThread, sidePane } from './workbench';
+
+/** Adds the chosen folder, then installs one of the extensions it lists. */
+async function installFromFolder(page: Page, name: string) {
+  await page.getByRole('button', { name: 'Add folder' }).click();
+  await page.getByRole('tab', { name: /^Available/ }).click();
+  await page.getByRole('button', { name: `Install ${name}` }).click();
+  await page.getByRole('tab', { name: /^Installed/ }).click();
+}
 
 test('extension credential controls expose the endpoint and open a confirmation by keyboard', {
   skip: process.platform !== 'darwin', timeout: 30_000,
@@ -24,11 +33,15 @@ test('extension credential controls expose the endpoint and open a confirmation 
   }, folder);
 
   await page.getByRole('link', { name: 'Extensions', exact: true }).click();
-  let asked = application.waitForEvent('window');
   await page.getByRole('button', { name: 'Add folder' }).click();
+  await page.getByRole('tab', { name: /^Available/ }).click();
+  let asked = application.waitForEvent('window');
+  await page.getByRole('button', { name: 'Install Credential Fixture' }).click();
   const trust = await asked;
   await trust.getByRole('button', { name: 'Trust this extension' }).click();
+  await page.getByRole('tab', { name: /^Installed/ }).click();
   await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Credential Fixture' }).click();
+  await page.getByRole('tab', { name: 'Access' }).click();
   const credentials = page.getByRole('region', { name: 'Extension credential' });
   await credentials.getByText(endpoint, { exact: true }).waitFor();
   await credentials.getByRole('button', { name: 'Set token' }).focus();
@@ -76,9 +89,8 @@ test('the GitHub read tool displays PR metadata and literal diff text', {
   }, { root, sha, diff });
 
   await page.getByRole('link', { name: 'Extensions', exact: true }).click();
-  await page.getByRole('button', { name: 'Add folder' }).click();
+  await installFromFolder(page, 'GitHub');
   await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'GitHub' }).click();
-  await page.getByRole('link', { name: /Read GitHub pull request/ }).click();
   const owner = page.getByRole('textbox', { name: 'Owner', exact: true });
   const repository = page.getByRole('textbox', { name: 'Repository', exact: true });
   const number = page.getByRole('textbox', { name: 'Pull request number', exact: true });
@@ -134,9 +146,8 @@ test('the Jira read tool displays issue details and description as text', {
   }, { root, input });
 
   await page.getByRole('link', { name: 'Extensions', exact: true }).click();
-  await page.getByRole('button', { name: 'Add folder' }).click();
+  await installFromFolder(page, 'Jira');
   await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Jira', exact: true }).click();
-  await page.getByRole('link', { name: /Read Jira issue/ }).click();
   await page.getByRole('textbox', { name: 'Cloud ID', exact: true }).fill(input.cloudId);
   await page.getByRole('textbox', { name: 'Issue key', exact: true }).fill(input.issueKey);
   await page.getByRole('button', { name: 'Run tool' }).press('Enter');
@@ -276,7 +287,7 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   await button('Expand left sidebar').click();
   assert.equal(await width(leftDivider), retainedLeft);
   await nav.getByRole('link', { name: 'Extensions' }).click();
-  await main.getByRole('heading', { name: 'Installed extensions' }).waitFor();
+  await main.getByRole('heading', { name: 'Extensions', exact: true }).waitFor();
   assert.equal(await utility.isVisible(), false);
   assert.equal(await button('Expand right sidebar').isVisible(), false);
 
@@ -295,7 +306,9 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   assert.equal(await main.getByText('No extensions yet').count(), 1);
   await answer('Trust this extension');
   await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).click();
-  await button('Disable').waitFor();
+  const enabled = page.getByRole('switch', { name: 'Enable Hello Yokai' });
+  await enabled.and(page.locator('[aria-checked="true"]')).waitFor();
+  await page.getByRole('tab', { name: 'Views and commands' }).click();
   await main.getByRole('link', { name: 'Hello Yokai View' }).click();
   const viewUrl = page.url();
   assert.match(viewUrl, /#\/views\/example\.hello\.panel$/);
@@ -328,7 +341,7 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   await searchDialog.getByRole('group', { name: 'Recent' }).getByRole('option', { name: 'Say hello' }).waitFor();
   await searchDialog.getByRole('button', { name: 'Extensions', exact: true }).click();
   await searchDialog.getByRole('option', { name: 'Echo' }).click();
-  await page.waitForURL(url => url.hash.includes('/tools/example.hello.echo'));
+  await page.waitForURL(url => url.hash.includes('/extensions/example.hello') && url.hash.includes('example.hello.echo'));
   assert.equal(await utility.isVisible(), false);
   await page.getByRole('radio', { name: 'JSON' }).click();
   await button('Use example').click();
@@ -356,8 +369,8 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
 
   await nav.getByRole('link', { name: 'Extensions' }).click();
   await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).click();
-  await button('Disable').click();
-  await button('Enable').waitFor();
+  await enabled.click();
+  await enabled.and(page.locator('[aria-checked="false"]')).waitFor();
   assert.equal(await button('Search').count(), 1);
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
   await searchDialog.getByText('Quick actions').waitFor();
@@ -366,12 +379,11 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   await searchDialog.getByText('No matches in extensions.').waitFor();
   assert.equal(await searchDialog.getByRole('option', { name: 'Say hello' }).count(), 0);
   await page.keyboard.press('Escape');
-  await nav.getByRole('link', { name: 'Tools' }).click();
-  await page.getByText('No tools available').waitFor();
-
-  await main.getByRole('link', { name: 'Manage extensions' }).click();
-  await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).click();
-  await button('Enable').click();
+  assert.equal(await nav.getByRole('link', { name: 'Tools' }).count(), 0);
+  await page.getByRole('tab', { name: 'Tools' }).click();
+  await page.getByText('Turn Hello Yokai on to use what it adds.').waitFor();
+  await enabled.click();
+  await page.getByRole('tab', { name: 'Views and commands' }).click();
   await main.getByRole('link', { name: 'Hello Yokai View' }).click();
   await page.getByText('Greetings sent: 0', { exact: true }).waitFor();
   await page.getByRole('link', { name: 'Home', exact: true }).click();
@@ -393,6 +405,7 @@ test('an extension view draws blocks and runs actions', { timeout: 60_000 }, asy
   await page.getByRole('link', { name: 'Extensions', exact: true }).click();
   await page.getByRole('button', { name: 'Add Hello Yokai' }).click();
   await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).click();
+  await page.getByRole('tab', { name: 'Views and commands' }).click();
   await main.getByRole('link', { name: 'Blocks View' }).click();
 
   await main.getByRole('heading', { name: 'Every block' }).waitFor();
@@ -519,18 +532,25 @@ test('a trusted extension is back after a restart, disabled if left so, and asks
   const openExtensions = () => page.getByRole('link', { name: 'Extensions', exact: true }).click();
 
   await openExtensions();
-  const asked = application.waitForEvent('window');
   await page.getByRole('button', { name: 'Add folder' }).click();
+  await page.getByRole('tab', { name: /^Available/ }).click();
+  const asked = application.waitForEvent('window');
+  await page.getByRole('button', { name: 'Install Kept Fixture' }).click();
   await (await asked).getByRole('button', { name: 'Trust this extension' }).click();
+  await page.getByRole('tab', { name: /^Installed/ }).click();
   await list().click();
-  await page.getByRole('button', { name: 'Disable' }).click();
-  await page.getByRole('button', { name: 'Enable' }).waitFor();
+  const enabled = () => page.getByRole('switch', { name: 'Enable Kept Fixture' });
+  const off = () => enabled().and(page.locator('[aria-checked="false"]'));
+  const on = () => enabled().and(page.locator('[aria-checked="true"]'));
+  await enabled().click();
+  await off().waitFor();
 
   page = await workbench.relaunch();
   await openExtensions();
   await list().click();
-  await page.getByRole('button', { name: 'Enable' }).click();
-  await page.getByRole('button', { name: 'Disable' }).waitFor();
+  await off().waitFor();
+  await enabled().click();
+  await on().waitFor();
 
   await writeFile(path.join(folder, 'entry.cjs'), 'exports.activate = () => {}; // changed');
   const again = workbench.current;
@@ -656,7 +676,7 @@ if (args.includes('--method')) {
   }, { folder: path.resolve('../../extensions/gitlab'), bin: tools });
 
   await page.getByRole('link', { name: 'Extensions', exact: true }).click();
-  await page.getByRole('button', { name: 'Add folder' }).click();
+  await installFromFolder(page, 'GitLab');
   await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'GitLab' }).waitFor();
   await openThread(page, 'Files conversation', 'saved draft');
   const expand = page.getByRole('button', { name: 'Expand right sidebar' });
@@ -771,7 +791,7 @@ if (args[0] === 'api') {
   }, { folder: path.resolve('../../extensions/gitlab'), bin: tools });
 
   await page.getByRole('link', { name: 'Extensions', exact: true }).click();
-  await page.getByRole('button', { name: 'Add folder' }).click();
+  await installFromFolder(page, 'GitLab');
   await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'GitLab' }).waitFor();
   await openThread(page, 'Files conversation', 'saved draft');
   const expand = page.getByRole('button', { name: 'Expand right sidebar' });

@@ -2,14 +2,14 @@ import { createHashHistory, createRootRoute, createRoute, createRouter, Link } f
 import type { ReactElement } from 'react';
 import { agentProvider, externalAgentProvider, projectId, nativeAgentProvider, offeredNativeAgents } from '@yokai/workbench-contract';
 import type { ExternalAgentProvider, NativeAgentProvider } from '@yokai/workbench-contract';
-import { paths, workspace } from '../config/constants';
+import { extensionTabs, paths, workspace } from '../config/constants';
+import type { ExtensionTab } from '../config/constants';
 import { ExtensionViewPage } from '../features/extension-views';
 import { ExtensionsPage } from '../features/extensions';
 import { HomePage, homeSessionSchema, useLastThread } from '../features/sessions';
 import type { HomeSearch } from '../features/sessions';
 import { SettingsPage, settingsPanel } from '../features/settings/settings-page';
 import type { SettingsPanel } from '../features/settings/settings-page';
-import { ToolsPage } from '../features/tools';
 import { workbenchClient } from '../platform/client';
 import { PageUnavailable } from './page-state';
 import { WorkbenchRoot } from './workbench-root';
@@ -40,24 +40,23 @@ const home = createRoute({
 });
 
 const extensions = createRoute({
-  getParentRoute: () => rootRoute, path: paths.extensions, component: () => <ExtensionsPage />,
+  getParentRoute: () => rootRoute, path: paths.extensions,
+  validateSearch: (search: Record<string, unknown>): { view?: 'available' } => search.view === 'available' ? { view: 'available' } : {},
+  component: function Extensions(): ReactElement {
+    return <ExtensionsPage view={extensions.useSearch().view} />;
+  },
 });
 
 const extension = createRoute({
   getParentRoute: () => rootRoute, path: paths.extension,
-  component: function Extension(): ReactElement {
-    return <ExtensionsPage extensionId={extension.useParams().extensionId} />;
+  validateSearch: (search: Record<string, unknown>): { tab?: ExtensionTab; tool?: string } => {
+    const tab = extensionTabs.find((value) => value === search.tab);
+    return { ...(tab && { tab }), ...(typeof search.tool === 'string' && { tool: search.tool }) };
   },
-});
-
-const tools = createRoute({
-  getParentRoute: () => rootRoute, path: paths.tools, component: () => <ToolsPage />,
-});
-
-const tool = createRoute({
-  getParentRoute: () => rootRoute, path: paths.tool,
-  component: function Tool(): ReactElement {
-    return <ToolsPage toolId={tool.useParams().toolId} />;
+  component: function Extension(): ReactElement {
+    const { tab, tool } = extension.useSearch();
+    const { extensionId } = extension.useParams();
+    return <ExtensionsPage key={extensionId} extensionId={extensionId} tab={tab} toolId={tool} />;
   },
 });
 
@@ -87,7 +86,7 @@ const view = createRoute({
 });
 
 export const router = createRouter({
-  routeTree: rootRoute.addChildren([home, extensions, extension, tools, tool, settings, view]),
+  routeTree: rootRoute.addChildren([home, extensions, extension, settings, view]),
   history: createHashHistory(),
 });
 

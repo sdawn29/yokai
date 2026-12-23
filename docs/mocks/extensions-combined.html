@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Extensions mock combined</title>
+<style>
+:root{--canvas:#0f0f0f;--sidebar:#161616;--inset:#121212;--raised:#252525;--selected:#2e2e2e;--line:#292929;--ink:#f2f2f2;--muted:#b4b4b4;--subtle:#949494;--positive:#9abd9e;--caution:#d4b483;--caution-soft:#c9aa7924;--danger:#ee9a93;--danger-soft:#e8938c24}
+*{box-sizing:border-box;margin:0;padding:0;corner-shape:squircle}
+body{background:#0a0a0a;color:var(--ink);font:14px/20px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;padding:24px;max-width:1144px;margin:auto}
+button,input{font:inherit;color:inherit;background:none;border:0}button{cursor:pointer;text-align:left}:focus-visible{outline:2px solid #93b4dc;outline-offset:1px}
+h1{font-size:20px;line-height:28px}h3{font-size:15px;line-height:22px}small{display:block;font-size:12px;line-height:16px;color:var(--muted)}code,pre{font:12px/20px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.top{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.hint{color:var(--muted);font-size:13px;margin-bottom:12px;min-height:40px}
+.seg{display:inline-flex;background:var(--inset);border-radius:10px;padding:2px;gap:2px}.seg button{padding:2px 12px;border-radius:6px;color:var(--muted);height:24px;white-space:nowrap}.seg button[aria-pressed=true],.seg button[aria-selected=true]{background:var(--selected);color:var(--ink)}
+.win{display:flex;background:var(--canvas);border:1px solid var(--line);border-radius:14px;min-height:560px;position:relative;overflow:hidden}
+aside{width:208px;flex:none;background:var(--sidebar);padding:8px;display:flex;flex-direction:column;gap:2px}.nav{height:30px;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:10px}.nav.sel{background:var(--raised)}
+main{flex:1;min-width:0}header{height:44px;display:flex;align-items:center;gap:4px;padding:0 16px;font-size:12px;color:var(--subtle)}header b{color:var(--ink)}header button{color:var(--subtle)}
+.page{max-width:824px;margin:auto;padding:24px 32px 32px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.row{display:flex;align-items:center;gap:8px}.sp{flex:1}
+.btn{height:28px;display:inline-flex;align-items:center;gap:4px;padding:0 12px;border-radius:10px;background:var(--raised);font-size:13px;white-space:nowrap}.btn.pri{background:#ececec;color:#141414;font-weight:600}.btn.danger{background:var(--danger-soft);color:var(--danger)}
+.ib{width:28px;height:28px;display:grid;place-items:center;border-radius:10px;color:var(--muted);flex:none}.ib:hover{background:var(--raised)}
+.search{height:32px;display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:14px;background:var(--raised);color:var(--subtle)}.search input{flex:1;min-width:0;outline:0}.search:focus-within{outline:2px solid #93b4dc}
+.sw{width:32px;height:20px;border-radius:10px;background:var(--selected);position:relative;flex:none}.sw:after{content:"";position:absolute;width:16px;height:16px;border-radius:8px;background:var(--muted);top:2px;left:2px}.sw[aria-checked=true]{background:#ececec}.sw[aria-checked=true]:after{left:14px;background:#141414}
+.open{font-weight:600}.open:after{content:"";position:absolute;inset:0}.over{position:relative;z-index:1}.ver{font-size:12px;color:var(--subtle)}.meta{font-size:12px;color:var(--subtle)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:8px}
+.card{position:relative;background:var(--sidebar);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}.card:hover,.item:hover{background:var(--raised)}.card p{color:var(--muted);font-size:13px;line-height:18px;min-height:36px}.foot{display:flex;align-items:center;gap:8px;min-height:28px;margin-top:auto}
+.list{border:1px solid var(--line);border-radius:14px;overflow:hidden}.item{position:relative;display:flex;align-items:flex-start;gap:12px;padding:8px 12px}.item+.item{border-top:1px solid var(--line)}.item .lead{height:20px;display:flex;align-items:center}.item .t{flex:1;min-width:0}.item .over,.item .warn{align-self:center}
+.warn{font-size:12px;color:var(--caution);background:var(--caution-soft);border-radius:6px;padding:2px 8px;white-space:nowrap}
+.gl{font-size:12px;line-height:16px;font-weight:600;color:var(--subtle);display:flex;align-items:center;gap:8px;min-height:28px}
+.head{display:flex;gap:12px;align-items:flex-start}.tile{width:40px;height:40px;border-radius:10px;background:var(--raised);display:grid;place-items:center;flex:none}.tile svg{width:20px;height:20px}.head .t{flex:1;min-width:0}.head p{color:var(--muted);font-size:13px}
+.box{background:var(--sidebar);border-radius:14px;padding:12px;display:grid;gap:8px}pre{background:var(--inset);border-radius:10px;padding:8px 12px;white-space:pre-wrap}.field{height:32px;width:100%;padding:0 12px;border-radius:14px;background:var(--inset)}
+.shade{position:absolute;inset:0;background:#0009;display:grid;place-items:center;z-index:5;padding:16px}.dlg{width:400px;max-width:100%;background:#1b1b1b;border:1px solid #383838;border-radius:22px;padding:16px;display:grid;gap:12px}
+.empty{text-align:center;padding:48px 16px;display:grid;gap:8px;justify-items:center;color:var(--muted)}
+ul{margin:16px 0 0 20px;color:var(--muted)}
+@media(max-width:760px){body{padding:12px}aside{display:none}.page{padding:16px}}
+</style></head><body>
+<div class="top"><h1>Extensions, combined</h1><span class="sp"></span><div class="seg" id="opts" role="group" aria-label="Layout option"></div></div>
+<p class="hint" id="hint"></p>
+<div class="win"><aside><div class="nav"><svg viewBox="0 0 16 16"><path d="M3 13h3l7-7-3-3-7 7zM9 4l3 3"/></svg> New thread</div><div class="nav"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg> Search</div><div class="nav sel"><svg viewBox="0 0 16 16"><rect x="2.5" y="8.5" width="5" height="5" rx="1"/><rect x="8.5" y="8.5" width="5" height="5" rx="1"/><rect x="2.5" y="2.5" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/></svg> Extensions</div></aside><main id="app"></main><div id="modal"></div></div>
+<ul>
+<li>From the first version: page title, labelled buttons, a visible search field, icon tiles on detail pages and a list of what trust allows.</li>
+<li>From the minimal version: status only when something needs you, no Overview tab, no empty tabs, no tool picker for one tool.</li>
+<li>New for usability: the whole card or row opens the extension, a missing token has its own <b>Set token</b> button where you see it, search filters as you type, and each empty state offers the next step.</li>
+<li>Names and data are samples. Nothing here is saved.</li>
+</ul>
+<script>
+const LOGO={"GitHub": "<svg class=\"logo\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" style=\"fill:var(--ink);stroke:none\"><path d=\"M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z\"/></svg>", "Hello Yokai": "<svg class=\"logo\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" style=\"fill=\"none\"\"><rect x=\"1.5\" y=\"1.5\" width=\"13\" height=\"13\" rx=\"5\" style=\"fill:#f4f4f4;stroke:none\"/><path d=\"M6 6v3M10 6v3\" style=\"stroke:#111;stroke-width:1.8\"/></svg>", "GitLab": "<svg class=\"logo\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" style=\"fill:none;stroke:#f5a97f\"><path d=\"M8 14.49L14.5 10L12 2l-1.5 4.5h-5L4 2l-2.5 8z\"/></svg>", "Jira": "<svg class=\"logo\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" style=\"fill:#6aa4f8;stroke:none\"><path d=\"M8 1l7 7-7 7-7-7zM8 5.5L10.5 8 8 10.5 5.5 8z\" fill-rule=\"evenodd\"/></svg>"};
+const ex={
+'GitHub':{d:'Read a pull request with its title, head commit and diff.',adds:'1 tool',tabs:['Tools','Logs'],tool:['Read GitHub pull request','Pull request number','1'],asks:['Read GitHub pull request|Tool that reads remote data','Bearer token|Sent to api.github.com'],inst:true,on:true},
+'Hello Yokai':{d:'A sample command, view and tool to start from.',adds:'1 view · 1 tool · 1 command',tabs:['Tools','Logs'],tool:['Echo','Message','Hello'],asks:['Echo|Tool with no side effects'],inst:true,on:true},
+'Jira':{d:'Read the summary, status and description of an issue.',adds:'1 tool',tabs:['Tools','Access','Logs'],tool:['Read Jira issue','Issue key','PROJECT-42'],asks:['Read Jira issue|Tool that reads remote data','Bearer token|Sent to api.atlassian.com'],inst:true,on:true,need:true,host:'api.atlassian.com'},
+'GitLab':{d:'Merge requests, pipelines and review beside your thread.',adds:'1 view',tabs:['Logs'],asks:['Programs|Runs glab and git','Merge requests|Can write to them'],inst:false,on:false}};
+const hints={cards:'Cards: scan by icon and description. Best for a handful of extensions.',rows:'Rows: the densest. Best once there are many extensions.',groups:'Grouped: rows sorted into Needs you, On and Off, so problems come first.'};
+let s={opt:'cards',view:'installed',id:null,tab:null,q:'',ask:null,ran:false};
+const icon=p=>`<svg viewBox="0 0 16 16" aria-hidden="true">${p}</svg>`;
+const FOLDER=icon('<path d="M2 4.5h4l1.5 2H14v6H2z"/>'),SEARCH=icon('<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/>'),TRASH=icon('<path d="M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.5 9h6l.5-9"/>'),RETRY=icon('<path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v3h3"/>'),PLAY=icon('<path d="M5 3.5l7 4.5-7 4.5z"/>');
+const sw=n=>`<button class="sw over" role="switch" aria-checked="${ex[n].on}" aria-label="Enable ${n}" data-a="toggle" data-v="${n}"></button>`;
+const warn=n=>ex[n].need&&ex[n].on?'<span class="warn">▲ Token needed</span>':'';
+const fix=n=>warn(n)?`<button class="btn over" data-a="token" data-v="${n}">Set token</button>`:'';
+const open=n=>`<button class="open" data-a="open" data-v="${n}">${n}</button> <span class="ver">0.1.0</span>`;
+const install=n=>`<button class="btn pri over" data-a="ask" data-v="${n}">Install</button>`;
+const card=n=>`<div class="card"><div class="row">${LOGO[n]}<span>${open(n)}</span><span class="sp"></span>${ex[n].inst?sw(n):''}</div><p>${ex[n].d}</p><div class="foot">${warn(n)||`<span class="meta">${ex[n].adds}</span>`}<span class="sp"></span>${ex[n].inst?fix(n):install(n)}</div></div>`;
+const item=n=>`<div class="item"><span class="lead">${LOGO[n]}</span><span class="t">${open(n)}<small>${ex[n].d}</small></span>${warn(n)}${fix(n)}${ex[n].inst?sw(n):install(n)}</div>`;
+const rows=a=>`<div class="list">${a.map(item).join('')}</div>`;
+function draw(names){
+ if(s.opt==='cards')return `<div class="cards">${names.map(card).join('')}</div>`;
+ if(s.opt==='rows'||s.view==='available')return rows(names);
+ return [['Needs you',n=>warn(n)],['On',n=>ex[n].on&&!warn(n)],['Off',n=>!ex[n].on]].map(([l,f])=>{const a=names.filter(f);return a.length?`<section><div class="gl">${l} ${a.length}</div>${rows(a)}</section>`:''}).join('')}
+function results(){
+ const want=s.view==='installed',all=Object.keys(ex).filter(n=>ex[n].inst===want),names=all.filter(n=>(n+ex[n].d).toLowerCase().includes(s.q.toLowerCase()));
+ if(!names.length)return all.length?`<div class="empty"><h3>No match</h3><span>Nothing matches your search</span><button class="btn" data-a="clear">Clear search</button></div>`
+  :`<div class="empty"><h3>${want?'No extensions yet':'Everything is installed'}</h3><span>${want?'Install one from your folder':'New folders show their extensions here'}</span><button class="btn pri" data-a="view" data-v="${want?'available':'installed'}">${want?'Browse available':'View installed'}</button></div>`;
+ const src=want?'':`<div class="gl">${FOLDER}<code>~/dev/yokai/extensions</code><span class="sp"></span><button class="ib" title="Scan again" aria-label="Scan again">${RETRY}</button><button class="ib" title="Remove folder" aria-label="Remove folder">${TRASH}</button></div>`;
+ return src+draw(names)}
+function list(){
+ const count=v=>Object.values(ex).filter(e=>e.inst===v).length;
+ return `<header><b>Extensions</b></header><div class="page"><div class="row"><h1>Extensions</h1><span class="sp"></span><button class="btn">${FOLDER}Add folder</button></div>
+ <div class="row" style="flex-wrap:wrap"><div class="seg" role="tablist">${[['installed','Installed',true],['available','Available',false]].map(([v,l,i])=>`<button role="tab" aria-selected="${s.view===v}" data-a="view" data-v="${v}">${l} ${count(i)}</button>`).join('')}</div><span class="sp"></span><label class="search">${SEARCH}<input id="q" placeholder="Search extensions" aria-label="Search extensions" value="${s.q.replace(/"/g,'&quot;')}"></label></div>
+ <div id="res" style="display:grid;gap:12px">${results()}</div></div>`}
+function detail(){
+ const n=s.id,e=ex[n],tabs=e.inst?e.tabs:[],tab=tabs.includes(s.tab)?s.tab:tabs[0];
+ let body='';
+ if(tab==='Tools')body=`<div class="box"><b>${e.tool[0]}</b><label><small>${e.tool[1]}</small><input class="field" value="${e.tool[2]}"></label><div class="row"><small>${e.need?'Set a token to run this tool':''}</small><span class="sp"></span><button class="btn pri" data-a="run" ${e.need||!e.on?'disabled style="opacity:.5"':''}>${PLAY}Run tool</button></div>${s.ran?`<pre>{ "${e.tool[1].toLowerCase()}": "${e.tool[2]}" }</pre>`:''}</div>`;
+ if(tab==='Access')body=`<div class="list"><div class="item"><span class="t">Bearer token<small>${e.need?'Not set. It will be kept':'Kept'} in macOS Keychain and sent to <code>${e.host}</code></small></span><button class="btn ${e.need?'pri':'danger'} over" data-a="settoken">${e.need?'Set token':'Remove token'}</button></div></div>`;
+ if(tab==='Logs')body='<pre>Extension started</pre>';
+ return `<header><button data-a="back">Extensions</button> / <b>${n}</b></header><div class="page"><div class="head"><span class="tile">${LOGO[n]}</span><div class="t"><h1>${n}</h1><p>${e.d}</p><small>0.1.0 · ${e.adds}</small></div>${e.inst?`${sw(n)}<button class="btn danger" data-a="remove">${TRASH}Remove</button>`:install(n)}</div>
+ ${tabs.length?`<div class="row"><div class="seg" role="tablist">${tabs.map(t=>`<button role="tab" aria-selected="${t===tab}" data-a="tab" data-v="${t}">${t}</button>`).join('')}</div></div>${body}`:''}</div>`}
+function render(){
+ document.getElementById('opts').innerHTML=[['cards','1 · Cards'],['rows','2 · Rows'],['groups','3 · Grouped']].map(([v,l])=>`<button aria-pressed="${s.opt===v}" data-a="opt" data-v="${v}">${l}</button>`).join('');
+ document.getElementById('hint').textContent=hints[s.opt];
+ document.getElementById('app').innerHTML=s.id?detail():list();
+ const a=s.ask&&ex[s.ask];
+ document.getElementById('modal').innerHTML=a?`<div class="shade"><div class="dlg" role="dialog" aria-label="Trust and install ${s.ask}"><h3>Trust and install ${s.ask}</h3><small><code>~/dev/yokai/extensions/${s.ask.toLowerCase()}</code></small><small>Its code runs on your computer with your access.</small><div class="list">${a.asks.map(x=>{const[t,d]=x.split('|');return `<div class="item"><span class="t">${t}<small>${d}</small></span></div>`}).join('')}</div><div class="row"><span class="sp"></span><button class="btn" data-a="cancel">Cancel</button><button class="btn pri" data-a="install">Trust and install</button></div></div></div>`:''}
+document.addEventListener('click',ev=>{
+ const b=ev.target.closest('[data-a]');if(!b||b.disabled)return;const v=b.dataset.v;
+ ({opt:()=>{s.opt=v},view:()=>{s.view=v;s.q=''},open:()=>{s.id=v;s.tab=null;s.ran=false},back:()=>{s.id=null},tab:()=>{s.tab=v},clear:()=>{s.q=''},
+ toggle:()=>{ex[v].on=!ex[v].on},token:()=>{s.id=v;s.tab='Access'},settoken:()=>{ex[s.id].need=!ex[s.id].need},run:()=>{s.ran=true},
+ ask:()=>{s.ask=v},cancel:()=>{s.ask=null},install:()=>{ex[s.ask].inst=ex[s.ask].on=true;s.ask=null},
+ remove:()=>{ex[s.id].inst=ex[s.id].on=false;s.id=null}})[b.dataset.a]();render()});
+document.addEventListener('input',ev=>{if(ev.target.id==='q'){s.q=ev.target.value;document.getElementById('res').innerHTML=results()}});
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&s.ask){s.ask=null;render()}});
+render();
+</script></body></html>
