@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -104,7 +105,7 @@ test('an extension that ignores a stop signal is ended', { timeout: 10_000 }, as
   };`);
   await host.activate();
   void host.supervisor.call({ op: 'command', contribution: 'fixture.host.run' }).catch(() => {});
-  while (!host.logs.length) await delay(10);
+  while (!host.logs.length) await delay(10, undefined, { signal: context.signal });
   await delay(50);
   host.transport.kill();
   assert.equal(await Promise.race([host.exited.then(() => 'ended'), delay(2_000, 'running', { ref: false })]), 'ended');
@@ -123,8 +124,12 @@ test('a message to an ended extension does not throw', { timeout: 10_000 }, asyn
 });
 
 test('an extension that cannot start counts as ended', { timeout: 10_000 }, async (context) => {
-  const transport = startExtensionHost(path.join(tmpdir(), 'yokai-no-such-folder'), {});
-  context.after(() => transport.kill());
+  const root = await mkdtemp(path.join(tmpdir(), 'yokai-host-'));
+  const transport = startExtensionHost(path.join(root, 'missing'), {});
+  context.after(async () => {
+    transport.kill();
+    await rm(root, { recursive: true, force: true });
+  });
   // Listening late, as the supervisor may, still hears of it.
   await delay(100);
   let exits = 0;
@@ -140,4 +145,42 @@ test('a promise nobody awaits does not end its extension', { timeout: 10_000 }, 
     return { message: 'still here' };`));
   await host.activate();
   assert.deepEqual(await host.supervisor.call({ op: 'command', contribution: 'fixture.host.run' }), { message: 'still here' });
+});
+
+/** Signal 0 only asks whether the process is there. */
+function isRunning(pid: number) {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+}
+
+test('an extension that loops is ended when its parent dies', { timeout: 10_000 }, async (context) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'yokai-host-'));
+  const [entry, parentScript, pidFile] = ['entry.cjs', 'parent.cjs', 'pid'].map((name) => path.join(root, name)) as [string, string, string];
+  await writeFile(entry, `exports.activate = () => {
+    require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
+    for (;;);
+  };`);
+  const activate = { v: 1, id: 1, op: 'activate', entry, manifest: {
+    sdkVersion: 1, id: 'fixture.host', name: 'Host', version: '1.0.0', main: 'entry.cjs',
+    contributes: { commands: [], views: [], tools: [] },
+  } };
+  await writeFile(parentScript, `require(${JSON.stringify(path.join(__dirname, '../src/extension/start-host.js'))})
+    .startExtensionHost(${JSON.stringify(root)}, {}).send(${JSON.stringify(activate)});`);
+  const parent = spawn(process.execPath, [parentScript], { stdio: 'ignore' });
+  const readPid = async () => Number(await readFile(pidFile, 'utf8').catch(() => ''));
+  context.after(async () => {
+    parent.kill('SIGKILL');
+    const pid = await readPid();
+    if (pid && isRunning(pid)) process.kill(pid, 'SIGKILL');
+    await rm(root, { recursive: true, force: true });
+  });
+  let pid: number;
+  while (!(pid = await readPid())) await delay(20, undefined, { signal: context.signal });
+  parent.kill('SIGKILL');
+  const deadline = Date.now() + 3_000;
+  while (isRunning(pid) && Date.now() < deadline) await delay(50, undefined, { signal: context.signal });
+  assert.equal(isRunning(pid), false);
 });
