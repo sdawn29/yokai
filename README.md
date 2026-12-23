@@ -210,7 +210,7 @@ pnpm build-storybook
 pnpm test:storybook
 ```
 
-`pnpm test` builds the application and runs the core and IPC suite using real Node child processes for the worker integration tests. `pnpm test:desktop` launches the built Electron app and uses a temporary profile. The test answers Yokai's confirmations and exercises the actual renderer, preload, main process and extension worker.
+`pnpm test` builds the application and runs the core and IPC suite using real Node child processes for the worker integration tests. `pnpm test:desktop` launches the built Electron app and uses a temporary profile. The test answers Yokai's confirmations and exercises the actual renderer, preload, main process, service and extension worker.
 
 The Electron smoke tests require a desktop session. External agent tests use local fake ACP and Codex App Server processes. The native model tests use fake Ollama and LM Studio endpoints and invoke the real Hello Yokai extension worker. The Storybook interaction and accessibility checks require Google Chrome.
 

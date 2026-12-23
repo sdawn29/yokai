@@ -28,7 +28,7 @@ The web workbench uses separate desktop and browser-preview clients. Electron as
 
 ## Processes
 
-The backend runs in the service, a Node process that Electron main starts and talks to over a private channel. The channel is not a network connection. Both ends validate every message, and main forwards calls only from the workbench page. The service runs with the person's full account rights, like the app itself.
+The backend runs in the service, a Node process that Electron main starts and talks to over a private channel. The channel is not a network connection. Both ends validate the shape of every message, and the page validates the content of events and results. Main forwards calls only from the workbench page. The service runs with the person's full account rights, like the app itself.
 
 The service decides when to ask the person, and only main reads the answer (see [Confirmations](#confirmations)). An exclusive lock keeps a profile to one service, so two processes never write the same data.
 
@@ -60,7 +60,7 @@ A generated picture is read through one typed call that takes a thread, a reply 
 
 ## Confirmations
 
-Yokai asks before trusting a folder or an extension, installing a tool or removing a saved token. The service asks for it, and main draws the question with the workbench's own components in a separate view over the window, which has its own page and no preload, and only main reads the answer. The workbench page can start these actions but cannot agree to them. Closing the window, losing the view, a crash of the service or an answer that is missing or malformed counts as no. While Yokai is closing, a question that ends is not taken as a decision, so trust saved earlier is kept. The token entry prompt is still a native macOS dialog.
+Yokai asks before trusting a folder or an extension, installing a tool or removing a saved token. The service asks for it, and main draws the question with the workbench's own components in a separate view over the window, which has its own page and no preload, and only main reads the answer. The workbench page can start these actions but cannot agree to them. Only a clear yes agrees to anything. Closing the window or losing the view counts as no. A question that cannot be shown, or whose answer is malformed, fails: nothing is agreed to, and trust saved earlier is kept. That trust is also kept when a question ends because Yokai is closing or the service crashed. The token entry prompt is still a native macOS dialog.
 
 ## Folder trust
 
