@@ -1,6 +1,6 @@
 # Yokai — repository instructions
 
-Yokai is a new, desktop-first, general-purpose AI agent harness. Do not assume any previous project code or architecture exists. Read README.md and docs/PRODUCT.md, ARCHITECTURE.md, EXTENSIONS.md, AGENTS.md, SECURITY.md, WORKBENCH.md, DESIGN.md, ROADMAP.md and DECISIONS.md before implementation.
+Yokai is a new, desktop-first, general-purpose AI agent harness. Do not assume any previous project code or architecture exists. Before implementing, read the docs that cover what you are changing, all under `docs/`: PRODUCT.md (what Yokai is), ARCHITECTURE.md (processes and data flow), EXTENSIONS.md (SDK and extensions), AGENTS.md (agent and model adapters), SECURITY.md (credentials, IPC, processes, permissions), WORKBENCH.md and DESIGN.md (UI), ROADMAP.md (scope) and DECISIONS.md (why it is this way). README.md has setup and commands.
 
 - Implement one vertical slice at a time; do not scaffold empty packages for speculative features.
 - Keep domain integrations outside core. First-party extensions use the same public SDK as community extensions.
@@ -14,7 +14,7 @@ Yokai is a new, desktop-first, general-purpose AI agent harness. Do not assume a
 - Use the compact grayscale workbench as the default design for new screens. Reuse the shared spacing tokens, keep metadata beside the rows it describes, and preserve keyboard focus and narrow-window reflow. See `docs/WORKBENCH.md` for behavior and `docs/DESIGN.md` for the visual system: flat surfaces, color only for state, the type and spacing scales and the shared components.
 - No ellipses in UI text: no `…`, `...` or `⋯` in labels, buttons, menu items, placeholders, status or loading messages, or mockups. A dialog-opening action is `Delete`, not `Delete…`. Cutting a user's own long text short may still be marked, and the `EllipsisIcon` menu button stays.
 - `apps/web` is only the renderer UI of the Electron desktop app. Never run, preview or audit it standalone (no `vite`, `dev:web` or browser pane on localhost). Do all visual review, screenshots and verification in the Electron app (`pnpm start`, `pnpm test:desktop`), and use Storybook only for shared `@yokai/ui` components.
-- Design rules for every UI change, from the December 2026 design review (full detail in `docs/DESIGN.md`, mocks in `docs/mocks/design-review.html`). Read `docs/DESIGN.md` before touching UI, and review the result in the Electron app against these:
+- Design rules for every UI change (full detail in `docs/DESIGN.md`, mocks in `docs/mocks/design-review.html`). Read `docs/DESIGN.md` before touching UI, and review the result in the Electron app against these:
   - Every rounded corner is a squircle; never `rounded-full` except a spinner ring. Use the shared radii (6, 10, 14, 18, 22 px) and the 4 px spacing scale (4, 8, 12, 16, 24, 32); avoid half steps such as `1.5` and `2.5` and arbitrary pixel sizes.
   - Use icons wherever an icon can say it; never the characters `−`, `+`, `×` or a word like Options or Esc where an icon or keycap fits. One meaning per icon: do not reuse a glyph for a different concept (`TerminalIcon` is a prompt window, `CodeIcon` is for tools).
   - Every icon button is 28 × 28 (`size-control`) with a 16 px icon, an accessible name and a tooltip. Controls are 28 px, fields 32 px, rows 30 px.

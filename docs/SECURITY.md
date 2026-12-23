@@ -225,15 +225,16 @@ A review reads someone else's code. An extension can only ask for one; Electron 
 | Claude Code | `Read`, `Grep` and `Glob` only, `dontAsk`, no settings, hooks or MCP, no reads outside the copy | Claude Code |
 | Codex | Read-only sandbox without network; the person's MCP servers, apps, plugins and web search off | Codex |
 | Cursor | Sandbox and Q&A mode | Cursor |
-| Grok Build | `minimal` sandbox, `dontAsk`, no folder trust | Grok Build |
+| Grok Build | `strict` sandbox, `dontAsk`, no folder trust | Grok Build |
 | Ollama, LM Studio | Only list, read and search tools over the copy; a model without tools gets the changed files | Yokai |
 
 **What this does not cover.**
 
 - Codex can read files outside the copy.
 - Cursor and Grok Build keep the person's own settings, including allowed commands and MCP servers. Text in a change could try to use them.
+- Grok Build's `strict` sandbox still reads system folders, on macOS also `/private` and `~/Library`, and writes temporary folders. `minimal` is narrower, but its file tools did not run.
 - Grok Build on macOS limits the network only through proxy settings.
-- The Cursor and Grok Build options were taken from their help and documentation and have not been checked against a live run.
+- One live review each was checked on 2026-12-22 on macOS: Cursor 2026.12.15 and Grok Build 1.0.116. It showed that they start and read the copy, not that their sandboxes hold.
 - The code is sent to the chosen agent's model, except with a local one.
 
 Extensions that name `git` are given `SSH_AUTH_SOCK`, so `git fetch` works over SSH.

@@ -52,8 +52,11 @@ context.views.register('publisher.sample.panel', {
 | `comment` | `author`, `time` (as shown), `file?`, `text`, `markdown?` |
 | `diff` | `file`, `line?`, `text` (unified diff) |
 | `actions` | `actions` of `id`, `label`, `args?`, `style?`, `confirm?` |
-| `columns` | `main` and `side` block lists, no nesting; they stack when narrow |
+| `row`, `column` | `blocks`, `gap?`, `padding?`, `margin?`; see below |
+| `columns` | `main` and `side` block lists, no `columns` inside; they stack when narrow |
 | `command` | `commandId`, `label`; a command of the same extension |
+
+`row` and `column` lay blocks out. They draw nothing themselves. `gap` (default 12), `padding` and `margin` (default 0, all four sides) are 0, 4, 8, 12, 16, 24 or 32. They hold any block except `columns`, at most 3 containers deep, and every nested block counts towards the block limit. A row wraps; a row or column inside it takes an equal share, at least 12 rem.
 
 `action({ id, args, values, selected }, context)` returns any of `message`, `dialog` (`{ title, blocks }`), `close`, `open` (another view of the same extension) and `draft` (text added to the open thread's message box, never sent). The view renders again after every action. A list row may carry `open` (pressing it sends that action), `lines` (added and removed counts), `text` (read under it) and `diff` (drawn under that). A `heading` may carry `back` and `link`, `text` may be `strong` or `copy` (a command to copy), and a button with `link` opens that https address in the browser without calling the extension. A `select`, `segments` or `tabs` field with `changes: true` sends an action named after the field. `values` holds the fields of the screen the button is on. List and field ids, and the ids of buttons outside rows, are unique within one view or dialog. A row, a `text` or a button may carry an `icon` (`branch`, `checks`, `user`, `folder`, `refresh` or `edit`); a button with an icon draws as the icon alone, named by its label. `markdown` text is cleaned and drawn like an agent's reply: links open in the browser when pressed, and pictures are shown as their alt text and never fetched. After a press the window shows what it can at once: a row's `open.page` (`title`, `back`, `link?`) draws the page it leads to with a working Back, a tab option's `bones` (`text`, `list` or `comments`) shapes the skeleton under the tabs, a row with `lines` fills in where it is, and Back and a `refresh` icon button keep the list with the button turning.
 

@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Row and column view blocks</title><style>
+body{margin:0;padding:32px;background:#0f0f0f;color:#f2f2f2;font:13px/20px -apple-system,system-ui,sans-serif}
+h1{font-size:16px;margin:0 0 4px}p{margin:0}.sub{color:#949494;margin-bottom:24px}
+.pane{max-width:640px;resize:horizontal;overflow:auto;background:#1b1b1b;border-radius:18px;padding:16px;margin-bottom:24px}
+.row{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px}.col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.row>.row,.row>.col{flex:1 1 12rem}
+.tile{background:#252525;border-radius:14px}
+button{height:28px;padding:0 12px;border:0;border-radius:10px;background:#252525;color:inherit;font:inherit}
+.tile button{background:#383838}
+.show .row,.show .col{outline:1px dashed #949494}
+pre{color:#b4b4b4;font:12px/20px ui-monospace,monospace;margin:0;white-space:pre-wrap}
+label{display:block;margin-bottom:16px;color:#b4b4b4}
+</style></head><body>
+<h1>Row and column</h1><p class="sub">Containers draw nothing. Turn on outlines to see them; drag the pane's lower right corner to see rows wrap.</p>
+<label><input type="checkbox" onchange="document.body.classList.toggle('show',this.checked)"> Show container outlines</label>
+<div class="pane"><div class="col">
+  <div class="row"><button>Run checks</button><button>Open request</button><p style="padding:4px 0">Signed in</p></div>
+  <div class="row">
+    <div class="col tile" style="padding:12px;gap:4px"><p><b>Open requests</b></p><p>4</p></div>
+    <div class="col tile" style="padding:12px;gap:4px"><p><b>Failed checks</b></p><p>1</p></div>
+  </div>
+  <div class="col" style="margin:8px;gap:8px"><p>Indented by margin 8, with gap 8.</p><div class="row"><button>Save</button></div></div>
+</div></div>
+<pre>{ type: 'row', blocks: [ actions, status ] }
+{ type: 'row', blocks: [
+  { type: 'column', gap: 4, padding: 12, blocks: [ text, text ] },
+  { type: 'column', gap: 4, padding: 12, blocks: [ text, text ] },
+] }
+{ type: 'column', margin: 8, gap: 8, blocks: [ text, actions ] }</pre>
+<p class="sub" style="margin-top:12px">The two filled tiles are for this mock only, to show padding. The real containers have no fill.</p>
+</body></html>
