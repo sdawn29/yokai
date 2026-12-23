@@ -247,10 +247,11 @@ export async function runGitAction(
             await write(folder, ['restore', '--source=HEAD', '--staged', '--worktree', '--', file], signal);
             continue;
           }
-          // A file Git has no copy of goes to the Trash, so it can be brought back.
-          await write(folder, ['rm', '--cached', '--force', '--ignore-unmatch', '--quiet', '--', file], signal);
+          // A file Git has no copy of goes to the Trash, so it can be brought back. That comes first: cut short, or
+          // refused by the Trash, this leaves a file that Git still lists or that is in the Trash.
           const filename = path.join(folder, file);
           if (await lstat(filename).then(() => true, () => false)) await trash(filename);
+          await write(folder, ['rm', '--cached', '--force', '--ignore-unmatch', '--quiet', '--', file], signal);
         }
         break;
       case 'stash':

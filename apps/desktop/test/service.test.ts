@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { execFileSync, fork, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
+import { setImmediate, setTimeout as delay } from 'node:timers/promises';
 import type { TestContext } from 'node:test';
 import { startExtensionHost } from '../src/extension/start-host';
 import { Supervisor } from '../src/extension/supervisor';
@@ -338,7 +339,7 @@ async function serviceProfile(context: TestContext) {
   });
   const launch = { profile, appFolder: process.cwd(), version: '9.8.7', electron: '1', chrome: '2', systemVersion: '3' };
   const missing = path.join(profile, 'missing');
-  const env = {
+  const env: Record<string, string> = {
     PATH: [path.join(profile, 'bin'), process.env.PATH].join(path.delimiter),
     HOME: profile, TMPDIR: profile, SHELL: '/bin/sh',
     [claudeCli.executableEnv]: missing, [codexCli.executableEnv]: missing,
@@ -501,14 +502,70 @@ test('a second window gets a host, and extensions are restored once', { timeout:
   assert.equal(service.messages.filter((message) => message.kind === 'host' && message.method === 'confirm').length, 1);
 });
 
-test('a window that closes while files are discarded leaves none half done', { timeout: 20_000 }, async (context) => {
-  const { profile, start } = await serviceProfile(context);
+for (const during of ['the Trash request', 'the Git command'] as const) {
+  test(`quitting during ${during} of a discard loses no file`, { timeout: 20_000 }, async (context) => {
+    const { profile, start } = await serviceProfile(context);
+    const [root, workbench, bin, bucket] = ['source', 'workbench', 'bin', 'trash'].map((name) => path.join(profile, name)) as [string, string, string, string];
+    await Promise.all([root, workbench, bin, bucket].map((folder) => mkdir(folder)));
+    const git = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+    execFileSync(git, ['init', '-q', root]);
+    const names = ['one.txt', 'two.txt'];
+    await Promise.all(names.map((name) => writeFile(path.join(root, name), 'new')));
+    execFileSync(git, ['-C', root, 'add', '.']);
+    // Changes the index, then goes on until it is ended.
+    const changed = path.join(profile, 'index-changed');
+    await writeFile(path.join(bin, 'git'), `#!/bin/sh
+case "$*" in *' rm --cached '*) '${git}' "$@"; touch '${changed}'; exec sleep 10;; esac
+exec '${git}' "$@"
+`, { mode: 0o700 });
+    const projectId = randomUUID();
+    await writeFile(path.join(workbench, 'projects.json'), JSON.stringify({
+      version: 2, projects: [{ id: projectId, name: 'Project', folders: [{ id: randomUUID(), root }] }],
+    }));
+    await writeFile(path.join(profile, 'trusted-folders.json'), JSON.stringify({ version: 1, folders: [root] }));
+    /** Files that are neither in the index nor in the Trash. */
+    const lost = () => {
+      const indexed = execFileSync(git, ['-C', root, 'ls-files'], { encoding: 'utf8' }).split('\n');
+      return names.filter((name) => !indexed.includes(name) && !existsSync(path.join(bucket, name)));
+    };
+
+    const service = start();
+    service.send({ kind: 'attach' });
+    service.send({ kind: 'call', id: 900, action: 'runGitAction', args: {
+      scope: { kind: 'project', projectId }, folder: root,
+      action: { type: 'discard', paths: names.map((name) => path.join(root, name)) }, requestId: randomUUID(),
+    } });
+    const isTrash = ({ method }: { method: string }) => method === 'trash';
+    if (during === 'the Trash request') await service.next('host', isTrash);
+    else {
+      while (!existsSync(changed)) {
+        const asked = service.messages.find((message) => message.kind === 'host' && isTrash(message));
+        if (asked?.kind === 'host' && existsSync(asked.args[0] as string)) {
+          await rename(asked.args[0] as string, path.join(bucket, path.basename(asked.args[0] as string)));
+          service.send({ kind: 'host-result', id: asked.id, result: { ok: true, value: undefined } });
+        }
+        await delay(5);
+      }
+    }
+    assert.deepEqual(lost(), []);
+    // What closing the only window sends.
+    service.send({ kind: 'detach' });
+    service.send({ kind: 'shutdown' });
+    assert.deepEqual(await service.exited, [0, null]);
+    assert.deepEqual(lost(), []);
+    assert.equal(existsSync(path.join(root, 'two.txt')), true);
+  });
+}
+
+test('an agent and a shell end when the service is killed', { timeout: 20_000 }, async (context) => {
+  const { profile, env, start } = await serviceProfile(context);
   const [root, workbench] = [path.join(profile, 'source'), path.join(profile, 'workbench')];
   await Promise.all([root, workbench].map((folder) => mkdir(folder)));
-  execFileSync('git', ['init', '-q', root]);
-  const files = ['one.txt', 'two.txt'].map((name) => path.join(root, name));
-  await Promise.all(files.map((file) => writeFile(file, 'new')));
-  execFileSync('git', ['-C', root, 'add', '.']);
+  const codex = path.join(profile, 'codex-fixture.mjs');
+  await copyFile(path.resolve('test/fixtures/codex-server.mjs'), codex);
+  await chmod(codex, 0o700);
+  await writeFile(path.join(profile, '.trusted'), '');
+  env[codexCli.executableEnv] = codex;
   const projectId = randomUUID();
   await writeFile(path.join(workbench, 'projects.json'), JSON.stringify({
     version: 2, projects: [{ id: projectId, name: 'Project', folders: [{ id: randomUUID(), root }] }],
@@ -516,15 +573,21 @@ test('a window that closes while files are discarded leaves none half done', { t
   await writeFile(path.join(profile, 'trusted-folders.json'), JSON.stringify({ version: 1, folders: [root] }));
   const service = start();
   service.send({ kind: 'attach' });
-  const discarded = service.call('runGitAction', {
-    scope: { kind: 'project', projectId }, folder: root, action: { type: 'discard', paths: files }, requestId: randomUUID(),
-  });
-  for (const file of files) {
-    const { id } = await service.next('host', ({ method, args }) => method === 'trash' && args[0] === file);
-    service.send({ kind: 'detach' });
-    service.send({ kind: 'host-result', id, result: { ok: true, value: undefined } });
-  }
-  assert.deepEqual(await discarded, { ok: true, value: { outcome: 'done' } });
+  const sessionId = await service.value('createAgentSession', { provider: 'codex', projectId, firstPrompt: 'pause' });
+  assert.ok(sessionId);
+  await service.value('openTerminal', { sessionId, slot: 'terminal', cols: 80, rows: 24 });
+  const children = () => execFileSync('ps', ['-axo', 'pid=,ppid=,command='], { encoding: 'utf8' }).split('\n')
+    .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)).filter((match) => match !== null)
+    .map(([, pid, parent, command]) => ({ pid: Number(pid), parent: Number(parent), command: command! }));
+  const mine = () => children().filter(({ parent }) => parent === service.child.pid);
+  while (!mine().some(({ command }) => command.includes(codex)) || !mine().some(({ command }) => command.startsWith('/bin/sh'))) await delay(20);
+  const pids = mine().map(({ pid }) => pid);
+  const left = () => children().filter(({ pid }) => pids.includes(pid));
+  context.after(() => { for (const { pid } of left()) process.kill(pid, 'SIGKILL'); });
+  service.child.kill('SIGKILL');
+  await service.exited;
+  for (let waited = 0; waited < 5_000 && left().length; waited += 50) await delay(50);
+  assert.deepEqual(left(), []);
 });
 
 /** The service as main runs it, with what main is told. */
@@ -591,6 +654,58 @@ test('main restarts a crashed service, once a minute', { timeout: 30_000 }, asyn
   await service.stop();
 });
 
+test('main can stop a service it has just restarted', { timeout: 20_000 }, async (context) => {
+  const { profile, told, begin, kill } = await mainService(context);
+  const service = begin();
+  await service.ready;
+  kill('SIGKILL');
+  while (told.at(-1) !== 'restarted') await delay(1);
+  await service.stop();
+  assert.deepEqual(told.slice(0, 2), ['state', 'restarted']);
+  assert.deepEqual(told.slice(2).filter((entry) => entry !== 'state'), []);
+  assert.throws(() => execFileSync('pgrep', ['-P', String(process.pid), '-f', profile]), { status: 1 });
+});
+
+test('main ends a service that hangs while starting', { timeout: 20_000 }, async (context) => {
+  const { profile, told, begin, kill } = await mainService(context);
+  const setup = path.join(profile, 'hang.cjs');
+  await writeFile(setup, 'for (;;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);');
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  // Before the services are stopped, which needs a real timer if one still hangs.
+  context.after(() => context.mock.timers.reset());
+  // A signal's timer is not mocked, so a limit that never ends the service fails here instead of hanging.
+  const settled = (call: Promise<unknown>) => Promise.race([call, once(AbortSignal.timeout(5_000), 'abort').then(() => 'too late')]);
+  const pause = (call: Promise<unknown>) => Promise.race([call, setImmediate('waiting')]);
+
+  const service = begin();
+  await service.ready;
+  // The limit is only for starting.
+  context.mock.timers.tick(30_000);
+  assert.ok((await service.call('getAppInfo', undefined)).ok);
+
+  process.env.NODE_OPTIONS = `--require=${setup}`;
+  const crashed = service.call('resetPreferences', undefined);
+  kill('SIGKILL');
+  await crashed;
+  // Not `until`, whose timer is mocked here.
+  const tell = async (count: number) => { while (told.length < count) await setImmediate(); };
+  await tell(2);
+  const waiting = service.call('getAppInfo', undefined);
+  context.mock.timers.tick(29_999);
+  assert.equal(await pause(waiting), 'waiting');
+  context.mock.timers.tick(1);
+  assert.deepEqual(await settled(waiting), stopped);
+  await tell(3);
+  assert.deepEqual(told, ['state', 'restarted', 'crashed']);
+
+  told.length = 0;
+  const first = begin().call('getAppInfo', undefined);
+  context.mock.timers.tick(30_000);
+  assert.deepEqual(await settled(first), stopped);
+  await tell(1);
+  assert.deepEqual(told, ['start']);
+});
+
 test('main does not restart a service that was told to stop', { timeout: 20_000 }, async (context) => {
   const { told, begin, until, kill } = await mainService(context);
   const service = begin();
@@ -626,7 +741,7 @@ test('main ends a service that does not stop', { timeout: 20_000 }, async (conte
   kill('SIGSTOP');
   context.mock.timers.enable({ apis: ['setTimeout'] });
   const ended = service.stop();
-  const early = await Promise.race([ended.then(() => 'ended'), new Promise((resolve) => { setImmediate(resolve, 'waiting'); })]);
+  const early = await Promise.race([ended.then(() => 'ended'), setImmediate('waiting')]);
   assert.equal(early, 'waiting');
   context.mock.timers.tick(10_000);
   await ended;

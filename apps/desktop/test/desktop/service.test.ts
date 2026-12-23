@@ -121,6 +121,45 @@ test('a crash withdraws an open question', { timeout: 40_000 }, async (context) 
   assert.equal(await page.getByRole('navigation', { name: 'Standalone threads' }).getByRole('link').count(), 0);
 });
 
+test('a crash withdraws the quit question', { timeout: 40_000 }, async (context) => {
+  const workbench = await launchWorkbench(context);
+  await workbench.application.close();
+  // Tests turn this question off.
+  await writeFile(path.join(workbench.profile, 'workbench', 'preferences.json'), JSON.stringify({
+    version: 1, preferences: { confirmQuit: true, keepAwake: false, notifyDone: 'never', notifyAsk: 'never' },
+  }));
+  const page = await workbench.relaunch();
+  const application = workbench.current();
+  await page.getByRole('button', { name: 'New thread', exact: true }).click();
+  await send(page, 'First');
+  await page.getByText('Response complete.', { exact: true }).waitFor();
+  await page.getByRole('combobox', { name: 'Scenario', exact: true }).click();
+  await page.getByRole('option', { name: 'Request approval', exact: true }).click();
+  await send(page, 'Second');
+  await page.getByRole('button', { name: 'Allow once' }).waitFor();
+
+  const child = application.process();
+  try {
+    const asked = application.waitForEvent('window');
+    await application.evaluate(({ app }) => { setImmediate(() => app.quit()); });
+    const question = await asked;
+    await question.getByRole('dialog', { name: 'Quit Yokai?' }).waitFor();
+    const closed = question.waitForEvent('close');
+    const loaded = page.waitForEvent('load');
+    killService(application);
+    await Promise.all([closed, loaded]);
+    await conversation(page).getByText('Response interrupted when Yokai closed.', { exact: true }).waitFor();
+    assert.equal(application.windows().length, 1);
+    await send(page, 'After the crash');
+    await conversation(page).getByText(/Prompt: After the crash/).waitFor();
+    assert.equal(child.exitCode, null);
+  } catch (error) {
+    // Closing the app must not wait for an answer.
+    child.kill('SIGKILL');
+    throw error;
+  }
+});
+
 test('closing the window is not an answer to its question', { timeout: 40_000 }, async (context) => {
   const file = (profile: string) => path.join(profile, 'trusted-extensions.json');
   // Trusted with other contents, so Yokai asks again. A no would forget it.

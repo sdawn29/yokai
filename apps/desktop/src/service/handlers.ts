@@ -280,9 +280,7 @@ export const handlers: IpcHandlers = {
       const state = await readRepositories(roots, await runningRoots(), signal);
       if (state.find((entry) => entry.folder === folder)?.busy) throw new YokaiError('BUSY', 'Stop the agent working in this folder first.');
     }
-    // Taken before the action starts: a window that closes halfway must not leave a file out of Git and out of the Trash.
-    const { host } = requireHost();
-    return runGitAction(repository, action, (filename) => host.trash(filename), signal);
+    return runGitAction(repository, action, (filename) => requireHost().host.trash(filename), signal);
   }),
   writeCommitMessage: ({ sessionId, folder, paths, requestId }) => run(requestId, async (signal) => {
     const repository = await gitRepository({ kind: 'thread', sessionId }, folder, signal);

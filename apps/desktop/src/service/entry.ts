@@ -77,7 +77,9 @@ function stop() {
   setTimeout(() => {
     try { backend?.save(); } finally { exit(0); }
   }, cleanupMs);
+  // Before the questions fail: the backend must know it is closing, or it would take that for a no.
   const stopped = backend ? backend.stop() : started.then(() => backend?.stop());
+  pending.failAll({ code: 'CANCELLED', message: 'Yokai is closing.' });
   void stopped.finally(() => exit(0));
 }
 
@@ -113,12 +115,7 @@ process.on('message', (raw) => {
   else if (message.kind === 'shutdown') stop();
   else void started.then(() => { if (backend) act(backend, message); });
 });
-process.on('disconnect', () => {
-  // First, so that the backend knows it is closing: it would take a question that fails for a no.
-  stop();
-  // Only now. Until it is gone, the desktop still finishes what was begun, such as a move to the Trash.
-  pending.failAll({ code: 'CANCELLED', message: 'Yokai is closing.' });
-});
+process.on('disconnect', stop);
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, stop);
 // Reported, as in Electron main, where plain Node would end the service.
 process.on('unhandledRejection', (error) => console.error('Unhandled rejection', error));

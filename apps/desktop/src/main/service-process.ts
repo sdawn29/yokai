@@ -10,6 +10,8 @@ import type { EventName, FromService, ToService } from '../shared/service-messag
 
 /** A second crash within this time of the last is not followed by a restart. */
 const crashWindowMs = 60_000;
+/** Covers the 10 seconds the service may wait for the profile, and stays within `crashWindowMs`: a replacement that hangs too is the second crash. */
+const startMs = 30_000;
 /** The service ends by itself within 9 seconds. */
 const stopMs = 10_000;
 
@@ -55,6 +57,7 @@ export function startService(launch: Launch, on: {
       serialization: 'advanced',
       stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
     });
+    const starting = setTimeout(() => { child.kill('SIGKILL'); }, startMs);
     let reason: 'locked' | 'start' = 'start';
     // The callback takes a late failure in place of an 'error' event.
     const send = (message: ToService) => { child.send(message as object, (error) => { if (error) lost(); }); };
@@ -62,10 +65,14 @@ export function startService(launch: Launch, on: {
     function act(message: FromService) {
       switch (message.kind) {
         case 'ready':
+          clearTimeout(starting);
           wasReady = true;
           on.state(message.state);
           return becameReady(message.state);
-        case 'failed': reason = message.reason; return;
+        case 'failed':
+          clearTimeout(starting);
+          reason = message.reason;
+          return;
         case 'result': return pending.settle(message.id, message.result);
         case 'event': return on.event(message.name, message.payload);
         case 'state': return on.state(message.state);
@@ -93,10 +100,11 @@ export function startService(launch: Launch, on: {
       child.on('error', () => { if (child.pid === undefined) resolve(1); });
     });
     void exited.then((code) => {
+      clearTimeout(starting);
       lost();
       if (!stopping) recover(code, reason);
     });
-    return { child, pending, send, exited };
+    return { child, pending, send, exited, starting };
   }
 
   function recover(code: number | null, reason: 'locked' | 'start') {
@@ -123,7 +131,8 @@ export function startService(launch: Launch, on: {
     cancelAll: () => current.send({ kind: 'cancel-all' }),
     stop() {
       if (stopping) return stopping;
-      const { child, exited, send } = current;
+      const { child, exited, send, starting } = current;
+      clearTimeout(starting);
       const limit = setTimeout(() => { child.kill('SIGKILL'); }, stopMs);
       stopping = exited.then(() => clearTimeout(limit));
       send({ kind: 'shutdown' });

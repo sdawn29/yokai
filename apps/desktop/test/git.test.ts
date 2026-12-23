@@ -137,6 +137,17 @@ test('discard restores tracked files and removes new ones', async (context) => {
   assert.equal((await state(root)).changes, 0);
 });
 
+test('a file that cannot be moved to the Trash stays as it was', async (context) => {
+  const { root, write, file } = await repository(context);
+  await write('staged.txt', 'staged\n');
+  git(root, 'add', 'staged.txt');
+  const refused = async () => { throw new Error('No Trash here'); };
+  const result = await runGitAction(await findRepository([root], root, signal), { type: 'discard', paths: [file('staged.txt')] }, refused, signal);
+  assert.equal(result.outcome, 'failed');
+  assert.equal(await readFile(file('staged.txt'), 'utf8'), 'staged\n');
+  assert.equal(git(root, 'ls-files', 'staged.txt'), 'staged.txt');
+});
+
 test('only the newest unpushed commit can be undone, and any commit reverted', async (context) => {
   const { root, write, file } = await withRemote(context);
   await write('one.txt', 'two\n');
