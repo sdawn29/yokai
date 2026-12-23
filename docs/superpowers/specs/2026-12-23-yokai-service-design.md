@@ -1,6 +1,6 @@
 # Yokai service: design
 
-Status: approved December 23, 2026. Covers step 1 in full. Later steps are recorded only as far as they shape step 1.
+Status: approved December 23, 2026. Step 1 is built, with [these differences](#built-differently). Covers step 1 in full. Later steps are recorded only as far as they shape step 1.
 
 ## Why
 
@@ -123,3 +123,13 @@ Each gets its own design.
 ## Left to the builder
 
 Message field names, internal module boundaries within `src/service`, and the order of the moves, provided each commit keeps the app working. Update ARCHITECTURE.md, SECURITY.md, DECISIONS.md and ROADMAP.md with the change.
+
+## Built differently
+
+- **Binaries.** The service runs from Yokai's own binary (`execPath: process.execPath`), not Electron Helper: from the helper, macOS asked before it could read a saved token. Keychain access therefore stays in the service and not behind the host. Extensions run from the helper, whose path main passes with the versions.
+- **Events.** Main validates an event's name and shape. The page validates its payload, as before.
+- **Start limit.** A service that is not ready within 30 seconds is ended and counts as crashed.
+- **Exit code 0.** A service that exits cleanly without being asked was told to stop, for example by Ctrl-C, so Yokai quits and does not restart it.
+- **Host requests.** Only questions end when the window closes. After a crash, Electron cannot close a native folder or file sheet, so it stays until the person closes it and its answer is ignored.
+- **Extensions.** Each extension process also watches for the death of the service, since one stuck in a loop would not see the channel close.
+- **Discard.** A file now goes to the Trash before Git forgets it, so quitting in between cannot lose it.

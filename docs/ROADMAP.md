@@ -21,7 +21,7 @@ Native model adapter, bounded loop, tool registry policy, MCP bridge and credent
 GitHub, Jira, GitLab as first-party extensions. Read-only retrieval first. Review workflow fetches diff and issue requirements, produces actionable findings, requests approval before submitting comments. Validate against PR head SHA before posting. Support failures, pagination and retries safely.
 
 ## Milestone 5 — ecosystem
-Skills, manual workflows, packaged extensions, dev tooling and documentation. Later add daemon, scheduler, triggers, stronger isolation, registry and distribution. Design durable workflow runs and webhook security before enabling unattended actions.
+Skills, manual workflows, packaged extensions, dev tooling and documentation. Later add remote access to the Yokai service, scheduler, triggers, stronger isolation, registry and distribution. Design durable workflow runs and webhook security before enabling unattended actions.
 
 ## Milestone 1 delivery
 
@@ -38,3 +38,9 @@ The first GitHub extension reads one pull request’s title, head SHA and unifie
 ## Milestone 5 delivery
 
 The first slice adds project-local skill discovery and explicit draft insertion in the desktop workbench. Manual workflows, packaged extensions and distribution remain separate slices.
+
+## Yokai service
+
+Step 1 is done on macOS: the backend runs in its own process, which the desktop app starts, restarts after a crash and stops ([architecture](ARCHITECTURE.md#service)). It accepts no remote connections, and the desktop app is its only client.
+
+The later steps of the [design](superpowers/specs/2026-12-23-yokai-service-design.md#later-steps) remain, and each gets its own design: a headless Mac with pairing, a phone and web client, then files, Git and terminal, then extensions, settings and Linux.

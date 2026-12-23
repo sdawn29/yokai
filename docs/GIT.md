@@ -55,13 +55,13 @@ Creating a pull request from inside Yokai belongs in the GitHub and GitLab exten
 **Running turns.** Commit is allowed, with a warning that the agent may still be editing. Switch, pull, discard, stash and undo are blocked until turns in that folder end.
 
 **Losing work.**
-- Discard asks first and names the file. Untracked files go to the Trash.
+- Discard asks first and names the file. A file Git has no copy of goes to the Trash first, and only then does Git forget it.
 - Undo is offered only for a commit that has not been pushed, and keeps the changes.
 - Force push and `reset --hard` are not offered.
 
 ## Design
 
-- `apps/desktop/src/projects/workspace-git.ts` runs Git in the main process. `workspace-changes.ts` stays read-only.
+- `apps/desktop/src/projects/workspace-git.ts` runs Git in the service. `workspace-changes.ts` stays read-only.
 - Each action is a typed, validated IPC call. The renderer sends a repository, file paths and names, never Git arguments.
 - Paths must sit inside the repository and one of the workspace's folders, follow `--` and are read literally. Branch names pass `git check-ref-format`.
 - One write runs per repository at a time.
