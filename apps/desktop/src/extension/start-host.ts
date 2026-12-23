@@ -2,10 +2,11 @@ import { fork } from 'node:child_process';
 import path from 'node:path';
 import type { Transport } from './supervisor';
 
-/** Starts the process that runs one extension, in its folder and with only `env`. */
-export function startExtensionHost(root: string, env: Record<string, string>): Transport {
+/** Starts the process that runs one extension, in its folder and with only `env`. `execPath` is the program that runs it. */
+export function startExtensionHost(root: string, env: Record<string, string>, execPath = process.execPath): Transport {
   const child = fork(path.join(__dirname, 'entry.js'), [], {
     cwd: root,
+    execPath,
     // Electron's binary runs as Node only when told to. entry.ts removes the variable again.
     env: process.versions.electron ? { ...env, ELECTRON_RUN_AS_NODE: '1' } : env,
     // Not the parent's flags. A promise nobody awaits is only reported, so it does not end the extension.

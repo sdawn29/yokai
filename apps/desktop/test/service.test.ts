@@ -337,7 +337,7 @@ async function serviceProfile(context: TestContext) {
     await Promise.all(ends.map((end) => end()));
     await rm(profile, { recursive: true, force: true });
   });
-  const launch = { profile, appFolder: process.cwd(), version: '9.8.7', electron: '1', chrome: '2', systemVersion: '3' };
+  const launch = { profile, appFolder: process.cwd(), version: '9.8.7', electron: '1', chrome: '2', systemVersion: '3', helper: process.execPath };
   const missing = path.join(profile, 'missing');
   const env: Record<string, string> = {
     PATH: [path.join(profile, 'bin'), process.env.PATH].join(path.delimiter),
@@ -544,7 +544,7 @@ exec '${git}' "$@"
           await rename(asked.args[0] as string, path.join(bucket, path.basename(asked.args[0] as string)));
           service.send({ kind: 'host-result', id: asked.id, result: { ok: true, value: undefined } });
         }
-        await delay(5);
+        await delay(5, undefined, { signal: context.signal });
       }
     }
     assert.deepEqual(lost(), []);
@@ -580,7 +580,9 @@ test('an agent and a shell end when the service is killed', { timeout: 20_000 },
     .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)).filter((match) => match !== null)
     .map(([, pid, parent, command]) => ({ pid: Number(pid), parent: Number(parent), command: command! }));
   const mine = () => children().filter(({ parent }) => parent === service.child.pid);
-  while (!mine().some(({ command }) => command.includes(codex)) || !mine().some(({ command }) => command.startsWith('/bin/sh'))) await delay(20);
+  while (!mine().some(({ command }) => command.includes(codex)) || !mine().some(({ command }) => command.startsWith('/bin/sh'))) {
+    await delay(20, undefined, { signal: context.signal });
+  }
   const pids = mine().map(({ pid }) => pid);
   const left = () => children().filter(({ pid }) => pids.includes(pid));
   context.after(() => { for (const { pid } of left()) process.kill(pid, 'SIGKILL'); });
@@ -610,7 +612,7 @@ async function mainService(context: TestContext) {
     return service;
   };
   /** Waits until main was told this many things. */
-  const until = async (count: number) => { while (told.length < count) await delay(20); };
+  const until = async (count: number) => { while (told.length < count) await delay(20, undefined, { signal: context.signal }); };
   /** The one service this test process has. */
   const kill = (signal: NodeJS.Signals) => {
     const found = execFileSync('pgrep', ['-P', String(process.pid), '-f', profile], { encoding: 'utf8' }).trim().split('\n');
@@ -633,10 +635,10 @@ test('main restarts a crashed service, once a minute', { timeout: 30_000 }, asyn
   const { host, answers } = fakeHost();
   service.attach(host);
   const waiting = service.call('resetPreferences', undefined);
-  while (!answers.length) await delay(20);
+  while (!answers.length) await delay(20, undefined, { signal: context.signal });
   kill('SIGKILL');
   assert.deepEqual(await waiting, stopped);
-  while (told.at(-1) !== 'restarted') await delay(5);
+  while (told.at(-1) !== 'restarted') await delay(5, undefined, { signal: context.signal });
   // Asked before the new one is ready.
   assert.ok((await service.call('getAppInfo', undefined)).ok);
   assert.deepEqual(told, ['state', 'restarted', 'state']);
@@ -659,7 +661,7 @@ test('main can stop a service it has just restarted', { timeout: 20_000 }, async
   const service = begin();
   await service.ready;
   kill('SIGKILL');
-  while (told.at(-1) !== 'restarted') await delay(1);
+  while (told.at(-1) !== 'restarted') await delay(1, undefined, { signal: context.signal });
   await service.stop();
   assert.deepEqual(told.slice(0, 2), ['state', 'restarted']);
   assert.deepEqual(told.slice(2).filter((entry) => entry !== 'state'), []);
@@ -688,7 +690,7 @@ test('main ends a service that hangs while starting', { timeout: 20_000 }, async
   kill('SIGKILL');
   await crashed;
   // Not `until`, whose timer is mocked here.
-  const tell = async (count: number) => { while (told.length < count) await setImmediate(); };
+  const tell = async (count: number) => { while (told.length < count) await setImmediate(undefined, { signal: context.signal }); };
   await tell(2);
   const waiting = service.call('getAppInfo', undefined);
   context.mock.timers.tick(29_999);

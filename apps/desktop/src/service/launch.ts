@@ -2,6 +2,8 @@
 export interface Launch {
   profile: string; appFolder: string; version: string;
   electron: string; chrome: string; systemVersion: string;
+  /** The program that runs extensions: Electron's helper. From Yokai's own, they could read its saved tokens without macOS asking. Not a security boundary. */
+  helper: string;
 }
 
 let started: Launch | undefined;

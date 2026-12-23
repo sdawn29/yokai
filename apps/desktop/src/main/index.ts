@@ -52,6 +52,8 @@ function launchService() {
   return startService({
     profile: app.getPath('userData'), appFolder: app.getAppPath(), version: app.getVersion(),
     electron: process.versions.electron, chrome: process.versions.chrome, systemVersion: process.getSystemVersion(),
+    // Set by Electron in main only, and missing from its types.
+    helper: (process as { helperExecPath?: string }).helperExecPath ?? process.execPath,
   }, {
     event(name, payload) {
       if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return;

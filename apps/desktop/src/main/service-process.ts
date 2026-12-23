@@ -51,6 +51,8 @@ export function startService(launch: Launch, on: {
     const pending = new Pending();
     const lost = () => pending.failAll(gone);
     const child = fork(path.join(__dirname, '../service/entry.js'), [JSON.stringify(launch)], {
+      // Yokai itself. Electron would start its helper, and macOS asks before that reads tokens Yokai saved in the Keychain.
+      execPath: process.execPath,
       // Electron's binary runs as Node only when told to. entry.ts removes the variable again.
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
       execArgv: [],

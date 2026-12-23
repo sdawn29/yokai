@@ -49,7 +49,7 @@ export const manager = new ExtensionManager(
   async ({ root, manifest }) => {
     const env = await programEnvironment(manifest.programs, process.env,
       setupConfig.fallbackDirectories, setupConfig.systemDirectories);
-    return startExtensionHost(root, env);
+    return startExtensionHost(root, env, launch().helper);
   },
   () => {
     snapshotTimer ??= setTimeout(() => {

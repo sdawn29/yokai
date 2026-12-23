@@ -198,6 +198,13 @@ test('quitting ends every process', { timeout: 60_000 }, async (context) => {
 
   const pids = descendants(application);
   const commands = running(pids).map(({ command }) => command).join('\n');
+  // The Keychain tells programs apart: the service runs as Yokai itself, an extension as Electron's helper.
+  const [own, helper] = await application.evaluate(() => [process.execPath, (process as { helperExecPath?: string }).helperExecPath]);
+  assert.ok(helper && helper !== own);
+  for (const [entry, binary] of [['service/entry.js', own], ['extension/entry.js', helper]] as const) {
+    const command = running(pids).find((found) => found.command.includes(entry))?.command;
+    assert.ok(command?.startsWith(binary + ' '), command);
+  }
   for (const expected of ['service/entry.js', 'extension/entry.js', '/bin/sh', 'sleep 300']) assert.ok(commands.includes(expected), commands);
   context.after(() => { for (const { pid } of running(pids)) process.kill(pid, 'SIGKILL'); });
   await application.close();
