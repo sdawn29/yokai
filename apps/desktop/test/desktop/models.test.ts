@@ -159,8 +159,10 @@ test('Home scopes threads to a whole project and supports the unified model pick
   async function hoverBackground(row: typeof newThread) {
     await row.hover();
     return row.evaluate(async (element) => {
-      // A transition replaced by another is rejected rather than finished.
-      await Promise.allSettled(element.getAnimations().map((animation) => animation.finished));
+      // A transition replaced by another is rejected rather than finished, and the other one still has to end.
+      for (let running = element.getAnimations(); running.length; running = element.getAnimations()) {
+        await Promise.allSettled(running.map((animation) => animation.finished));
+      }
       return getComputedStyle(element).backgroundColor;
     });
   }
