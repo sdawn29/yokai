@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { TestContext } from 'node:test';
 import { _electron as electron } from 'playwright-core';
-import type { Locator, Page } from 'playwright-core';
+import type { ElectronApplication, Locator, Page } from 'playwright-core';
 import { claudeCli, codexCli, cursorAcp, grokAcp, lmStudioConfig, ollamaConfig, setupConfig } from '../../src/config/constants';
 
 export async function launchWorkbench(context: TestContext, useGrokFixture: boolean | 'mcp' = false, useCodexFixture = false, localModels: {
@@ -113,6 +113,7 @@ export async function launchWorkbench(context: TestContext, useGrokFixture: bool
   });
   async function currentPage() {
     const page = await application.firstWindow();
+    await ignoreRealPointer(application);
     page.setDefaultTimeout(5000);
     return page;
   }
@@ -122,6 +123,22 @@ export async function launchWorkbench(context: TestContext, useGrokFixture: bool
     agreeToTrust();
     return currentPage();
   }, current: () => application };
+}
+
+/**
+ * macOS reports where the real pointer is whenever another window opens or closes over this one, which would end the
+ * test's own hover or drag. Those events are known by their place on the screen.
+ */
+async function ignoreRealPointer(application: ElectronApplication) {
+  await application.evaluate(({ BrowserWindow, screen }) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.webContents.on('before-mouse-event', (event, mouse) => {
+        if (mouse.type !== 'mouseMove' && mouse.type !== 'mouseLeave') return;
+        const [pointer, content] = [screen.getCursorScreenPoint(), window.getContentBounds()];
+        if (Math.abs(content.x + mouse.x - pointer.x) <= 1 && Math.abs(content.y + mouse.y - pointer.y) <= 1) event.preventDefault();
+      });
+    }
+  });
 }
 
 /** Code that runs `setup` in the service. Electron loads it first, and has the service it starts load it too. */
