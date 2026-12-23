@@ -7,6 +7,7 @@ import { discover } from '../extension/discovery';
 import type { Candidate } from '../extension/discovery';
 import type { Trusted } from '../extension/trust-store';
 import { TrustStore } from '../extension/trust-store';
+import { declaredBy, extensionQuestion } from '../extension/trust-question';
 import { programEnvironment } from '../extension/program-environment';
 import { CredentialBroker } from '../extension/credential-broker';
 import { macKeychain } from '../extension/keychain';
@@ -22,6 +23,7 @@ import { desktopLimits, isWorkbenchDocument, setupConfig } from '../config/const
 import { viewChanged, workbenchChanged } from '@yokai/workbench-contract/channels';
 import { dialogs, ensureSettingsWritable, quitting, window } from './runtime';
 import { workspaceRoots } from './workspaces';
+import { reviewModels } from './model-catalogs';
 
 let snapshotTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -32,6 +34,7 @@ export const credentialPrompts = new AbortController();
 export let credentialWrite: Promise<void> | undefined;
 export const reviews = createReviews({
   agents: () => agents.reviewers(),
+  models: (id) => reviewModels(id),
   external: (id) => agents.externalFactory(id),
   native: (id) => agents.nativeModel(id),
   confirm: (question) => asking((owner) => confirmOver(owner, question)),
@@ -114,19 +117,13 @@ async function asking<T>(ask: (owner: BrowserWindow) => Promise<T>) {
 }
 
 /** Installs what the person agrees to, and remembers it. False when they do not. */
-async function install(owner: BrowserWindow, candidate: Candidate, enabled = true) {
+async function install(owner: BrowserWindow, candidate: Candidate, saved?: Trusted) {
   const { manifest, root } = candidate;
-  const agreed = await confirmOver(owner, {
-    title: `Trust ${manifest.name}?`,
-    details: [`${manifest.id}  •  ${manifest.version}`, root, ...(manifest.programs?.length ? [`Runs: ${manifest.programs.join(', ')}`] : []),
-      ...(manifest.reviews ? ['Can ask your agents to review code. Yokai asks you each time.'] : []),
-      ...(manifest.writes ? ['Can ask your agents to write text from what it sends them. Yokai does not ask each time.'] : [])],
-    body: 'Allow this folder to run code with your user account until you remove it. Yokai asks again if its manifest or main file changes, not when its other files do. Only continue if you trust its contents.',
-    confirm: 'Trust this extension',
-  });
+  const enabled = saved?.enabled ?? true;
+  const agreed = await confirmOver(owner, extensionQuestion(candidate, saved));
   if (!agreed || owner.isDestroyed() || quitting) return false;
   manager.installTrusted(candidate);
-  await trust.save({ id: manifest.id, root, hash: candidate.hash, enabled });
+  await trust.save({ id: manifest.id, root, hash: candidate.hash, enabled, declared: declaredBy(manifest) });
   if (!enabled) await manager.setEnabled(manifest.id, false);
   return true;
 }
@@ -156,11 +153,13 @@ export async function restoreExtensions() {
     }
     manager.installTrusted(candidate);
     if (!saved.enabled) await manager.setEnabled(saved.id, false);
+    // Trusted before Yokai kept this.
+    if (!saved.declared) await trust.save({ ...saved, declared: declaredBy(candidate.manifest) }).catch(() => {});
   }
   for (const { saved, candidate } of changed) {
     if (quitting) return;
     await asking(async (owner) => {
-      const agreed = await install(owner, candidate, saved.enabled);
+      const agreed = await install(owner, candidate, saved);
       // Saying no forgets it. Closing Yokai while asked is not an answer.
       if (quitting || owner.isDestroyed()) return;
       if (!agreed || candidate.manifest.id !== saved.id) await trust.remove(saved.id);

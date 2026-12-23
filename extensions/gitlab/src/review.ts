@@ -1,25 +1,24 @@
-/** The Review tab: a run by the person's agent, its findings, and what goes to the thread. Kept while Yokai runs. */
-import type { ExtensionContext, ReviewAgent, ReviewFinding, ViewBlock, ViewRow, ViewState } from '@yokai/sdk';
-import { fetchHead, get, GitLabProblem, openProject } from './gitlab';
-import { clip, named, record, records, string } from './text';
+/** A review by the person's agent, its findings, and what goes to the thread. Kept while Yokai runs. */
+import type { ExtensionContext, ReviewAgent, ReviewFinding, ViewActionResult, ViewBlock, ViewFact, ViewNote, ViewState } from '@yokai/sdk';
+import type { Data } from './data';
+import { fetchHead, get, GitLabProblem } from './gitlab';
+import { age, clip, named, record, records, string } from './text';
 
 type Finding = ReviewFinding & { diff?: string };
-export type Run = { agent: ReviewAgent } & (
-  | { status: 'running'; controller: AbortController }
-  | { status: 'stopped' }
-  | { status: 'failed'; message: string }
-  | { status: 'done'; sha: string; title: string; findings: Finding[]; readCheckout: boolean; left: number; ticked: number[]; editing?: number }
-);
+type By = { agent: string; model?: string; label: string };
+type Done = { by: By; at: number; sha: string; title: string; findings: Finding[]; readCheckout: boolean; left: number; ticked: number[]; editing?: number };
+/** The last findings stay while another review runs, and when it stops or fails. */
+type Run = { done?: Done; running?: { by: By; controller: AbortController }; failed?: string };
 
-/** A few lines around the one a finding names, as a diff of their own. */
-export function snippet(diff: string, line: number) {
+/** A few lines around a line of the new file, or of the old one, as a diff of their own. */
+export function snippet(diff: string, line: number, { before: above = 2, after: below = 2, old = false } = {}) {
   let at = 0;
   let before = 0;
   let lines: { text: string; old: number; now: number }[] = [];
   const cut = () => {
-    const found = lines.findIndex((item) => item.now === line && item.text[0] !== '-');
+    const found = lines.findIndex((item) => old ? item.old === line && item.text[0] !== '+' : item.now === line && item.text[0] !== '-');
     if (found < 0) return undefined;
-    const shown = lines.slice(Math.max(0, found - 2), found + 3);
+    const shown = lines.slice(Math.max(0, found - above), found + below + 1);
     const first = shown[0]!;
     const count = (skip: string) => shown.filter((item) => item.text[0] !== skip).length;
     return clip(`@@ -${first.old},${count('+')} +${first.now},${count('-')} @@\n${shown.map((item) => item.text).join('\n')}\n`, 1000);
@@ -41,18 +40,29 @@ export function snippet(diff: string, line: number) {
   return cut();
 }
 
-export function reviews(agents: ExtensionContext['agents'], refresh: () => void) {
-  const runs = new Map<string, Run>();
-  const key = (folder: string, iid: number) => `${folder}\n${iid}`;
+const levels: Record<ReviewFinding['level'], { text: string; state: ViewState }> = {
+  high: { text: 'High', state: 'failed' }, medium: { text: 'Medium', state: 'attention' }, low: { text: 'Low', state: 'off' },
+};
 
-  async function run(folder: string, iid: number, agent: ReviewAgent, controller: AbortController) {
-    const at = key(folder, iid);
-    const mine = runs.get(at);
-    const signal = controller.signal;
+export function reviews(agents: ExtensionContext['agents'], data: Data, refresh: () => void) {
+  const runs = new Map<string, Run>();
+  /** What was chosen last, where the next choice starts. */
+  let last: { agent: string; model?: string } | undefined;
+  const of = (folder: string, iid: number) => {
+    const key = `${folder}\n${iid}`;
+    const found = runs.get(key) ?? {};
+    runs.set(key, found);
+    return found;
+  };
+
+  async function run(folder: string, iid: number, now: Run, mine: NonNullable<Run['running']>) {
+    const { by, controller: { signal } } = mine;
     try {
-      const project = await openProject(folder, signal);
-      const request = record(await get(project, `merge_requests/${iid}`, signal));
-      const files = records(await get(project, `merge_requests/${iid}/diffs?per_page=100`, signal)).slice(0, 100);
+      const { value: project } = await data.open(folder, signal);
+      // Read now, not from what is kept: the agent is given the change as it is.
+      const [request, all] = await Promise.all([get(project, `merge_requests/${iid}`, signal).then(record),
+        get(project, `merge_requests/${iid}/diffs?per_page=100`, signal).then(records)]);
+      const files = all.slice(0, 100);
       const commit = string(request.sha);
       await fetchHead(folder, iid, commit, signal);
       const title = named(request.title, `!${iid}`, 256);
@@ -72,141 +82,158 @@ export function reviews(agents: ExtensionContext['agents'], refresh: () => void)
         instructions += `\n\nChanges not shown above: ${clip(left.join(', '), 3000)}${more ? `, and ${more} more files` : ''}.`;
       }
       const changed = files.filter((file) => file.deleted_file !== true).map((file) => clip(string(file.new_path), 500));
-      const result = await agents.review({ folder, commit, agent: agent.id, instructions, changed }, signal);
-      if (runs.get(at) !== mine) return;
+      const result = await agents.review({ folder, commit, agent: by.agent, ...(by.model && { model: by.model }), instructions, changed }, signal);
+      if (now.running !== mine) return;
       const findings = result.findings.map((finding) => {
         const diff = files.find((file) => file.new_path === finding.file)?.diff;
         const shown = finding.line ? snippet(string(diff), finding.line) : undefined;
         return { ...finding, ...(shown && { diff: shown }) };
       });
-      runs.set(at, { status: 'done', agent, sha: commit, title, findings, readCheckout: result.readCheckout, left: left.length + more,
-        ticked: findings.map((_, index) => index) });
+      now.done = { by, at: Date.now(), sha: commit, title, findings, readCheckout: result.readCheckout, left: left.length + more,
+        ticked: findings.map((_, index) => index) };
+      now.running = undefined;
     } catch (error) {
-      if (runs.get(at) !== mine || signal.aborted) return;
-      // The person said no to Yokai's question.
-      if ((error as { code?: unknown }).code === 'CANCELLED') runs.delete(at);
-      else runs.set(at, { status: 'failed', agent, message: error instanceof GitLabProblem ? 'GitLab did not answer. Try again.'
-        : clip(error instanceof Error ? error.message : 'The review failed.', 1000) });
+      if (now.running !== mine || signal.aborted) return;
+      now.running = undefined;
+      // Cancelled is the person saying no to Yokai's question.
+      if ((error as { code?: unknown }).code !== 'CANCELLED') {
+        now.failed = error instanceof GitLabProblem ? 'GitLab did not answer. Try again.' : clip(error instanceof Error ? error.message : 'The review failed.', 1000);
+      }
     } finally {
       refresh();
     }
   }
 
+  function send(iid: number, done: Done): ViewActionResult {
+    const chosen = done.findings.filter((_, index) => done.ticked.includes(index));
+    if (!chosen.length) return { message: 'Choose at least one finding.' };
+    // Whole findings only, and room left in the message box, which takes 8,192 characters.
+    let draft = `Please look at these review findings on !${iid} (${done.title}).`;
+    let fitted = 0;
+    for (const item of chosen) {
+      const next = `${draft}\n\n${fitted + 1}. [${item.level}] ${item.file}${item.line ? `:${item.line}` : ''}: ${item.title}\n${item.comment}`;
+      if (next.length > 7_000) break;
+      draft = next;
+      fitted++;
+    }
+    const over = chosen.length - fitted;
+    return { draft, ...(over && { message: `${over} chosen ${over === 1 ? 'finding' : 'findings'} did not fit in one message.` }) };
+  }
+
+  /** The question before a review. Choosing another agent asks again, with its models. */
+  async function ask(folder: string, iid: number, about: ViewFact[], values: Record<string, string | boolean>): Promise<ViewActionResult> {
+    const title = 'Review these changes';
+    const offered = await agents.list().catch((): ReviewAgent[] => []);
+    if (!offered.length) return { dialog: { title, blocks: [{ type: 'text', text: 'Connect an agent in Settings to review.' }] } };
+    const agent = offered.find((item) => item.id === (values.agent ?? last?.agent)) ?? offered[0]!;
+    // A choice holds 64, the agent's own default always among them.
+    const models = agent.models?.slice(0, 64) ?? [];
+    const wanted = values.agent === undefined && last?.agent === agent.id ? last.model : agent.model;
+    const model = models.find((item) => item.id === wanted) ?? models.find((item) => item.id === agent.model) ?? models[0];
+    const { done } = of(folder, iid);
+    const count = done?.findings.length;
+    return { dialog: { title, blocks: [
+      { type: 'text', text: 'Your agent reads these changes and lists bugs and risks under their files. You choose which go to the thread.' },
+      ...(about.length ? [{ type: 'facts' as const, items: about }] : []),
+      { type: 'row', gap: 12, blocks: [
+        { type: 'field', id: 'agent', label: 'Reviewing agent', kind: 'select', value: agent.id, changes: true,
+          options: offered.map((item) => ({ value: item.id, label: item.label })) },
+        ...(model ? [{ type: 'field' as const, id: 'model', label: 'Model', kind: 'select' as const, value: model.id,
+          options: models.map((item) => ({ value: item.id, label: item.label })) }] : []),
+      ] },
+      { type: 'text', quiet: true, text: count ? `The ${count === 1 ? 'finding you have is' : `${count} findings you have are`} replaced when this review ends.` : 'Nothing is posted to GitLab.' },
+      { type: 'footer', actions: [{ id: 'keep', label: 'Cancel' }, { id: 'review', label: 'Start review', style: 'primary' }] },
+    ] } };
+  }
+
   return {
-    count(folder: string, iid: number) {
-      const now = runs.get(key(folder, iid));
-      return now?.status === 'done' ? String(now.findings.length) : undefined;
-    },
+    running: (folder: string, iid: number) => Boolean(of(folder, iid).running),
+    reviewed: (folder: string, iid: number) => Boolean(of(folder, iid).done),
 
     async action(folder: string, iid: number, id: string, args: unknown, values: Record<string, string | boolean>,
-      selected: Record<string, string[]>) {
-      const at = key(folder, iid);
-      const now = runs.get(at);
-      if (now?.status === 'done' && selected.findings) now.ticked = selected.findings.map((row) => Number(row.slice(1)));
-      if ((id === 'review' || id === 'again') && now?.status !== 'running') {
-        const agent = id === 'again' && now ? now.agent : (await agents.list()).find((item) => item.id === values.agent);
+      selected: Record<string, string[]>, about: ViewFact[]): Promise<ViewActionResult> {
+      const now = of(folder, iid);
+      const { done } = now;
+      // The findings are under their files, or in a list of their own when GitLab did not send the file.
+      if (done && (selected.files || selected.elsewhere)) done.ticked = [...selected.files ?? [], ...selected.elsewhere ?? []].map((row) => Number(row.slice(1)));
+      if (id === 'ask' || id === 'agent') return now.running ? {} : ask(folder, iid, about, values);
+      if (id === 'keep') return { close: true };
+      if (id === 'review' && !now.running) {
+        const agent = (await agents.list()).find((item) => item.id === values.agent);
         if (!agent) return { message: 'That agent is not connected.' };
-        const controller = new AbortController();
-        runs.set(at, { status: 'running', agent, controller });
+        const model = agent.models?.find((item) => item.id === values.model);
+        last = { agent: agent.id, ...(model && { model: model.id }) };
+        now.failed = undefined;
+        now.running = { by: { ...last, label: model ? `${agent.label}, ${model.label}` : agent.label }, controller: new AbortController() };
         // Not awaited: it takes minutes, and an action has seconds.
-        void run(folder, iid, agent, controller);
+        void run(folder, iid, now, now.running);
+        return { close: true };
       }
-      if (id === 'stop' && now?.status === 'running') {
-        runs.set(at, { status: 'stopped', agent: now.agent });
-        now.controller.abort();
+      if (id === 'stop' && now.running) {
+        const { controller } = now.running;
+        now.running = undefined;
+        controller.abort();
       }
-      if (now?.status !== 'done') return {};
-      if (id === 'edit' && typeof args === 'number') now.editing = args;
-      if (id === 'done' && now.editing !== undefined && typeof values.comment === 'string' && values.comment.trim()) {
-        now.findings[now.editing] = { ...now.findings[now.editing]!, comment: clip(values.comment, 2000) };
-        now.editing = undefined;
+      if (!done) return {};
+      if (id === 'edit' && typeof args === 'number') done.editing = args;
+      if (id === 'done' && done.editing !== undefined && typeof values.comment === 'string' && values.comment.trim()) {
+        done.findings[done.editing] = { ...done.findings[done.editing]!, comment: clip(values.comment, 2000) };
+        done.editing = undefined;
       }
-      if (id === 'send') {
-        const chosen = now.findings.filter((_, index) => now.ticked.includes(index));
-        if (!chosen.length) return { message: 'Choose at least one finding.' };
-        // Whole findings only, and room left in the message box, which takes 8,192 characters.
-        let draft = `Please look at these review findings on !${iid} (${now.title}).`;
-        let fitted = 0;
-        for (const item of chosen) {
-          const next = `${draft}\n\n${fitted + 1}. [${item.level}] ${item.file}${item.line ? `:${item.line}` : ''}: ${item.title}\n${item.comment}`;
-          if (next.length > 7_000) break;
-          draft = next;
-          fitted++;
-        }
-        const over = chosen.length - fitted;
-        return { draft, ...(over && { message: `${over} chosen ${over === 1 ? 'finding' : 'findings'} did not fit in one message.` }) };
-      }
-      return {};
+      return id === 'send' ? send(iid, done) : {};
     },
 
-    async blocks(folder: string, iid: number, sha: string): Promise<ViewBlock[]> {
-      return screen(runs.get(key(folder, iid)), sha, await agents.list().catch(() => []));
+    /** What stands above the files: a run that goes on, how the last one went, and what was found. */
+    blocks(folder: string, iid: number, sha: string): ViewBlock[] {
+      const { running, failed, done } = of(folder, iid);
+      const blocks: ViewBlock[] = [];
+      if (running) {
+        blocks.push({ type: 'column', gap: 8, blocks: [
+          { type: 'facts', items: [{ text: 'Reviewing', state: 'running' }, { text: running.by.label, icon: 'user' }] },
+          { type: 'text', quiet: true, text: 'Nothing from this branch is run. You can go on reading or leave.' },
+          { type: 'actions', actions: [{ id: 'stop', label: 'Stop', style: 'danger' }] },
+        ] });
+      }
+      if (failed) blocks.push({ type: 'notice', tone: 'danger', title: 'The review failed', text: failed });
+      if (!done) return blocks;
+      const counts = (['high', 'medium', 'low'] as const).flatMap((level): ViewFact[] => {
+        const count = done.findings.filter((finding) => finding.level === level).length;
+        return count ? [{ text: `${count} ${level}`, state: levels[level].state }] : [];
+      });
+      const unread = [...(done.readCheckout ? [] : [`${done.by.label} saw only the changed files and the diff.`]),
+        ...(done.left ? [`${done.left} ${done.left === 1 ? 'file was' : 'files were'} left out of this review.`] : [])];
+      if (sha !== done.sha) blocks.push({ type: 'notice', tone: 'caution', title: 'New commits since this review', text: 'Line numbers may have moved.' });
+      blocks.push({ type: 'column', gap: 8, blocks: [
+        { type: 'facts', items: [...(counts.length ? counts : [{ text: 'No findings', state: 'on' as const }]),
+          { text: done.by.label, icon: 'user' }, { text: age(done.at), icon: 'clock' }] },
+        ...(unread.length ? [{ type: 'text' as const, quiet: true, text: unread.join(' ') }] : []),
+        ...(counts.length ? [{ type: 'actions' as const, actions: [{ id: 'send', label: 'Send to thread' }] }] : []),
+      ] });
+      return blocks;
+    },
+
+    /** The findings, each with its file, in at most `bytes`: their code goes first, then long comments are cut on screen. */
+    notes(folder: string, iid: number, bytes: number): { file: string; note: ViewNote }[] {
+      const { done } = of(folder, iid);
+      if (!done?.findings.length) return [];
+      const notes = done.findings.map((finding, index): { file: string; note: ViewNote } => {
+        const editing = done.editing === index;
+        return { file: finding.file, note: {
+          id: `n${index}`, title: named(finding.title, finding.file, 256), selected: done.ticked.includes(index),
+          facts: [levels[finding.level], ...(finding.line ? [{ text: `Line ${finding.line}` }] : [])],
+          ...(editing ? { field: { id: 'comment', label: 'Comment', value: finding.comment }, actions: [{ id: 'done', label: 'Done' }] }
+            : { text: finding.comment, actions: [{ id: 'edit', label: 'Edit comment', icon: 'edit' as const, args: index }] }),
+          ...(finding.diff && { diff: finding.diff }),
+        } };
+      });
+      const size = () => Buffer.byteLength(JSON.stringify(notes));
+      if (size() > bytes) for (const { note } of notes) delete note.diff;
+      if (size() > bytes) {
+        const each = Math.floor(bytes / 2 / notes.length);
+        for (const { note } of notes) if (note.text) note.text = clip(note.text, each);
+      }
+      return notes;
     },
   };
 }
-
-/** A view holds only so much: the lines of code go first, then long comments are cut short on screen. */
-function fitted(rows: ViewRow[]) {
-  const size = (items: ViewRow[]) => Buffer.byteLength(JSON.stringify(items));
-  if (size(rows) <= 70_000) return rows;
-  const bare = rows.map((row) => ({ ...row, diff: undefined })).map((row) => JSON.parse(JSON.stringify(row)) as ViewRow);
-  if (size(bare) <= 70_000) return bare;
-  const each = Math.floor(45_000 / bare.length);
-  return bare.map((row) => ({ ...row, text: clip(row.text ?? '', each) }));
-}
-
-const levels: Record<ReviewFinding['level'], { text: string; state: ViewState }> = {
-  high: { text: 'High', state: 'failed' }, medium: { text: 'Medium', state: 'attention' }, low: { text: 'Low', state: 'off' },
-};
-
-function screen(run: Run | undefined, sha: string, agents: ReviewAgent[]): ViewBlock[] {
-  if (run?.status === 'running') {
-    return [{ type: 'loading', text: `Reviewing with ${run.agent.label}` },
-      { type: 'actions', actions: [{ id: 'stop', label: 'Stop', style: 'danger' }] },
-      { type: 'text', text: 'Nothing from this branch is run.' }];
-  }
-  const start = (label: string): ViewBlock[] => agents.length ? [
-    { type: 'field', id: 'agent', label: 'Reviewing agent', kind: 'select',
-      value: agents.find((agent) => agent.id === run?.agent.id)?.id ?? agents[0]!.id,
-      options: agents.map((agent) => ({ value: agent.id, label: agent.label })) },
-    { type: 'actions', actions: [{ id: 'review', label, style: 'primary' }] },
-  ] : [{ type: 'text', text: 'Connect an agent in Settings to review.' }];
-  if (!run) {
-    return [{ type: 'empty', title: 'Review with your agent', description: 'Finds bugs and risks in these changes. Nothing is posted to GitLab.' },
-      ...start('Start review')];
-  }
-  if (run.status === 'stopped') return [{ type: 'empty', title: 'Review stopped', description: 'No findings were kept.' }, ...start('Review again')];
-  if (run.status === 'failed') {
-    return [{ type: 'notice', tone: 'danger', title: 'The review failed', text: run.message }, ...start('Try again')];
-  }
-
-  const editing = run.editing === undefined ? undefined : run.findings[run.editing];
-  if (editing) {
-    return [{ type: 'text', text: editing.title, strong: true },
-      { type: 'field', id: 'comment', label: 'Comment', kind: 'textarea', value: editing.comment },
-      { type: 'actions', actions: [{ id: 'done', label: 'Done', style: 'primary' }] }];
-  }
-  const stale: ViewBlock[] = sha === run.sha ? [] : [{ type: 'notice', tone: 'caution', title: 'New commits since this review',
-    text: 'Line numbers may have moved.', actions: [{ id: 'again', label: 'Review again' }] }];
-  const unread: ViewBlock[] = [
-    ...(run.readCheckout ? [] : [{ type: 'text' as const, text: `${run.agent.label} saw only the changed files and the diff.` }]),
-    ...(run.left ? [{ type: 'text' as const, text: `${run.left} ${run.left === 1 ? 'file was' : 'files were'} left out of this review.` }] : []),
-  ];
-  if (!run.findings.length) {
-    return [...stale, { type: 'empty', title: 'No findings', description: `${run.agent.label} found nothing to raise.` }, ...unread,
-      ...start('Review again')];
-  }
-  const rows = run.findings.map((finding, index): ViewRow => ({
-    id: `n${index}`, title: named(finding.title, finding.file, 256), status: levels[finding.level],
-    meta: clip(finding.line ? `${finding.file}:${finding.line}` : finding.file, 500), text: finding.comment,
-    selected: run.ticked.includes(index), actions: [{ id: 'edit', label: 'Edit comment', icon: 'edit', args: index }],
-    ...(finding.diff && { diff: finding.diff }),
-  }));
-  return [...stale,
-    { type: 'text', text: `Reviewed by ${run.agent.label}`,
-      ...(!stale.length && { actions: [{ id: 'again', label: 'Review again', icon: 'refresh' as const }] }) },
-    ...unread,
-    { type: 'list', id: 'findings', label: 'Findings', selectable: true, rows: fitted(rows) },
-    { type: 'actions', actions: [{ id: 'send', label: 'Send to thread', style: 'primary' }] },
-  ];
-}
+export type Reviewing = ReturnType<typeof reviews>;

@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { agentProviderNames, externalAgentProvider, nativeAgentProvider } from '@yokai/workbench-contract';
+import { agentProviderNames, externalAgentProvider, offeredNativeAgents } from '@yokai/workbench-contract';
 import type { ProviderId, SettingsSnapshot } from '@yokai/workbench-contract';
 import { Button, PageHeading, StatusLabel, SwitchRow, Notice } from '@yokai/ui';
 import { usePreferences, useSetPreferences } from '../../../app/preferences';
@@ -13,7 +13,7 @@ import { ProviderDetail } from './provider-detail';
 
 const groups = [
   { label: 'Agents', panel: 'external', ids: externalAgentProvider.options },
-  { label: 'Local models', panel: 'local', ids: nativeAgentProvider.options },
+  { label: 'Local models', panel: 'local', ids: offeredNativeAgents },
 ] as const;
 
 /** Every provider in one list, with the selected one beside it. */
@@ -51,7 +51,7 @@ export function ProvidersView({ settings, selected, busy, saved, error, onChange
     </ul>
     <div className="ui-list grid overflow-hidden @2xl:grid-cols-[15rem_minmax(0,1fr)]">
       <nav aria-label="Providers" className="grid content-start gap-4 bg-sidebar p-2">
-        {groups.map(({ label, panel, ids }) => <div key={panel} className="grid gap-0.5">
+        {groups.filter(({ ids }) => ids.length > 0).map(({ label, panel, ids }) => <div key={panel} className="grid gap-0.5">
           <h2 className="ui-group-label px-2 py-1">{label}</h2>
           {ids.map((id) => {
             const status = providerStatus(settings, setup, id);

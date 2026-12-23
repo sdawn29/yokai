@@ -20,3 +20,14 @@ export function clip(text: string, bytes: number) {
 /** Cuts to the contract's length in characters, never through one. */
 export const named = (text: unknown, fallback: string, length = 120) =>
   string(text).trim().slice(0, length).replace(/[\uD800-\uDBFF]$/, '') || fallback;
+
+const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+/** How long ago, in words, for one of GitLab's dates or a time in milliseconds. */
+export function age(value: string | number) {
+  const seconds = ((typeof value === 'number' ? value : Date.parse(value)) - Date.now()) / 1000;
+  if (!Number.isFinite(seconds)) return 'at an unknown time';
+  for (const [unit, size] of [['year', 31_536_000], ['month', 2_592_000], ['day', 86_400], ['hour', 3600], ['minute', 60]] as const) {
+    if (Math.abs(seconds) >= size) return relative.format(Math.round(seconds / size), unit);
+  }
+  return 'just now';
+}

@@ -9,7 +9,7 @@ import { grokAgent } from '../agents/grok-adapter';
 import { cursorAgent } from '../agents/cursor-adapter';
 import { codexAgent } from '../agents/codex-adapter';
 import { claudeAgent } from '../agents/claude-adapter';
-import { actionSchemas, agentProviderNames, isExternalAgent, YokaiError } from '@yokai/workbench-contract';
+import { actionSchemas, agentProviderNames, isExternalAgent, offeredNativeAgents, YokaiError } from '@yokai/workbench-contract';
 import type {
   Actions, AgentModel, AgentProvider, NativeAgentProvider, ExternalAgentProvider, SettingsSnapshot,
 } from '@yokai/workbench-contract';
@@ -29,7 +29,7 @@ const localTools: ToolRegistry = {
 const noTools: ToolRegistry = { list: () => [], invoke: agentTools.invoke };
 const localAdapters = { ollama, lmstudio: lmStudio };
 export function nativeProvider(provider: NativeAgentProvider, { enabled, configured, model, port }: SettingsSnapshot['local'][NativeAgentProvider]) {
-  if (!enabled || !configured) return undefined;
+  if (!enabled || !configured || !offeredNativeAgents.includes(provider)) return undefined;
   const adapter = localAdapters[provider](model, port);
   return {
     model: { id: model, name: model },

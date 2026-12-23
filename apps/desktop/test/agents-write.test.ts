@@ -87,7 +87,7 @@ async function asking(context: test.TestContext, manifest: object, call: string,
 
 test('an extension writes text only when its manifest says so', async (context) => {
   const reviews: Reviews = {
-    list: () => [], close: async () => {},
+    list: async () => [], close: async () => {},
     review: async () => assert.fail('Unexpected review'),
     write: async (instructions) => `wrote ${instructions}`,
   };

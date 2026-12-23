@@ -24,7 +24,8 @@ interface Options {
   env: NodeJS.ProcessEnv;
   fallbackDirectories?: readonly string[];
   agents(): Record<ExternalAgentProvider, Agent>;
-  ports(): Record<NativeAgentProvider, number>;
+  /** Where local model servers listen, or nothing while Yokai does not offer them. */
+  ports(): Record<NativeAgentProvider, number> | undefined;
   /** Reads what a vendor publishes about its newest version. */
   fetchText?(url: string, signal: AbortSignal): Promise<string>;
   /** Something was installed, downloaded or updated. */
@@ -126,10 +127,10 @@ export class ProviderSetup {
     const ports = this.options.ports();
     const [external, models, lmStudio] = await Promise.all([
       Promise.all(externalAgentProvider.options.map((provider) => this.agentState(provider, agents[provider]))),
-      this.probe('Ollama', ports.ollama, '/api/tags').then((value) => localModels.safeParse(value).data?.models),
-      this.probe('LM Studio', ports.lmstudio, '/v1/models'),
+      ports && this.probe('Ollama', ports.ollama, '/api/tags').then((value) => localModels.safeParse(value).data?.models),
+      ports && this.probe('LM Studio', ports.lmstudio, '/v1/models'),
     ]);
-    const local = nativeAgentProvider.options.map((provider): ProviderSetupState => provider === 'ollama'
+    const local = !ports ? [] : nativeAgentProvider.options.map((provider): ProviderSetupState => provider === 'ollama'
       ? {
         provider, installed: models !== undefined, updatable: false,
         ...(models ? { recommendedModel: models.some(({ name }) => name === setupConfig.ollamaModel) ? 'ready' as const : 'missing' as const } : {}),
@@ -435,7 +436,9 @@ export class ProviderSetup {
 
   private async pull(job: Job) {
     const model = setupConfig.ollamaModel;
-    const http = localModelHttp('Ollama', this.options.ports().ollama);
+    const ports = this.options.ports();
+    if (!ports) throw new YokaiError('FORBIDDEN', 'Local models are turned off.');
+    const http = localModelHttp('Ollama', ports.ollama);
     const stalled = new AbortController();
     const signal = AbortSignal.any([job.controller.signal, stalled.signal]);
     let timer: NodeJS.Timeout | undefined;

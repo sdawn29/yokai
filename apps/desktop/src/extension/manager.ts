@@ -267,7 +267,7 @@ export class ExtensionManager {
     if (!declared || !this.reviews || record.status !== 'active') {
       throw new YokaiError('FORBIDDEN', 'This extension may not ask your agents for this.');
     }
-    if (request.op === 'list') return this.reviews.list() as unknown as Json;
+    if (request.op === 'list') return await this.reviews.list() as unknown as Json;
     if (request.op === 'write') return this.reviews.write(request.input.instructions, signal);
     if (!record.folders.has(request.input.folder)) {
       throw new YokaiError('FORBIDDEN', 'A review is only for a project this extension is showing.');

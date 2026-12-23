@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { flatBlocks } from '@yokai/workbench-contract';
 import type { ViewActionRef, ViewBlock, ViewOutcome, WorkspaceScope } from '@yokai/workbench-contract';
@@ -10,7 +11,7 @@ import { viewKeys } from '../data/view-keys';
 import { viewOptions } from '../data/view-queries';
 import { edit, emptyScreen, follow, payload, pendingScreen, tick } from '../screen-state';
 import type { Held, ScreenState } from '../screen-state';
-import { ViewBlocks } from './view-blocks';
+import { Footer, Heading, ViewBlocks } from './view-blocks';
 
 export type Screen = ScreenState & {
   pending: boolean;
@@ -27,6 +28,18 @@ export type Screen = ScreenState & {
   copy(text: string): Promise<unknown>;
 };
 
+/** An answer from an extension's memory takes a few milliseconds. Drawing a wait for it would only flicker. */
+const waitShownMs = 120;
+function useSlow(waiting: boolean) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setSlow(true), waitShownMs);
+    return () => { clearTimeout(timer); setSlow(false); };
+  }, [waiting]);
+  return waiting && slow;
+}
+
 /** What was typed into each view, kept while its page or tab is not on screen. Dialogs are not kept. */
 const kept = new Map<string, Held>();
 
@@ -40,8 +53,10 @@ function useScreenState(key: string, blocks: readonly ViewBlock[] | undefined, k
 }
 
 /** One view: its blocks, its dialog and the actions they run. The page and the side pane both show it. */
-export function ViewScreen({ viewId, scope, onOpen, onDraft }: {
+export function ViewScreen({ viewId, scope, pane = false, onOpen, onDraft }: {
   viewId: string; scope?: WorkspaceScope; onOpen(viewId: string): void;
+  /** Fills a pane: its own scroll area, with a leading heading and the footer held in place. */
+  pane?: boolean;
   /** Where text from the view goes, for the person to send. Only beside a message box. */
   onDraft?(text: string): void;
 }) {
@@ -82,6 +97,7 @@ export function ViewScreen({ viewId, scope, onOpen, onDraft }: {
     run(controller.signal, () => { operation.current = undefined; });
   }
 
+  const slow = useSlow(action.isPending || command.isPending);
   const waiting = action.isPending && waited?.place === place
     ? pendingScreen(waited.from, waited.ref, waited.values, behind?.place === place ? behind.blocks : undefined) : undefined;
 
@@ -114,8 +130,8 @@ export function ViewScreen({ viewId, scope, onOpen, onDraft }: {
         operation.current = undefined;
         void cache.cancelQueries({ queryKey: viewKeys.detail(viewId) }).then(() => send(leave, state));
       },
-      loading: waiting?.row,
-      spinning: waiting?.spinning,
+      loading: slow ? waiting?.row : undefined,
+      spinning: slow && waiting?.spinning,
       open: (url) => void workbenchClient.agents.openReplyLink(url),
       copy: (text) => workbenchClient.agents.copyReplyCode(text),
       command: (id) => start((signal, done) => {
@@ -128,7 +144,7 @@ export function ViewScreen({ viewId, scope, onOpen, onDraft }: {
   const message = action.data?.message ?? command.data?.message;
   const failure = action.error ?? command.error;
   const status = <>
-    {(action.isPending || command.isPending) && !waiting && <>
+    {slow && !waiting && <>
       <Loading>Loading</Loading>
       <Button variant="secondary" onClick={() => {
         operation.current?.abort();
@@ -141,14 +157,31 @@ export function ViewScreen({ viewId, scope, onOpen, onDraft }: {
 
   const unloaded = view.error && <Notice title="The view could not be loaded"
     actions={<Button variant="secondary" onClick={() => void view.refetch()}>Try again</Button>}>{view.error.message}</Notice>;
+  const framed = (content: ReactNode) => pane ? <div className="h-full overflow-y-auto overscroll-contain p-3"><div className="grid gap-3 [&>button]:w-fit">{content}</div></div> : content;
   // A failed redraw keeps what is on screen.
-  if (!view.data) return unloaded || <PageLoading>Loading view</PageLoading>;
-  return <>
+  if (!view.data) return framed(unloaded || <PageLoading>Loading view</PageLoading>);
+  const drawn = slow && waiting ? waiting.blocks : view.data.blocks;
+  const shown = screen(waited && waiting ? waited.from : view.data.blocks, view.data.revision, false);
+  const [first] = drawn;
+  const last = drawn.at(-1);
+  // A page's title scrolls with it. A bar with buttons is held at the top of a pane.
+  const bar = pane && first?.type === 'heading' && (first.back || first.link || first.refresh) ? first : undefined;
+  const footer = pane && last?.type === 'footer' ? last : undefined;
+  const body = <>
     {unloaded}
-    <ViewBlocks blocks={waiting?.blocks ?? view.data.blocks}
-      screen={screen(waited && waiting ? waited.from : view.data.blocks, view.data.revision, false)} />
+    <ViewBlocks blocks={drawn.slice(bar ? 1 : 0, footer ? -1 : undefined)} screen={shown} />
     {workbenchClient.mode !== 'desktop' && <p className="text-xs text-subtle">Open Yokai desktop to run this view's commands.</p>}
     {!dialog && status}
+  </>;
+  return <>
+    {pane ? <div data-extension-view className="flex h-full min-h-0 flex-col">
+      {bar && <div className="rule-b flex min-h-11 shrink-0 items-center px-2 *:min-w-0 *:flex-1"><Heading block={bar} screen={shown} /></div>}
+      {/* Another page starts at its top. */}
+      <div key={bar?.title} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 [&>button]:w-fit">{body}</div>
+      </div>
+      {footer && <div className="rule-t shrink-0 p-3"><Footer block={footer} screen={shown} /></div>}
+    </div> : <div data-extension-view className="contents">{body}</div>}
     <Modal open={Boolean(dialog)} onOpenChange={(open) => { if (!open) setDialog(undefined); }} title={dialog?.title ?? ''}>
       {dialog && <div className="mt-3 grid gap-3 [&>button]:w-fit">
         <ViewBlocks blocks={dialog.blocks} screen={screen(dialog.blocks, dialog.revision, true)} />

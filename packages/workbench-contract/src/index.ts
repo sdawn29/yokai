@@ -13,7 +13,7 @@ import { viewActionRequest, viewOutcome, viewShown } from './views';
 import { workspaceScope } from './agents';
 export { contributionId, json, message, title } from './basics';
 export type { Json } from './basics';
-export { flatBlocks, viewActionInput, viewActionRef, viewActionRequest, viewActionResult, viewContent, viewLimits, viewOutcome, viewShown } from './views';
+export { flatBlocks, viewActionInput, viewActionRef, viewActionRequest, viewActionResult, viewContent, viewFields, viewLimits, viewOutcome, viewShown, viewTicks } from './views';
 export type { ViewOutcome, ViewShown, ViewAction, ViewActionInput, ViewActionRef, ViewActionRequest, ViewActionResult, ViewBlock, ViewContent } from './views';
 import { agentActions } from './agents';
 import type { AgentUpdate } from './agents';
@@ -24,7 +24,7 @@ export type { TurnPatch } from './turn-diff';
 import { projectActions } from './projects';
 export { projectFolderId, projectFolderLimit, projectId, projectLimit, projectName, projectNameLimit, projectSkillLimits, projectSkillName } from './projects';
 export type { Project, ProjectFolder, ProjectSkill } from './projects';
-export { accessLevel, activityDiffLineLimit, approvalView, approvalViewLimits, activityFileBytes, turnImageBytes, visualLimits, agentActivityLimits, agentCommandLimits, agentCommandSchema, agentLimits, agentModelCatalogSchema, agentModelsSchema, agentProvider, agentProviderNames, agentQuestionsSchema, agentSessionId, agentSessionSchema, agentSnapshotSchema, agentUpdateSchema, agentViewSchema, applyAgentUpdate, diffAgentSnapshot, agentUsageSchema, attachmentBytes, attachmentLimits, imageTypes, questionLimits, changedFiles, conversationSearchLimits, externalAgentProvider, isExternalAgent, isFilesTab, isNativeAgent, mockScenario, modelSettingsFromCatalog, nativeAgentProvider, openPaneTabs, retainTabFiles, viewedChangesLimit, workspaceChangeLimits, workspaceSearchLimits, workspaceDirectoryLimit, workspaceExpandedLimit, workspaceFilesTabs, paneViewLimit, viewOfTab, workspacePaneTab, workspacePaneTabs, workspacePaneWidth, workspaceTreeWidth } from './agents';
+export { accessLevel, activityDiffLineLimit, approvalView, approvalViewLimits, activityFileBytes, turnImageBytes, visualLimits, agentActivityLimits, agentCommandLimits, agentCommandSchema, agentLimits, agentModelCatalogSchema, agentModelsSchema, agentProvider, agentProviderNames, agentQuestionsSchema, agentSessionId, agentSessionSchema, agentSnapshotSchema, agentUpdateSchema, agentViewSchema, applyAgentUpdate, diffAgentSnapshot, agentUsageSchema, attachmentBytes, attachmentLimits, imageTypes, questionLimits, changedFiles, conversationSearchLimits, externalAgentProvider, isExternalAgent, isFilesTab, isNativeAgent, mockScenario, modelSettingsFromCatalog, nativeAgentProvider, offeredNativeAgents, openPaneTabs, retainTabFiles, viewedChangesLimit, workspaceChangeLimits, workspaceSearchLimits, workspaceDirectoryLimit, workspaceExpandedLimit, workspaceFilesTabs, paneViewLimit, viewOfTab, workspacePaneTab, workspacePaneTabs, workspacePaneWidth, workspaceTreeWidth } from './agents';
 export type { AccessLevel, ChangesState, AgentAnswer, AgentCommand, AgentQuestion, AgentQuestionRequest, AgentUsage, ApprovalView, AgentWork, AgentWorkStep, AgentAttachment, AttachedFile, AgentModel, AgentModelConfiguration, AgentModelSettings, AgentModels, AgentPlanStep, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, AgentUpdate, AgentView, AgentSessionView, AgentTurnView, AgentToolCallView, ExternalAgentProvider, MockScenario, NativeAgentProvider, NativeModels, WorkspaceChange, WorkspaceChanges, WorkspaceEntry, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope, WorkspaceScroll } from './agents';
 
 export const macWindowChrome = {
@@ -33,11 +33,31 @@ export const macWindowChrome = {
   minimumSidebarWidth: 252,
 } as const;
 
+export type ConfirmationIcon = 'account' | 'agents' | 'git' | 'hook' | 'program' | 'rule' | 'server' | 'settings' | 'token' | 'write';
+
+/** One thing that agreeing lets run. */
+export interface ConfirmationRow {
+  icon: ConfirmationIcon;
+  title: string;
+  note: string;
+  /** The file it was read from. */
+  file?: string;
+  /** The commands, as that file has them. Shown when the row is opened. */
+  runs?: readonly string[];
+  open?: boolean;
+  isNew?: boolean;
+}
+
 /** A question Electron main asks over the window, in a page of its own. */
 export interface Confirmation {
   title: string;
   /** Paths, commands and addresses, shown as written. */
   details: readonly string[];
+  /** Why it is asked now. A question with a reason is laid out as a trust question. */
+  reason?: string;
+  groups?: readonly { label: string; rows: readonly ConfirmationRow[] }[];
+  /** What Yokai could not find out. */
+  notice?: string;
   body?: string;
   /** The label of the button that agrees. Cancel has the focus. */
   confirm: string;

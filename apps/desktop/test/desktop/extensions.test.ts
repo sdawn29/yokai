@@ -603,6 +603,10 @@ test('a pane view opens a row, moves between tabs, goes back, copies and follows
     opened: ['https://example.invalid/1', 'https://example.invalid/docs'] });
 });
 
+const screenshot = async (page: Awaited<ReturnType<typeof launchWorkbench>>['page'], name: string) => {
+  if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({ path: `${process.env.YOKAI_SCREENSHOTS}/${name}.png` });
+};
+
 test('GitLab merge requests open from the pane to a diff', { timeout: 60_000 }, async (context) => {
   const { application, page, profile } = await launchWorkbench(context, false, false, {
     prepareProfile: filesProfile(randomUUID(), randomUUID(), randomUUID()),
@@ -627,7 +631,7 @@ test('GitLab merge requests open from the pane to a diff', { timeout: 60_000 }, 
     [at('merge_requests/17/approvals')]: { approved: false, approvals_left: 1, approved_by: [] },
     [at('merge_requests/17/diffs?per_page=100')]: [{ new_path: 'src/models/cache.ts', diff: '@@ -1 +1,2 @@\n-const models = await read();\n+const saved = await store.read();\n+if (saved) return saved;\n' }],
     [at('merge_requests/17/discussions?per_page=100&page=1')]: [{ notes: [{ body: 'Should `clear()` run when a model is deleted?',
-      system: false, author: { username: 'mira' }, created_at: '2026-12-22T08:00:00Z', position: { new_path: 'src/models/cache.ts', new_line: 4 } }] }],
+      system: false, author: { username: 'mira' }, created_at: '2026-12-22T08:00:00Z', position: { new_path: 'src/models/cache.ts', new_line: 2 } }] }],
   };
   const tools = path.join(profile, 'tools');
   await mkdir(tools);
@@ -665,10 +669,11 @@ if (args.includes('--method')) {
   // A pane view is no page, so the sidebar has no empty heading for it.
   assert.equal(await page.getByRole('navigation', { name: 'Extension views' }).count(), 0);
   await pane.getByRole('button', { name: /Report token counts for local models/ }).waitFor();
-  await pane.getByRole('button', { name: 'Refresh' }).click();
+  await pane.getByRole('tab', { name: 'For review 1' }).waitFor();
+  await pane.getByRole('tab', { name: 'Yours 1' }).waitFor();
   await pane.getByRole('button', { name: /Cache the model list/ }).click();
-  // The page shows at once, and Back leaves it before it has arrived.
-  await pane.getByRole('status', { name: 'Loading page' }).waitFor();
+  // The page starts from its row at once, and Back leaves it before the rest has arrived.
+  await pane.getByRole('status', { name: 'Loading comments' }).waitFor();
   await pane.getByRole('heading', { name: '!17' }).waitFor();
   assert.equal(await pane.getByRole('button', { name: 'Cancel' }).count(), 0);
   await pane.getByRole('button', { name: 'Back' }).click();
@@ -680,19 +685,22 @@ if (args.includes('--method')) {
   await pane.getByRole('link', { name: 'the notes' }).waitFor();
   // A picture in GitLab's text is never fetched.
   assert.equal(await pane.locator('.markdown-reply img').count(), 0);
-  // Each tab keeps its count while another is open.
-  await pane.getByRole('tab', { name: 'Changes 1' }).waitFor();
-  await pane.getByRole('tab', { name: 'Comments 1' }).waitFor();
-  await pane.getByRole('tab', { name: /Changes/ }).click();
-  const file = pane.getByRole('button', { name: /src\/models\/cache\.ts/ });
-  await file.click();
-  // The redraw is slow, so the wait shows and a second press cannot undo the first.
-  await pane.getByRole('status', { name: 'Loading changes' }).waitFor();
-  assert.equal(await file.isDisabled(), true);
-  await pane.getByText('if (saved) return saved;').waitFor();
-  await pane.getByRole('tab', { name: /Comments/ }).click();
+  // The comment is shown with the code it was made on.
   await pane.locator('.markdown-reply code', { hasText: 'clear()' }).waitFor();
-  const comment = pane.getByRole('textbox', { name: 'Comment' });
+  await pane.getByText('src/models/cache.ts:2').waitFor();
+  await pane.getByText('if (saved) return saved;').waitFor();
+  await screenshot(page, 'gitlab-overview');
+  // Each tab keeps its count while another is open.
+  await pane.getByRole('tab', { name: 'Changes 1' }).click();
+  await pane.getByRole('button', { name: 'Show file tree' }).click();
+  await pane.getByRole('treeitem', { name: 'cache.ts' }).click();
+  await pane.getByText('if (saved) return saved;').waitFor();
+  await screenshot(page, 'gitlab-changes');
+  await pane.getByRole('button', { name: 'Hide file tree' }).click();
+  await pane.getByRole('button', { name: /^cache\.ts/ }).click();
+  await pane.getByText('if (saved) return saved;').waitFor({ state: 'detached' });
+  await pane.getByRole('tab', { name: 'Overview' }).click();
+  const comment = pane.getByRole('textbox', { name: 'Add a comment' });
   await comment.fill('Yes, it should.');
   await pane.getByRole('button', { name: 'Post comment' }).click();
   // A posted comment leaves the field empty.
@@ -774,15 +782,20 @@ if (args[0] === 'api') {
   await pane.getByRole('button', { name: 'Add to the side pane' }).click();
   await page.getByRole('menuitem', { name: 'GitLab' }).click();
   await pane.getByRole('button', { name: /Cache the model list/ }).click();
-  await pane.getByRole('tab', { name: 'Review' }).click();
+  await pane.getByRole('tab', { name: 'Changes 1' }).click();
+  await pane.getByRole('button', { name: 'Review with agent' }).click();
+  const question = page.getByRole('dialog', { name: 'Review these changes' });
+  await question.getByRole('combobox', { name: 'Model' }).waitFor({ timeout: 20_000 });
+  await screenshot(page, 'gitlab-review');
   const asked = application.waitForEvent('window');
-  await pane.getByRole('button', { name: 'Start review' }).click();
+  await question.getByRole('button', { name: 'Start review' }).click();
   const confirm = await asked;
   await confirm.getByText('Codex runs in its read-only sandbox').waitFor();
+  await confirm.getByText(/^Model: /).waitFor();
   await confirm.getByRole('button', { name: 'Start review' }).click();
   await pane.getByText('A stale list is never refreshed').waitFor({ timeout: 20_000 });
   await pane.getByText('Clear the saved list when a model is deleted.').waitFor();
-  await pane.getByRole('tab', { name: 'Review 2' }).waitFor();
+  await screenshot(page, 'gitlab-findings');
   await pane.getByRole('checkbox', { name: 'Select Name the store' }).click();
   await pane.getByRole('button', { name: 'Send to thread' }).click();
   const message = page.getByRole('textbox', { name: 'Message' });

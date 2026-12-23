@@ -1,4 +1,4 @@
-import { flatBlocks } from '@yokai/workbench-contract';
+import { flatBlocks, viewFields, viewTicks } from '@yokai/workbench-contract';
 import type { ViewActionRef, ViewBlock } from '@yokai/workbench-contract';
 
 /** What the person typed and ticked, and what the extension last sent for each. */
@@ -13,22 +13,23 @@ export const emptyScreen = (): ScreenState => ({ values: {}, ticked: {}, seen: {
 /** New content wins only where the extension changed a value. Gone fields and rows are forgotten. */
 export function receive(state: ScreenState, blocks: readonly ViewBlock[]): ScreenState {
   const next = emptyScreen();
+  for (const field of viewFields(blocks)) {
+    const key = `field ${field.id}`;
+    const typed = state.values[field.id];
+    // A choice that is no longer offered cannot be sent back.
+    const offered = !field.options || field.options.some((option) => option.value === typed);
+    next.values[field.id] = state.seen[key] === field.value && offered ? typed ?? field.value : field.value;
+    next.seen[key] = field.value;
+  }
   for (const block of flatBlocks(blocks)) {
-    if (block.type === 'field') {
-      const key = `field ${block.id}`;
-      const typed = state.values[block.id];
-      // A choice that is no longer offered cannot be sent back.
-      const offered = !block.options || block.options.some((option) => option.value === typed);
-      next.values[block.id] = state.seen[key] === block.value && offered ? typed ?? block.value : block.value;
-      next.seen[key] = block.value;
-    } else if (block.type === 'list' && block.selectable) {
-      next.ticked[block.id] = block.rows.filter((row) => {
-        const key = `row ${block.id} ${row.id}`;
-        const selected = row.selected ?? false;
-        next.seen[key] = selected;
-        return state.seen[key] === selected ? state.ticked[block.id]?.includes(row.id) : selected;
-      }).map((row) => row.id);
-    }
+    if (block.type !== 'list') continue;
+    const ticks = viewTicks(block);
+    if (!block.selectable && !ticks.length) continue;
+    next.ticked[block.id] = ticks.filter(({ id, selected }) => {
+      const key = `row ${block.id} ${id}`;
+      next.seen[key] = selected;
+      return state.seen[key] === selected ? state.ticked[block.id]?.includes(id) : selected;
+    }).map(({ id }) => id);
   }
   return next;
 }
@@ -94,7 +95,7 @@ export function pendingScreen(shown: readonly ViewBlock[], ref: ViewActionRef, v
     }
     if (!row.lines) return;
     // An open file closes at once; a closed one fills in under its own row.
-    if (row.diff === undefined) return { blocks: shown, ...(!row.meta && { row: ref.row }) };
+    if (row.diff === undefined) return { blocks: shown, row: ref.row };
     return { blocks: shown.map((block) => block === list
       ? { ...list, rows: list.rows.map((item) => item === row ? { ...item, diff: undefined } : item) } : block) };
   }
@@ -105,7 +106,8 @@ export function pendingScreen(shown: readonly ViewBlock[], ref: ViewActionRef, v
     return shape && { blocks: [...shown.slice(0, tabs + 1), { type: 'bones', shape }] };
   }
   if (all.some((block) => block.type === 'heading' && block.back?.id === ref.action)) return behind && { blocks: behind, spinning: true };
-  if (all.some((block) => 'actions' in block && block.actions?.some((item) => item.id === ref.action && item.icon === 'refresh'))) {
+  if (all.some((block) => (block.type === 'heading' && block.refresh?.id === ref.action)
+    || ('actions' in block && block.actions?.some((item) => item.id === ref.action && item.icon === 'refresh')))) {
     return { blocks: shown, spinning: true };
   }
   return undefined;

@@ -2,6 +2,8 @@
 import path from 'node:path';
 import { mkdtemp, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { folderQuestion } from '../projects/folder-question';
+import type { TrustCause } from '../projects/folder-question';
 import { findRepository } from '../projects/workspace-git';
 import { spawn as spawnPty } from 'node-pty';
 import { shellEnv, Terminals, userShell } from '../terminal/terminals';
@@ -28,8 +30,8 @@ export async function agentRoots(provider: AgentProvider, projectId?: string, st
   return [root];
 }
 
-/** Asks once for each folder before any agent runs in it. */
-export async function trustFolders(roots: readonly string[]) {
+/** Asks once for each folder before any agent or Git action runs in it, saying what `cause` would run. */
+export async function trustFolders(roots: readonly string[], cause: TrustCause) {
   const unknown = folderTrust.untrusted(roots);
   if (!unknown.length) return true;
   const owner = window;
@@ -37,14 +39,9 @@ export async function trustFolders(roots: readonly string[]) {
   if (dialogs.open) throw new YokaiError('BUSY', 'A dialog is already open.');
   dialogs.open = true;
   try {
-    const several = unknown.length > 1;
-    const agreed = await confirmOver(owner, {
-      title: several ? `Trust these ${unknown.length} folders?` : `Trust ${path.basename(unknown[0]!)}?`,
-      details: unknown,
-      body: 'Agents you start here, and Git actions you take, can run the folder’s own settings, hooks and MCP servers with your user account. ' +
-        'Yokai asks once for each folder, for every provider. Only continue if you trust its contents.',
-      confirm: several ? 'Trust folders' : 'Trust folder',
-    });
+    const question = await folderQuestion(unknown, cause, roots.length > unknown.length);
+    if (owner.isDestroyed() || quitting) return false;
+    const agreed = await confirmOver(owner, question);
     if (!agreed || owner.isDestroyed() || quitting) return false;
     await folderTrust.trust(unknown);
     return true;
@@ -53,8 +50,8 @@ export async function trustFolders(roots: readonly string[]) {
   }
 }
 
-export async function requireTrustedRoots(roots: readonly string[]) {
-  if (!await trustFolders(roots)) throw new YokaiError('FORBIDDEN', 'Yokai starts agents only in folders you trust.');
+export async function requireTrustedRoots(roots: readonly string[], cause: TrustCause) {
+  if (!await trustFolders(roots, cause)) throw new YokaiError('FORBIDDEN', 'Yokai starts agents only in folders you trust.');
 }
 
 /**

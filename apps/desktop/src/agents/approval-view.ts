@@ -133,6 +133,8 @@ export function toolApprovalView(tool: string, input: unknown): ApprovalView {
 
 /** Characters that hide or reorder what is on screen. The request as it arrived shows them escaped. */
 const deceptive = /[^\P{Cc}\t\n]|[\p{Cf}\p{Zl}\p{Zp}]/u;
+/** The same text with those characters escaped, for a place that has no request to show beside it. */
+export const visible = (text: string) => text.replace(new RegExp(deceptive, 'gu'), (character) => `\\u{${character.codePointAt(0)!.toString(16)}}`);
 const readable = (value: unknown): boolean => typeof value === 'string' ? !deceptive.test(value)
   : !value || typeof value !== 'object' || Object.values(value).every(readable);
 

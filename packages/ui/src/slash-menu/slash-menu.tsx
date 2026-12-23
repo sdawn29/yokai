@@ -1,6 +1,6 @@
 import { Keycaps } from '../keycaps/keycaps';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ComponentProps, KeyboardEvent, ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import {
   TriggerMenu, TriggerMenuContent, TriggerMenuEmpty, TriggerMenuGroup, TriggerMenuGroupLabel,
   TriggerMenuItem, TriggerMenuItemIcon, TriggerMenuList, TriggerMenuStatus,
@@ -97,7 +97,6 @@ interface CardNav {
 
 const Choose = createContext<(choice: Pick1) => void>(() => {});
 const Nav = createContext<CardNav>({ inCard: false, active: 0, entry: { current: null }, leave() {} });
-const Keys = createContext<(event: KeyboardEvent<HTMLDivElement>) => void>(() => {});
 
 /** The content of a card that lists commands to pick, with an optional pane that describes the one under the pointer or key. */
 export function SlashMenuChoices({ choices, detail, footer }: {
@@ -182,8 +181,9 @@ export function SlashMenu({ field, files, groups, overview, anchor, status, onOp
   }
 
   // Focus stays in the field, so Right steps into the highlighted row's card and the arrows then move inside it.
-  function handleKey(event: KeyboardEvent<HTMLDivElement>) {
-    if (!controller.isOpen() || event.nativeEvent.isComposing) return;
+  function handleKey(event: KeyboardEvent) {
+    const input = event.target instanceof Element && event.target.closest('.ui-message-field');
+    if (!input || event.defaultPrevented || !controller.isOpen() || event.isComposing) return;
     const choices = entry.current?.choices;
     const stop = () => { event.preventDefault(); event.stopPropagation(); };
     const move = (active: number) => {
@@ -195,7 +195,7 @@ export function SlashMenu({ field, files, groups, overview, anchor, status, onOp
     if (!cardRef.current.inCard) {
       const selection = window.getSelection();
       const after = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined;
-      after?.setEnd(event.currentTarget, event.currentTarget.childNodes.length);
+      after?.setEnd(input, input.childNodes.length);
       const atEnd = Boolean(after && selection?.isCollapsed && !after.toString().replaceAll('\u200b', '').trim());
       if (event.key === 'ArrowRight' && choices?.length && atEnd && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey) {
         move(Math.max(0, choices.findIndex(({ selected }) => selected)));
@@ -212,6 +212,15 @@ export function SlashMenu({ field, files, groups, overview, anchor, status, onOp
     else if ((event.key === 'Enter' || event.key === 'Tab') && choices?.[active]) { stop(); choose(choices[active]!); leave(); }
     else if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) leave();
   }
+
+  // The menu listens on the document while the event goes down, so only the window hears a key before it.
+  const latestKey = useRef(handleKey);
+  useLayoutEffect(() => { latestKey.current = handleKey; });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => latestKey.current(event);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
 
   const message = useTokens(field);
   const [open, setOpen] = useState(false);
@@ -257,7 +266,7 @@ export function SlashMenu({ field, files, groups, overview, anchor, status, onOp
       details.insert('');
       item.run();
     }}>
-    <Keys.Provider value={handleKey}>{children}</Keys.Provider>
+    {children}
     <TriggerMenuStatus className="sr-only" />
     <div role="status" className="sr-only">{announcement}</div>
     {trigger === '@' ? <TriggerMenuContent side="top" align="center" sideOffset={-1} anchor={anchor ?? undefined}
@@ -306,9 +315,7 @@ export function SlashMenu({ field, files, groups, overview, anchor, status, onOp
   </TokenInput>;
 }
 
-export function SlashMenuInput({ className, onKeyDownCapture, ...props }: ComponentProps<typeof TokenInputEditor>) {
-  const keys = useContext(Keys);
+export function SlashMenuInput({ className, ...props }: ComponentProps<typeof TokenInputEditor>) {
   return <TokenInputEditor {...props}
-    onKeyDownCapture={(event) => { onKeyDownCapture?.(event); if (!event.defaultPrevented) keys(event); }}
     className={['ui-input ui-input-embedded ui-focus-delegate ui-message-field block w-full', className].filter(Boolean).join(' ')} />;
 }

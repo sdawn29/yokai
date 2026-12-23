@@ -150,19 +150,19 @@ export function creating(agents: ExtensionContext['agents'], refresh: () => void
       const drafting = form.status === 'preparing';
       const count = form.unpushed;
       return [...head,
-        { type: 'field', id: 'target', label: 'Target branch', kind: 'select', value: form.target,
-          options: form.targets.map((name) => ({ value: name, label: named(name, name) })) },
-        ...(form.targetNote ? [{ type: 'text' as const, text: form.targetNote }] : []),
+        { type: 'row', gap: 16, blocks: [
+          { type: 'column', blocks: [{ type: 'field', id: 'target', label: 'Target branch', kind: 'select', value: form.target,
+            options: form.targets.map((name) => ({ value: name, label: named(name, name) })) },
+          ...(form.targetNote ? [{ type: 'text' as const, quiet: true, text: form.targetNote }] : [])] },
+          { type: 'column', blocks: [{ type: 'field', id: 'draft', label: 'Mark as draft', kind: 'switch', value: form.draft }] },
+        ] },
         ...(drafting ? [{ type: 'loading' as const, text: 'Your agent is writing the title and description' }] : [
           { type: 'field' as const, id: 'title', label: 'Title', kind: 'text' as const, value: form.title },
           { type: 'field' as const, id: 'description', label: 'Description', kind: 'textarea' as const, value: form.description },
-          ...(form.note ? [{ type: 'text' as const, text: form.note }] : []),
+          ...(form.note ? [{ type: 'text' as const, quiet: true, text: form.note }] : []),
         ]),
-        { type: 'field', id: 'draft', label: 'Mark as draft', kind: 'switch', value: form.draft },
-        ...(count ? [{ type: 'text' as const, text: count === 1 ? '1 commit is not pushed yet. Creating the request pushes it.'
-          : `${count} commits are not pushed yet. Creating the request pushes them.` }] : []),
         ...(form.problem ? [{ type: 'notice' as const, tone: 'danger' as const, title: 'Not created', text: form.problem }] : []),
-        { type: 'actions', actions: [{ id: 'cancel', label: 'Cancel' },
+        { type: 'footer', ...(count && !drafting && { text: `Pushes ${count} ${count === 1 ? 'commit' : 'commits'} first` }), actions: [{ id: 'cancel', label: 'Cancel' },
           ...(drafting ? [] : [{ id: 'submit', label: 'Push and create', style: 'primary' as const }])] },
       ];
     },

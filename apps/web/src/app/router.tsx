@@ -1,6 +1,6 @@
 import { createHashHistory, createRootRoute, createRoute, createRouter, Link } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
-import { agentProvider, externalAgentProvider, projectId, nativeAgentProvider } from '@yokai/workbench-contract';
+import { agentProvider, externalAgentProvider, projectId, nativeAgentProvider, offeredNativeAgents } from '@yokai/workbench-contract';
 import type { ExternalAgentProvider, NativeAgentProvider } from '@yokai/workbench-contract';
 import { paths, workspace } from '../config/constants';
 import { ExtensionViewPage } from '../features/extension-views';
@@ -67,6 +67,7 @@ const settings = createRoute({
   validateSearch: (search: Record<string, unknown>): { panel?: SettingsPanel; provider?: ExternalAgentProvider | NativeAgentProvider } => {
     const panel = settingsPanel.safeParse(search.panel);
     if (!panel.success) return {};
+    if (panel.data === 'local' && !offeredNativeAgents.length) return { panel: 'providers' };
     const providers = panel.data === 'external' ? externalAgentProvider : panel.data === 'local' ? nativeAgentProvider : undefined;
     const provider = providers?.safeParse(search.provider);
     return provider?.success ? { panel: panel.data, provider: provider.data } : { panel: panel.data };

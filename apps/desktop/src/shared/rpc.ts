@@ -15,7 +15,7 @@ const credentialResult = z.union([
 ]);
 
 export const reviewInput = z.strictObject({
-  folder: z.string().min(1).max(4096), commit: z.string().max(64), agent: z.string().max(40),
+  folder: z.string().min(1).max(4096), commit: z.string().max(64), agent: z.string().max(40), model: z.string().min(1).max(256).optional(),
   instructions: z.string().max(80_000), changed: z.array(z.string().max(1024)).max(500),
 });
 export const agentsRequest = z.discriminatedUnion('op', [

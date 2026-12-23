@@ -1,71 +1,130 @@
 /** Comments and approvals. Nothing is written unless its button was pressed. */
 import type { ViewActionResult, ViewBlock } from '@yokai/sdk';
-import { openProject, send, WriteProblem } from './gitlab';
+import type { Data, ProjectData } from './data';
+import { send, WriteProblem } from './gitlab';
+import type { Project } from './gitlab';
 
-const writes = {
-  post: { path: 'notes', refused: 'GitLab refused the comment. Your text is kept.' },
-  approve: { path: 'approve', refused: 'GitLab refused the approval.' },
-  unapprove: { path: 'unapprove', refused: 'GitLab refused to revoke the approval.' },
+type Values = Record<string, string | boolean>;
+/** A comment that is on its way, or did not arrive. It stays on screen until GitLab's own list has it. */
+type Outgoing = { text: string; status: 'sending' | 'sent' | 'failed'; why?: string };
+type Acts = {
+  /** How many comments were taken. It names the field, so the next one starts empty. */
+  taken: number;
+  /** What is typed and not yet posted. The window forgets a field that leaves the screen. */
+  note: string;
+  outgoing?: Outgoing;
+  approving?: boolean;
+  problem?: string;
 };
 
-export function acts(refresh: () => void) {
-  /** How many comments were posted on a request. It names the field, so a posted one starts empty. */
-  const posted = new Map<string, number>();
-  /** What is typed and not yet posted. The window forgets a field that leaves the screen. */
-  const notes = new Map<string, string>();
-  const busy = new Set<string>();
-  const key = (folder: string, iid: number) => `${folder}\n${iid}`;
-  const field = (at: string) => `note${posted.get(at) ?? 0}`;
+const unanswered = 'GitLab did not answer. It may have gone through, so check before trying again.';
+const unreached = 'GitLab could not be reached. Nothing was posted.';
+const reason = (error: unknown, refused: string) => !(error instanceof WriteProblem) ? unreached : error.why === 'unknown' ? unanswered : refused;
+
+export function acts(data: Data, refresh: () => void) {
+  const all = new Map<string, Acts>();
+  const of = (folder: string, iid: number) => {
+    const key = `${folder}\n${iid}`;
+    const found = all.get(key) ?? { taken: 0, note: '' };
+    all.set(key, found);
+    return found;
+  };
+  const field = (now: Acts) => `note${now.taken}`;
+
+  /** Not awaited by the action, so the screen answers at once and says how it went when it is known. */
+  async function write(folder: string, path: string, fields: Record<string, string>) {
+    const signal = AbortSignal.timeout(45_000);
+    const { value, data: known } = await data.open(folder, signal);
+    await send(value as Project, path, fields, signal);
+    return known;
+  }
+
+  async function post(folder: string, iid: number, now: Acts, outgoing: Outgoing) {
+    try {
+      const known: ProjectData = await write(folder, `merge_requests/${iid}/notes`, { body: outgoing.text });
+      outgoing.status = 'sent';
+      refresh();
+      await known.comments(iid).renew();
+      if (now.outgoing === outgoing) now.outgoing = undefined;
+    } catch (error) {
+      outgoing.status = 'failed';
+      outgoing.why = reason(error, 'GitLab refused the comment.');
+    }
+    refresh();
+  }
+
+  async function approve(folder: string, iid: number, now: Acts, id: 'approve' | 'unapprove', commit: unknown) {
+    try {
+      const known = await write(folder, `merge_requests/${iid}/${id}`, id === 'approve' ? { sha: String(commit) } : {});
+      await known.approvals(iid).renew();
+    } catch (error) {
+      now.problem = error instanceof WriteProblem && error.why === 'conflict' && id === 'approve' ? 'New commits arrived. Read them, then approve again.'
+        : reason(error, id === 'approve' ? 'GitLab refused the approval.' : 'GitLab refused to revoke the approval.');
+      data.expire(folder);
+    }
+    now.approving = false;
+    refresh();
+  }
 
   return {
     /** Called on every press on a request, before the screen changes. */
-    keep(folder: string, iid: number, values: Record<string, string | boolean>) {
-      const at = key(folder, iid);
-      const note = values[field(at)];
-      if (typeof note === 'string') notes.set(at, note);
+    keep(folder: string, iid: number, values: Values) {
+      const now = of(folder, iid);
+      const note = values[field(now)];
+      if (typeof note === 'string') now.note = note;
+      now.problem = undefined;
     },
 
-    note: (folder: string, iid: number) => notes.get(key(folder, iid)) ?? '',
+    note: (folder: string, iid: number) => of(folder, iid).note,
+    approving: (folder: string, iid: number) => Boolean(of(folder, iid).approving),
 
-    async action(folder: string, iid: number, id: string, args: unknown, values: Record<string, string | boolean>,
-      cancelled: AbortSignal): Promise<ViewActionResult> {
-      if (id !== 'post' && id !== 'approve' && id !== 'unapprove') return {};
-      const at = key(folder, iid);
-      const note = values[field(at)];
-      if (id === 'post' && (typeof note !== 'string' || !note.trim())) return { message: 'Write a comment first.' };
-      if (busy.has(at)) return {};
-      busy.add(at);
-      try {
-        // Under the host's limit on an action.
-        const signal = AbortSignal.timeout(25_000);
-        const project = await openProject(folder, signal);
-        const fields: Record<string, string> = id === 'post' ? { body: note as string }
-          : id === 'approve' ? { sha: String(args) } : {};
-        // Cancelled before it left.
-        if (cancelled.aborted) return {};
-        await send(project, `merge_requests/${iid}/${writes[id].path}`, fields, signal);
-        if (id === 'post') {
-          posted.set(at, (posted.get(at) ?? 0) + 1);
-          notes.delete(at);
-        }
-        // A window that gave up on the action has to be told that it went through.
-        if (cancelled.aborted) refresh();
-        return {};
-      } catch (error) {
-        if (!(error instanceof WriteProblem)) return { message: 'GitLab could not be reached. Nothing was posted.' };
-        return { message: error.why === 'unknown' ? 'GitLab did not answer. It may have gone through, so check before trying again.'
-          : error.why === 'conflict' && id === 'approve' ? 'New commits arrived. Refresh and approve again.' : writes[id].refused };
-      } finally {
-        busy.delete(at);
+    action(folder: string, iid: number, id: string, args: unknown): ViewActionResult {
+      const now = of(folder, iid);
+      if (id === 'post') {
+        if (!now.note.trim()) return { message: 'Write a comment first.' };
+        if (now.outgoing) return { message: now.outgoing.status === 'failed' ? 'Try the last comment again or discard it first.' : 'Your last comment is still on its way.' };
+        now.outgoing = { text: now.note, status: 'sending' };
+        now.note = '';
+        now.taken++;
+        void post(folder, iid, now, now.outgoing);
       }
+      if (id === 'repost' && now.outgoing?.status === 'failed') {
+        now.outgoing = { text: now.outgoing.text, status: 'sending' };
+        void post(folder, iid, now, now.outgoing);
+      }
+      if (id === 'discard' && now.outgoing?.status === 'failed') now.outgoing = undefined;
+      if ((id === 'approve' || id === 'unapprove') && !now.approving) {
+        now.approving = true;
+        void approve(folder, iid, now, id, args);
+      }
+      return {};
+    },
+
+    /** Why an approval did not happen, until the next press. */
+    problem(folder: string, iid: number): ViewBlock[] {
+      const { problem } = of(folder, iid);
+      return problem ? [{ type: 'notice', tone: 'danger', title: 'The approval did not go through', text: problem }] : [];
+    },
+
+    /** The comment on its way, in place of the one GitLab will list. */
+    outgoing(folder: string, iid: number, me: string): ViewBlock[] {
+      const { outgoing } = of(folder, iid);
+      if (!outgoing) return [];
+      return [
+        { type: 'thread', comments: [{ author: me, time: outgoing.status === 'failed' ? 'not posted' : 'just now', text: outgoing.text,
+          ...(outgoing.status === 'sending' && { sending: true }) }] },
+        ...(outgoing.status === 'failed' ? [{ type: 'notice' as const, tone: 'danger' as const, title: 'Your comment was not posted', text: outgoing.why!,
+          actions: [{ id: 'repost', label: 'Try again' }, { id: 'discard', label: 'Discard' }] }] : []),
+      ];
     },
 
     comment(folder: string, iid: number): ViewBlock[] {
-      const at = key(folder, iid);
+      const now = of(folder, iid);
       return [
-        { type: 'field', id: field(at), label: 'Comment', kind: 'textarea', value: notes.get(at) ?? '' },
+        { type: 'field', id: field(now), label: 'Add a comment', kind: 'textarea', value: now.note },
         { type: 'actions', actions: [{ id: 'post', label: 'Post comment' }] },
       ];
     },
   };
 }
+export type Acting = ReturnType<typeof acts>;

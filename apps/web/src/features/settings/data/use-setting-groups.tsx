@@ -1,4 +1,4 @@
-import { agentProviderNames, defaultPreferences, externalAgentProvider, nativeAgentProvider } from '@yokai/workbench-contract';
+import { agentProviderNames, defaultPreferences, externalAgentProvider, offeredNativeAgents } from '@yokai/workbench-contract';
 import type { Preferences } from '@yokai/workbench-contract';
 import { Button, CopyButton } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
@@ -22,7 +22,7 @@ const notifyOptions = [
 export const accessOptions = [
   { value: 'ask' as const, label: 'Ask' }, { value: 'edit' as const, label: 'Accept edits' }, { value: 'auto' as const, label: 'Auto' },
 ];
-export const agentOptions = [...externalAgentProvider.options, ...nativeAgentProvider.options]
+export const agentOptions = [...externalAgentProvider.options, ...offeredNativeAgents]
   .map((value) => ({ value, label: agentProviderNames[value] }));
 
 function megabytes(bytes: number) {
@@ -87,6 +87,8 @@ export function useSettingGroups(page: PageId | 'search') {
 
   const startProject = projects.some(({ id }) => id === preferences.newThreadProject) || preferences.newThreadProject === 'none'
     ? preferences.newThreadProject : 'last';
+  // A saved agent that is no longer offered is not used, so it is not shown as the choice.
+  const startAgent = agentOptions.some(({ value }) => value === preferences.agent) ? preferences.agent : 'last';
   const helperMissing = preferences.helperModel !== 'thread' && !nativeModels?.[preferences.helperModel];
   const version = info.data?.version;
 
@@ -149,20 +151,21 @@ export function useSettingGroups(page: PageId | 'search') {
     ],
     defaults: [
       { label: 'New thread', rows: [
-        choice('agent', 'Agent', 'Preselected in the model chip.', [{ value: 'last', label: 'Last used' }, ...agentOptions]),
+        row('agent', 'Agent', 'Preselected in the model chip.', <Choice label="Agent" value={startAgent}
+          options={[{ value: 'last', label: 'Last used' }, ...agentOptions]} onChange={(value) => set('agent', value)} />),
         toggle('planMode', 'Start in Plan mode', 'For agents that offer it.'),
       ] },
-      { label: 'Background requests', rows: [
+      ...(offeredNativeAgents.length ? [{ label: 'Background requests', rows: [
         choice('helperModel', 'Model for titles and summaries', 'A local model costs nothing to ask.', [
           { value: 'thread', label: 'Same as the thread' },
-          ...nativeAgentProvider.options.flatMap((provider) => {
+          ...offeredNativeAgents.flatMap((provider) => {
             const model = nativeModels?.[provider];
             if (model) return [{ value: provider, label: `${agentProviderNames[provider]} · ${model.name}` }];
             return helperMissing && preferences.helperModel === provider
               ? [{ value: provider, label: `${agentProviderNames[provider]} · not configured` }] : [];
           }),
         ]),
-      ] },
+      ] }] : []),
     ],
     permissions: [
       { label: 'Approvals', rows: [
@@ -174,7 +177,7 @@ export function useSettingGroups(page: PageId | 'search') {
       ] },
       { label: 'Yokai tools', rows: [
         toggle('shareTools', 'Offer extension tools to agents', 'Every call still asks first. Applies to new agent sessions.'),
-        toggle('localTools', 'Offer side-effect-free tools to local models', 'Ollama and LM Studio.'),
+        ...(offeredNativeAgents.length ? [toggle('localTools', 'Offer side-effect-free tools to local models', 'Ollama and LM Studio.')] : []),
       ] },
     ],
     instructions: [

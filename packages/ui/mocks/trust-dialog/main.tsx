@@ -53,7 +53,7 @@ const scenes = {
   thread: {
     name: 'Starting a thread', about: 'The agent you chose comes first, then what other agents and Git would run.', behind: 'thread',
     title: 'Trust storefront?', reason: 'Claude Code is about to start in this folder.', where: ['/Users/sam/code/storefront'],
-    groups: [{ label: 'Claude Code will run', rows: [hooks, mcp] }, { label: 'Others can run', rows: [rules, gitHooks] }],
+    groups: [{ label: 'Claude Code will run', rows: [hooks, mcp] }, { label: 'Other agents and Git can run', rows: [rules, gitHooks] }],
     scope: folderScope, confirm: 'Trust folder', today: { details: ['/Users/sam/code/storefront'], body: folderToday },
   },
   empty: {
@@ -87,9 +87,9 @@ const scenes = {
     scope: folderScope, confirm: 'Trust folder', today: { details: ['/Users/sam/code/storefront'], body: folderToday },
   },
   extension: {
-    name: 'Adding an extension', about: 'What its manifest asks for, in words. These are statements, not limits.', behind: 'extensions',
+    name: 'Adding an extension', about: 'What its manifest declares, in words. A declaration is not a limit, so the first row says it runs as you.', behind: 'extensions',
     title: 'Trust GitLab?', reason: 'You are adding this extension. Trusting it lets its code run.', where: ['/Users/sam/extensions/gitlab', 'yokai.gitlab  0.1.0'],
-    groups: [{ label: 'What it says it does', rows: [
+    groups: [{ label: 'What it can do', rows: [
       account,
       { Icon: TerminalIcon, title: 'Runs glab and git', note: 'With the accounts they are signed in to' },
       { Icon: SubagentsIcon, title: 'Asks your agents to review code', note: 'Yokai asks you each time' },
@@ -133,7 +133,7 @@ function RiskRow(row: Row) {
     <button type="button" aria-expanded={shown} onClick={() => setShown(!shown)}
       className="ui-control flex h-auto w-full gap-3 rounded-surface border-0 bg-transparent px-3 py-2 text-start font-normal hover:bg-raised">
       <RowText {...row} />
-      <span className="flex h-lh shrink-0 items-center self-start text-ui text-muted"><Chevron /></span>
+      <span className="flex h-lh shrink-0 items-center self-start text-ui text-muted"><Chevron open={shown} /></span>
     </button>
     {shown && <ul aria-label={`Commands of ${row.title}`} className="m-0 list-none pb-3 ps-10 pe-3 font-mono text-xs text-ink">
       {row.runs.map((line) => <li key={line} className="wrap-anywhere">{line}</li>)}

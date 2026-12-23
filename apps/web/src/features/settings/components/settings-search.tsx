@@ -1,4 +1,4 @@
-import { agentProviderNames, externalAgentProvider, nativeAgentProvider } from '@yokai/workbench-contract';
+import { agentProviderNames, externalAgentProvider, offeredNativeAgents } from '@yokai/workbench-contract';
 import { Button, PageGroup, PageHeading, Notice, EmptyState, SearchIcon } from '@yokai/ui';
 import { useProjects } from '../../projects';
 import { actionList } from '../../shortcuts/actions';
@@ -19,7 +19,7 @@ export function SettingsSearch({ query, onOpen }: { query: string; onOpen(page: 
   }))).filter(({ rows }) => rows.length > 0);
   // Pages that draw their own content are reached by the names on them.
   const elsewhere: { page: PageId; name: string; projectId?: string }[] = [
-    ...[...externalAgentProvider.options, ...nativeAgentProvider.options].map((id) => ({ page: 'providers' as const, name: agentProviderNames[id] })),
+    ...[...externalAgentProvider.options, ...offeredNativeAgents].map((id) => ({ page: 'providers' as const, name: agentProviderNames[id] })),
     ...actionList.map(({ label }) => ({ page: 'shortcuts' as const, name: label })),
     ...projects.map(({ id, name }) => ({ page: 'projects' as const, name, projectId: id })),
     { page: 'instructions' as const, name: 'Your instructions' },

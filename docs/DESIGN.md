@@ -238,6 +238,10 @@ Details are one flat fill under the row's words, with the field radius and no ed
 - **Diff:** a header with the folder, the change count, previous and next, **Unified / Split** and **Open file**. The file name shows only when a call changed several. Unified has one line-number column with the + or − beside the number; added and removed lines take a light positive or danger tint, and the code stays in ink. Unchanged runs collapse to a **⋯ unchanged lines** row. There are no visible column headings.
 - **Command:** the command after `$` with the copy icon at its end, then its output below a hairline. The row, not the block, carries the outcome.
 
+### Trust question
+
+The confirmation that trusts a folder or an extension says what agreeing would run instead of one warning for all. In order: the title, the path beside a folder icon, one line on why it is asked now, then a `PageGroup` for each source with rows in a `ui-list`: icon, what it is, when it runs, and its file in monospace. What the current action can run is the first group, and its first row starts open on the commands. Something new in an extension carries a caution **New** label. A file that could not be read is a caution `Notice` line. What trust covers closes it in subtle text. The question scrolls under its buttons, and **Cancel** has the focus. Words stay factual: a folder is never called safe, and rows say *can run*. Mock: `docs/mocks/trust-dialog.html`.
+
 ## Surfaces
 
 ### Home and threads
@@ -285,7 +289,7 @@ The runner page lists the registered tools across the top, then has the title, a
 
 - Settings has its own sidebar: **Back to app**, a settings search, and pages in groups; **Providers** is under Agents.
 - **Providers** is a list and a detail side by side in one hairline box, stacking in a narrow pane. The page header counts the ready providers, says when versions were checked and offers **Check for updates**; a **Notify me about updates** switch row follows.
-- The list groups **Agents** and **Local models**. Each row is the provider mark, the name and a bare status label, at least 48 px tall, with no switch or chevron.
+- The list groups **Agents** and, while they are offered, **Local models**. Each row is the provider mark, the name and a bare status label, at least 48 px tall, with no switch or chevron.
 - The detail has a 40 px emblem, the name, one line about it and its switch. When something stands between the provider and a thread, one panel says so with a single primary action: **Install**, **Sign in**, **Get model** or **Open download page**. **Updates**, **Executable** or **Connection**, and **Install command** follow, separated by rules. Progress is text, never a bar.
 - Waiting updates put a dot on **Settings** in the bottom bar, and a tinted count beside **Providers** in Settings. The count opens a dialog that lists each version change and command, with **Later** and **Update** or **Update all**.
 
@@ -366,13 +370,18 @@ Extension views are drawn only from shared components. Add a block by mapping it
 | `heading` | `PageHeading` |
 | `status` | `StatusLabel` |
 | `notice` | `Notice` |
-| `loading` | `Loading` |
+| `loading` | `Loading`, or a skeleton in the shape of `bones` |
+| `facts` | `StatusLabel` for a state, a 12 px icon and quiet text for the rest |
 | `empty` | `EmptyState` |
-| `list` | `PageGroup`, rows, `Checkbox`, `SearchField` |
+| `list` | `PageGroup`, rows, `Checkbox`, `SearchField`; `tree` adds `Tree` behind the `FilesPanelIcon` toggle; notes are hairline sections under their row |
+| `thread` | one inset with its file, code and comments; a resolved one starts closed |
+| `footer` | quiet text and `Button`s; pinned with a hairline in a pane, in flow on a page |
 | `field` | `TextField`, `TextareaField`, `Select`, `SwitchRow`, `Segments` |
 | `diff` | `Card` with the diff line colors |
 | `actions`, `command` | `Button` |
 | `columns` | two columns from 46 rem of width, side column 20 rem |
 
-Extension views use `BlocksIcon` in the pane. An extension never picks colors, sizes or icons.
+Extension views use `BlocksIcon` in the pane. An extension never picks colors, sizes or icons beyond the named ones.
+
+A view with a refresh time shows what it knows at once and says `Updating` beside the button while newer data loads. A wait shorter than 120 ms is not drawn.
 

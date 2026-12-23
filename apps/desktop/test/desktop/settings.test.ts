@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { chmod, copyFile, mkdir, readdir, readFile, writeFile, symlink } from 'node:fs/promises';
-import { once } from 'node:events';
-import { createServer } from 'node:http';
 import path from 'node:path';
 import { test } from 'node:test';
 import type { Page } from 'playwright-core';
@@ -11,22 +9,6 @@ import { codexCli, grokAcp } from '../../src/config/constants';
 import { launchWorkbench, openProviderPage, sidePane, openThread, filesProfile } from './workbench';
 
 test('Settings saves provider configuration and applies it on restart', { timeout: 40_000 }, async (context) => {
-  const server = createServer((request, response) => {
-    if (request.url === '/api/tags') return void response.end(JSON.stringify({ models: [] }));
-    const chunks: Buffer[] = [];
-    request.on('data', (part: Buffer) => chunks.push(part));
-    request.on('end', () => {
-      const body = JSON.parse(Buffer.concat(chunks).toString()) as { model: string };
-      response.statusCode = request.url === '/api/chat' && body.model === 'settings-test' ? 200 : 400;
-      response.end(JSON.stringify({ message: { role: 'assistant', content: 'Saved settings reached Ollama.' },
-        done: true, done_reason: 'stop' }) + '\n');
-    });
-  });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  context.after(() => { server.closeAllConnections(); server.close(); });
-  const endpoint = server.address();
-  assert.ok(endpoint && typeof endpoint !== 'string');
   const { application, page, profile, relaunch } = await launchWorkbench(context, true, false, { settingsMode: true });
   await application.evaluate(({ dialog }, file) => {
     dialog.showOpenDialog = async (first: Electron.BrowserWindow | Electron.OpenDialogOptions, second?: Electron.OpenDialogOptions) => {
@@ -44,10 +26,12 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   await nav.getByRole('link', { name: 'Providers' }).click();
   assert.equal(await nav.getByRole('link', { name: 'Providers' }).getAttribute('aria-current'), 'page');
   assert.equal(await nav.getByRole('link', { name: 'Appearance', exact: true }).getAttribute('aria-current'), null);
-  // Agents and local models share one list beside the selected one; the sidebar keeps one Providers entry.
+  // Agents share one list beside the selected one; the sidebar keeps one Providers entry.
   const allProviders = main.getByRole('navigation', { name: 'Providers' });
   await allProviders.getByRole('link', { name: 'Grok Build', exact: true }).waitFor();
-  await allProviders.getByRole('link', { name: 'Ollama', exact: true }).waitFor();
+  // Local models are turned off, so nothing in Settings offers them.
+  for (const name of ['Ollama', 'LM Studio']) assert.equal(await allProviders.getByRole('link', { name }).count(), 0);
+  assert.equal(await main.getByText('Local models').count(), 0);
   assert.equal(await nav.getByRole('link').count(), 12);
   await allProviders.getByRole('link', { name: 'Codex', exact: true }).press('Enter');
   await main.getByRole('heading', { name: 'Codex', exact: true }).waitFor();
@@ -71,21 +55,6 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   await nav.getByRole('link', { name: 'Providers' }).click();
   assert.equal(await main.getByRole('navigation', { name: 'Providers' }).getByRole('link', { name: 'Codex', exact: true })
     .getByText('Off', { exact: true }).count(), 0);
-  await openProviderPage(page, 'LM Studio');
-  assert.equal(await main.getByRole('textbox', { name: 'LM Studio model' }).isDisabled(), true);
-  await openProviderPage(page, 'Ollama');
-  await main.getByRole('textbox', { name: 'Ollama model' }).fill('settings-test');
-  await main.getByRole('textbox', { name: 'Ollama port' }).fill('0');
-  await main.getByRole('button', { name: 'Save Ollama', exact: true }).click();
-  await main.getByRole('alert').filter({ hasText: /port from 1 to 65535/ }).waitFor();
-  await main.getByRole('textbox', { name: 'Ollama port' }).fill(String(endpoint.port));
-  await main.getByRole('button', { name: 'Save Ollama', exact: true }).click();
-  await main.getByText('Ollama settings saved.', { exact: true }).waitFor();
-  await page.getByRole('link', { name: 'Home', exact: true }).click();
-  await page.getByRole('button', { name: 'Model', exact: true }).click();
-  await page.getByRole('tab', { name: 'Ollama', exact: true }).waitFor();
-  await page.getByRole('option', { name: /^settings-test\b/ }).waitFor();
-  await page.keyboard.press('Escape');
 
   const restored = await relaunch();
   await restored.getByRole('link', { name: 'Settings', exact: true }).click();
@@ -98,14 +67,11 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   await restored.getByRole('link', { name: 'Home', exact: true }).click();
   await restored.getByRole('button', { name: 'New thread', exact: true }).click();
   await restored.getByRole('button', { name: 'Model', exact: true }).click();
-  const ollamaTab = restored.getByRole('tab', { name: 'Ollama', exact: true });
-  await ollamaTab.waitFor();
+  const mockTab = restored.getByRole('tab', { name: 'Mock', exact: true });
+  await mockTab.waitFor();
+  assert.equal(await restored.getByRole('tab', { name: 'Ollama', exact: true }).count(), 0);
   assert.equal(await restored.getByRole('tab', { name: 'Grok Build', exact: true }).count(), 0);
-  await ollamaTab.click();
-  await restored.getByRole('option', { name: /^settings-test\b/ }).click();
-  await restored.getByRole('textbox', { name: 'Message' }).fill('Check provider settings');
-  await restored.getByRole('button', { name: 'Send message' }).click();
-  await restored.getByRole('log', { name: 'Agent conversation' }).getByText('Saved settings reached Ollama.').waitFor();
+  await restored.keyboard.press('Escape');
 
   await restored.getByRole('link', { name: 'Settings', exact: true }).click();
   await openProviderPage(restored, 'Grok Build');
@@ -127,7 +93,7 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   await restored.getByRole('link', { name: 'Home', exact: true }).click();
   await restored.getByRole('button', { name: 'New thread', exact: true }).click();
   await restored.getByRole('button', { name: 'Model', exact: true }).click();
-  await ollamaTab.waitFor();
+  await mockTab.waitFor();
   assert.equal(await restored.getByRole('tab', { name: 'Grok Build', exact: true }).count(), 0);
   await restored.keyboard.press('Escape');
 

@@ -181,9 +181,7 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
       const view = paneView(value);
       if (view) {
         return { value, label: view.title, icon: viewIcon(view.icon),
-          content: <div className="h-full overflow-y-auto overscroll-contain p-3">
-            <div className="grid gap-3 [&>button]:w-fit"><ViewScreen key={view.id} viewId={view.id} scope={scope} onOpen={openView} onDraft={preview ? undefined : addToDraft} /></div>
-          </div> };
+          content: <ViewScreen key={view.id} pane viewId={view.id} scope={scope} onOpen={openView} onDraft={preview ? undefined : addToDraft} /> };
       }
       if (value === 'changes') return { value, content: changes, ...kinds.changes };
       if (value === 'subagents') return { value, content: <AgentWorkPanel sessionId={sessionId!} work={work ?? []} />, ...kinds.subagents };

@@ -40,25 +40,30 @@ context.views.register('publisher.sample.panel', {
 
 | Block | Fields |
 |---|---|
-| `text` | `text`, `markdown?`, `icon?`, `actions?` |
-| `heading` | `title`, `description?` |
+| `text` | `text`, `markdown?`, `strong?`, `copy?`, `label?` (the small heading of a group), `quiet?`, `icon?`, `actions?`, `id?` |
+| `heading` | `title`, `description?`, `icon?`, `back?`, `link?`, `refresh?` of `id`, `at?` (milliseconds), `busy?` |
+| `facts` | `items` of `text`, `icon?`, `state?`; a wrapping line |
 | `status` | `text`, `state`: on, off, running, attention, failed |
 | `notice` | `tone`: info, caution, danger; `title`, `text`, `actions?` |
-| `loading` | `text` |
+| `loading` | `text`, `bones?`: text, list or comments, for a skeleton |
 | `empty` | `title`, `description?`, `actions?` |
-| `list` | `id`, `label`, `selectable?`, `searchable?`, `rows` of `id`, `title`, `meta?`, `status?`, `actions?`, `selected?` |
+| `list` | `id`, `label`, `selectable?`, `searchable?`, `tree?`: open or closed, `rows` of `id`, `title`, `meta?`, `status?`, `actions?`, `selected?`, `group?`, `facts?`, `notes?` |
 | `field` | `id`, `label`, `kind`: text, textarea, select, switch, segments, tabs; `value`, `options?` (each may have a short `suffix`), `changes?` |
 | `branches` | `source`, `target`; the source can be copied |
 | `comment` | `author`, `time` (as shown), `file?`, `text`, `markdown?` |
+| `thread` | `comments` of `author`, `time`, `text`, `markdown?`, `sending?`; `file?`, `line?`, `resolved?`, `diff?` or `outdated?` |
 | `diff` | `file`, `line?`, `text` (unified diff) |
 | `actions` | `actions` of `id`, `label`, `args?`, `style?`, `confirm?` |
 | `row`, `column` | `blocks`, `gap?`, `padding?`, `margin?`; see below |
 | `columns` | `main` and `side` block lists, no `columns` inside; they stack when narrow |
 | `command` | `commandId`, `label`; a command of the same extension |
+| `footer` | `text?`, `actions`; only as the last block, held at the bottom of a pane |
 
 `row` and `column` lay blocks out. They draw nothing themselves. `gap` (default 12), `padding` and `margin` (default 0, all four sides) are 0, 4, 8, 12, 16, 24 or 32. They hold any block except `columns`, at most 3 containers deep, and every nested block counts towards the block limit. A row wraps; a row or column inside it takes an equal share, at least 12 rem.
 
-`action({ id, args, values, selected }, context)` returns any of `message`, `dialog` (`{ title, blocks }`), `close`, `open` (another view of the same extension) and `draft` (text added to the open thread's message box, never sent). The view renders again after every action. A list row may carry `open` (pressing it sends that action), `lines` (added and removed counts), `text` (read under it) and `diff` (drawn under that). A `heading` may carry `back` and `link`, `text` may be `strong` or `copy` (a command to copy), and a button with `link` opens that https address in the browser without calling the extension. A `select`, `segments` or `tabs` field with `changes: true` sends an action named after the field. `values` holds the fields of the screen the button is on. List and field ids, and the ids of buttons outside rows, are unique within one view or dialog. A row, a `text` or a button may carry an `icon` (`branch`, `checks`, `user`, `folder`, `refresh` or `edit`); a button with an icon draws as the icon alone, named by its label. `markdown` text is cleaned and drawn like an agent's reply: links open in the browser when pressed, and pictures are shown as their alt text and never fetched. After a press the window shows what it can at once: a row's `open.page` (`title`, `back`, `link?`) draws the page it leads to with a working Back, a tab option's `bones` (`text`, `list` or `comments`) shapes the skeleton under the tabs, a row with `lines` fills in where it is, and Back and a `refresh` icon button keep the list with the button turning.
+`action({ id, args, values, selected }, context)` returns any of `message`, `dialog` (`{ title, blocks }`), `close`, `open` (another view of the same extension) and `draft` (text added to the open thread's message box, never sent). The view renders again after every action. A list row may carry `open` (pressing it sends that action), `lines` (added and removed counts), `text` (read under it) and `diff` (drawn under that). A `heading` may carry `back` and `link`, `text` may be `strong` or `copy` (a command to copy), and a button with `link` opens that https address in the browser without calling the extension. A `select`, `segments` or `tabs` field with `changes: true` sends an action named after the field. `values` holds the fields of the screen the button is on. List and field ids, and the ids of buttons outside rows, are unique within one view or dialog. A row, a `text` or a button may carry an `icon` (`branch`, `checks`, `user`, `folder`, `refresh`, `edit`, `comment`, `clock` or `diff`); a button with an icon draws as the icon alone, named by its label. `markdown` text is cleaned and drawn like an agent's reply: links open in the browser when pressed, and pictures are shown as their alt text and never fetched. After a press the window shows what it can at once: a row's `open.page` (`title`, `back`, `link?`) draws the page it leads to with a working Back, a tab option's `bones` (`text`, `list` or `comments`) shapes the skeleton under the tabs, a row with `lines` fills in where it is, and Back and a `refresh` icon button keep the list with the button turning.
+
+A row's `notes` are what is said about it, drawn under it: `id`, `title`, `facts?`, `text?`, `diff?` (left out while the row's own diff is open), `selected?` (gives it a tick, sent under the list's id), `actions?`, and `field?` (`id`, `label`, `value`) to edit it in place. Note ids are unique among the list's rows and notes. Rows with a `group` are drawn under that heading. A list with `tree` offers its rows as a file tree, with each row's `meta` as its folder; choosing one opens it. A button with `jump` scrolls to the list, field or `text` with that id, without calling the extension. In a pane, a first `heading` with `back`, `link` or `refresh` is held at the top. Return `busy` in `refresh` while something is still on its way, and refresh the view when it lands.
 
 `context.views.refresh(id)` asks Yokai to render an open view again. Typed text and ticks stay unless the extension sends a different value.
 
@@ -66,16 +71,16 @@ A button with `confirm` asks the person before the extension is called. It does 
 
 A property set to `undefined` makes the whole result invalid; leave it out instead. Input a view receives is limited to what fits one message.
 
-Limits: 96 KiB of content, 40 blocks, 200 rows in a list, 8 actions in a group, 60 KiB of diff, 64 KiB of typed values, four refreshes a second, 30 seconds a call. There is no password field.
+Limits: 96 KiB of content, 100 blocks, 200 rows in a list, 100 notes on a row, 12 facts in a line, 50 comments in a thread, 8 actions in a group, 60 KiB of diff, 64 KiB of typed values, four refreshes a second, 30 seconds a call. There is no password field.
 
 ## Agent reviews
 
 An extension with `"reviews": true` in its manifest may ask the person's connected agents to review a commit. The trust question says so.
 
-- `context.agents.list()` returns `{ id, label }` for each agent that can review.
-- `context.agents.review({ folder, commit, agent, instructions, changed }, signal)` resolves to `{ findings, readCheckout }`. A finding is `{ level: 'high' | 'medium' | 'low', file, line?, title, comment }`.
+- `context.agents.list()` returns `{ id, label, models?, model? }` for each agent that can review. `models` holds up to 64 of `{ id, label }`, and `model` is the one used when none is named. Both are left out when the agent names no models.
+- `context.agents.review({ folder, commit, agent, model?, instructions, changed }, signal)` resolves to `{ findings, readCheckout }`. A finding is `{ level: 'high' | 'medium' | 'low', file, line?, title, comment }`.
 
-A review ends after 10 minutes. `folder` must be a project folder one of the extension's views was given, and `commit` a full commit id the repository already holds. Yokai asks the person before every run, checks out a clean copy, locks the agent down (see [SECURITY.md](SECURITY.md)) and allows one review at a time. A run takes longer than a view action may, so start it without awaiting and call `views.refresh` when it ends. `instructions` is at most 80,000 characters, and the whole request at most 126 KiB.
+A review ends after 10 minutes. `folder` must be a project folder one of the extension's views was given, and `commit` a full commit id the repository already holds. Yokai asks the person before every run, naming the agent and the model, checks out a clean copy, locks the agent down (see [SECURITY.md](SECURITY.md)) and allows one review at a time. A run takes longer than a view action may, so start it without awaiting and call `views.refresh` when it ends. `instructions` is at most 80,000 characters, and the whole request at most 126 KiB.
 
 ## Agent text
 
@@ -120,6 +125,6 @@ The user configures the credential from the extension page and runs the tool fro
 
 ## Local trust
 
-Folder discovery reads only the manifest and checks the entry path. The folder is loaded after trust confirmation and lazy activation. Trust covers mutable local code in the selected folder and its dependencies for the life of the application. Disabling removes contributions and enabling recreates state on the next invocation. A crash or timeout removes contributions and leaves an error in the Extensions page. See [Security](SECURITY.md) for the boundary.
+Folder discovery reads only the manifest and checks the entry path. The trust question lists the manifest's `programs`, `reviews`, `writes` and `credential` in words; when a changed extension asks again, what it did not ask for before comes first. The folder is loaded after trust confirmation and lazy activation. Trust covers mutable local code in the selected folder and its dependencies for the life of the application. Disabling removes contributions and enabling recreates state on the next invocation. A crash or timeout removes contributions and leaves an error in the Extensions page. See [Security](SECURITY.md) for the boundary.
 
 Packaged extensions, signatures, auto-updates, development reload and a marketplace remain future work.

@@ -1,6 +1,6 @@
 # Yokai
 
-A desktop-first, extension-first AI agent harness. Yokai includes a desktop workbench, a local extension runtime, mock sessions, native chat through Ollama and LM Studio, Codex through App Server, Claude Code through the Claude Agent SDK, and Grok Build and Cursor over ACP. The Hello Yokai extension adds a command, a view and an echo tool.
+A desktop-first, extension-first AI agent harness. Yokai includes a desktop workbench, a local extension runtime, mock sessions, Codex through App Server, Claude Code through the Claude Agent SDK, and Grok Build and Cursor over ACP. The Hello Yokai extension adds a command, a view and an echo tool.
 
 ## Run locally
 
@@ -19,9 +19,9 @@ The desktop shell serves the React and Vite bundle. Home is the session workspac
 ### Configure Yokai in Settings
 
 - **Layout** changes sidebar visibility and resets divider widths. Layout changes apply immediately and survive restart.
-- **Providers** lists every agent and local model with its status. For an agent, **Install** runs the vendor's official script after a confirmation, and **Sign in** opens its browser sign-in. Yokai tells you about newer versions and updates only when you ask.
+- **Providers** lists every agent with its status. For an agent, **Install** runs the vendor's official script after a confirmation, and **Sign in** opens its browser sign-in. Yokai tells you about newer versions and updates only when you ask.
 - Each agent shows its executable. Choose a trusted local executable or restore the default path. Changes apply immediately to new connections. Responses already in progress can finish.
-- Ollama and LM Studio show their server check, model identifier and loopback port, with a download page for each. Start the provider's local server separately. Turning a provider off keeps its saved model and port. The default Ollama port is 11434 and the default LM Studio port is 1234.
+- Local models are [turned off for now](#local-models). When they are on, Ollama and LM Studio show their server check, model identifier and loopback port, with a download page for each. Start the provider's local server separately. Turning a provider off keeps its saved model and port. The default Ollama port is 11434 and the default LM Studio port is 1234.
 
 Local model and port changes apply when saved and persist across launches. Launch environment variables take precedence over saved values. Settings marks fields controlled by the environment.
 
@@ -132,6 +132,10 @@ Yokai answers for you at Accept edits and Full access, so the agent needs no spe
 ### Use Yokai tools with an external agent
 
 Trust and enable **Hello Yokai** before starting or resuming an external-agent thread. For Codex and ACP agents advertising HTTP MCP support, Yokai supplies its eligible tool catalog for that session. Ask the agent to call **Echo** with specific text. When the agent requests the tool, review the exact arguments in the conversation and choose **Allow once** or **Deny**. Use **Stop response** to cancel a pending call. Start a new thread to include tools from extensions enabled after the original session connected.
+
+### Local models
+
+Ollama and LM Studio are turned off for now and Yokai does not show or contact them. The code, saved settings and saved threads are kept. To work on them, set `offeredNativeAgents` in `packages/workbench-contract/src/agents.ts` to `nativeAgentProvider.options` and rebuild. The next two sections apply only then.
 
 ### Use a local Ollama model
 

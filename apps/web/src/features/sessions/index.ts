@@ -12,5 +12,7 @@ export { useModelChoices } from './data/model-choices';
 export { useUpdateAgentSession } from './data/agent-mutations';
 export { threadActivity, threadAge, threadStatus } from './thread-status';
 export { nameIn, splitName } from './components/workspace-names';
+export { nestFiles } from './components/git/file-list';
+export type { NestedFolder } from './components/git/file-list';
 export { diffLineStyle } from './components/tool-diff';
 export { MarkdownReply } from './components/markdown/markdown-reply';

@@ -1,5 +1,5 @@
 /** Main's own copy of what each view shows, so a button means what the person saw. */
-import { flatBlocks, viewLimits, YokaiError } from '@yokai/workbench-contract';
+import { flatBlocks, viewFields, viewLimits, viewTicks, YokaiError } from '@yokai/workbench-contract';
 import type { Confirmation, ViewActionInput, ViewAction, ViewActionRequest, ViewBlock } from '@yokai/workbench-contract';
 
 type Slot = 'view' | 'dialog';
@@ -33,18 +33,19 @@ export class Screens {
     const stored = this.shown.get(`${viewId} ${request.dialog ? 'dialog' : 'view'}`);
     if (!stored || stored.revision !== request.revision) throw new YokaiError('BUSY', 'This screen changed. Try again.');
     const all = flatBlocks(stored.blocks);
-    const fields = new Map(all.flatMap((block) => block.type === 'field' ? [[block.id, block] as const] : []));
+    const fields = new Map(viewFields(stored.blocks).map((block) => [block.id, block] as const));
     const lists = new Map(all.flatMap((block) => block.type === 'list' ? [[block.id, block] as const] : []));
 
     const { action: id, row } = request.ref;
     const pressed = row && lists.get(row.list)?.rows.find((item) => item.id === row.id);
+    const note = row && !pressed ? lists.get(row.list)?.rows.flatMap((item) => item.notes ?? []).find((item) => item.id === row.id) : undefined;
     const buttons: (Partial<ViewAction> & { id: string })[] = row
-      ? [...pressed?.actions ?? [], ...pressed?.open ? [pressed.open] : [],
+      ? [...pressed?.actions ?? [], ...note?.actions ?? [], ...pressed?.open ? [pressed.open] : [],
         ...pressed?.open?.page ? [{ id: pressed.open.page.back }] : []]
-      : all.flatMap((block) => block.type === 'actions' || block.type === 'notice' || block.type === 'empty' || block.type === 'text' ? block.actions ?? []
-        : block.type === 'heading' && block.back ? [block.back] : []);
-    // A link opens in the browser and is never the extension's to run.
-    const button = buttons.find((item) => item.id === id && !item.link);
+      : all.flatMap((block) => block.type === 'actions' || block.type === 'notice' || block.type === 'empty' || block.type === 'text' || block.type === 'footer' ? block.actions ?? []
+        : block.type === 'heading' ? [...block.back ? [block.back] : [], ...block.refresh ? [{ id: block.refresh.id }] : []] : []);
+    // A link or a jump is the window's own and never the extension's to run.
+    const button = buttons.find((item) => item.id === id && !item.link && !item.jump);
     if (!button && (row || !fields.get(id)?.changes)) throw refuse();
 
     for (const [field, value] of Object.entries(request.values)) {
@@ -54,7 +55,8 @@ export class Screens {
     }
     for (const [list, rows] of Object.entries(request.selected)) {
       const block = lists.get(list);
-      if (!block?.selectable || rows.some((chosen) => !block.rows.some((item) => item.id === chosen))) throw refuse();
+      const offered = new Set(block && viewTicks(block).map((item) => item.id));
+      if (!block || !(block.selectable || offered.size) || rows.some((chosen) => !offered.has(chosen))) throw refuse();
     }
     if (Buffer.byteLength(JSON.stringify(request.values)) > viewLimits.valueBytes) {
       throw new YokaiError('INVALID_REQUEST', 'This is too much to send at once.');

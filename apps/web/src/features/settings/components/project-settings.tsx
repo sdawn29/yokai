@@ -60,7 +60,7 @@ function ProjectDetail({ project, onBack }: { project: Project; onBack(): void }
     <PageGroup label="Overrides" id="settings-project-overrides">
       <SettingRows rows={[
         { id: 'agent', label: 'Agent', description: 'Overrides Defaults.', reset: reset('agent'),
-          control: <Choice label="Agent" value={override.agent ?? inherit} options={[{ value: inherit, label: 'Use default' }, ...agentOptions]}
+          control: <Choice label="Agent" value={agentOptions.find(({ value }) => value === override.agent)?.value ?? inherit} options={[{ value: inherit, label: 'Use default' }, ...agentOptions]}
             onChange={(value) => change({ agent: value === inherit ? undefined : value })} /> },
         { id: 'access', label: 'Access level', description: 'Overrides Permissions.', reset: reset('access'),
           control: <Choice label="Access level" value={override.access ?? inherit} options={[{ value: inherit, label: 'Use default' }, ...accessOptions]}

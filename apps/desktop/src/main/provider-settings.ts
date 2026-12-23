@@ -1,7 +1,7 @@
 /** Changing, installing and updating providers. */
 import { homedir } from 'node:os';
 import { dialog } from 'electron';
-import { agentProviderNames, externalAgentProvider, YokaiError } from '@yokai/workbench-contract';
+import { agentProviderNames, externalAgentProvider, offeredNativeAgents, YokaiError } from '@yokai/workbench-contract';
 import type { ExternalAgentProvider, ProviderId, SettingsSnapshot, SetupJobKind } from '@yokai/workbench-contract';
 import { ProviderSetup } from '../setup/provider-setup';
 import { confirmOver } from './confirmation-view';
@@ -42,6 +42,7 @@ export const setup = new ProviderSetup({
   env: process.env,
   agents: () => settings.snapshot().external,
   ports: () => {
+    if (!offeredNativeAgents.length) return undefined;
     const { local } = settings.snapshot();
     return { ollama: local.ollama.port, lmstudio: local.lmstudio.port };
   },
@@ -92,7 +93,8 @@ export async function installProvider(provider: ExternalAgentProvider) {
   }, () => setup.install(provider));
 }
 
-export function installModel() {
+export async function installModel() {
+  if (!offeredNativeAgents.includes('ollama')) throw new YokaiError('FORBIDDEN', 'Local models are turned off.');
   return confirmSetup({
     title: `Download ${setupConfig.ollamaModel} with Ollama?`,
     details: [`ollama pull ${setupConfig.ollamaModel}`],

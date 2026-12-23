@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { contributionId, json, message, title } from './basics';
 
 export const viewLimits = {
-  blocks: 40, rows: 200, actions: 8, diffBytes: 61_440, contentBytes: 98_304, valueBytes: 65_536,
+  blocks: 100, rows: 200, actions: 8, facts: 12, notes: 100, comments: 50, diffBytes: 61_440, contentBytes: 98_304, valueBytes: 65_536,
 } as const;
 
 const id = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/i);
@@ -16,7 +16,7 @@ const link = z.string().max(2048).refine((value) => {
   return !!url && url.protocol === 'https:' && !url.username && !url.password;
 }, 'Expected an https link without credentials');
 /** The window's own glyphs, by what they stand for. */
-const icon = z.enum(['branch', 'checks', 'user', 'folder', 'refresh', 'edit']);
+const icon = z.enum(['branch', 'checks', 'user', 'folder', 'refresh', 'edit', 'comment', 'clock', 'diff']);
 const press = z.strictObject({ id, args: json.optional() });
 /** A row that leads to another page says what that page is called and how to leave it, so both work while it loads. */
 const open = press.extend({ page: z.strictObject({ title: longTitle, back: id, link: link.optional() }).optional() });
@@ -28,9 +28,23 @@ const action = z.strictObject({
   confirm: confirmation.optional(), link: link.optional(),
   /** Draws the button as its icon alone; the label is its name and tooltip. */
   icon: icon.optional(),
-});
+  /** Scrolls to the block with this id. The extension is not called. */
+  jump: id.optional(),
+}).refine((item) => !item.link || !item.jump, 'A button opens a link or jumps, not both');
 const actions = z.array(action).max(viewLimits.actions)
   .refine((list) => new Set(list.map((item) => item.id)).size === list.length, 'Action ids must be unique in a group');
+/** A few words with an icon, or with a state's own shape. */
+const facts = z.array(z.strictObject({ text: longTitle, icon: icon.optional(), state: states.optional() })).max(viewLimits.facts);
+const note = z.strictObject({
+  id, title: longTitle, facts: facts.optional(), text: message.optional(),
+  /** Drawn only while the row's own diff is closed. */
+  diff: diffText.optional(),
+  /** Present when the note can be ticked. Ticks are sent with the list's rows. */
+  selected: z.boolean().optional(),
+  actions: actions.optional(),
+  /** A text area in place of the text. */
+  field: z.strictObject({ id, label: title, value: z.string().max(viewLimits.valueBytes) }).optional(),
+});
 const row = z.strictObject({
   id, title: longTitle, meta: z.string().max(512).optional(), icon: icon.optional(),
   status: z.strictObject({ text: title, state: states }).optional(),
@@ -42,6 +56,11 @@ const row = z.strictObject({
   text: message.optional(),
   /** Drawn under the row, for the one the person opened. */
   diff: diffText.optional(),
+  /** Rows of one group stand together under its name. */
+  group: title.optional(),
+  facts: facts.optional(),
+  /** What is said about the row, drawn under it. */
+  notes: z.array(note).max(viewLimits.notes).optional(),
 }).refine((item) => !item.open || (item.open.page?.back !== item.open.id
   && !item.actions?.some((other) => other.id === item.open?.id || other.id === item.open?.page?.back)), 'Action ids must be unique in a row');
 
@@ -49,23 +68,47 @@ const leaves = [
   z.strictObject({
     type: z.literal('text'), text: message, strong: z.boolean().optional(), copy: z.boolean().optional(),
     markdown: z.boolean().optional(), icon: icon.optional(), actions: actions.optional(),
+    /** The small heading of a group, or a line that steps back. */
+    label: z.boolean().optional(), quiet: z.boolean().optional(),
+    /** Where a button's `jump` lands. */
+    id: id.optional(),
   }),
   z.strictObject({
     type: z.literal('heading'), title: longTitle, description: z.string().max(512).optional(),
-    back: press.optional(), link: link.optional(),
+    back: press.optional(), link: link.optional(), icon: icon.optional(),
+    /** Draws a refresh button, and how old what is shown is. `at` is in milliseconds since 1970. */
+    refresh: z.strictObject({ id, at: z.int().nonnegative().optional(), busy: z.boolean().optional() }).optional(),
   }),
+  z.strictObject({ type: z.literal('facts'), items: facts }),
   z.strictObject({ type: z.literal('branches'), source: z.string().min(1).max(256), target: z.string().min(1).max(256) }),
   z.strictObject({
     type: z.literal('comment'), author: title, time: title, file: z.string().max(1024).optional(), text: message,
     markdown: z.boolean().optional(),
   }),
+  z.strictObject({
+    type: z.literal('thread'), file: z.string().min(1).max(1024).optional(), line: z.int().positive().optional(),
+    /** Left out when there is nothing to resolve. A resolved thread starts closed. */
+    resolved: z.boolean().optional(),
+    /** The code it is about, or that it was made on code since changed. */
+    diff: diffText.optional(), outdated: z.boolean().optional(),
+    comments: z.array(z.strictObject({
+      author: title, time: title, text: message, markdown: z.boolean().optional(), sending: z.boolean().optional(),
+    })).min(1).max(viewLimits.comments),
+  }),
   z.strictObject({ type: z.literal('status'), text: title, state: states }),
   z.strictObject({ type: z.literal('notice'), tone: z.enum(['info', 'caution', 'danger']), title, text: message, actions: actions.optional() }),
-  z.strictObject({ type: z.literal('loading'), text: title }),
+  z.strictObject({ type: z.literal('loading'), text: title,
+    /** Draws a skeleton in this shape; the text is its name. */
+    bones: z.enum(['text', 'list', 'comments']).optional() }),
   z.strictObject({ type: z.literal('empty'), title, description: z.string().max(512).optional(), actions: actions.optional() }),
   z.strictObject({
     type: z.literal('list'), id, label: title, selectable: z.boolean().optional(), searchable: z.boolean().optional(),
-    rows: z.array(row).max(viewLimits.rows).refine((rows) => new Set(rows.map((item) => item.id)).size === rows.length, 'Row ids must be unique'),
+    /** Offers a tree of the rows, whose `meta` is their folder. */
+    tree: z.enum(['open', 'closed']).optional(),
+    rows: z.array(row).max(viewLimits.rows).refine((rows) => {
+      const ids = rows.flatMap((item) => [item.id, ...(item.notes ?? []).map((other) => other.id)]);
+      return new Set(ids).size === ids.length;
+    }, 'Row and note ids must be unique'),
   }),
   z.strictObject({
     type: z.literal('field'), id, label: title, kind: z.enum(['text', 'textarea', 'select', 'switch', 'segments', 'tabs']),
@@ -95,6 +138,8 @@ const inColumn = z.discriminatedUnion('type', [...leaves, container]);
 const block = z.discriminatedUnion('type', [
   ...leaves,
   container,
+  /** Held at the foot of a pane or dialog. */
+  z.strictObject({ type: z.literal('footer'), text: title.optional(), actions }),
   z.strictObject({ type: z.literal('columns'), main: z.array(inColumn).max(viewLimits.blocks), side: z.array(inColumn).max(viewLimits.blocks) }),
 ]);
 export type ViewBlock = z.infer<typeof block>;
@@ -108,22 +153,37 @@ export function flatBlocks(blocks: readonly ViewBlock[]): ViewBlock[] {
   });
 }
 
+/** The fields of a screen, with those inside a note. */
+export function viewFields(blocks: readonly ViewBlock[]) {
+  return flatBlocks(blocks).flatMap((item) => item.type === 'field' ? [item]
+    : item.type === 'list' ? item.rows.flatMap((entry) => (entry.notes ?? []).flatMap(({ field }) => field
+      ? [{ type: 'field' as const, kind: 'textarea' as const, options: undefined, changes: undefined, ...field }] : [])) : []);
+}
+
+/** What can be ticked in a list: its rows, when they can be, and its notes that can be. */
+export function viewTicks(list: Extract<ViewBlock, { type: 'list' }>) {
+  return list.rows.flatMap((entry) => [...(list.selectable ? [{ id: entry.id, selected: entry.selected ?? false }] : []),
+    ...(entry.notes ?? []).flatMap(({ id, selected }) => selected === undefined ? [] : [{ id, selected }])]);
+}
+
 const blocks = z.array(block).max(viewLimits.blocks).superRefine((list, context) => {
   const all = flatBlocks(list);
   const refuse = (problem: string) => context.addIssue({ code: 'custom', message: problem });
   if (all.length > viewLimits.blocks) refuse('Too many blocks');
   const seen = new Set<string>();
   const buttons = all.flatMap((item): { id: string }[] => {
-    if (item.type === 'actions' || item.type === 'notice' || item.type === 'empty' || item.type === 'text') return item.actions ?? [];
+    if (item.type === 'actions' || item.type === 'notice' || item.type === 'empty' || item.type === 'text' || item.type === 'footer') return item.actions ?? [];
     if (item.type === 'field') return item.changes ? [item] : [];
-    return item.type === 'heading' && item.back ? [item.back] : [];
+    return item.type === 'heading' ? [...(item.back ? [item.back] : []), ...(item.refresh ? [item.refresh] : [])] : [];
   });
+  if (list.some((item, index) => item.type === 'footer' && index !== list.length - 1)) refuse('A footer is the last block');
   if (new Set(buttons.map((item) => item.id)).size !== buttons.length) refuse('Action ids must be unique in a view');
-  for (const item of all) {
-    if (item.type !== 'list' && item.type !== 'field') continue;
-    if (seen.has(item.id)) refuse('List and field ids must be unique');
-    seen.add(item.id);
-    if (item.type !== 'field') continue;
+  const fields = viewFields(list);
+  for (const { id } of [...fields, ...all.flatMap((item) => item.type === 'list' || (item.type === 'text' && item.id) ? [{ id: item.id! }] : [])]) {
+    if (seen.has(id)) refuse('List and field ids must be unique');
+    seen.add(id);
+  }
+  for (const item of fields) {
     const choice = item.kind === 'select' || item.kind === 'segments' || item.kind === 'tabs';
     if (typeof item.value !== (item.kind === 'switch' ? 'boolean' : 'string')) refuse('A field value does not fit its kind');
     if (choice && !item.options?.some((option) => option.value === item.value)) refuse('A choice needs options that include its value');
@@ -135,7 +195,7 @@ export const viewContent = z.strictObject({ blocks });
 export type ViewContent = z.infer<typeof viewContent>;
 
 const values = z.record(id, z.union([z.string().max(viewLimits.valueBytes), z.boolean()]));
-const selected = z.record(id, z.array(id).max(viewLimits.rows));
+const selected = z.record(id, z.array(id).max(viewLimits.rows * 2));
 
 /** What the extension is told. `args` comes from main's own copy of the screen. */
 export const viewActionInput = z.strictObject({ id, args: json.optional(), values, selected });

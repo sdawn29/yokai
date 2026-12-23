@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario, replyParts } from '@yokai/workbench-contract';
+import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario, offeredNativeAgents, replyParts } from '@yokai/workbench-contract';
 import type { AccessLevel, AgentModelSettings, AgentSessionView, MockScenario, NativeModels, AgentAttachment } from '@yokai/workbench-contract';
 import { ArrowDownIcon, Button, ClockIcon, IconButton, Select, SlidersIcon, StopIcon, Tooltip, Notice, XIcon } from '@yokai/ui';
 import { paths } from '../../../config/constants';
@@ -368,7 +368,9 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
     </p>
     {showConnectionOptions && <div className="rule-t conversation-column flex shrink-0 flex-wrap items-center justify-between gap-2 py-3">
       <div className="min-w-0 text-xs text-muted">
-        {isNativeAgent(session.provider) && <p>To continue, enable this thread’s provider and configure its model in Settings → Local models.</p>}
+        {isNativeAgent(session.provider) && <p>{offeredNativeAgents.includes(session.provider)
+          ? 'To continue, enable this thread’s provider and configure its model in Settings → Local models.'
+          : 'Local models are turned off for now. You can still read this thread.'}</p>}
         {providerUnavailable && <Notice form="line" tone="caution">{providerName} is unavailable. Check Settings → Providers.</Notice>}
         {connectionError && !providerUnavailable && <Notice form="line">Couldn’t reconnect. {connectionError.message}</Notice>}
       </div>

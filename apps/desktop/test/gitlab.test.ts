@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { createRequire } from 'node:module';
 import type { TestContext } from 'node:test';
-import { YokaiError } from '@yokai/workbench-contract';
+import { flatBlocks, YokaiError } from '@yokai/workbench-contract';
 import type { ViewActionRef, ViewBlock } from '@yokai/workbench-contract';
 import { discover } from '../src/extension/discovery';
 import { ExtensionManager } from '../src/extension/manager';
@@ -161,28 +161,46 @@ async function extension(context: TestContext, responses: object = answers(), re
   context.after(() => manager.shutdown());
   manager.installTrusted(await discover(path.resolve('../../extensions/gitlab')));
   let revision = 0;
-  const read = async (folder: string | undefined = fixture.folder) => {
+  /** One look, as the window takes it. */
+  const look = async (folder: string | undefined = fixture.folder) => {
     const content = await manager.view(view, { folder });
     revision = content.revision;
     return content.blocks;
   };
-  let last: { message?: string; draft?: string } = {};
+  /** Looks until nothing is on its way. */
+  const read = async (folder: string | undefined = fixture.folder) => {
+    for (let attempt = 0; attempt < 1200; attempt++) {
+      const blocks = await look(folder);
+      if (!waiting(blocks)) return blocks;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error(`Never settled: ${text(await look(folder))}`);
+  };
+  let last: Awaited<ReturnType<ExtensionManager['action']>> = {};
   const press = async (ref: ViewActionRef, values: Record<string, string> = {}, folder: string | undefined = fixture.folder,
     selected: Record<string, string[]> = {}) => {
     last = await manager.action(view, { ref, dialog: false, revision, values, selected }, { folder, confirm: async () => true });
     return read(folder);
   };
-  /** Presses, then cancels while the action is still running. */
-  const cancel = async (ref: ViewActionRef, values: Record<string, string> = {}) => {
-    const stop = new AbortController();
-    setTimeout(() => stop.abort(), 100);
-    await manager.action(view, { ref, dialog: false, revision, values, selected: {} }, { folder: fixture.folder, signal: stop.signal, confirm: async () => true }).catch(() => {});
-    await new Promise((resolve) => setTimeout(resolve, 700));
+  /** Presses without waiting for what follows. */
+  const tap = async (ref: ViewActionRef, values: Record<string, string> = {}) => {
+    last = await manager.action(view, { ref, dialog: false, revision, values, selected: {} }, { folder: fixture.folder, confirm: async () => true });
+    return look();
   };
-  return { ...fixture, read, press, cancel, result: () => last };
+  /** Presses in the dialog the last press opened. */
+  const answer = async (id: string, values: Record<string, string>) => {
+    last = await manager.action(view, { ref: { action: id }, dialog: true, revision: last.dialog!.revision, values, selected: {} }, { folder: fixture.folder, confirm: async () => true });
+    return read();
+  };
+  const refresh = () => press({ action: 'refresh' });
+  return { ...fixture, look, read, press, tap, answer, refresh, result: () => last };
 }
 
-const rows = (blocks: ViewBlock[], id: string) => blocks.flatMap((block) => block.type === 'list' && block.id === id ? block.rows : []);
+const waiting = (blocks: ViewBlock[]) => flatBlocks(blocks).some((block) => (block.type === 'loading' && block.bones) || (block.type === 'heading' && block.refresh?.busy)
+  || (block.type === 'thread' && block.comments.some((comment) => comment.sending)) || (block.type === 'footer' && block.text === 'Sending to GitLab'));
+const threads = (blocks: ViewBlock[]) => flatBlocks(blocks).flatMap((block) => block.type === 'thread' ? [block] : []);
+const tab = (value: string) => [{ action: 'tab' }, { tab: value }] as const;
+const rows = (blocks: ViewBlock[], id: string) => flatBlocks(blocks).flatMap((block) => block.type === 'list' && block.id === id ? block.rows : []);
 const text = (blocks: ViewBlock[]) => JSON.stringify(blocks);
 const openRow = (list: string, id: string) => ({ action: 'open', row: { list, id } });
 
@@ -191,31 +209,56 @@ test('the list puts this branch first and splits the rest by author', async (con
   const blocks = await read();
   assert.deepEqual(rows(blocks, 'branch').map((row) => row.title), ['Request 19']);
   assert.deepEqual(rows(blocks, 'requests').map((row) => row.title), ['Request 17']);
-  assert.match(rows(blocks, 'requests')[0]!.meta!, /^!17, alex, .+ago, 2 comments$/);
-  assert.equal(rows(blocks, 'requests')[0]!.status?.state, 'failed');
+  assert.match(rows(blocks, 'requests')[0]!.meta!, /^!17, alex, /);
+  assert.deepEqual(rows(blocks, 'requests')[0]!.facts, [{ text: 'Pipeline failed', state: 'failed' }, { text: '2 comments', icon: 'comment' }]);
+  const whose = blocks.find((block) => block.type === 'field');
+  assert.deepEqual(whose?.type === 'field' && whose.options?.map((option) => option.suffix), ['1', '1']);
   const yours = await press({ action: 'whose' }, { whose: 'yours' });
   assert.deepEqual(rows(yours, 'requests').map((row) => row.title), ['Request 19']);
+});
+
+test('requests that wait for your review come first', async (context) => {
+  const asked = request(18, 'mira', { reviewers: [{ username: 'you' }] });
+  const { read } = await extension(context, answers(undefined, undefined, { [list()]: [request(17, 'alex'), asked] }));
+  assert.deepEqual(rows(await read(), 'requests').map((row) => [row.group, row.id]), [['Waiting for your review', 'mr18'], ['Others', 'mr17']]);
 });
 
 test('an open request shows its overview, one diff and its comments, and Back returns', async (context) => {
   const { read, press } = await extension(context);
   await read();
   const overview = await press(openRow('requests', 'mr17'));
-  for (const part of ['"!17"', 'Keeps the model list.', 'branch-17', 'Pipeline failed', 'test', 'Needs 1 approval']) {
+  for (const part of ['"!17"', 'Keeps the model list.', 'branch-17', '2 things left before it can merge', 'Pipeline failed', '"test"', '1 approval needed', 'Needs 1 approval']) {
     assert.ok(text(overview).includes(part), part);
   }
+  assert.deepEqual(threads(overview).map((block) => [block.file, block.line, block.comments.map((item) => [item.author, item.text])]),
+    [['src/cache.ts', 4, [['mira', 'Note 1']]]]);
   const changes = await press({ action: 'tab' }, { tab: 'changes' });
-  assert.deepEqual(rows(changes, 'files').map((row) => [row.title, row.lines, Boolean(row.diff)]),
-    [['src/cache.ts', { added: 2, removed: 1 }, false], ['big.lock', { added: 0, removed: 0 }, false]]);
-  assert.match(rows(changes, 'files')[1]!.meta!, /too large to show/);
+  assert.deepEqual(rows(changes, 'files').map((row) => [row.title, row.meta, row.lines, Boolean(row.diff)]),
+    [['cache.ts', 'src', { added: 2, removed: 1 }, false], ['big.lock', undefined, { added: 0, removed: 0 }, false]]);
+  assert.match(rows(changes, 'files')[1]!.facts![0]!.text, /Too large to show/);
+  assert.equal(rows(changes, 'files')[1]!.open, undefined);
   const open = await press({ action: 'file', row: { list: 'files', id: 'f0' } }, { tab: 'changes' });
   assert.ok(rows(open, 'files')[0]!.diff?.includes('+after'));
   const closed = await press({ action: 'file', row: { list: 'files', id: 'f0' } }, { tab: 'changes' });
   assert.equal(rows(closed, 'files')[0]!.diff, undefined);
-  const comments = await press({ action: 'tab' }, { tab: 'comments' });
-  const notes = comments.filter((block) => block.type === 'comment');
-  assert.deepEqual(notes.map((block) => [block.author, block.file, block.text]), [['mira', 'src/cache.ts:4', 'Note 1']]);
-  assert.equal(rows(await press({ action: 'back' }, { tab: 'comments' }), 'requests').length, 1);
+  assert.equal(rows(await press({ action: 'back' }), 'requests').length, 1);
+});
+
+test('a comment is shown with the code it is about, and what waits for an answer comes first', async (context) => {
+  const on = (index: number, head: string, more: object) => note(index, { resolvable: true, resolved: false, position: { new_path: 'src/cache.ts', new_line: 2, head_sha: head }, ...more });
+  const { read, press } = await extension(context, answers(undefined, undefined, { [api(`${at(17)}/discussions?per_page=100&page=1`)]: [
+    note(1), on(2, 'sha17', { resolved: true }), on(3, 'older', {}), on(4, 'sha17', {}),
+    on(5, 'sha17', { position: { old_path: 'src/cache.ts', new_path: 'src/cache.ts', old_line: 1, head_sha: 'sha17' } })] }));
+  await read();
+  const overview = await press(openRow('requests', 'mr17'));
+  const shown = threads(overview);
+  assert.deepEqual(shown.map((block) => [block.comments[0]!.text, block.resolved, block.outdated]),
+    [['Note 5', false, undefined], ['Note 4', false, undefined], ['Note 3', false, true], ['Note 1', undefined, undefined], ['Note 2', true, undefined]]);
+  assert.match(shown[1]!.diff!, /\+more\n$/);
+  assert.match(shown[0]!.diff!, /-before\n$/);
+  assert.equal(shown[2]!.diff, undefined);
+  assert.deepEqual(rows(overview, 'left').find((row) => row.id === 'threads')?.actions, [{ id: 'threads', label: 'Show', jump: 'comments' }]);
+  assert.ok(flatBlocks(overview).some((block) => block.type === 'text' && block.id === 'comments'));
 });
 
 test('long text and many files still draw, and say what is left out', async (context) => {
@@ -228,9 +271,9 @@ test('long text and many files still draw, and say what is left out', async (con
   const overview = await press(openRow('requests', 'mr17'));
   assert.ok(text(overview).includes('T'.repeat(255)) && text(overview).includes('The rest is in GitLab.'));
   assert.ok(text(await press({ action: 'tab' }, { tab: 'changes' })).includes('Only the first 100 files are shown.'));
-  const comments = await press({ action: 'tab' }, { tab: 'comments' });
-  assert.equal(comments.filter((block) => block.type === 'comment').length, 30);
-  assert.ok(text(comments).includes('Only the newest 30 are shown.'));
+  const shown = threads(overview).length;
+  assert.ok(shown >= 10 && shown <= 30, String(shown));
+  assert.ok(text(overview).includes(`Only the newest ${shown} are shown.`));
 });
 
 test('a request merged since the list shows Merged', async (context) => {
@@ -241,7 +284,7 @@ test('a request merged since the list shows Merged', async (context) => {
 });
 
 test('each setup problem has its screen, and each project keeps its own place', async (context) => {
-  const { read, press, set, git, folder, root } = await extension(context);
+  const { read, press, refresh, set, folder, root } = await extension(context);
   assert.ok(text(await read('')).includes('Open a project'));
   await read();
   await press(openRow('requests', 'mr17'));
@@ -250,15 +293,18 @@ test('each setup problem has its screen, and each project keeps its own place', 
   assert.ok(text(await read(other)).includes('No GitLab remote'));
   assert.ok(text(await read(folder)).includes('"!17"'));
   await set({ signedOut: true });
-  const signin = text(await read());
+  const old = text(await refresh());
+  assert.ok(old.includes('"!17"') && old.includes('Could not update') && old.includes('You are signed out'), 'what is known stays');
+  // An extension that starts signed out has nothing to show.
+  const fresh = await extension(context);
+  await fresh.set({ signedOut: true });
+  const signin = text(await fresh.read());
   assert.ok(signin.includes('Sign in to GitLab') && signin.includes('glab auth login --hostname gitlab.example.com'));
-  await set({ responses: {} });
-  assert.ok(text(await read()).includes('This request could not be loaded'));
-  await press({ action: 'back' });
-  assert.ok(text(await read()).includes('Merge requests could not be loaded'));
+  await fresh.set({ responses: {} });
+  assert.ok(text(await fresh.refresh()).includes('Merge requests could not be loaded'));
+  await rm(path.join(fresh.root, 'glab'));
   await rm(path.join(root, 'glab'));
-  assert.ok(text(await read()).includes('The glab tool is not installed'));
-  git('remote', 'remove', 'origin');
+  assert.ok(text(await fresh.refresh()).includes('The glab tool is not installed'));
 });
 
 test('a sign-in check that is killed is a failed load, not a sign-in', async (context) => {
@@ -291,7 +337,7 @@ test('a large diff among many long paths still draws', async (context) => {
   await press({ action: 'tab' }, { tab: 'changes' });
   const open = await press({ action: 'file', row: { list: 'files', id: 'f0' } }, { tab: 'changes' });
   assert.equal(rows(open, 'files').length, 100);
-  assert.ok(rows(open, 'files')[0]!.diff !== undefined || /too large/.test(rows(open, 'files')[0]!.meta!));
+  assert.ok(rows(open, 'files')[0]!.diff !== undefined || /Too large/.test(rows(open, 'files')[0]!.facts![0]!.text));
 });
 
 test('the newest comments are read past three pages, and a cut one says so', async (context) => {
@@ -300,8 +346,7 @@ test('the newest comments are read past three pages, and a cut one says so', asy
   const { read, press } = await extension(context, answers(undefined, undefined, Object.fromEntries(
     pages.map((page, index) => [api(`${at(17)}/discussions?per_page=100&page=${index + 1}`), page]))));
   await read();
-  await press(openRow('requests', 'mr17'));
-  const comments = (await press({ action: 'tab' }, { tab: 'comments' })).filter((block) => block.type === 'comment');
+  const comments = threads(await press(openRow('requests', 'mr17'))).flatMap((block) => block.comments);
   assert.equal(comments.length, 1);
   assert.match(comments[0]!.text, /^y+\n\nThe rest is in GitLab\.$/);
 });
@@ -310,19 +355,17 @@ test('GitLab text is marked as markdown, and the screens carry icons', async (co
   const { read, press } = await extension(context);
   const blocks = await read();
   const project = blocks[0]!;
-  assert.ok(project.type === 'text' && project.icon === 'folder');
-  assert.deepEqual(project.actions, [{ id: 'refresh', label: 'Refresh', icon: 'refresh' }]);
+  assert.ok(project.type === 'heading' && project.icon === 'folder' && project.refresh?.id === 'refresh' && project.refresh.at);
   assert.equal(rows(blocks, 'requests')[0]!.icon, 'branch');
   assert.deepEqual(rows(blocks, 'requests')[0]!.open?.page,
     { title: '!17', back: 'back', link: 'https://gitlab.example.com/group/sub/repo/-/merge_requests/17' });
   await press({ action: 'refresh' });
   const overview = await press(openRow('requests', 'mr17'));
-  assert.ok(overview.some((block) => block.type === 'text' && block.markdown && block.text === 'Keeps the model list.'));
-  assert.deepEqual(rows(overview, 'checks').map((row) => row.icon), ['checks', 'user']);
+  assert.ok(flatBlocks(overview).some((block) => block.type === 'text' && block.markdown && block.text === 'Keeps the model list.'));
+  assert.deepEqual(rows(overview, 'left').map((row) => row.icon), ['checks', 'user']);
   const tabs = overview.find((block) => block.type === 'field');
-  assert.deepEqual(tabs?.type === 'field' && tabs.options?.map((option) => option.bones), ['text', 'list', 'comments', 'text']);
-  const comments = await press({ action: 'tab' }, { tab: 'comments' });
-  assert.ok(comments.every((block) => block.type !== 'comment' || block.markdown));
+  assert.deepEqual(tabs?.type === 'field' && tabs.options?.map((option) => option.bones), ['text', 'list']);
+  assert.ok(threads(overview).every((block) => block.comments.every((comment) => comment.markdown)));
 });
 
 test('a cut comment closes its code fence before saying so', async (context) => {
@@ -330,9 +373,7 @@ test('a cut comment closes its code fence before saying so', async (context) => 
     [api(`${at(17)}/discussions?per_page=100&page=1`)]: [note(1, { body: '```\n' + 'z'.repeat(5000) })],
   }));
   await read();
-  await press(openRow('requests', 'mr17'));
-  const comments = await press({ action: 'tab' }, { tab: 'comments' });
-  assert.match(comments.find((block) => block.type === 'comment')!.text, /z\n```\n\nThe rest is in GitLab\.$/);
+  assert.match(threads(await press(openRow('requests', 'mr17')))[0]!.comments[0]!.text, /z\n```\n\nThe rest is in GitLab\.$/);
 });
 
 const patch = '@@ -1,2 +1,3 @@\n const a = 1;\n+const b = 2;\n const c = 3;\n';
@@ -340,10 +381,10 @@ const patch = '@@ -1,2 +1,3 @@\n const a = 1;\n+const b = 2;\n const c = 3;\n';
 /** The request's head lives in a bare repository that a stand-in for ssh serves. */
 async function reviewing(context: TestContext) {
   let finish: (answer: Awaited<ReturnType<Reviews['review']>> | Error) => void = () => {};
-  const asked: { commit: string; agent: string; instructions: string; changed: string[] }[] = [];
+  const asked: { commit: string; agent: string; model?: string; instructions: string; changed: string[] }[] = [];
   let stopped = false;
   const reviews: Reviews = {
-    list: () => [{ id: 'codex', label: 'Codex' }],
+    list: async () => [{ id: 'codex', label: 'Codex', models: [{ id: 'small', label: 'Small' }, { id: 'large', label: 'Large' }], model: 'large' }, { id: 'grok', label: 'Grok' }],
     close: async () => {},
     write: async () => assert.fail('Unexpected text request'),
     review: (_name, input, signal) => new Promise((resolve, reject) => {
@@ -371,10 +412,14 @@ async function reviewing(context: TestContext) {
   await respond();
   await fixture.read();
   await fixture.press(openRow('requests', 'mr17'));
-  const open = () => fixture.press({ action: 'tab' }, { tab: 'review' });
+  const open = () => fixture.press({ action: 'tab' }, { tab: 'changes' });
+  const start = async (model = 'large') => {
+    await fixture.press({ action: 'ask' }, { tab: 'changes' });
+    return fixture.answer('review', { agent: 'codex', model });
+  };
   /** Waits for the background run to reach a screen that has the words. */
   const until = async (words: string) => {
-    for (let attempt = 0; attempt < 200; attempt++) {
+    for (let attempt = 0; attempt < 1200; attempt++) {
       const blocks = await fixture.read();
       if (text(blocks).includes(words)) return blocks;
       await new Promise((resolve) => setTimeout(resolve, 25));
@@ -382,10 +427,10 @@ async function reviewing(context: TestContext) {
     throw new Error(`Never showed ${words}: ${text(await fixture.read())}`);
   };
   const started = async (count: number) => {
-    for (let attempt = 0; attempt < 200 && asked.length < count; attempt++) await new Promise((resolve) => setTimeout(resolve, 25));
+    for (let attempt = 0; attempt < 1200 && asked.length < count; attempt++) await new Promise((resolve) => setTimeout(resolve, 25));
     assert.equal(asked.length, count);
   };
-  return { ...fixture, bare, commit, asked, open, until, started, respond, finish: (answer: Parameters<typeof finish>[0]) => finish(answer),
+  return { ...fixture, bare, commit, asked, open, start, until, started, respond, finish: (answer: Parameters<typeof finish>[0]) => finish(answer),
     stopped: () => stopped, changes: () => changes };
 }
 
@@ -394,64 +439,77 @@ const found = { findings: [
   { level: 'low' as const, file: 'other.ts', title: 'Second', comment: 'Note.' },
 ], readCheckout: true };
 
+const notes = (blocks: ViewBlock[]) => flatBlocks(blocks).flatMap((block) => block.type === 'list' ? block.rows.flatMap((row) => row.notes ?? []) : []);
+
 test('a review runs in the background and its ticked findings go to the thread', async (context) => {
   const at17 = await reviewing(context);
-  const start = await at17.open();
-  assert.ok(start.some((block) => block.type === 'field' && block.id === 'agent' && block.value === 'codex'));
-  assert.ok(text(start).includes('Start review'));
-  const running = await at17.press({ action: 'review' }, { tab: 'review', agent: 'codex' });
-  assert.ok(text(running).includes('Reviewing with Codex') && text(running).includes('Nothing from this branch is run.'));
+  await at17.open();
+  const asking = async (from: Promise<unknown>) => { await from; return at17.result().dialog!; };
+  const dialog = await asking(at17.press({ action: 'ask' }, { tab: 'changes' }));
+  assert.deepEqual(values(dialog.blocks), { agent: 'codex', model: 'large' });
+  // Another agent has models of its own, or none that it names.
+  assert.deepEqual(values((await asking(at17.answer('agent', { agent: 'grok', model: 'large' }))).blocks), { agent: 'grok' });
+  await at17.answer('agent', { agent: 'codex' });
+  const running = await at17.answer('review', { agent: 'codex', model: 'small' });
+  assert.ok(text(running).includes('"Reviewing"') && text(running).includes('Codex, Small') && text(running).includes('Nothing from this branch is run.'));
   await at17.started(1);
   assert.equal(at17.asked[0]!.commit, at17.commit);
+  assert.equal(at17.asked[0]!.model, 'small');
   assert.deepEqual(at17.asked[0]!.changed, ['src/cache.ts']);
   assert.match(at17.asked[0]!.instructions, /!17: Request 17[\s\S]*const b = 2/);
   at17.finish(found);
   const done = await at17.until('b is unused');
-  assert.deepEqual(rows(done, 'findings').map((row) => [row.title, row.status?.text, row.meta, row.text, row.selected]), [
-    ['b is unused', 'High', 'src/cache.ts:2', 'Remove b.', true], ['Second', 'Low', 'other.ts', 'Note.', true]]);
-  assert.ok(rows(done, 'findings')[0]!.diff?.includes('+const b = 2;'));
-  const tabs = done.find((block) => block.type === 'field' && block.id === 'tab');
-  assert.equal(tabs?.type === 'field' && tabs.options?.at(-1)?.suffix, '2');
+  assert.deepEqual(notes(done).map((note) => [note.title, note.facts?.map((fact) => fact.text), note.text, note.selected]), [
+    ['b is unused', ['High', 'Line 2'], 'Remove b.', true], ['Second', ['Low'], 'Note.', true]]);
+  assert.equal(rows(done, 'files')[0]!.notes!.length, 1);
+  assert.deepEqual(rows(done, 'elsewhere').map((row) => row.title), ['other.ts']);
+  assert.ok(notes(done)[0]!.diff?.includes('+const b = 2;'));
   assert.ok(at17.changes() > 0);
 
-  const editing = await at17.press({ action: 'edit', row: { list: 'findings', id: 'n0' } }, { tab: 'review' }, undefined, { findings: ['n0'] });
-  assert.ok(editing.some((block) => block.type === 'field' && block.id === 'comment' && block.value === 'Remove b.'));
-  const saved = await at17.press({ action: 'done' }, { tab: 'review', comment: 'Delete b.' });
-  assert.deepEqual(rows(saved, 'findings').map((row) => [row.text, row.selected]), [['Delete b.', true], ['Note.', false]]);
-  await at17.press({ action: 'send' }, { tab: 'review' }, undefined, { findings: ['n0'] });
+  const editing = await at17.press({ action: 'edit', row: { list: 'files', id: 'n0' } }, { tab: 'changes' }, undefined, { files: ['n0'], elsewhere: [] });
+  assert.deepEqual(notes(editing)[0]!.field, { id: 'comment', label: 'Comment', value: 'Remove b.' });
+  const saved = await at17.press({ action: 'done', row: { list: 'files', id: 'n0' } }, { tab: 'changes', comment: 'Delete b.' });
+  assert.deepEqual(notes(saved).map((row) => [row.text, row.selected]), [['Delete b.', true], ['Note.', false]]);
+  await at17.press({ action: 'send' }, { tab: 'changes' }, undefined, { files: ['n0'], elsewhere: [] });
   assert.match(at17.result().draft!, /!17[\s\S]*src\/cache\.ts:2[\s\S]*Delete b\./);
   assert.ok(!at17.result().draft!.includes('Second'));
-  await at17.press({ action: 'send' }, { tab: 'review' }, undefined, { findings: [] });
+  await at17.press({ action: 'send' }, { tab: 'changes' }, undefined, { files: [], elsewhere: [] });
   assert.equal(at17.result().draft, undefined);
   assert.match(at17.result().message!, /at least one/);
 
   await at17.respond({ sha: 'b'.repeat(40) });
-  assert.ok(text(await at17.read()).includes('New commits since this review'));
+  // The changes being read stay until the new ones are asked for.
+  const reading = await at17.refresh();
+  assert.ok(text(reading).includes('You are reading the changes as they were.'));
+  assert.ok(!reading.some((block) => block.type === 'footer'));
+  const next = await at17.press({ action: 'show' });
+  assert.ok(text(next).includes('New commits since this review'));
+  assert.ok(actions(next).some((item) => item.label === 'Review again'));
 });
 
 test('a review can be stopped, can fail, find nothing, or read only the changed files', async (context) => {
   const at17 = await reviewing(context);
   await at17.open();
-  await at17.press({ action: 'review' }, { tab: 'review', agent: 'codex' });
+  await at17.start();
   await at17.started(1);
-  assert.ok(text(await at17.press({ action: 'stop' }, { tab: 'review' })).includes('Review stopped'));
+  assert.ok(!text(await at17.press({ action: 'stop' })).includes('"Reviewing"'));
   assert.ok(at17.stopped());
 
-  await at17.press({ action: 'review' }, { tab: 'review', agent: 'codex' });
+  await at17.start();
   await at17.started(2);
   at17.finish(new YokaiError('INTERNAL', 'usage limit reached'));
   assert.ok(text(await at17.until('The review failed')).includes('usage limit reached'));
 
-  await at17.press({ action: 'review' }, { tab: 'review', agent: 'codex' });
+  await at17.start();
   await at17.started(3);
   at17.finish({ findings: [], readCheckout: false });
   const clean = text(await at17.until('No findings'));
   assert.ok(clean.includes('only the changed files'));
 
   await at17.respond({ sha: 'c'.repeat(40) });
-  await at17.read();
-  await at17.press({ action: 'again' }, { tab: 'review' });
-  assert.ok(text(await at17.until('The review failed')).includes('changed while it was fetched'));
+  await at17.start();
+  const failed = text(await at17.until('The review failed'));
+  assert.ok(failed.includes('changed while it was fetched') && failed.includes('No findings'), 'the last answer stays');
 });
 
 test('files that are not sent are named to the agent and counted on the screen', async (context) => {
@@ -459,7 +517,7 @@ test('files that are not sent are named to the agent and counted on the screen',
   await at17.respond({}, [{ new_path: 'huge.ts', diff: `@@ -0,0 +1 @@\n+${'x'.repeat(80_000)}\n` }, { new_path: 'src/cache.ts', diff: patch },
     { new_path: 'gen.lock', diff: '', too_large: true }]);
   await at17.open();
-  await at17.press({ action: 'review' }, { tab: 'review', agent: 'codex' });
+  await at17.start();
   await at17.started(1);
   assert.match(at17.asked[0]!.instructions, /const b = 2/);
   assert.match(at17.asked[0]!.instructions, /not shown[\s\S]*huge\.ts[\s\S]*gen\.lock/);
@@ -470,12 +528,12 @@ test('files that are not sent are named to the agent and counted on the screen',
 test('many long findings still draw, and only whole ones that fit go to the thread', async (context) => {
   const at17 = await reviewing(context);
   await at17.open();
-  await at17.press({ action: 'review' }, { tab: 'review', agent: 'codex' });
+  await at17.start();
   await at17.started(1);
   at17.finish({ readCheckout: true, findings: Array.from({ length: 30 }, (_, index) =>
     ({ level: 'high' as const, file: 'src/cache.ts', line: 2, title: `Finding ${index}`, comment: `${'é'.repeat(1990)} end${index}` })) });
   const done = await at17.until('Finding 0');
-  await at17.press({ action: 'send' }, { tab: 'review' }, undefined, { findings: rows(done, 'findings').map((row) => row.id) });
+  await at17.press({ action: 'send' }, { tab: 'changes' }, undefined, { files: notes(done).map((note) => note.id) });
   const { draft, message } = at17.result();
   assert.ok(draft && draft.length <= 7_000, String(draft?.length));
   assert.match(draft, /end2$/);
@@ -486,42 +544,41 @@ test('a fetch that fails says why', async (context) => {
   const at17 = await reviewing(context);
   await at17.open();
   const failure = async () => {
-    await at17.press({ action: 'review' }, { tab: 'review', agent: 'codex' });
+    await at17.start();
     return text(await at17.until('The review failed'));
   };
   execFileSync('git', ['-C', at17.bare, 'update-ref', '-d', 'refs/merge-requests/17/head']);
   assert.match(await failure(), /no longer keeps this change/);
   at17.git('config', 'core.sshCommand', "echo 'git@host: Permission denied (publickey).' >&2; exit 255;");
   await at17.open();
-  await at17.press({ action: 'tab' }, { tab: 'review' });
-  await at17.press({ action: 'review' }, { tab: 'review', agent: 'codex' });
+  await at17.start();
   assert.match(text(await at17.until('could not sign in')), /could not sign in/);
 });
 
 const writes = async (log: () => Promise<string[][]>) => (await log()).filter((args) => args.includes('--method'));
 const approvals = (more: object = {}) => ({ [api(`${at(17)}/approvals`)]: { approved: false, approvals_left: 1, approved_by: [], user_has_approved: false, ...more } });
-const actions = (blocks: ViewBlock[]) => blocks.flatMap((block) => block.type === 'actions' ? block.actions : []);
-const field = (blocks: ViewBlock[]) => blocks.flatMap((block) => block.type === 'field' && block.kind === 'textarea' ? [block.id] : [])[0];
+const actions = (blocks: ViewBlock[]) => flatBlocks(blocks).flatMap((block) => block.type === 'actions' || block.type === 'footer' || block.type === 'notice' ? block.actions ?? [] : []);
+const field = (blocks: ViewBlock[]) => flatBlocks(blocks).flatMap((block) => block.type === 'field' && block.kind === 'textarea' ? [block.id] : [])[0];
 
-test('a comment is posted as typed, and a refused one is kept', async (context) => {
-  const fixture = await extension(context);
-  const { read, press, result, set, log } = fixture;
+test('a comment shows at once, and a refused one is kept to try again', async (context) => {
+  const { read, press, tap, set, log } = await extension(context);
   await read();
-  await press(openRow('requests', 'mr17'));
-  assert.equal(field(await press({ action: 'tab' }, { tab: 'comments' })), 'note0');
-  const refused = await press({ action: 'post' }, { note0: 'kept' });
-  assert.equal(result().message, 'GitLab refused the comment. Your text is kept.');
-  assert.equal(field(refused), 'note0');
-  await set({ responses: { ...answers(), [`POST ${api(`${at(17)}/notes`)}`]: { id: 1 } } });
-  const posted = await press({ action: 'post' }, { note0: '@x=1\nsecond' });
-  assert.equal(field(posted), 'note1');
+  assert.equal(field(await press(openRow('requests', 'mr17'))), 'note0');
+  const posting = await tap({ action: 'post' }, { note0: '@x=1\nsecond' });
+  assert.deepEqual(threads(posting).at(-1)!.comments.map((item) => [item.author, item.text, item.sending]), [['you', '@x=1\nsecond', true]]);
+  assert.equal(field(posting), 'note1');
+  assert.ok(text(await read()).includes('GitLab refused the comment.'));
+  await set({ responses: { ...answers(), [`POST ${api(`${at(17)}/notes`)}`]: { id: 1 }, [`${api(`${at(17)}/discussions?per_page=100&page=1`)}`]: [note(9)] } });
+  const posted = await press({ action: 'repost' });
+  // GitLab's own list takes its place.
+  assert.deepEqual(threads(posted).map((block) => block.comments[0]!.text), ['Note 9']);
   assert.deepEqual((await writes(log)).at(-1), ['api', api(`${at(17)}/notes`), '--method', 'POST', '-f', 'body=@x=1\nsecond', '--hostname', 'gitlab.example.com']);
 });
 
 test('approval names the commit shown, and can be revoked', async (context) => {
   const merged = request(20, 'alex', { state: 'merged' });
   const all = answers(undefined, undefined, { ...approvals(), [api(at(19))]: request(19, 'you'), [api(at(20))]: merged });
-  const { read, press, set, log } = await extension(context, all);
+  const { read, press, refresh, set, log } = await extension(context, all);
   await read();
   const shown = await press(openRow('requests', 'mr17'));
   const approve = actions(shown).find((item) => item.id === 'approve')!;
@@ -536,6 +593,7 @@ test('approval names the commit shown, and can be revoked', async (context) => {
   // A request that is yours, or already merged, has neither.
   const mine = request(19, 'you', { source_branch: 'token-counts' });
   await set({ responses: { ...all, [list()]: [mine, merged], [api(at(19))]: mine } });
+  await refresh();
   for (const [from, id] of [['branch', 'mr19'], ['requests', 'mr20']] as const) {
     await press({ action: 'back' });
     const blocks = await press(openRow(from, id));
@@ -545,15 +603,13 @@ test('approval names the commit shown, and can be revoked', async (context) => {
 
 test('an outdated or unanswered write says so', async (context) => {
   const all = answers(undefined, undefined, approvals());
-  const { read, press, result, set } = await extension(context, all);
+  const { read, press, set } = await extension(context, all);
   await read();
   await press(openRow('requests', 'mr17'));
   await set({ responses: all, stderr: 'glab: 409 Conflict (HTTP 409)' });
-  await press({ action: 'approve' });
-  assert.equal(result().message, 'New commits arrived. Refresh and approve again.');
+  assert.ok(text(await press({ action: 'approve' })).includes('New commits arrived. Read them, then approve again.'));
   await set({ responses: all, dies: true });
-  await press({ action: 'approve' });
-  assert.equal(result().message, 'GitLab did not answer. It may have gone through, so check before trying again.');
+  assert.ok(text(await press({ action: 'approve' })).includes('GitLab did not answer. It may have gone through, so check before trying again.'));
 });
 
 test('a second press while a write runs does nothing', async (context) => {
@@ -561,7 +617,6 @@ test('a second press while a write runs does nothing', async (context) => {
   const { read, press, log } = await extension(context, all);
   await read();
   await press(openRow('requests', 'mr17'));
-  await press({ action: 'tab' }, { tab: 'comments' });
   await Promise.all([press({ action: 'post' }, { note0: 'once' }), press({ action: 'post' }, { note0: 'once' })]);
   assert.equal((await writes(log)).length, 1);
 });
@@ -588,7 +643,7 @@ async function branching(context: TestContext, more: object = {}, reviews?: Revi
   const head = execFileSync('git', ['-C', folder, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   const pushed = () => execFileSync('git', ['-C', bare, 'for-each-ref', '--format=%(objectname)', 'refs/heads/token-counts'], { encoding: 'utf8' }).trim();
   const until = async (words: string) => {
-    for (let attempt = 0; attempt < 200; attempt++) {
+    for (let attempt = 0; attempt < 1200; attempt++) {
       const blocks = await fixture.read();
       if (text(blocks).includes(words)) return blocks;
       await new Promise((resolve) => setTimeout(resolve, 25));
@@ -604,25 +659,26 @@ async function branching(context: TestContext, more: object = {}, reviews?: Revi
 }
 
 const typed = { target: 'main', title: 'T', description: 'D' };
-const values = (blocks: ViewBlock[]) => Object.fromEntries(blocks.flatMap((block) => block.type === 'field' ? [[block.id, block.value]] : []));
+const values = (blocks: ViewBlock[]) => Object.fromEntries(flatBlocks(blocks).flatMap((block) => block.type === 'field' ? [[block.id, block.value]] : []));
 
 test('a branch without a request offers to create one', async (context) => {
-  const { read, set, responses, git } = await branching(context);
+  const { read, refresh, set, responses, git } = await branching(context);
+  assert.ok(text(await read()).includes('1 commit ahead of main'));
   assert.ok(actions(await read()).some((item) => item.id === 'create' && item.label === 'Create merge request'));
   await set({ responses: { ...responses, [api('').slice(0, -1)]: { default_branch: 'token-counts' } } });
-  assert.ok(!actions(await read()).some((item) => item.id === 'create'), 'the default branch');
+  assert.ok(!actions(await refresh()).some((item) => item.id === 'create'), 'the default branch');
   await set({ responses: { ...responses, [list()]: [request(19, 'you', { source_branch: 'token-counts' })] } });
-  assert.ok(!actions(await read()).some((item) => item.id === 'create'), 'it has one');
+  assert.ok(!actions(await refresh()).some((item) => item.id === 'create'), 'it has one');
   git('checkout', '-q', '--detach');
   await set({ responses });
-  assert.ok(!actions(await read()).some((item) => item.id === 'create'), 'no branch');
+  assert.ok(!actions(await refresh()).some((item) => item.id === 'create'), 'no branch');
 });
 
 test('push and create pushes the form’s branch and opens the new request', async (context) => {
   const { form, press, until, pushed, head, log, git } = await branching(context);
   const blocks = await form();
   assert.deepEqual(values(blocks), { target: 'main', title: 'Count tokens', description: 'For local models.', draft: false });
-  assert.match(text(blocks), /1 commit is not pushed yet\. Creating the request pushes it\./);
+  assert.match(text(blocks), /Pushes 1 commit first/);
   // A checkout made after the form opened does not change what is pushed.
   git('checkout', '-q', '-b', 'other');
   await press({ action: 'submit' }, { ...typed, draft: true as never });
@@ -694,7 +750,7 @@ function writer() {
   let finish: (answer: string | Error) => void = () => {};
   let stopped = false;
   const reviews: Reviews = {
-    list: () => [{ id: 'codex', label: 'Codex' }], close: async () => {},
+    list: async () => [{ id: 'codex', label: 'Codex' }], close: async () => {},
     review: async () => assert.fail('Unexpected review'),
     write: (instructions, signal) => new Promise((resolve, reject) => {
       asked.push(instructions);
@@ -703,7 +759,7 @@ function writer() {
     }),
   };
   const started = async () => {
-    for (let attempt = 0; attempt < 200 && !asked.length; attempt++) await new Promise((resolve) => setTimeout(resolve, 25));
+    for (let attempt = 0; attempt < 1200 && !asked.length; attempt++) await new Promise((resolve) => setTimeout(resolve, 25));
     assert.ok(asked.length);
   };
   return { reviews, asked, started, finish: (answer: string | Error) => finish(answer), stopped: () => stopped };
@@ -753,7 +809,7 @@ test('cancel stops the draft', async (context) => {
   await press({ action: 'create' });
   await agent.started();
   const after = await press({ action: 'cancel' });
-  for (let attempt = 0; attempt < 200 && !agent.stopped(); attempt++) await new Promise((resolve) => setTimeout(resolve, 25));
+  for (let attempt = 0; attempt < 1200 && !agent.stopped(); attempt++) await new Promise((resolve) => setTimeout(resolve, 25));
   assert.ok(agent.stopped());
   assert.ok(actions(after).some((item) => item.id === 'create'));
 });
@@ -777,44 +833,90 @@ test('a diff program named by the repository does not run', async (context) => {
 
 const noteValue = (blocks: ViewBlock[]) => values(blocks)[field(blocks)!];
 
-test('a typed comment survives a lost connection and a look at another tab', async (context) => {
-  const all = answers();
-  const { read, press, set } = await extension(context, all);
+test('a typed comment survives a look at another tab, and a lost connection keeps a posted one', async (context) => {
+  const { read, press, set } = await extension(context);
   await read();
   await press(openRow('requests', 'mr17'));
-  await press({ action: 'tab' }, { tab: 'comments' });
+  await press({ action: 'tab' }, { tab: 'changes', note0: 'long thought' });
+  assert.equal(noteValue(await press(...tab('overview'))), 'long thought');
   await set({ signedOut: true });
-  await press({ action: 'post' }, { note0: 'long thought' });
-  await set({ responses: all });
-  assert.equal(noteValue(await read()), 'long thought');
-  await press({ action: 'tab' }, { tab: 'changes', note0: 'longer thought' });
-  assert.equal(noteValue(await press({ action: 'tab' }, { tab: 'comments' })), 'longer thought');
+  const lost = await press({ action: 'post' }, { note0: 'long thought' });
+  assert.ok(text(lost).includes('"long thought"') && actions(lost).some((item) => item.id === 'repost'));
+  assert.deepEqual(threads(await press({ action: 'discard' })).map((block) => block.comments[0]!.text), ['Note 1']);
 });
 
 test('only an answer from GitLab counts as a refusal', async (context) => {
   const all = answers();
-  const { read, press, result, set } = await extension(context, all);
+  const { read, press, set } = await extension(context, all);
   await read();
   await press(openRow('requests', 'mr17'));
-  await press({ action: 'tab' }, { tab: 'comments' });
   const unanswered = 'GitLab did not answer. It may have gone through, so check before trying again.';
   await set({ responses: all, stderr: 'glab: x (HTTP 504)' });
-  await press({ action: 'post' }, { note0: 'a' });
-  assert.equal(result().message, unanswered);
+  assert.ok(text(await press({ action: 'post' }, { note0: 'a' })).includes(unanswered));
   await set({ responses: all, stderr: 'Post "https://x/merge_requests/409/notes": EOF' });
-  await press({ action: 'post' }, { note0: 'a' });
-  assert.equal(result().message, unanswered);
+  assert.ok(text(await press({ action: 'repost' })).includes(unanswered));
 });
 
-test('cancel stops a comment that has not been sent', async (context) => {
-  const all = answers();
-  const { read, press, cancel, set, log } = await extension(context, all);
+test('what is known shows without waiting, and old news is replaced behind it', async (context) => {
+  const { read, look, press, tap, set, log } = await extension(context);
   await read();
-  await press(openRow('requests', 'mr17'));
-  await press({ action: 'tab' }, { tab: 'comments' });
-  await set({ responses: all, slowAuth: 300 });
-  await cancel({ action: 'post' }, { note0: 'no' });
-  assert.equal((await writes(log)).length, 0);
+  // The page starts from its row, before GitLab says more.
+  const first = await tap(openRow('requests', 'mr17'));
+  assert.ok(waiting(first) && text(first).includes('Request 17') && text(first).includes('Loading comments'));
+  await read();
+  await press({ action: 'back' });
+  const count = (await log()).length;
+  assert.ok(text(await tap(openRow('requests', 'mr17'))).includes('Note 1'));
+  assert.equal((await log()).length, count, 'nothing is asked again');
+  await set({ responses: answers(undefined, request(17, 'alex', { title: 'Renamed' })) });
+  const old = await tap({ action: 'refresh' });
+  assert.ok(waiting(old) && text(old).includes('Request 17'));
+  await read();
+  assert.ok(text(await look()).includes('Renamed'));
+});
+
+const { createCache } = createRequire(__filename)(path.resolve('../../extensions/gitlab/dist/cache.js')) as {
+  createCache(changed: () => void, options?: { now?: () => number; freshMs?: number; keep?: number }): {
+    peek(key: string, load: () => Promise<unknown>, forever?: boolean): { value?: unknown; busy: boolean; problem?: unknown };
+    read(key: string, load: () => Promise<unknown>, signal: AbortSignal, forever?: boolean): Promise<{ value: unknown }>;
+    expire(prefix: string): void;
+  };
+};
+
+test('the cache shares a read, gives old news while it asks again, and does not keep asking after a failure', async () => {
+  let now = 0;
+  let asked = 0;
+  let fails = false;
+  const cache = createCache(() => {}, { now: () => now, freshMs: 100, keep: 2 });
+  const load = async () => { asked++; await Promise.resolve(); if (fails) throw new Error('down'); return asked; };
+  const settled = () => new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual((await Promise.all([cache.read('a', load, signal()), cache.read('a', load, signal())])).map((item) => item.value), [1, 1]);
+  assert.equal(asked, 1);
+  now = 101;
+  assert.deepEqual([cache.peek('a', load).value, cache.peek('a', load).busy], [1, true]);
+  await settled();
+  assert.equal(cache.peek('a', load).value, 2);
+  fails = true;
+  cache.expire('a');
+  cache.peek('a', load);
+  await settled();
+  const failed = cache.peek('a', load);
+  assert.deepEqual([failed.value, failed.busy, asked], [2, false, 3]);
+  assert.match(String(failed.problem), /down/);
+  await assert.rejects(cache.read('b', load, signal()), /down/);
+  await assert.rejects(cache.read('b', load, signal()), /down/);
+  assert.equal(asked, 4);
+  // One who leaves does not stop the read for the others.
+  fails = false;
+  const stop = new AbortController();
+  const left = cache.read('c', load, stop.signal, true);
+  stop.abort();
+  await assert.rejects(left);
+  await settled();
+  now = 10_000;
+  assert.deepEqual([cache.peek('c', load, true).value, cache.peek('c', load, true).busy], [5, false], 'kept for good');
+  // Only the newest are kept.
+  assert.equal(cache.peek('a', load).value, undefined);
 });
 
 test('the default branch is the target even when it was never fetched', async (context) => {

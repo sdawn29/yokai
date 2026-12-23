@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
+import { offeredNativeAgents } from '@yokai/workbench-contract';
 import { test } from 'node:test';
 import type { Locator, Page } from 'playwright-core';
 import { launchWorkbench, waitForImage, sidePane, openThread, filesProfile } from './workbench';
@@ -319,7 +320,8 @@ test('a long thread mounts only the turns near the view and stays at its end', {
   assert.equal(await page.evaluate(() => (CSS.highlights as unknown as Map<string, Set<Range>>).size), 0);
 });
 
-test('interleaved reply keeps text, tool calls and HTML in order after relaunch', { timeout: 45_000 }, async (context) => {
+// Plays its replies through a fake Ollama.
+test('interleaved reply keeps text, tool calls and HTML in order after relaunch', { timeout: 45_000, skip: !offeredNativeAgents.length && 'Local models are turned off' }, async (context) => {
   const server = createServer(async (req, res) => {
     if (req.url === '/api/show') return void res.end(JSON.stringify({ capabilities: ['completion', 'tools'] }));
     const body: Buffer[] = [];

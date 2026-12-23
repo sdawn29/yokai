@@ -22,8 +22,10 @@ const limits: Record<Reviewer, string> = {
   lmstudio: 'The model can only read and search the copy, and runs on this computer.',
 };
 
+export type ReviewModels = Pick<ReviewAgent, 'models' | 'model'>;
+
 export interface Reviews {
-  list(): ReviewAgent[];
+  list(): Promise<ReviewAgent[]>;
   review(extension: string, input: ReviewInput, signal: AbortSignal): Promise<ReviewResult>;
   /** Text from the instructions alone. One at a time. */
   write(instructions: string, signal: AbortSignal): Promise<string>;
@@ -31,8 +33,10 @@ export interface Reviews {
   close(): Promise<void>;
 }
 
-export function createReviews({ agents, external, native, confirm, checkout, write }: {
+export function createReviews({ agents, models, external, native, confirm, checkout, write }: {
   agents(): { id: Reviewer }[];
+  /** What the agent offers. Nothing when its list cannot be read. */
+  models(id: Reviewer): Promise<ReviewModels>;
   external(id: Reviewer): ExternalAgentFactory | undefined;
   native(id: Reviewer): NativeModel | undefined;
   confirm(question: Confirmation): Promise<boolean>;
@@ -43,6 +47,9 @@ export function createReviews({ agents, external, native, confirm, checkout, wri
   let active: { stop: AbortController; done: Promise<unknown> } | undefined;
 
   async function run(extension: string, input: ReviewInput, requested: AbortSignal, id: Reviewer) {
+    const offered = await models(id);
+    const chosen = offered.models?.find((item) => item.id === (input.model ?? offered.model));
+    if (input.model && !chosen) throw new YokaiError('INVALID_INPUT', `${agentProviderNames[id]} does not offer that model.`);
     const factory = external(id);
     const model = native(id);
     const deadline = new AbortController();
@@ -51,7 +58,7 @@ export function createReviews({ agents, external, native, confirm, checkout, wri
     try {
       const agreed = await confirm({
         title: `Let ${agentProviderNames[id]} review this change?`,
-        details: [`Asked by ${extension}`, input.folder, input.commit.slice(0, 12)],
+        details: [`Asked by ${extension}`, input.folder, input.commit.slice(0, 12), ...(chosen ? [`Model: ${chosen.label}`] : [])],
         body: `${limits[id]} Hooks and agent settings in the change are not used.${model ? '' : ' The code is sent to that agent’s model.'}`,
         confirm: 'Start review',
       });
@@ -63,7 +70,7 @@ export function createReviews({ agents, external, native, confirm, checkout, wri
           const { answer, readCheckout } = await nativeReview(model, copy, input.instructions, input.changed, signal);
           return { findings: readFindings(answer, copy), readCheckout };
         }
-        const answer = await externalText(factory!, undefined, 'review', reviewPrompt(input.instructions, true), answerChars, signal, copy);
+        const answer = await externalText(factory!, chosen?.id, 'review', reviewPrompt(input.instructions, true), answerChars, signal, copy);
         return { findings: readFindings(answer, copy), readCheckout: true };
       });
     } catch (error) {
@@ -76,7 +83,7 @@ export function createReviews({ agents, external, native, confirm, checkout, wri
   }
 
   return {
-    list: () => agents().map(({ id }) => ({ id, label: agentProviderNames[id] })),
+    list: () => Promise.all(agents().map(async ({ id }) => ({ id, label: agentProviderNames[id], ...await models(id) }))),
     async review(extension, input, requested) {
       if (active) throw new YokaiError('BUSY', 'Another review is running.');
       const id = agents().find((agent) => agent.id === input.agent)?.id;

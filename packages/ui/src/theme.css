@@ -216,6 +216,7 @@
 }
 
 @utility ui-focus-ring {
+  outline: none;
   background-color: var(--color-focus);
   @media (prefers-contrast: more) {
     outline: var(--ui-focus-width) solid var(--color-ink);

@@ -1,19 +1,27 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { turnPatches } from '@yokai/workbench-contract';
 import type { ViewAction, ViewBlock } from '@yokai/workbench-contract';
-import { ArrowRightIcon, BranchIcon, Button, Card, Checkbox, CheckboxIndicator, ChevronLeftIcon, CopyButton, FolderIcon, ListChecksIcon, MessageIcon, PencilIcon, RetryIcon, UserIcon, DiffIcon, EmptyState, FileTypeIcon,
+import { ArrowRightIcon, BranchIcon, Button, Card, Checkbox, CheckboxIndicator, Chevron, ChevronLeftIcon, ClockIcon, CopyButton, FilesPanelIcon, FolderIcon, ListChecksIcon, MessageIcon, PencilIcon, RetryIcon, UserIcon, DiffIcon, EmptyState, FileTypeIcon,
   FlatTabs, GlobeIcon, IconButton, Loading, Notice, PageGroup, PageHeading, SearchField, Segments, Select, Spinner, StatusLabel, SwitchRow,
   TextareaField, TextField } from '@yokai/ui';
 import { diffLineStyle, MarkdownReply } from '../../sessions';
 import { blockKeys } from '../screen-state';
+import { RowTree } from './row-tree';
 import type { Bones } from '../screen-state';
 import type { Screen } from './view-screen';
 
 type Of<Type extends ViewBlock['type']> = Extract<ViewBlock, { type: Type }>;
 const variants = { primary: 'primary', secondary: 'secondary', danger: 'danger' } as const;
 
-const icons = { branch: BranchIcon, checks: ListChecksIcon, user: UserIcon, folder: FolderIcon, refresh: RetryIcon, edit: PencilIcon };
+const icons = { branch: BranchIcon, checks: ListChecksIcon, user: UserIcon, folder: FolderIcon, refresh: RetryIcon, edit: PencilIcon,
+  comment: MessageIcon, clock: ClockIcon, diff: DiffIcon };
+
+/** Where a `jump` lands. */
+const place = (id: string | undefined) => id === undefined ? undefined : `block ${id}`;
+function jumpTo(from: Element, id: string) {
+  from.closest('[data-extension-view]')?.querySelector(`[data-place="${CSS.escape(place(id)!)}"]`)?.scrollIntoView({ block: 'start' });
+}
 
 /** An icon on the first line of the text beside it. */
 function LeadIcon({ name }: { name: keyof typeof icons }) {
@@ -21,21 +29,33 @@ function LeadIcon({ name }: { name: keyof typeof icons }) {
   return <span className="flex h-lh shrink-0 items-center self-start text-ui text-subtle"><Icon size={16} /></span>;
 }
 
+type Fact = Of<'facts'>['items'][number];
+function Facts({ items }: { items: readonly Fact[] }) {
+  return <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-subtle">
+    {items.map(({ text, icon, state }, index) => {
+      const Icon = icon && icons[icon];
+      return state ? <StatusLabel key={index} indicator={state}>{text}</StatusLabel>
+        : <span key={index} className="flex min-w-0 items-center gap-1 wrap-anywhere">{Icon && <Icon size={12} className="shrink-0" aria-hidden="true" />}{text}</span>;
+    })}
+  </span>;
+}
+
 function Actions({ actions, screen, row }: { actions?: ViewAction[]; screen: Screen; row?: { list: string; id: string } }) {
   if (!actions?.length) return null;
   return <div className="flex flex-wrap gap-2">
-    {actions.map(({ id, label, style, link, icon }) => {
-      const press = (detail: number) => {
+    {actions.map(({ id, label, style, link, icon, jump }) => {
+      const press = (detail: number, target: Element) => {
         if (detail > 1) return;
-        if (link) screen.open(link);
+        if (jump) jumpTo(target, jump);
+        else if (link) screen.open(link);
         else screen.act({ action: id, ...(row && { row }) });
       };
-      const disabled = !link && screen.pending;
+      const disabled = !link && !jump && screen.pending;
       const Icon = icon && icons[icon];
       return Icon
-        ? <IconButton key={id} label={label} disabled={disabled} onClick={(event) => press(event.detail)}>
+        ? <IconButton key={id} label={label} disabled={disabled} onClick={(event) => press(event.detail, event.currentTarget)}>
           {icon === 'refresh' && screen.spinning ? <Spinner /> : <Icon size={16} />}</IconButton>
-        : <Button key={id} variant={variants[style ?? 'secondary']} disabled={disabled} onClick={(event) => press(event.detail)}>{label}</Button>;
+        : <Button key={id} variant={variants[style ?? 'secondary']} disabled={disabled} onClick={(event) => press(event.detail, event.currentTarget)}>{label}</Button>;
     })}
   </div>;
 }
@@ -48,6 +68,7 @@ function RowText({ row, loading }: { row: Of<'list'>['rows'][number]; loading?: 
     <span className={`grid min-w-0 flex-1 ${row.lines ? '' : 'basis-40'}`}>
       <span className="text-ui wrap-anywhere">{row.title}</span>
       {row.meta && <span className="text-xs text-subtle wrap-anywhere">{row.meta}</span>}
+      {row.facts && <span className="pt-1"><Facts items={row.facts} /></span>}
     </span>
     {loading ? <Spinner /> : row.lines && <span className="font-mono text-xs">
       <span className="text-positive">+{row.lines.added}</span> <span className="text-danger">-{row.lines.removed}</span>
@@ -56,25 +77,53 @@ function RowText({ row, loading }: { row: Of<'list'>['rows'][number]; loading?: 
   </>;
 }
 
+type Row = Of<'list'>['rows'][number];
+
+/** What is said about a row. Its code is left out while the row's own diff is open. */
+function RowNote({ note, list, open, screen }: { note: NonNullable<Row['notes']>[number]; list: string; open: boolean; screen: Screen }) {
+  const { field } = note;
+  return <div className="rule-t bg-raised/40">
+    <div className="flex items-start gap-2 p-3">
+      {note.selected !== undefined && <span className="flex h-lh items-center text-ui"><Checkbox aria-label={`Select ${note.title}`}
+        checked={screen.ticked[list]?.includes(note.id) ?? false}
+        onCheckedChange={(on) => screen.setTicked(list, note.id, on === true)}><CheckboxIndicator /></Checkbox></span>}
+      <div className="grid min-w-0 flex-1 gap-1">
+        <span className="text-ui font-semibold wrap-anywhere">{note.title}</span>
+        {note.facts && <Facts items={note.facts} />}
+        {!field && note.text && <p className="m-0 whitespace-pre-wrap text-ui text-muted wrap-anywhere">{note.text}</p>}
+      </div>
+      {!field && <Actions actions={note.actions} screen={screen} row={{ list, id: note.id }} />}
+    </div>
+    {field && <div className="grid justify-items-end gap-2 px-3 pb-3 [&>:first-child]:w-full">
+      <TextareaField label={field.label} rows={3} value={String(screen.values[field.id] ?? field.value)} onChange={(event) => screen.setValue(field.id, event.target.value)} />
+      <Actions actions={note.actions} screen={screen} row={{ list, id: note.id }} />
+    </div>}
+    {!open && !field && note.diff && <DiffLines file={note.title} text={note.diff} />}
+  </div>;
+}
+
 function List({ block, screen }: { block: Of<'list'>; screen: Screen }) {
   const [query, setQuery] = useState('');
+  const [tree, setTree] = useState(block.tree === 'open');
   const heading = useId();
+  const items = useRef<HTMLDivElement>(null);
   const ticked = screen.ticked[block.id] ?? [];
   const wanted = query.trim().toLowerCase();
   const rows = wanted ? block.rows.filter((row) => `${row.title} ${row.meta ?? ''}`.toLowerCase().includes(wanted)) : block.rows;
-  return <PageGroup label={block.label} id={heading}>
-    {block.searchable && <SearchField page label={`Search ${block.label}`} value={query}
-      onChange={(event) => setQuery(event.target.value)} />}
-    <ul role="list" className="ui-inset overflow-hidden">
-      {rows.map((row) => {
-        const loading = screen.loading?.list === block.id && screen.loading.id === row.id;
-        return <li key={row.id} className="not-first:rule-t">
+  const groups = [...new Set(rows.map((row) => row.group))];
+  const press = (row: Row) => screen.act({ action: row.open!.id, row: { list: block.id, id: row.id } });
+  const search = block.searchable && <SearchField page label={`Search ${block.label}`} value={query}
+    onChange={(event) => setQuery(event.target.value)} />;
+  const drawn = (shown: readonly Row[]) => <ul role="list" className="ui-inset overflow-hidden">
+    {shown.map((row) => {
+      const loading = screen.loading?.list === block.id && screen.loading.id === row.id;
+      return <li key={row.id} data-row={row.id} className="scroll-mt-3 not-first:rule-t">
         <div className="ui-row flex-wrap">
           {block.selectable && <Checkbox aria-label={`Select ${row.title}`} checked={ticked.includes(row.id)}
             onCheckedChange={(on) => screen.setTicked(block.id, row.id, on === true)}><CheckboxIndicator /></Checkbox>}
           {row.open
             ? <button type="button" disabled={screen.pending} aria-expanded={row.lines ? Boolean(row.diff) : undefined}
-              onClick={(event) => { if (event.detail <= 1) screen.act({ action: row.open!.id, row: { list: block.id, id: row.id } }); }}
+              onClick={(event) => { if (event.detail <= 1) press(row); }}
               className="ui-press flex min-w-0 flex-1 basis-40 flex-wrap items-center gap-2 rounded-field border-0 bg-transparent p-0 text-start text-ink">
               <RowText row={row} loading={loading} />
             </button>
@@ -84,10 +133,53 @@ function List({ block, screen }: { block: Of<'list'>; screen: Screen }) {
         {row.text && <p className="rule-t m-0 px-3 py-2 text-ui text-muted wrap-anywhere whitespace-pre-wrap">{row.text}</p>}
         {loading ? <div role="status" aria-label="Loading changes" className="rule-t grid gap-2 p-3"><Bone width="w-4/5" /><Bone /><Bone width="w-3/5" /></div>
           : row.diff !== undefined && <DiffLines file={row.title} text={row.diff} />}
+        {row.notes?.map((note) => <RowNote key={note.id} note={note} list={block.id} open={row.diff !== undefined} screen={screen} />)}
       </li>;
-      })}
-    </ul>
-  </PageGroup>;
+    })}
+  </ul>;
+  if (block.tree) {
+    return <div className="@container"><PageGroup label={block.label} id={heading}
+      action={<IconButton label={tree ? 'Hide file tree' : 'Show file tree'} aria-pressed={tree} onClick={() => setTree(!tree)}><FilesPanelIcon size={16} /></IconButton>}>
+      {search}
+      <div ref={items} className={`grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-3 ${tree ? '@[30rem]:grid-cols-[12rem_minmax(0,1fr)]' : ''}`}>
+        {tree && <div className="ui-inset min-w-0 p-1 @[30rem]:sticky @[30rem]:top-0"><RowTree rows={rows} onChoose={(row) => {
+          if (row.open && row.diff === undefined && !screen.pending) press(row);
+          items.current?.querySelector(`[data-row="${CSS.escape(row.id)}"]`)?.scrollIntoView({ block: 'start' });
+        }} /></div>}
+        {drawn(rows)}
+      </div>
+    </PageGroup></div>;
+  }
+  if (groups.length > 1 || groups[0] !== undefined) {
+    return <div className="grid min-w-0 gap-3">{search}
+      {groups.map((group, index) => <PageGroup key={group ?? ''} label={group ?? block.label} id={`${heading}${index}`}>{drawn(rows.filter((row) => row.group === group))}</PageGroup>)}</div>;
+  }
+  return <PageGroup label={block.label} id={heading}>{search}{drawn(rows)}</PageGroup>;
+}
+
+function Thread({ block }: { block: Of<'thread'> }) {
+  const [open, setOpen] = useState(!block.resolved);
+  const file = block.file && `${block.file}${block.line ? `:${block.line}` : ''}`;
+  const title = <>
+    <span className="min-w-0 flex-1 text-start">{file
+      ? <span className="flex items-start gap-2 text-xs"><span className="flex h-lh shrink-0 items-center"><FileTypeIcon path={block.file!} size={16} /></span><code className="text-muted wrap-anywhere">{file}</code></span>
+      : <span className="text-xs text-muted">Not on a file</span>}</span>
+    {block.resolved !== undefined && <StatusLabel indicator={block.resolved ? 'on' : 'attention'}>{block.resolved ? 'Resolved' : 'Unresolved'}</StatusLabel>}
+  </>;
+  return <article className="ui-inset min-w-0 overflow-hidden">
+    {block.resolved ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+      className="ui-press ui-row w-full border-0 bg-transparent text-start text-ink hover:bg-raised">{title}<Chevron open={open} /></button>
+      : (file || block.resolved !== undefined) && <div className="ui-row">{title}</div>}
+    {open && <>
+      {block.diff ? <DiffLines file={file ?? 'the change'} text={block.diff} />
+        : block.outdated && <p className="rule-t m-0 px-3 py-2 text-xs text-subtle">Made on an earlier commit</p>}
+      {block.comments.map((comment, index) => <div key={index} aria-busy={comment.sending} className={`grid gap-1 p-3 not-first:rule-t ${comment.sending ? 'opacity-60' : ''}`}>
+        <span className="flex items-center gap-2 text-xs text-subtle"><span className="font-semibold text-ink">{comment.author}</span>{comment.sending ? <><Spinner />Posting</> : comment.time}</span>
+        {comment.markdown ? <div className="min-w-0"><MarkdownReply text={comment.text} /></div>
+          : <p className="m-0 whitespace-pre-wrap text-ui text-muted wrap-anywhere">{comment.text}</p>}
+      </div>)}
+    </>}
+  </article>;
 }
 
 function Field({ block, screen }: { block: Of<'field'>; screen: Screen }) {
@@ -102,7 +194,7 @@ function Field({ block, screen }: { block: Of<'field'>; screen: Screen }) {
   const options = block.options ?? [];
   // Tabs that do not fit a narrow pane wrap; none is cut off.
   if (block.kind === 'tabs') return <div className="min-w-0 [&_[role=tablist]]:flex-wrap">
-    <FlatTabs label={block.label} value={text} onChange={change}
+    <FlatTabs tight label={block.label} value={text} onChange={change}
       tabs={options.map(({ value, label, suffix }) => ({ value, label, suffix }))} />
   </div>;
   return <div className="grid min-w-0 justify-items-start gap-1">
@@ -146,24 +238,54 @@ const bones: Record<Bones['shape'], ReactNode> = {
   comments: <>{[0, 1].map((item) => <div key={item} className="grid gap-2"><Bone width="w-2/5" /><Bone /><Bone width="w-3/5" /></div>)}</>,
 };
 
-function Heading({ block, screen }: { block: Of<'heading'>; screen: Screen }) {
-  const { back, link } = block;
-  if (!back && !link) return <PageHeading title={block.title} description={block.description} />;
+const minute = 60_000;
+function age(at: number, now: number) {
+  const minutes = Math.floor(Math.max(0, now - at) / minute);
+  return minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} hr ago`;
+}
+
+/** How old what is shown is, kept true while it stays on screen. */
+function Updated({ at, busy }: { at?: number; busy?: boolean }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), minute / 2);
+    return () => clearInterval(timer);
+  }, []);
+  return <span role="status" className="shrink-0 text-xs text-subtle">{busy ? 'Updating' : at === undefined ? '' : age(at, Math.max(now, at))}</span>;
+}
+
+export function Heading({ block, screen }: { block: Of<'heading'>; screen: Screen }) {
+  const { back, link, refresh, icon } = block;
+  if (!back && !link && !refresh) return <PageHeading title={block.title} description={block.description} />;
+  const Icon = icon && icons[icon];
+  const busy = refresh?.busy || screen.spinning;
   return <div className="flex items-center gap-1">
     {back && <IconButton label="Back" onClick={() => screen.back(back.id)}><ChevronLeftIcon size={16} /></IconButton>}
+    {Icon && <span className="grid size-control shrink-0 place-items-center text-subtle"><Icon size={16} /></span>}
     <h2 className="m-0 min-w-0 flex-1 text-ui font-semibold wrap-anywhere">{block.title}</h2>
+    {refresh && <Updated at={refresh.at} busy={busy} />}
+    {refresh && <IconButton label="Refresh" disabled={screen.pending || busy} onClick={(event) => { if (event.detail <= 1) screen.act({ action: refresh.id }); }}>
+      {busy ? <Spinner /> : <RetryIcon size={16} />}</IconButton>}
     {link && <IconButton label="Open in browser" onClick={() => screen.open(link)}><GlobeIcon size={16} /></IconButton>}
   </div>;
 }
 
+export function Footer({ block, screen }: { block: Of<'footer'>; screen: Screen }) {
+  return <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+    {block.text && <span className="min-w-0 flex-1 text-xs text-subtle">{block.text}</span>}
+    <Actions actions={block.actions} screen={screen} />
+  </div>;
+}
+
 function Text({ block, screen }: { block: Of<'text'>; screen: Screen }) {
+  if (block.label) return <h3 data-place={place(block.id)} className="ui-group-label m-0 scroll-mt-3">{block.text}</h3>;
   if (block.strong) return <h3 className="m-0 min-w-0 text-base font-semibold wrap-anywhere">{block.text}</h3>;
   if (block.copy) return <div className="flex min-w-0 items-center gap-2">
     <code className="min-w-0 flex-1 text-xs wrap-anywhere">{block.text}</code>
     <CopyButton label="Copy command" onCopy={() => screen.copy(block.text)} />
   </div>;
   if (block.markdown) return <MarkdownReply text={block.text} />;
-  const line = <p className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere text-ui">{block.text}</p>;
+  const line = <p data-place={place(block.id)} className={`m-0 min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere ${block.quiet ? 'text-xs text-subtle' : 'text-ui'}`}>{block.text}</p>;
   if (!block.icon && !block.actions) return line;
   return <div className="flex min-w-0 items-center gap-2">
     <div className="flex min-w-0 flex-1 gap-2">
@@ -197,11 +319,15 @@ function Block({ block, screen }: { block: ViewBlock | Bones; screen: Screen }) 
     case 'status': return <div><StatusLabel indicator={block.state} tint>{block.text}</StatusLabel></div>;
     case 'notice': return <Notice tone={block.tone} title={block.title}
       actions={block.actions && <Actions actions={block.actions} screen={screen} />}>{block.text}</Notice>;
-    case 'loading': return <Loading>{block.text}</Loading>;
+    case 'loading': return block.bones ? <div role="status" aria-label={block.text} className="grid w-full content-start gap-3">{bones[block.bones]}</div>
+      : <Loading>{block.text}</Loading>;
     case 'empty': return <EmptyState title={block.title} description={block.description}
       action={block.actions && <Actions actions={block.actions} screen={screen} />} />;
-    case 'list': return <List block={block} screen={screen} />;
-    case 'field': return <Field block={block} screen={screen} />;
+    case 'facts': return <Facts items={block.items} />;
+    case 'thread': return <Thread block={block} />;
+    case 'footer': return <Footer block={block} screen={screen} />;
+    case 'list': return <div data-place={place(block.id)} className="min-w-0 scroll-mt-3"><List block={block} screen={screen} /></div>;
+    case 'field': return <div data-place={place(block.id)} className="min-w-0 scroll-mt-3"><Field block={block} screen={screen} /></div>;
     case 'diff': return <Diff block={block} />;
     case 'actions': return <Actions actions={block.actions} screen={screen} />;
     case 'command': return <div><Button variant="secondary" disabled={screen.pending}

@@ -52,6 +52,8 @@ test('the slash menu cards can be entered, moved through and chosen from with th
   await message.press('ArrowRight');
   await active.waitFor();
   await message.press('ArrowDown');
+  // Down moves inside the card, not to the next row behind it.
+  assert.notEqual(await model.getAttribute('data-highlighted'), null);
   // Escape leaves the card and keeps the menu.
   await message.press('Escape');
   await active.waitFor({ state: 'detached' });

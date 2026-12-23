@@ -4,7 +4,13 @@ import path from 'node:path';
 import { z } from 'zod';
 import { extensionId, YokaiError } from '@yokai/workbench-contract';
 
-const trusted = z.strictObject({ id: extensionId, root: z.string().min(1).max(4096), hash: z.string().regex(/^[a-f0-9]{64}$/), enabled: z.boolean() });
+/** What the manifest asked for when it was trusted, so a later question can say what is new. */
+const declared = z.strictObject({
+  version: z.string().max(80), programs: z.array(z.string().max(64)).max(8), reviews: z.boolean(), writes: z.boolean(),
+  endpoint: z.string().max(4096).optional(),
+});
+export type Declared = z.infer<typeof declared>;
+const trusted = z.strictObject({ id: extensionId, root: z.string().min(1).max(4096), hash: z.string().regex(/^[a-f0-9]{64}$/), enabled: z.boolean(), declared: declared.optional() });
 const stored = z.strictObject({ version: z.literal(1), extensions: z.array(trusted).max(64) });
 export type Trusted = z.infer<typeof trusted>;
 

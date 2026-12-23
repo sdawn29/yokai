@@ -48,6 +48,8 @@ export const agentProvider = z.enum(['mock', ...externalAgentProvider.options, .
 export type AgentProvider = z.infer<typeof agentProvider>;
 export type NativeAgentProvider = z.infer<typeof nativeAgentProvider>;
 export type ExternalAgentProvider = z.infer<typeof externalAgentProvider>;
+/** The local models Yokai offers. None for now; `nativeAgentProvider.options` turns them back on. */
+export const offeredNativeAgents: readonly NativeAgentProvider[] = [];
 export function isNativeAgent(provider: AgentProvider): provider is NativeAgentProvider {
   return nativeAgentProvider.safeParse(provider).success;
 }

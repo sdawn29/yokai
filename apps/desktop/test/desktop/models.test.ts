@@ -226,7 +226,10 @@ test('Home scopes threads to a whole project and supports the unified model pick
   // The composer box uses the sidebar fill, a step above the canvas.
   assert.equal(await background(composerBox), 'rgb(22, 22, 22)');
   assert.equal(await send.isDisabled(), true);
-  assert.equal(await send.evaluate((element) => getComputedStyle(element).color), 'rgb(148, 148, 148)');
+  assert.equal(await send.evaluate(async (element) => {
+    await Promise.all(element.getAnimations().map((animation) => animation.finished));
+    return getComputedStyle(element).color;
+  }), 'rgb(148, 148, 148)');
   const idleIcon = await send.locator('svg').innerHTML();
   await message.fill('One line\nTwo lines\nThree lines');
   // The box grows on the next frames, so wait for them.

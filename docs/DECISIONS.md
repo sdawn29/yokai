@@ -17,7 +17,7 @@ Yokai is a clean-slate, general-purpose desktop harness with a public extension 
 
 ## Dependency API checks
 
-- Workbench motion uses the existing React and browser animation APIs. The installed `@ui-sdk/react` 0.1.0-beta.24 component guides document `--collapsible-panel-height`, `--tree-group-height` and the popup and panel starting and ending style attributes. The SDK owns mounting, focus and dismissal. Only the presentation changes.
+- Workbench motion uses the existing React and browser animation APIs. The installed `@ui-sdk/react` 0.1.0-beta.26 component guides document `--collapsible-panel-height`, `--tree-group-height` and the popup and panel starting and ending style attributes. The SDK owns mounting, focus and dismissal. Only the presentation changes.
 
 Versions resolved in `pnpm-lock.yaml` are the reproducible baseline. Development was verified with Node.js 24.14.1 and pnpm 12.9.1.
 
@@ -29,7 +29,7 @@ Versions resolved in `pnpm-lock.yaml` are the reproducible baseline. Development
 - Zod 4.6.7, Ajv 8.20.0 and semver 7.8.6. Use strict data schemas and structured parsing errors, compile synchronous draft-07 tool schemas and validate manifest release versions. [Zod](https://zod.dev/api) · [Ajv](https://ajv.js.org/json-schema.html) · [node-semver](https://github.com/npm/node-semver)
 - Use ESLint 10.16.0 flat config with typescript-eslint 8.74.0, Node's built-in test runner and child-process APIs for core checks, and Playwright Core 1.65.2 for the Electron smoke test. [ESLint](https://eslint.org/docs/latest/use/configure/configuration-files) · [typescript-eslint](https://typescript-eslint.io/getting-started/) · [Node test runner](https://nodejs.org/api/test.html) · [Node child processes](https://nodejs.org/api/child_process.html) · [Playwright Electron](https://playwright.dev/docs/api/class-electron)
 - Use TanStack Router 1.171.0 with hash history, TanStack Query 5.108.4 for revisioned async data and Zustand 5.1.0 for layout state. Axios 1.22.0 reads static browser-preview fixtures. [Router](https://tanstack.com/router/latest/docs/guide/history-types) · [Query](https://tanstack.com/query/latest/docs/framework/react/guides/query-options) · [Zustand](https://zustand.docs.pmnd.rs/reference/apis/create) · [Axios](https://axios.rest/pages/advanced/create-an-instance)
-- Use UI SDK React and Core 0.1.0-beta.24, Tailwind CSS 4.3.5 for shared grayscale styling, and Storybook 11.0.2 with its React and Vite framework. UI SDK React components stay in the UI package. The workbench and Storybook each load the UI SDK Core layer declaration before Tailwind and import its defaults into Tailwind's components layer. [UI SDK React](https://ui-sdk.dev/docs/react/installation) · [Tailwind Vite integration](https://tailwindcss.com/docs/installation/using-vite) · [Storybook React and Vite](https://storybook.js.org/docs/get-started/frameworks/react-vite)
+- Use UI SDK React and Core 0.1.0-beta.26, Tailwind CSS 4.3.5 for shared grayscale styling, and Storybook 11.0.2 with its React and Vite framework. UI SDK React components stay in the UI package. The workbench and Storybook each load the UI SDK Core layer declaration before Tailwind and import its defaults into Tailwind's components layer. [UI SDK React](https://ui-sdk.dev/docs/react/installation) · [Tailwind Vite integration](https://tailwindcss.com/docs/installation/using-vite) · [Storybook React and Vite](https://storybook.js.org/docs/get-started/frameworks/react-vite)
 
 - Use the Solar linear icon set (`@iconify-json/solar` 1.2.18, rendered inline like the Catppuccin file icons) for every workbench glyph, replacing Phosphor. Its 1.5 px strokes, round caps and soft corners match the squircle surfaces. The UI package maps each named export to one Solar icon, which inherits the text color; Solar has no bare plus or cross, so those two are drawn to its stroke. The small `web.css` control-mark masks in `src/glyphs/` are redrawn as Solar-style strokes (round caps, 2 px on a 24 grid). Provider logos remain brand images, and the Yokai mark is one inline SVG path that takes the text color. [Solar icons](https://icones.js.org/collection/solar)
 
@@ -85,7 +85,7 @@ Adopt the project-local `.agents/skills/<name>/SKILL.md` convention. The first s
 
 ## Conversation activity
 
-Conversation Activity uses structured tool and plan notifications from the pinned ACP v1 SDK 2.12.1 and execution status reported by Yokai’s shared tool runner. The activity panel uses the UI SDK React 0.1.0-beta.24 Collapsible. SQLite retains bounded approval decisions, tool input and output, edit diffs with their expanded context, and the subagent log. Plans and approval arguments stay in memory. [ACP tool calls](https://agentclientprotocol.com/protocol/v1/tool-calls) · [ACP agent plan](https://agentclientprotocol.com/protocol/v1/agent-plan)
+Conversation Activity uses structured tool and plan notifications from the pinned ACP v1 SDK 2.12.1 and execution status reported by Yokai’s shared tool runner. The activity panel uses the UI SDK React 0.1.0-beta.26 Collapsible. SQLite retains bounded approval decisions, tool input and output, edit diffs with their expanded context, and the subagent log. Plans and approval arguments stay in memory. [ACP tool calls](https://agentclientprotocol.com/protocol/v1/tool-calls) · [ACP agent plan](https://agentclientprotocol.com/protocol/v1/agent-plan)
 
 Use Lowlight 3.3.0 with every highlight.js grammar for Files previews and diffs. Select the language from the file's name or ending and render tokens as text. A diff highlights each side as a whole file, so a comment or string that spans lines keeps its colour. Unknown formats use plain text. Colours are Catppuccin Mocha, shared with code blocks in replies. [Lowlight](https://github.com/wooorm/lowlight)
 
@@ -205,6 +205,12 @@ On December 16, 2026, at the project owner's request, Yokai asks before an agent
 
 Not verified: Grok Build with more than one project folder, and the dialog followed by a real reply from each CLI in the app.
 
+On December 23, 2026 the question began to list what the folder can run (mock `docs/mocks/trust-dialog.html`). Files and formats come from each vendor's documentation, not from running the CLIs:
+
+- One file can serve several agents. Grok Build also loads `.claude/settings.json` hooks and rules, `.mcp.json` and `.cursor/mcp.json` (its bundled guide, `10-hooks.md`, `07-mcp-servers.md` and `22-permissions-and-safety.md`), and Cursor runs Claude Code's hooks ([third-party hooks](https://cursor.com/docs/reference/third-party-hooks)). Either can be turned off there, which Yokai does not read, so rows say *can run*.
+- Codex skips a project's hooks until they are reviewed in Codex ([hooks](https://developers.openai.com/codex/hooks)), and the row says so. Its `config.toml` and Grok Build's are shown as written, which avoids a TOML parser.
+- Claude Code: [hooks](https://code.claude.com/docs/en/hooks), [MCP](https://code.claude.com/docs/en/mcp) and the helper commands in [settings](https://code.claude.com/docs/en/settings-reference). `.cursor/cli.json` is read by the installed `cursor-agent` 2026.12.15; its allow list was not found in Cursor's current pages.
+
 ## Git actions from the window (December 17, 2026)
 
 Writes use the installed Git's porcelain (`add`, `commit`, `switch`, `restore`, `stash`, `pull`, `push`, `revert`) with the person's own config, so hooks, signing and credential helpers behave as they do in a terminal. Reads keep the hardened plumbing above. There is no staging area: a commit takes the checked files as they are on disk, and a partly staged file is marked. Diverged branches ask for rebase or merge each time. Tested with temporary repositories and a local bare remote on Git 2.54.0, macOS; sign-in failures are recognized from Git's messages and have not been tried against a real host. [git commit](https://git-scm.com/docs/git-commit) · [git switch](https://git-scm.com/docs/git-switch) · [git restore](https://git-scm.com/docs/git-restore)
@@ -224,3 +230,7 @@ A visual in a reply is a tool call, not a format one agent's own app understands
 ## One briefing for every agent (December 17, 2026)
 
 What an agent must know to write for Yokai is one text (`yokai-context.ts`), so no provider is a special case, and each adapter sends it by the best channel its agent has. It names a tool only when that agent was given it. Codex's developer instructions for the thread take the place of a `developer_instructions` set in the person's Codex config. ACP has no instruction field, so Cursor and Grok Build get it once, ahead of the first prompt, and a long session that compacts its history may lose it.
+
+## Local models turned off (December 23, 2026)
+
+At the project owner's request, Ollama and LM Studio are hidden until there is time to work on them. One list, `offeredNativeAgents`, is empty: no native provider is created, and Settings, the Model picker, reviews and title requests leave them out. The provider names stay in the contract so saved threads, settings and preferences still load. The Electron tests that need a local model are skipped while the list is empty; the adapter unit tests still run.

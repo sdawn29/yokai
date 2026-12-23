@@ -178,3 +178,9 @@ export async function changeText(folder: string, branch: string, target: string,
     diff: await git(folder, signal, 'diff', '--no-ext-diff', '--no-textconv', `${from}...${head}`),
   };
 }
+
+/** How many commits a branch has beyond the target, as of the last fetch. Unknown when that was never fetched. */
+export async function ahead(folder: string, branch: string, target: string, signal: AbortSignal) {
+  const count = await git(folder, signal, 'rev-list', '--count', `refs/remotes/origin/${target}..refs/heads/${branch}`).then(Number).catch(() => NaN);
+  return Number.isSafeInteger(count) ? count : undefined;
+}

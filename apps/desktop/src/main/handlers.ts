@@ -19,9 +19,8 @@ import {
 } from '../projects/workspace-git';
 import { searchWorkspaceFiles } from '../projects/workspace-search';
 import {
-  actionSchemas, agentProviderNames, externalAgentProvider, isExternalAgent, modelSettingsFromCatalog, YokaiError,
+  agentProviderNames, externalAgentProvider, isExternalAgent, modelSettingsFromCatalog, offeredNativeAgents, YokaiError,
 } from '@yokai/workbench-contract';
-import type { NativeAgentProvider } from '@yokai/workbench-contract';
 import { running } from '../agents/attention';
 import { exportThreads } from '../storage/thread-export';
 import { installedEditors, openInEditor } from './editor';
@@ -33,7 +32,8 @@ import {
   window, withDialog,
 } from './runtime';
 import { addExtension, manager, removeExtension, setExtensionEnabled, savedTokens, updateExtensionCredential, readView, runViewAction } from './extensions';
-import { catalogs, knownCatalog, nativeProvider, requestedModel, requireExternalProvider, saveCatalog } from './providers';
+import { catalogs, knownCatalog, nativeProvider, requestedModel, requireExternalProvider } from './providers';
+import { loadCatalog } from './model-catalogs';
 import { agentFeed, agents, applyPreferences, history, showNotification } from './agents';
 import { operations, run, runExternal } from './operations';
 import {
@@ -61,8 +61,8 @@ async function diagnostics() {
     `${process.platform} ${process.arch} ${process.getSystemVersion()}`,
     ...externalAgentProvider.options.map((provider) => `${agentProviderNames[provider]}: ${!external[provider].enabled ? 'off'
       : external[provider].available ? 'available' : 'not found'}`),
-    ...Object.entries(local).map(([provider, { enabled, configured }]) =>
-      `${agentProviderNames[provider as NativeAgentProvider]}: ${!enabled ? 'off' : configured ? 'configured' : 'no model'}`),
+    ...offeredNativeAgents.map((provider) =>
+      `${agentProviderNames[provider]}: ${!local[provider].enabled ? 'off' : local[provider].configured ? 'configured' : 'no model'}`),
     `Projects: ${(await projects.list()).length}`,
     `Threads: ${state.sessions.length}`,
     ...(state.historyError ? [`History: ${state.historyError}`] : []),
@@ -278,7 +278,7 @@ export const handlers: IpcHandlers = {
       return { outcome: 'done' as const };
     }
     // Writing runs the repository's hooks, filters and remote helpers.
-    if (action.type !== 'init' && !await trustFolders([repository.folder])) {
+    if (action.type !== 'init' && !await trustFolders([repository.folder], { action })) {
       throw new YokaiError('FORBIDDEN', 'Yokai changes repositories only in folders you trust.');
     }
     if (blockedWhileRunning.has(action.type)) {
@@ -320,22 +320,8 @@ export const handlers: IpcHandlers = {
       signal.throwIfAborted();
       return agents.discoverCommands(provider, roots, signal);
     })),
-  listAgentModels: ({ requestId, provider, projectId }) => runExternal(requestId, provider, async (executable, signal) => {
-    const { models: cachedModels } = catalogs[provider];
-    return withReadableRoots(projectId ? await projects.workspaces(projectId) : undefined, async ([workspace, ...additionalRoots]) => {
-      if (!workspace) throw new YokaiError('NOT_FOUND', 'This project is unavailable.');
-      signal.throwIfAborted();
-      const models = provider === 'grok' ? await previewGrok(executable, signal)
-        : provider === 'codex' ? await previewCodex(executable, workspace, signal)
-        : provider === 'cursor' ? await previewCursor(executable, workspace, signal)
-        : await claudeCatalog(loadClaudeSdk, executable, workspace, additionalRoots, signal);
-      signal.throwIfAborted();
-      const catalog = actionSchemas.listAgentModels.result.parse(models);
-      cachedModels.set(projectId, catalog);
-      if (provider !== 'codex') saveCatalog(provider, executable, catalog, projectId);
-      return catalog;
-    });
-  }),
+  listAgentModels: ({ requestId, provider, projectId }) =>
+    runExternal(requestId, provider, (executable, signal) => loadCatalog(provider, executable, signal, projectId)),
   previewAgentModel: ({ requestId, provider, modelId, scope }) => runExternal(requestId, provider, async (executable, signal) => {
     const thread = scope?.kind === 'thread' ? agents.snapshot().sessions.find(({ id }) => id === scope.sessionId) : undefined;
     if (scope?.kind === 'thread' && !thread) throw new YokaiError('NOT_FOUND', 'This thread is unavailable.');
@@ -396,7 +382,7 @@ export const handlers: IpcHandlers = {
     const external = isExternalAgent(provider) ? requireExternalProvider(provider) : undefined;
     const model = requestedModel(provider, modelId, projectId);
     const roots = await agentRoots(provider, projectId);
-    if (!roots || quitting || external && !await trustFolders(roots)) return null;
+    if (!roots || quitting || external && !await trustFolders(roots, { provider })) return null;
     external?.controller.signal.throwIfAborted();
     const sessionId = agents.create(provider, roots, projectId, model, modelSettings);
     if (access) agents.setAccess({ sessionId, access });
@@ -408,7 +394,7 @@ export const handlers: IpcHandlers = {
     if (!provider || !isExternalAgent(provider)) throw new YokaiError('FORBIDDEN', 'This reply cannot be forked.');
     return runExternal(requestId, provider, (_executable, signal) => agents.fork(sessionId, turnId, async (roots, projectId) => {
       await validateAgentRoots(roots, projectId);
-      await requireTrustedRoots(roots);
+      await requireTrustedRoots(roots, { provider });
     }, signal));
   },
   resumeAgentSession: async ({ sessionId }) => {
@@ -418,7 +404,7 @@ export const handlers: IpcHandlers = {
         throw new YokaiError('CANCELLED', 'Workbench is closing');
       }
       await validateAgentRoots(roots, projectId);
-      await requireTrustedRoots(roots);
+      await requireTrustedRoots(roots, { provider: agents.snapshot().sessions.find(({ id }) => id === sessionId)?.provider });
     });
     return null;
   },
@@ -452,7 +438,7 @@ export const handlers: IpcHandlers = {
         external.controller.signal.throwIfAborted();
         if (quitting || window !== owner || owner.isDestroyed()) throw new YokaiError('CANCELLED', 'Workbench is closing');
         if (!roots) throw new YokaiError('CANCELLED', 'Workspace selection was cancelled.');
-        await requireTrustedRoots(roots);
+        await requireTrustedRoots(roots, { provider });
         return roots;
       }, async (roots, projectId) => {
         if (quitting || !owner || window !== owner || owner.isDestroyed()) throw new YokaiError('CANCELLED', 'Workbench is closing');
@@ -477,7 +463,7 @@ export const handlers: IpcHandlers = {
       const external = isExternalAgent(args.provider) ? requireExternalProvider(args.provider) : undefined;
       const model = requestedModel(args.provider, args.modelId, projectId);
       const roots = args.provider === 'mock' ? [] : await agentRoots(args.provider, projectId, standaloneRoot);
-      if (external && roots && !await trustFolders(roots)) return undefined;
+      if (external && roots && !await trustFolders(roots, { provider: args.provider })) return undefined;
       external?.controller.signal.throwIfAborted();
       return roots && !quitting && window === owner && !owner.isDestroyed() ? { roots, model } : undefined;
     });

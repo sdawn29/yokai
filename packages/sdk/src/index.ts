@@ -63,6 +63,8 @@ export interface ViewAction {
   link?: string;
   /** Draws the button as its icon alone. */
   icon?: ViewIcon;
+  /** Scrolls to the `text`, `list` or `field` with this id. The extension is not called. */
+  jump?: string;
 }
 
 /** What pressing a row or a Back button does. */
@@ -71,7 +73,38 @@ export interface ViewPress {
   args?: Json;
 }
 
-export type ViewIcon = 'branch' | 'checks' | 'user' | 'folder' | 'refresh' | 'edit';
+export type ViewIcon = 'branch' | 'checks' | 'user' | 'folder' | 'refresh' | 'edit' | 'comment' | 'clock' | 'diff';
+
+/** A few words with an icon, or with a state's own shape. */
+export interface ViewFact {
+  text: string;
+  icon?: ViewIcon;
+  state?: ViewState;
+}
+
+/** Something said about a row, such as a review finding. */
+export interface ViewNote {
+  id: string;
+  title: string;
+  facts?: ViewFact[];
+  text?: string;
+  /** Drawn only while the row's own diff is closed. */
+  diff?: string;
+  /** Present when the note can be ticked. Ticked notes are in `selected` under the list's id. */
+  selected?: boolean;
+  actions?: ViewAction[];
+  /** A text area in place of the text. */
+  field?: { id: string; label: string; value: string };
+}
+
+/** One comment of a thread. `sending` draws it as on its way. */
+export interface ViewComment {
+  author: string;
+  time: string;
+  text: string;
+  markdown?: boolean;
+  sending?: boolean;
+}
 
 export interface ViewRow {
   id: string;
@@ -88,18 +121,31 @@ export interface ViewRow {
   text?: string;
   /** Drawn under the row. */
   diff?: string;
+  /** Rows of one group stand together under its name. */
+  group?: string;
+  facts?: ViewFact[];
+  notes?: ViewNote[];
 }
 
 export type ViewLeafBlock =
-  | { type: 'text'; text: string; strong?: boolean; copy?: boolean; markdown?: boolean; icon?: ViewIcon; actions?: ViewAction[] }
-  | { type: 'heading'; title: string; description?: string; back?: ViewPress; link?: string }
+  | { type: 'text'; text: string; strong?: boolean; copy?: boolean; markdown?: boolean; icon?: ViewIcon; actions?: ViewAction[];
+    /** The small heading of a group, or a line that steps back. */
+    label?: boolean; quiet?: boolean; id?: string }
+  | { type: 'heading'; title: string; description?: string; back?: ViewPress; link?: string; icon?: ViewIcon;
+    /** A refresh button, and how old what is shown is. `at` is in milliseconds since 1970. */
+    refresh?: { id: string; at?: number; busy?: boolean } }
+  | { type: 'facts'; items: ViewFact[] }
+  /** `diff` is the code it is about. `outdated` says it was made on code since changed. A resolved thread starts closed. */
+  | { type: 'thread'; file?: string; line?: number; resolved?: boolean; diff?: string; outdated?: boolean; comments: ViewComment[] }
   | { type: 'branches'; source: string; target: string }
   | { type: 'comment'; author: string; time: string; file?: string; text: string; markdown?: boolean }
   | { type: 'status'; text: string; state: ViewState }
   | { type: 'notice'; tone: 'info' | 'caution' | 'danger'; title: string; text: string; actions?: ViewAction[] }
-  | { type: 'loading'; text: string }
+  | { type: 'loading'; text: string; bones?: 'text' | 'list' | 'comments' }
   | { type: 'empty'; title: string; description?: string; actions?: ViewAction[] }
-  | { type: 'list'; id: string; label: string; selectable?: boolean; searchable?: boolean; rows: ViewRow[] }
+  | { type: 'list'; id: string; label: string; selectable?: boolean; searchable?: boolean;
+    /** Offers a tree of the rows, whose `meta` is their folder. */
+    tree?: 'open' | 'closed'; rows: ViewRow[] }
   | {
     type: 'field'; id: string; label: string; kind: 'text' | 'textarea' | 'select' | 'switch' | 'segments' | 'tabs';
     value: string | boolean; options?: { value: string; label: string; suffix?: string; bones?: 'text' | 'list' | 'comments' }[]; changes?: boolean;
@@ -123,6 +169,8 @@ export interface ViewContainerBlock {
 export type ViewBlock =
   | ViewLeafBlock
   | ViewContainerBlock
+  /** Held at the foot of a pane or dialog. The last block. */
+  | { type: 'footer'; text?: string; actions: ViewAction[] }
   | { type: 'columns'; main: (ViewLeafBlock | ViewContainerBlock)[]; side: (ViewLeafBlock | ViewContainerBlock)[] };
 
 export interface ViewContent {
@@ -212,6 +260,10 @@ export interface ReviewFinding {
 export interface ReviewAgent {
   id: string;
   label: string;
+  /** The models it offers, when Yokai knows them. */
+  models?: { id: string; label: string }[];
+  /** The one the person chose for it, or its own default. */
+  model?: string;
 }
 
 export interface ReviewInput {
@@ -220,6 +272,8 @@ export interface ReviewInput {
   /** A commit the folder's repository already holds. */
   commit: string;
   agent: string;
+  /** One of the agent's `models`. Left out, it is the agent's `model`. */
+  model?: string;
   /** What the change is: its title, description and diff. At most 80,000 characters. */
   instructions: string;
   /** Paths the change touches, for a model that cannot read the files itself. */

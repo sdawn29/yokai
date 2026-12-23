@@ -89,3 +89,15 @@ test('a file opens in its own row, and Back and Refresh keep the list with a tur
   assert.deepEqual(pendingScreen(listScreen, { action: 'refresh' }, {}), { blocks: listScreen, spinning: true });
   assert.equal(pendingScreen(requestScreen, { action: 'something' }, {}), undefined);
 });
+
+test('a note is ticked and typed in like a row and a field', () => {
+  const blocks: ViewBlock[] = [{ type: 'list', id: 'files', label: 'Files', rows: [{ id: 'f0', title: 'a.ts',
+    notes: [{ id: 'n0', title: 'Unused', selected: true, field: { id: 'comment', label: 'Comment', value: 'Remove' } }, { id: 'n1', title: 'Slow', selected: true }] }] }];
+  const state = tick(edit(receive(emptyScreen(), blocks), 'comment', 'Mine'), 'files', 'n1', false);
+  assert.deepEqual(payload(receive(state, blocks)), { values: { comment: 'Mine' }, selected: { files: ['n0'] } });
+});
+
+test('the refresh of a heading turns in place', () => {
+  const blocks: ViewBlock[] = [{ type: 'heading', title: 'group/repo', refresh: { id: 'refresh' } }];
+  assert.deepEqual(pendingScreen(blocks, { action: 'refresh' }, {}), { blocks, spinning: true });
+});

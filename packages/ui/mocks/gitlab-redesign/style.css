@@ -1,0 +1,13 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+@import "../../src/theme.css";
+@source "../../src";
+@source ".";
+#root :is(code, pre, .font-mono) { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+#comments { scroll-margin-top: 12px; }
+/* Names every block on the pane, so the mock can be read as extension code. */
+.show-blocks [data-block] { outline: 1px dashed var(--color-edge); outline-offset: 1px; }
+.show-blocks [data-block][data-new] { outline-color: var(--color-info); }
+.show-blocks [data-block]::before { content: attr(data-block); display: block; width: fit-content; font: 10px/14px ui-monospace, Menlo, monospace; color: var(--color-subtle); }
+.show-blocks [data-block][data-new]::before { content: attr(data-block) " (new)"; color: var(--color-info); }

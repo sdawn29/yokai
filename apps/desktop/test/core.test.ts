@@ -2974,12 +2974,12 @@ test('view content refuses nesting, duplicates and oversize content', () => {
   const cases: Record<string, unknown[]> = {
     unknown: [{ type: 'html', html: '<b>' }],
     nested: [{ type: 'columns', main: [{ type: 'columns', main: [], side: [] }], side: [] }],
-    blocks: Array.from({ length: 41 }, () => text),
-    counted: [{ type: 'columns', main: Array.from({ length: 20 }, () => text), side: Array.from({ length: 20 }, () => text) }],
+    blocks: Array.from({ length: 101 }, () => text),
+    counted: [{ type: 'columns', main: Array.from({ length: 50 }, () => text), side: Array.from({ length: 50 }, () => text) }],
     tooDeep: [{ type: 'row', blocks: [{ type: 'row', blocks: [{ type: 'row', blocks: [{ type: 'row', blocks: [] }] }] }] }],
     columnsInRow: [{ type: 'row', blocks: [{ type: 'columns', main: [], side: [] }] }],
     space: [{ type: 'row', padding: 10, blocks: [] }],
-    nestedCount: [{ type: 'row', blocks: Array.from({ length: 40 }, () => text) }],
+    nestedCount: [{ type: 'row', blocks: Array.from({ length: 100 }, () => text) }],
     nestedFields: [{ type: 'row', blocks: [field] }, { type: 'column', blocks: [field] }],
     fields: [field, field],
     rows: [{ type: 'list', id: 'l', label: 'L', rows: Array.from({ length: 201 }, (_, index) => row(index)) }],
@@ -3245,6 +3245,39 @@ test('pressing a row or Back sends what main has, and a link is never sent', () 
   assert.throws(() => send('other', { list: 'files', id: 'f' }), { code: 'INVALID_REQUEST' });
 });
 
+test('notes, threads, a footer and a refresh time are accepted and checked', () => {
+  const footer = { type: 'footer', text: 'Needs 1 approval', actions: [{ id: 'approve', label: 'Approve' }] };
+  const files = { type: 'list', id: 'files', label: '1 file', tree: 'closed', rows: [{ id: 'f0', title: 'a.ts', meta: 'src', group: 'Changed', facts: [{ text: 'Large' }],
+    notes: [{ id: 'n0', title: 'Unused', facts: [{ text: 'High', state: 'failed' }], selected: true, diff: '@@ -1 +1 @@\n-a\n+b',
+      field: { id: 'comment', label: 'Comment', value: 'Remove' }, actions: [{ id: 'done', label: 'Done', args: 0 }] }] }] };
+  const blocks = [
+    { type: 'heading', title: '!17', icon: 'folder', refresh: { id: 'refresh', at: 1, busy: false } },
+    { type: 'facts', items: [{ text: 'Open', state: 'off' }, { text: 'alex', icon: 'user' }] },
+    { type: 'text', text: 'Comments', label: true, id: 'comments' },
+    { type: 'thread', file: 'src/a.ts', line: 4, resolved: false, diff: '@@ -1 +1 @@\n+b', comments: [{ author: 'mira', time: 'now', text: 'Why?' }] },
+    { type: 'actions', actions: [{ id: 'show', label: 'Show', jump: 'comments' }] },
+    { type: 'loading', text: 'Loading', bones: 'list' }, files, footer,
+  ];
+  const parsed = viewContent.safeParse({ blocks });
+  assert.ok(parsed.success, parsed.error?.message);
+  const screens = new Screens();
+  const revision = screens.store('view', 'view', parsed.data.blocks);
+  const send = (action: string, row?: { list: string; id: string }) => screens.resolve('view',
+    { ref: { action, ...(row && { row }) }, dialog: false, revision, values: { comment: 'x' }, selected: { files: ['n0'] } }).input;
+  assert.deepEqual(send('done', { list: 'files', id: 'n0' }), { id: 'done', args: 0, values: { comment: 'x' }, selected: { files: ['n0'] } });
+  assert.equal(send('refresh').id, 'refresh');
+  assert.equal(send('approve').id, 'approve');
+  assert.throws(() => send('show'), { code: 'INVALID_REQUEST' }, 'a jump stays in the window');
+  const refused = {
+    footerFirst: [footer, files],
+    sameNote: [{ ...files, rows: [{ ...files.rows[0], id: 'n0' }] }],
+    sameField: [files, { type: 'field', id: 'comment', label: 'C', kind: 'text', value: '' }],
+    jumpAndLink: [{ type: 'actions', actions: [{ id: 'a', label: 'A', jump: 'x', link: 'https://a.invalid' }] }],
+    emptyThread: [{ type: 'thread', comments: [] }],
+  };
+  for (const [name, wrong] of Object.entries(refused)) assert.equal(viewContent.safeParse({ blocks: wrong }).success, false, name);
+});
+
 test('turning an extension off is queued at once, so quitting waits for it', async (context) => {
   const folder = await mkdtemp(path.join(tmpdir(), 'yokai-trust-'));
   context.after(() => rm(folder, { recursive: true, force: true }));
@@ -3284,7 +3317,7 @@ test('an extension asks for a review only when its manifest says so, for a folde
   const asked: { name: string; folder: string }[] = [];
   let aborted = false;
   const { manager } = harness(context, undefined, undefined, {
-    list: () => [{ id: 'mock', label: 'Mock agent' }],
+    list: async () => [{ id: 'mock', label: 'Mock agent' }],
     close: async () => {},
     write: async () => assert.fail('Unexpected text request'),
     async review(name, input, signal) {

@@ -74,12 +74,30 @@ test('Yokai asks once before an agent runs in a folder, and remembers the answer
     return prompt;
   };
 
+  // Enough to need scrolling in the dialog.
+  const servers = Array.from({ length: 40 }, (_, index) => [`server-${index}`, { command: 'never-run' }]);
+  await writeFile(path.join(workspace, '.mcp.json'), JSON.stringify({ mcpServers: Object.fromEntries(servers) }));
   await chooseFolder(application);
   let asked = application.waitForEvent('window');
   await send(page);
   let prompt = await question(asked);
-  assert.equal(await prompt.evaluate(() => 'yokai' in window), false);
   assert.equal(await prompt.getByRole('button', { name: 'Cancel' }).evaluate((button) => button === document.activeElement), true);
+  // Focus on Cancel must not have scrolled the question away.
+  assert.equal(await prompt.getByRole('dialog').evaluate((dialog) => dialog.scrollTop), 0);
+  await prompt.getByText('Cursor is about to start in this folder.').waitFor();
+  const row = prompt.getByRole('button', { name: /40 MCP servers/ });
+  assert.equal(await row.getAttribute('aria-expanded'), 'true');
+  await prompt.getByText('server-0: never-run', { exact: true }).waitFor();
+  await row.press('Enter');
+  assert.equal(await prompt.getByText('server-0: never-run', { exact: true }).count(), 0);
+  await row.press('Enter');
+  // The answers stay in reach however long the list is, and nothing shows below them.
+  const agree = prompt.getByRole('button', { name: 'Trust folder' });
+  assert.ok(await agree.evaluate((button) => {
+    const [bar, dialog] = [button.parentElement!.getBoundingClientRect(), button.closest('[role="dialog"]')!.getBoundingClientRect()];
+    return dialog.bottom <= innerHeight && Math.abs(bar.bottom - dialog.bottom) <= 2;
+  }));
+  assert.equal(await prompt.evaluate(() => 'yokai' in window), false);
   if (process.env.YOKAI_SCREENSHOTS) await prompt.screenshot({ path: path.join(process.env.YOKAI_SCREENSHOTS, 'folder-trust.png') });
   let closed = prompt.waitForEvent('close');
   // The view closes on the way down, so the key may have nowhere to come up.

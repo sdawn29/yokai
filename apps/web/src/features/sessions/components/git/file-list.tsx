@@ -5,10 +5,12 @@ import { splitName } from '../workspace-names';
 import { statusName, statusStyle } from './types';
 import type { ChangedFile } from './types';
 
-interface Folder { name: string; path: string; folders: Folder[]; files: ChangedFile[] }
+export interface NestedFolder<File> { name: string; path: string; folders: NestedFolder<File>[]; files: File[] }
+type Folder = NestedFolder<ChangedFile>;
 
 /** Nests files by folder; a folder holding only one folder shares its row. */
-function nest(files: readonly ChangedFile[]): Folder {
+export function nestFiles<File extends { name: string }>(files: readonly File[]): NestedFolder<File> {
+  type Folder = NestedFolder<File>;
   const root: Folder = { name: '', path: '', folders: [], files: [] };
   for (const file of files) {
     let node = root;
@@ -88,7 +90,7 @@ export function FileList({ files, selected, flat, quiet, seen, limited, onSelect
   const [shutInResults, setShutInResults] = useState<string[]>([]);
   const query = filter.trim().toLowerCase();
   const shown = files.filter((file) => file.name.toLowerCase().includes(query));
-  const root = nest(shown);
+  const root = nestFiles(shown);
   const paths = (folder: Folder): string[] => folder.folders.flatMap((child) => [`folder:${child.path}`, ...paths(child)]);
   const closed = query ? shutInResults : shut;
   const open = paths(root).filter((path) => !closed.includes(path));

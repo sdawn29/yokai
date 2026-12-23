@@ -13,7 +13,7 @@ export const pages = {
   appearance: { title: 'Appearance', icon: PaletteIcon, description: 'Layout, text and motion on this device.' },
   notifications: { title: 'Notifications', icon: BellIcon, description: 'Know when a thread needs you without watching it.' },
   shortcuts: { title: 'Shortcuts', icon: CommandIcon, description: 'Change the keys that run actions on this device.' },
-  providers: { title: 'Providers', icon: PlugIcon, description: 'Agents and local models that can answer in a thread.' },
+  providers: { title: 'Providers', icon: PlugIcon, description: 'Agents that can answer in a thread.' },
   defaults: { title: 'Defaults', icon: LayersIcon, description: 'What a new thread starts with. Each thread can still change it.' },
   permissions: { title: 'Permissions', icon: ShieldKeyholeIcon, description: 'What agents may do before asking. Agents also apply their own rules.' },
   instructions: { title: 'Instructions', icon: FileTextIcon, description: 'Text Yokai adds for every agent. Project files such as AGENTS.md still apply.' },

@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
+import { offeredNativeAgents } from '@yokai/workbench-contract';
 import { launchWorkbench, openProviderPage } from './workbench';
 
-test('Local models saves and uses Ollama and LM Studio endpoints immediately', { timeout: 30_000 }, async (context) => {
+test('Local models saves and uses Ollama and LM Studio endpoints immediately', { timeout: 30_000, skip: !offeredNativeAgents.length && 'Local models are turned off' }, async (context) => {
   async function fixture(provider: 'Ollama' | 'LM Studio', model: string) {
     const server = createServer(async (request, response) => {
       if (request.url !== (provider === 'Ollama' ? '/api/chat' : '/v1/chat/completions')) {
@@ -109,7 +110,7 @@ test('Local models saves and uses Ollama and LM Studio endpoints immediately', {
   for (const { provider } of configurations) await restored.getByRole('tab', { name: provider, exact: true }).waitFor();
 });
 
-test('native Ollama thread approves Echo, respects denial, and cancels streaming', { timeout: 45_000 }, async (context) => {
+test('native Ollama thread approves Echo, respects denial, and cancels streaming', { timeout: 45_000, skip: !offeredNativeAgents.length && 'Local models are turned off' }, async (context) => {
   let streamingClosed = false;
   const calls: Record<string, unknown>[][] = [];
   const server = createServer((req, res) => {
@@ -215,7 +216,7 @@ test('native Ollama thread approves Echo, respects denial, and cancels streaming
   await restored.getByRole('log', { name: 'Agent conversation' }).getByText('Previous answer restored.', { exact: true }).waitFor();
 });
 
-test('LM Studio switches from Ollama and returns approved tools to their streamed call IDs', { timeout: 45_000 }, async (context) => {
+test('LM Studio switches from Ollama and returns approved tools to their streamed call IDs', { timeout: 45_000, skip: !offeredNativeAgents.length && 'Local models are turned off' }, async (context) => {
   const requests: { model: string; messages: Record<string, unknown>[]; tools?: { function: { name: string } }[] }[] = [];
   const server = createServer((req, res) => {
     void (async () => {
