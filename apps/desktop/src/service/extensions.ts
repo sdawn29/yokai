@@ -2,7 +2,6 @@
 import path from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { app } from 'electron';
 import { discover, scanFolder } from '../extension/discovery';
 import type { Candidate } from '../extension/discovery';
 import type { Trusted } from '../extension/trust-store';
@@ -20,19 +19,20 @@ import { withReviewCheckout } from '../projects/review-checkout';
 import { agents } from './agents';
 import { YokaiError } from '@yokai/workbench-contract';
 import type { Actions, ViewActionRequest, WorkspaceScope } from '@yokai/workbench-contract';
-import { publish, withDialog } from '../service/host';
-import type { Host } from '../service/host';
+import { publish, withDialog } from './host';
+import type { Host } from './host';
 import { desktopLimits, setupConfig } from '../config/constants';
 import { viewChanged, workbenchChanged } from '@yokai/workbench-contract/channels';
 import { ensureSettingsWritable, quitting } from './runtime';
 import { workspaceRoots } from './workspaces';
 import { reviewModels } from './model-catalogs';
+import { launch } from './launch';
 
 let snapshotTimer: ReturnType<typeof setTimeout> | undefined;
 
-const profileKey = createHash('sha256').update(app.getPath('userData')).digest('hex');
-export const trust = new TrustStore(path.join(app.getPath('userData'), 'trusted-extensions.json'));
-const folders = new FolderStore(path.join(app.getPath('userData'), 'extension-folders.json'));
+const profileKey = createHash('sha256').update(launch().profile).digest('hex');
+export const trust = new TrustStore(path.join(launch().profile, 'trusted-extensions.json'));
+const folders = new FolderStore(path.join(launch().profile, 'extension-folders.json'));
 const credentials = new CredentialBroker(macKeychain(profileKey));
 export const credentialPrompts = new AbortController();
 export let credentialWrite: Promise<void> | undefined;
@@ -102,7 +102,7 @@ async function install(host: Host, signal: AbortSignal, candidate: Candidate, sa
 
 export async function addExample() {
   return asking(async (host, signal) => {
-    const candidate = await discover(path.resolve(app.getAppPath(), '../../extensions/example'));
+    const candidate = await discover(path.resolve(launch().appFolder, '../../extensions/example'));
     if (!signal.aborted && !quitting) await install(host, signal, candidate);
     return null;
   });

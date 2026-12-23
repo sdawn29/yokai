@@ -9,7 +9,7 @@ import { spawn as spawnPty } from 'node-pty';
 import { shellEnv, Terminals, userShell } from '../terminal/terminals';
 import type { WorkspaceScope, AgentProvider } from '@yokai/workbench-contract';
 import { agentProviderNames, isExternalAgent, YokaiError } from '@yokai/workbench-contract';
-import { publish, withDialog } from '../service/host';
+import { publish, withDialog } from './host';
 import { terminalOutput } from '@yokai/workbench-contract/channels';
 import { folderTrust, ownFolders, projects, quitting, selectFolders } from './runtime';
 import { agents } from './agents';

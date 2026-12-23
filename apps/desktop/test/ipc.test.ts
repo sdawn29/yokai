@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { receive } from '../src/main/ipc';
+import { fromWorkbench } from '../src/main/ipc';
+import { receive } from '../src/service/receive';
 import { workbenchOrigin, workbenchUrl } from '../src/config/constants';
-import type { IpcHandlers } from '../src/main/ipc';
+import type { IpcHandlers } from '../src/service/receive';
 import { agentLimits, YokaiError } from '@yokai/workbench-contract';
 
 const validSender = { matchesWindow: true, isMainFrame: true, origin: workbenchOrigin, url: workbenchUrl };
@@ -112,47 +113,44 @@ test('Activity file IPC rejects supplied roots, line overrides, and malformed pa
   const handlers = handler(async () => assert.fail('Unexpected execution'));
   const request = { sessionId: randomUUID(), turnId: randomUUID(), toolCallId: 'read-1', path: 'sample.txt', requestId: randomUUID() };
   for (const override of [{ roots: ['/'] }, { line: 2 }, { diffLine: 0 }, { diffLine: 121 }, { path: 'file\0.txt' }]) {
-    const result = await receive(handlers, 'readActivityFile', validSender, { ...request, ...override });
+    const result = await receive(handlers, 'readActivityFile', { ...request, ...override });
     assert.ok(!result.ok);
     assert.equal(result.error.code, 'INVALID_REQUEST');
   }
 });
 
-test('IPC rejects other windows, subframes and disallowed origins or URLs', async () => {
-  const handlers = handler(async () => assert.fail('Unexpected execution'));
+test('IPC rejects other windows, subframes and disallowed origins or URLs', () => {
+  assert.equal(fromWorkbench(validSender), true);
   for (const fields of [
     { matchesWindow: false }, { isMainFrame: false },
     { origin: 'https://example.com' }, { url: 'yokai://workbench/other.html' },
     { url: workbenchUrl + '?unexpected=1#/tools' },
-  ]) {
-    const result = await receive(handlers, 'tool', { ...validSender, ...fields }, tool);
-    assert.ok(!result.ok);
-    assert.equal(result.error.code, 'FORBIDDEN');
-  }
+    { origin: undefined }, { url: undefined },
+  ]) assert.equal(fromWorkbench({ ...validSender, ...fields }), false, JSON.stringify(fields));
 });
 
 test('reply actions accept only bounded plain text and HTTP or HTTPS links', async () => {
   const handlers = handler(async () => null);
   for (const url of ['file:///tmp/example', 'javascript:alert(1)', 'https://user:pass@example.com/']) {
-    const result = await receive(handlers, 'openReplyLink', validSender, { url });
+    const result = await receive(handlers, 'openReplyLink', { url });
     assert.ok(!result.ok);
     assert.equal(result.error.code, 'INVALID_REQUEST');
   }
   for (const args of [{ code: 1 }, { code: 'x'.repeat(agentLimits.proposedPlan + 2) }, { code: 'test', html: '<b>test</b>' }]) {
-    const result = await receive(handlers, 'copyReplyCode', validSender, args);
+    const result = await receive(handlers, 'copyReplyCode', args);
     assert.ok(!result.ok);
     assert.equal(result.error.code, 'INVALID_REQUEST');
   }
   handlers.openReplyLink = async () => null;
   handlers.copyReplyCode = async () => null;
-  assert.deepEqual(await receive(handlers, 'openReplyLink', validSender, { url: 'https://example.com/' }), { ok: true, value: null });
-  assert.deepEqual(await receive(handlers, 'copyReplyCode', validSender, { code: 'const x = 1;\n' }), { ok: true, value: null });
+  assert.deepEqual(await receive(handlers, 'openReplyLink', { url: 'https://example.com/' }), { ok: true, value: null });
+  assert.deepEqual(await receive(handlers, 'copyReplyCode', { code: 'const x = 1;\n' }), { ok: true, value: null });
 });
 
 test('conversation search IPC accepts a bounded query with no additional fields', async () => {
   const handlers = handler(async () => null);
   for (const args of [{ query: ' ' }, { query: 'x'.repeat(161) }, { query: 'release', database: '/tmp/other' }]) {
-    const result = await receive(handlers, 'searchConversations', validSender, args);
+    const result = await receive(handlers, 'searchConversations', args);
     assert.ok(!result.ok);
     assert.equal(result.error.code, 'INVALID_REQUEST');
   }
@@ -160,7 +158,7 @@ test('conversation search IPC accepts a bounded query with no additional fields'
     assert.equal(query, 'release');
     return [];
   };
-  assert.deepEqual(await receive(handlers, 'searchConversations', validSender, { query: ' release ' }), { ok: true, value: [] });
+  assert.deepEqual(await receive(handlers, 'searchConversations', { query: ' release ' }), { ok: true, value: [] });
 });
 
 test('agent IPC validates scenarios, prompt size and approval identity', async () => {
@@ -174,11 +172,11 @@ test('agent IPC validates scenarios, prompt size and approval identity', async (
     { sessionId, prompt: 'a'.repeat(agentLimits.prompt + 1), scenario: 'reply' },
     { sessionId, prompt: '   ', scenario: 'reply' },
   ]) {
-    const reply = await receive(handlers, 'sendAgentPrompt', validSender, args);
+    const reply = await receive(handlers, 'sendAgentPrompt', args);
     assert.ok(!reply.ok);
     assert.equal(reply.error.code, 'INVALID_REQUEST');
   }
-  const reply = await receive(handlers, 'answerAgentApproval', validSender, { sessionId, approve: true });
+  const reply = await receive(handlers, 'answerAgentApproval', { sessionId, approve: true });
   assert.ok(!reply.ok);
   assert.equal(reply.error.code, 'INVALID_REQUEST');
 });
@@ -189,42 +187,42 @@ test('project and scoped session IPC accepts IDs rather than renderer-supplied f
   handlers.createAgentSession = async () => assert.fail('Unexpected session creation');
   const folderId = randomUUID();
   for (const result of [
-    await receive(handlers, 'addProject', validSender, { path: '/unregistered' }),
-    await receive(handlers, 'addProject', validSender, { name: 'Project', folderIds: ['/unregistered'] }),
-    await receive(handlers, 'addProject', validSender, { name: '   ', folderIds: [folderId] }),
-    await receive(handlers, 'addProject', validSender, { name: 'Project', folderIds: [folderId, folderId] }),
-    await receive(handlers, 'addProject', validSender, { name: 'Project', folderIds: [] }),
-    await receive(handlers, 'pickProjectFolders', validSender, { retainedIds: ['/unregistered'] }),
-    await receive(handlers, 'createAgentSession', validSender, { provider: 'claude', firstPrompt: 'hello', planMode: true }),
-    await receive(handlers, 'createAgentSession', validSender, { provider: 'grok', projectId: '/unregistered' }),
-    await receive(handlers, 'createAgentSession', validSender, { provider: 'grok', cwd: '/unregistered' }),
-    await receive(handlers, 'createAgentSession', validSender, { provider: 'grok', folderId }),
-    await receive(handlers, 'createAgentSession', validSender, { provider: 'mock', firstPrompt: 'hello', modelId: 'fast' }),
-    await receive(handlers, 'createAgentSession', validSender, { provider: 'mock', firstPrompt: 'hello', modelSettings: { effort: 'high' } }),
-    await receive(handlers, 'steerAgentTurn', validSender, { sessionId: randomUUID(), turnId: randomUUID(), prompt: '  ' }),
-    await receive(handlers, 'steerAgentTurn', validSender, { sessionId: randomUUID(), prompt: 'missing turn' }),
-    await receive(handlers, 'stopAgentWork', validSender, { sessionId: randomUUID(), workId: 'raw-provider-id' }),
-    await receive(handlers, 'stopAgentWork', validSender, { sessionId: randomUUID(), workId: randomUUID(), pid: 42 }),
-    await receive(handlers, 'setAgentModel', validSender, { sessionId: randomUUID(), modelId: 'fast', modelSettings: { configId: 'mode', effort: 'high' } }),
-    await receive(handlers, 'setAgentModel', validSender, { sessionId: randomUUID(), modelId: 'fast', modelSettings: { contextLength: 200_000 } }),
-    await receive(handlers, 'previewAgentModel', validSender, { provider: 'mock', requestId: randomUUID() }),
-    await receive(handlers, 'previewAgentModel', validSender, { provider: 'grok', requestId: randomUUID(), scope: { kind: 'project', projectId: '/unregistered' } }),
-    await receive(handlers, 'previewAgentModel', validSender, { provider: 'grok', requestId: randomUUID(), executable: '/override' }),
-    await receive(handlers, 'listAgentModels', validSender, { provider: 'grok', requestId: randomUUID(), executable: '/override' }),
-    await receive(handlers, 'cachedAgentModels', validSender, { projectId: '/unregistered' }),
-    await receive(handlers, 'cachedAgentModels', validSender, { executable: '/override' }),
-    await receive(handlers, 'listAgentModels', validSender, { provider: 'claude', requestId: randomUUID(), cwd: '/unregistered' }),
-    await receive(handlers, 'listAgentModels', validSender, { provider: 'mock', requestId: randomUUID() }),
-    await receive(handlers, 'listAgentCommands', validSender, { provider: 'claude', requestId: randomUUID(), cwd: '/unregistered' }),
-    await receive(handlers, 'listAgentModels', validSender, { provider: 'claude', requestId: randomUUID(), projectId: '/unregistered' }),
-    await receive(handlers, 'switchAgent', validSender, { sessionId: randomUUID(), provider: 'codex', cwd: '/unregistered' }),
-    await receive(handlers, 'forkAgentSession', validSender, { requestId: randomUUID(), sessionId: randomUUID(), turnId: randomUUID(), lastTurnId: 'remote' }),
-    await receive(handlers, 'forkAgentSession', validSender, { requestId: randomUUID(), sessionId: randomUUID(), turnId: 'invalid' }),
-    await receive(handlers, 'resumeAgentSession', validSender, { sessionId: randomUUID(), providerSessionId: 'external-session' }),
-    await receive(handlers, 'sendAgentPrompt', validSender, {
+    await receive(handlers, 'addProject', { path: '/unregistered' }),
+    await receive(handlers, 'addProject', { name: 'Project', folderIds: ['/unregistered'] }),
+    await receive(handlers, 'addProject', { name: '   ', folderIds: [folderId] }),
+    await receive(handlers, 'addProject', { name: 'Project', folderIds: [folderId, folderId] }),
+    await receive(handlers, 'addProject', { name: 'Project', folderIds: [] }),
+    await receive(handlers, 'pickProjectFolders', { retainedIds: ['/unregistered'] }),
+    await receive(handlers, 'createAgentSession', { provider: 'claude', firstPrompt: 'hello', planMode: true }),
+    await receive(handlers, 'createAgentSession', { provider: 'grok', projectId: '/unregistered' }),
+    await receive(handlers, 'createAgentSession', { provider: 'grok', cwd: '/unregistered' }),
+    await receive(handlers, 'createAgentSession', { provider: 'grok', folderId }),
+    await receive(handlers, 'createAgentSession', { provider: 'mock', firstPrompt: 'hello', modelId: 'fast' }),
+    await receive(handlers, 'createAgentSession', { provider: 'mock', firstPrompt: 'hello', modelSettings: { effort: 'high' } }),
+    await receive(handlers, 'steerAgentTurn', { sessionId: randomUUID(), turnId: randomUUID(), prompt: '  ' }),
+    await receive(handlers, 'steerAgentTurn', { sessionId: randomUUID(), prompt: 'missing turn' }),
+    await receive(handlers, 'stopAgentWork', { sessionId: randomUUID(), workId: 'raw-provider-id' }),
+    await receive(handlers, 'stopAgentWork', { sessionId: randomUUID(), workId: randomUUID(), pid: 42 }),
+    await receive(handlers, 'setAgentModel', { sessionId: randomUUID(), modelId: 'fast', modelSettings: { configId: 'mode', effort: 'high' } }),
+    await receive(handlers, 'setAgentModel', { sessionId: randomUUID(), modelId: 'fast', modelSettings: { contextLength: 200_000 } }),
+    await receive(handlers, 'previewAgentModel', { provider: 'mock', requestId: randomUUID() }),
+    await receive(handlers, 'previewAgentModel', { provider: 'grok', requestId: randomUUID(), scope: { kind: 'project', projectId: '/unregistered' } }),
+    await receive(handlers, 'previewAgentModel', { provider: 'grok', requestId: randomUUID(), executable: '/override' }),
+    await receive(handlers, 'listAgentModels', { provider: 'grok', requestId: randomUUID(), executable: '/override' }),
+    await receive(handlers, 'cachedAgentModels', { projectId: '/unregistered' }),
+    await receive(handlers, 'cachedAgentModels', { executable: '/override' }),
+    await receive(handlers, 'listAgentModels', { provider: 'claude', requestId: randomUUID(), cwd: '/unregistered' }),
+    await receive(handlers, 'listAgentModels', { provider: 'mock', requestId: randomUUID() }),
+    await receive(handlers, 'listAgentCommands', { provider: 'claude', requestId: randomUUID(), cwd: '/unregistered' }),
+    await receive(handlers, 'listAgentModels', { provider: 'claude', requestId: randomUUID(), projectId: '/unregistered' }),
+    await receive(handlers, 'switchAgent', { sessionId: randomUUID(), provider: 'codex', cwd: '/unregistered' }),
+    await receive(handlers, 'forkAgentSession', { requestId: randomUUID(), sessionId: randomUUID(), turnId: randomUUID(), lastTurnId: 'remote' }),
+    await receive(handlers, 'forkAgentSession', { requestId: randomUUID(), sessionId: randomUUID(), turnId: 'invalid' }),
+    await receive(handlers, 'resumeAgentSession', { sessionId: randomUUID(), providerSessionId: 'external-session' }),
+    await receive(handlers, 'sendAgentPrompt', {
       sessionId: randomUUID(), prompt: 'Continue', scenario: 'reply', fromTranscript: true, transcript: ['renderer-supplied history'],
     }),
-    await receive(handlers, 'switchAgent', validSender, { sessionId: randomUUID(), provider: 'mock', modelId: 'fast' }),
+    await receive(handlers, 'switchAgent', { sessionId: randomUUID(), provider: 'mock', modelId: 'fast' }),
   ]) {
     assert.ok(!result.ok);
     assert.equal(result.error.code, 'INVALID_REQUEST');
@@ -238,14 +236,14 @@ test('skill IPC accepts only project and folder IDs with a single skill name', a
     { ...args, projectId: '/private/project' }, { ...args, folderId: '/private/project' }, { ...args, path: '/private/file' },
     { ...args, name: '../other' }, { ...args, name: 'other/SKILL.md' }, { ...args, name: 'other\\secret' },
   ]) {
-    assert.deepEqual(await receive(handlers, 'readProjectSkill', validSender, input), {
+    assert.deepEqual(await receive(handlers, 'readProjectSkill', input), {
       ok: false, error: { code: 'INVALID_REQUEST', message: 'Invalid workbench request' },
     });
   }
-  assert.deepEqual(await receive(handlers, 'listProjectSkills', validSender, { projectId: args.projectId, requestId: args.requestId }), {
+  assert.deepEqual(await receive(handlers, 'listProjectSkills', { projectId: args.projectId, requestId: args.requestId }), {
     ok: true, value: { skills: [], limited: false },
   });
-  assert.deepEqual(await receive(handlers, 'readProjectSkill', validSender, args), { ok: true, value: 'Skill instructions' });
+  assert.deepEqual(await receive(handlers, 'readProjectSkill', args), { ok: true, value: 'Skill instructions' });
 });
 
 test('IPC rejects unexpected, invalid, deep and oversized payloads before dispatch', async () => {
@@ -254,7 +252,7 @@ test('IPC rejects unexpected, invalid, deep and oversized payloads before dispat
   for (let index = 0; index < 40; index++) deep = [deep];
   for (const args of [undefined, { ...tool, extra: true }, { ...tool, requestId: 'invalid' },
     { ...tool, input: deep }, { ...tool, input: 'a'.repeat(65_537) }, { ...tool, input: new Date() }]) {
-    const result = await receive(handlers, 'tool', validSender, args);
+    const result = await receive(handlers, 'tool', args);
     assert.ok(!result.ok);
     assert.equal(result.error.code, 'INVALID_REQUEST');
   }
@@ -265,33 +263,31 @@ test('IPC dispatch preserves validated arguments and structured errors', async (
     assert.deepEqual(args, tool);
     return args.input;
   });
-  assert.deepEqual(await receive(handlers, 'tool', validSender, tool), { ok: true, value: tool.input });
+  assert.deepEqual(await receive(handlers, 'tool', tool), { ok: true, value: tool.input });
   handlers.tool = async () => { throw new YokaiError('INVALID_INPUT', 'Schema mismatch'); };
-  assert.deepEqual(await receive(handlers, 'tool', validSender, tool), {
+  assert.deepEqual(await receive(handlers, 'tool', tool), {
     ok: false, error: { code: 'INVALID_INPUT', message: 'Schema mismatch' },
   });
 });
 
 test('IPC accepts hash navigation within the trusted workbench document', async () => {
-  const result = await receive(handler(async () => null), 'snapshot', {
-    ...validSender, url: workbenchUrl + '#/views/example.hello.panel',
-  }, undefined);
-  assert.ok(result.ok);
+  assert.equal(fromWorkbench({ ...validSender, url: workbenchUrl + '#/views/example.hello.panel' }), true);
+  assert.ok((await receive(handler(async () => null), 'snapshot', undefined)).ok);
 });
 
 test('settings IPC rejects renderer-supplied executable paths and invalid local settings', async () => {
   const handlers = handler(async () => null);
   for (const reply of [
-    await receive(handlers, 'pickAgentExecutable', validSender, { provider: 'grok', path: '/tmp/executable' }),
-    await receive(handlers, 'resetAgentExecutable', validSender, { provider: 'ollama' }),
-    await receive(handlers, 'setExternalProviderEnabled', validSender, { provider: 'ollama', enabled: false }),
-    await receive(handlers, 'setExternalProviderEnabled', validSender, { provider: 'grok', enabled: 'false' }),
-    await receive(handlers, 'setExternalProviderEnabled', validSender, { provider: 'grok', enabled: false, path: '/tmp/executable' }),
-    await receive(handlers, 'saveLocalProvider', validSender, { provider: 'ollama', host: 'example.com', port: 9867 }),
-    await receive(handlers, 'saveLocalProvider', validSender, { provider: 'lmstudio', port: 65536 }),
-    await receive(handlers, 'saveLocalProvider', validSender, { provider: 'lmstudio', enabled: 'false' }),
-    await receive(handlers, 'saveLocalProvider', validSender, { provider: 'ollama', model: 'invalid model' }),
-    await receive(handlers, 'saveLocalProvider', validSender, { provider: 'ollama' }),
+    await receive(handlers, 'pickAgentExecutable', { provider: 'grok', path: '/tmp/executable' }),
+    await receive(handlers, 'resetAgentExecutable', { provider: 'ollama' }),
+    await receive(handlers, 'setExternalProviderEnabled', { provider: 'ollama', enabled: false }),
+    await receive(handlers, 'setExternalProviderEnabled', { provider: 'grok', enabled: 'false' }),
+    await receive(handlers, 'setExternalProviderEnabled', { provider: 'grok', enabled: false, path: '/tmp/executable' }),
+    await receive(handlers, 'saveLocalProvider', { provider: 'ollama', host: 'example.com', port: 9867 }),
+    await receive(handlers, 'saveLocalProvider', { provider: 'lmstudio', port: 65536 }),
+    await receive(handlers, 'saveLocalProvider', { provider: 'lmstudio', enabled: 'false' }),
+    await receive(handlers, 'saveLocalProvider', { provider: 'ollama', model: 'invalid model' }),
+    await receive(handlers, 'saveLocalProvider', { provider: 'ollama' }),
   ]) {
     assert.ok(!reply.ok);
     assert.equal(reply.error.code, 'INVALID_REQUEST');
@@ -301,14 +297,14 @@ test('settings IPC rejects renderer-supplied executable paths and invalid local 
 test('setup IPC accepts a known provider alone', async () => {
   const handlers = handler(async () => null);
   for (const reply of [
-    await receive(handlers, 'installProvider', validSender, { provider: 'codex', command: 'rm -rf /' }),
-    await receive(handlers, 'installProvider', validSender, { provider: 'left-pad' }),
-    await receive(handlers, 'installProvider', validSender, { provider: 'ollama' }),
-    await receive(handlers, 'signInProvider', validSender, { provider: 'codex', args: ['--with-api-key'] }),
-    await receive(handlers, 'updateProviders', validSender, { providers: [] }),
-    await receive(handlers, 'updateProviders', validSender, { providers: ['ollama'] }),
-    await receive(handlers, 'copyInstallCommand', validSender, { provider: 'codex', text: 'anything' }),
-    await receive(handlers, 'openDownloadPage', validSender, { provider: 'ollama', url: 'https://example.invalid/' }),
+    await receive(handlers, 'installProvider', { provider: 'codex', command: 'rm -rf /' }),
+    await receive(handlers, 'installProvider', { provider: 'left-pad' }),
+    await receive(handlers, 'installProvider', { provider: 'ollama' }),
+    await receive(handlers, 'signInProvider', { provider: 'codex', args: ['--with-api-key'] }),
+    await receive(handlers, 'updateProviders', { providers: [] }),
+    await receive(handlers, 'updateProviders', { providers: ['ollama'] }),
+    await receive(handlers, 'copyInstallCommand', { provider: 'codex', text: 'anything' }),
+    await receive(handlers, 'openDownloadPage', { provider: 'ollama', url: 'https://example.invalid/' }),
   ]) {
     assert.ok(!reply.ok);
     assert.equal(reply.error.code, 'INVALID_REQUEST');
@@ -321,12 +317,12 @@ test('credential IPC accepts an extension ID and action alone', async () => {
   handlers.updateExtensionCredential = async (args) => { seen = args; return 'saved'; };
   const args = { id: 'example.hello', action: 'set' } as const;
   for (const extra of [{ token: 'fake-token' }, { endpoint: 'https://example.invalid/' }, { id: 'not-an-id' }, { action: 'get' }]) {
-    const result = await receive(handlers, 'updateExtensionCredential', validSender, { ...args, ...extra });
+    const result = await receive(handlers, 'updateExtensionCredential', { ...args, ...extra });
     assert.ok(!result.ok);
     assert.equal(result.error.code, 'INVALID_REQUEST');
   }
   assert.equal(seen, undefined);
-  assert.deepEqual(await receive(handlers, 'updateExtensionCredential', validSender, args), { ok: true, value: 'saved' });
+  assert.deepEqual(await receive(handlers, 'updateExtensionCredential', args), { ok: true, value: 'saved' });
   assert.deepEqual(seen, args);
 });
 
@@ -336,11 +332,11 @@ test('thread deletion IPC accepts a thread ID alone', async () => {
   handlers.deleteAgentSession = async (args) => { received.push(args); return null; };
   const sessionId = randomUUID();
   for (const args of [{}, { sessionId: 'first' }, { sessionId, path: '/tmp' }]) {
-    const reply = await receive(handlers, 'deleteAgentSession', validSender, args);
+    const reply = await receive(handlers, 'deleteAgentSession', args);
     assert.ok(!reply.ok);
     assert.equal(reply.error.code, 'INVALID_REQUEST');
   }
-  assert.ok((await receive(handlers, 'deleteAgentSession', validSender, { sessionId })).ok);
+  assert.ok((await receive(handlers, 'deleteAgentSession', { sessionId })).ok);
   assert.deepEqual(received, [{ sessionId }]);
 });
 
@@ -353,18 +349,17 @@ test('terminal operations take only a thread, a slot and bounded values', async 
     ['openTerminal', { ...open, sessionId: '../x' }], ['writeTerminal', { ...at, data: 'x'.repeat(16 * 1024 + 1) }],
     ['resizeTerminal', { ...open, rows: 0 }], ['closeTerminal', { ...at, signal: 'SIGKILL' }],
   ] as const) {
-    const result = await receive(handlers, action, validSender, args);
+    const result = await receive(handlers, action, args);
     assert.equal(result.ok ? 'ok' : result.error.code, 'INVALID_REQUEST', `${action} ${Object.keys(args).join()}`);
   }
-  const elsewhere = await receive(handlers, 'writeTerminal', { ...validSender, isMainFrame: false }, { ...at, data: 'ls' });
-  assert.equal(elsewhere.ok ? 'ok' : elsewhere.error.code, 'FORBIDDEN');
+  assert.equal(fromWorkbench({ ...validSender, isMainFrame: false }), false);
 });
 
 test('only a message may be large, and only with attachments of the right shape', async () => {
   const handlers = handler(async () => assert.fail('Unexpected execution'));
   handlers.sendAgentPrompt = async () => null;
   const send = (attachments: unknown, extra = {}) =>
-    receive(handlers, 'sendAgentPrompt', validSender, { sessionId: randomUUID(), prompt: '', scenario: 'reply', attachments, ...extra });
+    receive(handlers, 'sendAgentPrompt', { sessionId: randomUUID(), prompt: '', scenario: 'reply', attachments, ...extra });
   const image = (data: string) => ({ kind: 'image', name: 'a.png', mimeType: 'image/png', data });
   assert.ok((await send([image('A'.repeat(1024 * 1024))])).ok);
   assert.ok((await send([{ kind: 'text', name: 'a.md', text: 'x' }])).ok);
@@ -374,5 +369,5 @@ test('only a message may be large, and only with attachments of the right shape'
     [{ kind: 'text', name: 'a.md', text: 'x'.repeat(256 * 1024 + 1) }], [{ ...image('AAAA'), thumbnail: 'https://example.com/a.png' }],
   ]) assert.equal((await send(bad)).ok, false);
   handlers.switchAgent = async () => assert.fail('Unexpected execution');
-  assert.equal((await receive(handlers, 'switchAgent', validSender, { sessionId: randomUUID(), provider: 'mock', pad: 'x'.repeat(70_000) })).ok, false);
+  assert.equal((await receive(handlers, 'switchAgent', { sessionId: randomUUID(), provider: 'mock', pad: 'x'.repeat(70_000) })).ok, false);
 });

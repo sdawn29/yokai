@@ -5,8 +5,8 @@ import type { ExternalAgentProvider, ProviderId, SettingsSnapshot, SetupJobKind 
 import { ProviderSetup } from '../setup/provider-setup';
 import { setupConfig } from '../config/constants';
 import { preferences, quitting, settings } from './runtime';
-import { withDialog } from '../service/host';
-import type { Host } from '../service/host';
+import { withDialog } from './host';
+import type { Host } from './host';
 import { activeProviders, configureExternalProvider, nativeProvider } from './providers';
 import { agents } from './agents';
 

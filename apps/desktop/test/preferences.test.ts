@@ -10,7 +10,7 @@ import type { AgentSession, Preferences } from '@yokai/workbench-contract';
 import { AgentSessions } from '../src/agents/sessions';
 import { needingAnswer, notices } from '../src/agents/attention';
 import { PreferencesStore } from '../src/config/preferences-store';
-import { editorCommand } from '../src/main/editor';
+import { editorCommand } from '../src/service/editor';
 import { FolderTrust } from '../src/projects/folder-trust';
 import { exportThreads } from '../src/storage/thread-export';
 

@@ -2,7 +2,6 @@
 import path from 'node:path';
 import { mkdir, readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { app } from 'electron';
 import { agentView } from '../agents/agent-view';
 import { previewGrok } from '../agents/grok-adapter';
 import { previewCursor } from '../agents/cursor-adapter';
@@ -24,9 +23,10 @@ import {
 import { running } from '../agents/attention';
 import { exportThreads } from '../storage/thread-export';
 import { installedEditors, openInEditor } from './editor';
-import { requireHost, withDialog } from '../service/host';
+import { requireHost, withDialog } from './host';
 import { cursorAcp, setupConfig, downloadPages } from '../config/constants';
-import type { IpcHandlers } from './ipc';
+import type { IpcHandlers } from './receive';
+import { launch } from './launch';
 import {
   dataFolder, ensureSettingsWritable, folderTrust, logFolder, preferences, projects, quitting, selectFolders, settings, storage,
 } from './runtime';
@@ -54,10 +54,11 @@ async function folderBytes(folder: string) {
 async function diagnostics() {
   const { external, local } = settings.snapshot();
   const state = agents.snapshot();
+  const { version, electron, chrome, systemVersion } = launch();
   return [
-    `Yokai ${app.getVersion()}`,
-    `Electron ${process.versions.electron}, Chrome ${process.versions.chrome}, Node ${process.versions.node}`,
-    `${process.platform} ${process.arch} ${process.getSystemVersion()}`,
+    `Yokai ${version}`,
+    `Electron ${electron}, Chrome ${chrome}, Node ${process.versions.node}`,
+    `${process.platform} ${process.arch} ${systemVersion}`,
     ...externalAgentProvider.options.map((provider) => `${agentProviderNames[provider]}: ${!external[provider].enabled ? 'off'
       : external[provider].available ? 'available' : 'not found'}`),
     ...offeredNativeAgents.map((provider) =>
@@ -94,7 +95,7 @@ export const handlers: IpcHandlers = {
     await agents.releaseFolder(folder);
     return folderTrust.list();
   },
-  getAppInfo: async () => ({ version: app.getVersion(), dataBytes: await folderBytes(dataFolder), savedTokens: await savedTokens() }),
+  getAppInfo: async () => ({ version: launch().version, dataBytes: await folderBytes(dataFolder), savedTokens: await savedTokens() }),
   showFolder: async ({ target }) => {
     const folder = target === 'data' ? dataFolder : logFolder;
     await mkdir(folder, { recursive: true });

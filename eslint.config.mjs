@@ -15,4 +15,13 @@ export default [
       }],
     },
   },
+  {
+    files: ['apps/desktop/src/**/*.ts'],
+    ignores: ['apps/desktop/src/main/**'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        paths: [{ name: 'electron', message: 'Only apps/desktop/src/main may import electron; the backend asks service/host.ts.' }],
+      }],
+    },
+  },
 ];

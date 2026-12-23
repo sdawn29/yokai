@@ -1,6 +1,6 @@
 /** The desktop as this window has it: dialogs, clipboard, shell, notifications, badge and theme. */
 import { app, clipboard, dialog, nativeImage, nativeTheme, Notification, powerSaveBlocker, shell, BrowserWindow } from 'electron';
-import { createTheme } from '@yokai/workbench-contract';
+import { createTheme, defaultPreferences } from '@yokai/workbench-contract';
 import type { Preferences } from '@yokai/workbench-contract';
 import type { DesktopState, Host } from '../service/host';
 import { confirmOver } from './confirmation-view';
@@ -8,7 +8,7 @@ import { confirmOver } from './confirmation-view';
 export function desktopHost(owner: BrowserWindow): Host {
   // The Electron modules are read at each call, so a test can replace what one does.
   return {
-    confirm: (question) => confirmOver(owner, question),
+    confirm: (question) => confirmOver(owner, question, currentTheme()),
     async chooseFolders({ title, buttonLabel, multiple, create }) {
       const choice = await dialog.showOpenDialog(owner, {
         title, ...(buttonLabel && { buttonLabel }),
@@ -47,6 +47,13 @@ export function desktopHost(owner: BrowserWindow): Host {
 }
 
 let themed: Preferences | undefined;
+
+/** The theme on screen, for what is drawn outside the workbench page. */
+export function currentTheme() {
+  const mode = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+  return createTheme((themed ?? defaultPreferences).themes[mode], mode);
+}
+
 let awake: number | undefined;
 let badge = 0;
 
@@ -56,8 +63,7 @@ export function applyDesktopState({ preferences, running, needingAnswer }: Deskt
   if (themed !== preferences) {
     themed = preferences;
     nativeTheme.themeSource = preferences.theme;
-    const mode = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
-    const { canvas } = createTheme(preferences.themes[mode], mode).colors;
+    const { canvas } = currentTheme().colors;
     for (const open of BrowserWindow.getAllWindows()) open.setBackgroundColor(canvas);
   }
   const busy = preferences.keepAwake && running > 0;

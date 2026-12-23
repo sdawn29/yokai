@@ -10,7 +10,7 @@ import type { Notice } from '../agents/attention';
 import { desktopLimits } from '../config/constants';
 import { agentChanged } from '@yokai/workbench-contract/channels';
 import { log, preferences, storage } from './runtime';
-import { publish, requireHost } from '../service/host';
+import { publish, requireHost } from './host';
 import { configureExternalProvider, nativeProvider } from './providers';
 
 export let savedHistoryError: string | undefined;

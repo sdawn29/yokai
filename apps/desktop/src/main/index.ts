@@ -1,23 +1,26 @@
+// Stays first: it sets the app's name, takes the single-instance lock and tells the backend where it runs.
+import { primary } from './startup';
 import path from 'node:path';
 import { app, BrowserWindow, ipcMain, session } from 'electron';
 import { macWindowChrome } from '@yokai/workbench-contract';
 import { confirmOver } from './confirmation-view';
-import { applyDesktopState, desktopHost } from './desktop-host';
+import { applyDesktopState, currentTheme, desktopHost } from './desktop-host';
 import { attachHost, listen } from '../service/host';
 import type { DesktopState } from '../service/host';
 import { removeLeftoverReviews } from '../projects/review-checkout';
-import { receive } from './ipc';
+import { fromWorkbench } from './ipc';
+import { receive } from '../service/receive';
+import type { IpcHandlers } from '../service/receive';
 import { isWorkbenchDocument, workbenchOrigin, workbenchUrl } from '../config/constants';
 import { fullscreenChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
-import type { IpcHandlers } from './ipc';
-import { currentTheme, folderTrust, log, preferences, primary, projects, quitting, settings, startQuitting, storage } from './runtime';
+import { folderTrust, log, preferences, projects, quitting, settings, startQuitting, storage } from '../service/runtime';
 import { framePolicies, loadWorkbenchAssets } from './assets';
-import { credentialPrompts, credentialWrite, manager, restoreExtensions, reviews, trust } from './extensions';
-import { agents, applyPreferences, createAgents, history, savedHistoryError } from './agents';
-import { cancelOperations } from './operations';
-import { terminals } from './workspaces';
-import { setup, watchForUpdates } from './provider-settings';
-import { handlers } from './handlers';
+import { credentialPrompts, credentialWrite, manager, restoreExtensions, reviews, trust } from '../service/extensions';
+import { agents, applyPreferences, createAgents, history, savedHistoryError } from '../service/agents';
+import { cancelOperations } from '../service/operations';
+import { terminals } from '../service/workspaces';
+import { setup, watchForUpdates } from '../service/provider-settings';
+import { handlers } from '../service/handlers';
 
 const appIcon = path.join(app.getAppPath(), 'assets', 'yokai.png');
 
@@ -51,7 +54,7 @@ async function askToQuit() {
   if (!owner || askingToQuit) return;
   askingToQuit = true;
   try {
-    if (!await confirmOver(owner, quitQuestion)) return;
+    if (!await confirmOver(owner, quitQuestion, currentTheme())) return;
     quitConfirmed = true;
     app.quit();
   } finally {
@@ -141,12 +144,14 @@ void app.whenReady().then(async () => {
   for (const action of Object.keys(handlers) as (keyof IpcHandlers)[]) {
     ipcMain.handle(workbenchChannels[action], (event, args: unknown) => {
       const frame = event.senderFrame;
-      return receive(handlers, action, {
+      const trusted = fromWorkbench({
         matchesWindow: window?.webContents === event.sender,
         isMainFrame: frame !== null && frame === event.sender.mainFrame,
         origin: frame?.origin,
         url: frame?.url,
-      }, args);
+      });
+      if (!trusted) return { ok: false, error: { code: 'FORBIDDEN', message: 'IPC sender is not the Yokai workbench' } };
+      return receive(handlers, action, args);
     });
   }
   session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
