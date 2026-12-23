@@ -31,6 +31,10 @@ export function registerBlocks(views: ExtensionContext['views']) {
       { type: 'status', text: 'Signed in', state: 'on' },
       { type: 'notice', tone: 'info', title: 'Sample', text: 'Nothing here leaves your computer.' },
       { type: 'text', text: `Saves: ${saves}. Resets: ${resets}. Refreshes: ${refreshed}.` },
+      { type: 'row', gap: 8, blocks: [
+        { type: 'column', gap: 4, padding: 12, blocks: [{ type: 'text', text: 'Open requests' }, { type: 'text', text: '2', strong: true }] },
+        { type: 'column', gap: 4, padding: 12, blocks: [{ type: 'text', text: 'Failed checks' }, { type: 'text', text: '0', strong: true }] },
+      ] },
       { type: 'columns', main: main(), side: [
         { type: 'text', text: 'Side column' },
         { type: 'diff', file: 'sample.ts', line: 1, text: '@@ -1 +1 @@\n-old line\n+new line' },

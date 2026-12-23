@@ -206,6 +206,11 @@ function Block({ block, screen }: { block: ViewBlock | Bones; screen: Screen }) 
     case 'actions': return <Actions actions={block.actions} screen={screen} />;
     case 'command': return <div><Button variant="secondary" disabled={screen.pending}
       onClick={(event) => { if (event.detail <= 1) screen.command(block.commandId); }}>{block.label}</Button></div>;
+    // A row or column in a row takes an equal share and drops to its own line when narrow.
+    case 'row':
+    case 'column': return <div style={{ gap: block.gap ?? 12, padding: block.padding, margin: block.margin }}
+      className={block.type === 'row' ? 'flex min-w-0 flex-wrap items-start *:max-w-full [&>[data-container]]:flex-[1_1_12rem]' : 'flex min-w-0 flex-col *:min-w-0'}
+      data-container><ViewBlocks blocks={block.blocks} screen={screen} /></div>;
     case 'columns': return <div className="@container">
       <div className="grid items-start gap-3 @[46rem]:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid min-w-0 gap-3"><ViewBlocks blocks={block.main} screen={screen} /></div>

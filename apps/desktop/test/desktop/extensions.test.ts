@@ -400,6 +400,10 @@ test('an extension view draws blocks and runs actions', { timeout: 60_000 }, asy
   await main.getByText('Second request').waitFor();
   await main.getByText('Signed in', { exact: true }).waitFor();
   await main.getByText('new line').waitFor();
+  const open = await main.getByText('Open requests').boundingBox();
+  const failed = await main.getByText('Failed checks').boundingBox();
+  assert.ok(open!.y === failed!.y && failed!.x > open!.x, 'the columns of a row sit side by side');
+  if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({ path: `${process.env.YOKAI_SCREENSHOTS}/blocks.png` });
 
   await main.getByRole('textbox', { name: 'Name' }).fill('Ada');
   await main.getByRole('checkbox', { name: 'Select First request' }).click();
@@ -458,6 +462,7 @@ test('an extension view draws blocks and runs actions', { timeout: 60_000 }, asy
   const side = await main.getByText('Side column').boundingBox();
   const name = await main.getByRole('textbox', { name: 'Name' }).boundingBox();
   assert.ok(side!.y > name!.y, 'the side column stacks below the main one');
+  if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({ path: `${process.env.YOKAI_SCREENSHOTS}/blocks-narrow.png` });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
 
   await main.getByRole('button', { name: 'Details' }).click();

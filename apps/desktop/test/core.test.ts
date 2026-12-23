@@ -2958,6 +2958,7 @@ const everyBlock = [
     confirm: { title: 'Save this?', details: ['main'], button: 'Save' } }] },
   { type: 'columns', main: [{ type: 'text', text: 'Main' }], side: [{ type: 'text', text: 'Side' }] },
   { type: 'command', commandId: 'example.hello.greet', label: 'Say hello' },
+  { type: 'row', gap: 8, padding: 12, margin: 4, blocks: [{ type: 'column', blocks: [{ type: 'row', blocks: [{ type: 'text', text: 'Deep' }] }] }] },
 ];
 
 test('view content accepts every block', () => {
@@ -2975,6 +2976,11 @@ test('view content refuses nesting, duplicates and oversize content', () => {
     nested: [{ type: 'columns', main: [{ type: 'columns', main: [], side: [] }], side: [] }],
     blocks: Array.from({ length: 41 }, () => text),
     counted: [{ type: 'columns', main: Array.from({ length: 20 }, () => text), side: Array.from({ length: 20 }, () => text) }],
+    tooDeep: [{ type: 'row', blocks: [{ type: 'row', blocks: [{ type: 'row', blocks: [{ type: 'row', blocks: [] }] }] }] }],
+    columnsInRow: [{ type: 'row', blocks: [{ type: 'columns', main: [], side: [] }] }],
+    space: [{ type: 'row', padding: 10, blocks: [] }],
+    nestedCount: [{ type: 'row', blocks: Array.from({ length: 40 }, () => text) }],
+    nestedFields: [{ type: 'row', blocks: [field] }, { type: 'column', blocks: [field] }],
     fields: [field, field],
     rows: [{ type: 'list', id: 'l', label: 'L', rows: Array.from({ length: 201 }, (_, index) => row(index)) }],
     sameRow: [{ type: 'list', id: 'l', label: 'L', rows: [row(1), row(1)] }],

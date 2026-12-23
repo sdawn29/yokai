@@ -84,16 +84,28 @@ const leaves = [
   z.strictObject({ type: z.literal('command'), commandId: contributionId, label: title }),
 ] as const;
 const leaf = z.discriminatedUnion('type', leaves);
+const space = z.literal([0, 4, 8, 12, 16, 24, 32]).optional();
+/** A row or column around `inner`. Each call is one more level of nesting. */
+const around = <Inner extends z.ZodType>(inner: Inner) => z.strictObject({
+  type: z.enum(['row', 'column']), blocks: z.array(inner).max(viewLimits.blocks), gap: space, padding: space, margin: space,
+});
+const nested = z.discriminatedUnion('type', [...leaves, around(z.discriminatedUnion('type', [...leaves, around(leaf)]))]);
+const container = around(nested);
+const inColumn = z.discriminatedUnion('type', [...leaves, container]);
 const block = z.discriminatedUnion('type', [
   ...leaves,
-  z.strictObject({ type: z.literal('columns'), main: z.array(leaf).max(viewLimits.blocks), side: z.array(leaf).max(viewLimits.blocks) }),
+  container,
+  z.strictObject({ type: z.literal('columns'), main: z.array(inColumn).max(viewLimits.blocks), side: z.array(inColumn).max(viewLimits.blocks) }),
 ]);
 export type ViewBlock = z.infer<typeof block>;
 export type ViewAction = z.infer<typeof action>;
 
-/** Every block, with the two sides of columns after it. */
+/** Every block, each followed by the blocks it holds. */
 export function flatBlocks(blocks: readonly ViewBlock[]): ViewBlock[] {
-  return blocks.flatMap((item) => item.type === 'columns' ? [item, ...item.main, ...item.side] : [item]);
+  return blocks.flatMap((item) => {
+    if (item.type === 'columns') return [item, ...flatBlocks(item.main), ...flatBlocks(item.side)];
+    return item.type === 'row' || item.type === 'column' ? [item, ...flatBlocks(item.blocks)] : [item];
+  });
 }
 
 const blocks = z.array(block).max(viewLimits.blocks).superRefine((list, context) => {

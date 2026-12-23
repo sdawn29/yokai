@@ -108,7 +108,22 @@ export type ViewLeafBlock =
   | { type: 'actions'; actions: ViewAction[] }
   | { type: 'command'; commandId: string; label: string };
 
-export type ViewBlock = ViewLeafBlock | { type: 'columns'; main: ViewLeafBlock[]; side: ViewLeafBlock[] };
+/** A step of the spacing scale, in pixels. */
+export type ViewSpace = 0 | 4 | 8 | 12 | 16 | 24 | 32;
+
+/** A `row` or `column` of blocks, at most three inside one another. */
+export interface ViewContainerBlock {
+  type: 'row' | 'column';
+  blocks: (ViewLeafBlock | ViewContainerBlock)[];
+  gap?: ViewSpace;
+  padding?: ViewSpace;
+  margin?: ViewSpace;
+}
+
+export type ViewBlock =
+  | ViewLeafBlock
+  | ViewContainerBlock
+  | { type: 'columns'; main: (ViewLeafBlock | ViewContainerBlock)[]; side: (ViewLeafBlock | ViewContainerBlock)[] };
 
 export interface ViewContent {
   blocks: ViewBlock[];
