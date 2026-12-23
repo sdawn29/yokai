@@ -1,31 +1,38 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import type { ITheme } from '@xterm/xterm';
-import { terminalLimits } from '@yokai/workbench-contract';
-import type { TerminalOutput, WorkspaceTerminalTab } from '@yokai/workbench-contract';
+import { readableOn, terminalLimits } from '@yokai/workbench-contract';
+import type { TerminalOutput, Theme, WorkspaceTerminalTab } from '@yokai/workbench-contract';
 import { Button, Notice } from '@yokai/ui';
 import { workbenchClient } from '../../platform/client';
-import { usePreferences, useResolvedTheme } from '../../app/preferences';
+import { usePreferences, useTheme } from '../../app/preferences';
 import { isShortcut, mac, runAction, useHint } from '../shortcuts';
 import { takeFocusRequest } from './focus';
 import { openWithStyles } from './open-with-styles';
 
-/** The canvas, with the Catppuccin Latte colors used for code in the light theme. */
-const lightTheme: ITheme = {
-  background: '#fbfbfb', foreground: '#161616', cursor: '#dc8a78', cursorAccent: '#fbfbfb', selectionBackground: '#acb0be80',
+/** The Catppuccin Latte colors used for code in light themes. */
+const light = {
+  cursor: '#dc8a78', selectionBackground: '#acb0be80',
   black: '#5c5f77', red: '#d20f39', green: '#2f7d1f', yellow: '#8f6400', blue: '#1e66f5', magenta: '#a83d8c', cyan: '#04737f', white: '#6c6f85',
   brightBlack: '#6c6f85', brightRed: '#d20f39', brightGreen: '#2f7d1f', brightYellow: '#8f6400', brightBlue: '#1e66f5', brightMagenta: '#a83d8c',
   brightCyan: '#04737f', brightWhite: '#4c4f69',
 };
 
-/** The canvas, with the Catppuccin Mocha colors used for code. */
-const darkTheme: ITheme = {
-  background: '#0f0f0f', foreground: '#f2f2f2', cursor: '#f5e0dc', cursorAccent: '#0f0f0f', selectionBackground: '#585b7080',
+/** The Catppuccin Mocha colors used for code in dark themes. */
+const dark = {
+  cursor: '#f5e0dc', selectionBackground: '#585b7080',
   black: '#45475a', red: '#f38ba8', green: '#a6e3a1', yellow: '#f9e2af', blue: '#89b4fa', magenta: '#f5c2e7', cyan: '#94e2d5', white: '#bac2de',
   brightBlack: '#6c7086', brightRed: '#f38ba8', brightGreen: '#a6e3a1', brightYellow: '#f9e2af', brightBlue: '#89b4fa', brightMagenta: '#f5c2e7',
   brightCyan: '#94e2d5', brightWhite: '#cdd6f4',
 };
+
+/** The palette on the theme's own canvas. The two blacks and the selection are meant to stay near it. */
+function terminalTheme({ mode, colors }: Theme): ITheme {
+  const { cursor, selectionBackground, black, brightBlack, ...text } = mode === 'dark' ? dark : light;
+  const read = Object.fromEntries(Object.entries(text).map(([name, color]) => [name, readableOn(colors.canvas, color, mode)]));
+  return { ...read, cursor, selectionBackground, black, brightBlack, background: colors.canvas, foreground: colors.ink, cursorAccent: colors.canvas };
+}
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const size = ({ cols, rows }: { cols: number; rows: number }) => ({
@@ -54,7 +61,8 @@ export function TerminalView({ sessionId, slot }: { sessionId: string; slot: Wor
   const hint = useHint('side.terminal').text;
   const describedBy = useId();
   const { terminalFontSize: fontSize, terminalScrollback: scrollback, terminalBlink: cursorBlink } = usePreferences();
-  const theme = useResolvedTheme() === 'light' ? lightTheme : darkTheme;
+  const appTheme = useTheme();
+  const theme = useMemo(() => terminalTheme(appTheme), [appTheme]);
   const shell = useRef<{ terminal: Terminal; fit: FitAddon }>(undefined);
   const options = useRef({ theme, fontSize, scrollback, cursorBlink });
   options.current = { theme, fontSize, scrollback, cursorBlink };

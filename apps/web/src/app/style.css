@@ -13,8 +13,8 @@
   font-display: swap;
 }
 
-:root { --syntax-keyword: #cba6f7; --syntax-string: #a6e3a1; --syntax-number: #fab387; --syntax-title: #89b4fa; --syntax-type: #f9e2af; --syntax-attr: #89dceb; --syntax-variable: #eba0ac; --syntax-tag: #f38ba8; --syntax-meta: #f5c2e7; --syntax-operator: #94e2d5; --syntax-comment: #9399b2; }
-:root[data-theme="light"] { --syntax-keyword: #8839ef; --syntax-string: #2f7d1f; --syntax-number: #b4540a; --syntax-title: #1e5fd9; --syntax-type: #8f6400; --syntax-attr: #04737f; --syntax-variable: #b0303f; --syntax-tag: #c00f36; --syntax-meta: #a83d8c; --syntax-operator: #0f7a70; --syntax-comment: #6c6f85; }
+/* The --syntax-* colors and the theme's --color-* ones come from createTheme in the contract package; useAppearance sets them. */
+:root[data-theme-changing] * { transition: none !important; }
 :root:not([data-theme="light"]) .logo-dark, :root[data-theme="light"] .logo-light { filter: invert(1); }
 
 /* Scroll bars float over the content and take no room: the native ones are off and overlayScrollbars draws a pill while an area scrolls. */
@@ -549,3 +549,16 @@
   [data-working="execute"] :is(.spirit-look, .spirit-blink) { animation: none; }
   [data-mood="completed"] { animation: spirit-reaction 1400ms var(--ease-out) both, spirit-nod var(--motion-slow) ease-in-out 160ms; }
 }
+
+/* The two native inputs of a color theme, in Settings. */
+.color-swatch {
+  appearance: none; flex-shrink: 0; width: var(--spacing-control); height: var(--spacing-control); padding: 0; border: 0;
+  border-radius: var(--radius-control); background: none; cursor: pointer;
+}
+.color-swatch::-webkit-color-swatch-wrapper { padding: 0; }
+.color-swatch::-webkit-color-swatch { border: 1px solid var(--color-edge); border-radius: var(--radius-control); corner-shape: squircle; }
+.color-swatch:focus-visible::-webkit-color-swatch { border-color: var(--color-ink); }
+.contrast-slider { width: 11rem; height: var(--spacing-control); accent-color: var(--color-primary); }
+
+/* xterm.js paints this black, which shows as a line beside the terminal in a light theme. */
+.xterm .xterm-viewport { background-color: transparent; }

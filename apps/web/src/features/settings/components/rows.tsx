@@ -6,6 +6,8 @@ export interface SettingRow {
   label: string;
   description?: ReactNode;
   control: ReactNode;
+  /** The control takes a line of its own under the words. */
+  wide?: boolean;
   /** Present while the value differs from its default. */
   reset?(): void;
 }
@@ -14,15 +16,16 @@ export interface Option<T> { value: T; label: string }
 
 export function SettingRows({ rows }: { rows: SettingRow[] }) {
   return <ul className="ui-list">
-    {rows.map(({ id, label, description, control, reset }) => <li key={id} className="ui-row min-h-11 flex-wrap justify-between gap-x-4 gap-y-2 py-2">
+    {rows.map(({ id, label, description, control, reset, wide }) => <li key={id} className="ui-row min-h-11 flex-wrap justify-between gap-x-4 gap-y-2 py-2">
       <div className="min-w-0 flex-1 basis-56">
         <p className="text-ui font-medium wrap-anywhere">{label}</p>
         {description && <p className="text-xs text-muted wrap-anywhere">{description}</p>}
       </div>
       <div className="ms-auto flex min-w-0 items-center gap-2">
         {reset && <Button className="text-xs text-muted" aria-label={'Reset ' + label} onClick={reset}>Reset</Button>}
-        {control}
+        {!wide && control}
       </div>
+      {wide && <div className="flex min-w-0 basis-full">{control}</div>}
     </li>)}
   </ul>;
 }

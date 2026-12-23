@@ -224,3 +224,7 @@ A visual in a reply is a tool call, not a format one agent's own app understands
 ## One briefing for every agent (December 17, 2026)
 
 What an agent must know to write for Yokai is one text (`yokai-context.ts`), so no provider is a special case, and each adapter sends it by the best channel its agent has. It names a tool only when that agent was given it. Codex's developer instructions for the thread take the place of a `developer_instructions` set in the person's Codex config. ACP has no instruction field, so Cursor and Grok Build get it once, ahead of the first prompt, and a long session that compacts its history may lose it.
+
+## Generated color themes (December 23, 2026)
+
+At the project owner's request, color themes work like Linear's: three values make a theme, in place of palettes written by hand. The generator is TypeScript, not CSS relative colors, because CSS cannot promise a contrast ratio and the terminal, diagrams and window background cannot read the result. It is in the contract package because the main process and the renderer both need it, and it adds no dependency. A `palette` saved by an earlier version becomes the matching pair of themes. Themes from extensions, a separate sidebar theme and the window layout in the same mock were left out.

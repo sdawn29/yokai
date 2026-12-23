@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Button, Modal } from '@yokai/ui';
-import type { Confirmation } from '@yokai/workbench-contract';
+import type { Confirmation, Theme } from '@yokai/workbench-contract';
 import './confirm.css';
 
 declare global {
   // Electron main calls this and waits for the answer, so the page needs no bridge of its own.
-  interface Window { askConfirmation(confirmation: Confirmation): Promise<boolean> }
+  interface Window { askConfirmation(confirmation: Confirmation, theme: Theme): Promise<boolean> }
 }
 
 function ConfirmationDialog({ title, details, body, confirm, danger, answer }: Confirmation & { answer(agreed: boolean): void }) {
@@ -26,8 +26,9 @@ function ConfirmationDialog({ title, details, body, confirm, danger, answer }: C
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing confirmation root');
-// Main sets the system color scheme to the chosen theme, so the dialog only has to follow it.
-document.documentElement.dataset.theme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-window.askConfirmation = (confirmation) => new Promise((answer) => {
+window.askConfirmation = (confirmation, { mode, colors }) => new Promise((answer) => {
+  const { dataset, style } = document.documentElement;
+  dataset.theme = mode;
+  for (const [name, color] of Object.entries(colors)) style.setProperty(`--color-${name}`, color);
   createRoot(root).render(<ConfirmationDialog {...confirmation} answer={answer} />);
 });

@@ -10,7 +10,7 @@ export type PageId = Exclude<SettingsPanel, 'external' | 'local'>;
 
 export const pages = {
   general: { title: 'General', icon: SlidersIcon, description: 'How Yokai starts and behaves while you work.' },
-  appearance: { title: 'Appearance', icon: PaletteIcon, description: 'Layout, text and motion on this device.' },
+  appearance: { title: 'Appearance', icon: PaletteIcon, description: 'Theme, layout, text and motion on this device.' },
   notifications: { title: 'Notifications', icon: BellIcon, description: 'Know when a thread needs you without watching it.' },
   shortcuts: { title: 'Shortcuts', icon: CommandIcon, description: 'Change the keys that run actions on this device.' },
   providers: { title: 'Providers', icon: PlugIcon, description: 'Agents and local models that can answer in a thread.' },

@@ -1,8 +1,8 @@
 /** What the whole main process shares: its stores, its one window, and whether it is closing. */
 import path from 'node:path';
-import { app, BrowserWindow, dialog } from 'electron';
+import { app, BrowserWindow, dialog, nativeTheme } from 'electron';
 import { ProjectStore } from '../projects/project-store';
-import { YokaiError } from '@yokai/workbench-contract';
+import { createTheme, YokaiError } from '@yokai/workbench-contract';
 import { SettingsStore } from '../config/settings-store';
 import { PreferencesStore } from '../config/preferences-store';
 import { createLog } from './log';
@@ -30,6 +30,13 @@ export const dataFolder = path.join(app.getPath('userData'), 'workbench');
 export const logFolder = path.join(app.getPath('userData'), 'logs');
 export const preferences = new PreferencesStore(path.join(dataFolder, 'preferences.json'));
 export const log = createLog(logFolder);
+
+/** The theme on screen, for what is drawn outside the workbench page. */
+export function currentTheme() {
+  const mode = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+  return createTheme(preferences.get().themes[mode], mode);
+}
+
 /** One dialog at a time. */
 export const dialogs = { open: false };
 

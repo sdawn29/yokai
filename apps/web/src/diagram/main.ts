@@ -1,13 +1,12 @@
 /** Draws Mermaid for the workbench window that holds this page, and answers nothing else. */
 import mermaid from 'mermaid';
+import type { Theme } from '@yokai/workbench-contract';
 
-/** The workbench is grayscale, so its diagrams are too. */
-const colors = {
-  dark: { darkMode: true, background: '#0f0f0f', primaryColor: '#1b1b1b', primaryTextColor: '#ededed', primaryBorderColor: '#4a4a4a',
-    secondaryColor: '#252525', tertiaryColor: '#161616', lineColor: '#8a8a8a', textColor: '#ededed' },
-  light: { darkMode: false, background: '#fbfbfb', primaryColor: '#f0f0f0', primaryTextColor: '#1a1a1a', primaryBorderColor: '#c4c4c4',
-    secondaryColor: '#e8e8e8', tertiaryColor: '#f6f6f6', lineColor: '#6e6e6e', textColor: '#1a1a1a' },
-};
+/** A diagram takes the surfaces and text of the theme around it. */
+const variables = ({ mode, colors }: Theme) => ({
+  darkMode: mode === 'dark', background: colors.canvas, primaryColor: colors.inset, primaryTextColor: colors.ink, primaryBorderColor: colors.edge,
+  secondaryColor: colors.raised, tertiaryColor: colors.sidebar, lineColor: colors.subtle, textColor: colors.ink,
+});
 
 /** Mermaid asks for all the width there is. Its own size keeps a small diagram small. */
 function ownSize(svg: string) {
@@ -26,13 +25,13 @@ let last: Promise<unknown> = Promise.resolve();
 
 window.addEventListener('message', ({ source, origin, data }) => {
   if (source !== window.parent || origin !== window.location.origin) return;
-  const { id, code, dark } = data as { id: number; code: string; dark: boolean };
+  const { id, code, theme } = data as { id: number; code: string; theme: Theme };
   if (typeof code !== 'string' || code.length > 50_000) return;
   // Mermaid keeps one configuration, so diagrams are drawn one at a time.
   last = last.then(async () => {
     try {
       mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'base', look: 'classic',
-        themeVariables: colors[dark ? 'dark' : 'light'], suppressErrorRendering: true });
+        themeVariables: variables(theme), suppressErrorRendering: true });
       const { svg } = await mermaid.render(`diagram-${++count}`, code);
       window.parent.postMessage({ id, svg: ownSize(svg) }, origin);
     } catch (error) {

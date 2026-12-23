@@ -26,7 +26,7 @@ TanStack Router owns navigation and typed route parameters. Each section supplie
 
 TanStack Query owns async data and mutation state. Feature key factories define cache identity. Extensions, Tools, Views and Commands share a single workbench snapshot key. Agent sessions have a separate snapshot key. Snapshot revisions prevent stale fetches from overwriting newer pushed state. Successful commands invalidate extension view queries. Zustand holds sidebar visibility, selected utility content, open extension tabs, sample messages and composer drafts. The router identifies the active mock or sample session.
 
-`packages/ui` wraps UI SDK controls with the dark grayscale Tailwind theme and supplies Storybook examples. Features depend on the component library and a typed platform client. The renderer interprets declarative contribution data and never imports extension code.
+`packages/ui` wraps UI SDK controls with the Tailwind color tokens and supplies Storybook examples. `packages/workbench-contract` generates the color theme that fills those tokens. Features depend on the component library and a typed platform client. The renderer interprets declarative contribution data and never imports extension code.
 
 ## Main process
 
