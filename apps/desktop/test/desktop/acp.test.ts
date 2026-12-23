@@ -258,7 +258,7 @@ test('desktop can pick a catalog model before the first Grok ACP thread', { time
   await plan.waitFor({ state: 'hidden' });
   const activityBounds = await activity.boundingBox();
   const replyBounds = await reply.boundingBox();
-  assert.ok(activityBounds && replyBounds && activityBounds.y + activityBounds.height <= replyBounds.y);
+  assert.ok(activityBounds && replyBounds && activityBounds.y >= replyBounds.y + replyBounds.height, 'the work is under the reply');
   await activity.press('Enter');
   await log.getByRole('region', { name: 'Agent plan' }).getByText('Inspect the sample').waitFor();
   assert.equal(await activity.getAttribute('aria-expanded'), 'true');

@@ -15,6 +15,10 @@ export const InAReply: Story = {
     children: <pre tabIndex={0} aria-label="Code" className="rule-t overflow-x-auto px-3 py-2 font-mono leading-5">const ready = true;</pre>,
   },
 };
+export const Inset: Story = {
+  args: { inset: true, label: 'Changed files', title: '1 file changed', actions: <Button variant="secondary" className="text-xs">View changes</Button>,
+    children: <p className="px-3 pb-2 font-mono">sample.test.ts</p> },
+};
 export const InPlaceOfTheMessageBox: Story = {
   args: {
     dock: true, label: 'Approval required', icon: <TriangleAlertIcon className="shrink-0 text-caution" />, title: 'Run this command?', meta: 'yokai',

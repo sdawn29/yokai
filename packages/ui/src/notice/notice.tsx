@@ -9,12 +9,12 @@ const tones = {
 
 /**
  * Something went wrong or needs care: a shape, the words and what to do next.
- * The place decides the form. `block` sits in the flow of a page or reply, `strip` under a header for the whole page
- * or pane, and `line` under the field or row it is about.
+ * The place decides the form. `block` sits in the flow of a page, `text` in a reply, where it is part of the words,
+ * `strip` under a header for the whole page or pane, and `line` under the field or row it is about.
  */
 export function Notice({ tone = 'danger', form = 'block', title, children, detail, actions, role = tone === 'danger' ? 'alert' : 'status', className = '' }: {
   tone?: keyof typeof tones;
-  form?: 'block' | 'strip' | 'line';
+  form?: 'block' | 'text' | 'strip' | 'line';
   title?: ReactNode;
   children?: ReactNode;
   /** What a program printed. Blocks only. */
@@ -35,9 +35,10 @@ export function Notice({ tone = 'danger', form = 'block', title, children, detai
     <p className="min-w-0 flex-1 wrap-anywhere">{title && <span className={`font-semibold ${text}`}>{title}{children ? ' ' : ''}</span>}{children}</p>
     {actions}
   </div>;
-  return <div role={role} className={`flex min-w-0 items-start gap-2 rounded-field p-3 text-ui ${fill} ${className}`}>
-    <Icon className={`mt-0.5 shrink-0 ${text}`} />
-    <div className="grid min-w-0 flex-1 gap-1">
+  const plain = form === 'text';
+  return <div role={role} className={`flex min-w-0 items-start gap-2 ${plain ? 'text-chat' : `rounded-field p-3 text-ui ${fill}`} ${className}`}>
+    <Icon className={`${plain ? 'mt-1' : 'mt-0.5'} shrink-0 ${text}`} />
+    <div className={`grid min-w-0 flex-1 ${plain ? '' : 'gap-1'}`}>
       {title && <p className={`font-semibold wrap-anywhere ${text}`}>{title}</p>}
       {children && <div className="min-w-0 wrap-anywhere">{children}</div>}
       {detail && <pre tabIndex={0} className="max-h-32 overflow-auto whitespace-pre-wrap wrap-anywhere font-mono text-xs text-muted">{detail}</pre>}

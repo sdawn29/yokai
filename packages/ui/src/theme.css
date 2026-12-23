@@ -45,7 +45,9 @@
   --text-sm--line-height: 1.375rem;
   /* Messages are read at length, so their lines are more open than the controls'. */
   --text-chat: 0.875rem;
-  --text-chat--line-height: 1.375rem;
+  --text-chat--line-height: 1.5rem;
+  --text-heading: 1.0625rem;
+  --text-heading--line-height: 1.5rem;
   --text-title: 1.25rem;
   --text-title--line-height: 1.75rem;
   --spacing-control: 1.75rem;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, Card, CopyButton, ExpandIcon, GlobeIcon, Modal, MoveIcon, RetryIcon, IconButton, Notice, Loading } from '@yokai/ui';
+import { Button, CopyButton, ExpandIcon, GlobeIcon, Modal, MoveIcon, RetryIcon, IconButton, Notice, Loading, Widget } from '@yokai/ui';
+import { codeBox } from './markdown/code-block';
 import { ViewToggle } from './view-toggle';
 import { useViewerZoom, ViewerHeader } from './viewer-zoom';
 import { useQuery } from '@tanstack/react-query';
@@ -114,7 +115,7 @@ function VisualFrame({ id, title, html, style, trigger, open, setOpen, onError, 
       style={open ? undefined : scale < 1 ? { width: room / scale, height, transform: `scale(${scale})` } : { height }}
       // Its origin is its own, so it can only be addressed as any.
       onLoad={() => { loaded.current = true; frame.current?.contentWindow?.postMessage({ html, style: latest.current }, '*'); }} />
-    {cut && <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-16 items-end justify-center bg-linear-to-b from-transparent to-sidebar pb-2">
+    {cut && <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-16 items-end justify-center bg-linear-to-b from-transparent to-canvas pb-2">
       <Button variant="secondary" className="pointer-events-auto" onClick={() => setOpen(true)}><ExpandIcon size={16} />Show full page</Button>
     </div>}
     {createPortal(<Modal title={title} layout="expanded" open={open} onOpenChange={setOpen}
@@ -159,20 +160,20 @@ export function TurnVisual({ sessionId, turnId, visual, onPrompt }: {
     onPrompt(text.slice(0, askLimit));
   }, [onPrompt]);
   return <figure aria-label={visual.title} className="m-0 flex min-w-0 flex-col gap-2">
-    <Card icon={<GlobeIcon size={16} className="shrink-0 text-subtle" />} title={visual.title} actions={page.data && <>
+    <Widget title={visual.title} actions={page.data && <>
       {error && <IconButton label="Reload page" onClick={() => { setError(undefined); setReloads(reloads + 1); }}><RetryIcon size={16} /></IconButton>}
       <ViewToggle label="Page view" preview={!source} onChange={(preview) => setSource(!preview)} />
       <CopyButton label="Copy source" onCopy={() => navigator.clipboard.writeText(page.data.html)} />
       {!source && <IconButton id={trigger} label="Expand page" aria-haspopup="dialog" onClick={() => setOpen(true)}><ExpandIcon size={16} /></IconButton>}
     </>}>
-      {!page.data ? (page.error ? <Notice role="status" form="line" className="rule-t px-3 py-2">Couldn’t show this page. {page.error.message}</Notice>
-        : <Loading className="rule-t min-h-40">Loading page</Loading>)
-        : source ? <pre tabIndex={0} aria-label="Page source" className="rule-t m-0 max-h-128 overflow-auto px-3 py-2 font-mono text-xs leading-5">{page.data.html}</pre>
+      {!page.data ? (page.error ? <Notice role="status" form="line">Couldn’t show this page. {page.error.message}</Notice>
+        : <Loading className="min-h-40">Loading page</Loading>)
+        : source ? <pre tabIndex={0} aria-label="Page source" className={`${codeBox} mt-1 max-h-128 overflow-y-auto`}>{page.data.html}</pre>
         // A reload is a new frame: the page is written into it once.
-        : <div className="rule-t p-3"><VisualFrame key={reloads} open={open} setOpen={setOpen} trigger={trigger} id={visual.id} title={visual.title}
+        : <div className="pt-1"><VisualFrame key={reloads} open={open} setOpen={setOpen} trigger={trigger} id={visual.id} title={visual.title}
           html={page.data.html} style={style} onError={fail} onLink={ask} onPrompt={fill} /></div>}
-    </Card>
-    {error && !source && <Notice title="This page stopped with an error">{error}</Notice>}
+    </Widget>
+    {error && !source && <Notice form="text" title="This page stopped with an error">{error}</Notice>}
     {link && <div role="group" aria-label="Open link" className="flex items-center gap-2 rounded-field bg-raised py-1 pe-1 ps-3 text-xs">
       <GlobeIcon aria-hidden="true" size={16} className="shrink-0 text-subtle" />
       <span className="min-w-0 flex-1 text-muted break-all">{linkFailed ? 'Could not open link.' : link}</span>

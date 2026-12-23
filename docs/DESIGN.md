@@ -4,7 +4,7 @@ This is the design system for Yokai's renderer (`apps/web`) and shared UI packag
 
 ## Principles
 
-- **Flat.** Structure comes from steps of gray, not from borders and shadows. A group is either a fill step or a hairline list, never both, except for `Card`: every boxed thing in a thread (code, tables, diagrams, pages, pictures, changed files, plans, subagents, approvals and questions) is a `sidebar` fill with a 1 px `line` border and a 40 px header. A card never holds another box (`docs/mocks/chat-redesign.html`). Only floating overlays cast a shadow.
+- **Flat.** Structure comes from steps of gray, not from borders and shadows. A group is either a fill step or a hairline list, never both, except for `Card`: something in a thread to answer or act on (approvals, questions, subagents and changed files) has a 1 px `line` border and a `sidebar` fill, or `inset` for changed files. A card never holds another box. Everything else in a reply is a `Widget`, with no edge and no fill (`docs/mocks/chat-page.html`). Only floating overlays cast a shadow.
 - **Translucency only for floating cards.** A card that floats over the chat, such as Summary (no header, 320 px wide, mock `docs/mocks/summary-redesign.html`), may use a blurred see-through background. It turns solid when the system asks for less transparency.
 - **Color means state.** The interface is grayscale. Color appears only to say something: a link in a reply, a status, a warning, a failure, an addition or removal in a diff, an agent's access level, a provider's own mark, or a file's type: files and folders use the Catppuccin icons (`FileTypeIcon`, `FolderTypeIcon`), in the tree, tabs, diffs, changed files and tool rows.
 - **One clear hierarchy.** One page title, then headings, then body text, then metadata. Each level differs in size or weight, never both at once without reason.
@@ -103,14 +103,16 @@ The system font stack throughout, with the system monospace stack for code, path
 | Role | Size / line | Weight | Color | Use |
 |---|---|---|---|---|
 | Title | 20 / 28 | 600 | ink | One per page: the page or entity name |
-| Heading | 15 / 22 | 600 | ink | Sections inside a page, headings inside replies |
-| Message | 14 / 22 | 400 | ink | Your messages and agent replies |
+| Heading | 15 / 22 | 600 | ink | Sections inside a page |
+| Message | 14 / 24 | 400 | ink | Your messages and agent replies |
 | Body | 14 / 20 | 400 | ink or muted | Rows, controls, descriptions |
 | Meta | 13 / 18 | 400 | muted or subtle | Row descriptions, counts, versions, timestamps |
 | Label | 12 / 16 | 600 | subtle | Group labels in sidebars and pages, in sentence case |
-| Code | 13 / 20 | 400 mono | ink or muted | Paths, IDs, commands, logs, JSON, the terminal |
+| Code | 13 / 20 | 400 mono | ink or muted | Paths, IDs, commands, logs, JSON, the terminal; 13 / 22 in a thread |
 
-- Text is 14 px; messages have more open lines because they are read at length. 15 px is reserved for headings.
+A thread steps size and color down together, so each level is quieter than the one above it: headings in Markdown at 20 / 28, 17 / 24, 15 / 24 and 14 / 24 (`#` to `####`, 600), text at 14 / 24, names, widget titles and table headers at 13 / 600 in ink, the work line and its calls at 13 in muted with their targets in subtle, and facts (times, durations, the model, a code block's language, **+4 more**) at 12 / 16 (`text-caption`) in subtle.
+
+- Text is 14 px; messages have more open lines because they are read at length. 15 px and 17 px (`text-heading`) are reserved for headings.
 - Group labels are sentence case, not uppercase and tracked.
 - Weight carries emphasis within a line; do not enlarge text for emphasis.
 
@@ -202,7 +204,8 @@ Icons are 16 px. Only chevrons and small status shapes are 12 px. One glyph has 
 
 | Form | Look | Place |
 |---|---|---|
-| `block` | Soft tint, 14 px radius, semibold title in the tone's color, body in ink, actions below | In the flow of a page, pane, dialog or reply |
+| `block` | Soft tint, 14 px radius, semibold title in the tone's color, body in ink, actions below | In the flow of a page, pane or dialog |
+| `text` | No fill: the icon and semibold title in the tone's color, body in ink on the text's lines | In a reply |
 | `strip` | Soft tint edge to edge, one line, actions at the end | Under a header, about the whole page or pane |
 | `line` | A 12 px shape and tone text, no fill | Under the field, row or control it is about |
 
@@ -224,13 +227,15 @@ An approval is not a tinted notice. It is a flat `sidebar` panel where only the 
 
 ### Activity and tool calls
 
-A turn's work is one line, closed until you open it. While the turn runs, the line is led by the Yokai mark and names the newest running call (**Run** with its command, **Read** with its file) or **Thinking**, with the elapsed time at its end. The mark is on no other row, and no second status line shows beside it. When the turn ends, the line says what was done, such as *Read 1 file, edited 2 files, ran 1 command*, with the edits' added and removed line counts, how many calls failed or ended unconfirmed, and the duration at its end from 10 s up. A turn that ran no tools says what it did instead: the answer to an approval (**Denied: Run rm -rf dist**) or how many there were, **Planned 4 steps** or **Completed 2 of 4 plan steps**, **Thought for 24s** or **Thought briefly**. While an approval or question waits, the thread shows nothing live and the call it is about shows only in its card. Mock: `docs/mocks/chat-redesign.html`.
+A turn's work is one line under its reply, closed until you open it, however often text and calls took turns. While the turn runs, the line is led by the Yokai mark and names the newest running call (**Run** with its command, **Read** with its file), or says **Thinking** or **Writing**, with the edits' line counts and the elapsed time at its end. Open, it says **Working**, as the running call has a row. When the turn ends, the line says what was done, such as *Read 1 file, edited 2 files, ran 1 command*, led by the icon of the most telling thing (edit, command, tool, read, folder, search), with how many calls failed or ended unconfirmed. **Changed files** has the line counts by then. A turn with one call shows that call's row as its line. A turn that ran no tools says what it did instead: the answer to an approval (**Denied: Run rm -rf dist**) or how many there were, **Planned 4 steps** or **Completed 2 of 4 plan steps**, **Thought for 24s** or **Thought briefly**. While an approval or question waits, the thread shows nothing live and the call it is about shows only in its card. Mock: `docs/mocks/chat-page.html`.
 
-Open, the line shows a bare log: no outline, no fill, no rules, and one 16 px icon column. The plan comes first, then every call with the reasoning between the calls it followed. Each call is a 30 px row: kind icon, action (**Read**, **Edit**, **Run**), the file or command in monospace, line counts for edits (+ in positive, − in danger), a bare status unless it completed, and a chevron when it has details. Screen readers hear **Completed**. A failed call also turns its icon to danger. A listing or search has its own folder or magnifier icon and its title. An open call's details are the one box in the log, a card-colored group that starts where the row's words do. Reasoning starts there too, in 12 px. The answer to an approval shows on its call when both carry the same command; any other keeps a row of its own at the end. A failed or running command starts open until you close it.
+Open, the line turns ink and shows a bare log 24 px in, beside a 1 px `thread` line that hangs from the middle of its icon. The plan comes first, then every call with the reasoning between the calls it followed. Each call is a 30 px row: kind icon, action (**Read**, **Edit**, **Run**), the file or command in monospace, line counts for edits (+ in positive, − in danger), a bare status unless it completed, and a chevron when it has details. All of it follows the words; nothing sits at the far edge. Screen readers hear **Completed**. A failed call also turns its icon to danger. A listing or search has its own folder or magnifier icon and its title. Reasoning has no icon, so it starts at the icons' edge. A file that was only read opens in **Files**. The answer to an approval shows on its call when both carry the same command; any other keeps a row of its own at the end. A failed or running command starts open until you close it.
 
-Details are flat `inset` blocks, never an overlay surface, with no radius of their own under a call's row:
+Three or more finished calls of one kind in a row are one row: **Read 6 files**, the first two names, **+4 more** and the edits' total. Open, it lists names only, with a thread line of its own. A call that runs, waits, failed or is unconfirmed is never in a group, and reasoning ends one. Calls that finish while the log is open keep their rows until it is opened again, so nothing leaves from under the pointer.
 
-- **Diff:** a header with the file name, its folder, the change count, previous and next, and **Unified / Split**. Unified has one line-number column with the + or − beside the number; added and removed lines take a light positive or danger tint, and the code stays in ink. Unchanged runs collapse to a **⋯ unchanged lines** row. There are no visible column headings.
+Details are one flat fill under the row's words, with the field radius and no edge:
+
+- **Diff:** a header with the folder, the change count, previous and next, **Unified / Split** and **Open file**. The file name shows only when a call changed several. Unified has one line-number column with the + or − beside the number; added and removed lines take a light positive or danger tint, and the code stays in ink. Unchanged runs collapse to a **⋯ unchanged lines** row. There are no visible column headings.
 - **Command:** the command after `$` with the copy icon at its end, then its output below a hairline. The row, not the block, carries the outcome.
 
 ## Surfaces
@@ -243,13 +248,13 @@ Details are flat `inset` blocks, never an overlay surface, with no radius of the
 - The user's message is a right-aligned `raised` bubble, at most 80% wide. The agent's reply uses the full 768 px column.
 - Failures appear as notices in the reply, above the text that follows them.
 - A pending approval or question takes the place of the message box, at the same edges and with **Stop** in its header, so there is one place to act. The draft waits underneath and comes back with its focus. While a turn runs without one, the plan, running subagents and a queued message are rows at the top of the message box.
-- The agent, its mark and its model are named on the first reply and again only where either changes. Turns are 32 px apart and parts of a turn 16 px. The time and actions of your message sit beside its bubble, and those of an earlier reply sit in the gap under it, on hover or focus, so neither moves the thread. The latest reply keeps its row.
+- The agent, its mark and its model are named on the first reply and again only where either changes. Turns are 32 px apart and parts of a turn 16 px. The time and actions of your message sit beside its bubble, on hover or focus. Every finished reply keeps a line of its own under its work with copy, fork, **Retry** on the latest, the time and how long it took.
 - The thread's header says **Needs you** or **Working** as a tinted status.
 - A pending question docks in the same place as a flat `sidebar` panel: the question as its headline, one option per row split by rules with its number key at the end, and the footer under a rule. Glyphs, controls and **Back** share one 16 px leading column; labels and right edges line up. Only the question glyph is caution.
 
 ### Replies
 
-Agent replies are Markdown laid out as a document. First and second level headings are 15 px with 24 px above; lower levels are 14 px semibold with 16 px above. Tables use the card's fill and hairline, with rules between rows and small subtle column labels. Code, diagrams, pages and pictures are a `Card`: a file type or kind icon, a title, then icon buttons such as **Run in a new terminal**, **Wrap lines**, copy and expand. A `ViewToggle` switches a diagram or page between code and preview. Callouts are quotes with a bold label. Inline code has a light ink tint. Links are `info` and underline on hover: the one use of a tone that is not a state.
+Agent replies are Markdown laid out as a document, with 16 px between blocks, 32 px above first and second level headings, 24 px above lower ones and 8 px below each. Code, diagrams, pages, pictures and plans are a `Widget`: they start and end on the text's edges, and their icon buttons (**Run in a new terminal**, **Wrap lines**, copy, expand) show while the widget is pointed at or holds keyboard focus, and always on touch. Without a title the buttons float over the corner, and a diagram leaves room for them above itself; a page and a plan keep a small title. Code has a 3% ink fill and its language beside its buttons. A `ViewToggle` switches a diagram or page between code and preview. Tables have rules between rows and nothing else. Callouts are an icon and word in `info`, or `caution` for a warning; a plain quote keeps its side line. Tasks show a check or an empty squircle, and a collapsible section the app's chevron. Inline code has a light ink tint. Links are `info` and underline on hover: the one use of a tone that is not a state.
 
 ### Composer
 

@@ -1,10 +1,10 @@
 import type { ComponentProps, ReactNode } from 'react';
 
 /**
- * Something in a thread to open, copy or answer: a 36 px header, sections split by rules (`rule-t`), and a footer.
+ * Something to answer or act on, apart from the text around it: a 36 px header, sections split by rules (`rule-t`), and a footer.
  * Its sections are never boxes of their own.
  */
-export function Card({ label, icon, title, meta, actions, footer, dock = false, className = '', children, ...props }: Omit<ComponentProps<'section'>, 'title' | 'aria-label'> & {
+export function Card({ label, icon, title, meta, actions, footer, dock = false, inset = false, className = '', children, ...props }: Omit<ComponentProps<'section'>, 'title' | 'aria-label'> & {
   /** Names the card as a region, with its title as a heading. Without it the card is part of the text around it. */
   label?: string;
   icon?: ReactNode;
@@ -17,12 +17,14 @@ export function Card({ label, icon, title, meta, actions, footer, dock = false, 
   footer?: ReactNode;
   /** Takes the place of the message box, so it has its corners and a larger title. */
   dock?: boolean;
+  /** The darker surface, for a result inside a reply. */
+  inset?: boolean;
   /** For placing the card, never for its look. */
   className?: string;
 }) {
   const Title = label ? 'h3' : 'span';
   return <section {...props} aria-label={label}
-    className={`group/card ui-squircle flex min-w-0 flex-col overflow-hidden border border-solid border-line bg-sidebar text-xs ${dock ? 'rounded-surface' : 'rounded-field'} ${className}`}>
+    className={`group/card ui-squircle flex min-w-0 flex-col overflow-hidden border border-solid border-line text-xs ${inset ? 'bg-inset' : 'bg-sidebar'} ${dock ? 'rounded-surface' : 'rounded-field'} ${className}`}>
     <div className="flex min-h-9 shrink-0 items-center gap-2 py-1 ps-3 pe-1">
       {icon}
       <Title className={`min-w-0 font-semibold wrap-anywhere ${dock ? 'text-ui' : 'text-xs'}`}>{title}</Title>

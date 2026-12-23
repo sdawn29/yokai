@@ -142,12 +142,12 @@ test('a reply renders math, diagrams, callouts, pictures, file links and runnabl
   const reply = page.locator('.markdown-reply');
   await reply.locator('svg[role="img"]').first().waitFor();
   assert.equal(await reply.locator('svg[role="img"]').count(), 2);
-  assert.equal(await reply.locator('li.task-list-item input:checked').count(), 1);
+  assert.equal(await reply.locator('li.task-list-item').getByRole('img', { name: 'Done' }).count(), 1);
   assert.equal(await reply.locator('table td').count(), 2);
   await reply.getByText('A footnote.').waitFor();
   assert.equal(await reply.locator('.hljs').count(), 1);
   await reply.getByText('it costs $5 or $10.', { exact: false }).waitFor();
-  assert.equal(await reply.locator('blockquote[data-alert="warning"]').count(), 1);
+  assert.equal(await reply.getByRole('note').filter({ hasText: 'Warning' }).count(), 1);
   await reply.getByText('More').click();
   await reply.getByText('Hidden words.').waitFor();
   assert.equal(await page.evaluate(() => (window as unknown as { pwned?: number }).pwned), undefined);
@@ -368,8 +368,8 @@ test('interleaved reply keeps text, tool calls and HTML in order after relaunch'
       y: node.getBoundingClientRect().top, label: node.matches('button') ? 'tool' : node.getAttribute('title') ?? node.textContent?.trim(),
     })));
     assert.deepEqual(rows.sort((a, b) => a.y - b.y).map(({ label }) => label), [
-      'I’ll check the current count.', 'tool', 'Three of four tasks are complete.', 'Task progress',
-      'I’ll confirm the remaining task.', 'tool', 'One task remains: review the release notes.',
+      'I’ll check the current count.', 'Three of four tasks are complete.', 'Task progress',
+      'I’ll confirm the remaining task.', 'One task remains: review the release notes.', 'tool',
     ]);
     if (process.env.YOKAI_SCREENSHOTS) await window.screenshot({
       path: path.join(process.env.YOKAI_SCREENSHOTS, name), animations: 'disabled', scale: 'css',
@@ -546,6 +546,8 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   await action('Copy message').first().press('Enter');
   await log.getByRole('button', { name: 'Copy message', exact: true }).first().and(page.locator('[data-status="copied"]')).waitFor();
   assert.equal(await clipboard(), 'First prompt');
+  // An earlier reply keeps its actions in view.
+  assert.equal(await action('Copy reply').first().evaluate((button) => getComputedStyle(button.parentElement!).opacity), '1');
   await action('Copy reply').first().press('Enter');
   await action('Copy reply').first().and(page.locator('[data-status="copied"]')).waitFor();
   assert.match(await clipboard(), /Prompt: First prompt/);
@@ -685,7 +687,7 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   await changed.getByText('1 file changed').waitFor();
   assert.match(await changed.getByRole('listitem').innerText(), /sample\.test\.ts\s*\+2\s*−1/);
   const activity = log.locator('[data-turn-summary]').last();
-  assert.match(await activity.innerText(), /^Read 1 file, edited 1 file, ran 1 command\s+\+2 −1(\s+\d+s)?$/);
+  assert.match(await activity.innerText(), /^Read 1 file, edited 1 file, ran 1 command$/);
   assert.equal(await log.locator('[data-live]').count(), 0);
   assert.equal(await activity.getAttribute('aria-expanded'), 'true');
   const runRow = timeline.getByRole('button', { name: /^Run tests.*Completed$/ });
@@ -693,16 +695,14 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   await timeline.getByRole('button', { name: /^Edit sample test.*Completed$/ }).press('Enter');
   await runRow.press('Enter');
   await timeline.getByLabel('Shell details').waitFor();
-  // Call icons start where the reply does, and thoughts where the calls' words do.
+  // The line's icon starts where the reply does. What it opened starts one step in, thoughts and call icons alike.
   const left = async (target: Locator) => (await target.boundingBox())!.x;
-  const edge = await left(log.locator('.markdown-reply').last());
-  for (const [target, inset] of [[runRow.locator('svg').first(), 0], [timeline.getByText(/only fails on a second run/), 24]] as const) {
+  const edge = await left(log.locator('.markdown-reply:not(.activity-step *)').last());
+  for (const [target, inset] of [[activity.locator('svg').first(), 0], [runRow.locator('svg').first(), 24], [timeline.getByText(/only fails on a second run/), 24]] as const) {
     assert.ok(Math.abs(await left(target) - edge - inset) <= 1, `starts at ${await left(target)}, the reply at ${edge}`);
   }
   assert.equal(await timeline.locator('.ui-status').count(), 0);
-  // Rows end at their status and diff lines are one text line tall.
-  const editRow = timeline.getByRole('button', { name: /^Edit sample test/ });
-  assert.ok(await editRow.evaluate((row) => row.getBoundingClientRect().right - row.lastElementChild!.getBoundingClientRect().right) < 12);
+  // Diff lines are one text line tall.
   assert.ok((await timeline.locator('[aria-label^="Changes to"] tbody tr').first().boundingBox())!.height <= 22);
   // Saving a position before any change is selected is accepted.
   await timeline.getByRole('radio', { name: 'Split', exact: true }).click();

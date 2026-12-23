@@ -1,7 +1,7 @@
-import { useEffect, useId, useState } from 'react';
+import { createContext, use, useEffect, useId, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Button, CheckIcon, ChevronDownIcon, ChevronRightIcon, CommandIcon, ComposeIcon, CopyButton, CornerDownLeftIcon, FileTextIcon, FileTypeIcon,
-  ForkIcon, IconButton, Keycaps, RetryIcon, SearchIcon, Spinner, StatusLabel, SubagentsIcon, TerminalIcon } from '../../src';
+import { Button, CheckIcon, ChevronDownIcon, ChevronRightIcon, CommandIcon, ComposeIcon, CopyButton, CornerDownLeftIcon, FileTextIcon, FileTypeIcon, FolderIcon,
+  ForkIcon, IconButton, Keycaps, RetryIcon, SearchIcon, Spinner, StatusLabel, SubagentsIcon, TerminalIcon, WrenchIcon } from '../../src';
 import claude from '../../../../apps/web/src/features/sessions/assets/claude.svg';
 
 export const copy = () => Promise.resolve();
@@ -20,10 +20,25 @@ export function Mark({ size = 16, working = false }: { size?: number; working?: 
 export const Counts = ({ add, del }: { add: number; del: number }) => <span className="shrink-0 text-xs tabular-nums">
   <span className="text-positive">+{add}</span> <span className="text-danger">−{del}</span></span>;
 
+/** Draws every card in a reply as part of the text: no edge, fill or header bar. */
+export const Seamless = createContext(false);
+export const quiet = 'opacity-0 transition-opacity group-hover/widget:opacity-100 group-focus-within/widget:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none';
+
 /** The one card. Header, sections split by rules, footer. Never a box inside it. */
-export function Card({ icon, title, meta, actions, footer, children, dock = false, label }: {
+export function Card({ icon, title, meta, actions, footer, children, dock = false, pinned = false, bare = false, label }: {
+  /** Seamless, what it shows needs no title: its actions float over the corner. */
+  bare?: boolean;
+  /** Its actions always show, for a button with words. */
+  pinned?: boolean;
   icon?: ReactNode; title: ReactNode; meta?: ReactNode; actions?: ReactNode; footer?: ReactNode; children?: ReactNode; dock?: boolean; label: string;
 }) {
+  if (use(Seamless) && !dock) return <section aria-label={label} data-boxed={pinned || undefined} className="seamless group/widget relative min-w-0 text-xs">
+    {bare ? <><h4 className="sr-only">{title}</h4><div className={`absolute end-1 top-1 z-10 flex rounded-control bg-canvas ${quiet}`}>{actions}</div></> : <div className="flex min-h-control items-center gap-2">
+      <h4 className="min-w-0 text-xs font-semibold wrap-anywhere">{title}</h4>{meta && <span data-meta className="min-w-0 truncate text-subtle">{meta}</span>}
+      <span className={`ms-auto flex shrink-0 items-center gap-1 ${pinned ? '' : quiet}`}>{actions}</span></div>}
+    {children}
+    {footer && <div className="flex flex-row-reverse flex-wrap justify-end gap-2 pt-3">{footer}</div>}
+  </section>;
   return <section aria-label={label} className={`group min-w-0 overflow-hidden border border-solid border-line bg-sidebar text-xs ${dock ? 'rounded-surface' : 'rounded-field'}`}>
     <div className="flex min-h-9 items-center gap-2 py-1 ps-3 pe-1">
       {icon}<h4 className="min-w-0 text-xs font-semibold wrap-anywhere">{title}</h4>
@@ -49,9 +64,11 @@ export function You({ children, steered }: { children: ReactNode; steered?: bool
 
 export const Mention = ({ name }: { name: string }) => <span className="ui-mention"><FileTypeIcon path={name} />{name}</span>;
 
-type Call = { kind: 'read' | 'edit' | 'run' | 'search'; verb: string; target: string; add?: number; del?: number; state?: 'failed' | 'running'; note?: string; detail?: ReactNode; open?: boolean };
+export type Call = { kind: 'read' | 'edit' | 'run' | 'search' | 'list' | 'tool'; verb: string; target: string; add?: number; del?: number; state?: 'failed' | 'running' | 'queued' | 'unconfirmed'; note?: string; detail?: ReactNode; open?: boolean };
 export type Step = Call | { thought: string } | { plan: string };
-const icons = { read: FileTextIcon, edit: ComposeIcon, run: TerminalIcon, search: SearchIcon };
+export const icons = { read: FileTextIcon, edit: ComposeIcon, run: TerminalIcon, search: SearchIcon, list: FolderIcon, tool: WrenchIcon };
+const outcomes = { failed: ['failed', 'Failed'], running: ['running', 'Running'], queued: [undefined, 'Queued'], unconfirmed: ['attention', 'Outcome unconfirmed'] } as const;
+export const Outcome = ({ state }: Pick<Call, 'state'>) => state && <StatusLabel indicator={outcomes[state][0]}>{outcomes[state][1]}</StatusLabel>;
 
 function CallRow({ call }: { call: Call }) {
   const [open, setOpen] = useState(Boolean(call.open));
@@ -64,14 +81,13 @@ function CallRow({ call }: { call: Call }) {
     <span className="ms-auto flex shrink-0 items-center gap-2 text-subtle">
       {call.note}
       {call.add !== undefined && <Counts add={call.add} del={call.del ?? 0} />}
-      {call.state === 'failed' && <StatusLabel indicator="failed">Failed</StatusLabel>}
-      {call.state === 'running' && <StatusLabel indicator="running">Running</StatusLabel>}
+      <Outcome state={call.state} />
       <span className="grid w-3 place-items-center">{call.detail && <ChevronRightIcon size={12} className={`motion-safe:transition-transform ${open ? 'rotate-90' : ''}`} />}</span>
     </span></>;
   const row = 'flex min-h-7.5 w-full min-w-0 items-center gap-2 rounded-control px-2 text-start text-xs text-muted';
   return <li className="min-w-0">
     {call.detail ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`${row} hover:bg-raised`}>{line}</button> : <div className={row}>{line}</div>}
-    {open && call.detail && <div className="rise my-1 ms-8 me-2 overflow-hidden rounded-field border border-solid border-line bg-sidebar">{call.detail}</div>}
+    {open && call.detail && <div data-detail className="rise my-1 ms-8 me-2 overflow-hidden rounded-field border border-solid border-line bg-sidebar">{call.detail}</div>}
   </li>;
 }
 
@@ -99,7 +115,7 @@ export function Work({ summary, time, steps, add, del, failed, live, from, open:
 export function Clock({ from }: { from: number }) {
   const [now, setNow] = useState(from);
   useEffect(() => { const timer = setInterval(() => setNow((value) => value + 1), 1000); return () => clearInterval(timer); }, []);
-  return <span className="ms-auto shrink-0 tabular-nums text-subtle">{now >= 60 ? `${Math.floor(now / 60)}m ` : ''}{now % 60}s</span>;
+  return <span data-meta className="ms-auto shrink-0 tabular-nums text-subtle">{now >= 60 ? `${Math.floor(now / 60)}m ` : ''}{now % 60}s</span>;
 }
 
 export const Live = ({ label, target }: { label: string; target?: string }) => <>
@@ -126,10 +142,10 @@ export const Output = ({ command, children }: { command: string; children: strin
 
 const files: [string, number, number, string?][] = [['sample.test.ts', 14, 6], ['temp-dir.ts', 22, 0, 'New'], ['package.json', 1, 1]];
 export function Files() {
-  return <Card label="Changed files" title="3 files changed" meta={<Counts add={37} del={7} />} actions={<Button variant="secondary" className="text-xs">View changes</Button>}>
+  return <Card pinned label="Changed files" title="3 files changed" meta={<Counts add={37} del={7} />} actions={<Button variant="secondary" className="text-xs">View changes</Button>}>
     <ul className="rule-t m-0 list-none p-1">{files.map(([name, add, del, note]) => <li key={name}>
       <button type="button" className="flex h-7.5 w-full min-w-0 items-center gap-2 rounded-control px-2 text-start hover:bg-raised">
-        <FileTypeIcon path={name} /><code className="min-w-0 truncate font-mono">{name}</code>{note && <span className="text-subtle">{note}</span>}<span className="ms-auto"><Counts add={add} del={del} /></span></button></li>)}</ul>
+        <FileTypeIcon path={name} /><code className="min-w-0 truncate font-mono">{name}</code>{note && <span data-meta className="text-subtle">{note}</span>}<span className="ms-auto"><Counts add={add} del={del} /></span></button></li>)}</ul>
   </Card>;
 }
 

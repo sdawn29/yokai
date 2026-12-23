@@ -1,15 +1,11 @@
 import { use, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Card, CopyButton, FileTypeIcon, IconButton, Notice, TerminalIcon, WrapIcon } from '@yokai/ui';
+import { CopyButton, IconButton, Notice, TerminalIcon, Widget, WrapIcon } from '@yokai/ui';
 import { terminalLimits } from '@yokai/workbench-contract';
 import { workbenchClient } from '../../../../platform/client';
 import { ReplyContext, StreamingContext } from './context';
 
 const shells = new Set(['bash', 'sh', 'zsh', 'shell', 'fish']);
-/** Languages whose name is not also a file ending. */
-const endings: Record<string, string> = {
-  typescript: 'ts', javascript: 'js', python: 'py', rust: 'rs', ruby: 'rb', shell: 'sh', kotlin: 'kt', csharp: 'cs', perl: 'pl', haskell: 'hs', elixir: 'ex',
-};
 
 /** Control characters, and marks that reorder text, could make what runs differ from what is shown. */
 const hidden = /(?![\n\t])[\p{Cc}‪-‮⁦-⁩]/u;
@@ -18,6 +14,9 @@ export function runnable(code: string) {
   return command && command.length < terminalLimits.input && !hidden.test(command)
     ? command : undefined;
 }
+
+/** Only a fill sets code apart. It is a tint, so it also shows on a card. */
+export const codeBox = 'max-w-full overflow-x-auto overscroll-x-contain rounded-field bg-ink/3 px-4 py-3 font-mono text-xs leading-5.5';
 
 export function CodeBlock({ language, children }: { language?: string; children: ReactNode }) {
   const pre = useRef<HTMLPreElement>(null);
@@ -28,7 +27,8 @@ export function CodeBlock({ language, children }: { language?: string; children:
   const name = language ?? 'Plain text';
   const canRun = run && !streaming && language && shells.has(language);
 
-  return <Card icon={<FileTypeIcon path={language ? `code.${endings[language] ?? language}` : 'code.txt'} />} title={name} actions={<>
+  return <Widget actions={<>
+    <span className="px-1 text-caption text-subtle">{name}</span>
     {canRun && <IconButton label="Run in a new terminal" onClick={() => {
       const command = runnable(pre.current?.textContent ?? '');
       setFailure(undefined);
@@ -39,7 +39,7 @@ export function CodeBlock({ language, children }: { language?: string; children:
     <CopyButton label="Copy code" onCopy={() => workbenchClient.agents.copyReplyCode(pre.current?.textContent ?? '')} />
   </>}>
     <pre ref={pre} tabIndex={0} aria-label={`${name} code block`}
-      className={`rule-t max-w-full overflow-x-auto overscroll-x-contain px-3 py-2 font-mono text-xs leading-5 ${wrap ? 'whitespace-pre-wrap wrap-anywhere' : 'whitespace-pre'}`}>{children}</pre>
-    {failure && <Notice form="line" className="px-3 pb-2">{failure}</Notice>}
-  </Card>;
+      className={`${codeBox} ${wrap ? 'whitespace-pre-wrap wrap-anywhere' : 'whitespace-pre'}`}>{children}</pre>
+    {failure && <Notice form="line" className="pt-1">{failure}</Notice>}
+  </Widget>;
 }

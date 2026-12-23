@@ -3,7 +3,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { toJsxRuntime } from 'hast-util-to-jsx-runtime';
 import type { Components } from 'hast-util-to-jsx-runtime';
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
-import { FileTypeIcon } from '@yokai/ui';
+import { CheckIcon, ChevronRightIcon, FileTypeIcon, InfoIcon, TriangleAlertIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../../platform/client';
 import { useStreamedText } from '../streamed-text';
 import { splitBlocks } from './blocks';
@@ -53,7 +53,26 @@ function Block({ children }: { children?: ReactNode }) {
   return <CodeBlock language={language}>{children}</CodeBlock>;
 }
 
+/** A callout is its icon and word in the tone of what it says. A plain quote keeps its line. */
+function Quote({ children, 'data-alert': alert }: { children?: ReactNode; 'data-alert'?: string }) {
+  if (!alert) return <blockquote>{children}</blockquote>;
+  const careful = alert === 'warning' || alert === 'caution';
+  const Icon = careful ? TriangleAlertIcon : InfoIcon;
+  const tone = careful ? 'text-caution' : 'text-info';
+  return <div role="note" className="reply-callout">
+    <span className={`flex h-lh shrink-0 items-center ${tone}`}><Icon size={16} /></span>
+    <div className="min-w-0"><strong className={tone}>{alert.charAt(0).toUpperCase() + alert.slice(1)}</strong>{children}</div>
+  </div>;
+}
+
+/** The only input a reply has is the box of a task, which shows a state and takes none. */
+const Task = ({ checked }: { checked?: boolean }) => <span role="img" aria-label={checked ? 'Done' : 'To do'}
+  className={`reply-task ${checked ? 'text-positive' : 'border border-solid border-subtle'}`}>{checked && <CheckIcon size={16} />}</span>;
+
 const components: Partial<Components> = {
+  blockquote: Quote,
+  input: Task,
+  summary: ({ children }) => <summary><ChevronRightIcon size={12} />{children}</summary>,
   a: ReplyLink,
   pre: Block,
   img: ({ src, alt }) => <ReplyImage src={typeof src === 'string' ? src : undefined} alt={alt} />,

@@ -279,15 +279,13 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
         <ReplyContext value={reply}><TurnList turns={session.turns} log={log} reveal={find.reveal}>{(turn) => {
           const hasReply = Boolean(turn.status === 'running' || turn.proposedPlan || turn.response || turn.responseTruncated || turn.approval || turn.plan?.length || turn.thoughts?.length || turn.toolCalls?.length || turn.images?.length || turn.visuals?.length || turn.notices?.length || turn.questions?.length || turn.error
             || turn.startedAt !== undefined || turn.elapsedMs !== undefined || turn.status === 'stopped' || turn.status === 'interrupted');
-          const parts = replyParts(turn);
+          // Its work is gathered in one line under the reply.
+          const parts = replyParts(turn).filter((part) => part.kind !== 'activity');
           const answers = approvalAnswers(turn);
-          const end = turn.proposedPlan ? undefined : parts.at(-1);
-          const logged = end?.kind === 'activity' && Boolean(end.calls.length || end.thoughts.length);
-          const firstActivity = parts.find((part) => part.kind === 'activity');
           const forkTarget = fork.variables?.turnId === turn.id;
           const canFork = isExternalAgent(session.provider) && available[session.provider] && !session.historyOnly && !active &&
             !configuringModel && !actions.isPending && turn.status === 'completed' && forkable.has(turn.id);
-          return <article key={turn.id} className="relative flex min-w-0 flex-col gap-4" aria-label="Conversation turn" data-turn={turn.id}>
+          return <article key={turn.id} className="flex min-w-0 flex-col gap-4" aria-label="Conversation turn" data-turn={turn.id}>
             {turn.attachments && <AttachmentList items={turn.attachments} className="-mb-2 max-w-[80%] justify-end self-end" />}
             {turn.prompt && <UserMessage find="prompt" fresh={!history.has(turn.id)}
               actions={<PromptActions prompt={turn.prompt} sentAt={turn.startedAt} onEdit={() => editPrompt(turn.prompt)} />}>
@@ -297,17 +295,14 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
             {hasReply && <AgentReply provider={turn.provider ?? session.provider} model={turn.model?.name} named={named.has(turn.id)}>
               {turn.questions?.map((request) => request.status !== 'pending' &&
                 <QuestionRecord key={request.id} request={{ ...request, status: request.status }} />)}
-              {turn.notices?.map((notice, index) => <Notice key={index} role="status" title={typeof notice === 'string' ? 'Request denied: too large to show' : notice.title}>
+              {turn.notices?.map((notice, index) => <Notice key={index} form="text" role="status" title={typeof notice === 'string' ? 'Request denied: too large to show' : notice.title}>
                 {typeof notice === 'string' ? notice : notice.text}
               </Notice>)}
               {parts.map((part) => {
                 if (part.kind === 'visual') return <TurnVisual key={part.visual.id} sessionId={session.id} turnId={turn.id} visual={part.visual} onPrompt={editPrompt} />;
-                if (part.kind === 'text') return <div key={part.key} className="contents" data-find={part.key}>
+                return <div key={part.key} className="contents" data-find={part.key}>
                   <MarkdownReply text={part.text} streaming={turn.status === 'running'} />
                 </div>;
-                return <TurnActivity key={part.key} sessionId={session.id} primary={part === firstActivity} last={part === end} approvals={answers}
-                  turn={{ ...turn, toolCalls: part.calls, thoughts: part.thoughts }}
-                  openFile={(toolCallId, path, diffLine) => openFile(turn.id, toolCallId, path, diffLine)} />;
               })}
               {turn.proposedPlan && <ProposedPlan proposal={turn.proposedPlan} running={turn.status === 'running'}
                 actions={canPlan && canFork && turn === latest && !session.contextLimitReached && !composerDisabled ? {
@@ -321,35 +316,38 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
                   },
                 } : undefined} />}
               <TurnImages sessionId={session.id} turn={turn} />
-              {turn.status === 'running' && <LiveStatus turn={turn} logged={logged} />}
               {turn.responseTruncated && <p className="text-xs text-muted">The response exceeded the transcript display limit.</p>}
               {turn.status === 'stopped' && <p className="flex items-center gap-2 text-xs text-muted"><StopIcon size={12} />Response stopped.</p>}
               {turn.status === 'interrupted' && <p className="text-xs text-muted">Response interrupted when Yokai closed.</p>}
-              {turn.error && <Notice title="The turn failed">{turn.error}</Notice>}
+              {turn.error && <Notice form="text" title="The turn failed">{turn.error}</Notice>}
               {/* Arrives once the text above has finished appearing. */}
               {turn.status !== 'running' && <div className="after-reply min-w-0">
                 <ChangedFiles turn={turn} onViewChanges={() => viewChanges(turn.id)} />
               </div>}
-              {forkTarget && fork.error && <Notice form="line">Couldn’t fork this reply. {fork.error.message}</Notice>}
-              {turn.status !== 'running' && <div className={turn === latest ? 'after-reply' : 'absolute start-0 top-full'}>
-                <ReplyActions response={turn.response} latest={turn === latest}
-                  // When the reply finished.
-                  sentAt={turn.startedAt === undefined ? undefined : turn.startedAt + (turn.elapsedMs ?? 0)}
-                  forking={forkTarget && fork.isPending}
-                  onFork={canFork && (!fork.isPending || forkTarget) ? () => {
-                    fork.mutate({ sessionId: session.id, turnId: turn.id }, {
-                      onSuccess: (id) => { void navigate({ to: paths.home, search: { session: id } }); },
-                    });
-                  } : undefined}
-                  // The files are gone once sent, so the message cannot be sent again as it was.
-                  onRetry={turn === latest && !turn.steers?.length && !turn.attachments && !composerDisabled && !configuringModel ? () => {
-                    // The button leaves with this turn, so focus moves to the conversation.
-                    log.current?.focus();
-                    sendPrompt(turn.prompt);
-                  } : undefined}>
-                  {turn === latest && <TurnReaction status={turn.status} />}
-                </ReplyActions>
-              </div>}
+              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 empty:hidden">
+                <TurnActivity sessionId={session.id} turn={turn} approvals={answers}
+                  openFile={(toolCallId, path, diffLine) => openFile(turn.id, toolCallId, path, diffLine)} />
+                {turn.status === 'running' ? <LiveStatus turn={turn} /> : <div className="after-reply">
+                  <ReplyActions response={turn.response} tookMs={turn.elapsedMs}
+                    // When the reply finished.
+                    sentAt={turn.startedAt === undefined ? undefined : turn.startedAt + (turn.elapsedMs ?? 0)}
+                    forking={forkTarget && fork.isPending}
+                    onFork={canFork && (!fork.isPending || forkTarget) ? () => {
+                      fork.mutate({ sessionId: session.id, turnId: turn.id }, {
+                        onSuccess: (id) => { void navigate({ to: paths.home, search: { session: id } }); },
+                      });
+                    } : undefined}
+                    // The files are gone once sent, so the message cannot be sent again as it was.
+                    onRetry={turn === latest && !turn.steers?.length && !turn.attachments && !composerDisabled && !configuringModel ? () => {
+                      // The button leaves with this turn, so focus moves to the conversation.
+                      log.current?.focus();
+                      sendPrompt(turn.prompt);
+                    } : undefined}>
+                    {turn === latest && <TurnReaction status={turn.status} />}
+                  </ReplyActions>
+                </div>}
+                {forkTarget && fork.error && <Notice form="line">Couldn’t fork this reply. {fork.error.message}</Notice>}
+              </div>
             </AgentReply>}
           </article>;
         }}</TurnList></ReplyContext>

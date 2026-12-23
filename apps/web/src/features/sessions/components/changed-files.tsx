@@ -65,12 +65,12 @@ export function ChangedFiles({ turn, onViewChanges }: { turn: AgentTurnView; onV
   if (!files.length) return limited ? <p className="text-xs text-muted">Turn diff unavailable.</p> : null;
   const counted = files.filter((file) => file.added !== undefined);
   const names = files.map(({ path }) => path.slice(nameStart(path)));
-  return <Card label="Changed files" title={files.length === 1 ? '1 file changed' : `${files.length} files changed`}
+  return <Card inset label="Changed files" title={files.length === 1 ? '1 file changed' : `${files.length} files changed`}
     meta={counted.length > 0 && <Counts added={counted.reduce((total, file) => total + file.added!, 0)}
       removed={counted.reduce((total, file) => total + file.removed!, 0)} />}
     actions={<Button variant="secondary" className="text-xs" onClick={onViewChanges}>View changes</Button>}>
     {limited && <p className="px-3 pb-2 text-muted">Turn diff unavailable. Showing recorded edits.</p>}
-    <ul className="rule-t p-1">{files.map(({ path, added, removed }, index) => {
+    <ul className="px-1 pb-1">{files.map(({ path, added, removed }, index) => {
       // A folder is shown only to tell apart two files of the same name.
       const shared = names.indexOf(names[index]!) !== names.lastIndexOf(names[index]!);
       return <li key={path} title={path} className="flex h-7.5 min-w-0 items-center gap-2 px-2">

@@ -58,14 +58,11 @@ export function Clock({ since }: { since?: number }) {
     return () => window.clearInterval(timer);
   }, []);
   const elapsed = since === undefined ? 0 : now - since;
-  return elapsed >= clockAfterMs && <span className="ms-auto shrink-0 tabular-nums text-subtle">{formatDuration(elapsed)}</span>;
+  return elapsed >= clockAfterMs && <span className="ms-auto shrink-0 text-caption tabular-nums text-subtle">{formatDuration(elapsed)}</span>;
 }
 
-/**
- * The live status of a running turn, placed where the next thing will appear. While the turn waits for you its card
- * says so, and while the reply ends in its activity (`logged`) that line says what is happening.
- */
-export function LiveStatus({ turn, logged }: { turn: AgentTurnView; logged: boolean }) {
+/** Whether text has just arrived. */
+export function useWriting(turn: AgentTurnView) {
   const written = turn.response.length + (turn.proposedPlan?.text.length ?? 0);
   const [seen, setSeen] = useState(written);
   const [writing, setWriting] = useState(false);
@@ -78,13 +75,20 @@ export function LiveStatus({ turn, logged }: { turn: AgentTurnView; logged: bool
     const timer = window.setTimeout(() => setWriting(false), writingMs);
     return () => window.clearTimeout(timer);
   }, [writing, seen]);
+  return writing;
+}
 
-  const working = [...turn.toolCalls ?? []].reverse().find(({ status }) => status === 'in_progress');
+/**
+ * The live status of a running turn that has done no work yet, placed where its work line will be. While the turn waits
+ * for you its card says so.
+ */
+export function LiveStatus({ turn }: { turn: AgentTurnView }) {
+  const writing = useWriting(turn);
   // Text that is arriving says more than a label beside it would.
-  if (logged || isWaiting(turn) || (writing && !working)) return null;
+  if (turn.toolCalls?.length || turn.thoughts?.length || isWaiting(turn) || writing) return null;
   return <p data-live className="flex min-h-7.5 items-center gap-2 text-xs">
-    <Spirit working={working && (working.kind ?? 'other')} />
-    <span className="activity-shimmer">{working ? 'Working' : 'Thinking'}</span>
+    <Spirit />
+    <span className="activity-shimmer">Thinking</span>
     <Clock since={turn.startedAt} />
   </p>;
 }

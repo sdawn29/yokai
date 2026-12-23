@@ -11,18 +11,19 @@ export function PictureFrame({ controls: { setFrame, onKeyDown, content, onLoad 
   const frame = <div ref={setFrame} tabIndex={0} role="region" aria-label={label} aria-keyshortcuts="+ - 0"
     data-expanded-picture={expanded || undefined}
     className={`cursor-grab touch-none overflow-auto select-none active:cursor-grabbing ${expanded
-      ? 'relative flex min-h-0 flex-1 bg-canvas p-6 [container-type:size]' : 'absolute inset-0 p-3'}`}
+      ? 'relative flex min-h-0 flex-1 bg-canvas p-6 [container-type:size]' : 'absolute inset-0 py-2'}`}
     onKeyDown={onKeyDown}>
     <img ref={content} src={url} alt={alt} draggable={false} className="m-auto block h-auto max-w-none shrink-0" onLoad={onLoad} />
   </div>;
   if (expanded) return frame;
   // The frame is exactly as tall as the picture at 100%, however much it is zoomed or panned inside. An unseen copy gives it that height.
-  return <div className="rule-t relative">
-    <div aria-hidden="true" className="invisible p-3">
+  // The space above keeps the picture clear of its buttons.
+  return <div className="pt-8"><div className="relative">
+    <div aria-hidden="true" className="invisible py-2">
       <img src={url} alt="" className="mx-auto block h-auto max-w-full" />
     </div>
     {frame}
-  </div>;
+  </div></div>;
 }
 
 function Expanded({ title, close, closeLabel, ...picture }: Picture & { title: string; close(): void; closeLabel: string }) {

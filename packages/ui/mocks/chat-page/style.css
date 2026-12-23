@@ -1,0 +1,125 @@
+@import "../chat-redesign/style.css";
+@source "../chat-redesign";
+@source "../chat-directions";
+@source ".";
+
+/* Copied from the app's style.css, so replies look as they do there. */
+:root { --syntax-keyword: #cba6f7; --syntax-string: #a6e3a1; --syntax-number: #fab387; --syntax-title: #89b4fa; --syntax-type: #f9e2af; --syntax-attr: #89dceb; --syntax-variable: #eba0ac; --syntax-tag: #f38ba8; --syntax-meta: #f5c2e7; --syntax-operator: #94e2d5; --syntax-comment: #9399b2; }
+:root[data-theme="light"] { --syntax-keyword: #8839ef; --syntax-string: #2f7d1f; --syntax-number: #b4540a; --syntax-title: #1e5fd9; --syntax-type: #8f6400; --syntax-attr: #04737f; --syntax-variable: #b0303f; --syntax-tag: #c00f36; --syntax-meta: #a83d8c; --syntax-operator: #0f7a70; --syntax-comment: #6c6f85; }
+@layer components {
+  .markdown-reply { @apply text-chat; }
+  .markdown-reply > * + * { @apply mt-3; }
+  .markdown-reply p { @apply whitespace-pre-wrap; }
+  .markdown-reply :is(h1, h2) { @apply mt-6 text-sm font-semibold; }
+  .markdown-reply :is(h3, h4, h5, h6) { @apply mt-4 text-ui leading-5.5 font-semibold; }
+  .markdown-reply > :is(h1, h2, h3, h4, h5, h6):first-child { @apply mt-0; }
+  .markdown-reply > :is(h1, h2, h3, h4, h5, h6) + * { @apply mt-2; }
+  .markdown-reply ul { @apply list-disc ps-5; }
+  .markdown-reply ol { @apply list-decimal ps-5; }
+  .markdown-reply :is(ul, ol) ul { @apply mt-1; list-style-type: circle; }
+  .markdown-reply li::marker { @apply text-subtle; }
+  .markdown-reply li + li { @apply mt-1; }
+  .markdown-reply li.task-list-item { @apply -ms-5 list-none; }
+  .markdown-reply li.task-list-item input { @apply me-2 accent-muted; }
+  .markdown-reply blockquote { @apply border-s-2 border-edge ps-3 text-muted; }
+  .markdown-reply a { @apply text-link underline decoration-transparent underline-offset-2 hover:decoration-current; }
+  .markdown-reply :not(pre) > code { @apply rounded-md bg-ink/8 px-1 py-px font-mono text-xs; }
+  .markdown-reply pre > code {
+    @apply rounded-none bg-transparent p-0;
+    font-size: inherit;
+  }
+  .markdown-reply .reply-table { @apply overflow-x-auto rounded-field border border-solid border-line bg-sidebar; }
+  .markdown-reply table { @apply w-full border-collapse; }
+  .markdown-reply :is(th, td) { @apply rule-b px-3 py-2 text-start; }
+  .markdown-reply tbody tr:last-child td { @apply border-b-0; }
+  /* A header stays on one line; a table too wide for the reply scrolls sideways. */
+  .markdown-reply th { @apply text-xs leading-5.5 font-semibold whitespace-nowrap text-subtle; }
+  .markdown-reply hr { @apply rule-t my-6; }
+  /* A file is its icon and a monospace name in the link color; a long name wraps instead of widening the table. */
+  .markdown-reply .reply-file { @apply text-start break-all text-link hover:underline; }
+  .markdown-reply .reply-file > svg { @apply relative -top-px me-1 inline-block align-middle; }
+  .markdown-reply > svg[role="img"] { @apply max-w-full; }
+  .markdown-reply details > summary { @apply cursor-pointer text-muted; }
+  .markdown-reply kbd { @apply rounded-md bg-ink/8 px-1 py-px font-mono text-xs; }
+  .markdown-reply mark { @apply rounded-md bg-ink/16 px-1 text-ink; }
+  .markdown-reply ins { @apply underline; }
+  .markdown-reply del { @apply text-muted; }
+  .markdown-reply abbr[title] { @apply cursor-help underline decoration-dotted underline-offset-2; }
+  .markdown-reply dt { @apply font-semibold; }
+  .markdown-reply dd { @apply ps-5 text-muted; }
+  .markdown-reply figure { @apply flex flex-col gap-2; }
+  .markdown-reply figcaption { @apply text-xs text-muted; }
+  .markdown-reply .footnotes { @apply rule-t pt-3 text-xs text-muted; }
+  .markdown-reply details > summary ~ * { @apply mt-2; }
+  .markdown-reply blockquote[data-alert]::before { @apply block text-xs font-semibold text-ink; }
+  .markdown-reply blockquote[data-alert="note"]::before { content: "Note"; }
+  .markdown-reply blockquote[data-alert="tip"]::before { content: "Tip"; }
+  .markdown-reply blockquote[data-alert="important"]::before { content: "Important"; }
+  .markdown-reply blockquote[data-alert="warning"]::before { content: "Warning"; }
+  .markdown-reply blockquote[data-alert="caution"]::before { content: "Caution"; }
+  .markdown-reply blockquote[data-alert] > p:empty { @apply hidden; }
+
+  /* Catppuccin Mocha, to match the file icons. */
+  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-selector-pseudo) { @apply text-(--syntax-keyword); }
+  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-string, .hljs-regexp, .hljs-addition, .hljs-selector-attr) { @apply text-(--syntax-string); }
+  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-number, .hljs-literal, .hljs-variable.constant_, .hljs-symbol, .hljs-bullet) { @apply text-(--syntax-number); }
+  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-title, .hljs-section) { @apply text-(--syntax-title); }
+  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-title.class_, .hljs-type, .hljs-built_in, .hljs-selector-class, .hljs-selector-id) { @apply text-(--syntax-type); }
+  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-attr, .hljs-attribute, .hljs-property) { @apply text-(--syntax-attr); }
+  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-variable, .hljs-template-variable, .hljs-params) { @apply text-(--syntax-variable); }
+  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-name, .hljs-tag, .hljs-deletion) { @apply text-(--syntax-tag); }
+  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-meta, .hljs-link, .hljs-subst, .hljs-char.escape_) { @apply text-(--syntax-meta); }
+  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-operator, .hljs-punctuation) { @apply text-(--syntax-operator); }
+  :is(.markdown-reply .hljs, .file-source .hljs, .diff-source) :is(.hljs-comment, .hljs-quote) { @apply text-(--syntax-comment) italic; }
+}
+
+/* The new look, on one scale: headings 20, 17, 15 and 14 px; reading text 14 px on 24 px lines; work and labels 13 px;
+   times and other facts about a thing 12 px. Every gap is a step of the spacing scale. */
+[data-look="new"] {
+  .text-chat, .markdown-reply, .prose { line-height: 1.5rem; }
+  .markdown-reply {
+    > * + * { margin-top: 1rem; }
+    :is(h1, h2) { margin-top: 2rem; font-size: 1.0625rem; line-height: 1.5rem; }
+    h1 { font-size: 1.25rem; line-height: 1.75rem; }
+    :is(h3, h4, h5, h6) { margin-top: 1.5rem; line-height: 1.5rem; }
+    h3 { font-size: 0.9375rem; }
+    :is(th, summary) { color: var(--color-ink); }
+    summary { font-weight: 600; }
+    > :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
+    > :is(h1, h2, h3, h4, h5, h6) + * { margin-top: 0.5rem; }
+    li + li, li > :is(ul, ol) { margin-top: 0.25rem; }
+    hr { margin-block: 2rem; }
+    .reply-table { border: 0; border-radius: 0; background: none; }
+    :is(th, td) { padding-block: 0.5rem; line-height: 1.5rem; }
+    :is(th, td):first-child { padding-inline-start: 0; }
+    :is(th, td):last-child { padding-inline-end: 0; }
+    kbd { display: inline-grid; min-width: 1.25rem; height: 1.25rem; place-items: center; padding-inline: 0.25rem; background: var(--color-raised); font-family: inherit; }
+    summary { list-style: none; }
+    details[open] > summary > svg { rotate: 90deg; }
+    .callout > p { white-space: normal; }
+    .footnotes { padding-top: 1rem; line-height: 1.25rem; }
+  }
+  .prose > * + * { margin-top: 1rem; }
+
+  /* A widget's content starts and ends on the text's edges. */
+  .seamless {
+    .rule-t { border-top: 0; }
+    > :is(.p-4, .prose) { padding: 0.25rem 0 0; }
+    > ul { margin-inline: -0.5rem; padding: 0; }
+    > pre { border-radius: var(--radius-field); background: var(--color-sidebar); padding: 0.75rem 1rem; line-height: 1.375rem; }
+    > .bg-inset { overflow: hidden; border-radius: var(--radius-field); }
+    svg[role="img"] { margin-inline: 0; padding: 0.5rem 0; }
+  }
+  /* Changed files is a thing to act on, so it alone keeps a surface. Its rows and title share one inset. */
+  .seamless[data-boxed] {
+    border: 1px solid var(--color-line); border-radius: var(--radius-field); background: var(--color-inset); padding: 0.25rem;
+    > div:first-child { padding-inline-start: 0.5rem; }
+    > ul { margin: 0.25rem 0 0; }
+  }
+  /* A notice in a reply is its icon and title in its tone, like a callout. */
+  [role="log"] :is(.bg-danger-soft, .bg-caution-soft) { background: none; padding: 0; line-height: 1.5rem; }
+  [role="log"] :is(.bg-danger-soft, .bg-caution-soft) > svg { margin-top: 0.25rem; }
+  [data-meta] { font-size: 0.75rem; line-height: 1rem; }
+  [data-detail] { border: 0; }
+  [data-detail] pre { line-height: 1.375rem; }
+}

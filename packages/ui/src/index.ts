@@ -10,6 +10,7 @@ export { Button } from './button/button';
 export { IconButton } from './icon-button/icon-button';
 export { Segments } from './segments/segments';
 export { Card } from './card/card';
+export { Widget } from './widget/widget';
 export { Notice } from './notice/notice';
 export { Loading, Spinner } from './loading/loading';
 export { CopyButton } from './copy-button/copy-button';

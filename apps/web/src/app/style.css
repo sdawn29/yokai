@@ -172,11 +172,12 @@
   }
 
   .markdown-reply { @apply text-chat; }
-  .activity-step .markdown-reply { @apply text-xs leading-5; }
-  .markdown-reply > * + * { @apply mt-3; }
+  .markdown-reply > * + * { @apply mt-4; }
   .markdown-reply p { @apply whitespace-pre-wrap; }
-  .markdown-reply :is(h1, h2) { @apply mt-6 text-sm font-semibold; }
-  .markdown-reply :is(h3, h4, h5, h6) { @apply mt-4 text-ui leading-5.5 font-semibold; }
+  .markdown-reply h1 { @apply mt-8 text-title font-semibold; }
+  .markdown-reply h2 { @apply mt-8 text-heading font-semibold; }
+  .markdown-reply h3 { @apply mt-6 text-sm leading-6 font-semibold; }
+  .markdown-reply :is(h4, h5, h6) { @apply mt-6 text-chat font-semibold; }
   .markdown-reply > :is(h1, h2, h3, h4, h5, h6):first-child { @apply mt-0; }
   .markdown-reply > :is(h1, h2, h3, h4, h5, h6) + * { @apply mt-2; }
   .markdown-reply ul { @apply list-disc ps-5; }
@@ -185,7 +186,7 @@
   .markdown-reply li::marker { @apply text-subtle; }
   .markdown-reply li + li { @apply mt-1; }
   .markdown-reply li.task-list-item { @apply -ms-5 list-none; }
-  .markdown-reply li.task-list-item input { @apply me-2 accent-muted; }
+  .markdown-reply .reply-task { @apply me-2 inline-grid size-4 place-items-center rounded-md align-[-3px]; }
   .markdown-reply blockquote { @apply border-s-2 border-edge ps-3 text-muted; }
   .markdown-reply a { @apply text-link underline decoration-transparent underline-offset-2 hover:decoration-current; }
   .markdown-reply :not(pre) > code { @apply rounded-md bg-ink/8 px-1 py-px font-mono text-xs; }
@@ -193,19 +194,21 @@
     @apply rounded-none bg-transparent p-0;
     font-size: inherit;
   }
-  .markdown-reply .reply-table { @apply overflow-x-auto rounded-field border border-solid border-line bg-sidebar; }
+  .markdown-reply .reply-table { @apply overflow-x-auto; }
   .markdown-reply table { @apply w-full border-collapse; }
-  .markdown-reply :is(th, td) { @apply rule-b px-3 py-2 text-start; }
+  .markdown-reply :is(th, td) { @apply rule-b px-3 py-2 text-start first:ps-0 last:pe-0; }
   .markdown-reply tbody tr:last-child td { @apply border-b-0; }
   /* A header stays on one line; a table too wide for the reply scrolls sideways. */
-  .markdown-reply th { @apply text-xs leading-5.5 font-semibold whitespace-nowrap text-subtle; }
-  .markdown-reply hr { @apply rule-t my-6; }
+  .markdown-reply th { @apply text-xs leading-6 font-semibold whitespace-nowrap; }
+  .markdown-reply hr { @apply rule-t my-8; }
   /* A file is its icon and a monospace name in the link color; a long name wraps instead of widening the table. */
   .markdown-reply .reply-file { @apply text-start break-all text-link hover:underline; }
   .markdown-reply .reply-file > svg { @apply relative -top-px me-1 inline-block align-middle; }
   .markdown-reply > svg[role="img"] { @apply max-w-full; }
-  .markdown-reply details > summary { @apply cursor-pointer text-muted; }
-  .markdown-reply kbd { @apply rounded-md bg-ink/8 px-1 py-px font-mono text-xs; }
+  .markdown-reply details > summary { @apply cursor-pointer list-none font-semibold; }
+  .markdown-reply details > summary > svg { @apply me-2 inline-block align-[-1px] text-subtle motion-safe:transition-transform; }
+  .markdown-reply details[open] > summary > svg { @apply rotate-90; }
+  .markdown-reply kbd { @apply inline-grid h-5 min-w-5 place-items-center rounded-md bg-raised px-1 font-sans text-xs; }
   .markdown-reply mark { @apply rounded-md bg-ink/16 px-1 text-ink; }
   .markdown-reply ins { @apply underline; }
   .markdown-reply del { @apply text-muted; }
@@ -214,15 +217,14 @@
   .markdown-reply dd { @apply ps-5 text-muted; }
   .markdown-reply figure { @apply flex flex-col gap-2; }
   .markdown-reply figcaption { @apply text-xs text-muted; }
-  .markdown-reply .footnotes { @apply rule-t pt-3 text-xs text-muted; }
+  .markdown-reply .footnotes { @apply rule-t pt-4 text-xs leading-5 text-muted; }
   .markdown-reply details > summary ~ * { @apply mt-2; }
-  .markdown-reply blockquote[data-alert]::before { @apply block text-xs font-semibold text-ink; }
-  .markdown-reply blockquote[data-alert="note"]::before { content: "Note"; }
-  .markdown-reply blockquote[data-alert="tip"]::before { content: "Tip"; }
-  .markdown-reply blockquote[data-alert="important"]::before { content: "Important"; }
-  .markdown-reply blockquote[data-alert="warning"]::before { content: "Warning"; }
-  .markdown-reply blockquote[data-alert="caution"]::before { content: "Caution"; }
-  .markdown-reply blockquote[data-alert] > p:empty { @apply hidden; }
+  .markdown-reply .reply-callout { @apply flex gap-2; }
+  .reply-callout > div > strong { @apply block font-semibold; }
+  .reply-callout > div > p { @apply whitespace-normal empty:hidden; }
+  /* Reasoning is quieter than the reply: one size, with weight alone for its headings. */
+  .activity-step .markdown-reply, .activity-step .markdown-reply :is(h1, h2, h3, h4, h5, h6) { @apply text-xs leading-5; }
+  .activity-step .markdown-reply > * + * { @apply mt-2; }
   .diagram-frame { @apply pointer-events-none fixed top-0 h-150 w-200 border-0 opacity-0; inset-inline-start: -10000px; }
 
   /* Catppuccin Mocha, to match the file icons. */

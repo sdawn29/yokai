@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useR
 import type { ReactNode } from 'react';
 import type { Actions, AgentToolCallView, DiffLine } from '@yokai/workbench-contract';
 import { activityDiffLineLimit, diffLines, textLines } from '@yokai/workbench-contract';
-import { ArrowDownIcon, ArrowUpIcon, Button, SegmentedControl, SegmentedControlItem, FileTypeIcon, IconButton, Notice } from '@yokai/ui';
+import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, Button, SegmentedControl, SegmentedControlItem, FileTypeIcon, IconButton, Notice } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import { workbenchClient } from '../../../platform/client';
 import { lineSyntax } from './file-syntax';
@@ -118,7 +118,7 @@ function LineContent({ line, syntax, onOpen, offset }: { line: DiffLine; syntax?
     : text.replace(/\r?\n$/, '') || ' ';
   if (target === undefined || !onOpen) return <code className="block bg-transparent px-2 py-0">{content}</code>;
   return <Button className="min-h-0! w-full justify-start rounded-none px-2 py-0! text-start font-mono
-    text-xs! leading-5! font-normal text-inherit! h-auto! [white-space:inherit]! hover:bg-ink/8!"
+    text-xs! [line-height:inherit]! font-normal text-inherit! h-auto! [white-space:inherit]! hover:bg-ink/8!"
     onClick={() => onOpen(target, line.change)}>
     <span className="sr-only">{sign === '-' ? `Open line ${target + offset} for removed line ${old! + offset}:` : `Open added line ${target + offset}:`}</span>
     <code className="min-w-0 bg-transparent p-0">{content}</code>
@@ -187,7 +187,9 @@ export function DiffViewSwitch() {
 type ContextAction = Actions['setActivityDiffContext']['args'];
 type PositionAction = Actions['setActivityDiffPosition']['args'];
 
-export function ToolDiff({ scope, path, before, after, truncated, startLine, expandedContext, position, line, onOpen }: FileDiff & {
+export function ToolDiff({ scope, path, before, after, truncated, startLine, expandedContext, position, line, named, onOpen }: FileDiff & {
+  /** Says which file it is, where the row above has not. */
+  named: boolean;
   scope: Omit<ContextAction, 'path' | 'change'>; line?: number; onOpen(diffLine?: number): void;
 }) {
   const view = useLayout((state) => state.diffView);
@@ -295,11 +297,13 @@ export function ToolDiff({ scope, path, before, after, truncated, startLine, exp
   const reported = `${path}${line ? `:${line}` : ''}`;
   return <div className="min-w-0">
     <div className="rule-b flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 px-2 py-1 text-xs">
-      <FileTypeIcon path={path} />
-      <Button aria-label={reported} title={reported} onClick={() => onOpen()}
-        className="min-w-0 px-0 text-start font-mono text-xs! text-ink hover:underline">
-        <span className="min-w-0 wrap-anywhere">{path.slice(nameStart)}{line ? `:${line}` : ''}</span>
-      </Button>
+      {named && <>
+        <FileTypeIcon path={path} />
+        <Button aria-label={reported} title={reported} onClick={() => onOpen()}
+          className="min-w-0 px-0 text-start font-mono text-xs! text-ink hover:underline">
+          <span className="min-w-0 wrap-anywhere">{path.slice(nameStart)}{line ? `:${line}` : ''}</span>
+        </Button>
+      </>}
       <span aria-hidden="true" className="min-w-0 flex-1 truncate text-subtle">{path.slice(0, Math.max(0, nameStart - 1))}</span>
       {changeCount > 0 && <div className="ms-auto flex shrink-0 items-center gap-0.5" role="group" aria-label="Change navigation">
         <span role="status" className="px-1 text-caption text-subtle tabular-nums">
@@ -309,11 +313,12 @@ export function ToolDiff({ scope, path, before, after, truncated, startLine, exp
         <IconButton label="Next change" aria-disabled={!hasNext} onClick={() => { if (hasNext) setChange(activeChange + 1); }}><ArrowDownIcon size={16} /></IconButton>
       </div>}
       {rows.length > 0 && <DiffViewSwitch />}
+      {!named && <IconButton label={reported} hint="Open file" onClick={() => onOpen()}><ArrowRightIcon size={16} /></IconButton>}
     </div>
     {contextError && <Notice form="line" className="rule-b px-3 py-2">{contextError}</Notice>}
     {rows.length > 0 && <div ref={viewport} role="region" tabIndex={0} aria-label={`Changes to ${path}`}
       onScroll={(event) => recordPosition(event.currentTarget)}
-      className="max-h-52 overflow-auto overscroll-x-contain py-1 [overflow-anchor:none]">
+      className="max-h-52 overflow-auto overscroll-x-contain py-1 [&_.diff-source]:leading-5.5 [overflow-anchor:none]">
       <DiffTable view={view} sections={sections} expanded={expanded} toggle={toggle} activeChange={activeChange} syntax={syntax} onOpen={openLine} startLine={startLine} />
     </div>}
     {(truncated || limited) &&

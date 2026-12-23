@@ -8,7 +8,7 @@ import type { AgentWork, AgentWorkStep } from '@yokai/workbench-contract';
 import { workbenchClient } from '../../../platform/client';
 import { UserMessage } from './conversation-bubbles';
 import { MarkdownReply } from './markdown/markdown-reply';
-import { DetailsBlock, Disclosure } from './tool-row';
+import { DetailsBlock, Disclosure, thread } from './tool-row';
 import { useFollowEnd } from './use-follow-end';
 
 const states = {
@@ -38,13 +38,13 @@ function StepsGroup({ steps, open, onOpenChange }: { steps: AgentWorkStep[]; ope
   return <Disclosure open={open} onOpenChange={onOpenChange}
     label={<>
       <StepIcon step={current ?? steps[0]!} />
-      <span className={`min-w-0 text-ink wrap-anywhere ${current?.kind === 'thought' ? 'activity-shimmer' : ''}`}>{heading}</span>
+      <span className={`min-w-0 wrap-anywhere ${current?.kind === 'thought' ? 'activity-shimmer' : ''}`}>{heading}</span>
     </>}
     summary={<span className="flex items-center gap-2">
-      {calls > 0 && <span className="tabular-nums">{plural(calls, 'call')}</span>}
+      {calls > 0 && <span className="text-caption tabular-nums">{plural(calls, 'call')}</span>}
       {current ? <StatusLabel indicator="running">Running</StatusLabel> : failed ? <StatusLabel indicator="failed">Failed</StatusLabel> : null}
     </span>}>
-    <ul className="grid min-w-0 gap-0.5 ps-5 pt-0.5">
+    <ul className={`${thread} grid`}>
       {steps.map((step, index) => <li key={index} className="flex min-w-0 items-start gap-2 px-2 py-1 text-xs text-muted wrap-anywhere">
         <span className="mt-0.5"><StepIcon step={step} /></span>
         <span className={`min-w-0 flex-1 ${step.kind === 'thought' ? 'text-subtle' : ''}`}>{isWorkTool(step) ? step.title : (step as { text: string }).text}</span>

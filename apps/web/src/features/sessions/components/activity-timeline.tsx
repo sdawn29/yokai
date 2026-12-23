@@ -1,31 +1,11 @@
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import type { AgentToolCallView, AgentTurnView } from '@yokai/workbench-contract';
+import { changedFiles } from '@yokai/workbench-contract';
 import { StatusLabel } from '@yokai/ui';
+import { callKind, groupCalls, summarizeCalls } from '../call-groups';
 import { MarkdownReply } from './markdown/markdown-reply';
-import { ToolRow } from './tool-row';
+import { callTarget, Disclosure, LineCounts, thread, toolIcons, ToolRow } from './tool-row';
 import type { OpenToolFile, SetDisclosure, TurnScope } from './tool-row';
-
-export function summarizeCalls(calls: AgentToolCallView[]) {
-  const of = (kind: AgentToolCallView['kind']) => calls.filter((call) => call.kind === kind);
-  const plural = (value: number, noun: string) => `${value} ${noun}${value === 1 ? '' : 's'}`;
-  // A file touched twice counts once; a call that names no file counts by itself.
-  const files = (kind: AgentToolCallView['kind']) => new Set(of(kind).flatMap((call) => {
-    const paths = [...call.paths ?? [], ...call.diffs ?? []].map(({ path }) => path);
-    return paths.length ? paths : [call.id];
-  })).size;
-  const [reads, edits, commands] = [files('read'), files('edit'), of('execute').length];
-  const unclassified = of(undefined);
-  const searches = unclassified.filter((call) => call.title.startsWith('Search')).length;
-  // Yokai's own page tool arrives under each agent's own title, such as Show HTML or mcp__yokai__show_html.
-  const pages = unclassified.filter((call) => /show[_ ]html/i.test(call.title)).length;
-  const others = unclassified.length - searches - pages;
-  const text = [
-    searches && (searches === 1 ? 'searched once' : `searched ${searches} times`),
-    reads && `read ${plural(reads, 'file')}`, edits && `edited ${plural(edits, 'file')}`,
-    commands && `ran ${plural(commands, 'command')}`, pages && `built ${pages === 1 ? 'a visual' : `${pages} visuals`}`, others && `used ${plural(others, 'tool')}`,
-  ].filter(Boolean).join(', ');
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
 
 export function CallOutcome({ calls }: { calls: AgentToolCallView[] }) {
   const having = (status: AgentToolCallView['status']) => calls.filter((call) => call.status === status).length;
@@ -36,23 +16,47 @@ export function CallOutcome({ calls }: { calls: AgentToolCallView[] }) {
   return null;
 }
 
-/** Every call in one flat list, with reasoning where the agent reported it, starting where the calls' labels do. */
-export function Timeline({ calls, thoughts, answers, scope, openFile, setDisclosure, streaming = false }: {
-  calls: AgentToolCallView[]; thoughts: NonNullable<AgentTurnView['thoughts']>; answers: Map<string, string>;
-  scope: TurnScope; openFile: OpenToolFile; setDisclosure: SetDisclosure; streaming?: boolean;
+type RowProps = { answers: Map<string, string>; scope: TurnScope; openFile: OpenToolFile; setDisclosure: SetDisclosure };
+
+/** Finished calls of one kind in a row. It names the first two things they touched, so it often need not be opened. */
+function CallGroup({ calls, answers, setDisclosure, ...row }: RowProps & { calls: AgentToolCallView[] }) {
+  const first = calls[0]!;
+  const Icon = toolIcons[callKind(first)];
+  const open = Boolean(first.groupOpen);
+  const targets = [...new Set(calls.map((call) => callTarget(call) ?? call.title))];
+  return <Disclosure open={open} onOpenChange={(next) => setDisclosure({ kind: 'group', toolCallId: first.id }, next)}
+    label={<>
+      <Icon size={16} className="shrink-0 text-subtle" />
+      <span className="shrink-0">{summarizeCalls(calls)}</span>
+      {!open && <span className="min-w-0 truncate font-mono text-subtle">{targets.slice(0, 2).join(', ')}</span>}
+      {!open && targets.length > 2 && <span className="shrink-0 text-caption text-subtle">+{targets.length - 2} more</span>}
+      <LineCounts files={changedFiles(calls)} />
+    </>}>
+    <ul className={thread}>{calls.map((call) => <li key={call.id} className="activity-step min-w-0">
+      <ToolRow within call={call} answer={answers.get(call.id)} setDisclosure={setDisclosure} {...row} />
+    </li>)}</ul>
+  </Disclosure>;
+}
+
+/** Every call in order, with reasoning where the agent reported it. */
+export function Timeline({ calls, thoughts, streaming = false, answers, ...row }: RowProps & {
+  calls: AgentToolCallView[]; thoughts: NonNullable<AgentTurnView['thoughts']>; streaming?: boolean;
 }) {
   const latestThought = thoughts.at(-1);
-  const reasoning = (items: typeof thoughts) => items.map((thought) => <li key={`thought:${thought.after ?? ''}`} className="activity-step min-w-0 py-1 ps-8 pe-2 text-muted">
+  // Fixed while the log is open, so no row leaves it under the pointer or the keyboard.
+  const [settled] = useState(() => new Set(calls.filter(({ status }) => status === 'completed').map(({ id }) => id)));
+  const reasoning = (items: typeof thoughts) => items.map((thought) => <li key={`thought:${thought.after ?? ''}`} className="activity-step min-w-0 px-2 pt-2 pb-1 text-muted">
     <span className="sr-only">Reasoning: </span><MarkdownReply text={thought.text} streaming={streaming && thought === latestThought} />
   </li>);
 
   return <ol className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
     {reasoning(thoughts.filter(({ after }) => !calls.some(({ id }) => id === after)))}
-    {calls.map((call) => <Fragment key={call.id}>
+    {groupCalls(calls, thoughts, settled).map((group) => <Fragment key={group[0]!.id}>
       <li className="activity-step min-w-0">
-        <ToolRow call={call} answer={answers.get(call.id)} scope={scope} openFile={openFile} setDisclosure={setDisclosure} />
+        {group.length > 1 ? <CallGroup calls={group} answers={answers} {...row} />
+          : <ToolRow call={group[0]!} answer={answers.get(group[0]!.id)} {...row} />}
       </li>
-      {reasoning(thoughts.filter(({ after }) => after === call.id))}
+      {reasoning(thoughts.filter(({ after }) => after === group.at(-1)!.id))}
     </Fragment>)}
   </ol>;
 }
