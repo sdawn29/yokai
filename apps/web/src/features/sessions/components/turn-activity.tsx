@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { changedFiles } from '@yokai/workbench-contract';
-import type { AgentTurnView } from '@yokai/workbench-contract';
+import type { Activity, AgentTurnView } from '@yokai/workbench-contract';
 import { BrainIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, HandIcon, ListChecksIcon, Notice } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import type { approvalAnswers } from '../data/approval-answers';
 import { callKind, summarizeCalls } from '../call-groups';
 import { CallOutcome, Timeline } from './activity-timeline';
-import { Clock, formatDuration, isWaiting, Spirit, useWriting } from './live-status';
+import { Clock, formatDuration, isWaiting, Spirit } from './live-status';
 import { PlanSteps } from './plan-dock';
 import { Chevron, DetailsBlock, detailsBox, Disclosure, LineCounts, thread, toolIcons, ToolLabel, ToolRow } from './tool-row';
 import type { DisclosureTarget, OpenToolFile } from './tool-row';
@@ -47,17 +47,26 @@ function describeTurn({ toolCalls, droppedToolCalls, plan, elapsedMs }: AgentTur
     : elapsedMs >= timedTurnMs ? `Thought for ${formatDuration(elapsedMs)}` : 'Thought briefly' };
 }
 
-/** All the work of a turn as one line under its reply, which opens to a bare log. */
-export function TurnActivity({ sessionId, turn, approvals, openFile }: {
-  sessionId: string; turn: AgentTurnView; approvals: ReturnType<typeof approvalAnswers>; openFile: OpenToolFile;
+/** The work between two pieces of a reply as one line, which opens to a bare log. */
+export function TurnActivity({ sessionId, turn: source, part, first, only: alone, last, approvals, openFile }: {
+  sessionId: string; turn: AgentTurnView; part: Activity; approvals: ReturnType<typeof approvalAnswers>; openFile: OpenToolFile;
+  /** The turn's first line also has its plan, its other approvals and the calls it let go. */
+  first: boolean;
+  /** The turn's only line, so the turn's time is the time of this work. */
+  only: boolean;
+  /** Nothing comes after it, so while the turn runs it says what is happening now. */
+  last: boolean;
 }) {
+  const turn = { ...source, toolCalls: part.calls, thoughts: part.thoughts, ...(!first && { plan: undefined, droppedToolCalls: undefined }),
+    ...(!alone && { elapsedMs: undefined }) };
+  // Reasoning alone has no call to keep the state with.
+  const [thoughtOpen, setThoughtOpen] = useState(false);
   const [disclosureError, setDisclosureError] = useState<string>();
-  const writing = useWriting(turn);
   const running = turn.status === 'running';
   // The call an approval is about shows in its card until it is answered.
-  const calls = (turn.toolCalls ?? []).filter(({ id }) => id !== approvals.waiting);
-  const thoughts = turn.thoughts ?? [];
-  const { rest } = approvals;
+  const calls = turn.toolCalls.filter(({ id }) => id !== approvals.waiting);
+  const { thoughts } = turn;
+  const rest = first ? approvals.rest : [];
   // A running plan is in the message box.
   const plan = running ? undefined : turn.plan;
   if (!plan?.length && !calls.length && !thoughts.length && !rest.length) return null;
@@ -71,26 +80,33 @@ export function TurnActivity({ sessionId, turn, approvals, openFile }: {
   const answers = new Map([...approvals.byCall].map(([id, { status }]) => [id, approvalLabels[status]]));
   const failure = disclosureError && <Notice form="line">{disclosureError}</Notice>;
   const [only, another] = calls;
-  // One call needs no line about it.
-  if (!running && only && !another && !thoughts.length && !plan?.length && !rest.length && !turn.droppedToolCalls) return <>
+  // One call needs no line about it. The last one may still get company.
+  if (!(running && last) && only && !another && !thoughts.length && !plan?.length && !rest.length && !turn.droppedToolCalls) return <>
     <section aria-label="Tool calls" className="-mx-2 min-w-0 text-xs">
       <ToolRow call={only} answer={answers.get(only.id)} scope={scope} openFile={openFile} setDisclosure={setDisclosure} />
     </section>
     {failure}
   </>;
   const { Icon, label } = describeTurn({ ...turn, plan, toolCalls: calls }, rest);
-  const live = running && !isWaiting(turn) && Boolean(calls.length || thoughts.length);
-  const current = live ? [...calls].reverse().find(({ status }) => status === 'in_progress') : undefined;
+  const current = running && !isWaiting(turn) ? [...calls].reverse().find(({ status }) => status === 'in_progress') : undefined;
+  const live = Boolean(current) || (running && last && !isWaiting(turn) && Boolean(calls.length || thoughts.length));
+  const head = turn.toolCalls[0];
+  const open = Boolean(first ? turn.activityOpen : head ? head.lineOpen : thoughtOpen);
+  function setOpen(next: boolean) {
+    if (first) setDisclosure({ kind: 'activity' }, next);
+    else if (head) setDisclosure({ kind: 'line', toolCallId: head.id }, next);
+    else setThoughtOpen(next);
+  }
   return <>
-  <Collapsible className="-mx-2 min-w-0" open={Boolean(turn.activityOpen)} onOpenChange={(open) => setDisclosure({ kind: 'activity' }, open)}>
+  <Collapsible className="-mx-2 min-w-0" open={open} onOpenChange={setOpen}>
     <CollapsibleTrigger data-turn-summary data-live={live || undefined} className="group after:hidden flex min-h-7.5 w-full min-w-0
       items-center gap-2 rounded-control px-2 py-1 text-start text-xs text-muted hover:bg-raised hover:text-ink aria-expanded:text-ink">
       {live ? <>
         <Spirit working={current && (current.kind ?? 'other')} />
         <span key={current?.id ?? 'thinking'} className="motion-change flex min-w-0 items-center">
           {/* Open, the running call has a row of its own. */}
-          {current && !turn.activityOpen ? <ToolLabel bare call={current} />
-            : <span className="activity-shimmer">{current ? 'Working' : writing ? 'Writing' : 'Thinking'}</span>}
+          {current && !open ? <ToolLabel bare call={current} />
+            : <span className="activity-shimmer">{current ? 'Working' : 'Thinking'}</span>}
         </span>
       </> : <>
         <Icon size={16} className="shrink-0 text-subtle" />

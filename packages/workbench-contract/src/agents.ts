@@ -114,6 +114,8 @@ const toolCall = z.strictObject({
   kind: z.enum(['read', 'edit', 'execute']).optional(),
   detailsOpen: z.boolean().optional(),
   groupOpen: z.literal(true).optional(),
+  /** Whether the line of work that starts with this call is open. The turn's first line has `activityOpen`. */
+  lineOpen: z.literal(true).optional(),
   ...activityPosition,
   startsGroup: z.literal(true).optional(),
   status: z.enum(['pending', 'in_progress', 'completed', 'failed', 'unconfirmed']),
@@ -643,6 +645,7 @@ export const agentActions = {
         z.strictObject({ kind: z.literal('activity') }),
         z.strictObject({ kind: z.literal('details'), toolCallId }),
         z.strictObject({ kind: z.literal('group'), toolCallId }),
+        z.strictObject({ kind: z.literal('line'), toolCallId }),
       ]),
       open: z.boolean(),
     }),

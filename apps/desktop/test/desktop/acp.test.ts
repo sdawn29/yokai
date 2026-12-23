@@ -224,6 +224,53 @@ test('an HTTP-capable ACP agent runs the shared Echo tool through workbench appr
   await log.getByText(/"echo":"Run Echo again"/).waitFor();
 });
 
+test('tool calls show where they happened in the reply, and each line stays as it was left', { timeout: 40_000 }, async (context) => {
+  const { application, page, workspace, relaunch } = await launchWorkbench(context, true);
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  await page.getByRole('button', { name: 'New thread', exact: true }).and(page.locator(':enabled')).press('Enter');
+  await page.getByRole('textbox', { name: 'Message' }).fill('work in order');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  // Text, lines of work and single calls, from the top of the thread to its end.
+  const order = async (window: Page) => (await window.getByRole('log', { name: 'Agent conversation' })
+    .locator('.markdown-reply:not(.activity-step *), [data-turn-summary], section[aria-label="Tool calls"]')
+    .evaluateAll((nodes) => nodes.map((node) => ({ top: node.getBoundingClientRect().top, text: (node as HTMLElement).innerText.replace(/\s+/g, ' ').trim() }))))
+    .sort((a, b) => a.top - b.top).map(({ text }) => text);
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  const live = log.locator('[data-live]');
+  await live.getByText('echo ok').waitFor();
+  assert.equal(await live.count(), 1);
+  assert.match((await order(page)).join(' | '),
+    /I’ll look first\. \| Read note.* \| Now I’ll change it\. \| Read 1 file, edited 3 files \+3 −3 \| Last, the check\. \| Run check Running echo ok/);
+
+  // Opening the line leaves the group in it closed, and other lines as they were.
+  const line = log.locator('[data-turn-summary]').first();
+  await line.press('Enter');
+  const group = log.getByRole('button', { name: /^Edited 3 files/ });
+  await group.waitFor();
+  assert.equal(await group.getAttribute('aria-expanded'), 'false');
+  await writeFile(path.join(workspace, '.finish'), '');
+  await log.getByText('All in order.').waitFor();
+  await page.getByRole('status').filter({ hasText: 'Response complete.' }).waitFor({ state: 'attached' });
+  assert.equal(await live.count(), 0);
+  assert.equal(await line.getAttribute('aria-expanded'), 'true');
+  await line.press('Enter');
+  await group.waitFor({ state: 'detached' });
+  const finished = /I’ll look first\. \| Read note.* \| Now I’ll change it\. \| Read 1 file, edited 3 files \| Last, the check\. \| Run check .*echo ok.* \| All in order\.$/;
+  assert.match((await order(page)).join(' | '), finished);
+  await line.press('Enter');
+  await group.waitFor();
+
+  const restored = await relaunch();
+  await restored.getByRole('log', { name: 'Agent conversation' }).getByText('All in order.').waitFor();
+  const saved = restored.getByRole('log', { name: 'Agent conversation' }).locator('[data-turn-summary]');
+  assert.equal(await saved.getAttribute('aria-expanded'), 'true');
+  await saved.press('Enter');
+  await restored.getByRole('button', { name: /^Edited 3 files/ }).waitFor({ state: 'detached' });
+  assert.match((await order(restored)).join(' | '), finished);
+});
+
 test('desktop can pick a catalog model before the first Grok ACP thread', { timeout: 40_000 }, async (context) => {
   const { application, page, workspace, relaunch } = await launchWorkbench(context, true);
   const resultPath = path.join(workspace, 'src', 'nested', 'result.ts');
@@ -276,7 +323,7 @@ test('desktop can pick a catalog model before the first Grok ACP thread', { time
   await plan.waitFor({ state: 'hidden' });
   const activityBounds = await activity.boundingBox();
   const replyBounds = await reply.boundingBox();
-  assert.ok(activityBounds && replyBounds && activityBounds.y >= replyBounds.y + replyBounds.height, 'the work is under the reply');
+  assert.ok(activityBounds && replyBounds && activityBounds.y + activityBounds.height <= replyBounds.y, 'the work came before the reply');
   await activity.press('Enter');
   await log.getByRole('region', { name: 'Agent plan' }).getByText('Inspect the sample').waitFor();
   assert.equal(await activity.getAttribute('aria-expanded'), 'true');

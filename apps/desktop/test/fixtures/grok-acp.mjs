@@ -3,7 +3,7 @@ import process from 'node:process';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { existsSync, realpathSync } from 'node:fs';
-import { setTimeout } from 'node:timers';
+import { clearInterval, setInterval, setTimeout } from 'node:timers';
 import { createInterface } from 'node:readline';
 
 // A fake `grok agent stdio`, following xai-org/grok-build: sign-in methods, models in the handshake,
@@ -345,6 +345,25 @@ lines.on('line', (line) => {
         })().catch(() => {
           if (prompt?.id === id && !prompt.cancelled) reject(id, 'Fixture MCP failed', -32603);
         });
+        break;
+      }
+      if (text === 'work in order') {
+        const did = (toolCallId, kind, title, more) => notify({ sessionUpdate: 'tool_call', toolCallId, title, kind, status: 'completed', ...more });
+        update('I’ll look first.\n\n');
+        did('order-read', 'read', 'Read note', { locations: [{ path: 'note.txt' }] });
+        update('Now I’ll change it.\n\n');
+        for (const name of ['one', 'two', 'three']) did('order-' + name, 'edit', 'Edit ' + name, { content: [{ type: 'diff', path: name + '.txt', oldText: 'a', newText: 'b' }] });
+        did('order-list', 'read', 'Read list', { locations: [{ path: 'list.txt' }] });
+        update('Last, the check.\n\n');
+        notify({ sessionUpdate: 'tool_call', toolCallId: 'order-run', title: 'Run check', kind: 'execute', status: 'in_progress', rawInput: { command: 'echo ok' } });
+        // The test looks at the running call before it lets it end.
+        const timer = setInterval(() => {
+          if (!existsSync(path.join(process.cwd(), '.finish'))) return;
+          clearInterval(timer);
+          notify({ sessionUpdate: 'tool_call_update', toolCallId: 'order-run', status: 'completed' });
+          update('All in order.');
+          reply(id, { stopReason: 'end_turn' });
+        }, 50);
         break;
       }
       if (text === 'approve' || text === 'missing details') {

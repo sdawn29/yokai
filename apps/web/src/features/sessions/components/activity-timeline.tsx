@@ -49,9 +49,13 @@ export function Timeline({ calls, thoughts, streaming = false, answers, ...row }
     <span className="sr-only">Reasoning: </span><MarkdownReply text={thought.text} streaming={streaming && thought === latestThought} />
   </li>);
 
+  const groups = groupCalls(calls, thoughts, settled);
+  // The line above has said what one group would say again.
+  const rows = groups.length === 1 && !thoughts.length ? groups[0]!.map((call) => [call]) : groups;
+
   return <ol className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
     {reasoning(thoughts.filter(({ after }) => !calls.some(({ id }) => id === after)))}
-    {groupCalls(calls, thoughts, settled).map((group) => <Fragment key={group[0]!.id}>
+    {rows.map((group) => <Fragment key={group[0]!.id}>
       <li className="activity-step min-w-0">
         {group.length > 1 ? <CallGroup calls={group} answers={answers} {...row} />
           : <ToolRow call={group[0]!} answer={answers.get(group[0]!.id)} {...row} />}

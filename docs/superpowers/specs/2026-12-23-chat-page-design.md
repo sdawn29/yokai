@@ -1,6 +1,6 @@
 # Page: one reply, one work line
 
-Status: approved and built. Mock: `docs/mocks/chat-page.html`. The three first directions: `docs/mocks/chat-directions.html`.
+Status: approved and built. **One work line per turn was changed the same day, at the user’s request:** each run of calls is a line where it happened in the reply. `docs/DESIGN.md` has the current rules. Mock: `docs/mocks/chat-page.html`. The three first directions: `docs/mocks/chat-directions.html`.
 
 ## Why
 Work lines between pieces of text split a reply up, and its actions and time hide until hover. This reasoning is a proposal: the direction was picked from the mocks without a stated reason.

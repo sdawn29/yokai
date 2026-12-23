@@ -365,13 +365,13 @@ test('interleaved reply keeps text, tool calls and HTML in order after relaunch'
     await log.getByText('One task remains: review the release notes.').waitFor();
     await log.frameLocator('iframe[title="Task progress"]').getByText('75%').waitFor();
     await reachedEnd(log);
-    const items = log.locator('.markdown-reply, [data-turn-summary], iframe');
+    const items = log.locator('.markdown-reply, section[aria-label="Tool calls"], iframe');
     const rows = await items.evaluateAll((nodes) => nodes.map((node) => ({
-      y: node.getBoundingClientRect().top, label: node.matches('button') ? 'tool' : node.getAttribute('title') ?? node.textContent?.trim(),
+      y: node.getBoundingClientRect().top, label: node.matches('section') ? 'tool' : node.getAttribute('title') ?? node.textContent?.trim(),
     })));
     assert.deepEqual(rows.sort((a, b) => a.y - b.y).map(({ label }) => label), [
-      'I’ll check the current count.', 'Three of four tasks are complete.', 'Task progress',
-      'I’ll confirm the remaining task.', 'One task remains: review the release notes.', 'tool',
+      'I’ll check the current count.', 'tool', 'Three of four tasks are complete.', 'Task progress',
+      'I’ll confirm the remaining task.', 'tool', 'One task remains: review the release notes.',
     ]);
     if (process.env.YOKAI_SCREENSHOTS) await window.screenshot({
       path: path.join(process.env.YOKAI_SCREENSHOTS, name), animations: 'disabled', scale: 'css',

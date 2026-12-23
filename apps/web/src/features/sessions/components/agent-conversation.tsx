@@ -279,8 +279,9 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
         <ReplyContext value={reply}><TurnList turns={session.turns} log={log} reveal={find.reveal}>{(turn) => {
           const hasReply = Boolean(turn.status === 'running' || turn.proposedPlan || turn.response || turn.responseTruncated || turn.approval || turn.plan?.length || turn.thoughts?.length || turn.toolCalls?.length || turn.images?.length || turn.visuals?.length || turn.notices?.length || turn.questions?.length || turn.error
             || turn.startedAt !== undefined || turn.elapsedMs !== undefined || turn.status === 'stopped' || turn.status === 'interrupted');
-          // Its work is gathered in one line under the reply.
-          const parts = replyParts(turn).filter((part) => part.kind !== 'activity');
+          const parts = replyParts(turn);
+          const lines = parts.filter((part) => part.kind === 'activity');
+          const end = turn.proposedPlan ? undefined : parts.at(-1);
           const answers = approvalAnswers(turn);
           const forkTarget = fork.variables?.turnId === turn.id;
           const canFork = isExternalAgent(session.provider) && available[session.provider] && !session.historyOnly && !active &&
@@ -300,6 +301,9 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
               </Notice>)}
               {parts.map((part) => {
                 if (part.kind === 'visual') return <TurnVisual key={part.visual.id} sessionId={session.id} turnId={turn.id} visual={part.visual} onPrompt={editPrompt} />;
+                if (part.kind === 'activity') return <TurnActivity key={part.key} sessionId={session.id} turn={turn} part={part} approvals={answers}
+                  first={part === lines[0]} only={lines.length === 1} last={part === end}
+                  openFile={(toolCallId, path, diffLine) => openFile(turn.id, toolCallId, path, diffLine)} />;
                 return <div key={part.key} className="contents" data-find={part.key}>
                   <MarkdownReply text={part.text} streaming={turn.status === 'running'} />
                 </div>;
@@ -325,9 +329,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
                 <ChangedFiles turn={turn} onViewChanges={() => viewChanges(turn.id)} />
               </div>}
               <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 empty:hidden">
-                <TurnActivity sessionId={session.id} turn={turn} approvals={answers}
-                  openFile={(toolCallId, path, diffLine) => openFile(turn.id, toolCallId, path, diffLine)} />
-                {turn.status === 'running' ? <LiveStatus turn={turn} /> : <div className="after-reply">
+                {turn.status === 'running' ? <LiveStatus turn={turn} logged={end?.kind === 'activity' && Boolean(end.calls.length || end.thoughts.length)} /> : <div className="after-reply">
                   <ReplyActions response={turn.response}
                     // When the reply finished.
                     sentAt={turn.startedAt === undefined ? undefined : turn.startedAt + (turn.elapsedMs ?? 0)}

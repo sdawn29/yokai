@@ -1,6 +1,6 @@
 import type { AgentTurnView } from './agents';
 
-type Activity = {
+export type Activity = {
   kind: 'activity';
   key: string;
   calls: NonNullable<AgentTurnView['toolCalls']>;
@@ -41,7 +41,12 @@ export function replyParts(turn: AgentTurnView): ReplyPart[] {
   }
   for (const { offset, part } of events) {
     appendText(offset);
-    parts.push(part);
+    const last = parts.at(-1);
+    // Calls with nothing but space between them are one run of work.
+    if (part.kind === 'activity' && last?.kind === 'activity') {
+      last.calls.push(...part.calls);
+      last.thoughts.push(...part.thoughts);
+    } else parts.push(part);
   }
   appendText(turn.response.length);
   return parts;

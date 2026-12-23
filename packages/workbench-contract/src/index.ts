@@ -210,5 +210,6 @@ export type DesktopApi = {
 export { formatMention, plainMentions, splitMentions } from './mentions';
 export type { Mention } from './mentions';
 export { replyParts } from './reply-parts';
+export type { Activity } from './reply-parts';
 export { groupWorkSteps, isCurrentStep, isWorkTool, summarizeWorkSteps } from './work-steps';
 export type { WorkStepGroup } from './work-steps';

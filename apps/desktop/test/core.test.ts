@@ -619,7 +619,12 @@ test('a closed call detail is remembered as a choice', () => {
   sessions.setActivityDisclosure({ sessionId, turnId, target: { kind: 'details', toolCallId: 'run' }, open: false });
   const [saved] = sessions.snapshot().sessions;
   assert.equal(saved?.turns[0]?.toolCalls?.[0]?.detailsOpen, false);
-  assert.equal(agentSessionSchema.safeParse(saved).success, true);
+  // A line of work and the group its first call leads are opened apart.
+  sessions.setActivityDisclosure({ sessionId, turnId, target: { kind: 'line', toolCallId: 'run' }, open: true });
+  const [opened] = sessions.snapshot().sessions;
+  assert.equal(opened?.turns[0]?.toolCalls?.[0]?.lineOpen, true);
+  assert.equal(opened?.turns[0]?.toolCalls?.[0]?.groupOpen, undefined);
+  assert.equal(agentSessionSchema.safeParse(opened).success, true);
 });
 
 test('agent history keeps the latest checkpoint and recovers interrupted turns without approval details', async (context) => {

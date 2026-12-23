@@ -28,6 +28,12 @@ test('keeps activity on the correct side of each page as text streams', () => {
   assert.deepEqual(sequence({ ...reply, status: 'completed' }), [...prefix, 'After']);
 });
 
+test('gathers calls with nothing but space between them', () => {
+  const spaced = { ...turn, response: 'Before\n\nAfter', toolCalls: [{ ...call, responseOffset: 6 }, { ...call, id: 'b', responseOffset: 8 }] };
+  assert.deepEqual(sequence(spaced), ['Before', [['a', 'b'], []], 'After']);
+  assert.deepEqual(replyParts(spaced).map((part) => part.kind === 'activity' && part.key), [false, 'activity-6-0', false]);
+});
+
 test('keeps legacy activity above text and pages below it', () => {
   assert.deepEqual(sequence({ ...turn, toolCalls: [call], visuals: [page] }), [[['a'], []], 'BeforeAfter', 'Chart']);
 });

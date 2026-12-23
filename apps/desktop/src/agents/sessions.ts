@@ -257,7 +257,7 @@ export class AgentSessions {
     } else {
       const call = turn.toolCalls?.find(({ id }) => id === target.toolCallId);
       if (!call) throw new YokaiError('NOT_FOUND', 'This Activity tool is unavailable.');
-      const disclosure = target.kind === 'group' ? { groupOpen: flag } : { detailsOpen: open };
+      const disclosure = target.kind === 'group' ? { groupOpen: flag } : target.kind === 'line' ? { lineOpen: flag } : { detailsOpen: open };
       updated = { ...turn, toolCalls: turn.toolCalls?.map((item) => item === call ? { ...item, ...disclosure } : item) };
     }
     this.update(sessionId, (current) => ({ ...current, turns: current.turns.map((item) => item === turn ? updated : item) }));

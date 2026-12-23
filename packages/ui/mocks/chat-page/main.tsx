@@ -32,27 +32,34 @@ const long: Step[] = [
 type Turn = {
   prompt?: ReactNode; steer?: string; files?: string[]; by?: string;
   /** Text and widgets in the order the agent sent them. */
-  reply: ReactNode; changed?: boolean; work: { summary?: string; steps: Step[]; failed?: number; live?: string; open?: boolean };
+  reply: ReactNode;
+  /** The same reply with its work where it happened: text, or the summary and steps of the calls made there. */
+  flow?: (string | { summary?: string; steps: Step[]; live?: string; open?: boolean })[];
+  changed?: boolean; work: { summary?: string; steps: Step[]; failed?: number; live?: string; open?: boolean };
   at: string;
 };
 
+const firstText = 'Two tests write to the same file. The first run leaves rows behind, so the second reads more than it wrote.';
 const first: Turn = { prompt: <>Why is <Mention name="sample.test.ts" /> flaky?</>, by: 'Opus 5.6', at: '5 min ago', work: { summary: 'Searched once, read 2 files', steps: look },
-  reply: <Markdown text="Two tests write to the same file. The first run leaves rows behind, so the second reads more than it wrote." /> };
+  flow: [{ summary: 'Searched once, read 2 files', steps: look }, firstText], reply: <Markdown text={firstText} /> };
 const fix = 'Fix it, and run the suite twice';
 const talk = ['I’ll find every test that opens the shared file first.', 'Two tests use it. I’m giving each its own folder.', 'Now I’ll run the suite twice to check.', 'Fixed. Each test makes its own folder, and the suite passed twice in a row.'];
 const done = { at: '5 min ago', changed: true, work: { summary: 'Searched once, read 2 files, edited 3 files, ran 2 commands', steps: [...look, ...edit, run, run] } };
 const quick = { at: '5 min ago', work: { summary: 'Read 2 files', steps: look.slice(1) } };
 
+const flow: NonNullable<Turn['flow']> = [talk[0]!, { summary: 'Searched once, read 2 files', steps: look }, talk[1]!, { summary: 'Edited 3 files', steps: edit },
+  talk[2]!, { summary: 'Ran 2 commands', steps: [run, run] }, talk[3]!];
+
 const needs = { command: 'Command', edit: 'Edit', plan: 'Plan', question: 'Question', several: 'Several answers' };
 type Need = keyof typeof needs;
 
 const cases: Record<string, { name: string; note: string; turns: Turn[]; top?: boolean }> = {
-  thread: { name: 'Thread', note: 'Your messages are bubbles. Text stays where the agent wrote it, one line holds all the work, and the actions and time have a line of their own.',
-    turns: [first, { ...done, prompt: fix, reply: <Markdown text={talk.join('\n\n')} /> }] },
-  running: { name: 'Running', note: 'The work line stays last, and the actions and time arrive under it when the turn ends.',
-    turns: [first, { prompt: fix, at: '', reply: <Markdown text={talk.slice(0, 3).join('\n\n')} />, work: { live: test, steps: [...look, ...edit, { kind: 'run', verb: 'Running', target: test, state: 'running' }] } }] },
+  thread: { name: 'Thread', note: 'Your messages are bubbles. Tool calls sit between the text where they happened, a line for each run of calls. Switch Work to compare.',
+    turns: [first, { ...done, prompt: fix, flow, reply: <Markdown text={talk.join('\n\n')} /> }] },
+  running: { name: 'Running', note: 'The newest line is live. New text or calls go under it, and nothing above moves.',
+    turns: [first, { prompt: fix, at: '', flow: [...flow.slice(0, 5), { live: test, steps: [{ kind: 'run', verb: 'Running', target: test, state: 'running' }] }], reply: <Markdown text={talk.slice(0, 3).join('\n\n')} />, work: { live: test, steps: [...look, ...edit, { kind: 'run', verb: 'Running', target: test, state: 'running' }] } }] },
   needs: { name: 'Needs you', note: 'An approval or a question takes the place of the message box, as today.',
-    turns: [first, { prompt: fix, at: '', reply: <Markdown text={talk.slice(0, 2).join('\n\n')} />, work: { summary: 'Searched once, read 2 files, edited 3 files', steps: [...look, ...edit] } }] },
+    turns: [first, { prompt: fix, at: '', flow: flow.slice(0, 4), reply: <Markdown text={talk.slice(0, 2).join('\n\n')} />, work: { summary: 'Searched once, read 2 files, edited 3 files', steps: [...look, ...edit] } }] },
   messages: { name: 'Messages', note: 'A long message, one with files, one you added during a turn, and a change of model.', top: true, turns: [
     { ...quick, by: 'Opus 5.6', prompt: 'Review how our tests make and clean up their files, and tell me what to change. Start with the desktop suite, because that is where the failures are, and then look at the others. The failures began after we moved to one database file. CI runs four workers, my laptop runs eight. Please do not change any code yet.',
       reply: <Markdown text="Each test should own the files it touches. Six tests build a path by hand, and four delete their files at the end of the test body, so a failed check leaves them behind." /> },
@@ -81,18 +88,20 @@ const cases: Record<string, { name: string; note: string; turns: Turn[]; top?: b
     { at: '5 min ago', prompt: 'Run everything again', reply: <Notice title="The turn failed" actions={<Button variant="secondary">Retry</Button>}>Claude Code closed before it finished. The edits it made are kept.</Notice>, work: { summary: 'Ran 1 command', failed: 1, steps: [failedRun] } }] },
 };
 
-function PageTurn({ turn, latest }: { turn: Turn; latest: boolean }) {
+function PageTurn({ turn, latest, inOrder }: { turn: Turn; latest: boolean; inOrder: boolean }) {
   const { work } = turn;
   const Line = use(Seamless) ? WorkLine : Work;
+  const flow = inOrder ? turn.flow : undefined;
+  const line = ({ summary, live, ...rest }: Turn['work']) => <Line summary={summary ?? 'Read 1 file'} {...rest} {...(live && { live: <Live label="Running" target={live} />, from: 41 })} />;
   return <article className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
       {turn.files && <div className="flex flex-wrap justify-end gap-2">{turn.files.map((name) => <span key={name} className="flex h-7 items-center gap-2 rounded-control bg-raised px-2 text-xs"><FileTypeIcon path={name} />{name}</span>)}</div>}
       <You>{turn.prompt}</You>{turn.steer && <You steered>{turn.steer}</You>}</div>
     <div role="group" aria-label="Claude Code" className="group/reply grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
       {turn.by && <p className="flex items-center gap-2 text-xs text-subtle"><Claude /><span className="font-semibold text-ink">Claude Code</span><span data-meta>{turn.by}</span></p>}
-      {turn.reply}{turn.changed && <Files />}
+      {flow ? flow.map((part, index) => <div key={index} className="min-w-0">{typeof part === 'string' ? <Markdown text={part} /> : line(part)}</div>) : turn.reply}{turn.changed && <Files />}
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
-        <Line summary={work.summary ?? 'Read 1 file'} steps={work.steps} failed={work.failed} open={work.open} {...(work.live && { live: <Live label="Running" target={work.live} />, from: 41 })} />
+        {!flow && line(work)}
         {turn.at && <div data-meta className="-ms-1.5 flex min-h-control items-center gap-1 text-xs tabular-nums text-subtle opacity-0 group-focus-within/reply:opacity-100 group-hover/reply:opacity-100">
           <CopyButton label="Copy reply" onCopy={copy} /><IconButton label="Fork conversation"><ForkIcon /></IconButton>{latest && <IconButton label="Retry"><RetryIcon /></IconButton>}
           <time className="px-1">{turn.at}</time></div>}
@@ -108,19 +117,21 @@ function Mock() {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   const [look, setLook] = useState<'new' | 'today'>('new');
+  const [order, setOrder] = useState<'flow' | 'end'>('flow');
   const { note, turns, top = false } = cases[name]!;
   const state = name === 'running' || name === 'tools' ? 'working' : name === 'needs' ? 'approval' : 'finished';
   return <main className="mx-auto grid max-w-[1440px] grid-cols-[minmax(0,1fr)] gap-4 p-4 text-ui">
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><h1 className="text-title font-semibold">Page</h1>
       <div className="max-w-full overflow-x-auto [scrollbar-width:none]"><Segments label="Case" value={name} options={Object.entries(cases).map(([value, item]) => ({ value, label: item.name }))} onChange={(next) => setName(next)} /></div>
       <span className="flex-1" />
+      {turns.some((turn) => turn.flow) && <Segments label="Work" value={order} options={[{ value: 'flow', label: 'In order' }, { value: 'end', label: 'At the end' }]} onChange={(next) => setOrder(next)} />}
       <Segments label="Look" value={look} options={[{ value: 'new', label: 'New' }, { value: 'today', label: 'Today' }]} onChange={(next) => setLook(next)} />
       <Segments label="Width" value={width} options={[{ value: 'wide', label: 'Wide' }, { value: 'pane', label: 'Right sidebar' }, { value: 'narrow', label: 'Narrow' }]} onChange={(next) => setWidth(next)} />
       <Segments label="Theme" value={theme} options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }]} onChange={(next) => setTheme(next)} /></div>
     <div className="flex min-h-control flex-wrap items-center gap-4"><p className="text-muted">{note}</p>
       {name === 'needs' && <Segments label="Request" value={need} options={(Object.keys(needs) as Need[]).map((value) => ({ value, label: needs[value] }))} onChange={(next) => setNeed(next)} />}</div>
     <Seamless value={look === 'new'}><div data-look={look} className="min-w-0"><Window state={state} width={width} onPane={() => setWidth(width === 'pane' ? 'wide' : 'pane')}>
-      <Scroll key={`${name}-${look}`} start={top}><div className={`${column} grid grid-cols-[minmax(0,1fr)] gap-8 py-6`}>{turns.map((turn, index) => <PageTurn key={`${name}-${look}-${index}`} turn={turn} latest={index === turns.length - 1} />)}</div></Scroll>
+      <Scroll key={`${name}-${look}`} start={top}><div className={`${column} grid grid-cols-[minmax(0,1fr)] gap-8 py-6`}>{turns.map((turn, index) => <PageTurn key={`${name}-${look}-${index}`} turn={turn} latest={index === turns.length - 1} inOrder={order === 'flow'} />)}</div></Scroll>
       <Bottom>{name === 'needs' ? <div className="grid min-w-0 gap-2">
         {need === 'question' || need === 'several' ? <Question key={need} multiple={need === 'several'} go={() => setName('thread')} /> : <Approval kind={need} go={() => setName('thread')} />}<Chips /></div>
         : <Dock state={state} go={(next) => setName(next === 'working' ? 'running' : 'thread')} />}</Bottom></Window></div></Seamless>
