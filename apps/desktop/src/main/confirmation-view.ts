@@ -2,6 +2,7 @@ import { WebContentsView } from 'electron';
 import type { BrowserWindow } from 'electron';
 import type { Confirmation } from '@yokai/workbench-contract';
 import { confirmationUrl } from '../config/constants';
+import { currentTheme } from './runtime';
 
 /**
  * Asks over the whole window, in a view that has its own page and no preload. Only main can read the answer,
@@ -29,7 +30,7 @@ export async function confirmOver(owner: BrowserWindow, confirmation: Confirmati
     owner.contentView.addChildView(view);
     contents.focus();
     const answer: unknown = await Promise.race([
-      contents.executeJavaScript(`window.askConfirmation(${JSON.stringify(confirmation)})`), abandoned,
+      contents.executeJavaScript(`window.askConfirmation(${JSON.stringify(confirmation)}, ${JSON.stringify(currentTheme())})`), abandoned,
     ]);
     return answer === true;
   } finally {

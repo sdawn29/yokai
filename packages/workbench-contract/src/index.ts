@@ -5,6 +5,8 @@ export type { GitAction, GitBranch, GitCommit, GitRepository, GitResult } from '
 import { preferenceActions } from './preferences';
 export { defaultAccessLevel, defaultCommitPrompt, defaultPreferences, preferenceLimits, preferencesSchema, readPreferences } from './preferences';
 export type { DefaultAccessLevel, Preferences, PreferencesPatch, ProjectOverride } from './preferences';
+export { contrastRatio, createTheme, formatTheme, parseTheme, readableOn, sameTheme, themePresets, toHex, toLch } from './theme';
+export type { Theme, ThemeMode, ThemeSeed } from './theme';
 import { terminalActions } from './terminal';
 import type { TerminalOutput } from './terminal';
 import { z } from 'zod';

@@ -229,7 +229,7 @@ test('Home scopes threads to a whole project and supports the unified model pick
   assert.equal(await send.evaluate(async (element) => {
     await Promise.all(element.getAnimations().map((animation) => animation.finished));
     return getComputedStyle(element).color;
-  }), 'rgb(148, 148, 148)');
+  }), 'rgb(147, 147, 147)');
   const idleIcon = await send.locator('svg').innerHTML();
   await message.fill('One line\nTwo lines\nThree lines');
   // The box grows on the next frames, so wait for them.
@@ -238,7 +238,7 @@ test('Home scopes threads to a whole project and supports the unified model pick
     return element.getBoundingClientRect().height > before;
   }, emptyHeight));
   await send.and(page.locator(':enabled')).waitFor();
-  assert.equal(await background(send), 'rgb(255, 255, 255)');
+  assert.equal(await background(send), 'rgb(253, 253, 253)');
   assert.equal(await send.getAttribute('aria-keyshortcuts'), 'Enter');
   assert.equal(await send.locator('svg').innerHTML(), idleIcon);
   await message.clear();

@@ -1,3 +1,5 @@
+import type { Theme } from '@yokai/workbench-contract';
+
 /**
  * Mermaid styles what it draws with inline CSS, which the workbench's content security policy refuses. It runs in a
  * page of its own that allows that and nothing else, and hands back an SVG shown as a picture, which runs no script.
@@ -30,7 +32,7 @@ function load() {
   });
 }
 
-async function draw(code: string, dark: boolean) {
+async function draw(code: string, theme: Theme) {
   const target = await load();
   return new Promise<string>((resolve, reject) => {
     const id = ++next;
@@ -39,15 +41,15 @@ async function draw(code: string, dark: boolean) {
       resolve: (svg) => { clearTimeout(timeout); resolve(svg); },
       reject: (error) => { clearTimeout(timeout); reject(error); },
     });
-    target.postMessage({ id, code, dark }, window.location.origin);
+    target.postMessage({ id, code, theme }, window.location.origin);
   });
 }
 
-export function drawDiagram(code: string, dark: boolean) {
-  const key = `${dark}\n${code}`;
+export function drawDiagram(code: string, theme: Theme) {
+  const key = `${theme.mode}${Object.values(theme.colors).join()}\n${code}`;
   let result = drawn.get(key);
   if (!result) {
-    drawn.set(key, result = draw(code, dark));
+    drawn.set(key, result = draw(code, theme));
     result.catch(() => drawn.delete(key));
     if (drawn.size > 32) drawn.delete(drawn.keys().next().value!);
   }

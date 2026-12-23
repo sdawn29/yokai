@@ -102,7 +102,7 @@ fetch('${address}/fetch').then(() => 'network reached', () => 'network refused')
   await keep.check();
   const ink = () => drawn.locator('html').evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--foreground'));
   const before = await ink();
-  await page.evaluate(() => { const root = document.documentElement; root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light'; });
+  await page.evaluate(() => { document.documentElement.style.setProperty('--color-ink', '#161616'); });
   for (let tries = 0; tries < 30 && (await ink()) === before; tries++) await delay(100);
   assert.notEqual(await ink(), before);
   assert.ok(await keep.isChecked());

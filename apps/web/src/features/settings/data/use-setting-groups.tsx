@@ -9,6 +9,7 @@ import { useAgentSnapshot } from '../../sessions';
 import { useShortcuts } from '../../shortcuts/store';
 import { Choice, Segments, Toggle } from '../components/rows';
 import type { Option, SettingGroup, SettingRow } from '../components/rows';
+import { useThemeRows } from '../components/theme-rows';
 import type { PageId } from '../model/pages';
 import { useAppAction, useAppInfo } from './app-queries';
 
@@ -42,6 +43,7 @@ export function useSettingGroups(page: PageId | 'search') {
   const shows = (id: PageId) => page === id || page === 'search';
   const info = useAppInfo(shows('privacy') || shows('about'));
   const action = useAppAction();
+  const themeRows = useThemeRows();
   const desktop = workbenchClient.mode === 'desktop';
 
   const set = <K extends Key>(key: K, value: Preferences[K]) => save.mutate({ [key]: value });
@@ -113,6 +115,11 @@ export function useSettingGroups(page: PageId | 'search') {
       ] },
     ],
     appearance: [
+      { label: 'Theme', rows: [
+        segments('theme', 'Mode', 'System follows your computer.',
+          [{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }, { value: 'system', label: 'System' }]),
+        ...themeRows,
+      ] },
       { label: 'Layout', rows: [
         local('leftOpen', 'Show left sidebar', 'The current section’s navigation beside the activity rail.', layout.leftOpen, true, layout.setLeftOpen),
         local('homeRightOpen', 'Show Files on Home', 'The file browser beside new threads.', layout.homeRightOpen, true, layout.setHomeRightOpen),
@@ -121,10 +128,6 @@ export function useSettingGroups(page: PageId | 'search') {
           control: <Button variant="secondary" disabled={Object.keys(layout.sidebarWidths).length === 0} onClick={layout.resetSidebarWidths}>Reset sidebar widths</Button> },
       ] },
       { label: 'Reading', rows: [
-        segments('theme', 'Theme', 'System follows your computer.',
-          [{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }, { value: 'system', label: 'System' }]),
-        segments('palette', 'Color theme', 'Ink is plain gray. Ruri and Matcha tint every surface and color the primary button.',
-          [{ value: 'ink', label: 'Ink' }, { value: 'ruri', label: 'Ruri' }, { value: 'matcha', label: 'Matcha' }]),
         segments('textSize', 'Conversation text size', 'Messages and replies only.',
           [{ value: 'small', label: 'Small' }, { value: 'default', label: 'Default' }, { value: 'large', label: 'Large' }]),
         { id: 'diffView', label: 'Diff layout', description: 'How edits open in the transcript and Changes.',

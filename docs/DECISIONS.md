@@ -234,3 +234,7 @@ What an agent must know to write for Yokai is one text (`yokai-context.ts`), so 
 ## Local models turned off (December 23, 2026)
 
 At the project owner's request, Ollama and LM Studio are hidden until there is time to work on them. One list, `offeredNativeAgents`, is empty: no native provider is created, and Settings, the Model picker, reviews and title requests leave them out. The provider names stay in the contract so saved threads, settings and preferences still load. The Electron tests that need a local model are skipped while the list is empty; the adapter unit tests still run.
+
+## Generated color themes (December 23, 2026)
+
+At the project owner's request, color themes work like Linear's: three values make a theme, in place of palettes written by hand. The generator is TypeScript, not CSS relative colors, because CSS cannot promise a contrast ratio and the terminal, diagrams and window background cannot read the result. It is in the contract package because the main process and the renderer both need it, and it adds no dependency. A `palette` saved by an earlier version becomes the matching pair of themes. Themes from extensions, a separate sidebar theme and the window layout in the same mock were left out.

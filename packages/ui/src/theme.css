@@ -66,7 +66,8 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-/* The light palette holds the same roles, so no component names a theme. */
+/* The colors here are the Ink theme, for Storybook and until the app sets its own: createTheme in the contract package works out every
+   other theme under the same names, so no component names a theme. */
 :root[data-theme="light"] {
   color-scheme: light;
   --color-canvas: #fbfbfb;
@@ -101,37 +102,6 @@
   --color-violet: #57429c;
   --color-violet-soft: #57429c14;
   --shadow-overlay: 0 12px 32px #00000026;
-}
-
-/* Color themes. Ink is the base palette above. Ruri (lapis blue) and Matcha (olive green) tint the neutrals and fill the primary button;
-   button text stays near-black on the light fills. Dark rules come first so the light ones, which are more specific, win. */
-:root[data-palette="ruri"] {
-  --color-canvas: #0d0f14; --color-sidebar: #13161c; --color-panel: #181b22; --color-raised: #222630; --color-inset: #0f1217;
-  --color-selected: #2b303c; --color-line: #262a34; --color-edge: #363c4a; --color-thread: #363c4a;
-  --color-ink: #eef1f7; --color-muted: #b0b6c4; --color-subtle: #8f96a6;
-  --color-primary: #5a8dee; --color-primary-hover: #78a2f2; --color-on-primary: #111111;
-  --color-accent: #7fa6f5; --color-link: #7fa6f5; --color-focus: #2e3e60; --color-focus-line: #5a8dee;
-}
-:root[data-palette="ruri"][data-theme="light"] {
-  --color-canvas: #f9fafc; --color-sidebar: #f0f2f6; --color-panel: #ffffff; --color-raised: #e8ebf1; --color-inset: #eef0f5;
-  --color-selected: #dfe3eb; --color-line: #e2e5ec; --color-edge: #c9cfdb; --color-thread: #c9cfdb;
-  --color-ink: #141824; --color-muted: #475066; --color-subtle: #626b80;
-  --color-primary: #5a8dee; --color-primary-hover: #4a7ed9; --color-on-primary: #111111;
-  --color-accent: #1f4fb8; --color-link: #1f4fb8; --color-focus: #c9d8f5; --color-focus-line: #3b72e0;
-}
-:root[data-palette="matcha"] {
-  --color-canvas: #0f100c; --color-sidebar: #161712; --color-panel: #1b1c16; --color-raised: #25261f; --color-inset: #121310;
-  --color-selected: #2e2f26; --color-line: #292a22; --color-edge: #383a30; --color-thread: #383a30;
-  --color-ink: #f2f3ec; --color-muted: #b4b6a6; --color-subtle: #949683;
-  --color-primary: #c5d86d; --color-primary-hover: #d3e384; --color-on-primary: #111111;
-  --color-accent: #c5d86d; --color-link: #c5d86d; --color-focus: #45502a; --color-focus-line: #c5d86d;
-}
-:root[data-palette="matcha"][data-theme="light"] {
-  --color-canvas: #fafbf6; --color-sidebar: #f1f3ea; --color-panel: #ffffff; --color-raised: #eaede0; --color-inset: #eff1e7;
-  --color-selected: #e1e5d3; --color-line: #e3e6d9; --color-edge: #ccd1ba; --color-thread: #ccd1ba;
-  --color-ink: #171a10; --color-muted: #484d3a; --color-subtle: #646a52;
-  --color-primary: #c5d86d; --color-primary-hover: #b4c95a; --color-on-primary: #111111;
-  --color-accent: #4f6a0a; --color-link: #4f6a0a; --color-focus: #d6e29a; --color-focus-line: #7d9a14;
 }
 
 :root {

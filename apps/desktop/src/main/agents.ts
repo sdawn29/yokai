@@ -10,7 +10,7 @@ import { needingAnswer, notices, running } from '../agents/attention';
 import type { Notice } from '../agents/attention';
 import { desktopLimits, isWorkbenchDocument } from '../config/constants';
 import { agentChanged } from '@yokai/workbench-contract/channels';
-import { log, preferences, storage, window } from './runtime';
+import { currentTheme, log, preferences, storage, window } from './runtime';
 import { configureExternalProvider, nativeProvider } from './providers';
 
 export let savedHistoryError: string | undefined;
@@ -92,5 +92,6 @@ function react(sessions: AgentSession[]) {
 
 export function applyPreferences() {
   nativeTheme.themeSource = preferences.get().theme;
+  window?.setBackgroundColor(currentTheme().colors.canvas);
   if (agents) showActivity(agents.snapshot().sessions);
 }

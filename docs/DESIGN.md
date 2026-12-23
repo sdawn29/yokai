@@ -85,16 +85,15 @@ Yokai are small spirits that live in tools. The brand is one quiet spirit beside
 
 ### Color themes
 
-Settings, Appearance, Reading has **Color theme** beside **Theme** (Dark, Light, System): **Ink**, **Ruri** and **Matcha**, saved as the `palette` preference and set on the document as `data-palette`. Each has a dark and a light set of the same roles, in `packages/ui/src/theme.css`, so no component names a theme. Mock: `docs/mocks/brand.html`.
+A theme is three values, a **base color**, an **accent color** and a **contrast** from 0 to 100. `createTheme` in `packages/workbench-contract/src/theme.ts` works out every color token from them in OKLCH, so no component names a theme and no palette is written by hand. Mock: `docs/mocks/theme-engine.html` (its Appearance page; the window layout in it is a proposal that is not built).
 
-| Theme | Surfaces | Primary button and switch | Text on primary |
-|---|---|---|---|
-| Ink | Plain gray (the tables above) | `#ececec` dark, `#262626` light | `#141414` dark, `#ffffff` light |
-| Ruri (lapis) | Gray tinted toward blue, for example canvas `#0d0f14` dark, `#f9fafc` light | `#5a8dee`, hover `#78a2f2` dark and `#4a7ed9` light | `#111111` |
-| Matcha | Gray tinted toward olive, for example canvas `#0f100c` dark, `#fafbf6` light | `#c5d86d`, hover `#d3e384` dark and `#b4c95a` light | `#111111` |
-
-- A theme changes neutrals and the primary fill only. The state tones, provider marks and syntax colors never change, and the accent is never used for a status. Ruri is more saturated than `info`, so Running keeps its shape and words.
-- A theme also sets four accent roles, which Ink maps to today's values: `accent` (selected tab and navigation labels; Ink is `ink`), `link` (links in replies; Ink is `info`), `focus` (the keyboard-focus fill; Ink is `edge`) and `focus-line` (the focus line on fields; Ink is `subtle`). Ruri: accent and link `#7fa6f5` dark, `#1f4fb8` light; focus `#2e3e60` / `#c9d8f5`; field line `#5a8dee` / `#3b72e0`. Matcha: accent and link `#c5d86d` dark, `#4f6a0a` light; focus `#45502a` / `#d6e29a`; field line `#c5d86d` / `#7d9a14`. Light-mode text uses the deeper values because the fills fail as text on white.
+- **Surfaces** are lightness steps from the base, in its hue. Contrast makes the steps larger. The base is kept dark in a dark theme and light in a light one, because text cannot be read on a middling gray.
+- **Text** (`ink`, `muted`, `subtle`) is chosen by its contrast ratio on `raised`, the surface hardest to read on. Text, accent text, tones and code keep at least 4.5:1 on every surface, and button text on the accent, whatever the three values are. `theme.test.ts` checks it.
+- **Accent** fills the primary button and switches, and sets four roles: `accent` (selected tab and navigation labels), `link`, `focus` (the keyboard-focus fill) and `focus-line`. An accent with no color, as in Ink, leaves them gray and links `info`. The accent is never used for a status.
+- **Tones and code colors** keep their hue in every theme and move in lightness only when a surface needs it. Provider marks and file icons never change.
+- **Presets** are pairs of the same three values, one for each mode: Ink (the default; the tables above are its fallback in `theme.css`, and the generated text grays differ from them by a few steps), Ruri, Matcha, Kaki, Sumire and Yoru. A preset shows as chosen when the values match, so changing one makes a theme of your own.
+- **Settings, Appearance, Theme** has the mode, the presets, the three values, and a field to copy or paste a theme as text, such as `#15100d,#f0875a,30`. Dark and light mode each have their own, saved as the `themes` preference.
+- The renderer sets the tokens on the document in one frame, without fading. What cannot read them, the terminal, diagrams, confirmation page and window background, is given the same theme. `theme.css` holds Ink only, for Storybook and until the app has read the preferences.
 
 ## Typography
 

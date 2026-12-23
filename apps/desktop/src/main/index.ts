@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { app, BrowserWindow, ipcMain, nativeTheme, session } from 'electron';
+import { app, BrowserWindow, ipcMain, session } from 'electron';
 import { macWindowChrome } from '@yokai/workbench-contract';
 import { running } from '../agents/attention';
 import { confirmOver } from './confirmation-view';
@@ -8,7 +8,7 @@ import { receive } from './ipc';
 import { isWorkbenchDocument, workbenchOrigin, workbenchUrl } from '../config/constants';
 import { fullscreenChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
 import type { IpcHandlers } from './ipc';
-import { folderTrust, log, preferences, primary, projects, quitting, setWindow, settings, startQuitting, storage, window } from './runtime';
+import { currentTheme, folderTrust, log, preferences, primary, projects, quitting, setWindow, settings, startQuitting, storage, window } from './runtime';
 import { framePolicies, loadWorkbenchAssets } from './assets';
 import { credentialPrompts, credentialWrite, manager, restoreExtensions, reviews, trust } from './extensions';
 import { agents, applyPreferences, createAgents, history, savedHistoryError } from './agents';
@@ -44,7 +44,7 @@ async function askToQuit() {
 
 async function createWindow() {
   const owner = new BrowserWindow({
-    width: 1180, height: 770, minWidth: 720, minHeight: 520, backgroundColor: nativeTheme.shouldUseDarkColors ? '#0f0f0f' : '#fbfbfb',
+    width: 1180, height: 770, minWidth: 720, minHeight: 520, backgroundColor: currentTheme().colors.canvas,
     title: 'Yokai',
     icon: appIcon,
     ...(process.platform === 'darwin' && {

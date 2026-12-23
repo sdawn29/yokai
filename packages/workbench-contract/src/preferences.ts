@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { agentProvider, agentSessionId, externalAgentProvider } from './agents';
 import { projectId, projectLimit } from './projects';
+import { themePresets, themeSeed } from './theme';
 
 /** What an agent is asked when it writes a commit message, unless the person has written their own. */
 export const defaultCommitPrompt = 'Write a Git commit message for the changes below. Return only the subject line, in the imperative mood and under 72 characters. Omit secrets and personal details.';
@@ -29,7 +30,8 @@ const fields = {
   threadTitles: z.enum(['generated', 'prompt']),
   confirmDelete: z.boolean(),
   theme: z.enum(['dark', 'light', 'system']),
-  palette: z.enum(['ink', 'ruri', 'matcha']),
+  /** One theme for each mode, so Dark, Light and System each have theirs. */
+  themes: z.strictObject({ dark: themeSeed, light: themeSeed }),
   textSize: z.enum(['small', 'default', 'large']),
   fadeReplies: z.boolean(),
   motion: z.enum(['system', 'reduced']),
@@ -66,10 +68,12 @@ export type ProjectOverride = z.infer<typeof projectOverride>;
 export const preferencesPatch = preferencesSchema.partial();
 export type PreferencesPatch = z.infer<typeof preferencesPatch>;
 
+const pair = ({ dark, light }: (typeof themePresets)[number]) => ({ dark, light });
+
 export const defaultPreferences: Preferences = {
   openOnLaunch: 'last', newThreadProject: 'last', keepAwake: true, confirmQuit: true, followUp: 'steer',
   threadTitles: 'generated', confirmDelete: true,
-  theme: 'dark', palette: 'ink', textSize: 'default', fadeReplies: true, motion: 'system',
+  theme: 'dark', themes: pair(themePresets[0]!), textSize: 'default', fadeReplies: true, motion: 'system',
   notifyDone: 'unfocused', notifyAsk: 'unfocused', notifySound: false, dockBadge: true, notifyUpdates: true,
   agent: 'last', planMode: false, models: {}, helperModel: 'thread',
   access: 'ask', approvalMinutes: 10, shareTools: true, localTools: true,
@@ -79,7 +83,10 @@ export const defaultPreferences: Preferences = {
 
 /** Keeps every saved value that is still valid, so one bad field does not reset the rest. */
 export function readPreferences(saved: unknown): Preferences {
-  const source = saved && typeof saved === 'object' ? saved as Record<string, unknown> : {};
+  const source = saved && typeof saved === 'object' ? { ...saved } as Record<string, unknown> : {};
+  // Before themes had colors of their own, a palette was saved by name.
+  const named = themePresets.find(({ id }) => id === source.palette);
+  if (named) source.themes ??= pair(named);
   return Object.fromEntries(Object.entries(fields).map(([key, schema]) => {
     const parsed = schema.safeParse(source[key]);
     return [key, parsed.success ? parsed.data : defaultPreferences[key as keyof Preferences]];

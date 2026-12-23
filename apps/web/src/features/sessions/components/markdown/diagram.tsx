@@ -1,5 +1,7 @@
-import { use, useEffect, useId, useState, useSyncExternalStore } from 'react';
+import { use, useEffect, useId, useState } from 'react';
 import { CopyButton, ExpandIcon, IconButton, Notice, Widget } from '@yokai/ui';
+import type { Theme } from '@yokai/workbench-contract';
+import { useTheme } from '../../../../app/preferences';
 import { workbenchClient } from '../../../../platform/client';
 import { CodeBlock, codeBox } from './code-block';
 import { StreamingContext } from './context';
@@ -8,32 +10,26 @@ import { useViewerZoom, ZoomButtons } from '../viewer-zoom';
 import { ViewToggle } from '../view-toggle';
 import { drawDiagram } from './draw-diagram';
 
-function darkness(changed: () => void) {
-  const observer = new MutationObserver(changed);
-  observer.observe(document.documentElement, { attributes: true });
-  return () => observer.disconnect();
-}
-
 /** A Mermaid block as its picture, once it has all arrived. */
 export function Diagram({ source, children }: { source: string; children: React.ReactNode }) {
   const streaming = use(StreamingContext);
-  const dark = useSyncExternalStore(darkness, () => getComputedStyle(document.documentElement).colorScheme.includes('dark'));
+  const theme = useTheme();
   const [shown, setShown] = useState<'diagram' | 'source'>('diagram');
-  const [drawn, setDrawn] = useState<{ source: string; dark: boolean; url?: string; error?: string }>();
+  const [drawn, setDrawn] = useState<{ source: string; theme: Theme; url?: string; error?: string }>();
   useEffect(() => {
     if (streaming) return;
     let current = true;
-    void drawDiagram(source, dark).then(
-      (svg) => { if (current) setDrawn({ source, dark, url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` }); },
-      (error: unknown) => { if (current) setDrawn({ source, dark, error: error instanceof Error ? error.message : 'Could not draw this.' }); },
+    void drawDiagram(source, theme).then(
+      (svg) => { if (current) setDrawn({ source, theme, url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` }); },
+      (error: unknown) => { if (current) setDrawn({ source, theme, error: error instanceof Error ? error.message : 'Could not draw this.' }); },
     );
     return () => { current = false; };
-  }, [source, dark, streaming]);
+  }, [source, theme, streaming]);
 
   const controls = useViewerZoom<HTMLImageElement>();
   const [open, setOpen] = useState(false);
   const trigger = useId();
-  const picture = drawn?.source === source && drawn.dark === dark ? drawn : undefined;
+  const picture = drawn?.source === source && drawn.theme === theme ? drawn : undefined;
   return <div className="flex min-w-0 flex-col gap-1">
     {picture?.url ? <Widget actions={<>
       {shown === 'diagram' && <ZoomButtons controls={controls} />}

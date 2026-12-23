@@ -1,0 +1,18 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+@import "../../src/theme.css";
+@source "../../src";
+@source ".";
+@theme { --color-frame: #0b0b0b; }
+#root :is(code, pre, .font-mono) { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+body { background: var(--color-frame); }
+.sheet { background: var(--color-canvas); border: 1px solid var(--color-line); border-radius: 14px; overflow: hidden; }
+.row-age { transition: opacity var(--motion-instant); }
+.thread-row:is(:hover, :focus-within) .row-age { opacity: 0; }
+.thread-row:not(:hover, :focus-within) .row-menu { opacity: 0; }
+.swatch { appearance: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 10px; background: none; cursor: pointer; }
+.swatch::-webkit-color-swatch-wrapper { padding: 0; }
+.swatch::-webkit-color-swatch { border: 1px solid var(--color-edge); border-radius: 10px; }
+.contrast { accent-color: var(--color-primary); width: 176px; }
+:root[data-swapping] * { transition: none !important; }

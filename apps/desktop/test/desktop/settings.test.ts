@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { chmod, copyFile, mkdir, readdir, readFile, writeFile, symlink } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import type { Page } from 'playwright-core';
-import type { DesktopApi } from '@yokai/workbench-contract';
+import type { DesktopApi, Preferences } from '@yokai/workbench-contract';
 import { codexCli, grokAcp } from '../../src/config/constants';
 import { launchWorkbench, openProviderPage, sidePane, openThread, filesProfile } from './workbench';
 
@@ -339,7 +340,7 @@ test('shortcuts run actions, show as hints and can be changed in Settings', { ti
 });
 
 test('settings shape a new thread and a queued message, and clear trust and history', { timeout: 45_000 }, async (context) => {
-  const { application, page, workspace } = await launchWorkbench(context, false, true);
+  const { application, page, workspace, profile } = await launchWorkbench(context, false, true);
   await application.evaluate(({ dialog, shell }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
     shell.showItemInFolder = () => {};
@@ -386,10 +387,30 @@ test('settings shape a new thread and a queued message, and clear trust and hist
   await page.locator('html[data-theme="light"]').waitFor();
   // A color theme tints the surfaces and fills the primary button, in either mode.
   await page.getByRole('radio', { name: 'Matcha' }).click();
-  await page.locator('html[data-palette="matcha"]').waitFor();
-  assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim()), '#c5d86d');
+  const color = (name: string) => page.evaluate((token) => document.documentElement.style.getPropertyValue(`--color-${token}`), name);
+  const saved = async () => (JSON.parse(await readFile(path.join(profile, 'workbench', 'preferences.json'), 'utf8')) as { preferences: Preferences }).preferences;
+  await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--color-canvas') === '#fafbf6');
+  await openSettings('Appearance');
+  // The three values change the theme as they are typed, and one that is not a color changes nothing.
+  await page.getByRole('textbox', { name: 'Accent color as hex' }).fill('#1f6feb');
+  await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--color-primary') === '#1f6feb');
+  await page.getByRole('textbox', { name: 'Accent color as hex' }).fill('blue');
+  assert.equal(await color('primary'), '#1f6feb');
+  const line = await color('line');
+  await page.getByRole('slider', { name: 'Contrast' }).fill('90');
+  assert.notEqual(await color('line'), line);
+  assert.equal(await page.getByRole('radiogroup', { name: 'Color theme' }).getByRole('radio', { checked: true }).count(), 0);
+  // A pasted dark theme shows in dark mode, and the light one keeps its values.
+  await page.getByRole('textbox', { name: 'Paste a theme' }).fill('#101c2c,#f0875a,60');
+  await page.locator('html[data-theme="dark"]').waitFor();
+  assert.equal(await color('canvas'), '#101c2c');
+  await delay(400);
+  const { theme, themes } = await saved();
+  assert.deepEqual({ theme, themes }, { theme: 'dark', themes: {
+    dark: { base: '#101c2c', accent: '#f0875a', contrast: 60 }, light: { base: '#fafbf6', accent: '#1f6feb', contrast: 90 },
+  } });
   await page.getByRole('radio', { name: 'Ink' }).click();
-  await page.locator('html[data-palette="ink"]').waitFor();
+  await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--color-canvas') === '#0f0f0f');
 
   await page.getByRole('link', { name: 'Home', exact: true }).click();
   await button('Add project').click();
