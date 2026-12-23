@@ -9,10 +9,9 @@ import { spawn as spawnPty } from 'node-pty';
 import { shellEnv, Terminals, userShell } from '../terminal/terminals';
 import type { WorkspaceScope, AgentProvider } from '@yokai/workbench-contract';
 import { agentProviderNames, isExternalAgent, YokaiError } from '@yokai/workbench-contract';
-import { confirmOver } from './confirmation-view';
-import { isWorkbenchDocument } from '../config/constants';
+import { publish, withDialog } from '../service/host';
 import { terminalOutput } from '@yokai/workbench-contract/channels';
-import { dialogs, folderTrust, ownFolders, projects, quitting, selectFolders, window } from './runtime';
+import { folderTrust, ownFolders, projects, quitting, selectFolders } from './runtime';
 import { agents } from './agents';
 
 export async function agentRoots(provider: AgentProvider, projectId?: string, standaloneRoot?: string) {
@@ -34,20 +33,15 @@ export async function agentRoots(provider: AgentProvider, projectId?: string, st
 export async function trustFolders(roots: readonly string[], cause: TrustCause) {
   const unknown = folderTrust.untrusted(roots);
   if (!unknown.length) return true;
-  const owner = window;
-  if (!owner || quitting) return false;
-  if (dialogs.open) throw new YokaiError('BUSY', 'A dialog is already open.');
-  dialogs.open = true;
-  try {
+  if (quitting) return false;
+  return withDialog(async (host, signal) => {
     const question = await folderQuestion(unknown, cause, roots.length > unknown.length);
-    if (owner.isDestroyed() || quitting) return false;
-    const agreed = await confirmOver(owner, question);
-    if (!agreed || owner.isDestroyed() || quitting) return false;
+    if (signal.aborted || quitting) return false;
+    const agreed = await host.confirm(question);
+    if (!agreed || signal.aborted || quitting) return false;
     await folderTrust.trust(unknown);
     return true;
-  } finally {
-    dialogs.open = false;
-  }
+  }, 'A dialog is already open.');
 }
 
 export async function requireTrustedRoots(roots: readonly string[], cause: TrustCause) {
@@ -85,9 +79,7 @@ export async function validateAgentRoots(roots: readonly string[], projectId?: s
 
 export const terminals = new Terminals({
   spawn: (file, args, options) => spawnPty(file, args, options),
-  publish: (event) => {
-    if (window && !window.isDestroyed() && isWorkbenchDocument(window.webContents.getURL())) window.webContents.send(terminalOutput, event);
-  },
+  publish: (event) => publish.event(terminalOutput, event),
   shell: userShell(process.platform, process.env),
   env: shellEnv(process.env, process.platform),
   platform: process.platform,

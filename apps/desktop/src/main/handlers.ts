@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { mkdir, readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { app, clipboard, dialog, nativeImage, Notification, shell } from 'electron';
+import { app } from 'electron';
 import { agentView } from '../agents/agent-view';
 import { previewGrok } from '../agents/grok-adapter';
 import { previewCursor } from '../agents/cursor-adapter';
@@ -24,12 +24,11 @@ import {
 import { running } from '../agents/attention';
 import { exportThreads } from '../storage/thread-export';
 import { installedEditors, openInEditor } from './editor';
-import { confirmOver } from './confirmation-view';
+import { requireHost, withDialog } from '../service/host';
 import { cursorAcp, setupConfig, downloadPages } from '../config/constants';
 import type { IpcHandlers } from './ipc';
 import {
   dataFolder, ensureSettingsWritable, folderTrust, logFolder, preferences, projects, quitting, selectFolders, settings, storage,
-  window, withDialog,
 } from './runtime';
 import { addExample, addExtensionFolder, extensionLibrary, installExtension, removeExtensionFolder, manager, removeExtension, setExtensionEnabled, savedTokens, updateExtensionCredential, readView, runViewAction } from './extensions';
 import { catalogs, knownCatalog, nativeProvider, requestedModel, requireExternalProvider } from './providers';
@@ -78,8 +77,8 @@ export const handlers: IpcHandlers = {
     if (patch.notifyUpdates && process.env[setupConfig.checkEnv] !== 'off') void setup.check();
     return saved;
   },
-  resetPreferences: () => withDialog(async (owner) => {
-    const agreed = await confirmOver(owner, {
+  resetPreferences: () => withDialog(async (host) => {
+    const agreed = await host.confirm({
       title: 'Reset all settings?', details: [], confirm: 'Reset settings', danger: true,
       body: 'Every preference goes back to its default. Threads, projects, provider setup and saved tokens are kept.',
     });
@@ -99,16 +98,12 @@ export const handlers: IpcHandlers = {
   showFolder: async ({ target }) => {
     const folder = target === 'data' ? dataFolder : logFolder;
     await mkdir(folder, { recursive: true });
-    const failure = await shell.openPath(folder);
-    if (failure) throw new YokaiError('INTERNAL', 'Could not open the folder.');
+    if (!await requireHost().host.openFolder(folder)) throw new YokaiError('INTERNAL', 'Could not open the folder.');
     return null;
   },
-  exportThreads: () => withDialog(async (owner) => {
-    const choice = await dialog.showOpenDialog(owner, {
-      title: 'Export threads', buttonLabel: 'Export here', properties: ['openDirectory', 'createDirectory'],
-    });
-    const [parent] = choice.filePaths;
-    if (choice.canceled || !parent || quitting) return null;
+  exportThreads: () => withDialog(async (host, signal) => {
+    const [parent] = (await host.chooseFolders({ title: 'Export threads', buttonLabel: 'Export here', create: true })) ?? [];
+    if (!parent || signal.aborted || quitting) return null;
     const { sessions } = agents.snapshot();
     let folder: string;
     try {
@@ -116,17 +111,17 @@ export const handlers: IpcHandlers = {
     } catch {
       throw new YokaiError('INTERNAL', 'Could not write the threads to that folder.');
     }
-    shell.showItemInFolder(folder);
+    await host.showInFolder(folder);
     return { count: sessions.length };
   }),
-  deleteAllThreads: () => withDialog(async (owner) => {
+  deleteAllThreads: () => withDialog(async (host) => {
     const count = agents.snapshot().sessions.length;
     if (!count) return { count };
     const busy = () => {
       if (running(agents.snapshot().sessions)) throw new YokaiError('BUSY', 'Stop or finish running turns first.');
     };
     busy();
-    const agreed = await confirmOver(owner, {
+    const agreed = await host.confirm({
       title: count === 1 ? 'Delete 1 thread?' : `Delete all ${count} threads?`, details: [], confirm: 'Delete threads', danger: true,
       body: 'The threads and their saved messages are permanently deleted. Project files stay on disk.',
     });
@@ -138,10 +133,11 @@ export const handlers: IpcHandlers = {
     });
     return { count };
   }),
-  copyDiagnostics: async () => { await clipboard.writeText(await diagnostics()); return null; },
+  copyDiagnostics: async () => { await requireHost().host.copyText(await diagnostics()); return null; },
   testNotification: async () => {
-    if (!Notification.isSupported()) throw new YokaiError('FORBIDDEN', 'This system does not support notifications.');
-    showNotification('Yokai', 'This is a test notification.');
+    if (!await showNotification('Yokai', 'This is a test notification.')) {
+      throw new YokaiError('FORBIDDEN', 'This system does not support notifications.');
+    }
     return null;
   },
   openInEditor: (args) => withWorkspace(args.scope, async (roots) => {
@@ -150,15 +146,13 @@ export const handlers: IpcHandlers = {
       throw new YokaiError('NOT_FOUND', 'This file is unavailable.');
     }
     const editor = args.editor ?? preferences.get().editor;
-    if (editor === 'folder') shell.showItemInFolder(filename);
-    else await openInEditor(editor, filename, (target) => shell.showItemInFolder(target));
+    const { host } = requireHost();
+    if (editor === 'folder') await host.showInFolder(filename);
+    else await openInEditor(editor, filename, (target) => host.showInFolder(target));
     return null;
   }),
-  listEditors: async () => Promise.all((await installedEditors()).map(async ({ id, path: location }) => {
-    // A thumbnail of an app is its own icon on macOS and Windows; getFileIcon gives only a generic one for a macOS app.
-    const image = await (process.platform === 'linux' ? app.getFileIcon(location) : nativeImage.createThumbnailFromPath(location, { width: 64, height: 64 })).catch(() => undefined);
-    return { id, icon: image && !image.isEmpty() ? image.resize({ width: 64, height: 64 }).toDataURL() : undefined };
-  })),
+  listEditors: async () => Promise.all((await installedEditors()).map(async ({ id, path: location }) =>
+    ({ id, icon: await requireHost().host.appIcon(location) }))),
   updateAgentSession: async (args) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
     agents.organize(args);
@@ -205,19 +199,19 @@ export const handlers: IpcHandlers = {
   },
   getProviderUpdates: async () => setup.updates(),
   copyInstallCommand: async ({ provider }) => {
-    await clipboard.writeText(setup.installCommand(provider));
+    await requireHost().host.copyText(setup.installCommand(provider));
     return null;
   },
   openDownloadPage: async ({ provider }) => {
-    await shell.openExternal(downloadPages[provider]);
+    await requireHost().host.openLink(downloadPages[provider]);
     return null;
   },
   agentSnapshot: async () => {
     agentFeed.flush();
     return agentView(agents.snapshot());
   },
-  copyReplyCode: async ({ code }) => { await clipboard.writeText(code); return null; },
-  openReplyLink: async ({ url }) => { await shell.openExternal(new URL(url).href); return null; },
+  copyReplyCode: async ({ code }) => { await requireHost().host.copyText(code); return null; },
+  openReplyLink: async ({ url }) => { await requireHost().host.openLink(new URL(url).href); return null; },
   readActivityFile: (args) => run(args.requestId, async (signal) => {
     const line = agents.activityFile(args);
     return withWorkspace({ kind: 'thread', sessionId: args.sessionId }, async (roots) => {
@@ -274,7 +268,7 @@ export const handlers: IpcHandlers = {
     const roots = await workspaceRoots(scope);
     const repository = await findRepository(roots, folder, signal);
     if (action.type === 'openPullRequest') {
-      await shell.openExternal(await pullRequestUrl(repository.folder, signal));
+      await requireHost().host.openLink(await pullRequestUrl(repository.folder, signal));
       return { outcome: 'done' as const };
     }
     // Writing runs the repository's hooks, filters and remote helpers.
@@ -285,7 +279,7 @@ export const handlers: IpcHandlers = {
       const state = await readRepositories(roots, await runningRoots(), signal);
       if (state.find((entry) => entry.folder === folder)?.busy) throw new YokaiError('BUSY', 'Stop the agent working in this folder first.');
     }
-    return runGitAction(repository, action, (filename) => shell.trashItem(filename), signal);
+    return runGitAction(repository, action, (filename) => requireHost().host.trash(filename), signal);
   }),
   writeCommitMessage: ({ sessionId, folder, paths, requestId }) => run(requestId, async (signal) => {
     const repository = await gitRepository({ kind: 'thread', sessionId }, folder, signal);
@@ -398,9 +392,10 @@ export const handlers: IpcHandlers = {
     }, signal));
   },
   resumeAgentSession: async ({ sessionId }) => {
-    const owner = window;
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    const { signal } = requireHost();
     await agents.resume(sessionId, async (roots, projectId) => {
-      if (quitting || !owner || window !== owner || owner.isDestroyed()) {
+      if (quitting || signal.aborted) {
         throw new YokaiError('CANCELLED', 'Workbench is closing');
       }
       await validateAgentRoots(roots, projectId);
@@ -430,18 +425,18 @@ export const handlers: IpcHandlers = {
   sendAgentPrompt: async (args) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
     if (args.fromTranscript || agents.snapshot().sessions.some(({ id, contextLimitReached }) => id === args.sessionId && contextLimitReached)) {
-      const owner = window;
+      const { signal } = requireHost();
       await agents.continueFromTranscript(args, async (provider, projectId, standaloneRoot) => {
-        if (!owner || owner.isDestroyed()) throw new YokaiError('CANCELLED', 'Workbench is closing');
+        if (signal.aborted) throw new YokaiError('CANCELLED', 'Workbench is closing');
         const external = requireExternalProvider(provider);
         const roots = await agentRoots(provider, projectId, standaloneRoot);
         external.controller.signal.throwIfAborted();
-        if (quitting || window !== owner || owner.isDestroyed()) throw new YokaiError('CANCELLED', 'Workbench is closing');
+        if (quitting || signal.aborted) throw new YokaiError('CANCELLED', 'Workbench is closing');
         if (!roots) throw new YokaiError('CANCELLED', 'Workspace selection was cancelled.');
         await requireTrustedRoots(roots, { provider });
         return roots;
       }, async (roots, projectId) => {
-        if (quitting || !owner || window !== owner || owner.isDestroyed()) throw new YokaiError('CANCELLED', 'Workbench is closing');
+        if (quitting || signal.aborted) throw new YokaiError('CANCELLED', 'Workbench is closing');
         await validateAgentRoots(roots, projectId);
       });
     } else agents.send(args);
@@ -457,15 +452,15 @@ export const handlers: IpcHandlers = {
     return agents.setModel(args);
   },
   switchAgent: async (args) => {
-    const owner = window;
-    if (quitting || !owner) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    const { signal } = requireHost();
     await agents.switchAgent(args, async (projectId, standaloneRoot) => {
       const external = isExternalAgent(args.provider) ? requireExternalProvider(args.provider) : undefined;
       const model = requestedModel(args.provider, args.modelId, projectId);
       const roots = args.provider === 'mock' ? [] : await agentRoots(args.provider, projectId, standaloneRoot);
       if (external && roots && !await trustFolders(roots, { provider: args.provider })) return undefined;
       external?.controller.signal.throwIfAborted();
-      return roots && !quitting && window === owner && !owner.isDestroyed() ? { roots, model } : undefined;
+      return roots && !quitting && !signal.aborted ? { roots, model } : undefined;
     });
     return null;
   },

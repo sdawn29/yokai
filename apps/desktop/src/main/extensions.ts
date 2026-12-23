@@ -2,8 +2,7 @@
 import path from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { app, dialog, utilityProcess } from 'electron';
-import type { BrowserWindow } from 'electron';
+import { app, utilityProcess } from 'electron';
 import { discover, scanFolder } from '../extension/discovery';
 import type { Candidate } from '../extension/discovery';
 import type { Trusted } from '../extension/trust-store';
@@ -20,10 +19,11 @@ import { withReviewCheckout } from '../projects/review-checkout';
 import { agents } from './agents';
 import { YokaiError } from '@yokai/workbench-contract';
 import type { Actions, ViewActionRequest, WorkspaceScope } from '@yokai/workbench-contract';
-import { confirmOver } from './confirmation-view';
-import { desktopLimits, isWorkbenchDocument, setupConfig } from '../config/constants';
+import { publish, withDialog } from '../service/host';
+import type { Host } from '../service/host';
+import { desktopLimits, setupConfig } from '../config/constants';
 import { viewChanged, workbenchChanged } from '@yokai/workbench-contract/channels';
-import { dialogs, ensureSettingsWritable, quitting, window } from './runtime';
+import { ensureSettingsWritable, quitting } from './runtime';
 import { workspaceRoots } from './workspaces';
 import { reviewModels } from './model-catalogs';
 
@@ -40,7 +40,7 @@ export const reviews = createReviews({
   models: (id) => reviewModels(id),
   external: (id) => agents.externalFactory(id),
   native: (id) => agents.nativeModel(id),
-  confirm: (question) => asking((owner) => confirmOver(owner, question)),
+  confirm: (question) => asking((host) => host.confirm(question)),
   checkout: withReviewCheckout,
   write: (instructions, signal) => agents.writeText(instructions, signal),
 });
@@ -61,17 +61,11 @@ export const manager = new ExtensionManager(
   () => {
     snapshotTimer ??= setTimeout(() => {
       snapshotTimer = undefined;
-      if (window && !window.isDestroyed() && isWorkbenchDocument(window.webContents.getURL())) {
-        window.webContents.send(workbenchChanged, manager.snapshot());
-      }
+      publish.event(workbenchChanged, manager.snapshot());
     }, desktopLimits.snapshotDelayMs);
   },
   credentials,
-  (viewId) => {
-    if (window && !window.isDestroyed() && isWorkbenchDocument(window.webContents.getURL())) {
-      window.webContents.send(viewChanged, viewId);
-    }
-  },
+  (viewId) => publish.event(viewChanged, viewId),
   reviews,
 );
 
@@ -92,39 +86,21 @@ export async function runViewAction(id: string, scope: WorkspaceScope | undefine
   return manager.action(id, request, {
     folder: await folderOf(scope),
     signal,
-    confirm: async (confirmation) => {
-      const owner = window;
-      if (!owner || quitting) throw new YokaiError('FORBIDDEN', 'Workbench is unavailable');
-      if (dialogs.open) throw new YokaiError('BUSY', 'An extension dialog is already open');
-      dialogs.open = true;
-      try {
-        return await confirmOver(owner, confirmation);
-      } finally {
-        dialogs.open = false;
-      }
-    },
+    confirm: (confirmation) => asking((host) => host.confirm(confirmation)),
   });
 }
 
 /** Runs one question at a time over the window. */
-async function asking<T>(ask: (owner: BrowserWindow) => Promise<T>) {
-  const owner = window;
-  if (!owner || quitting) throw new YokaiError('FORBIDDEN', 'Workbench is unavailable');
-  if (dialogs.open) throw new YokaiError('BUSY', 'An extension dialog is already open');
-  dialogs.open = true;
-  try {
-    return await ask(owner);
-  } finally {
-    dialogs.open = false;
-  }
+function asking<T>(ask: (host: Host, signal: AbortSignal) => Promise<T>) {
+  return withDialog(ask, 'An extension dialog is already open');
 }
 
 /** Installs what the person agrees to, and remembers it. False when they do not. */
-async function install(owner: BrowserWindow, candidate: Candidate, saved?: Trusted) {
+async function install(host: Host, signal: AbortSignal, candidate: Candidate, saved?: Trusted) {
   const { manifest, root } = candidate;
   const enabled = saved?.enabled ?? true;
-  const agreed = await confirmOver(owner, extensionQuestion(candidate, saved));
-  if (!agreed || owner.isDestroyed() || quitting) return false;
+  const agreed = await host.confirm(extensionQuestion(candidate, saved));
+  if (!agreed || signal.aborted || quitting) return false;
   manager.installTrusted(candidate);
   await trust.save({ id: manifest.id, root, hash: candidate.hash, enabled, declared: declaredBy(manifest) });
   if (!enabled) await manager.setEnabled(manifest.id, false);
@@ -132,19 +108,18 @@ async function install(owner: BrowserWindow, candidate: Candidate, saved?: Trust
 }
 
 export async function addExample() {
-  return asking(async (owner) => {
+  return asking(async (host, signal) => {
     const candidate = await discover(path.resolve(app.getAppPath(), '../../extensions/example'));
-    if (!owner.isDestroyed() && !quitting) await install(owner, candidate);
+    if (!signal.aborted && !quitting) await install(host, signal, candidate);
     return null;
   });
 }
 
 /** Remembers a folder to look in. Nothing in it runs until it is installed and trusted. */
 export async function addExtensionFolder() {
-  return asking(async (owner) => {
-    const chosen = (await dialog.showOpenDialog(owner,
-      { title: 'Select a folder of extensions', properties: ['openDirectory'] })).filePaths[0];
-    if (!chosen || owner.isDestroyed() || quitting) return null;
+  return asking(async (host, signal) => {
+    const [chosen] = (await host.chooseFolders({ title: 'Select a folder of extensions' })) ?? [];
+    if (!chosen || signal.aborted || quitting) return null;
     const folder = await realpath(chosen);
     if (!(await scanFolder(folder)).candidates.length) {
       throw new YokaiError('NOT_FOUND', 'No extension with a readable yokai.json is in that folder');
@@ -177,10 +152,10 @@ export async function extensionLibrary(): Promise<Actions['extensionLibrary']['r
 
 export async function installExtension({ folder, id }: Actions['installExtension']['args']) {
   await requireFolder(folder);
-  return asking(async (owner) => {
+  return asking(async (host, signal) => {
     const candidate = (await scanFolder(folder)).candidates.find(({ manifest }) => manifest.id === id);
     if (!candidate) throw new YokaiError('NOT_FOUND', 'That extension is no longer in the folder');
-    if (!owner.isDestroyed() && !quitting) await install(owner, candidate);
+    if (!signal.aborted && !quitting) await install(host, signal, candidate);
     return null;
   });
 }
@@ -188,8 +163,8 @@ export async function installExtension({ folder, id }: Actions['installExtension
 /** Forgets the folder and uninstalls what came from it. Its files stay. */
 export async function removeExtensionFolder({ folder }: Actions['removeExtensionFolder']['args']) {
   await requireFolder(folder);
-  return asking(async (owner) => {
-    const agreed = await confirmOver(owner, {
+  return asking(async (host) => {
+    const agreed = await host.confirm({
       title: 'Remove this folder?', details: [folder, 'Extensions installed from it are removed. Its files are kept.'],
       confirm: 'Remove folder', danger: true,
     });
@@ -223,10 +198,10 @@ export async function restoreExtensions() {
   }
   for (const { saved, candidate } of changed) {
     if (quitting) return;
-    await asking(async (owner) => {
-      const agreed = await install(owner, candidate, saved);
+    await asking(async (host, signal) => {
+      const agreed = await install(host, signal, candidate, saved);
       // Saying no forgets it. Closing Yokai while asked is not an answer.
-      if (quitting || owner.isDestroyed()) return;
+      if (quitting || signal.aborted) return;
       if (!agreed || candidate.manifest.id !== saved.id) await trust.remove(saved.id);
     });
   }
@@ -244,8 +219,8 @@ export async function setExtensionEnabled(id: string, enabled: boolean) {
 export async function removeExtension({ id }: Actions['removeExtension']['args']) {
   const name = manager.snapshot().extensions.find((extension) => extension.id === id)?.name;
   if (!name) throw new YokaiError('NOT_FOUND', 'Extension is not installed');
-  return asking(async (owner) => {
-    const agreed = await confirmOver(owner, {
+  return asking(async (host) => {
+    const agreed = await host.confirm({
       title: `Remove ${name}?`, details: ['Its folder and any saved token are kept.'], confirm: 'Remove extension', danger: true,
     });
     if (!agreed || quitting) return null;
@@ -267,30 +242,27 @@ export async function savedTokens() {
 
 export async function updateExtensionCredential({ id, action }: Actions['updateExtensionCredential']['args']) {
   ensureSettingsWritable();
-  const owner = window;
-  if (!owner || owner.isDestroyed()) throw new YokaiError('FORBIDDEN', 'Workbench is unavailable.');
   if (process.platform !== 'darwin') throw new YokaiError('FORBIDDEN', 'Extension credentials are available on macOS.');
-  if (dialogs.open) throw new YokaiError('BUSY', 'Another dialog is open.');
-  const scope = manager.credentialScope(id);
-  dialogs.open = true;
-  try {
-    let token: string | null = null;
-    if (action === 'set') {
-      token = await promptForCredential(scope, credentialPrompts.signal);
-      if (token === null) return null;
-    } else {
-      const agreed = await confirmOver(owner, {
-        title: `Remove the saved token for ${id}?`, details: [scope.endpoint], confirm: 'Remove token', danger: true,
-      });
-      if (!agreed) return null;
+  return withDialog(async (host, signal) => {
+    const scope = manager.credentialScope(id);
+    try {
+      let token: string | null = null;
+      if (action === 'set') {
+        token = await promptForCredential(scope, credentialPrompts.signal);
+        if (token === null) return null;
+      } else {
+        const agreed = await host.confirm({
+          title: `Remove the saved token for ${id}?`, details: [scope.endpoint], confirm: 'Remove token', danger: true,
+        });
+        if (!agreed) return null;
+      }
+      ensureSettingsWritable();
+      if (signal.aborted) throw new YokaiError('CANCELLED', 'Workbench closed.');
+      credentialWrite = credentials.update(scope, token);
+      await credentialWrite;
+      return action === 'set' ? 'saved' as const : 'removed' as const;
+    } finally {
+      credentialWrite = undefined;
     }
-    ensureSettingsWritable();
-    if (owner.isDestroyed()) throw new YokaiError('CANCELLED', 'Workbench closed.');
-    credentialWrite = credentials.update(scope, token);
-    await credentialWrite;
-    return action === 'set' ? 'saved' : 'removed';
-  } finally {
-    credentialWrite = undefined;
-    dialogs.open = false;
-  }
+  });
 }

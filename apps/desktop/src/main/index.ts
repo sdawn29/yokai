@@ -1,14 +1,16 @@
 import path from 'node:path';
 import { app, BrowserWindow, ipcMain, session } from 'electron';
 import { macWindowChrome } from '@yokai/workbench-contract';
-import { running } from '../agents/attention';
 import { confirmOver } from './confirmation-view';
+import { applyDesktopState, desktopHost } from './desktop-host';
+import { attachHost, listen } from '../service/host';
+import type { DesktopState } from '../service/host';
 import { removeLeftoverReviews } from '../projects/review-checkout';
 import { receive } from './ipc';
 import { isWorkbenchDocument, workbenchOrigin, workbenchUrl } from '../config/constants';
 import { fullscreenChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
 import type { IpcHandlers } from './ipc';
-import { currentTheme, folderTrust, log, preferences, primary, projects, quitting, setWindow, settings, startQuitting, storage, window } from './runtime';
+import { currentTheme, folderTrust, log, preferences, primary, projects, quitting, settings, startQuitting, storage } from './runtime';
 import { framePolicies, loadWorkbenchAssets } from './assets';
 import { credentialPrompts, credentialWrite, manager, restoreExtensions, reviews, trust } from './extensions';
 import { agents, applyPreferences, createAgents, history, savedHistoryError } from './agents';
@@ -25,8 +27,23 @@ const quitQuestion = {
 let quitConfirmed = false;
 let askingToQuit = false;
 
+let window: BrowserWindow | undefined;
+let detachHost: (() => void) | undefined;
+let desktop: DesktopState | undefined;
+
+listen({
+  event(channel, payload) {
+    if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return;
+    if (isWorkbenchDocument(window.webContents.getURL())) window.webContents.send(channel, payload);
+  },
+  desktop(state) {
+    desktop = state;
+    applyDesktopState(state);
+  },
+});
+
 function quitNeedsAnswer() {
-  return !quitConfirmed && preferences.get().confirmQuit && Boolean(window) && Boolean(agents) && running(agents.snapshot().sessions) > 0;
+  return !quitConfirmed && Boolean(window) && desktop !== undefined && desktop.preferences.confirmQuit && desktop.running > 0;
 }
 
 async function askToQuit() {
@@ -59,7 +76,9 @@ async function createWindow() {
       webviewTag: false,
     },
   });
-  setWindow(owner);
+  window = owner;
+  const detach = attachHost(desktopHost(owner));
+  detachHost = detach;
   const contents = owner.webContents;
   if (process.platform === 'darwin') {
     const publishFullscreen = (fullscreen: boolean) => {
@@ -87,8 +106,9 @@ async function createWindow() {
     void askToQuit();
   });
   owner.on('closed', () => {
+    detach();
     void projects.clearDraft();
-    setWindow(undefined);
+    window = undefined;
   });
   await owner.loadURL(workbenchUrl);
 }
@@ -153,6 +173,8 @@ app.on('before-quit', (event) => {
     return;
   }
   startQuitting();
+  // Whatever is being asked is answered no.
+  detachHost?.();
   credentialPrompts.abort();
   terminals.dispose();
   // Its agent is ended and its copy removed before the app goes, but quitting does not hang on it.

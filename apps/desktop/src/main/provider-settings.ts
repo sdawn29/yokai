@@ -1,34 +1,28 @@
 /** Changing, installing and updating providers. */
 import { homedir } from 'node:os';
-import { dialog } from 'electron';
 import { agentProviderNames, externalAgentProvider, offeredNativeAgents, YokaiError } from '@yokai/workbench-contract';
 import type { ExternalAgentProvider, ProviderId, SettingsSnapshot, SetupJobKind } from '@yokai/workbench-contract';
 import { ProviderSetup } from '../setup/provider-setup';
-import { confirmOver } from './confirmation-view';
 import { setupConfig } from '../config/constants';
-import { dialogs, preferences, quitting, settings, window } from './runtime';
+import { preferences, quitting, settings } from './runtime';
+import { withDialog } from '../service/host';
+import type { Host } from '../service/host';
 import { activeProviders, configureExternalProvider, nativeProvider } from './providers';
 import { agents } from './agents';
 
 export async function pickAgentExecutable(provider: ExternalAgentProvider) {
-  const owner = window;
-  if (!owner || quitting) throw new YokaiError('FORBIDDEN', 'Workbench is unavailable.');
+  if (quitting) throw new YokaiError('FORBIDDEN', 'Workbench is unavailable.');
   const current = settings.snapshot();
   if (current.loadError || current.external[provider].overridden) throw new YokaiError('FORBIDDEN', 'This executable cannot be changed here.');
-  if (dialogs.open) throw new YokaiError('BUSY', 'A file dialog is already open.');
-  dialogs.open = true;
-  try {
-    const choice = await dialog.showOpenDialog(owner, {
+  return withDialog(async (host, signal) => {
+    const file = await host.chooseFile({
       title: `Choose the ${agentProviderNames[provider]} executable`,
       buttonLabel: 'Use executable',
       defaultPath: current.external[provider].path,
-      properties: ['openFile'],
     });
-    if (choice.canceled || !choice.filePaths[0] || owner.isDestroyed() || quitting) return settings.snapshot();
-    return await applyExternalSettings(provider, settings.setExecutable(provider, choice.filePaths[0]));
-  } finally {
-    dialogs.open = false;
-  }
+    if (!file || signal.aborted || quitting) return settings.snapshot();
+    return applyExternalSettings(provider, settings.setExecutable(provider, file));
+  }, 'A file dialog is already open.');
 }
 
 export async function applyExternalSettings(provider: ExternalAgentProvider, write: Promise<SettingsSnapshot>) {
@@ -66,18 +60,13 @@ async function setupChanged(provider: ProviderId, kind: SetupJobKind) {
 }
 
 /** Every install and update is confirmed here, where the workbench page cannot answer for the person. */
-async function confirmSetup(confirmation: Parameters<typeof confirmOver>[1], start: () => ReturnType<ProviderSetup['snapshot']>) {
-  const owner = window;
-  if (!owner || quitting) throw new YokaiError('FORBIDDEN', 'Workbench is unavailable.');
-  if (dialogs.open) throw new YokaiError('BUSY', 'Another dialog is open.');
-  dialogs.open = true;
-  try {
-    const agreed = await confirmOver(owner, confirmation);
-    if (!agreed || owner.isDestroyed() || quitting) return await setup.snapshot();
-    return await start();
-  } finally {
-    dialogs.open = false;
-  }
+async function confirmSetup(confirmation: Parameters<Host['confirm']>[0], start: () => ReturnType<ProviderSetup['snapshot']>) {
+  if (quitting) throw new YokaiError('FORBIDDEN', 'Workbench is unavailable.');
+  return withDialog(async (host, signal) => {
+    const agreed = await host.confirm(confirmation);
+    if (!agreed || signal.aborted || quitting) return setup.snapshot();
+    return start();
+  });
 }
 
 export async function installProvider(provider: ExternalAgentProvider) {
