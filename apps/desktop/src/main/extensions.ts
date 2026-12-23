@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { app, utilityProcess } from 'electron';
+import { app } from 'electron';
 import { discover, scanFolder } from '../extension/discovery';
 import type { Candidate } from '../extension/discovery';
 import type { Trusted } from '../extension/trust-store';
@@ -10,6 +10,7 @@ import { FolderStore } from '../extension/folder-store';
 import { TrustStore } from '../extension/trust-store';
 import { declaredBy, extensionQuestion } from '../extension/trust-question';
 import { programEnvironment } from '../extension/program-environment';
+import { startExtensionHost } from '../extension/start-host';
 import { CredentialBroker } from '../extension/credential-broker';
 import { macKeychain } from '../extension/keychain';
 import { promptForCredential } from './credential-prompt';
@@ -48,15 +49,7 @@ export const manager = new ExtensionManager(
   async ({ root, manifest }) => {
     const env = await programEnvironment(manifest.programs, process.env,
       setupConfig.fallbackDirectories, setupConfig.systemDirectories);
-    const child = utilityProcess.fork(path.join(__dirname, '../extension/entry.js'), [], {
-      cwd: root, env, stdio: 'ignore', serviceName: `Yokai Extension ${manifest.id}`,
-    });
-    return {
-      send: (message) => child.postMessage(message),
-      kill: () => { child.kill(); },
-      onMessage: (callback) => { child.on('message', callback); },
-      onExit: (callback) => { child.once('exit', callback); },
-    };
+    return startExtensionHost(root, env);
   },
   () => {
     snapshotTimer ??= setTimeout(() => {
