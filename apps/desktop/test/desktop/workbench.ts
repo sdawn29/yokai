@@ -23,6 +23,9 @@ export async function launchWorkbench(context: TestContext, useGrokFixture: bool
     { config: codexCli, provider: 'codex', enabled: useCodexFixture },
   ];
   const executables: Record<string, string> = {};
+  // Every Yokai that starts deletes the review copies in its temporary folder, so each has one of its own.
+  const temporary = path.join(profile, 'tmp');
+  await mkdir(temporary);
   if (localModels.claude || localModels.cursor || fixtures.some(({ enabled }) => enabled)) await mkdir(workspace);
   for (const { config, provider, enabled } of fixtures) {
     const name = provider === 'grok' && useGrokFixture === 'mcp' ? 'grok-mcp' : provider;
@@ -54,6 +57,7 @@ export async function launchWorkbench(context: TestContext, useGrokFixture: bool
     ...(settingsMode ? { HOME: profile, USERPROFILE: profile } : {}),
     // A test's own programs, when it puts any there.
     PATH: [path.join(profile, 'tools'), path.dirname(process.execPath), process.env.PATH].filter(Boolean).join(path.delimiter),
+    TMPDIR: temporary,
     ...executables,
     [claudeCli.executableEnv]: executables[claudeCli.executableEnv] ?? path.join(profile, 'unavailable-claude'),
     [cursorAcp.executableEnv]: executables[cursorAcp.executableEnv] ?? path.join(profile, 'unavailable-cursor'),

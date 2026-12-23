@@ -99,7 +99,16 @@ test('only a full commit id is checked out', async (context) => {
   }
 });
 
-test('copies left by an earlier run are removed', async () => {
+test('copies left by an earlier run are removed', async (context) => {
+  // It empties the whole temporary folder of reviews, so it gets one that no other test and no open Yokai uses.
+  const shared = process.env.TMPDIR;
+  const folder = await mkdtemp(path.join(tmpdir(), 'yokai-test-tmp-'));
+  process.env.TMPDIR = folder;
+  context.after(async () => {
+    if (shared === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = shared;
+    await rm(folder, { recursive: true, force: true });
+  });
   const left = await mkdtemp(path.join(tmpdir(), 'yokai-review-'));
   await removeLeftoverReviews();
   assert.equal((await readdir(tmpdir())).includes(path.basename(left)), false);
