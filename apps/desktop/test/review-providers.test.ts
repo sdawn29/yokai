@@ -71,13 +71,13 @@ test('Codex reviews in its read-only sandbox with the person’s MCP servers, ap
   assert.ok(time.given());
 });
 
-test('Grok Build reviews in its smallest sandbox, asking nothing, without folder trust', async (context) => {
+test('Grok Build reviews in its strict sandbox, asking nothing, without folder trust', async (context) => {
   const time = clock(context);
   const { workspace, executable } = await fixture(context, 'grok-acp.mjs');
   const thread = grokAgent(executable, workspace, [], () => {}, undefined, undefined, undefined, true, true);
   const argv = JSON.parse((await ask(context, thread, 'argv')).replace(/^[^[]*/, '')) as string[];
   assert.ok(!argv.includes('--trust'));
-  assert.deepEqual(argv.slice(argv.indexOf('--sandbox'), argv.indexOf('agent')), ['--sandbox', 'minimal', '--permission-mode', 'dontAsk']);
+  assert.deepEqual(argv.slice(argv.indexOf('--sandbox'), argv.indexOf('agent')), ['--sandbox', 'strict', '--permission-mode', 'dontAsk']);
   assert.ok(time.given());
 });
 

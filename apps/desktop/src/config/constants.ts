@@ -54,8 +54,8 @@ export const grokAcp = {
   // Options of `grok` go before `agent`, and options of the agent go before its transport.
   globalArgs: ['--no-auto-update'],
   trustFlag: '--trust',
-  // Its smallest sandbox, which reads the folder and little else, and no questions.
-  reviewArgs: ['--sandbox', 'minimal', '--permission-mode', 'dontAsk'],
+  // Its strict sandbox, and no questions. `minimal` reads less, but no file tool runs in it (grok 1.0.116).
+  reviewArgs: ['--sandbox', 'strict', '--permission-mode', 'dontAsk'],
   agentArgs: ['agent', '--no-leader', 'stdio'],
   // Sign-ins that need no browser, in the order Grok Build itself prefers them.
   authMethods: ['cached_token', 'xai.api_key'],

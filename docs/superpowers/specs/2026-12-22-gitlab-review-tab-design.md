@@ -91,3 +91,4 @@ Exact wording of the agent's instructions, and how rows with an editable comment
 - A finding whose path points outside the repository is kept under the file's name alone, so an answer of only such paths never reads as no findings.
 - Files that are not sent to the agent are named to it and counted on the screen.
 - Send to thread takes whole findings up to 7,000 characters and says how many did not fit.
+- Grok Build uses its `strict` sandbox, not `minimal`: in a live run of 1.0.116 no file tool worked under `minimal`. `strict` also reads system folders, and on macOS `~/Library`.

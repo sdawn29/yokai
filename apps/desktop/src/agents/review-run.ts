@@ -17,7 +17,7 @@ const limits: Record<Reviewer, string> = {
   claude: 'Claude Code can only read and search the copy.',
   codex: 'Codex runs in its read-only sandbox without network. It can still read files outside the copy.',
   cursor: 'Cursor runs in its sandbox and Q&A mode, with your own settings. Commands and MCP servers you allowed there stay allowed, so text in the change could use them.',
-  grok: 'Grok Build runs in its smallest sandbox, with your own settings. Commands and MCP servers you allowed there stay allowed, so text in the change could use them. On macOS its network limit is weak.',
+  grok: 'Grok Build runs in its strict sandbox, with your own settings. It can still read system folders, and on a Mac your Library folder. Commands and MCP servers you allowed there stay allowed, so text in the change could use them. On macOS its network limit is weak.',
   ollama: 'The model can only read and search the copy, and runs on this computer.',
   lmstudio: 'The model can only read and search the copy, and runs on this computer.',
 };
