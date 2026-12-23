@@ -4,7 +4,8 @@ import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { Button } from '../button/button';
 import { ActionMenu } from '../menu/menu';
-import { PlusIcon, XIcon } from '../icons';
+import { PanelRightOpenIcon, PlusIcon, XIcon } from '../icons';
+import { EmptyState } from '../workbench/workbench';
 
 export interface PaneTab<Value extends string> {
   value: Value;
@@ -17,7 +18,7 @@ export interface PaneTab<Value extends string> {
   panel?: string;
 }
 
-/** Closable pill tabs with a menu that opens more. With none open, the menu's choices fill the body. */
+/** Closable pill tabs with a menu that opens more. With none open, the body says so and lists the menu's choices. */
 export function PaneTabs<Value extends string>({ label, tabs, value, onChange, onClose, additions, onAdd, actions }: {
   label: string;
   /** The open tabs, in order. */
@@ -90,12 +91,15 @@ export function PaneTabs<Value extends string>({ label, tabs, value, onChange, o
       <ActionMenu label="Add to the side pane" align="start" trigger={<PlusIcon size={16} />} items={additions} onAction={add} />
       {actions && <div className="ms-auto flex shrink-0 items-center gap-1">{actions}</div>}
     </div>
-    {!tabs.length && <div className="grid min-h-0 flex-1 content-center gap-0.5 overflow-y-auto p-2">
-      {additions.map((item) => <Button key={item.value} data-choice onClick={() => onAdd(item.value)}
-        className="h-7 min-h-7! w-full justify-start gap-2 px-2 text-start text-ui font-normal">
-        <span aria-hidden="true" className="shrink-0 text-muted">{item.icon}</span>{item.label}
-        {item.shortcut && <Keycaps keys={item.shortcut} className="ms-auto" />}
-      </Button>)}
+    {!tabs.length && <div className="flex min-h-0 flex-1 overflow-y-auto">
+      <EmptyState icon={<PanelRightOpenIcon size={16} />} title="Open a side tab" description="Work beside the conversation."
+        action={<div className="grid w-full max-w-xs gap-0.5">
+          {additions.map((item) => <Button key={item.value} data-choice onClick={() => onAdd(item.value)}
+            className="h-7 min-h-7! w-full justify-start gap-2 px-2 text-start text-ui font-normal">
+            <span aria-hidden="true" className="shrink-0 text-muted">{item.icon}</span>{item.label}
+            {item.shortcut && <Keycaps keys={item.shortcut} className="ms-auto" />}
+          </Button>)}
+        </div>} />
     </div>}
     {[...panels].map(([name, tab]) => <TabsPanel key={name} value={tab.value}
       className="min-h-0 min-w-0 flex-1 overflow-hidden p-0">{tab.content}</TabsPanel>)}

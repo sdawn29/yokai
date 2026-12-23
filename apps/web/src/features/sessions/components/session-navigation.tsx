@@ -1,5 +1,5 @@
 import { useThreadMotion } from './use-thread-motion';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger, ActionMenu, BlocksIcon, Button, ChevronDownIcon,
@@ -23,6 +23,7 @@ import { sampleSessions, sessionThreads } from '../session-preview';
 import type { HomeSessionId } from '../session-preview';
 import { useThreadCommands } from '../thread-commands';
 import type { ThreadCommand } from '../thread-commands';
+import { useNow } from '../use-now';
 import { isAsking, threadActivity, threadAge, threadStates, threadStatus } from '../thread-status';
 import type { ThreadState } from '../thread-status';
 import { threadMenuItem } from './thread-menu';
@@ -43,16 +44,6 @@ const triggerNames: Record<PeekTrigger, string> = { edge: 'Edge and button', but
 function Mark({ state }: { state: ThreadState }) {
   const { Shape, color } = marks[state];
   return <Shape key={state} size={16} className={`ui-feedback ${color}`} />;
-}
-
-/** Re-reads ages once a minute. */
-function useNow() {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
 }
 
 interface RowProps {

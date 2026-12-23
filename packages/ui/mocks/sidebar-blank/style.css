@@ -1,0 +1,7 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+@import "../../src/theme.css";
+@source "../../src";
+@source ".";
+#root :is(code, pre, .font-mono) { font-family: ui-monospace, "SF Mono", Menlo, monospace; }

@@ -328,7 +328,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
                 <TurnActivity sessionId={session.id} turn={turn} approvals={answers}
                   openFile={(toolCallId, path, diffLine) => openFile(turn.id, toolCallId, path, diffLine)} />
                 {turn.status === 'running' ? <LiveStatus turn={turn} /> : <div className="after-reply">
-                  <ReplyActions response={turn.response} tookMs={turn.elapsedMs}
+                  <ReplyActions response={turn.response}
                     // When the reply finished.
                     sentAt={turn.startedAt === undefined ? undefined : turn.startedAt + (turn.elapsedMs ?? 0)}
                     forking={forkTarget && fork.isPending}

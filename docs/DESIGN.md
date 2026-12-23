@@ -214,7 +214,7 @@ An approval is not a tinted notice. It is a flat `sidebar` panel where only the 
 
 ### Empty state
 
-`EmptyState` shows a 32 px icon tile, a 15 px heading with no final period, one line explaining why the area is empty and one recovery action, centred in the area it fills. A whole page that cannot be shown uses `PageUnavailable`: the same layout with the Yokai mark in place of the tile. An empty group keeps its hairline box with one muted sentence in it.
+`EmptyState` shows a 32 px icon tile, a 15 px heading with no final period, one line explaining why the area is empty and one recovery action, centred in the area it fills. A whole page that cannot be shown uses `PageUnavailable`: the same layout with the Yokai mark in place of the tile. The right sidebar with no tabs open offers several actions instead of one: a compact row per tab under the heading. An empty group keeps its hairline box with one muted sentence in it.
 
 ### Loading
 
@@ -251,7 +251,7 @@ The confirmation that trusts a folder or an extension says what agreeing would r
 - The user's message is a right-aligned `raised` bubble, at most 80% wide. The agent's reply uses the full 768 px column.
 - Failures appear as notices in the reply, above the text that follows them.
 - A pending approval or question takes the place of the message box, at the same edges and with **Stop** in its header, so there is one place to act. The draft waits underneath and comes back with its focus. While a turn runs without one, the plan, running subagents and a queued message are rows at the top of the message box.
-- The agent, its mark and its model are named on the first reply and again only where either changes. Turns are 32 px apart and parts of a turn 16 px. The time and actions of your message sit beside its bubble, on hover or focus. Every finished reply keeps a line of its own under its work with copy, fork, **Retry** on the latest, the time and how long it took.
+- The agent, its mark and its model are named on the first reply and again only where either changes. Turns are 32 px apart and parts of a turn 16 px. The actions and relative time of your message sit under its bubble, in the space before the reply. A finished reply has a line of its own under its work with copy, fork, **Retry** on the latest and its relative time. Both rows show on hover or focus and always on touch, and keep their height, so nothing moves.
 - The thread's header says **Needs you** or **Working** as a tinted status.
 - A pending question docks in the same place as a flat `sidebar` panel: the question as its headline, one option per row split by rules with its number key at the end, and the footer under a rule. Glyphs, controls and **Back** share one 16 px leading column; labels and right edges line up. Only the question glyph is caution.
 

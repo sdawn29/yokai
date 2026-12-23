@@ -51,14 +51,14 @@ export function Card({ icon, title, meta, actions, footer, children, dock = fals
 }
 
 export function You({ children, steered }: { children: ReactNode; steered?: boolean }) {
-  return <div className="group/you flex min-w-0 items-center justify-end gap-1">
-    <span className="flex shrink-0 opacity-0 group-focus-within/you:opacity-100 group-hover/you:opacity-100">
-      <IconButton label="Edit and resend"><ComposeIcon /></IconButton><CopyButton label="Copy message" onCopy={copy} />
-    </span>
+  return <div className="group/you flex min-w-0 flex-col items-end">
     <div className="max-w-[80%] min-w-0">
       <p className="rounded-surface bg-raised px-4 py-2 text-chat wrap-anywhere">{children}</p>
       {steered && <p className="mt-1 flex items-center justify-end gap-1 pe-2 text-xs text-muted"><CheckIcon size={12} className="text-positive" />Steered</p>}
     </div>
+    <span className="-me-1.5 -mb-2 mt-1 flex shrink-0 items-center gap-1 opacity-0 group-focus-within/you:opacity-100 group-hover/you:opacity-100">
+      <time className="px-1 text-caption text-subtle">5 min ago</time><IconButton label="Edit and resend"><ComposeIcon /></IconButton><CopyButton label="Copy message" onCopy={copy} />
+    </span>
   </div>;
 }
 

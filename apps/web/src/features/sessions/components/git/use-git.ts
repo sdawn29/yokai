@@ -56,8 +56,9 @@ export function useGitActions(scope: WorkspaceScope) {
 
 export const branchLabel = ({ branch, head }: GitRepository) => branch ?? head ?? 'No branch';
 
-export function age(time: number) {
-  const seconds = Math.max(0, Date.now() / 1000 - time);
+/** How long ago `time` was, in seconds since the epoch. */
+export function age(time: number, now = Date.now()) {
+  const seconds = Math.max(0, now / 1000 - time);
   if (seconds < 60) return 'now';
   const [amount, unit] = seconds < 3600 ? [seconds / 60, 'min'] : seconds < 86400 ? [seconds / 3600, 'h']
     : seconds < 604800 ? [seconds / 86400, 'd'] : [seconds / 604800, 'w'];

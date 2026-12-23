@@ -6,14 +6,14 @@ import { AgentLogo } from './agent-logo';
 import { MentionText } from './mention-text';
 
 export function UserMessage({ children, steered, fresh, actions, find }: { find?: string; children: string; steered?: boolean; fresh?: boolean; actions?: ReactNode }) {
-  return <div className="group/message flex w-full min-w-0 items-center justify-end gap-1">
-    {actions}
+  return <div className="group/message flex w-full min-w-0 flex-col items-end">
     <div role="group" aria-label="You" className="flex min-w-0 max-w-[80%] flex-col items-end">
       <p className="conversation-message" data-find={find} data-fresh={fresh || undefined}><MentionText text={children} /></p>
       {steered && <span className="mt-1 flex items-center gap-1 pe-2 text-xs text-muted">
         <CheckIcon size={12} className="text-positive" />Steered
       </span>}
     </div>
+    {actions}
   </div>;
 }
 

@@ -548,8 +548,20 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   await action('Copy message').first().press('Enter');
   await log.getByRole('button', { name: 'Copy message', exact: true }).first().and(page.locator('[data-status="copied"]')).waitFor();
   assert.equal(await clipboard(), 'First prompt');
-  // An earlier reply keeps its actions in view.
-  assert.equal(await action('Copy reply').first().evaluate((button) => getComputedStyle(button.parentElement!).opacity), '1');
+  // Both rows wait for the pointer or the keyboard, and yours is under its bubble.
+  const shows = async (name: string, opacity: string) => {
+    const button = await action(name).first().elementHandle();
+    await page.waitForFunction(([element, wanted]) => getComputedStyle((element as Element).parentElement!).opacity === wanted, [button, opacity] as const);
+  };
+  await page.mouse.move(0, 0);
+  await shows('Copy reply', '0');
+  await agentBubble.hover();
+  await shows('Copy reply', '1');
+  await userBubble.hover();
+  await shows('Copy message', '1');
+  const [bubbleBox, copyBox] = [(await log.locator('.conversation-message').first().boundingBox())!, (await action('Copy message').first().boundingBox())!];
+  assert.ok(copyBox.y >= bubbleBox.y + bubbleBox.height);
+  assert.deepEqual(await log.locator('time').allInnerTexts(), ['now', 'now', 'now', 'now']);
   await action('Copy reply').first().press('Enter');
   await action('Copy reply').first().and(page.locator('[data-status="copied"]')).waitFor();
   assert.match(await clipboard(), /Prompt: First prompt/);

@@ -33,15 +33,15 @@ type Turn = {
   prompt?: ReactNode; steer?: string; files?: string[]; by?: string;
   /** Text and widgets in the order the agent sent them. */
   reply: ReactNode; changed?: boolean; work: { summary?: string; steps: Step[]; failed?: number; live?: string; open?: boolean };
-  at: string; time?: string;
+  at: string;
 };
 
-const first: Turn = { prompt: <>Why is <Mention name="sample.test.ts" /> flaky?</>, by: 'Opus 5.6', at: '11:02', time: '14s', work: { summary: 'Searched once, read 2 files', steps: look },
+const first: Turn = { prompt: <>Why is <Mention name="sample.test.ts" /> flaky?</>, by: 'Opus 5.6', at: '5 min ago', work: { summary: 'Searched once, read 2 files', steps: look },
   reply: <Markdown text="Two tests write to the same file. The first run leaves rows behind, so the second reads more than it wrote." /> };
 const fix = 'Fix it, and run the suite twice';
 const talk = ['I’ll find every test that opens the shared file first.', 'Two tests use it. I’m giving each its own folder.', 'Now I’ll run the suite twice to check.', 'Fixed. Each test makes its own folder, and the suite passed twice in a row.'];
-const done = { at: '11:09', time: '1m 12s', changed: true, work: { summary: 'Searched once, read 2 files, edited 3 files, ran 2 commands', steps: [...look, ...edit, run, run] } };
-const quick = { at: '11:12', time: '9s', work: { summary: 'Read 2 files', steps: look.slice(1) } };
+const done = { at: '5 min ago', changed: true, work: { summary: 'Searched once, read 2 files, edited 3 files, ran 2 commands', steps: [...look, ...edit, run, run] } };
+const quick = { at: '5 min ago', work: { summary: 'Read 2 files', steps: look.slice(1) } };
 
 const needs = { command: 'Command', edit: 'Edit', plan: 'Plan', question: 'Question', several: 'Several answers' };
 type Need = keyof typeof needs;
@@ -62,11 +62,11 @@ const cases: Record<string, { name: string; note: string; turns: Turn[]; top?: b
   markdown: { name: 'Markdown', note: 'Point at code for its language and actions. Scroll for headings, lists, code, tables, callouts, formulas and footnotes.', top: true,
     turns: [{ ...quick, by: 'Opus 5.6', prompt: 'Explain the problem and the options in full', reply: <Markdown text={sample} /> }] },
   tools: { name: 'Tool calls', note: 'Open a group to see its calls, and a call to see its diff or output. The last turn is still running.', turns: [
-    { prompt: 'Fix the flaky test and tell the ticket', by: 'Opus 5.6', at: '11:09', time: '1m 12s', reply: <Markdown text="Fixed. Each test makes its own folder, the suite passed twice, and I left a comment on the ticket." />,
+    { prompt: 'Fix the flaky test and tell the ticket', by: 'Opus 5.6', at: '5 min ago', reply: <Markdown text="Fixed. Each test makes its own folder, the suite passed twice, and I left a comment on the ticket." />,
       work: { open: true, summary: 'Searched once, read 6 files, edited 3 files, ran 2 commands, used 2 tools', steps: long } },
-    { prompt: 'Which pnpm version do we use?', at: '11:12', time: '4s', reply: <Markdown text="The repository pins `pnpm` in `package.json`." />, work: { steps: [read('package.json')] } },
-    { prompt: 'Is it safe to run them in parallel?', at: '11:14', time: '18s', reply: <Markdown text="Yes. No two tests share a file any more." />, work: { summary: 'Thought for 18s', steps: [{ thought: 'Each test has its own folder now, so the number of workers no longer matters.' }] } },
-    { prompt: 'Run them all again', at: '11:16', time: '48s', reply: <Markdown text="The first run could not find `pnpm`. The second passed after I set the path." />,
+    { prompt: 'Which pnpm version do we use?', at: '5 min ago', reply: <Markdown text="The repository pins `pnpm` in `package.json`." />, work: { steps: [read('package.json')] } },
+    { prompt: 'Is it safe to run them in parallel?', at: '5 min ago', reply: <Markdown text="Yes. No two tests share a file any more." />, work: { summary: 'Thought for 18s', steps: [{ thought: 'Each test has its own folder now, so the number of workers no longer matters.' }] } },
+    { prompt: 'Run them all again', at: '5 min ago', reply: <Markdown text="The first run could not find `pnpm`. The second passed after I set the path." />,
       work: { open: true, failed: 1, summary: 'Edited 1 file, ran 2 commands', steps: [failedRun, { kind: 'edit', verb: 'Edit', target: '.env.test', state: 'unconfirmed' }, run] } },
     { prompt: 'Now move the other suites', at: '', reply: <Markdown text="I’m moving the export and import suites first." />,
       work: { open: true, live: test, steps: [...['export.test.ts', 'import.test.ts', 'settings.test.ts'].map(read), { kind: 'edit', verb: 'Edited', target: 'export.test.ts', add: 9, del: 4 },
@@ -77,8 +77,8 @@ const cases: Record<string, { name: string; note: string; turns: Turn[]; top?: b
     { ...quick, prompt: 'Plan the rest of the move', reply: <><Answered /><Plan /></> },
     { ...done, prompt: 'Go ahead', reply: <Markdown text={talk[3]!} /> },
     { ...quick, prompt: 'Delete the old fixtures', reply: <><Notice tone="caution" title="Request denied">It was too large to show.</Notice><Markdown text="I left the fixtures in place." /></> },
-    { at: '11:20', time: '31s', changed: true, prompt: 'Move the other suites', reply: <><Markdown text="I’m starting with the settings suite." /><p className="flex items-center gap-2 text-xs text-muted"><StopIcon size={12} />Response stopped.</p></>, work: { summary: 'Edited 3 files', steps: edit } },
-    { at: '11:24', time: '48s', prompt: 'Run everything again', reply: <Notice title="The turn failed" actions={<Button variant="secondary">Retry</Button>}>Claude Code closed before it finished. The edits it made are kept.</Notice>, work: { summary: 'Ran 1 command', failed: 1, steps: [failedRun] } }] },
+    { at: '5 min ago', changed: true, prompt: 'Move the other suites', reply: <><Markdown text="I’m starting with the settings suite." /><p className="flex items-center gap-2 text-xs text-muted"><StopIcon size={12} />Response stopped.</p></>, work: { summary: 'Edited 3 files', steps: edit } },
+    { at: '5 min ago', prompt: 'Run everything again', reply: <Notice title="The turn failed" actions={<Button variant="secondary">Retry</Button>}>Claude Code closed before it finished. The edits it made are kept.</Notice>, work: { summary: 'Ran 1 command', failed: 1, steps: [failedRun] } }] },
 };
 
 function PageTurn({ turn, latest }: { turn: Turn; latest: boolean }) {
@@ -88,14 +88,14 @@ function PageTurn({ turn, latest }: { turn: Turn; latest: boolean }) {
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
       {turn.files && <div className="flex flex-wrap justify-end gap-2">{turn.files.map((name) => <span key={name} className="flex h-7 items-center gap-2 rounded-control bg-raised px-2 text-xs"><FileTypeIcon path={name} />{name}</span>)}</div>}
       <You>{turn.prompt}</You>{turn.steer && <You steered>{turn.steer}</You>}</div>
-    <div role="group" aria-label="Claude Code" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
+    <div role="group" aria-label="Claude Code" className="group/reply grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
       {turn.by && <p className="flex items-center gap-2 text-xs text-subtle"><Claude /><span className="font-semibold text-ink">Claude Code</span><span data-meta>{turn.by}</span></p>}
       {turn.reply}{turn.changed && <Files />}
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
         <Line summary={work.summary ?? 'Read 1 file'} steps={work.steps} failed={work.failed} open={work.open} {...(work.live && { live: <Live label="Running" target={work.live} />, from: 41 })} />
-        {turn.at && <div data-meta className="-ms-1.5 flex min-h-control items-center gap-1 text-xs tabular-nums text-subtle">
+        {turn.at && <div data-meta className="-ms-1.5 flex min-h-control items-center gap-1 text-xs tabular-nums text-subtle opacity-0 group-focus-within/reply:opacity-100 group-hover/reply:opacity-100">
           <CopyButton label="Copy reply" onCopy={copy} /><IconButton label="Fork conversation"><ForkIcon /></IconButton>{latest && <IconButton label="Retry"><RetryIcon /></IconButton>}
-          <time className="px-1">{turn.at}</time>{turn.time && <span className="px-1"><span className="sr-only">Took </span>{turn.time}</span>}</div>}
+          <time className="px-1">{turn.at}</time></div>}
       </div>
     </div>
   </article>;
