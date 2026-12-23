@@ -5,7 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { filesProfile, launchWorkbench, openFiles, openThread, sidePane } from './workbench';
+import { filesProfile, inService, launchWorkbench, openFiles, openThread, sidePane } from './workbench';
 
 /** Adds the chosen folder, then installs one of the extensions it lists. */
 async function installFromFolder(page: Page, name: string) {
@@ -64,12 +64,10 @@ test('extension credential controls expose the endpoint and open a confirmation 
 test('the GitHub read tool displays PR metadata and literal diff text', {
   skip: process.platform !== 'darwin', timeout: 30_000,
 }, async (context) => {
-  const { application, page } = await launchWorkbench(context);
   const root = path.resolve('../../extensions/github');
   const sha = 'a'.repeat(40);
   const diff = 'diff --git a/one b/one\n-old\n+<new>\n';
-  await application.evaluate(({ dialog }, fixture) => {
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [fixture.root] });
+  const { application, page } = await launchWorkbench(context, false, false, { service: inService((fixture) => {
     const { createRequire } = process.getBuiltinModule('node:module')!;
     const requireDesktop = createRequire(process.cwd() + '/package.json');
     const broker = (requireDesktop('./dist/compiled/src/extension/credential-broker.js') as {
@@ -86,7 +84,10 @@ test('the GitHub read tool displays PR metadata and literal diff text', {
         base: { sha: 'b'.repeat(40), repo: { full_name: 'example/fixture' } },
       };
     };
-  }, { root, sha, diff });
+  }, { sha, diff }) });
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, root);
 
   await page.getByRole('link', { name: 'Extensions', exact: true }).click();
   await installFromFolder(page, 'GitHub');
@@ -124,11 +125,9 @@ test('the GitHub read tool displays PR metadata and literal diff text', {
 test('the Jira read tool displays issue details and description as text', {
   skip: process.platform !== 'darwin', timeout: 30_000,
 }, async (context) => {
-  const { application, page } = await launchWorkbench(context);
   const root = path.resolve('../../extensions/jira');
   const input = { cloudId: '12345678-1234-1234-1234-123456789abc', issueKey: 'DEMO-42' };
-  await application.evaluate(({ dialog }, fixture) => {
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [fixture.root] });
+  const { application, page } = await launchWorkbench(context, false, false, { service: inService((fixture) => {
     const { createRequire } = process.getBuiltinModule('node:module')!;
     const requireDesktop = createRequire(process.cwd() + '/package.json');
     const { CredentialBroker } = requireDesktop('./dist/compiled/src/extension/credential-broker.js') as
@@ -143,7 +142,10 @@ test('the Jira read tool displays issue details and description as text', {
         }] },
       } };
     };
-  }, { root, input });
+  }, { input }) });
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, root);
 
   await page.getByRole('link', { name: 'Extensions', exact: true }).click();
   await installFromFolder(page, 'Jira');
@@ -670,10 +672,9 @@ if (args.includes('--method')) {
   setTimeout(() => process.stdout.write(JSON.stringify(answers[args[1]])), slow ? 1500 : 0);
 }
 `, { mode: 0o700 });
-  await application.evaluate(({ dialog }, { folder, bin }) => {
-    process.env.PATH = `${bin}:${process.env.PATH}`;
+  await application.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
-  }, { folder: path.resolve('../../extensions/gitlab'), bin: tools });
+  }, path.resolve('../../extensions/gitlab'));
 
   await page.getByRole('link', { name: 'Extensions', exact: true }).click();
   await installFromFolder(page, 'GitLab');
@@ -785,10 +786,9 @@ if (args[0] === 'api') {
   process.stdout.write(JSON.stringify(answers[args[1]]));
 }
 `, { mode: 0o700 });
-  await application.evaluate(({ dialog }, { folder, bin }) => {
-    process.env.PATH = `${bin}:${process.env.PATH}`;
+  await application.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
-  }, { folder: path.resolve('../../extensions/gitlab'), bin: tools });
+  }, path.resolve('../../extensions/gitlab'));
 
   await page.getByRole('link', { name: 'Extensions', exact: true }).click();
   await installFromFolder(page, 'GitLab');

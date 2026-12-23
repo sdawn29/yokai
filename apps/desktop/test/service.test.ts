@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { fork, spawn } from 'node:child_process';
+import { execFileSync, fork, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
@@ -16,6 +16,7 @@ import { fromService, toService } from '../src/shared/service-messages';
 import type { Host } from '../src/service/host';
 import type { FromService } from '../src/shared/service-messages';
 import { claudeCli, codexCli, cursorAcp, grokAcp, lmStudioConfig, ollamaConfig, setupConfig } from '../src/config/constants';
+import { startService } from '../src/main/service-process';
 import { lockProfile } from '../src/service/profile-lock';
 import type { Actions, Result } from '@yokai/workbench-contract';
 
@@ -336,20 +337,21 @@ async function serviceProfile(context: TestContext) {
     await rm(profile, { recursive: true, force: true });
   });
   const launch = { profile, appFolder: process.cwd(), version: '9.8.7', electron: '1', chrome: '2', systemVersion: '3' };
+  const missing = path.join(profile, 'missing');
+  const env = {
+    PATH: [path.join(profile, 'bin'), process.env.PATH].join(path.delimiter),
+    HOME: profile, TMPDIR: profile, SHELL: '/bin/sh',
+    [claudeCli.executableEnv]: missing, [codexCli.executableEnv]: missing,
+    [cursorAcp.executableEnv]: missing, [grokAcp.executableEnv]: missing,
+    [ollamaConfig.modelEnv]: '', [lmStudioConfig.modelEnv]: '', [setupConfig.checkEnv]: 'off',
+  };
 
   function start(argument = JSON.stringify(launch)) {
-    const missing = path.join(profile, 'missing');
     const child = fork(path.join(__dirname, '../src/service/entry.js'), [argument], {
       serialization: 'advanced',
       execArgv: [],
       stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
-      env: {
-        PATH: [path.join(profile, 'bin'), process.env.PATH].join(path.delimiter),
-        HOME: profile, TMPDIR: profile, SHELL: '/bin/sh', ELECTRON_RUN_AS_NODE: '1',
-        [claudeCli.executableEnv]: missing, [codexCli.executableEnv]: missing,
-        [cursorAcp.executableEnv]: missing, [grokAcp.executableEnv]: missing,
-        [ollamaConfig.modelEnv]: '', [lmStudioConfig.modelEnv]: '', [setupConfig.checkEnv]: 'off',
-      },
+      env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
     });
     const exited = once(child, 'exit') as Promise<[number | null, NodeJS.Signals | null]>;
     ends.push(() => { child.kill('SIGKILL'); return exited; });
@@ -378,9 +380,9 @@ async function serviceProfile(context: TestContext) {
       assert.ok(result.ok, JSON.stringify(result));
       return result.value;
     }
-    return { child, exited, next, send, call, value };
+    return { child, messages, exited, next, send, call, value };
   }
-  return { profile, start };
+  return { profile, launch, env, start };
 }
 
 test('the service runs with no Electron app', { timeout: 20_000 }, async (context) => {
@@ -466,6 +468,182 @@ test('malformed messages are answered or ignored', { timeout: 20_000 }, async (c
   service.send({ kind: 'host-result', id, result: 'done' });
   const answer = await copied;
   assert.equal(!answer.ok && answer.error.code, 'PROTOCOL');
+});
+
+test('a service that cannot have the profile says so', { timeout: 30_000 }, async (context) => {
+  const { profile, start } = await serviceProfile(context);
+  const lock = lockProfile(profile, 200);
+  assert.ok(lock);
+  context.after(() => lock.release());
+  const service = start();
+  assert.equal((await service.next('failed')).reason, 'locked');
+  assert.deepEqual(await service.exited, [1, null]);
+});
+
+test('a second window gets a host, and extensions are restored once', { timeout: 20_000 }, async (context) => {
+  const { profile, start } = await serviceProfile(context);
+  // Trusted with other contents, so each time they are restored the service asks.
+  await writeFile(path.join(profile, 'trusted-extensions.json'), JSON.stringify({ version: 1, extensions: [{
+    id: 'example.hello', root: await realpath('../../extensions/example'), hash: '0'.repeat(64), enabled: true,
+  }] }));
+  const service = start();
+  service.send({ kind: 'attach' });
+  await service.next('host', ({ method }) => method === 'confirm');
+  service.send({ kind: 'detach' });
+  const refused = await service.call('copyDiagnostics');
+  assert.equal(!refused.ok && refused.error.code, 'FORBIDDEN');
+
+  service.send({ kind: 'attach' });
+  const copied = service.call('copyDiagnostics');
+  const { id } = await service.next('host', ({ method }) => method === 'copyText');
+  service.send({ kind: 'host-result', id, result: { ok: true, value: undefined } });
+  assert.ok((await copied).ok);
+  assert.equal(service.messages.filter((message) => message.kind === 'host' && message.method === 'confirm').length, 1);
+});
+
+test('a window that closes while files are discarded leaves none half done', { timeout: 20_000 }, async (context) => {
+  const { profile, start } = await serviceProfile(context);
+  const [root, workbench] = [path.join(profile, 'source'), path.join(profile, 'workbench')];
+  await Promise.all([root, workbench].map((folder) => mkdir(folder)));
+  execFileSync('git', ['init', '-q', root]);
+  const files = ['one.txt', 'two.txt'].map((name) => path.join(root, name));
+  await Promise.all(files.map((file) => writeFile(file, 'new')));
+  execFileSync('git', ['-C', root, 'add', '.']);
+  const projectId = randomUUID();
+  await writeFile(path.join(workbench, 'projects.json'), JSON.stringify({
+    version: 2, projects: [{ id: projectId, name: 'Project', folders: [{ id: randomUUID(), root }] }],
+  }));
+  await writeFile(path.join(profile, 'trusted-folders.json'), JSON.stringify({ version: 1, folders: [root] }));
+  const service = start();
+  service.send({ kind: 'attach' });
+  const discarded = service.call('runGitAction', {
+    scope: { kind: 'project', projectId }, folder: root, action: { type: 'discard', paths: files }, requestId: randomUUID(),
+  });
+  for (const file of files) {
+    const { id } = await service.next('host', ({ method, args }) => method === 'trash' && args[0] === file);
+    service.send({ kind: 'detach' });
+    service.send({ kind: 'host-result', id, result: { ok: true, value: undefined } });
+  }
+  assert.deepEqual(await discarded, { ok: true, value: { outcome: 'done' } });
+});
+
+/** The service as main runs it, with what main is told. */
+async function mainService(context: TestContext) {
+  const { profile, launch, env } = await serviceProfile(context);
+  // Main starts the service in its own environment.
+  const before = { ...process.env };
+  Object.assign(process.env, env);
+  context.after(() => {
+    for (const key of Object.keys(process.env)) if (!(key in before)) delete process.env[key];
+    Object.assign(process.env, before);
+  });
+  const told: string[] = [];
+  const begin = () => {
+    const service = startService(launch, {
+      event: () => {}, state: () => { told.push('state'); }, restarted: () => { told.push('restarted'); },
+      ended: () => { told.push('ended'); }, failed: (reason) => { told.push(reason); },
+    });
+    context.after(() => service.stop());
+    return service;
+  };
+  /** Waits until main was told this many things. */
+  const until = async (count: number) => { while (told.length < count) await delay(20); };
+  /** The one service this test process has. */
+  const kill = (signal: NodeJS.Signals) => {
+    const found = execFileSync('pgrep', ['-P', String(process.pid), '-f', profile], { encoding: 'utf8' }).trim().split('\n');
+    assert.equal(found.length, 1);
+    process.kill(Number(found[0]), signal);
+  };
+  return { profile, told, begin, until, kill };
+}
+
+const stopped = { ok: false, error: { code: 'INTERNAL', message: 'Yokai’s service stopped.' } };
+
+test('main restarts a crashed service, once a minute', { timeout: 30_000 }, async (context) => {
+  context.mock.timers.enable({ apis: ['Date'] });
+  const { told, begin, until, kill } = await mainService(context);
+  const service = begin();
+  assert.equal((await service.ready).running, 0);
+  assert.ok((await service.call('getAppInfo', undefined)).ok);
+
+  // A question nobody answers, waited for by a call.
+  const { host, answers } = fakeHost();
+  service.attach(host);
+  const waiting = service.call('resetPreferences', undefined);
+  while (!answers.length) await delay(20);
+  kill('SIGKILL');
+  assert.deepEqual(await waiting, stopped);
+  while (told.at(-1) !== 'restarted') await delay(5);
+  // Asked before the new one is ready.
+  assert.ok((await service.call('getAppInfo', undefined)).ok);
+  assert.deepEqual(told, ['state', 'restarted', 'state']);
+
+  context.mock.timers.tick(60_000);
+  kill('SIGKILL');
+  await until(5);
+  assert.deepEqual(told.slice(3), ['restarted', 'state']);
+
+  context.mock.timers.tick(59_999);
+  kill('SIGKILL');
+  await until(6);
+  assert.equal(told[5], 'crashed');
+  assert.deepEqual(await service.call('getAppInfo', undefined), stopped);
+  await service.stop();
+});
+
+test('main does not restart a service that was told to stop', { timeout: 20_000 }, async (context) => {
+  const { told, begin, until, kill } = await mainService(context);
+  const service = begin();
+  await service.ready;
+  kill('SIGINT');
+  await until(2);
+  assert.deepEqual(told, ['state', 'ended']);
+});
+
+test('main reports a service that ends before it is ready', { timeout: 20_000 }, async (context) => {
+  const { told, begin, until, kill } = await mainService(context);
+  const service = begin();
+  const waiting = service.call('getAppInfo', undefined);
+  kill('SIGKILL');
+  assert.deepEqual(await waiting, stopped);
+  await until(1);
+  assert.deepEqual(told, ['start']);
+});
+
+test('main can stop a service that is starting', { timeout: 20_000 }, async (context) => {
+  const { profile, told, begin } = await mainService(context);
+  await begin().stop();
+  assert.deepEqual(told.filter((entry) => entry !== 'state'), []);
+  const lock = lockProfile(profile, 200);
+  assert.ok(lock);
+  lock.release();
+});
+
+test('main ends a service that does not stop', { timeout: 20_000 }, async (context) => {
+  const { begin, kill } = await mainService(context);
+  const service = begin();
+  await service.ready;
+  kill('SIGSTOP');
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const ended = service.stop();
+  const early = await Promise.race([ended.then(() => 'ended'), new Promise((resolve) => { setImmediate(resolve, 'waiting'); })]);
+  assert.equal(early, 'waiting');
+  context.mock.timers.tick(10_000);
+  await ended;
+});
+
+test('main fails a call whose result is malformed', { timeout: 20_000 }, async (context) => {
+  const { profile, begin } = await mainService(context);
+  const setup = path.join(profile, 'malformed.cjs');
+  await writeFile(setup, `const send = process.send;
+process.send = (message, sent) => {
+  if (message.kind !== 'result') return send.call(process, message, sent);
+  send.call(process, { kind: 'result', result: message.result });
+  return send.call(process, { ...message, result: 'secret' }, sent);
+};`);
+  process.env.NODE_OPTIONS = `--require=${setup}`;
+  const result = await begin().call('getAppInfo', undefined);
+  assert.equal(!result.ok && result.error.code, 'PROTOCOL');
 });
 
 test("the service drops Electron's variable", { timeout: 20_000 }, async (context) => {

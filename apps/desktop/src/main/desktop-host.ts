@@ -1,15 +1,21 @@
 /** The desktop as this window has it: dialogs, clipboard, shell, notifications, badge and theme. */
+import { once } from 'node:events';
+import { isDeepStrictEqual } from 'node:util';
 import { app, clipboard, dialog, nativeImage, nativeTheme, Notification, powerSaveBlocker, shell, BrowserWindow } from 'electron';
 import { createTheme, defaultPreferences } from '@yokai/workbench-contract';
 import type { Preferences } from '@yokai/workbench-contract';
 import type { DesktopState, Host } from '../service/host';
 import { confirmOver } from './confirmation-view';
 
-export function desktopHost(owner: BrowserWindow): Host {
+/** Call before the window loads: a question waits for that. Once the signal ends, every question is answered no. */
+export function desktopHost(owner: BrowserWindow, signal: AbortSignal): Host {
+  const loaded = once(owner.webContents, 'did-finish-load', { signal }).catch(() => {});
+  const canAsk = async () => { await loaded; return !signal.aborted; };
   // The Electron modules are read at each call, so a test can replace what one does.
   return {
-    confirm: (question) => confirmOver(owner, question, currentTheme()),
+    confirm: async (question) => await canAsk() && confirmOver(owner, question, currentTheme(), signal),
     async chooseFolders({ title, buttonLabel, multiple, create }) {
+      if (!await canAsk()) return undefined;
       const choice = await dialog.showOpenDialog(owner, {
         title, ...(buttonLabel && { buttonLabel }),
         properties: ['openDirectory', ...(multiple ? ['multiSelections' as const] : []), ...(create ? ['createDirectory' as const] : [])],
@@ -17,6 +23,7 @@ export function desktopHost(owner: BrowserWindow): Host {
       return choice.canceled || !choice.filePaths.length ? undefined : choice.filePaths;
     },
     async chooseFile(options) {
+      if (!await canAsk()) return undefined;
       const choice = await dialog.showOpenDialog(owner, { ...options, properties: ['openFile'] });
       return choice.canceled ? undefined : choice.filePaths[0];
     },
@@ -57,10 +64,10 @@ export function currentTheme() {
 let awake: number | undefined;
 let badge = 0;
 
-/** Keeps the theme, the badge and the computer's sleep in step with the backend. */
+/** Keeps the theme, the badge and the computer's sleep in step with the service. */
 export function applyDesktopState({ preferences, running, needingAnswer }: DesktopState) {
-  // Published on every change to a turn, so the theme is only redone when a preference changed.
-  if (themed !== preferences) {
+  // Sent on every change to a turn, so the theme is only redone when a preference changed.
+  if (!isDeepStrictEqual(themed, preferences)) {
     themed = preferences;
     nativeTheme.themeSource = preferences.theme;
     const { canvas } = currentTheme().colors;

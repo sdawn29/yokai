@@ -11,6 +11,8 @@ import { claudeCli, codexCli, cursorAcp, grokAcp, lmStudioConfig, ollamaConfig, 
 
 export async function launchWorkbench(context: TestContext, useGrokFixture: boolean | 'mcp' = false, useCodexFixture = false, localModels: {
   ollamaPort?: number; lmStudioPort?: number; settingsMode?: boolean; editableLmStudio?: boolean; editableCodex?: boolean; editableClaude?: boolean; claude?: boolean; cursor?: boolean; askTrust?: boolean; toolsOnly?: boolean; terminal?: boolean; prepareProfile?: (profile: string) => Promise<void>;
+  /** Code for `inService`, run in the service before it starts, as a test cannot reach into that process. */
+  service?: string;
 } = {},
 ) {
   const { ollamaPort, lmStudioPort, settingsMode, prepareProfile } = localModels;
@@ -50,7 +52,8 @@ export async function launchWorkbench(context: TestContext, useGrokFixture: bool
   const launchEnv: Record<string, string> = {
     ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
     ...(settingsMode ? { HOME: profile, USERPROFILE: profile } : {}),
-    PATH: [path.dirname(process.execPath), process.env.PATH].filter(Boolean).join(path.delimiter),
+    // A test's own programs, when it puts any there.
+    PATH: [path.join(profile, 'tools'), path.dirname(process.execPath), process.env.PATH].filter(Boolean).join(path.delimiter),
     ...executables,
     [claudeCli.executableEnv]: executables[claudeCli.executableEnv] ?? path.join(profile, 'unavailable-claude'),
     [cursorAcp.executableEnv]: executables[cursorAcp.executableEnv] ?? path.join(profile, 'unavailable-cursor'),
@@ -75,13 +78,15 @@ export async function launchWorkbench(context: TestContext, useGrokFixture: bool
   if (localModels.terminal) Object.assign(launchEnv, { SHELL: '/bin/sh', HOME: profile });
   // Keeps a real npm off PATH, so install tests only ever reach their fake.
   if (localModels.toolsOnly) launchEnv.PATH = [path.join(profile, 'tools'), '/usr/bin', '/bin'].join(path.delimiter);
+  const setup = path.join(profile, 'service-setup.cjs');
+  if (localModels.service) await writeFile(setup, localModels.service);
   await prepareProfile?.(profile);
   // Tests close the app while turns run, and must not raise notifications on the machine running them.
   await mkdir(path.join(profile, 'workbench'), { recursive: true });
   await writeFile(path.join(profile, 'workbench', 'preferences.json'),
     JSON.stringify({ version: 1, preferences: { confirmQuit: false, keepAwake: false, notifyDone: 'never', notifyAsk: 'never' } }));
   const launch = () => electron.launch({
-    args: [`--user-data-dir=${profile}`, '.'],
+    args: [`--user-data-dir=${profile}`, ...(localModels.service ? ['-r', setup] : []), '.'],
     cwd: process.cwd(),
     env: launchEnv,
     timeout: 15_000,
@@ -113,6 +118,14 @@ export async function launchWorkbench(context: TestContext, useGrokFixture: bool
     agreeToTrust();
     return currentPage();
   }, current: () => application };
+}
+
+/** Code that runs `setup` in the service. Electron loads it first, and has the service it starts load it too. */
+export function inService<T>(setup: (value: T) => void, value: T) {
+  return `if (process.argv[1]?.endsWith('service/entry.js')) {
+  delete process.env.NODE_OPTIONS;
+  (${setup})(${JSON.stringify(value)});
+} else process.env.NODE_OPTIONS = '--require=' + __filename;`;
 }
 
 /** Waits until a picture has its bytes, so a broken one does not pass. */

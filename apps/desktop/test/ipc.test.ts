@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { fromWorkbench } from '../src/main/ipc';
+import { fromWorkbench, relay } from '../src/main/ipc';
 import { receive } from '../src/service/receive';
 import { workbenchOrigin, workbenchUrl } from '../src/config/constants';
 import type { IpcHandlers } from '../src/service/receive';
@@ -127,6 +127,16 @@ test('IPC rejects other windows, subframes and disallowed origins or URLs', () =
     { url: workbenchUrl + '?unexpected=1#/tools' },
     { origin: undefined }, { url: undefined },
   ]) assert.equal(fromWorkbench({ ...validSender, ...fields }), false, JSON.stringify(fields));
+});
+
+test('a call from another sender is refused before it is forwarded', async () => {
+  let forwarded = 0;
+  const forward = async () => { forwarded++; return { ok: true as const, value: 'done' }; };
+  assert.deepEqual(await relay({ ...validSender, isMainFrame: false }, forward),
+    { ok: false, error: { code: 'FORBIDDEN', message: 'IPC sender is not the Yokai workbench' } });
+  assert.equal(forwarded, 0);
+  assert.deepEqual(await relay(validSender, forward), { ok: true, value: 'done' });
+  assert.equal(forwarded, 1);
 });
 
 test('reply actions accept only bounded plain text and HTTP or HTTPS links', async () => {

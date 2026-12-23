@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import type { Page } from 'playwright-core';
 import type { DesktopApi, Preferences } from '@yokai/workbench-contract';
 import { codexCli, grokAcp } from '../../src/config/constants';
-import { launchWorkbench, openProviderPage, sidePane, openThread, filesProfile } from './workbench';
+import { filesProfile, inService, launchWorkbench, openProviderPage, openThread, sidePane } from './workbench';
 
 test('Settings saves provider configuration and applies it on restart', { timeout: 40_000 }, async (context) => {
   const { application, page, profile, relaunch } = await launchWorkbench(context, true, false, { settingsMode: true });
@@ -168,6 +168,7 @@ SCRIPT
 test('A provider update shows on the rail and runs after it is confirmed', { timeout: 30_000 }, async (context) => {
   const { application, page, profile } = await launchWorkbench(context, false, false, {
     settingsMode: true, editableClaude: true, toolsOnly: true,
+    service: inService(() => { globalThis.fetch = async () => new Response('2.0.0\n'); }, null),
     async prepareProfile(directory) {
       await mkdir(path.join(directory, '.local', 'bin'), { recursive: true });
       await writeFile(path.join(directory, '.local', 'bin', 'claude'), `#!/bin/sh
@@ -179,9 +180,6 @@ case "$*" in
 esac
 `, { mode: 0o755 });
     },
-  });
-  await application.evaluate(() => {
-    globalThis.fetch = async () => new Response('2.0.0\n');
   });
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   const main = page.getByRole('main');

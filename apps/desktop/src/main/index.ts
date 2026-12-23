@@ -1,49 +1,97 @@
-// Stays first: it sets the app's name, takes the single-instance lock and tells the backend where it runs.
-import { primary } from './startup';
 import path from 'node:path';
-import { app, BrowserWindow, ipcMain, session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, session } from 'electron';
 import { macWindowChrome } from '@yokai/workbench-contract';
+import type { Actions } from '@yokai/workbench-contract';
+import { fullscreenChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
+import { isWorkbenchDocument, workbenchOrigin, workbenchUrl } from '../config/constants';
+import type { DesktopState } from '../service/host';
+import { createLog } from '../service/log';
+import { eventChannels } from '../shared/service-messages';
+import { framePolicies, loadWorkbenchAssets } from './assets';
 import { confirmOver } from './confirmation-view';
 import { applyDesktopState, currentTheme, desktopHost } from './desktop-host';
-import { attachHost, listen } from '../service/host';
-import type { DesktopState } from '../service/host';
-import { removeLeftoverReviews } from '../projects/review-checkout';
-import { fromWorkbench } from './ipc';
-import { receive } from '../service/receive';
-import type { IpcHandlers } from '../service/receive';
-import { isWorkbenchDocument, workbenchOrigin, workbenchUrl } from '../config/constants';
-import { fullscreenChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
-import { folderTrust, log, preferences, projects, quitting, settings, startQuitting, storage } from '../service/runtime';
-import { framePolicies, loadWorkbenchAssets } from './assets';
-import { credentialPrompts, credentialWrite, manager, restoreExtensions, reviews, trust } from '../service/extensions';
-import { agents, applyPreferences, createAgents, history, savedHistoryError } from '../service/agents';
-import { cancelOperations } from '../service/operations';
-import { terminals } from '../service/workspaces';
-import { setup, watchForUpdates } from '../service/provider-settings';
-import { handlers } from '../service/handlers';
+import { relay } from './ipc';
+import { startService } from './service-process';
+import type { ServiceProcess } from './service-process';
 
+// Before the lock: the profile, which the lock is for, is found by this name.
+app.setName('Yokai');
+const primary = app.requestSingleInstanceLock();
+if (!primary) app.exit(0);
+
+const log = createLog(path.join(app.getPath('userData'), 'logs'));
 const appIcon = path.join(app.getAppPath(), 'assets', 'yokai.png');
 
 const quitQuestion = {
   title: 'Quit Yokai?', body: 'A turn is still running. Quitting stops it.', details: [], confirm: 'Quit', danger: true,
 };
+const failures = {
+  locked: ['Yokai is already running', 'Quit the other copy, then open Yokai again.'],
+  start: ['Yokai could not start', 'Open Yokai again. If this keeps happening, check the log.'],
+  crashed: ['Yokai stopped working', 'Your threads are saved. Open Yokai again to continue.'],
+} as const;
+
 let quitConfirmed = false;
 let askingToQuit = false;
+let quitting = false;
+let stopped = false;
 
-let window: BrowserWindow | undefined;
-let detachHost: (() => void) | undefined;
+let service: ServiceProcess | undefined;
 let desktop: DesktopState | undefined;
+let window: BrowserWindow | undefined;
+let loading: Promise<void> | undefined;
+/** Ends when the window or the service goes, which answers no to whatever is being asked. */
+let questions = new AbortController();
 
-listen({
-  event(channel, payload) {
-    if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return;
-    if (isWorkbenchDocument(window.webContents.getURL())) window.webContents.send(channel, payload);
-  },
-  desktop(state) {
-    desktop = state;
-    applyDesktopState(state);
-  },
-});
+function showState(state: DesktopState) {
+  desktop = state;
+  applyDesktopState(state);
+}
+
+function launchService() {
+  return startService({
+    profile: app.getPath('userData'), appFolder: app.getAppPath(), version: app.getVersion(),
+    electron: process.versions.electron, chrome: process.versions.chrome, systemVersion: process.getSystemVersion(),
+  }, {
+    event(name, payload) {
+      if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return;
+      if (isWorkbenchDocument(window.webContents.getURL())) window.webContents.send(eventChannels[name], payload);
+    },
+    state: showState,
+    restarted() {
+      log('The service crashed and was started again.');
+      questions.abort();
+      // Its turns ended with it.
+      if (desktop) showState({ ...desktop, running: 0, needingAnswer: 0 });
+      const owner = window;
+      if (!owner) return;
+      attach(owner);
+      // Reloading a page that is still loading would fail its load.
+      void loading?.then(() => { if (!owner.isDestroyed()) owner.webContents.reload(); }, () => {});
+    },
+    ended() {
+      questions.abort();
+      quitConfirmed = true;
+      app.quit();
+    },
+    failed(reason) {
+      const [title, content] = failures[reason];
+      log(`The service failed: ${reason}.`);
+      quitting = true;
+      questions.abort();
+      // The box blocks, so an open question is taken away first.
+      setImmediate(() => {
+        dialog.showErrorBox(title, content);
+        app.exit(1);
+      });
+    },
+  });
+}
+
+function attach(owner: BrowserWindow) {
+  questions = new AbortController();
+  service?.attach(desktopHost(owner, questions.signal));
+}
 
 function quitNeedsAnswer() {
   return !quitConfirmed && Boolean(window) && desktop !== undefined && desktop.preferences.confirmQuit && desktop.running > 0;
@@ -54,7 +102,7 @@ async function askToQuit() {
   if (!owner || askingToQuit) return;
   askingToQuit = true;
   try {
-    if (!await confirmOver(owner, quitQuestion, currentTheme())) return;
+    if (!await confirmOver(owner, quitQuestion, currentTheme(), questions.signal)) return;
     quitConfirmed = true;
     app.quit();
   } finally {
@@ -63,6 +111,7 @@ async function askToQuit() {
 }
 
 async function createWindow() {
+  if (quitting) return;
   const owner = new BrowserWindow({
     width: 1180, height: 770, minWidth: 720, minHeight: 520, backgroundColor: currentTheme().colors.canvas,
     title: 'Yokai',
@@ -80,8 +129,8 @@ async function createWindow() {
     },
   });
   window = owner;
-  const detach = attachHost(desktopHost(owner));
-  detachHost = detach;
+  // Before it loads: the page may ask for something that needs the host while it does.
+  attach(owner);
   const contents = owner.webContents;
   if (process.platform === 'darwin') {
     const publishFullscreen = (fullscreen: boolean) => {
@@ -101,19 +150,24 @@ async function createWindow() {
     }
   });
   contents.on('will-attach-webview', (event) => event.preventDefault());
-  contents.on('render-process-gone', () => { void cancelOperations(); });
+  contents.on('render-process-gone', () => { service?.cancelAll(); });
   // Closing the only window quits, so it is asked about before the window goes.
+  let closing = false;
   owner.on('close', (event) => {
-    if (quitting || !quitNeedsAnswer()) return;
+    closing = quitting || !quitNeedsAnswer();
+    if (closing) return;
     event.preventDefault();
     void askToQuit();
   });
   owner.on('closed', () => {
-    detach();
-    void projects.clearDraft();
+    // Told first, so that the service does not take an unanswered question for a no.
+    service?.detach();
+    questions.abort();
     window = undefined;
   });
-  await owner.loadURL(workbenchUrl);
+  loading = owner.loadURL(workbenchUrl);
+  // Closing the window ends its load, which is no failure.
+  await loading.catch((error: unknown) => { if (!closing) throw error; });
 }
 
 function startupFailure(error: unknown) {
@@ -123,43 +177,27 @@ function startupFailure(error: unknown) {
 }
 
 void app.whenReady().then(async () => {
-  // Copies a quit or a crash left behind.
-  if (!primary) return;
-  // Only the one instance that runs: a second launch would remove the copy a review is reading.
-  void removeLeftoverReviews().catch(() => {});
+  if (!primary || quitting) return;
   app.dock?.setIcon(appIcon);
-  const [, providers] = await Promise.all([
-    storage.initialize().catch(() => {}), settings.load(), folderTrust.load(), preferences.load(),
-  ]);
-  applyPreferences();
-  log(`Yokai ${app.getVersion()} started.`);
-  const savedThreads = history.load();
-  const savedProjects = await projects.list().catch(() => undefined);
-  createAgents(providers);
-  if (savedHistoryError) agents.setHistoryError(savedHistoryError);
-  agents.restore(savedThreads, savedProjects && new Set(savedProjects.map(({ id }) => id)));
-  await loadWorkbenchAssets();
+  service = launchService();
+  await Promise.all([service.ready, loadWorkbenchAssets()]);
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
-  for (const action of Object.keys(handlers) as (keyof IpcHandlers)[]) {
+  for (const action of Object.keys(workbenchChannels) as (keyof Actions)[]) {
     ipcMain.handle(workbenchChannels[action], (event, args: unknown) => {
       const frame = event.senderFrame;
-      const trusted = fromWorkbench({
+      return relay({
         matchesWindow: window?.webContents === event.sender,
         isMainFrame: frame !== null && frame === event.sender.mainFrame,
         origin: frame?.origin,
         url: frame?.url,
-      });
-      if (!trusted) return { ok: false, error: { code: 'FORBIDDEN', message: 'IPC sender is not the Yokai workbench' } };
-      return receive(handlers, action, args);
+      }, () => service!.call(action, args));
     });
   }
   session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
     callback({ cancel: !details.url.startsWith(workbenchOrigin + '/') });
   });
   await createWindow();
-  void restoreExtensions().catch(() => log('Trusted extensions could not be loaded.'));
-  watchForUpdates();
   app.on('activate', () => {
     if (!window && !quitting) void createWindow().catch(startupFailure);
   });
@@ -171,19 +209,16 @@ app.on('second-instance', () => {
   window?.focus();
 });
 app.on('before-quit', (event) => {
-  if (!primary || quitting) return;
+  if (!primary || stopped) return;
   event.preventDefault();
+  if (quitting) return;
   if (quitNeedsAnswer()) {
     void askToQuit();
     return;
   }
-  startQuitting();
-  // Whatever is being asked is answered no.
-  detachHost?.();
-  credentialPrompts.abort();
-  terminals.dispose();
-  // Its agent is ended and its copy removed before the app goes, but quitting does not hang on it.
-  const reviewsClosed = Promise.race([reviews.close(), new Promise((resolve) => { setTimeout(resolve, 5_000).unref(); })]);
-  void Promise.allSettled([reviewsClosed, cancelOperations(true), manager.shutdown(), setup.dispose().then(() => settings.flush()), preferences.flush(), trust.flush(), credentialWrite])
-    .then(() => history.flush()).finally(() => { storage.close(); app.quit(); });
+  quitting = true;
+  // Told first, so that the service does not take an unanswered question for a no.
+  const saved = service?.stop();
+  questions.abort();
+  void Promise.resolve(saved).finally(() => { stopped = true; app.quit(); });
 });
