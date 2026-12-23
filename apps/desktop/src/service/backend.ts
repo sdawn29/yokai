@@ -1,0 +1,66 @@
+/** Starts and stops the whole backend. Loading this opens its stores, so entry.ts does it only with the profile locked. */
+import { removeLeftoverReviews } from '../projects/review-checkout';
+import { agents, createAgents, desktopState, history, savedHistoryError } from './agents';
+import { credentialPrompts, credentialWrite, manager, restoreExtensions, reviews, trust } from './extensions';
+import { attachHost } from './host';
+import type { DesktopState, Host } from './host';
+import { launch } from './launch';
+import { cancelOperations } from './operations';
+import { setup, watchForUpdates } from './provider-settings';
+import { folderTrust, log, preferences, projects, settings, startQuitting, storage } from './runtime';
+import { terminals } from './workspaces';
+
+export { handlers } from './handlers';
+export { cancelOperations };
+
+export async function start(): Promise<DesktopState> {
+  // Copies a quit or a crash left behind.
+  void removeLeftoverReviews().catch(() => {});
+  const [, providers] = await Promise.all([
+    storage.initialize().catch(() => {}), settings.load(), folderTrust.load(), preferences.load(),
+  ]);
+  log(`Yokai ${launch().version} started.`);
+  const savedThreads = history.load();
+  const savedProjects = await projects.list().catch(() => undefined);
+  createAgents(providers);
+  if (savedHistoryError) agents.setHistoryError(savedHistoryError);
+  agents.restore(savedThreads, savedProjects && new Set(savedProjects.map(({ id }) => id)));
+  return desktopState();
+}
+
+let detachHost: (() => void) | undefined;
+let attachedBefore = false;
+
+export function attach(host: Host) {
+  detachHost?.();
+  detachHost = attachHost(host);
+  if (attachedBefore) return;
+  attachedBefore = true;
+  void restoreExtensions().catch(() => log('Trusted extensions could not be loaded.'));
+  watchForUpdates();
+}
+
+export function detach() {
+  detachHost?.();
+  void projects.clearDraft();
+}
+
+/** Marks the backend as closing before it first waits, so a question that ends now does not count as answered. */
+export async function stop() {
+  startQuitting();
+  detachHost?.();
+  credentialPrompts.abort();
+  terminals.dispose();
+  // Its agent is ended and its copy removed before the service goes, but quitting does not hang on it.
+  const reviewsClosed = Promise.race([reviews.close(), new Promise((resolve) => { setTimeout(resolve, 5_000).unref(); })]);
+  await Promise.allSettled([
+    reviewsClosed, cancelOperations(true), manager.shutdown(), setup.dispose().then(() => settings.flush()),
+    preferences.flush(), trust.flush(), credentialWrite,
+  ]);
+  save();
+}
+
+export function save() {
+  history.flush();
+  storage.close();
+}

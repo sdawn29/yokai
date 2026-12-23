@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { fork, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -13,6 +14,10 @@ import { attachHost, withDialog } from '../src/service/host';
 import { answerHost, Pending, remoteHost } from '../src/shared/channel';
 import { fromService, toService } from '../src/shared/service-messages';
 import type { Host } from '../src/service/host';
+import type { FromService } from '../src/shared/service-messages';
+import { claudeCli, codexCli, cursorAcp, grokAcp, lmStudioConfig, ollamaConfig, setupConfig } from '../src/config/constants';
+import { lockProfile } from '../src/service/profile-lock';
+import type { Actions, Result } from '@yokai/workbench-contract';
 
 const question = { title: 'Delete?', details: [], confirm: 'Delete', danger: true };
 
@@ -318,4 +323,172 @@ test('a large message crosses a real process', { timeout: 10_000 }, async (conte
   child.send(call);
   const [echoed] = await once(child, 'message', { signal: context.signal });
   assert.deepEqual(toService.parse(echoed), call);
+});
+
+type Match<K extends FromService['kind']> = Extract<FromService, { kind: K }>;
+
+/** A temporary profile and the services a test starts on it. None of it outlives the test. */
+async function serviceProfile(context: TestContext) {
+  const profile = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-service-')));
+  const ends: (() => Promise<unknown>)[] = [];
+  context.after(async () => {
+    await Promise.all(ends.map((end) => end()));
+    await rm(profile, { recursive: true, force: true });
+  });
+  const launch = { profile, appFolder: process.cwd(), version: '9.8.7', electron: '1', chrome: '2', systemVersion: '3' };
+
+  function start(argument = JSON.stringify(launch)) {
+    const missing = path.join(profile, 'missing');
+    const child = fork(path.join(__dirname, '../src/service/entry.js'), [argument], {
+      serialization: 'advanced',
+      execArgv: [],
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      env: {
+        PATH: [path.join(profile, 'bin'), process.env.PATH].join(path.delimiter),
+        HOME: profile, TMPDIR: profile, SHELL: '/bin/sh', ELECTRON_RUN_AS_NODE: '1',
+        [claudeCli.executableEnv]: missing, [codexCli.executableEnv]: missing,
+        [cursorAcp.executableEnv]: missing, [grokAcp.executableEnv]: missing,
+        [ollamaConfig.modelEnv]: '', [lmStudioConfig.modelEnv]: '', [setupConfig.checkEnv]: 'off',
+      },
+    });
+    const exited = once(child, 'exit') as Promise<[number | null, NodeJS.Signals | null]>;
+    ends.push(() => { child.kill('SIGKILL'); return exited; });
+    const messages: FromService[] = [];
+    child.on('message', (message) => { messages.push(fromService.parse(message)); });
+
+    /** The first message of this kind that fits, whether or not it came already. */
+    async function next<K extends FromService['kind']>(kind: K, fits: (message: Match<K>) => boolean = () => true) {
+      for (;;) {
+        const found = messages.find((message): message is Match<K> => message.kind === kind && fits(message as Match<K>));
+        if (found) return found;
+        // The channel closes after its last message, which can be later than the exit.
+        assert.ok(child.connected, `The service ended before its ${kind} message`);
+        await Promise.race([once(child, 'message'), once(child, 'disconnect')]);
+      }
+    }
+    const send = (message: unknown) => { child.send(message as object, () => {}); };
+    let last = 0;
+    async function call<K extends keyof Actions>(action: K, args?: Actions[K]['args']) {
+      const id = ++last;
+      send({ kind: 'call', id, action, args });
+      return (await next('result', (message) => message.id === id)).result as Result<Actions[K]['result']>;
+    }
+    async function value<K extends keyof Actions>(action: K, args?: Actions[K]['args']) {
+      const result = await call(action, args);
+      assert.ok(result.ok, JSON.stringify(result));
+      return result.value;
+    }
+    return { child, exited, next, send, call, value };
+  }
+  return { profile, start };
+}
+
+test('the service runs with no Electron app', { timeout: 20_000 }, async (context) => {
+  const service = (await serviceProfile(context)).start();
+  const { state } = await service.next('ready');
+  assert.equal(state.running, 0);
+  assert.equal((await service.value('getAppInfo')).version, '9.8.7');
+  service.send({ kind: 'shutdown' });
+  assert.deepEqual(await service.exited, [0, null]);
+});
+
+test('a service that cannot start says so', { timeout: 20_000 }, async (context) => {
+  const service = (await serviceProfile(context)).start('{}');
+  assert.equal((await service.next('failed')).reason, 'start');
+  assert.deepEqual(await service.exited, [1, null]);
+});
+
+test('a second service cannot use the same profile', { timeout: 20_000 }, async (context) => {
+  const { profile, start } = await serviceProfile(context);
+  const service = start();
+  await service.next('ready');
+  assert.equal(lockProfile(profile, 200), undefined);
+  assert.equal((await stat(path.join(profile, 'service.lock'))).mode & 0o777, 0o600);
+  service.child.kill('SIGKILL');
+  await service.exited;
+  const lock = lockProfile(profile, 200);
+  assert.ok(lock);
+  lock.release();
+});
+
+type Service = ReturnType<Awaited<ReturnType<typeof serviceProfile>>['start']>;
+const endings: [string, (service: Service) => void][] = [
+  ['losing the desktop saves and exits', ({ child }) => { child.disconnect(); }],
+  ['Ctrl-C saves and exits', ({ child }) => { child.kill('SIGINT'); }],
+  ['Ctrl-C and a shutdown together save and exit', ({ child, send }) => { child.kill('SIGINT'); send({ kind: 'shutdown' }); }],
+  ['a request to end saves and exits', ({ child }) => { child.kill('SIGTERM'); }],
+];
+for (const [name, end] of endings) {
+  test(name, { timeout: 20_000 }, async (context) => {
+    const { start } = await serviceProfile(context);
+    const service = start();
+    await service.next('ready');
+    const id = await service.value('createAgentSession', { provider: 'mock' });
+    end(service);
+    assert.deepEqual(await service.exited, [0, null]);
+    // Ended while it starts, the next one must leave the saved thread alone.
+    const brief = start();
+    brief.send({ kind: 'shutdown' });
+    assert.deepEqual(await brief.exited, [0, null]);
+    const after = start();
+    assert.deepEqual((await after.value('agentSnapshot')).sessions.map((session) => session.id), [id]);
+  });
+}
+
+test('ending the service is not an answer to its question', { timeout: 20_000 }, async (context) => {
+  const { profile, start } = await serviceProfile(context);
+  const file = path.join(profile, 'trusted-extensions.json');
+  // Trusted with other contents, so the service asks again. A no would forget it.
+  const saved = { version: 1, extensions: [{
+    id: 'example.hello', root: await realpath('../../extensions/example'), hash: '0'.repeat(64), enabled: true,
+  }] };
+  await writeFile(file, JSON.stringify(saved));
+  const service = start();
+  service.send({ kind: 'attach' });
+  assert.equal((await service.next('host')).method, 'confirm');
+  service.send({ kind: 'shutdown' });
+  assert.deepEqual(await service.exited, [0, null]);
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), saved);
+});
+
+test('malformed messages are answered or ignored', { timeout: 20_000 }, async (context) => {
+  const service = (await serviceProfile(context)).start();
+  await service.next('ready');
+  for (const message of ['x', { kind: 'other' }, { kind: 'call', id: -1 }, { kind: 'host-result', result: null }]) service.send(message);
+  service.send({ kind: 'call', id: 900, action: 'constructor' });
+  const { result } = await service.next('result', ({ id }) => id === 900);
+  assert.equal(!result.ok && result.error.code, 'INVALID_REQUEST');
+
+  service.send({ kind: 'attach' });
+  const copied = service.call('copyDiagnostics');
+  const { id, method } = await service.next('host');
+  assert.equal(method, 'copyText');
+  service.send({ kind: 'host-result', id, result: 'done' });
+  const answer = await copied;
+  assert.equal(!answer.ok && answer.error.code, 'PROTOCOL');
+});
+
+test("the service drops Electron's variable", { timeout: 20_000 }, async (context) => {
+  const { profile, start } = await serviceProfile(context);
+  const [root, bin, workbench] = ['source', 'bin', 'workbench'].map((name) => path.join(profile, name)) as [string, string, string];
+  await Promise.all([root, bin, workbench].map((folder) => mkdir(folder)));
+  const [projectId, sessionId] = [randomUUID(), randomUUID()];
+  await writeFile(path.join(workbench, 'projects.json'), JSON.stringify({
+    version: 2, projects: [{ id: projectId, name: 'Project', folders: [{ id: randomUUID(), root }] }],
+  }));
+  await writeFile(path.join(workbench, 'threads.json'), JSON.stringify({
+    version: 2, sessions: [{ id: sessionId, title: 'Thread', provider: 'mock', projectId, turns: [] }],
+  }));
+  // Terminals filter their environment themselves. Git, and so its hooks, gets the service's own.
+  const seen = path.join(profile, 'git-saw');
+  await writeFile(path.join(bin, 'git'), `#!/bin/sh\necho "[$ELECTRON_RUN_AS_NODE]" > '${seen}'\nexit 1\n`);
+  await chmod(path.join(bin, 'git'), 0o700);
+
+  const service = start();
+  const terminal = { sessionId, slot: 'terminal' as const };
+  await service.value('openTerminal', { ...terminal, cols: 80, rows: 24 });
+  await service.value('writeTerminal', { ...terminal, data: 'echo [$ELECTRON_RUN_AS_NODE]\r' });
+  await service.next('event', ({ name, payload }) => name === 'terminal' && /^\[\]/m.test((payload as { data?: string }).data ?? ''));
+  await service.call('readRepositories', { scope: { kind: 'thread', sessionId }, requestId: randomUUID() });
+  assert.equal(await readFile(seen, 'utf8'), '[]\n');
 });

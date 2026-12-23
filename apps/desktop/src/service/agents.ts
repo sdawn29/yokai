@@ -11,6 +11,7 @@ import { desktopLimits } from '../config/constants';
 import { agentChanged } from '@yokai/workbench-contract/channels';
 import { log, preferences, storage } from './runtime';
 import { publish, requireHost } from './host';
+import type { DesktopState } from './host';
 import { configureExternalProvider, nativeProvider } from './providers';
 
 export let savedHistoryError: string | undefined;
@@ -43,9 +44,9 @@ export function createAgents(config: Awaited<ReturnType<SettingsStore['load']>>)
   }, preferences.get);
 }
 
-/** Tells the desktop what the badge, keeping awake and the quit question depend on. */
-function showActivity(sessions: readonly AgentSession[]) {
-  publish.desktop({ preferences: preferences.get(), running: running(sessions), needingAnswer: needingAnswer(sessions) });
+/** What the badge, keeping awake and the quit question depend on. */
+export function desktopState(sessions: readonly AgentSession[] = agents?.snapshot().sessions ?? []): DesktopState {
+  return { preferences: preferences.get(), running: running(sessions), needingAnswer: needingAnswer(sessions) };
 }
 
 export async function showNotification(title: string, body: string, onlyUnfocused = false) {
@@ -60,7 +61,7 @@ function react(sessions: AgentSession[]) {
   if (sessions === seen) return;
   const fresh = notices(seen, sessions);
   seen = sessions;
-  showActivity(sessions);
+  publish.desktop(desktopState(sessions));
   const { notifyDone, notifyAsk } = preferences.get();
   for (const notice of fresh) {
     if (notice.kind === 'failed') log('An agent turn failed.');
@@ -72,5 +73,5 @@ function react(sessions: AgentSession[]) {
 }
 
 export function applyPreferences() {
-  showActivity(agents?.snapshot().sessions ?? []);
+  publish.desktop(desktopState());
 }
