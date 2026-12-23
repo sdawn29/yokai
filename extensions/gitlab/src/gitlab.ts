@@ -15,9 +15,9 @@ class Missing extends Error {}
 /** The program ran and said no. A call that was stopped or timed out is not this. */
 class Refused extends GitLabProblem {}
 
-function run(program: string, args: string[], signal: AbortSignal, timeout = 20_000, failed?: (killed: boolean, said: string, status: unknown) => void) {
+function run(program: string, args: string[], signal: AbortSignal, timeout = 20_000, failed?: (killed: boolean, said: string, status: unknown) => void, env?: NodeJS.ProcessEnv) {
   return new Promise<string>((resolve, reject) => {
-    execFile(program, args, { signal, timeout, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
+    execFile(program, args, { signal, timeout, maxBuffer: 32 * 1024 * 1024, env }, (error, stdout, stderr) => {
       if (error) failed?.(Boolean(error.killed), stderr, error.code);
       if (!error) resolve(stdout);
       else if (error.code === 'ENOENT') reject(new Missing());
@@ -68,11 +68,18 @@ export async function openProject(folder: string | undefined, signal: AbortSigna
   return { ...remote, ...(branch && { branch }) };
 }
 
+/** `glab api` refuses a port in `--hostname`, though it takes one in `GITLAB_HOST`. */
+function api(host: string, args: string[], signal: AbortSignal, timeout?: number, failed?: Parameters<typeof run>[4]) {
+  const ported = host.includes(':');
+  return run('glab', ['api', ...args, ...(ported ? [] : ['--hostname', host])], signal, timeout, failed,
+    ported ? { ...process.env, GITLAB_HOST: host } : undefined);
+}
+
 /** `endpoint` is under the project, the project itself when empty, or under the API when it starts with `/`. */
 export async function get(project: Project, endpoint: string, signal: AbortSignal): Promise<unknown> {
   const path = endpoint.startsWith('/') ? endpoint.slice(1) : ['projects', encodeURIComponent(project.path), endpoint].filter(Boolean).join('/');
   try {
-    return JSON.parse(await run('glab', ['api', path, '--hostname', project.host], signal));
+    return JSON.parse(await api(project.host, [path], signal));
   } catch (error) {
     throw new GitLabProblem(error instanceof Missing ? 'no-tool' : 'failed');
   }
@@ -90,7 +97,7 @@ export async function send(project: Project, endpoint: string, fields: Record<st
   let why: WriteProblem['why'] = 'unknown';
   let out: string;
   try {
-    out = await run('glab', ['api', `projects/${encodeURIComponent(project.path)}/${endpoint}`, '--method', 'POST', '--hostname', project.host,
+    out = await api(project.host, [`projects/${encodeURIComponent(project.path)}/${endpoint}`, '--method', 'POST',
       ...Object.entries(fields).flatMap(([name, value]) => ['-f', `${name}=${value}`])], signal, 20_000, (_killed, said, status) => {
       // Only a program that ended by itself was answered. A stopped or killed one may have sent it.
       // Nor is one that ended on a dropped connection or a failing gateway: only GitLab's own no is a refusal.

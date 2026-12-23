@@ -16,6 +16,7 @@ type Project = { host: string; path: string; branch?: string };
 const gitlab = createRequire(__filename)(path.resolve('../../extensions/gitlab/dist/gitlab.js')) as {
   parseRemote(url: string): { host: string; path: string } | undefined;
   openProject(folder: string | undefined, signal: AbortSignal): Promise<Project>;
+  send(project: Project, endpoint: string, fields: Record<string, string>, signal: AbortSignal): Promise<unknown>;
   get(project: Project, endpoint: string, signal: AbortSignal): Promise<unknown>;
 };
 
@@ -25,7 +26,11 @@ const fs = require('node:fs'), path = require('node:path');
 const args = process.argv.slice(2);
 fs.appendFileSync(path.join(__dirname, 'log'), JSON.stringify(args) + '\\n');
 const state = JSON.parse(fs.readFileSync(path.join(__dirname, 'state.json'), 'utf8'));
-if (state.hang) setInterval(() => {}, 1000);
+// As glab 1.114.0 does: api takes no port in --hostname, only in GITLAB_HOST.
+if (args[0] === 'api' && args.includes('--hostname') && args[args.indexOf('--hostname') + 1].includes(':')) {
+  process.stderr.write('Error parsing --hostname: invalid hostname.'); process.exit(1);
+} else if (args[0] === 'api' && !args.includes('--hostname') && process.env.GITLAB_HOST !== state.host) process.exit(1);
+else if (state.hang) setInterval(() => {}, 1000);
 else if (args[0] === 'auth' && state.killed) process.kill(process.pid, 'SIGKILL');
 else if (args[0] === 'auth') setTimeout(() => process.exit(state.signedOut ? 1 : 0), state.slowAuth || 0);
 else if (args.includes('--method')) setTimeout(() => {
@@ -80,6 +85,15 @@ test('each setup problem is told apart', async (context) => {
   git('remote', 'add', 'origin', 'https://gitlab.com/a/b.git');
   await rm(path.join(root, 'glab'));
   await assert.rejects(gitlab.openProject(folder, signal()), { problem: 'no-tool' });
+});
+
+test('a GitLab on its own port is read and written', async (context) => {
+  const { folder, set } = await machine(context, 'https://git.example.com:8443/group/repo.git');
+  const notes = 'projects/group%2Frepo/merge_requests/1/notes';
+  await set({ host: 'git.example.com:8443', responses: { user: { username: 'you' }, [`POST ${notes}`]: { id: 1 } } });
+  const project = await gitlab.openProject(folder, signal());
+  assert.deepEqual(await gitlab.get(project, '/user', signal()), { username: 'you' });
+  await gitlab.send(project, 'merge_requests/1/notes', { body: 'hi' }, signal());
 });
 
 test('calls only read, and a failure carries nothing glab printed', async (context) => {
@@ -501,7 +515,7 @@ test('a comment is posted as typed, and a refused one is kept', async (context) 
   await set({ responses: { ...answers(), [`POST ${api(`${at(17)}/notes`)}`]: { id: 1 } } });
   const posted = await press({ action: 'post' }, { note0: '@x=1\nsecond' });
   assert.equal(field(posted), 'note1');
-  assert.deepEqual((await writes(log)).at(-1), ['api', api(`${at(17)}/notes`), '--method', 'POST', '--hostname', 'gitlab.example.com', '-f', 'body=@x=1\nsecond']);
+  assert.deepEqual((await writes(log)).at(-1), ['api', api(`${at(17)}/notes`), '--method', 'POST', '-f', 'body=@x=1\nsecond', '--hostname', 'gitlab.example.com']);
 });
 
 test('approval names the commit shown, and can be revoked', async (context) => {
