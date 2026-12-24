@@ -757,6 +757,8 @@
   .workspace-shell:has(.phone-settings) .page-content .ui-row { min-height: 3rem; padding-inline: 1rem; }
   /* A switch or a short choice stays beside its words. */
   .workspace-shell:has(.phone-settings) .page-content .ui-row > .basis-56 { flex-basis: 10rem; }
+  /* The shared menu button's width is for the desktop's small text. */
+  .workspace-shell:has(.phone-settings) .page-content .ui-row [data-slot="select-trigger"] { max-width: 100%; }
   .workspace-shell:has(.phone-settings) .page-content .ui-group-label { padding-inline: 1rem; }
 
   /* The right room: a view that fills it, under the header and the dock. */
