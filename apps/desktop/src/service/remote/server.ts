@@ -6,6 +6,7 @@ import type { Socket } from 'node:net';
 import { z } from 'zod';
 import { page, pagePolicy } from './page';
 import type { Pairing } from './pairing';
+import { installFiles } from './app';
 import type { RemoteApp } from './app';
 
 const local = new BlockList();
@@ -24,6 +25,7 @@ export function isPrivateAddress(address: string | undefined) {
   return isIPv6(bare) && local.check(bare, 'ipv6');
 }
 
+const installRoutes = new Set(installFiles.map((name) => `GET /${name}`));
 const bodyBytes = 4096;
 const cookieName = '__Host-yokai';
 /** The most a browser keeps a cookie. */
@@ -61,6 +63,7 @@ export function createRemoteServer({ tls, names, hostName, pairing, app }: {
       const state = token ? pairing.state(token) : undefined;
       return state ? json({ ...state, host: hostName }) : send(401);
     }
+    if (app && request.method === 'GET' && installRoutes.has(route)) return app.handle(request, response, '');
     if (route !== 'POST /pair') {
       if (!app) return send(404);
       if (token && pairing.state(token)?.state === 'paired') return app.handle(request, response, token);

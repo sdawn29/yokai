@@ -9,5 +9,5 @@ const visualCsp = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe
 export const framePolicies: Record<string, string> = { '/diagram.html': diagramCsp, '/visual.html': visualCsp };
 export const pageTypes: Record<string, string> = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
-  '.png': 'image/png', '.woff2': 'font/woff2',
+  '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
 };

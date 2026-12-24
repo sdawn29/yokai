@@ -9,7 +9,11 @@ h1{margin:0;font-size:17px;line-height:24px}p{margin:0;max-width:32ch;color:ligh
 const script = `const show = (title, text) => { document.querySelector('h1').textContent = title; document.querySelector('p').textContent = text; };
 const code = location.hash.slice(1);
 history.replaceState(null, '', location.pathname);
-const expired = () => show('This code no longer works', 'Choose Add device on your Mac and scan the new code.');
+// An app on a Home Screen cannot be opened by scanning a code, so it has to be added again.
+const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const expired = () => installed
+  ? show('This app is no longer paired', 'Remove it from your Home Screen, pair again in the browser from your Mac, then add it again.')
+  : show('This code no longer works', 'Choose Add device on your Mac and scan the new code.');
 async function look() {
   let answer;
   try { answer = await fetch('/me'); } catch { return void setTimeout(look, 2000); }

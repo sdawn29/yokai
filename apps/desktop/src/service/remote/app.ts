@@ -20,6 +20,14 @@ import { agentChanged, terminalOutput, viewChanged, workbenchChanged } from '@yo
 const atTheMac = new Set<keyof Actions>(['setRemoteAccess', 'startPairing', 'cancelPairing', 'updateExtensionCredential', 'signInProvider', 'openInEditor', 'showFolder']);
 /** Forgetting a token takes no secret and asks the device first, so it is not only for the Mac. */
 const removesToken = (action: string, args: unknown) => action === 'updateExtensionCredential' && (args as { action?: unknown } | undefined)?.action === 'remove';
+/** What a phone reads to add the workbench to its Home Screen. It reads them without its cookie, so anyone on the network may. */
+export const installFiles = ['manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
+/**
+ * Added for a paired device only: the desktop window installs nothing. The icon is in the page itself,
+ * since iOS fetches a linked one apart from Safari, where the certificate is not accepted, and draws a letter.
+ */
+const installTags = (icon: Buffer) => '<link rel="manifest" href="/manifest.webmanifest">'
+  + `<link rel="apple-touch-icon" href="data:image/png;base64,${icon.toString('base64')}"><meta name="mobile-web-app-capable" content="yes">`;
 const eventNames = [agentChanged, terminalOutput, viewChanged, workbenchChanged];
 /** An attachment is the largest thing sent; `receive` holds each operation to its own budget. */
 const bodyBytes = 13 * 1024 * 1024;
@@ -114,12 +122,16 @@ export function createRemoteApp({ directory, handlers }: {
 
   async function load() {
     const assets = await readdir(path.join(directory, 'assets'), { withFileTypes: true });
-    const names = ['index.html', 'diagram.html', 'visual.html', ...assets.filter((file) => file.isFile()).map((file) => `assets/${file.name}`)];
+    const names = ['index.html', 'diagram.html', 'visual.html', ...installFiles, ...assets.filter((file) => file.isFile()).map((file) => `assets/${file.name}`)];
     const loaded = new Map<string, { body: Buffer; packed: Buffer; type: string }>();
     await Promise.all(names.map(async (name) => {
       const type = pageTypes[path.extname(name)];
       if (!type) return;
-      const body = await readFile(path.join(directory, name));
+      let body = await readFile(path.join(directory, name));
+      if (name === 'index.html') {
+        const tags = installTags(await readFile(path.join(directory, 'apple-touch-icon.png')));
+        body = Buffer.from(body.toString().replace('</head>', `${tags}</head>`));
+      }
       loaded.set('/' + name, { body, packed: gzipSync(body), type });
     }));
     return loaded;
@@ -165,7 +177,7 @@ export function createRemoteApp({ directory, handlers }: {
         return void response.writeHead(200, {
           'content-type': file.type, 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
           // The page asks the Mac for operations and events, which the desktop's page never does.
-          'content-security-policy': framePolicies[name] ?? `${csp}; connect-src 'self'`,
+          'content-security-policy': framePolicies[name] ?? `${csp}; connect-src 'self'; manifest-src 'self'`,
           // An asset's name holds a hash of what is in it.
           'cache-control': name.startsWith('/assets/') ? 'private, max-age=31536000, immutable' : 'no-store',
           ...(packed && { 'content-encoding': 'gzip' }),

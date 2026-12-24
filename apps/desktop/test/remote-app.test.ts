@@ -13,7 +13,7 @@ import { RemoteAccess } from '../src/service/remote/access';
 import net from 'node:net';
 import { readLines, writeLine } from '../src/shared/control';
 import { serveControl } from '../src/service/remote/control';
-import { createRemoteApp } from '../src/service/remote/app';
+import { createRemoteApp, installFiles } from '../src/service/remote/app';
 
 function request(url: string, options: https.RequestOptions = {}, body?: string) {
   return new Promise<{ status: number; body: string; headers: IncomingHttpHeaders }>((resolve, reject) => {
@@ -62,7 +62,8 @@ test('only a paired device gets the app, its operations and its events', async (
   context.after(() => rm(dir, { recursive: true, force: true }));
   const dist = path.join(dir, 'dist');
   await mkdir(path.join(dist, 'assets'), { recursive: true });
-  for (const name of ['index.html', 'diagram.html', 'visual.html', 'assets/app.js']) await writeFile(path.join(dist, name), name);
+  for (const name of ['diagram.html', 'visual.html', 'assets/app.js', ...installFiles]) await writeFile(path.join(dist, name), name);
+  await writeFile(path.join(dist, 'index.html'), '<head></head>');
   await writeFile(path.join(dir, 'secret.txt'), 'not served');
 
   const answers: unknown[] = [];
@@ -88,6 +89,8 @@ test('only a paired device gets the app, its operations and its events', async (
     assert.equal((await request(address + route)).status, status, route);
   }
   assert.equal((await request(address + '/rpc', { method: 'POST' }, '{}')).status, 401);
+  // A phone reads these without its cookie, and nothing else of the app.
+  for (const name of installFiles) assert.equal((await request(`${address}/${name}`)).body, name);
 
   const code = (await remote.startPairing(async () => true)).url.split('#')[1]!;
   const claimed = await request(address + '/pair', { method: 'POST', headers: { origin: address, 'content-type': 'application/json' } }, JSON.stringify({ code, name: 'iPhone' }));
@@ -95,7 +98,7 @@ test('only a paired device gets the app, its operations and its events', async (
   await delay(10);
 
   const get = (route: string) => request(address + route, { headers: { cookie } });
-  assert.equal((await get('/')).body, 'index.html');
+  assert.match((await get('/')).body, /^<head><link rel="manifest" href="\/manifest.webmanifest"><link rel="apple-touch-icon" href="data:image\/png;base64,.*<\/head>$/);
   assert.match(String((await get('/')).headers['content-security-policy']), /connect-src 'self'/);
   assert.equal((await get('/assets/app.js')).body, 'assets/app.js');
   assert.equal((await get('/assets/..%2f..%2fsecret.txt')).status, 404);

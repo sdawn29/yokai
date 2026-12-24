@@ -253,7 +253,7 @@ macOS only for now.
 
 ## The phone feels like a phone app (December 24, 2026)
 
-The owner asked for a native feel and chose the `phone-rooms` mock over a tab bar and two other layouts. The phone still runs the desktop's components, so nothing is built twice: larger tokens, a scroll-snap strip for the three rooms and the UI SDK's own sheets do most of it. Installing it to the home screen is left out, as the self-signed certificate and separate cookies of that mode are likely to break pairing.
+The owner asked for a native feel and chose the `phone-rooms` mock over a tab bar and two other layouts. The phone still runs the desktop's components, so nothing is built twice: larger tokens, a scroll-snap strip for the three rooms and the UI SDK's own sheets do most of it. A phone can add it to its Home Screen. This was first left out on the guess that the self-signed certificate and separate cookies would break pairing. In the iOS 26 simulator the installed app opened paired, and one of three installs showed the certificate warning once inside the app. There is no service worker, so nothing works offline: iOS does not need one to install, and browsers do not register one over an untrusted certificate. Not tried on a real iPhone or on Android.
 
 ## The phone runs the desktop app (December 24, 2026)
 
