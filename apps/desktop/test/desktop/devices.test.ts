@@ -165,8 +165,11 @@ test('a phone is paired and removed from Settings, and Yokai stays while remote 
 
   // A phone shows the tree or the file, and comes back to the tree.
   await phone.getByRole('link', { name: /^Files conversation/ }).click();
+  await rested();
   await phone.getByRole('button', { name: 'Workspace', exact: true }).click();
-  await phone.getByRole('button', { name: /^Files/ }).click();
+  await rested();
+  const views = phone.getByRole('navigation', { name: 'Workspace views' });
+  await views.getByRole('button', { name: 'Files', exact: true }).click();
   const tree = phone.getByRole('tree', { name: 'Workspace file tree' });
   await tree.getByText('source', { exact: true }).click();
   await tree.getByText('notes', { exact: true }).click();
@@ -177,8 +180,7 @@ test('a phone is paired and removed from Settings, and Yokai stays while remote 
   await tree.waitFor();
 
   // The keys a phone lacks reach the shell: Ctrl and D end a program that reads until then.
-  await phone.getByRole('button', { name: 'Add to the side pane' }).click();
-  await phone.getByRole('menuitem', { name: /Terminal/ }).click();
+  await views.getByRole('button', { name: 'Terminal', exact: true }).click();
   const shell = phone.getByRole('textbox', { name: 'Terminal input' });
   const screen = phone.locator('.xterm-rows');
   await screen.getByText('$', { exact: false }).first().waitFor({ timeout: 15_000 });
@@ -187,7 +189,13 @@ test('a phone is paired and removed from Settings, and Yokai stays while remote 
   await phone.getByRole('button', { name: 'Control' }).click();
   await shell.pressSequentially('d');
   await screen.getByText(/^ended-by-key/).waitFor();
-  await phone.getByRole('button', { name: 'Collapse right sidebar' }).click();
+  // Closing the one terminal leaves a view behind, and the options in the header can be reached.
+  await phone.getByRole('button', { name: 'Close Terminal' }).click();
+  await views.getByRole('button', { name: 'Changes', exact: true }).click();
+  await phone.getByRole('button', { name: 'View options' }).click();
+  await phone.getByRole('menuitem', { name: 'Expand all files' }).or(phone.getByRole('menuitem', { name: 'Collapse all files' })).waitFor();
+  await phone.keyboard.press('Escape');
+  await phone.getByRole('button', { name: 'Back to chat' }).click();
   await rested();
 
   // The three rooms are also swiped between, and the one that is left takes no focus.

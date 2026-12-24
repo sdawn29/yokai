@@ -1,9 +1,10 @@
-import { BlocksIcon, BranchIcon, GitlabIcon, Button, CollapseIcon, DiffIcon, ExpandIcon, FolderIcon, GhostIcon, GlobeIcon, PanelRightCloseIcon, PaneTabs, StatusLabel, TerminalIcon,
-  Toggle, FileTypeIcon, IconButton, Keycaps, SubagentsIcon } from '@yokai/ui';
+import { BlocksIcon, BranchIcon, GitlabIcon, Button, CollapseIcon, DiffIcon, ExpandIcon, FilesPanelIcon, FolderIcon, GhostIcon, GlobeIcon, PanelRightCloseIcon, PaneTabs, StatusLabel, TerminalIcon,
+  Toggle, FileTypeIcon, IconButton, Keycaps, SubagentsIcon, XIcon } from '@yokai/ui';
+import type { PaneTab } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import type { PaneView } from '../../../app/workspace-frame';
 import { workspace } from '../../../config/constants';
-import { workbenchClient } from '../../../platform/client';
+import { usePhone, workbenchClient } from '../../../platform/client';
 import { sampleFiles, samplePreviewUrl } from '../session-preview';
 import { useEffect, useRef, useState } from 'react';
 import { isFilesTab, isTerminalTab, paneViewLimit, viewOfTab, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
@@ -15,6 +16,8 @@ import type { AgentTurnView, AgentWork, WorkspaceFilesState, WorkspaceFilesTab, 
 import { useHint } from '../../shortcuts';
 import { focusTerminal, TerminalView } from '../../terminal';
 import { AgentWorkPanel } from './agent-work';
+import { ComposerBranch } from './git/composer-branch';
+import { PhoneTabs, PhoneWorkspace } from './phone-workspace';
 import { WorkspaceChanges } from './workspace-changes';
 import { WorkspaceFiles } from './workspace-files';
 import type { ActivitySelection, OpenedFile } from './workspace-files';
@@ -99,6 +102,8 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   const [paths, setPaths] = useState<Partial<Record<WorkspaceFilesTab, string>>>(() => Object.fromEntries(
     Object.entries({ files: savedFilesPane?.file, ...savedFilesPane?.tabFiles }).flatMap(([id, file]) => file ? [[id, file.path]] : [])));
   const [opened, setOpened] = useState<OpenedFile>();
+  const phone = usePhone();
+  const [optionsSlot, setOptionsSlot] = useState<HTMLElement | null>(null);
   const [linked, setLinked] = useState<typeof linkedFile>();
   if (linkedFile && linkedFile !== linked) {
     setLinked(linkedFile);
@@ -151,7 +156,7 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
     show(filesTab);
   }
   const changes = scope
-    ? <WorkspaceChanges scope={scope} saved={savedFilesPane?.changes} turn={turn} earlierTurn={earlierTurn} onLatestTurn={onLatestTurn} onOpenFile={openWorkspaceFile} onOpenActivity={onOpenActivity} />
+    ? <WorkspaceChanges scope={scope} optionsSlot={optionsSlot} saved={savedFilesPane?.changes} turn={turn} earlierTurn={earlierTurn} onLatestTurn={onLatestTurn} onOpenFile={openWorkspaceFile} onOpenActivity={onOpenActivity} />
     : <p className="px-3 py-2 text-xs text-muted">Choose a project to review its changes.</p>;
 
   /** Adds a tab to the saved ones, which may hold hidden extension tabs. */
@@ -176,36 +181,75 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
     ...paneViews.map(({ id, title, icon }) => ({ value: `view:${id}` as WorkspacePaneTab, label: title, icon: viewIcon(icon), shortcut: undefined })),
   ];
 
+  /** What a tab is called and shows. */
+  function pane(value: WorkspacePaneTab): PaneTab<WorkspacePaneTab> {
+    const view = paneView(value);
+    if (view) {
+      return { value, label: view.title, icon: viewIcon(view.icon),
+        content: <ViewScreen key={view.id} pane viewId={view.id} scope={scope} onOpen={openView} onDraft={preview ? undefined : addToDraft} /> };
+    }
+    if (value === 'changes') return { value, content: changes, ...kinds.changes };
+    if (value === 'subagents') return { value, content: <AgentWorkPanel sessionId={sessionId!} work={work ?? []} />, ...kinds.subagents };
+    if (isTerminalTab(value)) {
+      const number = workspaceTerminalTabs.indexOf(value);
+      return { value, content: <TerminalView key={value} sessionId={sessionId!} slot={value} />, icon: kinds.terminal.icon,
+        label: kinds.terminal.label, ...(number ? { suffix: String(number + 1) } : {}) };
+    }
+    if (!isFilesTab(value)) return { value, content: browser, ...kinds.browser };
+    const path = paths[value];
+    // A Files tab is named for the file it is showing.
+    return { value, content: filesView, panel: 'files', ...kinds.files, ...(path ? { label: nameOf(path), icon: <FileTypeIcon path={path} size={16} /> } : {}) };
+  }
+  function add(added: WorkspacePaneTab) {
+    // Files and Terminal open another tab each time, up to the limit; then they show the last one.
+    const next = added === 'files' ? workspaceFilesTabs.find((id) => !open.includes(id)) ?? workspaceFilesTabs.at(-1)!
+      : added === 'terminal' ? workspaceTerminalTabs.find((id) => !open.includes(id)) ?? workspaceTerminalTabs.at(-1)! : added;
+    if (isTerminalTab(next)) focusTerminal(next);
+    show(next);
+  }
+
+  if (phone) {
+    // There is always a view to show, whatever the desktop left open.
+    const current = active ?? 'changes';
+    const view = paneView(current);
+    const place = (id: WorkspacePaneTab, label: string, Icon: typeof DiffIcon, isOne: (value: WorkspacePaneTab) => boolean) =>
+      ({ id, label, icon: <Icon size={22} />, current: isOne(current), onShow: () => { if (!isOne(current)) show(open.find(isOne) ?? id); } });
+    const kind = isFilesTab(current) ? isFilesTab : isTerminalTab(current) ? isTerminalTab : undefined;
+    const siblings = kind ? open.filter(kind).map((value) => {
+      const { label, icon, suffix } = pane(value);
+      return { value, icon, label: suffix ? `${label} ${suffix}` : label };
+    }) : [];
+    return <PhoneWorkspace optionsRef={setOptionsSlot} onClose={onClose}
+      branch={scope && <ComposerBranch scope={scope} stamp={`${turn?.id ?? ''}:${turn?.status ?? ''}`} header />}
+      places={[
+        place('changes', 'Changes', DiffIcon, (value) => value === 'changes'),
+        place('files', 'Files', FilesPanelIcon, isFilesTab),
+        ...(sessionId ? [place('terminal', 'Terminal', TerminalIcon, isTerminalTab), place('subagents', 'Subagents', SubagentsIcon, (value) => value === 'subagents')] : []),
+      ]}
+      moreCurrent={Boolean(view)}
+      more={[
+        ...paneViews.map(({ id, title, icon }) => ({ value: `view:${id}`, label: title, icon: viewIcon(icon), checked: view?.id === id })),
+        { value: 'files', label: 'New Files tab', icon: <FilesPanelIcon size={16} />, separated: paneViews.length > 0 },
+        ...(sessionId ? [{ value: 'terminal', label: 'New terminal', icon: kinds.terminal.icon }] : []),
+        ...(view ? [{ value: 'close', label: `Close ${view.title}`, icon: <XIcon size={16} />, separated: true }] : []),
+      ]}
+      onMore={(value) => { if (value === 'close') onCloseTab(current); else add(value as WorkspacePaneTab); }}>
+      {/* One Files tab needs no strip: its file has a header, and so does the way back to the tree. */}
+      {siblings.length > (kind === isFilesTab ? 1 : 0) && <PhoneTabs label={kind === isFilesTab ? 'Open files' : 'Terminals'} tabs={siblings} value={current}
+        onShow={(value) => onPaneChange({ tab: value as WorkspacePaneTab })} onClose={(value) => onCloseTab(value as WorkspacePaneTab)}
+        addLabel={kind === isFilesTab ? 'New Files tab' : 'New terminal'}
+        onAdd={siblings.length < (kind === isFilesTab ? workspaceFilesTabs : workspaceTerminalTabs).length ? () => add(kind === isFilesTab ? 'files' : 'terminal') : undefined} />}
+      <div className="min-h-0 flex-1">{pane(current).content}</div>
+    </PhoneWorkspace>;
+  }
+
   return <PaneTabs label="Open tabs" value={active}
-    tabs={open.map((value) => {
-      const view = paneView(value);
-      if (view) {
-        return { value, label: view.title, icon: viewIcon(view.icon),
-          content: <ViewScreen key={view.id} pane viewId={view.id} scope={scope} onOpen={openView} onDraft={preview ? undefined : addToDraft} /> };
-      }
-      if (value === 'changes') return { value, content: changes, ...kinds.changes };
-      if (value === 'subagents') return { value, content: <AgentWorkPanel sessionId={sessionId!} work={work ?? []} />, ...kinds.subagents };
-      if (isTerminalTab(value)) {
-        const number = workspaceTerminalTabs.indexOf(value);
-        return { value, content: <TerminalView key={value} sessionId={sessionId!} slot={value} />, icon: kinds.terminal.icon,
-          label: kinds.terminal.label, ...(number ? { suffix: String(number + 1) } : {}) };
-      }
-      if (!isFilesTab(value)) return { value, content: browser, ...kinds.browser };
-      const path = paths[value];
-      // A Files tab is named for the file it is showing.
-      return { value, content: filesView, panel: 'files', ...kinds.files, ...(path ? { label: nameOf(path), icon: <FileTypeIcon path={path} size={16} /> } : {}) };
-    })}
+    tabs={open.map(pane)}
     onChange={(tab) => onPaneChange({ tab })}
     onClose={onCloseTab}
     // With a Files tab open, choosing Files opens another one, which has its own key.
     additions={additions}
-    onAdd={(added) => {
-      // Files and Terminal open another tab each time, up to the limit; then they show the last one.
-      const next = added === 'files' ? workspaceFilesTabs.find((id) => !open.includes(id)) ?? workspaceFilesTabs.at(-1)!
-        : added === 'terminal' ? workspaceTerminalTabs.find((id) => !open.includes(id)) ?? workspaceTerminalTabs.at(-1)! : added;
-      if (isTerminalTab(next)) focusTerminal(next);
-      show(next);
-    }}
+    onAdd={add}
     actions={full ? <Button id="home-utility-full" onClick={(event) => setFull?.(false, event.detail > 0)} aria-keyshortcuts="Escape"
       className="h-7 min-h-7! shrink-0 gap-2 rounded-control! bg-raised px-3 text-xs">
       <CollapseIcon size={16} />Exit full view<Keycaps keys="Esc" />

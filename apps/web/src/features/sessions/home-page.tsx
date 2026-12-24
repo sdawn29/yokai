@@ -257,8 +257,10 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   async function openChanges(source: 'turn' | 'uncommitted') {
     if (!workspaceSessionId) return;
     setPaneError(undefined);
+    // A phone opens its own room, and leaves the desktop's pane as it is.
+    if (onPhone()) setPhoneOpen(workspaceSessionId);
     try {
-      await workbenchClient.agents.setWorkspaceFilesState({ sessionId: workspaceSessionId, open: true, tab: 'changes',
+      await workbenchClient.agents.setWorkspaceFilesState({ sessionId: workspaceSessionId, ...(onPhone() ? {} : { open: true }), tab: 'changes',
         tabs: utilityTabs.includes('changes') ? utilityTabs : [...utilityTabs, 'changes'], changes: { source } });
     } catch (error) {
       setPaneError({ sessionId: workspaceSessionId, message: error instanceof Error ? error.message : 'Could not open Changes.' });

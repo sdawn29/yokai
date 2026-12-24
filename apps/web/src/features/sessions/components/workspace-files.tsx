@@ -333,7 +333,7 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
     {!roots ? !treeError && <Loading className="p-3">Loading files</Loading>
         : !roots.length ? <p className="p-2 text-xs text-muted">This thread has no workspace folder.</p>
           : <><FileSearch scope={scope} roots={roots} query={query} onQueryChange={setQuery} onOpen={openFound} />
-          <div ref={tree} hidden={Boolean(query.trim())} className="min-h-0 flex-1 overflow-auto p-1 overscroll-contain [overflow-anchor:none]" onScroll={(event) => {
+          <div ref={tree} hidden={Boolean(query.trim())} className="dock-space min-h-0 flex-1 overflow-auto p-1 overscroll-contain [overflow-anchor:none]" onScroll={(event) => {
             const scroll = scrollPosition(event.currentTarget);
             const previous = lastTreeScroll.current;
             if (previous?.top === scroll.top && previous.left === scroll.left) return;

@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@ui-sdk/react/command';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover';
 import { Button } from '../button/button';
@@ -28,7 +29,7 @@ const row = `flex min-h-control min-w-0 cursor-pointer items-center gap-2 rounde
   data-disabled:cursor-default data-disabled:opacity-50`;
 
 /** The branch checked out, opening a searchable list to switch or create one. */
-export function BranchPicker({ label, detached, branches, onOpenChange, onPick, onCreate, disabled, variant = 'chip', side = 'top', folders, inside, onInside, onInit }: {
+export function BranchPicker({ label, detached, branches, onOpenChange, onPick, onCreate, disabled, variant = 'chip', side = 'top', counts, folders, inside, onInside, onInit }: {
   /** The branch, the commit on a detached head, or what several folders are called together. */
   label: string;
   detached?: boolean;
@@ -41,6 +42,8 @@ export function BranchPicker({ label, detached, branches, onOpenChange, onPick, 
   /** chip sits under the composer; bar is a row of a panel. */
   variant?: 'chip' | 'bar';
   side?: 'top' | 'bottom';
+  /** Commits to push and pull, after the label. */
+  counts?: ReactNode;
   /** Set when there are several folders: they are listed first, then one folder's branches. */
   folders?: readonly BranchFolder[];
   inside?: string;
@@ -70,6 +73,7 @@ export function BranchPicker({ label, detached, branches, onOpenChange, onPick, 
     <BranchIcon size={16} />
     <span className="min-w-0 truncate">{label}</span>
     {detached && <span className="shrink-0 text-caution">detached</span>}
+    {counts}
     {variant === 'bar' && <Chevron />}
   </>;
   const shape = variant === 'chip' ? 'ui-chip max-w-56'

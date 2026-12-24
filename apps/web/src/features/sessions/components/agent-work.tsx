@@ -5,8 +5,9 @@ import { ArrowDownIcon, ArrowRightIcon, BrainIcon, SubagentsIcon, Button, Card, 
   EmptyState, FileTextIcon, SearchIcon, StatusLabel, StopIcon, TerminalIcon, WrenchIcon, IconButton, Notice } from '@yokai/ui';
 import { groupWorkSteps, isCurrentStep, isWorkTool, summarizeWorkSteps } from '@yokai/workbench-contract';
 import type { AgentWork, AgentWorkStep } from '@yokai/workbench-contract';
-import { workbenchClient } from '../../../platform/client';
+import { onPhone, workbenchClient } from '../../../platform/client';
 import { UserMessage } from './conversation-bubbles';
+import { Spirit } from './live-status';
 import { MarkdownReply } from './markdown/markdown-reply';
 import { DetailsBlock, Disclosure, thread } from './tool-row';
 import { useFollowEnd } from './use-follow-end';
@@ -18,6 +19,13 @@ const states = {
 const indicators = {
   running: 'running', stopping: 'running', paused: 'attention', completed: 'on', failed: 'failed', stopped: 'off', disconnected: 'off',
 } as const;
+/** A state as a phone's card shows it: a face, and the color of its words. */
+const faces = {
+  running: { face: { working: 'other' }, color: 'text-info' }, stopping: { face: { working: 'other' }, color: 'text-info' },
+  paused: { face: { mood: 'needs' }, color: 'text-caution' }, completed: { face: { mood: 'completed' }, color: 'text-positive' },
+  failed: { face: { mood: 'failed' }, color: 'text-danger' }, stopped: { face: { mood: 'asleep' }, color: 'text-muted' },
+  disconnected: { face: { mood: 'asleep' }, color: 'text-muted' },
+} satisfies Record<AgentWork['status'], { face: Parameters<typeof Spirit>[0]; color: string }>;
 export const isActive = ({ status }: AgentWork) => status === 'running' || status === 'paused' || status === 'stopping';
 const toolIcons = { read: FileTextIcon, edit: ComposeIcon, execute: TerminalIcon, search: SearchIcon };
 const plural = (value: number, noun: string) => `${value} ${noun}${value === 1 ? '' : 's'}`;
@@ -102,23 +110,37 @@ function WorkCard({ sessionId, item, ui, openTranscript }: { sessionId: string; 
   }
   const all = steps.filter(({ kind }) => kind !== 'message');
   const Icon = shell ? TerminalIcon : SubagentsIcon;
+  const details = <>
+    {item.owner && <p className="text-subtle">Started by {item.owner}</p>}
+    {!shell && item.task && <p className="line-clamp-2 text-subtle wrap-anywhere"><span className="font-semibold text-muted">Task </span>{item.task}</p>}
+    {!shell && all.length > 0 && <div className="-mx-2"><StepsGroup steps={all} open={ui.has(`steps:${item.id}`)} onOpenChange={(open) => ui.toggle(`steps:${item.id}`, open)} /></div>}
+    {body}
+    {!shell && !item.steps && <p className="text-subtle">This agent reports no transcript for subagents</p>}
+  </>;
+  const copy = !shell && item.status === 'completed' && item.output
+    && <CopyButton label={`Copy result of ${item.name}`} onCopy={() => workbenchClient.agents.copyReplyCode(item.output!)} />;
+  if (onPhone()) return <li ref={card} className="phone-card">
+    <div className="flex items-center gap-3">
+      <Spirit size={32} {...faces[item.status].face} />
+      <div className="min-w-0 flex-1"><h4 className={`truncate text-ui font-semibold text-ink ${shell ? 'font-mono' : ''}`}>{item.name}</h4>
+        <p className={faces[item.status].color}>{states[item.status]}</p></div>
+      <StopButton sessionId={sessionId} item={item} focusAfter={focusAfter} />
+      {copy}
+    </div>
+    {details}
+    {!shell && item.steps && <Button variant="secondary" data-transcript={item.id} aria-label={`Open ${item.name} transcript`} onClick={() => openTranscript(item.id)}>Open transcript</Button>}
+  </li>;
   return <li ref={card} className="min-w-0">
     <Card icon={<Icon size={16} className={`shrink-0 ${failed ? 'text-danger' : 'text-subtle'}`} />}
       title={<span className={shell ? 'font-mono' : ''}>{item.name}</span>}
       actions={<>
         <StatusLabel indicator={indicators[item.status]}>{states[item.status]}</StatusLabel>
         <StopButton sessionId={sessionId} item={item} focusAfter={focusAfter} />
-        {!shell && item.status === 'completed' && item.output && <CopyButton label={`Copy result of ${item.name}`} onCopy={() => workbenchClient.agents.copyReplyCode(item.output!)} />}
+        {copy}
         {!shell && item.steps && <IconButton data-transcript={item.id} label={`Open ${item.name} transcript`} hint="Open transcript"
           onClick={() => openTranscript(item.id)}><ArrowRightIcon size={16} /></IconButton>}
       </>}>
-      <div className="rule-t grid min-w-0 gap-2 px-3 py-2 leading-5 empty:hidden">
-        {item.owner && <p className="text-subtle">Started by {item.owner}</p>}
-        {!shell && item.task && <p className="line-clamp-2 text-subtle wrap-anywhere"><span className="font-semibold text-muted">Task </span>{item.task}</p>}
-        {!shell && all.length > 0 && <div className="-mx-2"><StepsGroup steps={all} open={ui.has(`steps:${item.id}`)} onOpenChange={(open) => ui.toggle(`steps:${item.id}`, open)} /></div>}
-        {body}
-        {!shell && !item.steps && <p className="text-subtle">This agent reports no transcript for subagents</p>}
-      </div>
+      <div className="rule-t grid min-w-0 gap-2 px-3 py-2 leading-5 empty:hidden">{details}</div>
     </Card>
   </li>;
 }
@@ -151,13 +173,13 @@ function Transcript({ sessionId, item, ui, onBack }: { sessionId: string; item: 
     <div className="flex h-toolbar shrink-0 items-center gap-2 px-2">
       <IconButton label="Back to subagents" side="bottom" autoFocus onClick={onBack}><ChevronLeftIcon size={16} /></IconButton>
       <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1 text-xs text-subtle">
-        <span>Subagents</span><ChevronRightIcon size={12} aria-hidden="true" /><h2 className="min-w-0 font-semibold text-ink wrap-anywhere">{item.name}</h2>
+        {!onPhone() && <><span>Subagents</span><ChevronRightIcon size={12} aria-hidden="true" /></>}<h2 className="min-w-0 font-semibold text-ink wrap-anywhere">{item.name}</h2>
       </nav>
       <span className="shrink-0"><StatusLabel indicator={indicators[item.status]}>{states[item.status]}</StatusLabel></span>
       {item.status === 'completed' && item.output && <CopyButton label={`Copy result of ${item.name}`} onCopy={() => workbenchClient.agents.copyReplyCode(item.output!)} />}
       <StopButton sessionId={sessionId} item={item} focusAfter={() => undefined} />
     </div>
-    <div ref={log} onScroll={onScroll} onClickCapture={onClickCapture} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+    <div ref={log} onScroll={onScroll} onClickCapture={onClickCapture} className="dock-space min-h-0 flex-1 overflow-y-auto overscroll-contain">
       <div className="grid min-w-0 content-start gap-3 p-2 text-ui">
         {item.task && <UserMessage>{item.task}</UserMessage>}
         {groups.map((group, index) => 'run' in group
@@ -170,7 +192,7 @@ function Transcript({ sessionId, item, ui, onBack }: { sessionId: string; item: 
         {isActive(item) && <p role="status" className="flex min-h-control items-center gap-2 px-2 text-xs"><StatusLabel indicator="running">Working</StatusLabel></p>}
       </div>
     </div>
-    {away && <Button variant="secondary" onClick={() => follow(true)} className="absolute bottom-3 left-1/2 min-h-control! -translate-x-1/2 gap-2 px-3 text-xs shadow-overlay">
+    {away && <Button variant="secondary" onClick={() => follow(true)} className="transcript-latest absolute bottom-3 left-1/2 min-h-control! -translate-x-1/2 gap-2 px-3 text-xs shadow-overlay">
       <ArrowDownIcon size={16} aria-hidden="true" />Latest
     </Button>}
   </section>;
@@ -204,7 +226,7 @@ export function AgentWorkPanel({ sessionId, work }: { sessionId: string; work: A
   if (transcript && item) return <div className="flex h-full min-h-0 min-w-0 flex-col">
     <Transcript sessionId={sessionId} item={item} ui={ui} onBack={back} />
   </div>;
-  return <section ref={panel} aria-label="Agent activity" className="grid h-full min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2 overflow-y-auto overscroll-contain p-2">
+  return <section ref={panel} aria-label="Agent activity" className={onPhone() ? 'phone-scroll gap-3 px-4' : 'grid h-full min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2 overflow-y-auto overscroll-contain p-2'}>
     {work.length === 0 && <EmptyState icon={<SubagentsIcon size={16} />} title="No subagents yet" description="Subagents and background commands this thread starts are listed here." />}
     <Group sessionId={sessionId} title="Running" work={work.filter(isActive)} ui={ui} openTranscript={setTranscript} />
     <Group sessionId={sessionId} title="Done" work={work.filter((entry) => !isActive(entry))} ui={ui} openTranscript={setTranscript} />

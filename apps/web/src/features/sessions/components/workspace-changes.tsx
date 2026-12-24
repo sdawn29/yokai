@@ -1,16 +1,17 @@
 import { emphasize } from '../../../app/workbench-motion';
 import { reducedMotion } from '../../../app/motion';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { KeyboardEvent } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { changedFiles, diffLines, textLines, turnPatches, workspaceTreeWidth } from '@yokai/workbench-contract';
 import type { Actions, AgentTurnView, ChangesState, GitAction, GitRepository, WorkspaceScope } from '@yokai/workbench-contract';
 import { ActionMenu, ArrowDownIcon, ArrowUpIcon, BranchIcon, Button, CheckIcon, Checkbox, CheckboxIndicator, Chevron, CircleCheckIcon, CollapseIcon,
   EllipsisIcon, EmptyState, ExpandIcon, FilesPanelIcon, FileTypeIcon, FlatTabs, FolderTypeIcon, ListIcon, Modal, Resizable, ResizableHandle,
-  ResizablePanel, RetryIcon, SlidersIcon, StatusLabel, TreeIcon, IconButton, Notice, Loading, DiffIcon, FileTextIcon, CopyIcon, TrashIcon } from '@yokai/ui';
+  ResizablePanel, RetryIcon, SlidersIcon, StatusLabel, TreeIcon, IconButton, Notice, Loading, Segments, DiffIcon, FileTextIcon, CopyIcon, TrashIcon } from '@yokai/ui';
 import { turnStamp, useTurnDetails } from '../data/turn-details';
 import { useLayout } from '../../../app/layout-state';
-import { workbenchClient } from '../../../platform/client';
+import { onPhone, workbenchClient } from '../../../platform/client';
 import { useListMinShare } from './use-list-min-share';
 import { nameIn, splitName } from './workspace-names';
 import { BranchControl } from './git/branch-control';
@@ -106,8 +107,10 @@ function NoRepository({ busy, onInit }: { busy: boolean; onInit(): void }) {
     action={<Button variant="primary" disabled={busy} onClick={onInit}>Initialize Git</Button>} /></section>;
 }
 
-export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn, onOpenFile, onOpenActivity }: {
+export function WorkspaceChanges({ scope, optionsSlot, saved, turn, earlierTurn, onLatestTurn, onOpenFile, onOpenActivity }: {
   scope: WorkspaceScope;
+  /** Where a phone shows the view options: its header. */
+  optionsSlot?: HTMLElement | null;
   saved?: ChangesState;
   turn?: AgentTurnView;
   /** `turn` is an older one, asked for from its reply. */
@@ -116,14 +119,16 @@ export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn
   onOpenFile(path: string): void;
   onOpenActivity(turnId: string, toolCallId: string, path: string): void;
 }) {
+  const phone = onPhone();
   const [source, setSource] = useState<Source>(saved?.source ?? 'turn');
   // Another surface, such as the Summary card, can ask for a source while this one is open.
   const askedSource = saved?.source;
   useEffect(() => { if (askedSource) setSource(askedSource); }, [askedSource]);
   // Until the person says, a wide pane has the list beside the diffs and a narrow one does not.
-  const [listOpen, setListOpen] = useState(saved?.listHidden === undefined ? undefined : !saved.listHidden);
+  const [listOpen, setListOpen] = useState(phone || saved?.listHidden === undefined ? undefined : !saved.listHidden);
   const [flat, setFlat] = useState(saved?.flat ?? false);
-  const [measure, minShare, stacked] = useListMinShare(stackBelow);
+  const [measure, minShare, narrow] = useListMinShare(stackBelow);
+  const stacked = phone || narrow;
   const [listShare, setListShare] = useState(saved?.listWidthPercent ?? workspaceTreeWidth.initial);
   const shownShare = Math.max(listShare, minShare);
   const [viewed, setViewed] = useState(() => new Map(saved?.viewed?.map(({ path, mark }) => [path, mark])));
@@ -184,7 +189,7 @@ export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn
   const chosen = working.filter(included);
   const listed = source !== 'history' && files.length > 0;
   const showList = listOpen ?? !stacked;
-  const isOpen = (entry: ChangedFile) => openChoice.get(entry.path) ?? files.indexOf(entry) < openAtFirst;
+  const isOpen = (entry: ChangedFile) => openChoice.get(entry.path) ?? files.indexOf(entry) < (phone ? 1 : openAtFirst);
   const allClosed = files.every((entry) => !isOpen(entry));
   // A struck name is a deleted file. A file left out of the commit is only dimmed: its checkbox already says so.
   const quiet = (entry: ChangedFile) => entry.status === 'D' ? 'text-danger line-through' : writing && !included(entry) ? 'text-subtle'
@@ -219,7 +224,7 @@ export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn
   const toggleIncluded = (entry: ChangedFile) => setIncludedChoice((current) => new Map(current).set(entry.path, !included(entry)));
   function setList(shown: boolean) {
     setListOpen(shown);
-    void remember({ listHidden: !shown });
+    if (!phone) void remember({ listHidden: !shown });
   }
   function reveal(path: string) {
     setSelected(path);
@@ -338,30 +343,40 @@ export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn
   const diffs = <div className="h-full min-h-0 overflow-auto overscroll-contain">{files.map((entry) => {
     const open = isOpen(entry);
     const toolCall = entry.toolCallId;
-    return <section key={`${source}:${entry.path}`} data-file={entry.path}>
-      <div className={`sticky top-0 z-10 flex min-h-9 items-center gap-1 ps-1 pe-1 text-xs ${entry.path === file?.path ? 'bg-selected' : 'bg-sidebar'}`}>
-        {writing && <span className="grid size-7 shrink-0 place-items-center">
+    return <section key={`${source}:${entry.path}`} data-file={entry.path} className={phone ? 'rule-b scroll-mt-(--phone-head)' : undefined}>
+      <div className={phone ? `flex min-h-14 items-center gap-1 pe-1 text-xs ${writing ? 'ps-1' : 'ps-4'}`
+        : `sticky top-0 z-10 flex min-h-9 items-center gap-1 ps-1 pe-1 text-xs ${entry.path === file?.path ? 'bg-selected' : 'bg-sidebar'}`}>
+        {writing && <span className="grid size-control shrink-0 place-items-center">
           <Checkbox aria-label={`Include ${entry.name} in the commit`} checked={included(entry)} onCheckedChange={() => toggleIncluded(entry)}><CheckboxIndicator /></Checkbox>
         </span>}
         <Button aria-expanded={open} aria-label={`${entry.name}, ${statusName[entry.status]}`}
           onClick={() => { setSelected(entry.path); setOpenChoice((current) => new Map(current).set(entry.path, !open)); }}
-          className="min-w-0 flex-1 justify-start! gap-2 px-2! text-xs! font-normal enabled:hover:bg-transparent!">
-          <span className="shrink-0 text-muted"><Chevron open={open} /></span>
-          <FileTypeIcon path={entry.name} />
-          <span className={`min-w-0 truncate font-mono ${quiet(entry)}`}>{splitName(entry.name).base}</span>
-          {!stacked && <span className="min-w-0 shrink-[9999] truncate font-mono text-subtle">{splitName(entry.name).folder}</span>}
+          className={phone ? 'min-h-14! min-w-0 flex-1 justify-start! gap-3 px-0! text-start font-normal enabled:hover:bg-transparent!'
+            : 'min-w-0 flex-1 justify-start! gap-2 px-2! text-xs! font-normal enabled:hover:bg-transparent!'}>
+          {phone ? <>
+            <FileTypeIcon path={entry.name} size={20} />
+            <span className="grid min-w-0 flex-1"><span className={`truncate text-ui ${quiet(entry)}`}>{splitName(entry.name).base}</span>
+              {splitName(entry.name).folder && <span className="truncate text-caption text-subtle">{splitName(entry.name).folder}</span>}</span>
+          </> : <>
+            <span className="shrink-0 text-muted"><Chevron open={open} /></span>
+            <FileTypeIcon path={entry.name} />
+            <span className={`min-w-0 truncate font-mono ${quiet(entry)}`}>{splitName(entry.name).base}</span>
+            {!stacked && <span className="min-w-0 shrink-[9999] truncate font-mono text-subtle">{splitName(entry.name).folder}</span>}
+          </>}
         </Button>
         <Counts added={entry.added} removed={entry.removed} />
-        <IconButton label="Viewed" side="bottom" aria-pressed={viewed.get(entry.path) === entry.mark}
-          onClick={() => toggleViewed(entry)}><CircleCheckIcon size={16} /></IconButton>
+        {!phone && <IconButton label="Viewed" side="bottom" aria-pressed={viewed.get(entry.path) === entry.mark}
+          onClick={() => toggleViewed(entry)}><CircleCheckIcon size={16} /></IconButton>}
         <ActionMenu label={`Actions for ${entry.name}`} trigger={<EllipsisIcon size={16} />}
           onAction={(value) => {
             if (value === 'discard') setDiscarding(entry);
+            else if (value === 'viewed') toggleViewed(entry);
             else if (value === 'copy') void workbenchClient.agents.copyReplyCode(entry.path);
             else if (toolCall && turn) onOpenActivity(turn.id, toolCall, entry.path);
             else onOpenFile(entry.path);
           }}
           items={[
+            ...(phone ? [{ value: 'viewed', label: 'Viewed', icon: <CircleCheckIcon size={16} />, checked: viewed.get(entry.path) === entry.mark }] : []),
             { value: 'open', label: 'Open in Files', icon: <FileTextIcon size={16} />, disabled: entry.status === 'D' || Boolean(entry.patch && !toolCall) },
             { value: 'copy', label: 'Copy path', icon: <CopyIcon size={16} /> },
             ...(source === 'uncommitted' ? [{ value: 'discard', label: 'Discard changes', icon: <TrashIcon size={16} />, danger: true, separated: true, disabled: busy }] : []),
@@ -405,10 +420,11 @@ export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn
 
   const off = primary?.disabled;
   const ahead = repo?.repository ? repo.ahead : 0;
+  const show = (value: Source) => { if (value === 'turn') onLatestTurn(); choose(value); };
   const tabs = [
-    { value: 'turn' as const, label: source === 'turn' && earlierTurn ? 'Earlier turn' : sourceNames.turn, suffix: turned.length ? String(turned.length) : undefined },
-    { value: 'uncommitted' as const, label: sourceNames.uncommitted, suffix: repo?.repository && repo.changes ? String(repo.changes) : undefined },
-    { value: 'history' as const, label: sourceNames.history, suffix: ahead ? <span role="img" aria-label={`${ahead} to push`} className="flex items-center gap-0.5 text-caution"><ArrowUpIcon size={12} />{ahead}</span> : undefined },
+    { value: 'turn' as const, label: source === 'turn' && earlierTurn ? 'Earlier turn' : sourceNames.turn, count: turned.length, suffix: turned.length ? String(turned.length) : undefined },
+    { value: 'uncommitted' as const, label: sourceNames.uncommitted, count: repo?.repository ? repo.changes : 0, suffix: repo?.repository && repo.changes ? String(repo.changes) : undefined },
+    { value: 'history' as const, label: sourceNames.history, count: ahead, suffix: ahead ? <span role="img" aria-label={`${ahead} to push`} className="flex items-center gap-0.5 text-caution"><ArrowUpIcon size={12} />{ahead}</span> : undefined },
   ];
   const gitButton = primary && <div className="flex shrink-0 items-center gap-1">
     <Button variant="primary" disabled={off} className="disabled:bg-raised disabled:text-subtle disabled:opacity-100" onClick={primary.run}>
@@ -416,35 +432,42 @@ export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn
     <ActionMenu label="Git actions" trigger={<Chevron />} onAction={onMenu} items={menu} />
   </div>;
   const refresh = () => { void found.refetch(); void uncommitted.refetch(); };
+  const options = source !== 'history' && <ActionMenu label="View options" trigger={<SlidersIcon size={16} />}
+    onAction={(value) => {
+      if (value === 'refresh') refresh();
+      else if (value === 'files') setList(!showList);
+      else if (value === 'unified' || value === 'split') setLayout(value);
+      else if (value === 'tree' || value === 'list') { setFlat(value === 'list'); void remember({ flat: value === 'list' }); }
+      else setOpenChoice(new Map(files.map((entry) => [entry.path, allClosed])));
+    }}
+    items={[
+      ...(source === 'uncommitted' && stacked ? [{ value: 'refresh', label: 'Refresh changes', icon: <RetryIcon size={16} />, disabled: uncommitted.isFetching }] : []),
+      ...(phone ? [{ value: 'files', label: 'File list', icon: <FilesPanelIcon size={16} />, checked: showList, disabled: !listed, separated: source === 'uncommitted' }] : [
+        { value: 'unified', label: 'Unified', icon: <ViewIcon view="unified" />, checked: view === 'unified', disabled: stacked || !listed, separated: source === 'uncommitted' && stacked },
+        { value: 'split', label: 'Split', icon: <ViewIcon view="split" />, checked: view === 'split', disabled: stacked || !listed },
+      ]),
+      { value: 'tree', label: 'Tree', icon: <TreeIcon size={16} />, checked: !flat, disabled: !listed || !showList, separated: !phone },
+      { value: 'list', label: 'List', icon: <ListIcon size={16} />, checked: flat, disabled: !listed || !showList },
+      { value: 'all', label: allClosed ? 'Expand all files' : 'Collapse all files', icon: allClosed ? <ExpandIcon size={16} /> : <CollapseIcon size={16} />, separated: true, disabled: !listed },
+    ]} />;
   const allChosen = working.length > 0 && chosen.length === working.length;
   return <section ref={attach} aria-label="Changes" tabIndex={-1}
     onKeyDown={onKeyDown} className="flex h-full min-h-72 min-w-0 flex-col outline-none">
+    {phone && options && optionsSlot && createPortal(<span className="glass">{options}</span>, optionsSlot)}
+    <div className={phone ? 'phone-scroll' : 'contents'}>
     {saveError && <Notice form="strip">{saveError}</Notice>}
-    <div className="rule-b flex h-toolbar min-w-0 shrink-0 items-center gap-1 ps-2 pe-2">
-      <FlatTabs label="Changes shown" tabs={tabs} value={source} compact={stacked}
-        onChange={(value) => { if (value === 'turn') onLatestTurn(); choose(value); }} />
+    {phone ? <div className="phone-segments"><Segments label="Changes shown" value={source} onChange={show}
+      options={tabs.map(({ value, label, count }) => ({ value, label: count ? `${label} ${count}` : label }))} /></div>
+    : <div className="rule-b flex h-toolbar min-w-0 shrink-0 items-center gap-1 ps-2 pe-2">
+      <FlatTabs label="Changes shown" tabs={tabs} value={source} compact={stacked} onChange={show} />
       <span className="flex-1" />
       {source === 'uncommitted' && !stacked && <IconButton label="Refresh changes" side="bottom" disabled={uncommitted.isFetching} onClick={refresh}><RetryIcon size={16} /></IconButton>}
-      {source !== 'history' && <ActionMenu label="View options" trigger={<SlidersIcon size={16} />}
-        onAction={(value) => {
-          if (value === 'refresh') refresh();
-          else if (value === 'unified' || value === 'split') setLayout(value);
-          else if (value === 'tree' || value === 'list') { setFlat(value === 'list'); void remember({ flat: value === 'list' }); }
-          else setOpenChoice(new Map(files.map((entry) => [entry.path, allClosed])));
-        }}
-        items={[
-          ...(source === 'uncommitted' && stacked ? [{ value: 'refresh', label: 'Refresh changes', icon: <RetryIcon size={16} />, disabled: uncommitted.isFetching }] : []),
-          { value: 'unified', label: 'Unified', icon: <ViewIcon view="unified" />, checked: view === 'unified', disabled: stacked || !listed, separated: source === 'uncommitted' && stacked },
-          { value: 'split', label: 'Split', icon: <ViewIcon view="split" />, checked: view === 'split', disabled: stacked || !listed },
-          { value: 'tree', label: 'Tree', icon: <TreeIcon size={16} />, checked: !flat, disabled: !listed || !showList, separated: true },
-          { value: 'list', label: 'List', icon: <ListIcon size={16} />, checked: flat, disabled: !listed || !showList },
-          { value: 'all', label: allClosed ? 'Expand all files' : 'Collapse all files', icon: allClosed ? <ExpandIcon size={16} /> : <CollapseIcon size={16} />, separated: true, disabled: !listed },
-        ]} />}
+      {options}
       {listed && <IconButton label={showList ? 'Hide file list' : 'Show file list'} shortcut="/" side="bottom" aria-pressed={showList} onClick={() => setList(!showList)}><FilesPanelIcon size={16} /></IconButton>}
-    </div>
-    {repo && <div className={`flex h-8 min-w-0 shrink-0 items-center gap-3 ps-3 pe-2 text-xs text-subtle ${several ? '[&>button]:min-w-0 [&>button]:shrink' : ''}`}>
+    </div>}
+    {repo && (!phone || several || repo.operation) && <div className={`flex h-8 min-w-0 shrink-0 items-center gap-3 ps-3 pe-2 text-xs text-subtle ${several ? '[&>button]:min-w-0 [&>button]:shrink' : ''}`}>
       {picker}
-      {repo.repository && <>
+      {phone ? repo.operation && <StatusLabel indicator="attention">{repo.operation === 'merge' ? 'Merging' : 'Rebasing'}</StatusLabel> : repo.repository && <>
         <BranchControl key={repo.folder} scope={scope} repositories={[repo]} actions={git} variant="bar" side="bottom" />
         {(repo.ahead > 0 || repo.behind > 0) && <span aria-label={`${repo.ahead} to push, ${repo.behind} to pull`} className="flex shrink-0 items-center gap-1 text-caution">
           <ArrowUpIcon size={16} />{repo.ahead} <ArrowDownIcon size={16} />{repo.behind}</span>}
@@ -478,9 +501,11 @@ export function WorkspaceChanges({ scope, saved, turn, earlierTurn, onLatestTurn
       {repo.operation && <Button disabled={busy} onClick={() => run({ type: 'abort' })}>Abort {repo.operation}</Button>}
     </GitNotice>}
     {body}
-    {repo?.repository && source === 'uncommitted' && primary && (writing && files.length > 0 || !off) && <div className="rule-t flex h-12 shrink-0 items-center gap-2 ps-1 pe-2">
+    </div>
+    {repo?.repository && primary && (source === 'uncommitted' ? writing && files.length > 0 || !off : phone && !off && primary.label !== 'Commit')
+      && <div className={phone ? 'glass phone-bar' : 'rule-t flex h-12 shrink-0 items-center gap-2 ps-1 pe-2'}>
       {writing && files.length > 0 && <>
-        <span className="grid size-7 shrink-0 place-items-center">
+        <span className="grid size-control shrink-0 place-items-center">
           <Checkbox aria-label="Include all files in the commit" checked={allChosen ? true : chosen.length ? 'indeterminate' : false}
             onCheckedChange={() => setIncludedChoice(new Map(working.map((entry) => [entry.path, !allChosen])))}><CheckboxIndicator /></Checkbox>
         </span>

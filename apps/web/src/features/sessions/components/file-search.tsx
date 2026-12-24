@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { WorkspaceEntry, WorkspaceScope } from '@yokai/workbench-contract';
 import { Button, FileTypeIcon, SearchField, Notice, Loading } from '@yokai/ui';
-import { workbenchClient } from '../../../platform/client';
+import { onPhone, workbenchClient } from '../../../platform/client';
 import { nameIn, splitName } from './workspace-names';
 
 /** The box above the file tree. While it holds text, its matches stand in the tree's place. */
@@ -28,8 +28,8 @@ export function FileSearch({ scope, roots, query, onQueryChange, onOpen }: {
   const current = wanted === asked;
 
   return <>
-    <div className="shrink-0 px-1 pt-1">
-      <SearchField label="Search files" value={query} maxLength={256} onChange={(event) => onQueryChange(event.target.value)}
+    <div className="phone-search shrink-0 px-1 pt-1">
+      <SearchField page={onPhone()} label="Search files" value={query} maxLength={256} onChange={(event) => onQueryChange(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Escape' && query) {
             event.preventDefault();
@@ -37,7 +37,7 @@ export function FileSearch({ scope, roots, query, onQueryChange, onOpen }: {
           } else if (event.key === 'Enter' && current && data?.entries[0]) onOpen(data.entries[0].path);
         }} />
     </div>
-    {wanted && <div className="min-h-0 flex-1 overflow-auto overscroll-contain p-1">
+    {wanted && <div className="dock-space min-h-0 flex-1 overflow-auto overscroll-contain p-1">
       {error ? <Notice form="line" className="px-2">{error.message}</Notice>
         : !data ? <Loading size="line" className="px-2">Searching</Loading>
           : !data.entries.length ? <p role="status" className="px-2 text-xs text-muted">No matching files.</p>

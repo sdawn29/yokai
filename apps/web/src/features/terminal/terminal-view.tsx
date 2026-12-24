@@ -192,11 +192,11 @@ export function TerminalView({ sessionId, slot }: { sessionId: string; slot: Wor
     <div className={`min-h-0 flex-1 overflow-hidden py-1 ps-2 ${error ? 'hidden' : ''}`}>
       <div ref={host} className="size-full" />
     </div>
-    {onPhone() && <div role="group" aria-label="Terminal keys" className="rule-t flex shrink-0 gap-1 p-2"
+    {onPhone() && <div role="group" aria-label="Terminal keys" className="phone-keys"
       // Taking the focus would put the phone's keyboard away.
       onPointerDown={(event) => event.preventDefault()}>
       {(['escape', 'tab', 'ctrl', ...terminalKeys.slice(2)] as const).map((key) => <Button key={key} variant="secondary"
-        className={`min-h-11 min-w-0 flex-1 px-0 ${key === 'ctrl' && ctrl ? 'bg-selected!' : ''}`}
+        className={`min-h-11 min-w-0 px-0 ${key === 'ctrl' && ctrl ? 'bg-selected!' : ''}`}
         aria-label={key === 'ctrl' ? 'Control' : keyNames[key]} aria-pressed={key === 'ctrl' ? ctrl : undefined}
         onClick={() => {
           if (key === 'ctrl') return setCtrl((down) => !down);

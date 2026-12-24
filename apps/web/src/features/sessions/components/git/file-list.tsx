@@ -95,7 +95,7 @@ export function FileList({ files, selected, flat, quiet, seen, limited, onSelect
   const closed = query ? shutInResults : shut;
   const open = paths(root).filter((path) => !closed.includes(path));
   return <>
-    <div className="flex shrink-0 items-center gap-1 px-2 pt-1">
+    <div className="phone-search flex shrink-0 items-center gap-1 px-2 pt-1">
       <SearchField className="flex-1" label="Filter files" shortcut="/" value={filter} onChange={(event) => { setFilter(event.currentTarget.value); setShutInResults([]); }}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && shown.length) onSelect(shown[0]!.path);

@@ -16,7 +16,7 @@ export function RenderedFile({ kind, text }: { kind: 'markdown' | 'html'; text: 
   const frame = useRef<HTMLIFrameElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   if (kind === 'markdown') return <div className="relative flex min-h-0 flex-1">
-    <div ref={scroller} aria-label="Rendered file" tabIndex={0} className="min-h-0 flex-1 overflow-auto overscroll-contain p-4 pe-10 text-sm">
+    <div ref={scroller} aria-label="Rendered file" tabIndex={0} className="dock-space min-h-0 flex-1 overflow-auto overscroll-contain p-4 pe-10 text-sm">
       <MarkdownReply text={frontMatter(text)} />
     </div>
     <OutlineMap scroller={scroller} text={text} />

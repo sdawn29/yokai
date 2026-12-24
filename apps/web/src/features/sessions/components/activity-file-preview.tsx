@@ -20,12 +20,12 @@ export function FileHeader({ path, display, actions, leading }: {
 }) {
   const split = Math.max(display.lastIndexOf('/'), display.lastIndexOf('\\'));
 
-  return <div className="rule-b flex h-10 shrink-0 items-center gap-1 px-3">
+  return <div className={leading ? 'flex shrink-0 items-center gap-1 px-1 pb-2' : 'rule-b flex h-10 shrink-0 items-center gap-1 px-3'}>
     {leading}
     <Tooltip text={path} side="bottom">
       {/* The tooltip trigger brings a button's border and fill; a heading has neither. */}
-      <h2 className="flex min-w-0 flex-1 items-center gap-2 border-0! bg-transparent! p-0! text-xs shadow-none!">
-        <FileTypeIcon path={display} />
+      <h2 className={`min-w-0 flex-1 border-0! bg-transparent! p-0! shadow-none! ${leading ? 'grid justify-start! justify-items-start text-start text-ui [&>span]:max-w-full [&>span:last-child]:text-caption' : 'flex items-center gap-2 text-xs'}`}>
+        {!leading && <FileTypeIcon path={display} />}
         <span className="min-w-0 shrink truncate font-semibold">{display.slice(split + 1)}</span>
         <span className="min-w-0 flex-1 truncate text-subtle">{display.slice(0, Math.max(0, split))}</span>
       </h2>
@@ -90,7 +90,7 @@ export function ActivityFilePreview({ path, file, error, focusPreview, scroll, o
     {error ? <Notice className="m-3" title="The file could not be opened">{error}</Notice>
       : file && wrapLines ? <pre ref={preview} aria-label="Selected file preview" tabIndex={0}
         onScroll={(event) => onScroll(event.currentTarget)}
-        className="file-source relative min-h-0 flex-1 overflow-auto overscroll-contain [overflow-anchor:none] font-mono text-xs leading-5">
+        className="file-source dock-space relative min-h-0 flex-1 overflow-auto overscroll-contain [overflow-anchor:none] font-mono text-xs leading-5">
         <code key={file.path} className="motion-change hljs block min-h-full py-2">
           {rows.map((row, index) => <span key={index} ref={index + 1 === selected ? target : undefined}
             className={`grid grid-cols-[3rem_minmax(0,1fr)] ${index + 1 === selected ? 'bg-selected' : ''}`}>
@@ -101,7 +101,7 @@ export function ActivityFilePreview({ path, file, error, focusPreview, scroll, o
       </pre>
       : file ? <pre ref={preview} aria-label="Selected file preview" tabIndex={0}
         onScroll={(event) => onScroll(event.currentTarget)}
-        className="file-source relative min-h-0 flex-1 overflow-auto overscroll-contain [overflow-anchor:none]
+        className="file-source dock-space relative min-h-0 flex-1 overflow-auto overscroll-contain [overflow-anchor:none]
           font-mono text-xs leading-5 whitespace-pre">
         <span key={file.path} className="motion-change grid w-max min-w-full grid-cols-[auto_1fr]">
           <span aria-hidden="true" data-line-numbers
