@@ -12,10 +12,10 @@ import { useLayout } from '../../../app/layout-state';
 import type { PeekTrigger } from '../../../app/layout-state';
 import { SidebarAction, SidebarGroupHeading } from '../../../app/sidebar';
 import { paths, sidebarWidthChoices } from '../../../config/constants';
-import { workbenchClient } from '../../../platform/client';
+import { usePhone, workbenchClient } from '../../../platform/client';
 import { SearchLauncher } from '../../command-palette';
 import { ContributionNav } from '../../extension-views';
-import { NewProjectDialog, projectFolderLabel, useProjects } from '../../projects';
+import { NewProjectDialog, projectTitle, useProjects } from '../../projects';
 import { Keys, useHint, useShortcut } from '../../shortcuts';
 import { useAgentSnapshot } from '../data/agent-queries';
 import { useSessionPreview } from '../preview-state';
@@ -26,6 +26,7 @@ import type { ThreadCommand } from '../thread-commands';
 import { useNow } from '../use-now';
 import { isAsking, threadActivity, threadAge, threadStates, threadStatus } from '../thread-status';
 import type { ThreadState } from '../thread-status';
+import { PhoneThreads } from './phone-threads';
 import { threadMenuItem } from './thread-menu';
 
 const marks: Record<ThreadState, { Shape: typeof CircleIcon; color: string }> = {
@@ -170,13 +171,20 @@ function ProjectThreadGroup({ project, title, threads, rest, open, active, overv
   </AccordionItem>;
 }
 
-export function SessionNavigation({ sessionId, sessions, projects, projectId, projectsError }: {
+interface NavigationProps {
   sessionId?: HomeSessionId;
   projectId?: string;
   sessions: AgentSessionView[];
   projects: Project[];
   projectsError?: Error | null;
-}) {
+}
+
+/** The threads and projects: a phone's left room, or the desktop's sidebar. */
+export function SessionNavigation(props: NavigationProps) {
+  return usePhone() ? <PhoneThreads {...props} /> : <SidebarNavigation {...props} />;
+}
+
+function SidebarNavigation({ sessionId, sessions, projects, projectId, projectsError }: NavigationProps) {
   const navigate = useNavigate();
   const desktop = workbenchClient.mode === 'desktop';
   const now = useNow();
@@ -195,11 +203,6 @@ export function SessionNavigation({ sessionId, sessions, projects, projectId, pr
   const live = sessions.filter(({ archived }) => !archived);
   const archived = sessions.filter((session) => session.archived);
   const knownProjects = new Set(projects.map(({ id }) => id));
-  const projectTitle = (project: Project) => {
-    const duplicate = projects.some((item) => item.id !== project.id && item.name === project.name);
-    const folder = project.folders[0];
-    return duplicate && folder ? project.name + ' · ' + projectFolderLabel(folder) : project.name;
-  };
   const projectName = (session: AgentSessionView) => projects.find(({ id }) => id === session.projectId)?.name;
   const age = (session: AgentSessionView) => {
     const at = threadActivity(session);
@@ -331,7 +334,7 @@ export function SessionNavigation({ sessionId, sessions, projects, projectId, pr
             setProjectExpansion(Object.fromEntries(projects.filter(({ id }) => value.includes(id) !== openProjects.includes(id))
               .map(({ id }) => [id, value.includes(id)])));
           }}>
-            {projects.map((project) => <ProjectThreadGroup key={project.id} project={project} title={projectTitle(project)}
+            {projects.map((project) => <ProjectThreadGroup key={project.id} project={project} title={projectTitle(project, projects)}
               threads={live.filter((item) => item.projectId === project.id)} rest={rest.filter((item) => item.projectId === project.id)}
               open={isOpen(project.id)} active={activeProjectId === project.id} overview={projectId === project.id && !sessionId}
               row={row(age)} onNewThread={() => newThread(project.id)} />)}

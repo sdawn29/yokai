@@ -603,6 +603,17 @@
   opacity: 1;
   &:not([data-slot="popover-content"]) { padding-inline: 0.75rem; }
   &[data-slot="dialog-content"] { padding-inline: 1.25rem; }
+  /* Search keeps its height, so that it does not jump with every letter. */
+  &.ui-command {
+    inset: auto 0 0;
+    height: min(88dvh, var(--available-height));
+    padding: 0 0 env(safe-area-inset-bottom);
+    gap: 0;
+    /* What it says is for a keyboard. */
+    footer { display: none; }
+  }
+  .ui-command-filters { display: flex; gap: 0.5rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .ui-command-filters > * { flex-shrink: 0; }
   &::before {
     content: "";
     display: block;

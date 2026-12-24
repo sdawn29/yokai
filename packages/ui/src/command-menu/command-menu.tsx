@@ -66,9 +66,9 @@ export function CommandMenu({ open, onOpenChange, groups, onSelect, filters, que
     if (!next) onQueryChange('');
   }
 
-  return <Dialog open={open} onOpenChange={changeOpen}>
+  return <Dialog presentation="auto" open={open} onOpenChange={changeOpen}>
     <DialogBackdrop className="ui-dialog-backdrop backdrop-blur-xs"/>
-    <DialogContent initialFocus={'#' + inputId} className="ui-dialog-surface fixed inset-auto top-[min(14dvh,7rem)] left-1/2 z-50 m-0 flex h-[min(26.25rem,84dvh)] flex-col w-[min(40rem,calc(100%-1rem))] -translate-x-1/2 overflow-hidden p-0"
+    <DialogContent initialFocus={'#' + inputId} className="ui-command ui-dialog-surface fixed inset-x-0 top-[min(14dvh,7rem)] bottom-auto z-50 mx-auto my-0 flex h-[min(26.25rem,84dvh)] flex-col w-[min(40rem,calc(100%-1rem))] overflow-hidden p-0"
       onKeyDownCapture={event => {
         if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
           event.preventDefault();
@@ -92,7 +92,7 @@ export function CommandMenu({ open, onOpenChange, groups, onSelect, filters, que
             className="ui-focus-delegate min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-ink placeholder:text-subtle"/>
           <DialogClose render={<IconButton label="Close search" shortcut="Esc" side="bottom"><XIcon /></IconButton>} />
         </div>
-        {filters && <div className="rule-b grid shrink-0 grid-cols-3 gap-1 px-3 py-2 min-[520px]:flex">
+        {filters && <div className="ui-command-filters rule-b grid shrink-0 grid-cols-3 gap-1 px-3 py-2 min-[520px]:flex">
           {filters.names.map(name => <BaseButton key={name} aria-pressed={scope === name}
             onClick={() => { filters.onChange(name); input.current?.focus(); }}
             className="h-control rounded-control border-0 bg-transparent px-3 text-xs font-medium text-muted hover:bg-raised aria-pressed:bg-selected aria-pressed:text-ink">{name}</BaseButton>)}

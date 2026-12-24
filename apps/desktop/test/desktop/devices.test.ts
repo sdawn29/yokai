@@ -134,6 +134,35 @@ test('a phone is paired and removed from Settings, and Yokai stays while remote 
   await shot('12-phone-project-added', phone);
   await phone.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
 
+  // The list is narrowed to a project, and a thread that needs an answer is a face above it whatever the filter.
+  const all = phone.getByRole('list', { name: 'All threads' });
+  await phone.getByRole('group', { name: 'Projects' }).getByRole('button', { name: 'No project' }).click();
+  await all.getByRole('link', { name: /^Files conversation/ }).waitFor({ state: 'hidden' });
+  await phone.getByRole('button', { name: 'All', exact: true }).click();
+  await all.getByRole('link', { name: /^Files conversation/ }).click();
+  await rested();
+  await phone.getByRole('combobox', { name: 'Scenario', exact: true }).click();
+  await phone.getByRole('option', { name: /approval/i }).click();
+  await message.fill('Change another file');
+  await send.click();
+  await allow.waitFor({ timeout: 15_000 });
+  await threads.click();
+  await rested();
+  await phone.getByRole('button', { name: 'No project' }).click();
+  await phone.getByRole('list', { name: 'Happening now' }).getByRole('link', { name: /^Files conversation.*Needs you/ }).click();
+  await rested();
+  await allow.click();
+  await allow.waitFor({ state: 'hidden' });
+  await threads.click();
+  await rested();
+  await phone.getByRole('button', { name: 'All', exact: true }).click();
+  // Search opens from the list too.
+  await phone.getByRole('button', { name: 'Search', exact: true }).click();
+  await phone.getByRole('combobox', { name: 'Search conversations and commands' }).fill('Files conv');
+  await phone.getByRole('option', { name: /Files conversation/ }).waitFor();
+  await shot('13-phone-search', phone);
+  await phone.keyboard.press('Escape');
+
   // A phone shows the tree or the file, and comes back to the tree.
   await phone.getByRole('link', { name: /^Files conversation/ }).click();
   await phone.getByRole('button', { name: 'Workspace', exact: true }).click();

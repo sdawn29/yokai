@@ -602,7 +602,7 @@
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
 
-  .size-control > svg:only-of-type, .size-main > svg { width: 1.375rem; height: 1.375rem; }
+  .size-control > svg:only-of-type, .size-main > svg, .section-nav-link > svg { width: 1.375rem; height: 1.375rem; }
   :is(code, pre) { font-size: 0.8125rem; line-height: 1.25rem; }
 
   /* The one floating material: the header's buttons and the message box, over a page that scrolls beneath. */
@@ -691,6 +691,38 @@
   [data-dock] > div:last-child > button { flex: 1 0 auto; min-height: 3rem; padding-inline: 0.75rem; border-radius: var(--radius-field); }
   [data-dock] > div:last-child > button[aria-expanded] { flex-basis: 100%; min-height: 2.75rem; }
   [data-dock] label { min-height: 2.75rem; }
+
+  /* The left room: faces for what is happening now, then every thread. */
+  [data-room="left"]:has(.phone-threads) { padding-block: 0; background: var(--color-canvas); }
+  .context-sidebar:has(.phone-threads) { position: relative; background: transparent; }
+  .phone-threads {
+    position: absolute;
+    inset: 0;
+    overflow: hidden auto;
+    overscroll-behavior-y: contain;
+    padding-block: var(--phone-top) calc(var(--phone-bottom) + 5.5rem);
+    mask-image: linear-gradient(transparent, black var(--phone-top), black calc(100% - var(--phone-bottom) - 5rem), transparent calc(100% - var(--phone-bottom)));
+  }
+  .ui-dialog-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .phone-threads a { text-decoration: none; }
+  :is(.phone-face, .phone-thread > a) { color: var(--color-ink); }
+  .phone-face { display: grid; justify-items: center; gap: 0.5rem; padding: 0.5rem 0.25rem; border-radius: var(--radius-surface); text-align: center; }
+  .phone-face > svg { animation: none; }
+  .phone-face:active, .phone-thread:has(> a:active), .phone-row:active { background: color-mix(in oklab, var(--color-ink) 5%, transparent); }
+  .phone-chips { display: flex; gap: 0.5rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 0.75rem 1.25rem; }
+  .phone-chips > * { flex-shrink: 0; border-radius: var(--radius-control); background: color-mix(in oklab, var(--color-ink) 6%, transparent); color: var(--color-muted); }
+  .phone-chip { min-height: 2.75rem; border: 0; padding-inline: 0.75rem; font-size: var(--text-xs); }
+  .phone-chip[aria-pressed="true"] { background: var(--color-ink); color: var(--color-canvas); font-weight: 600; }
+  .phone-thread { display: flex; align-items: flex-start; padding-inline: 1.25rem 0.25rem; }
+  .phone-thread + .phone-thread > a { box-shadow: 0 calc(-1 * var(--ui-rule-width)) var(--color-line); }
+  .phone-thread > button { margin-top: 0.25rem; }
+  .phone-row { display: flex; width: 100%; min-height: 3.25rem; align-items: center; gap: 0.75rem; border: 0; padding-inline: 1.25rem; background: transparent; color: var(--color-muted); font-size: var(--text-xs); text-align: start; }
+  .phone-row > svg { flex-shrink: 0; }
+  .phone-dock { position: absolute; inset: auto 0.75rem var(--phone-bottom); display: flex; gap: 0.5rem; }
+  .phone-dock svg { width: 1.375rem; height: 1.375rem; }
+  .phone-dock > * { height: 3.25rem; border-radius: var(--radius-overlay); }
+  .phone-dock > .glass { flex: 1; justify-content: flex-start; gap: 0.75rem; padding-inline: 1rem; color: var(--color-muted); font-size: var(--text-ui); }
+  .phone-dock > button:last-child { width: 3.25rem; padding: 0; box-shadow: var(--glass-shadow); }
 
   .offline-island { position: fixed; inset: auto 0.75rem calc(100% - var(--viewport-top, 0px) - var(--viewport-height, 100%) + var(--phone-bottom)); z-index: 40; gap: 0.75rem; padding: 1rem; border-radius: 1.625rem; background: var(--color-panel); }
   .welcome-mark { justify-content: center; gap: 1.5rem; }

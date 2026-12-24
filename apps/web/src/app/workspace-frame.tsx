@@ -3,11 +3,11 @@ import { useLayoutEffect, useEffect, useRef, useState, Fragment } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { macWindowChrome } from '@yokai/workbench-contract';
-import { ChevronRightIcon, ComposeIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightOpenIcon, SettingsIcon, Tooltip, IconButton, Button } from '@yokai/ui';
+import { ChevronRightIcon, ComposeIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightOpenIcon, Tooltip, IconButton, Button } from '@yokai/ui';
 import { paths, sidebarLayout } from '../config/constants';
 import { SidebarExtras, useOthersWaiting } from '../features/sessions';
 import { useSessionPreview } from '../features/sessions/preview-state';
-import { UpdatesDialog, useWaitingUpdates } from '../features/settings/components/provider-updates';
+import { UpdatesDialog } from '../features/settings/components/provider-updates';
 import { useHint, useShortcut } from '../features/shortcuts';
 import { nativeTrafficLights, onPhone, remote, subscribeToFullscreen, usePhone, workbenchClient } from '../platform/client';
 import { YokaiMark } from './yokai-mark';
@@ -17,6 +17,7 @@ import { usePaneDrag } from './pane-drag';
 import { slidePane } from './pane-motion';
 import { useRooms } from './rooms';
 import type { Room } from './rooms';
+import { SettingsLink } from './settings-link';
 import { useSidebarLayout } from './sidebar-layout';
 import { SidebarResizeHandle } from './sidebar-resize-handle';
 
@@ -234,12 +235,9 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
   useShortcut('view.fullView', canFull ? () => changeFull(!full, true) : undefined);
   const leftHint = useHint('view.leftSidebar');
   const rightHint = useHint('view.rightSidebar');
-  const settingsHint = useHint('app.settings');
   const newHint = useHint('thread.new');
   const homeHint = useHint('nav.home');
   const navigate = useNavigate();
-  const updates = useWaitingUpdates().length;
-  const settingsLabel = updates === 0 ? 'Settings' : `Settings, ${updates} provider ${updates === 1 ? 'update' : 'updates'}`;
 
   return <div className="workspace-shell" ref={resize.shellRef} style={style}
     data-remote={remote || undefined} data-native-traffic-lights={nativeTrafficLights} data-fullscreen={fullscreen} data-left-open={phone || leftOpen}
@@ -247,7 +245,8 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
     data-pane-drag={drag && (drag.over ? 'over' : 'docked')} data-pane-armed={drag?.armed}
     data-left-docked={phone || resize.leftDocked} data-right-docked={phone || resize.rightDocked}>
     <aside id="workbench-sidebar" aria-label="Workbench sidebar" data-room="left" tabIndex={phone ? -1 : undefined} inert={phone && room !== 'left'}>
-      <header className="sidebar-header">
+      {/* The phone's threads bring their own. */}
+      {!(phone && section !== 'Settings') && <header className="sidebar-header">
         <div className="sidebar-toolbar">
           <div className="flex shrink-0 items-center gap-1">
             <IconButton label={leftOpen ? 'Collapse left sidebar' : 'Expand left sidebar'} shortcut={leftHint.text} side="bottom"
@@ -262,7 +261,7 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
           </div>
           {(leftOpen || phone) && <HistoryControls />}
         </div>
-      </header>
+      </header>}
       {!leftOpen && !phone && <div aria-hidden="true" className="sidebar-peek-edge" onPointerEnter={() => enterPeek('edge')} onPointerLeave={leavePeek} />}
       <div className="sidebar-panes">
         <div id={panelId} className="context-sidebar" data-peek={peek} inert={!phone && ((!leftOpen && !peek) || (full && !sidebarShown && !peek))}
@@ -271,16 +270,12 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
           onClick={(event) => { if (onPhone() && (event.target as Element).closest('a')) setLeftOpen(false); }}
           onPointerEnter={stopPeek} onPointerLeave={leavePeek}>
           {sidebar}
-          <footer className="sidebar-footer">
+          {!(phone && section !== 'Settings') && <footer className="sidebar-footer">
             <Tooltip text="Home" shortcut={homeHint.text} side="top"><Link to={paths.home} search={lastHome} className="sidebar-home" aria-label="Home" aria-keyshortcuts={homeHint.aria}>
               <span role="img" aria-label="Yokai" className="sidebar-brand"><YokaiMark />yokai</span>
             </Link></Tooltip>
-            <Tooltip text={settingsLabel} shortcut={settingsHint.text} side="top"><Link to={paths.settings} className="section-nav-link relative" aria-label={settingsLabel} aria-keyshortcuts={settingsHint.aria}
-              aria-current={section === 'Settings' ? 'page' : undefined}>
-              <SettingsIcon size={16} />
-              {updates > 0 && <span aria-hidden="true" className="absolute end-1 top-1 size-1.5 rounded-full ui-round bg-info" />}
-            </Link></Tooltip>
-          </footer>
+            <SettingsLink current={section === 'Settings'} />
+          </footer>}
         </div>
       </div>
     </aside>
