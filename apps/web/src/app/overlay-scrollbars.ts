@@ -38,6 +38,8 @@ export function overlayScrollbars(root: Document) {
   const place = () => {
     if (!target?.isConnected) return hide();
     const style = getComputedStyle(target);
+    // Screens swiped one at a time, such as a phone's rooms and sheets, have no place along them to show.
+    if (style.scrollSnapType.includes('mandatory')) return hide();
     const wanted = { y: /auto|scroll|overlay/.test(style.overflowY), x: /auto|scroll|overlay/.test(style.overflowX) };
     const { box, scrollWidth, scrollHeight, scrollLeft, scrollTop } = measure(target);
     const needs = { y: wanted.y && scrollHeight > box.height + 1, x: wanted.x && scrollWidth > box.width + 1 };

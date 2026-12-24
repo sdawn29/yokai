@@ -110,6 +110,7 @@ export const useLayout = create<LayoutState>()(persist((set) => ({
     if (!parsed.success) return current;
     // A value an earlier version did not save keeps its default.
     const saved = Object.fromEntries(Object.entries(parsed.data).filter(([, value]) => value !== undefined));
-    return { ...current, ...saved };
+    // A phone opens on the page, wherever it was left.
+    return { ...current, ...saved, ...(onPhone() && { leftOpen: false, summaryOpen: false }) };
   },
 }));

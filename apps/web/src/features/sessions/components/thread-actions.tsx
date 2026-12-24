@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { ActionMenu, CheckIcon, ComposeIcon, CopyIcon, DiffIcon, EllipsisIcon, TitleIcon, FolderIcon } from '@yokai/ui';
+import { ActionMenu, CheckIcon, ComposeIcon, CopyIcon, DiffIcon, EllipsisIcon, TitleIcon, FolderIcon, SummaryIcon } from '@yokai/ui';
 import type { AgentSessionView } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
 import { useHint, useShortcut } from '../../shortcuts';
@@ -9,8 +10,12 @@ import { useThreadCommands } from '../thread-commands';
 import type { ThreadCommand } from '../thread-commands';
 import { threadMenuItem } from './thread-menu';
 
-export function ThreadActions({ session, onShow, onError }: {
+export function ThreadActions({ session, title, onShow, onSummary, onError }: {
   session: AgentSessionView;
+  /** What opens the menu, in place of an icon. */
+  title?: ReactNode;
+  /** Set where the Summary has no button of its own. */
+  onSummary?(): void;
   onShow(tab: 'changes' | 'files'): void;
   onError(message: string): void;
 }) {
@@ -35,7 +40,8 @@ export function ThreadActions({ session, onShow, onError }: {
   }
 
   function act(value: string) {
-    if (value === 'changes' || value === 'files') onShow(value);
+    if (value === 'summary') onSummary?.();
+    else if (value === 'changes' || value === 'files') onShow(value);
     else if (value === 'copy-title') void copy(session.title);
     else if (value === 'copy-reply' && reply) void copy(reply);
     else if (value === 'new') void navigate({ to: paths.home, search: { session: 'new', project: session.projectId } });
@@ -51,9 +57,10 @@ export function ThreadActions({ session, onShow, onError }: {
   const command = (value: ThreadCommand) => threadMenuItem(session, value, thread);
 
   return <>
-    <ActionMenu label="Thread actions" triggerId="thread-actions" trigger={copied ? <CheckIcon size={16} className="ui-feedback" /> : <EllipsisIcon size={16} />}
+    <ActionMenu label="Thread actions" triggerId="thread-actions" trigger={copied ? <CheckIcon size={16} className="ui-feedback" /> : title ?? <EllipsisIcon size={16} />}
       items={[
         { value: 'new', shortcut: shortcuts.new, label: 'New thread', icon: <ComposeIcon size={16} /> },
+        ...(onSummary ? [{ value: 'summary', label: 'Summary', icon: <SummaryIcon size={16} /> }] : []),
         command('reply'), command('rename'), command('pin'), command('unread'),
         { value: 'changes', shortcut: shortcuts.changes, label: 'Review changes', icon: <DiffIcon size={16} />, separated: true },
         { value: 'files', shortcut: shortcuts.files, label: 'Browse files', icon: <FolderIcon size={16} /> },

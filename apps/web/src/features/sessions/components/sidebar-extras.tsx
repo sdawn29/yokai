@@ -4,7 +4,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { Button, createToaster, Modal, Toast, ToastClose, ToastRegion, ToastTitle, XIcon, IconButton } from '@yokai/ui';
 import type { AgentSessionView } from '@yokai/workbench-contract';
 import { useLayout } from '../../../app/layout-state';
-import { onPhone } from '../../../platform/client';
+import { onPhone, usePhone } from '../../../platform/client';
 import { paths } from '../../../config/constants';
 import { useShortcut } from '../../shortcuts';
 import { useUpdateAgentSession } from '../data/agent-mutations';
@@ -17,6 +17,13 @@ import { ThreadDialogs } from './thread-dialogs';
 const toaster = createToaster({ duration: 8000 });
 /** What each thread was last seen asking, kept across pages so nothing is announced twice. */
 const seen = new Map<string, ThreadState | undefined>();
+
+/** Whether a thread other than the one open is waiting for an answer. */
+export function useOthersWaiting() {
+  const sessions = useAgentSnapshot().data?.sessions;
+  const search = useRouterState({ select: (state) => state.location.search }) as { session?: string };
+  return Boolean(sessions?.some((session) => session.id !== search.session && !session.archived && threadStatus(session)?.state === 'needs'));
+}
 
 /** What the sidebar needs whether or not it is in view: dialogs, the recent switcher and notices. */
 export function SidebarExtras() {
@@ -58,6 +65,7 @@ function RecentThreads({ sessions }: { sessions: AgentSessionView[] }) {
 function Notices({ sessions, current }: { sessions?: AgentSessionView[]; current?: string }) {
   const navigate = useNavigate();
   const update = useUpdateAgentSession();
+  const phone = usePhone();
   const hidden = useLayout((state) => !state.leftOpen);
   const alerts = useLayout((state) => state.sidebarAlerts);
   const quiet = useLayout((state) => state.doNotDisturb);
@@ -83,7 +91,7 @@ function Notices({ sessions, current }: { sessions?: AgentSessionView[]; current
     noteArchived(undefined);
   }, [archived, noteArchived]);
 
-  return <ToastRegion toaster={toaster} side="bottom" align="end" expanded shortcut={null} className="thread-notices">
+  return <ToastRegion toaster={toaster} side={phone ? 'top' : 'bottom'} align="end" expanded shortcut={null} className="thread-notices">
     {(item) => {
       const [kind, id = ''] = String(item.data).split(':');
       return <Toast className="ui-overlay-surface flex-nowrap items-center gap-2 rounded-surface px-3 py-2 text-ui shadow-overlay">

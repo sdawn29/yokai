@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { matchesSheet } from '@ui-sdk/core';
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/react/dialog';
 
 const layouts = {
@@ -16,7 +17,7 @@ export function Modal({ open, onOpenChange, title, initialFocus, finalFocus, dis
   layout?: keyof typeof layouts;
   children: ReactNode;
 }) {
-  return <Dialog open={open} onOpenChange={onOpenChange} dismissible={dismissible} closeOnOutsidePress={false}>
+  return <Dialog presentation={layout === 'form' ? 'auto' : 'dialog'} open={open} onOpenChange={onOpenChange} dismissible={dismissible} closeOnOutsidePress={layout === 'form' && matchesSheet()}>
     <DialogBackdrop className="ui-dialog-backdrop motion-safe:transition-opacity motion-safe:duration-200 motion-safe:data-ending-style:duration-120 motion-safe:ease-out data-starting-style:opacity-0 data-ending-style:opacity-0" />
     <DialogContent initialFocus={initialFocus} finalFocus={finalFocus}
       className={layouts[layout]}>

@@ -4,6 +4,7 @@ import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockSc
 import type { AccessLevel, AgentModelSettings, AgentSessionView, MockScenario, NativeModels, AgentAttachment } from '@yokai/workbench-contract';
 import { ArrowDownIcon, Button, ClockIcon, IconButton, Select, SlidersIcon, StopIcon, Tooltip, Notice, XIcon } from '@yokai/ui';
 import { paths } from '../../../config/constants';
+import { usePhone } from '../../../platform/client';
 import { useHint, useShortcut } from '../../shortcuts';
 import { YokaiMark } from '../../../app/yokai-mark';
 import { useAgentAction, useForkAgentSession } from '../data/agent-mutations';
@@ -29,7 +30,7 @@ import { PendingQuestion, QuestionRecord } from './question-card';
 import { ChangedFiles } from './changed-files';
 import { TurnImages } from './turn-images';
 import { TurnVisual } from './turn-visuals';
-import { LiveStatus, TurnReaction } from './live-status';
+import { LiveStatus, LiveStrip, TurnReaction } from './live-status';
 import { AgentWorkLink, isActive } from './agent-work';
 import { PlanDock } from './plan-dock';
 import { TurnActivity } from './turn-activity';
@@ -43,7 +44,7 @@ const scenarios = [
   { value: 'failure', label: 'Simulate failure' },
 ];
 
-export function AgentConversation({ session, grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, openFile, viewChanges, openPath, openSubagents, runCommand }: {
+export function AgentConversation({ session, grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, openFile, viewChanges, openPath, openSubagents, openSummary, runCommand }: {
   session: AgentSessionView;
   grokAvailable: boolean;
   codexAvailable: boolean;
@@ -54,11 +55,13 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   viewChanges(turnId: string): void;
   /** Opens a file a reply links to. */
   openPath(path: string, line?: number): void;
+  openSummary(): void;
   /** Shows the Subagents tab. */
   openSubagents(): void;
   /** Absent where there is no terminal. */
   runCommand?(command: string): Promise<void>;
 }) {
+  const phone = usePhone();
   const draft = useSessionPreview((state) => state.drafts[session.id] ?? '');
   const attachments = useSessionPreview((state) => state.attachments[session.id]);
   const setAttachments = useSessionPreview((state) => state.setAttachments);
@@ -77,6 +80,15 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const log = useRef<HTMLDivElement>(null);
   const composerInput = useRef<HTMLDivElement>(null);
   const { away, follow, onScroll, onClickCapture } = useFollowEnd(log, session.id);
+  const dock = useRef<HTMLDivElement>(null);
+  // On a phone the message box floats over the thread, which ends where the box begins.
+  useEffect(() => {
+    const box = dock.current;
+    if (!phone || !box) return;
+    const observer = new ResizeObserver(() => log.current?.style.setProperty('--dock-height', box.offsetHeight + 'px'));
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [phone]);
   const prompts = useMemo(() => promptHistory(session.turns), [session.turns]);
   const find = useThreadFind(session.turns, log, follow);
   // Every reply reads this, so it stays one object while the callbacks behind it change.
@@ -263,7 +275,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   }
 
   return <>
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div className="conversation-view relative flex min-h-0 flex-1 flex-col">
     {find.bar}
     <div ref={log} className="motion-change conversation-scroll flex flex-1 flex-col"
       role="log" aria-label="Agent conversation" aria-live="off" tabIndex={0}
@@ -329,7 +341,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
                 <ChangedFiles turn={turn} onViewChanges={() => viewChanges(turn.id)} />
               </div>}
               <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 empty:hidden">
-                {turn.status === 'running' ? <LiveStatus turn={turn} logged={end?.kind === 'activity' && Boolean(end.calls.length || end.thoughts.length)} /> : <div className="after-reply">
+                {turn.status === 'running' ? !phone && <LiveStatus turn={turn} logged={end?.kind === 'activity' && Boolean(end.calls.length || end.thoughts.length)} /> : <div className="after-reply">
                   <ReplyActions response={turn.response}
                     // When the reply finished.
                     sentAt={turn.startedAt === undefined ? undefined : turn.startedAt + (turn.elapsedMs ?? 0)}
@@ -357,6 +369,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       </div>
     </div>
     </div>
+    <div ref={dock} className="conversation-dock">
     {away && <div className="relative h-0 shrink-0">
       <Button variant="secondary" onClick={jumpToLatest}
         className="reveal-detail absolute bottom-2 left-1/2 -translate-x-1/2 gap-2 rounded-control text-xs shadow-overlay">
@@ -412,7 +425,8 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
             log.current?.focus();
             actions.mutate({ type: 'question', args: { sessionId: session.id, turnId: active.id, questionId: question.id, answers } });
           }} /> : undefined}
-      top={session.queued || plan || turnWork?.length ? <>
+      top={session.queued || plan || turnWork?.length || (phone && active) ? <>
+        {phone && active && <LiveStrip turn={active} onOpen={openSummary} />}
         {plan && <PlanDock key={active?.id} plan={plan} />}
         {turnWork?.length ? <AgentWorkLink work={turnWork} onOpen={openSubagents} /> : null}
         {session.queued && <div className="flex min-h-7.5 min-w-0 items-center gap-2 ps-2">
@@ -461,14 +475,15 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
           {providerName} will answer the next message in a fresh agent session. Include any earlier context it needs.
         </p>}
       </>}
-      context={(isMock || session.projectId) && <>{isMock && <Select label="Scenario" variant="outline" value={scenario} items={scenarios} disabled={busy}
+      context={(isMock || (session.projectId && !phone)) && <>{isMock && <Select label="Scenario" variant="outline" value={scenario} items={scenarios} disabled={busy}
         icon={<SlidersIcon size={16} />} side="top" onValueChange={(value) => setScenario(mockScenario.parse(value))} />}
-        {session.projectId && <ComposerBranch scope={{ kind: 'thread', sessionId: session.id }} stamp={`${active?.id ?? ''}:${busy}`} />}</>}
+        {session.projectId && !phone && <ComposerBranch scope={{ kind: 'thread', sessionId: session.id }} stamp={`${active?.id ?? ''}:${busy}`} />}</>}
       options={!isMock || groups.length > 1 ? <ModelPicker value={modelValue} disabled={busy || pickerLocked}
         agents={groups} settings={session.modelSettings} scope={{ kind: 'thread', sessionId: session.id }}
         switchNotice={session.turns.length ? 'Switching agent starts a fresh session.' : undefined}
         onConfigureChange={setConfiguringModel} onValueChange={chooseModel} /> : undefined}
       activeControl={active && <Tooltip text="Stop response" shortcut={stopHint.text}><Button type="button" variant="danger" className="size-main! shrink-0 p-0!" disabled={actions.isPending}
         aria-label="Stop response" aria-keyshortcuts={stopHint.aria} onClick={stop} /></Tooltip>} />
+    </div>
   </>;
 }

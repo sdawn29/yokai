@@ -15,6 +15,7 @@ import { AccessSelect, accessOptions } from './access-select';
 import type { AccessChoice } from './access-select';
 import { useSlashCommands } from './use-slash-commands';
 import type { SlashContext } from './use-slash-commands';
+import { usePhone } from '../../../platform/client';
 import { useComposerMotion } from '../../../app/workbench-motion';
 import { reducedMotion } from '../../../app/motion';
 
@@ -56,6 +57,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
     refusedBy?: string;
   };
 }) {
+  const phone = usePhone();
   const localInput = useRef<HTMLDivElement>(null);
   const input = inputRef ?? localInput;
   useComposerMotion(input);
@@ -126,9 +128,38 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   const sendHint = useHint('composer.send');
   const hintId = useId();
   const pending = Boolean(sending);
-  const showEnter = sendHint.aria === 'Enter';
-  const showHint = pending || (followUp ? !reading && !disabled && !blocked : !activeControl && canSend && !showEnter && sendHint.text);
+  const showEnter = !phone && sendHint.aria === 'Enter';
+  const showHint = pending || !phone && (followUp ? !reading && !disabled && !blocked : !activeControl && canSend && !showEnter && sendHint.text);
   const shortcut = sendHint.text;
+  const island = useRef<HTMLElement>(null);
+  const shape = useRef({ asked: false, height: 0 });
+  // A phone's box holds the request too, and grows or shrinks into it.
+  useLayoutEffect(() => {
+    const box = island.current;
+    if (!box || !phone) return;
+    const before = shape.current;
+    shape.current = { asked: Boolean(request), height: box.offsetHeight };
+    if (before.height && before.asked !== shape.current.asked && !reducedMotion()) {
+      box.animate([{ height: before.height + 'px' }, { height: box.offsetHeight + 'px' }], { duration: 380, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
+    }
+  });
+  const where = context && <div ref={contextSlot} className="flex min-w-0 max-w-full items-center gap-2">{context}</div>;
+  const choices = <>
+    {/* The switch sits in a menu, so an active plan stays in view here. */}
+    {plan?.active && <BaseButton type="button" aria-label="Turn off Plan mode" disabled={plan.disabled}
+      className="ui-chip ui-press text-info enabled:hover:bg-raised disabled:opacity-60"
+      onClick={() => { input.current?.focus(); plan.onChange(false); }}>
+      <ListChecksIcon size={16} />Plan<XIcon size={12} />
+    </BaseButton>}
+    {ask?.active && <BaseButton type="button" aria-label="Turn off Q&A mode" disabled={ask.disabled}
+      className="ui-chip ui-press text-info enabled:hover:bg-raised disabled:opacity-60"
+      onClick={() => { input.current?.focus(); ask.onChange(false); }}>
+      <QuestionIcon size={16} />Q&amp;A<XIcon size={12} />
+    </BaseButton>}
+    {!phone && <span className="flex-1" />}
+    <div ref={accessSlot} className="contents">{access && <AccessSelect {...access} />}</div>
+    <div ref={optionsSlot} className="contents">{options}</div>
+  </>;
   return <div className={`session-composer conversation-column pb-3 ${request ? 'flex min-h-0 flex-col' : 'shrink-0'}`}>
     <div className="composer-notices shrink-0">
       {feedback}
@@ -137,10 +168,10 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
         <ClockIcon size={16} />History {recalled + 1} of {history.length}
       </div>}
     </div>
-    <section aria-label="Message composer" className="@container flex min-h-0 min-w-0 flex-col gap-2">
+    <section ref={island} aria-label="Message composer" className="composer-island @container flex min-h-0 min-w-0 flex-col gap-2">
       {request}
       <SlashMenu field={{ value: draft, onChange: onDraft, codec: mentionCodec, limit }} files={mentions} groups={commands.groups} overview={commands.overview} status={commands.status} anchor={surface} onOpenChange={commands.onOpenChange}>
-      <form ref={setSurface} hidden={Boolean(request)} className="ui-squircle ui-focus-proxy relative min-w-0 rounded-surface border border-solid border-line bg-sidebar" onSubmit={(event) => {
+      <form ref={setSurface} hidden={Boolean(request)} className="composer-box ui-squircle ui-focus-proxy relative min-w-0 rounded-surface border border-solid border-line bg-sidebar" onSubmit={(event) => {
         event.preventDefault();
         if (!canSend) return;
         input.current?.focus();
@@ -168,7 +199,8 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
               input.current?.focus();
             }} />
         </div>}
-        <div className={`flex min-w-0 flex-wrap items-end gap-x-2 gap-y-1 p-2 ${addable ? '' : 'ps-0'}`}>
+        <div className={`flex min-w-0 flex-wrap items-end gap-x-2 gap-y-1 p-2 ${addable || phone ? '' : 'ps-0'}`}>
+        {phone && where && <div className="-order-2 min-w-0 basis-full">{where}</div>}
         {addable && <ActionMenu label="Add" hint={plan || ask || access ? 'Files, mode and access' : 'Attach files'} trigger={<PlusIcon size={16} />}
           size="main" side="top" align="start" items={additions}
           onAction={(value) => {
@@ -204,12 +236,14 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
               }
               return;
             }
+            // A phone's keyboard has no Shift and Return together, so Return starts a line there and the button sends.
+            if (phone && event.key === 'Enter') return;
             if (isShortcut('composer.send', event.nativeEvent)) {
               event.preventDefault();
               event.stopPropagation();
               if (canSend && !event.repeat) event.currentTarget.closest('form')?.requestSubmit();
             }
-          }} className={`${addable ? 'px-1' : 'px-4'} max-h-40 min-h-8 min-w-0 flex-1 py-1.5 text-ui leading-5`} />
+          }} className={`max-h-40 min-w-0 ${phone ? '-order-1 min-h-control basis-full px-2 py-2 text-chat' : `${addable ? 'px-1' : 'px-4'} min-h-8 flex-1 py-1.5 text-ui leading-5`}`} />
         {showHint && <span id={hintId} className={`order-last flex basis-full items-center gap-2 text-caption text-muted ${addable ? 'ps-11' : 'ps-4'} @lg:order-none @lg:h-8 @lg:basis-auto @lg:ps-0`}>
           {pending ? <span role="status">{followUp === 'queue' ? 'Queueing' : 'Steering'}</span> : shortcut ? <>
             <Keycaps keys={shortcut} />
@@ -217,7 +251,8 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
             {followUp ? `to ${followUp}` : 'to send'}
           </> : 'Set a Send message shortcut in Settings to steer.'}
         </span>}
-        <div className="flex h-8 shrink-0 items-center gap-2">
+        {phone && <div className="composer-choices flex min-w-0 flex-1 items-center">{choices}</div>}
+        <div className="flex h-main shrink-0 items-center gap-2">
           {draft.length >= limit * 0.9 && <span aria-label={`${draft.length} of ${limit} characters`}
             className="text-xs tabular-nums text-muted">{draft.length}/{limit}</span>}
           <div className="composer-action relative grid size-main place-items-center" data-running={Boolean(activeControl)}>
@@ -238,23 +273,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
       </SlashMenu>
       {blocked ? <Notice form="line" tone="caution" role="alert" className="px-2">{attachments!.refusedBy} does not take attachments. Remove them to send.</Notice>
         : problem && <Notice form="line" className="px-2" title={problem.title}>{problem.text}</Notice>}
-      <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-1">
-        {context && <div ref={contextSlot} className="flex min-w-0 max-w-full items-center gap-2">{context}</div>}
-        {/* The switch sits in a menu, so an active plan stays in view here. */}
-        {plan?.active && <BaseButton type="button" aria-label="Turn off Plan mode" disabled={plan.disabled}
-          className="ui-chip ui-press text-info enabled:hover:bg-raised disabled:opacity-60"
-          onClick={() => { input.current?.focus(); plan.onChange(false); }}>
-          <ListChecksIcon size={16} />Plan<XIcon size={12} />
-        </BaseButton>}
-        {ask?.active && <BaseButton type="button" aria-label="Turn off Q&A mode" disabled={ask.disabled}
-          className="ui-chip ui-press text-info enabled:hover:bg-raised disabled:opacity-60"
-          onClick={() => { input.current?.focus(); ask.onChange(false); }}>
-          <QuestionIcon size={16} />Q&amp;A<XIcon size={12} />
-        </BaseButton>}
-        <span className="flex-1" />
-        <div ref={accessSlot} className="contents">{access && <AccessSelect {...access} />}</div>
-        <div ref={optionsSlot} className="contents">{options}</div>
-      </div>
+      {!phone && <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-1">{where}{choices}</div>}
     </section>
   </div>;
 }

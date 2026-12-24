@@ -251,6 +251,10 @@ At the project owner's request the backend moved out of Electron main into a pro
 
 macOS only for now.
 
+## The phone feels like a phone app (December 24, 2026)
+
+The owner asked for a native feel and chose the `phone-rooms` mock over a tab bar and two other layouts. The phone still runs the desktop's components, so nothing is built twice: larger tokens, a scroll-snap strip for the three rooms and the UI SDK's own sheets do most of it. Installing it to the home screen is left out, as the self-signed certificate and separate cookies of that mode are likely to break pairing.
+
 ## The phone runs the desktop app (December 24, 2026)
 
 The owner wants every desktop feature on a phone, looking like the desktop. A separate phone UI was chosen first and dropped, since it would build each feature twice. The Mac serves the same renderer, a second bridge replaces the preload, and narrow screens get a few layout rules. A paired device is trusted as the owner: it may trust folders and answer approvals, but never approve another device. Events are server-sent rather than WebSockets, which iPhone Safari is reported to refuse for a self-signed certificate.

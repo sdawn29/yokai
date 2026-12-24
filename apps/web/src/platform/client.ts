@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import type { DesktopApi } from '@yokai/workbench-contract';
 import { workbenchBridge } from '@yokai/workbench-contract/channels';
 import { phoneQuery } from '../config/constants';
@@ -13,6 +14,18 @@ declare global {
 export const remote = !window[workbenchBridge] && location.protocol === 'https:';
 /** A paired device with a phone's width. The desktop window keeps its own layout however narrow it is. */
 export const onPhone = () => remote && window.matchMedia(phoneQuery).matches;
+/** Puts the phone's sizes on the whole page, as menus and dialogs are drawn outside the workspace. Called before anything is drawn. */
+export function markPhone() {
+  const mark = () => document.documentElement.toggleAttribute('data-phone', onPhone());
+  mark();
+  window.matchMedia(phoneQuery).addEventListener('change', mark);
+}
+/** The same, kept up to date as the device is turned or its window resized. */
+export const usePhone = () => useSyncExternalStore((changed) => {
+  const query = window.matchMedia(phoneQuery);
+  query.addEventListener('change', changed);
+  return () => query.removeEventListener('change', changed);
+}, onPhone);
 const bridge = window[workbenchBridge] ?? (remote ? createRemoteBridge() : undefined);
 export const nativeTrafficLights = bridge?.nativeTrafficLights === true;
 export function subscribeToFullscreen(listener: (value: boolean) => void) {

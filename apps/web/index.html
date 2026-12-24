@@ -2,8 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="color-scheme" content="dark" />
+  <!-- Without a nonce in it, the UI SDK adds its styles as style sheets, which the policy allows, not as style elements, which it blocks. -->
+  <meta property="csp-nonce" />
   <title>Yokai</title>
 </head>
 <body>

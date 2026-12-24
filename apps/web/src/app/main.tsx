@@ -5,6 +5,7 @@ import { trackInputTabFocus } from '@yokai/ui';
 import { router } from './router';
 import { preferencesOptions } from './preferences';
 import { overlayScrollbars } from './overlay-scrollbars';
+import { markPhone } from '../platform/client';
 import './style.css';
 
 const queryClient = new QueryClient({
@@ -14,6 +15,7 @@ const queryClient = new QueryClient({
   },
 });
 
+markPhone();
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing workbench root');
 const stopTrackingInputFocus = trackInputTabFocus(document);

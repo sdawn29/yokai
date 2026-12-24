@@ -8,6 +8,7 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
 import { CheckIcon, SearchIcon, SlidersIcon } from '../icons';
 import { Keycaps } from '../keycaps/keycaps';
 import { Tooltip } from '../tooltip/tooltip';
+import { pickerFocus } from '../sheet';
 import { Hinted } from '../tooltip/tooltip';
 
 export interface PickerItem {
@@ -144,7 +145,7 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
 
   const close = () => changeOpen(false);
 
-  return <Popover open={open} onOpenChange={changeOpen}>
+  return <Popover presentation="auto" open={open} onOpenChange={changeOpen}>
     <Hinted hint={hint}><PopoverTrigger type="button" aria-label={label}
       // The highlight ring is for keyboard use, so it follows how the picker was opened.
       onPointerDown={() => setPointer(true)} onKeyDown={() => setPointer(false)} aria-description={description} disabled={disabled || !activeGroup}
@@ -164,8 +165,8 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
       </span>
       {triggerDetail && <span className="max-w-20 shrink-0 truncate text-muted">{triggerDetail}</span>}
     </PopoverTrigger></Hinted>
-    <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12} initialFocus={'#' + inputId}
-      className={`ui-overlay-surface ui-popup-motion ui-edge z-50 flex gap-0 h-[min(18.75rem,var(--available-height,18.75rem))] ${settings ? 'w-[40rem]' : 'w-[25rem]'} max-w-[min(var(--available-width,100vw),calc(100vw-1.5rem))] flex-row max-[40rem]:flex-col overflow-hidden rounded-overlay p-0 shadow-overlay`}>
+    <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12} initialFocus={pickerFocus('#' + inputId)}
+      className={`ui-overlay-surface ui-popup-motion ui-edge z-50 flex gap-0 h-[min(18.75rem,var(--available-height,18.75rem))] ${settings ? 'w-[40rem]' : 'w-[25rem]'} max-w-[min(var(--available-width,100vw),calc(100vw-1.5rem))] flex-row max-[40rem]:flex-col overflow-hidden rounded-overlay p-0 shadow-overlay data-[presentation=sheet]:h-[70dvh]`}>
       <PopoverTitle className="sr-only">{label}</PopoverTitle>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <Command filter={false} query={query} onQueryChange={setQuery}

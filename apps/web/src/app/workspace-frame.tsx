@@ -5,16 +5,18 @@ import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { macWindowChrome } from '@yokai/workbench-contract';
 import { ChevronRightIcon, ComposeIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightOpenIcon, SettingsIcon, Tooltip, IconButton, Button } from '@yokai/ui';
 import { paths, sidebarLayout } from '../config/constants';
-import { SidebarExtras } from '../features/sessions';
+import { SidebarExtras, useOthersWaiting } from '../features/sessions';
 import { useSessionPreview } from '../features/sessions/preview-state';
 import { UpdatesDialog, useWaitingUpdates } from '../features/settings/components/provider-updates';
 import { useHint, useShortcut } from '../features/shortcuts';
-import { nativeTrafficLights, onPhone, remote, subscribeToFullscreen, workbenchClient } from '../platform/client';
+import { nativeTrafficLights, onPhone, remote, subscribeToFullscreen, usePhone, workbenchClient } from '../platform/client';
 import { YokaiMark } from './yokai-mark';
 import { HistoryControls } from './history-controls';
 import { useLayout } from './layout-state';
 import { usePaneDrag } from './pane-drag';
 import { slidePane } from './pane-motion';
+import { useRooms } from './rooms';
+import type { Room } from './rooms';
 import { useSidebarLayout } from './sidebar-layout';
 import { SidebarResizeHandle } from './sidebar-resize-handle';
 
@@ -29,7 +31,7 @@ interface SidebarStyles extends CSSProperties {
 }
 
 /** Whether the right pane fills the window. `setFull` is absent when the pane is not docked. */
-export interface PaneView { full: boolean; setFull?(full: boolean, animate?: boolean): void }
+export interface PaneView { full: boolean; /** Part of a phone's right room shows, though it is not open yet. */ peeking: boolean; setFull?(full: boolean, animate?: boolean): void }
 
 export interface RightPane {
   content: ReactNode | ((view: PaneView) => ReactNode);
@@ -47,6 +49,8 @@ interface WorkspaceFrameProps {
   /** False when the page body carries the title as its heading. */
   heading?: boolean;
   actions?: ReactNode;
+  /** What a phone shows in place of the title, between its two buttons. Null shows nothing. */
+  phoneTitle?: ReactNode;
   sidebar: ReactNode;
   children: ReactNode;
   rightPane?: RightPane;
@@ -54,7 +58,7 @@ interface WorkspaceFrameProps {
 }
 
 /** Section routes fill the one left sidebar and can supply an optional utility pane. */
-export function WorkspaceFrame({ section, title, parent, heading = true, actions, sidebar, rightPane, children, ownScroll = false }: WorkspaceFrameProps) {
+export function WorkspaceFrame({ section, title, parent, heading = true, actions, phoneTitle, sidebar, rightPane, children, ownScroll = false }: WorkspaceFrameProps) {
   const Title = heading ? 'h1' : 'span';
   const leftOpen = useLayout((state) => state.leftOpen);
   const setLeftOpen = useLayout((state) => state.setLeftOpen);
@@ -63,6 +67,8 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
   const [fullscreen, setFullscreen] = useState(false);
   const [resizing, setResizing] = useState<{ sessionId: string; width: number }>();
   useEffect(() => subscribeToFullscreen(setFullscreen), []);
+  const phone = usePhone();
+  const othersWaiting = useOthersWaiting();
   const paneSize = rightPane?.size;
   const paneWidth = resizing && resizing.sessionId === paneSize?.sessionId ? resizing.width : paneSize?.width;
   const resize = useSidebarLayout(leftOpen, Boolean(rightPane?.open), { left: widths.left, right: paneWidth ?? widths.right }, nativeTrafficLights);
@@ -147,6 +153,11 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
     '--peek-width': (widths.left ?? sidebarLayout.left.defaultMax) + 'px',
     ...(drag ? { '--pane-left': drag.left + 'px', '--pane-cover': drag.cover } : {}),
   };
+  const room: Room | undefined = !phone ? undefined : leftOpen ? 'left' : rightPane?.open ? 'right' : 'page';
+  const peeking = useRooms(resize.shellRef, room, (next) => {
+    setLeftOpen(next === 'left');
+    if (rightPane && rightPane.open !== (next === 'right')) void (next === 'right' ? rightPane.onOpen() : rightPane.onClose());
+  });
   const previous = useRef({ leftOpen, width: resize.left.width });
   useLayoutEffect(() => {
     const before = previous.current;
@@ -231,11 +242,11 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
   const settingsLabel = updates === 0 ? 'Settings' : `Settings, ${updates} provider ${updates === 1 ? 'update' : 'updates'}`;
 
   return <div className="workspace-shell" ref={resize.shellRef} style={style}
-    data-remote={remote || undefined} data-native-traffic-lights={nativeTrafficLights} data-fullscreen={fullscreen} data-left-open={leftOpen}
+    data-remote={remote || undefined} data-native-traffic-lights={nativeTrafficLights} data-fullscreen={fullscreen} data-left-open={phone || leftOpen}
     data-has-utility={Boolean(rightPane?.open)} data-pane-full={full}
     data-pane-drag={drag && (drag.over ? 'over' : 'docked')} data-pane-armed={drag?.armed}
-    data-left-docked={resize.leftDocked} data-right-docked={resize.rightDocked}>
-    <aside id="workbench-sidebar" aria-label="Workbench sidebar">
+    data-left-docked={phone || resize.leftDocked} data-right-docked={phone || resize.rightDocked}>
+    <aside id="workbench-sidebar" aria-label="Workbench sidebar" data-room="left" tabIndex={phone ? -1 : undefined} inert={phone && room !== 'left'}>
       <header className="sidebar-header">
         <div className="sidebar-toolbar">
           <div className="flex shrink-0 items-center gap-1">
@@ -244,18 +255,18 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
               onPointerEnter={() => enterPeek('button')} onPointerLeave={leavePeek}>
               {leftOpen ? <PanelLeftCloseIcon size={16} aria-hidden="true" /> : <PanelLeftOpenIcon size={16} aria-hidden="true" />}
             </IconButton>
-            {!leftOpen && <IconButton label="New thread" shortcut={newHint.text} side="bottom"
+            {!leftOpen && !phone && <IconButton label="New thread" shortcut={newHint.text} side="bottom"
               aria-keyshortcuts={newHint.aria} onClick={() => { void navigate({ to: paths.home, search: { session: 'new' } }); }}>
               <ComposeIcon size={16} aria-hidden="true" />
             </IconButton>}
           </div>
-          {leftOpen && <HistoryControls />}
+          {(leftOpen || phone) && <HistoryControls />}
         </div>
       </header>
-      {!leftOpen && <div aria-hidden="true" className="sidebar-peek-edge" onPointerEnter={() => enterPeek('edge')} onPointerLeave={leavePeek} />}
+      {!leftOpen && !phone && <div aria-hidden="true" className="sidebar-peek-edge" onPointerEnter={() => enterPeek('edge')} onPointerLeave={leavePeek} />}
       <div className="sidebar-panes">
-        <div id={panelId} className="context-sidebar" data-peek={peek} inert={(!leftOpen && !peek) || (full && !sidebarShown && !peek)}
-          hidden={!leftOpen && !peek} role="region" aria-label={section + ' sidebar'} onKeyDown={arrows}
+        <div id={panelId} className="context-sidebar" data-peek={peek} inert={!phone && ((!leftOpen && !peek) || (full && !sidebarShown && !peek))}
+          hidden={!phone && !leftOpen && !peek} role="region" aria-label={section + ' sidebar'} onKeyDown={arrows}
           // Choosing the page already open changes no address, and must put the sidebar away too.
           onClick={(event) => { if (onPhone() && (event.target as Element).closest('a')) setLeftOpen(false); }}
           onPointerEnter={stopPeek} onPointerLeave={leavePeek}>
@@ -274,8 +285,16 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
       </div>
     </aside>
 
-    <main className="workspace-main" inert={full}>
-      <header className="workspace-header">
+    <main className="workspace-main" data-room="page" tabIndex={phone ? -1 : undefined} inert={phone ? room !== 'page' : full}>
+      {phone ? <header className="phone-header">
+        <span className="glass"><IconButton label={section === 'Settings' ? 'Settings pages' : othersWaiting ? 'Threads, one needs you' : 'Threads'} side="bottom"
+          dot={othersWaiting && section !== 'Settings' ? 'caution' : undefined} onClick={() => setLeftOpen(true)}><PanelLeftOpenIcon size={16} /></IconButton></span>
+        {/* A page that has its own title needs no second one. */}
+        {phoneTitle === undefined && heading ? <span className="glass"><Title className="truncate px-4 text-xs font-semibold">{title}</Title></span>
+          : <><Title className="sr-only">{title}</Title>{phoneTitle && <span className="glass">{phoneTitle}</span>}</>}
+        {rightPane ? <span className="glass"><IconButton id="home-utility-open" label="Workspace" side="bottom" onClick={() => void rightPane.onOpen()}><PanelRightOpenIcon size={16} /></IconButton></span>
+          : <span className="size-control" />}
+      </header> : <header className="workspace-header">
         <div className="flex min-w-0 items-center gap-2 text-ui">
           {(typeof parent === 'string' ? [parent] : parent ?? []).map((part) => <Fragment key={typeof part === 'string' ? part : part.label}>
             {typeof part === 'string' ? <span className="max-w-40 shrink truncate text-subtle">{part}</span>
@@ -296,12 +315,12 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
             <PanelRightOpenIcon size={16} aria-hidden="true" />
           </IconButton>}
         </div>
-      </header>
+      </header>}
       <div className="workspace-body" data-own-scroll={ownScroll}>{children}</div>
     </main>
 
-    {rightPane && <aside id="home-utility" className="utility-pane" hidden={!rightPane.open} aria-label="Additional windows">
-      {typeof rightPane.content === 'function' ? rightPane.content({ full, setFull: canFull ? changeFull : undefined }) : rightPane.content}
+    {rightPane && <aside id="home-utility" className="utility-pane" data-room="right" tabIndex={phone ? -1 : undefined} hidden={!phone && !rightPane.open} inert={phone && room !== 'right'} aria-label="Additional windows">
+      {typeof rightPane.content === 'function' ? rightPane.content({ full, peeking, setFull: canFull ? changeFull : undefined }) : rightPane.content}
     </aside>}
 
     {sidebarShown && !full && !drag?.over && <SidebarResizeHandle side="left"

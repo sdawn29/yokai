@@ -5,29 +5,44 @@ import { Button, CopyButton, FileTextIcon, FolderIcon, Modal, Notice } from '@yo
 import type { Confirmation } from '@yokai/workbench-contract';
 import { ConfirmationDialog } from '../../confirm/confirmation-dialog';
 import { answerAsk, listFolder, useRemote } from '../../platform/remote-bridge';
+import { usePhone } from '../../platform/client';
+import { Spirit } from '../sessions';
 import type { RemoteAsk } from '../../platform/remote-bridge';
 
 export function RemoteHost() {
   const ask = useRemote((state) => state.asks[0]);
   const connected = useRemote((state) => state.connected);
   const reconnects = useRemote((state) => state.reconnects);
+  const phone = usePhone();
   const cache = useQueryClient();
-  // A phone's keyboard lies over the page, so the app is sized to what is left above it.
+  // A phone's keyboard lies over the page, so the app is sized to what is left above it. iPhone Safari also pans the page to show
+  // the field, after the keyboard is up, so the app is moved to the part that is on screen.
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
+    const { style } = document.documentElement;
     const fit = () => {
-      document.documentElement.style.setProperty('--viewport-height', `${viewport.height}px`);
+      // Zoomed in by hand, it pans like any page.
+      if (viewport.scale > 1.01) return;
       window.scrollTo(0, 0);
+      style.setProperty('--viewport-height', `${viewport.height}px`);
+      style.setProperty('--viewport-top', `${Math.max(0, viewport.pageTop)}px`);
+      // The keyboard covers the home indicator, whose room is then not needed.
+      document.documentElement.toggleAttribute('data-keyboard', window.innerHeight - viewport.height > 120);
     };
     fit();
     viewport.addEventListener('resize', fit);
-    return () => viewport.removeEventListener('resize', fit);
+    viewport.addEventListener('scroll', fit);
+    return () => { viewport.removeEventListener('resize', fit); viewport.removeEventListener('scroll', fit); };
   }, []);
   // Whatever changed while the Mac was out of reach is read again.
   useEffect(() => { if (reconnects) void cache.invalidateQueries(); }, [reconnects, cache]);
   return <>
-    {!connected && <div className="fixed inset-x-0 top-0 z-50">
+    {!connected && phone && <div role="alert" className="glass offline-island">
+      <Spirit mood="asleep" size={40} />
+      <div className="min-w-0"><p className="font-semibold">Can’t reach your Mac</p><p className="text-xs text-muted">Check that it’s awake and on this Wi-Fi. Trying again.</p></div>
+    </div>}
+    {!connected && !phone && <div className="fixed inset-x-0 top-0 z-50">
       <Notice form="strip" tone="caution" title="Can’t reach your Mac">Trying again.</Notice>
     </div>}
     {ask && <Question key={ask.id} ask={ask} />}

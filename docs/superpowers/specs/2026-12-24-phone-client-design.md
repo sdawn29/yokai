@@ -53,9 +53,8 @@ The renderer already reaches the service through one bridge. A second bridge ove
 
 Below 640 px the app changes only this. Wider browsers and tablets look like the desktop.
 
-- The left sidebar is a drawer, shut at first, and shuts after a choice.
-- The right pane is a full-screen sheet, shut at first. Today it covers the screen on launch.
-- The header shows the title without the section, so nothing is cut off.
+- The sidebar, page and right pane are three screens, swiped between. This replaced a drawer and a full-screen pane; see [DESIGN.md](../../DESIGN.md#on-a-phone).
+- Menus, pickers and dialogs are sheets, and one box holds the message, progress and questions.
 - Files shows the tree or the file, not both.
 - The terminal gets a row of keys: Esc, Tab, Ctrl and arrows.
 - Key hints are hidden on touch, hover-only actions are always shown, and hit areas are at least 44 px.

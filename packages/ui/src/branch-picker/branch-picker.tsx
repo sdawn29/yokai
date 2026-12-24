@@ -5,6 +5,7 @@ import { Button } from '../button/button';
 import { Chevron } from '../chevron/chevron';
 import { BranchIcon, CheckIcon, ChevronLeftIcon, FolderIcon, PlusIcon, SearchIcon } from '../icons';
 import { Keycaps } from '../keycaps/keycaps';
+import { pickerFocus } from '../sheet';
 import { Tooltip } from '../tooltip/tooltip';
 
 export interface BranchChoice {
@@ -78,9 +79,9 @@ export function BranchPicker({ label, detached, branches, onOpenChange, onPick, 
     <Button aria-disabled="true" aria-label={`Branch ${label}. ${disabled}`} className={`${shape} cursor-default font-normal text-muted opacity-60`}>{face}</Button>
   </Tooltip>;
 
-  return <Popover open={open} onOpenChange={change}>
+  return <Popover presentation="auto" open={open} onOpenChange={change}>
     <PopoverTrigger type="button" aria-label={`Branch ${label}`} className={`ui-press ${shape} text-ink enabled:hover:bg-raised data-open:bg-selected`}>{face}</PopoverTrigger>
-    <PopoverContent side={side} align="start" sideOffset={8} collisionPadding={12} initialFocus={'#' + inputId}
+    <PopoverContent side={side} align="start" sideOffset={8} collisionPadding={12} initialFocus={pickerFocus('#' + inputId)}
       className="ui-overlay-surface ui-popup-motion ui-edge z-50 flex w-80 max-w-[calc(100vw-1.5rem)] flex-col gap-0 overflow-hidden rounded-overlay p-0 shadow-overlay">
       <PopoverTitle className="sr-only">Switch branch</PopoverTitle>
       {choosing ? <Command key="folders" filter={false} className="flex w-full flex-col border-0 bg-transparent">

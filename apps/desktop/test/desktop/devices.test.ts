@@ -93,14 +93,19 @@ test('a phone is paired and removed from Settings, and Yokai stays while remote 
 
   // A thread started on the phone runs on the Mac, and its reply streams back.
   const message = phone.getByRole('textbox', { name: 'Message' });
+  const send = phone.getByRole('button', { name: 'Send message' });
+  // Return starts a line on a phone, whose keyboard has no Shift and Return.
   await message.fill('Say hello');
   await message.press('Enter');
+  await message.pressSequentially('from the phone');
+  assert.equal(await phone.getByRole('button', { name: 'Copy reply' }).count(), 0);
+  await send.click();
   await phone.getByRole('button', { name: 'Copy reply' }).waitFor({ timeout: 15_000 });
   await shot('8-phone-reply', phone);
   await phone.getByRole('combobox', { name: 'Scenario', exact: true }).click();
   await phone.getByRole('option', { name: /approval/i }).click();
   await message.fill('Change a file');
-  await message.press('Enter');
+  await send.click();
   const allow = phone.getByRole('button', { name: /^Allow once/ });
   await allow.waitFor({ timeout: 15_000 });
   await shot('9-phone-approval', phone);
@@ -108,7 +113,15 @@ test('a phone is paired and removed from Settings, and Yokai stays while remote 
   await allow.waitFor({ state: 'hidden' });
 
   // A project is added by walking the Mac's folders on the phone, which opens no dialog on the Mac.
-  await phone.getByRole('button', { name: 'Expand left sidebar' }).click();
+  const threads = phone.getByRole('button', { name: /^Threads/ });
+  // The rooms slide for a moment, and a click on a moving one would have Playwright scroll them itself.
+  const rested = () => phone.waitForFunction(() => {
+    const strip = document.querySelector('.workspace-shell')!;
+    const room = strip.querySelector('[data-room]:not([inert])');
+    return room && Math.abs(room.getBoundingClientRect().left) < 1;
+  });
+  await threads.click();
+  await rested();
   await phone.getByRole('button', { name: 'Add project' }).click();
   await shot('10-phone-add-project', phone);
   const adding = phone.getByRole('dialog').last();
@@ -123,7 +136,7 @@ test('a phone is paired and removed from Settings, and Yokai stays while remote 
 
   // A phone shows the tree or the file, and comes back to the tree.
   await phone.getByRole('link', { name: /^Files conversation/ }).click();
-  await phone.getByRole('button', { name: 'Expand right sidebar' }).click();
+  await phone.getByRole('button', { name: 'Workspace', exact: true }).click();
   await phone.getByRole('button', { name: /^Files/ }).click();
   const tree = phone.getByRole('tree', { name: 'Workspace file tree' });
   await tree.getByText('source', { exact: true }).click();
@@ -146,13 +159,24 @@ test('a phone is paired and removed from Settings, and Yokai stays while remote 
   await shell.pressSequentially('d');
   await screen.getByText(/^ended-by-key/).waitFor();
   await phone.getByRole('button', { name: 'Collapse right sidebar' }).click();
+  await rested();
+
+  // The three rooms are also swiped between, and the one that is left takes no focus.
+  const swipe = (to: number) => phone.locator('.workspace-shell').evaluate((strip, room) => { strip.dispatchEvent(new Event('touchstart')); strip.scrollTo({ left: room * strip.clientWidth, behavior: 'smooth' }); }, to);
+  await swipe(2);
+  await phone.locator('main[inert]').waitFor();
+  await swipe(1);
+  await phone.locator('#home-utility[inert]').waitFor({ state: 'attached' });
+  await phone.locator('main:not([inert])').waitFor();
 
   // Settings open on the phone, without the buttons that only act on the Mac's screen.
-  await phone.getByRole('button', { name: 'Expand left sidebar' }).click();
+  await threads.click();
   await phone.getByRole('link', { name: 'Settings', exact: true }).click();
   const openSettings = async (name: string) => {
-    const expand = phone.getByRole('button', { name: 'Expand left sidebar' });
-    if (await expand.isVisible()) await expand.click();
+    const pages = phone.getByRole('button', { name: 'Settings pages' });
+    await rested();
+    if (await phone.locator('main:not([inert])').count()) await pages.click();
+    await rested();
     await phone.getByRole('navigation', { name: 'Settings pages' }).getByRole('link', { name, exact: true }).click();
   };
   await openSettings('About');
@@ -160,7 +184,7 @@ test('a phone is paired and removed from Settings, and Yokai stays while remote 
   assert.equal(await phone.getByRole('button', { name: 'Show folder' }).count(), 0);
   // Choosing the page already open puts the sidebar away too.
   await openSettings('About');
-  await phone.getByRole('button', { name: 'Expand left sidebar' }).waitFor();
+  await phone.locator('main:not([inert])').waitFor();
   const me = () => phone.evaluate(() => fetch('/me').then((reply) => reply.status));
   await main.getByText('iPhone, Safari', { exact: true }).waitFor();
   await dialog.waitFor({ state: 'hidden' });

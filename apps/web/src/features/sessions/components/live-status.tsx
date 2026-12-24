@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { AgentTurnView } from '@yokai/workbench-contract';
 import { reducedMotion } from '../../../app/motion';
+import { ToolLabel } from './tool-row';
 
 /** How long after new text the writing still counts as the status. */
 const writingMs = 1500;
@@ -14,21 +15,34 @@ export function formatDuration(ms: number) {
   return `${hours ? `${hours}h ` : ''}${hours || minutes ? `${minutes}m ` : ''}${seconds % 60}s`;
 }
 
-/** The Yokai mark with eyes that move: looking around while it thinks, scanning while it works. */
-export function Spirit({ working, mood }: { working?: 'read' | 'edit' | 'execute' | 'other'; mood?: 'completed' | 'failed' }) {
+const stillEyes = { completed: 'M7 12Q9 8 11 12M13 12Q15 8 17 12', failed: 'M7 12L10 10M14 10L17 12', asleep: 'M7.3 12.2H10.5M13.5 12.2H16.7' };
+
+/** The Yokai mark with eyes that move: looking around while it thinks, scanning while it works, wide while it waits for you. */
+export function Spirit({ working, mood, size = 16 }: { working?: 'read' | 'edit' | 'execute' | 'other'; mood?: 'completed' | 'failed' | 'needs' | 'asleep'; size?: number }) {
   const mask = useId();
-  return <svg aria-hidden="true" focusable="false" data-working={working || undefined} data-mood={mood} width={16} height={16} viewBox="0 0 24 24" className="shrink-0 text-ink">
+  return <svg aria-hidden="true" focusable="false" data-working={working || undefined} data-mood={mood} width={size} height={size} viewBox="0 0 24 24" className="shrink-0 text-ink">
     <mask id={mask}>
       <rect width="24" height="24" fill="white" />
       <g className="spirit-look"><g className="spirit-blink" fill="black">
-        {mood === 'completed' || mood === 'failed'
-          ? <path d={mood === 'completed' ? 'M7 12Q9 8 11 12M13 12Q15 8 17 12' : 'M7 12L10 10M14 10L17 12'}
+        {mood === 'needs' ? <><ellipse cx="8.6" cy="11.3" rx="2.1" ry="3.6" /><ellipse cx="15.4" cy="11.3" rx="2.1" ry="3.6" /></>
+          : mood ? <path d={stillEyes[mood]}
               stroke="black" strokeWidth="2" strokeLinecap="round" fill="none" />
           : <><ellipse cx="9" cy="11.5" rx="1.6" ry="3" /><ellipse cx="15" cy="11.5" rx="1.6" ry="3" /></>}
       </g></g>
     </mask>
     <path mask={`url(#${mask})`} fill="currentColor" d="M12 2C20 2 22 4 22 12S20 22 12 22 2 20 2 12 4 2 12 2Z" />
   </svg>;
+}
+
+/** What is happening now, at the top of a phone's message box, where it stays in view however far up the thread is read. */
+export function LiveStrip({ turn, onOpen }: { turn: AgentTurnView; onOpen(): void }) {
+  const writing = useWriting(turn);
+  const call = [...turn.toolCalls ?? []].reverse().find(({ status }) => status === 'in_progress');
+  return <button type="button" onClick={onOpen} className="flex min-h-control w-full min-w-0 items-center gap-3 px-2 text-start text-xs">
+    <Spirit size={26} working={call && (call.kind ?? 'other')} />
+    <span className="min-w-0 truncate">{call ? <ToolLabel bare call={call} /> : writing ? 'Writing' : 'Thinking'}</span>
+    <Clock since={turn.startedAt} />
+  </button>;
 }
 
 /** Only react to a turn finishing in view, never to opening saved history. */

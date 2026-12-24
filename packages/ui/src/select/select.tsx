@@ -35,7 +35,7 @@ export function Select({ label, hint, value, items, onValueChange, disabled, ico
   const chosen = items.find((item) => item.value === value);
   const tone = chosen?.tone && tones[chosen.tone].text;
   const triggerIcon = chosen?.icon ?? icon;
-  return <SdkSelect items={items} value={value} disabled={disabled}
+  return <SdkSelect presentation="auto" items={items} value={value} disabled={disabled}
     onValueChange={(next) => { if (typeof next === 'string') onValueChange(next); }}>
     <SelectLabel className="sr-only">{label}</SelectLabel>
     <Hinted hint={hint}><SelectTrigger

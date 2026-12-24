@@ -3,8 +3,9 @@ import type { ReactNode } from 'react';
 import type { AgentProvider, AgentTurnView } from '@yokai/workbench-contract';
 import { agentProviderNames } from '@yokai/workbench-contract';
 import { Button, Card, ChevronRightIcon, CommandIcon, CornerDownLeftIcon, FileTypeIcon, TriangleAlertIcon, Keycaps, Notice } from '@yokai/ui';
-import { nativeTrafficLights } from '../../../platform/client';
+import { nativeTrafficLights, usePhone } from '../../../platform/client';
 import { MarkdownReply } from './markdown/markdown-reply';
+import { Spirit } from './live-status';
 import { DetailsBlock } from './tool-row';
 
 type Approval = NonNullable<AgentTurnView['approval']>;
@@ -19,6 +20,7 @@ export function PendingApproval({ approval, provider, disabled, stop, onAnswer }
   onAnswer(approve: boolean, acceptEdits?: true): void;
 }) {
   const plan = approval.kind === 'plan';
+  const phone = usePhone();
   const { view, details, description } = approval;
   const [full, setFull] = useState(false);
   const title = plan ? 'Start on this plan?'
@@ -28,10 +30,10 @@ export function PendingApproval({ approval, provider, disabled, stop, onAnswer }
   // Without a layout of its own a request is named by what the agent called it.
   const said = view ? [view.requester, view.reason, ...view.notes ?? []].filter(Boolean).join(' · ') : plan ? '' : description;
 
-  return <Card dock label="Approval required" className="reveal-detail min-h-0" icon={<TriangleAlertIcon size={16} className="shrink-0 text-caution" />}
+  return <Card dock label="Approval required" className="reveal-detail min-h-0" icon={phone ? <Spirit mood="needs" size={40} /> : <TriangleAlertIcon size={16} className="shrink-0 text-caution" />}
     title={title} actions={stop}
     meta={<>
-      <span className="sr-only">Asked by {agentProviderNames[provider]}</span>
+      <span className={phone ? '' : 'sr-only'}><span className="sr-only">Asked by </span>{agentProviderNames[provider]}</span>
       {/* A long path is cut at its start, which keeps the folder's own name. */}
       {view?.folder && <span dir="rtl" className="block truncate" title={view.folder}><span className="sr-only">in </span><bdi dir="ltr">{view.folder}</bdi></span>}
     </>}

@@ -27,7 +27,17 @@ The window is a row of three regions on the canvas color:
 - Every page (`.page-content`) is centred in the workspace with a 32 px inset (16 px when narrow), starts 24 px below the header and is capped at a readable width: 768 px for thread content inside a shared 832 px column, 760 px for extension, detail and settings pages.
 - Below 960 px the utility pane stays on the right and opens over the workspace, up to 22rem wide; it never moves under the composer. A left sidebar with no room to dock opens over the workspace too. A hidden sidebar can be peeked at: it floats over the workspace as an overlay with no header of its own. Columns inside the pane, such as a file and its tree, stay side by side at every width, except in Changes: below 480 px its file list goes under the diff.
 
-On a paired device below 640 px, and never in the desktop window, the left sidebar and right pane start shut; the sidebar lies over the page and closes on a choice, and the pane takes the full width. The header shows the title alone. On touch screens key hints are hidden, row actions are always shown, rows are at least 44 px and icon buttons take taps from 8 px above and below their 28 px. Fields use 16 px text, as iPhone Safari zooms into smaller. Files shows the tree or the file, with a back button. The terminal has a row of 44 px keys: Esc, Tab, Ctrl, which holds for one character, and the arrows. The app is sized to what the on-screen keyboard leaves.
+### On a phone
+
+A paired device below 640 px, and never a narrow desktop window, has a layout of its own (`usePhone`, and `data-phone` on the page; mock in `docs/mocks/phone-rooms.html`). It is the same components with larger tokens: 16 px text and 44 px controls, set in one block at the end of `apps/web/src/app/style.css`.
+
+- **Rooms.** The left sidebar, the page and the right pane are three screens side by side, swiped between or opened with the two buttons in the header. It opens on the page. Something wide, such as a diff or a table, takes the swipe itself.
+- **Header.** The Threads button, with a dot when another thread needs you, the thread's name and project, which open its menu, and the Workspace button. They float on the page with no bar. A page with a title of its own shows none here.
+- **Island.** One box floats at the bottom of a thread. While an agent works, it says what is happening now, and a tap opens the Summary. An approval or question takes the place of the message, with the Yokai face and 48 px answers. The box grows and shrinks between them. Return starts a new line, and only the button sends.
+- **Glass.** The header's buttons and the island are the only translucent surfaces, and the only ones with both a fill and an edge. They are solid when transparency is reduced.
+- **Sheets.** On touch, menus, selects, pickers and dialogs rise from the bottom and are dragged away (`presentation="auto"` in the UI SDK). Build them from `@yokai/ui` and they do. A picker's search takes no focus there, as the keyboard would cover the list.
+
+On touch screens key hints are hidden and row actions are always shown. Fields use 16 px text, as iPhone Safari zooms into smaller. Files shows the tree or the file, with a back button. The terminal has a row of 44 px keys: Esc, Tab, Ctrl, which holds for one character, and the arrows. The app is sized to what the on-screen keyboard leaves.
 
 ## Color
 

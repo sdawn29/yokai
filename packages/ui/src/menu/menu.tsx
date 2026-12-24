@@ -90,7 +90,7 @@ export function ActionMenu({ label, hint = label, shortcut, trigger, triggerId, 
   </MenuTrigger>;
   // Rows that tick or open choices end in a slot; the others keep one so every row's keys end together.
   const trailing = items.some((item) => item.checked !== undefined || item.choices);
-  return <Menu onAction={onAction}>
+  return <Menu presentation="auto" onAction={onAction}>
     <Tooltip text={hint} shortcut={shortcut}>{button}</Tooltip>
     <MenuContent side={side} align={align} sideOffset={4} collisionPadding={12} className={popup}>
       {items.map((item) => {

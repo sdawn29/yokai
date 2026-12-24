@@ -4,7 +4,8 @@ import { agentProviderNames, questionLimits } from '@yokai/workbench-contract';
 import type { AgentAnswer, AgentProvider, AgentQuestion, AgentQuestionRequest } from '@yokai/workbench-contract';
 import { Button, Card, Checkbox, CheckboxGroup, CheckboxIndicator, ChevronLeftIcon, CommandIcon, CornerDownLeftIcon, Input, PlusIcon, QuestionIcon, Radio,
   RadioGroup, RadioIndicator, Textarea, Keycaps } from '@yokai/ui';
-import { nativeTrafficLights } from '../../../platform/client';
+import { nativeTrafficLights, usePhone } from '../../../platform/client';
+import { Spirit } from './live-status';
 
 const row = 'flex min-h-7.5 cursor-pointer items-start gap-2 rounded-control px-2 py-1 hover:bg-raised has-data-checked:bg-selected';
 
@@ -49,6 +50,7 @@ export function PendingQuestion({ request, provider, disabled, stop, onAnswer }:
   /** `null` skips every question. */
   onAnswer(answers: AgentAnswer[] | null): void;
 }) {
+  const phone = usePhone();
   const { questions, intro } = request;
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<AgentAnswer[]>(() => questions.map(() => ({ picks: [] })));
@@ -82,7 +84,7 @@ export function PendingQuestion({ request, provider, disabled, stop, onAnswer }:
 
   // Focusable so that a click anywhere in it makes its keys work.
   return <Card dock label="Question" tabIndex={-1} onKeyDown={keys} className="reveal-detail ui-focus-delegate min-h-0"
-    icon={<QuestionIcon size={16} className="shrink-0 text-caution" />} title={<span className="block max-h-24 overflow-auto">{question.prompt}</span>} actions={stop}
+    icon={phone ? <Spirit mood="needs" size={40} /> : <QuestionIcon size={16} className="shrink-0 text-caution" />} title={<span className="block max-h-24 overflow-auto">{question.prompt}</span>} actions={stop}
     meta={<>
       {questions.length > 1 && <span className="tabular-nums">{step + 1} of {questions.length}</span>}
       <span className="sr-only">{agentProviderNames[provider]} has a question</span>

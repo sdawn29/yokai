@@ -23,7 +23,7 @@ export function Card({ label, icon, title, meta, actions, footer, dock = false, 
   className?: string;
 }) {
   const Title = label ? 'h3' : 'span';
-  return <section {...props} aria-label={label}
+  return <section {...props} aria-label={label} data-dock={dock || undefined}
     className={`group/card ui-squircle flex min-w-0 flex-col overflow-hidden border border-solid border-line text-xs ${inset ? 'bg-inset' : 'bg-sidebar'} ${dock ? 'rounded-surface' : 'rounded-field'} ${className}`}>
     <div className="flex min-h-9 shrink-0 items-center gap-2 py-1 ps-3 pe-1">
       {icon}

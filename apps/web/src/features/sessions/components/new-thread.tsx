@@ -6,7 +6,7 @@ import type { AccessLevel, AgentModelSettings, AgentProvider, NativeModels, Proj
 import { paths } from '../../../config/constants';
 import { useLayout } from '../../../app/layout-state';
 import { usePreferences } from '../../../app/preferences';
-import { workbenchClient } from '../../../platform/client';
+import { usePhone, workbenchClient } from '../../../platform/client';
 import { WatchingYokaiMark } from '../../../app/yokai-mark';
 import { useCreateAgentSession } from '../data/agent-mutations';
 import { findModelChoice, useModelChoices } from '../data/model-choices';
@@ -32,6 +32,7 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
   nativeModels?: NativeModels;
   loading: boolean;
 }) {
+  const phone = usePhone();
   const navigate = useNavigate();
   const create = useCreateAgentSession();
   const draft = useSessionPreview((state) => state.drafts.new ?? '');
@@ -132,8 +133,8 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
 
   return <>
     <div className="welcome-mark flex min-h-28 flex-1 flex-col items-center justify-end gap-2 pb-5 px-5 text-center">
-      <WatchingYokaiMark />
-      <h2 className="ui-page-title">Start a conversation</h2>
+      <WatchingYokaiMark size={phone ? 88 : 40} />
+      <h2 className="ui-page-title">{phone ? 'What’s next?' : 'Start a conversation'}</h2>
     </div>
     <SessionComposer attachments={{
         items: attachments ?? [], onChange: (change) => setAttachments('new', change),
@@ -145,7 +146,7 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
       ask={askSwitch && { ...askSwitch, disabled: loading || create.isPending || configuringModel }}
       files={project && { kind: 'project', projectId: project.id }}
       draft={draft} onDraft={(value) => setDraft('new', value)} onSend={send}
-      disabled={disabled || configuringModel} limit={agentLimits.prompt} placeholder={askSwitch?.active ? "Ask about the code" : planSwitch?.active ? "Describe what to plan" : "Describe a task"} focusOnMount
+      disabled={disabled || configuringModel} limit={agentLimits.prompt} placeholder={askSwitch?.active ? "Ask about the code" : planSwitch?.active ? "Describe what to plan" : "Describe a task"} focusOnMount={!phone}
       feedback={<>
         {planMode && !canPlan && <p role="status" className="px-2 pb-2 text-xs text-muted">
           Plan mode is unavailable. Turn it off to send a regular message.
@@ -168,6 +169,6 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
       options={<ModelPicker key={projectId ?? noProject} scope={projectId ? { kind: 'project', projectId } : undefined} disabled={loading || create.isPending}
           value={choice} agents={groups} settings={chosenSettings} onConfigureChange={setConfiguringModel}
           onValueChange={chooseModel} />} />
-    <div aria-hidden="true" className="min-h-0 flex-1" />
+    {!phone && <div aria-hidden="true" className="min-h-0 flex-1" />}
   </>;
 }

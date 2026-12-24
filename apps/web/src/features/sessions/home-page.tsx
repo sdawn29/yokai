@@ -3,12 +3,12 @@ import { useMutation } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { isFilesTab, isTerminalTab, openPaneTabs, viewOfTab, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
 import type { AgentProvider, WorkspaceFilesState, WorkspacePaneTab, WorkspaceScope, WorkspaceTerminalTab } from '@yokai/workbench-contract';
-import { Button, CheckIcon, ChevronRightIcon, Modal, StatusLabel, TerminalIcon, Disclosure, Notice } from '@yokai/ui';
+import { Button, CheckIcon, ChevronDownIcon, ChevronRightIcon, Modal, StatusLabel, TerminalIcon, Disclosure, Notice } from '@yokai/ui';
 import { useLayout } from '../../app/layout-state';
 import { PageLoading, PageUnavailable } from '../../app/page-state';
 import { WorkspaceFrame } from '../../app/workspace-frame';
 import { inputLimits, paths, sampleExtension } from '../../config/constants';
-import { workbenchClient, onPhone } from '../../platform/client';
+import { workbenchClient, onPhone, usePhone } from '../../platform/client';
 import { useWorkbench } from '../workbench';
 import { useProjects } from '../projects';
 import { useShortcut } from '../shortcuts';
@@ -99,6 +99,7 @@ function SampleExtensionLink() {
 }
 
 export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: HomeSessionId; projectId?: string; draftAgent?: AgentProvider }) {
+  const phone = usePhone();
   const agents = useAgentSnapshot();
   const projects = useProjects();
   const dataFolder = useMutation({ mutationFn: () => workbenchClient.app.showFolder('data') });
@@ -279,6 +280,10 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     requestAnimationFrame(() => document.getElementById('thread-summary-toggle')?.focus());
   }
   const summary = workspaceSessionId && agent && scope ? agent : undefined;
+  const summaryPanel = summary && summaryOpen && scope && <SummaryPanel key={`summary:${summary.id}`} session={summary} scope={scope}
+    onClose={closeSummary} onOpenActivity={(...at) => { if (phone) setSummaryOpen(false); openActivityFile(...at); }}
+    onViewChanges={(turnId) => { if (phone) setSummaryOpen(false); viewChanges(turnId); }}
+    onReview={() => { if (phone) setSummaryOpen(false); void reviewUncommitted(); }} />;
 
   async function closeUtility() {
     // Focus moves to the button that reopens the pane only when it would otherwise be lost with it.
@@ -332,7 +337,8 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     if (seen?.sessionId !== agent.id) { seenWork.current = { sessionId: agent.id, ids: new Set(work.map(({ id }) => id)) }; return; }
     const started = work.filter(({ id, status }) => !seen.ids.has(id) && status === 'running');
     work.forEach(({ id }) => seen.ids.add(id));
-    if (started.length) showSubagents.current();
+    // On a phone the pane would take the thread's place. Its message box lists them.
+    if (started.length && !onPhone()) showSubagents.current();
   }, [desktop, agent]);
   const severalTabs = sidebarOpen && openTabs.length > 1;
   useShortcut('view.summary', summary ? () => setSummaryOpen(!summaryOpen) : undefined);
@@ -350,7 +356,13 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   const latestAgentTurn = agent?.turns.at(-1);
   const waiting = Boolean(latestAgentTurn && isWaiting(latestAgentTurn));
   return <WorkspaceFrame section="Home" title={title} parent={parent} heading={!(overview && project)}
-    actions={workspaceSessionId && agent && <>
+    phoneTitle={draft ? null : workspaceSessionId && agent ? <ThreadActions key={agent.id} session={agent} onShow={showTab} onSummary={() => setSummaryOpen(true)}
+      onError={(message) => setPaneError({ sessionId: agent.id, message })}
+      title={<span className="grid max-w-[calc(100vw-10rem)] justify-items-center px-2 text-ink">
+        <span className="flex max-w-full items-center gap-1 text-xs leading-4 font-semibold"><span className="truncate">{title}</span><ChevronDownIcon size={12} className="shrink-0" /></span>
+        {parent && <span className="max-w-full truncate text-caption leading-4 text-subtle">{parent}</span>}
+      </span>} /> : undefined}
+    actions={!phone && workspaceSessionId && agent && <>
       {waiting ? <StatusLabel indicator="attention" tint>Needs you</StatusLabel>
         : latestAgentTurn?.status === 'running' && <StatusLabel indicator="running" tint>Working</StatusLabel>}
       <ThreadActions key={agent.id} session={agent} onShow={showTab}
@@ -365,7 +377,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       onOpen: () => updateUtility({ open: true }),
       onClose: closeUtility,
       size: workspaceSessionId ? { sessionId: workspaceSessionId, width: savedPane?.width, onCommit: (width) => updateUtility({ width }) } : undefined,
-      content: (view) => sidebarOpen && <HomeUtility view={view} key={workspaceProjectId ?? (workspaceSessionId && `${workspaceSessionId}:${agent?.projectId ?? agent?.provider}`)}
+      content: (view) => (sidebarOpen || view.peeking) && <HomeUtility view={view} key={workspaceProjectId ?? (workspaceSessionId && `${workspaceSessionId}:${agent?.projectId ?? agent?.provider}`)}
         scope={scope} savedFilesPane={savedPane} turn={earlierTurn ?? latestTurn}
         earlierTurn={Boolean(earlierTurn)} onLatestTurn={() => setViewedTurn(undefined)} onOpenActivity={openActivityFile} tabs={utilityTabs} tab={utilityTab} onPaneChange={(patch) => void updateUtility(patch)} onCloseTab={(closed) => void closeTab(closed)} work={agent?.work}
         onActivityHandled={onActivityHandled} onLinkedHandled={onLinkedHandled}
@@ -375,8 +387,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
           requestAnimationFrame(() => document.getElementById('home-utility-open')?.focus());
         }} />,
     }}>
-    {summary && summaryOpen && scope && <SummaryPanel key={`summary:${summary.id}`} session={summary} scope={scope}
-      onClose={closeSummary} onOpenActivity={openActivityFile} onViewChanges={viewChanges} onReview={() => void reviewUncommitted()} />}
+    {phone ? <Modal title="Summary" open={Boolean(summaryPanel)} onOpenChange={(next) => { if (!next) setSummaryOpen(false); }}>{summaryPanel}</Modal> : summaryPanel}
     {paneError && paneError.sessionId === workspaceSessionId &&
       <Notice form="strip">{paneError.message}</Notice>}
     <Modal title="Close terminal?" open={Boolean(busyTerminal) && busyTerminal?.sessionId === terminalSessionId} initialFocus="#terminal-keep"
@@ -403,7 +414,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       : agent ? <AgentConversation key={agent.id} session={agent} grokAvailable={grokAvailable} cursorAvailable={cursorAvailable}
         codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}
         openFile={openActivityFile} viewChanges={viewChanges} openPath={openLinkedFile}
-        openSubagents={() => addTab('subagents')}
+        openSubagents={() => addTab('subagents')} openSummary={() => setSummaryOpen(true)}
         runCommand={desktop ? (command) => runInTerminal(agent.id, command) : undefined} />
       : <div className="page-content">
           {agents.isPending ? <PageLoading>Opening your threads</PageLoading>
