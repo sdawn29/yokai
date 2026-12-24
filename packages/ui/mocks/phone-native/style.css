@@ -1,0 +1,13 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+@import "../../src/theme.css";
+@source "../../src";
+@source ".";
+@media (prefers-reduced-motion: no-preference) {
+  .push { animation: push 220ms var(--ease-out); }
+  .rise { animation: rise 220ms var(--ease-out); }
+}
+@keyframes push { from { translate: 32px 0; opacity: 0; } }
+@keyframes rise { from { translate: 0 100%; } }
+@source "../phone-parts.tsx";
