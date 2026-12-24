@@ -39,6 +39,7 @@ export const browserClient: WorkbenchClient = {
     revokeTrustedFolder: desktopOnly, info: desktopOnly, showFolder: desktopOnly, exportThreads: desktopOnly,
     deleteAllThreads: desktopOnly, copyDiagnostics: desktopOnly, testNotification: desktopOnly, openInEditor: desktopOnly, listEditors: desktopOnly,
   },
+  remote: { status: desktopOnly, setEnabled: desktopOnly, startPairing: desktopOnly, cancelPairing: desktopOnly, removeDevice: desktopOnly },
   settings: { get: desktopOnly, pickExecutable: desktopOnly, resetExecutable: desktopOnly,
     setExternalEnabled: desktopOnly, saveLocal: desktopOnly, getSetup: desktopOnly, installProvider: desktopOnly,
     signInProvider: desktopOnly, installModel: desktopOnly, updateProviders: desktopOnly, cancelSetup: desktopOnly,

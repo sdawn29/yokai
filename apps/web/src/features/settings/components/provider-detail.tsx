@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { agentProviderNames, externalAgentProvider } from '@yokai/workbench-contract';
 import type { ExternalAgentProvider, NativeAgentProvider, ProviderId, ProviderSetupState, SettingsSnapshot, SetupSnapshot } from '@yokai/workbench-contract';
 import { Button, CopyButton, StatusLabel, Switch, Notice } from '@yokai/ui';
+import { remote } from '../../../platform/client';
 import { AgentLogo } from '../../sessions';
 import { useSetupAction } from '../data/settings-queries';
 import type { SettingsChange } from '../data/settings-queries';
@@ -15,6 +16,9 @@ const about: Record<ProviderId, string> = {
   grok: 'xAI’s coding agent', ollama: 'Open models on this computer', lmstudio: 'Local model server with an app',
 };
 const vendors: Record<ExternalAgentProvider, string> = { claude: 'Anthropic', codex: 'OpenAI', cursor: 'Cursor', grok: 'xAI' };
+const signInCommands: Record<ExternalAgentProvider, string> = {
+  claude: 'claude auth login', codex: 'codex login', cursor: 'cursor-agent login', grok: 'grok login --oauth',
+};
 
 export function ProviderDetail({ provider, settings, setup, busy, saved, onChange }: {
   provider: ProviderId;
@@ -110,6 +114,10 @@ function NextStep({ settings, setup, state }: { settings: SettingsSnapshot; setu
     text = overridden ? 'The launch environment sets this executable, and there is nothing to run there.'
       : `Installs ${name} with ${vendors[external]}’s installer. You sign in afterwards.`;
     if (!overridden) button = primary('Install', `Install ${name}`, () => action.mutate({ kind: 'install', provider: external }));
+  } else if (external && remote) {
+    // The agent's sign-in opens the browser on the Mac, which a device never sees.
+    text = `${name} is installed. Sign in on your Mac. With no screen on it, run “${signInCommands[external]}” in a thread’s Terminal tab.`;
+    button = <CopyButton label="Copy sign-in command" onCopy={() => navigator.clipboard.writeText(signInCommands[external])} />;
   } else if (external) {
     text = `${name} is installed. Sign in happens in your browser; Yokai does not keep your account details.`;
     button = primary('Sign in', `Sign in to ${name}`, () => action.mutate({ kind: 'signIn', provider: external }));

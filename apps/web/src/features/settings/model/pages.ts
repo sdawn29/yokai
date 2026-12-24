@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { BellIcon, CommandIcon, FileTextIcon, FolderIcon, InfoIcon, PlugIcon, SlidersIcon, TerminalIcon, PaletteIcon, LayersIcon, ShieldKeyholeIcon,
-  LockIcon } from '@yokai/ui';
+  LockIcon, LaptopIcon } from '@yokai/ui';
 
 export const settingsPanel = z.enum(['general', 'appearance', 'notifications', 'shortcuts', 'providers', 'external', 'local',
-  'defaults', 'permissions', 'instructions', 'projects', 'editor', 'privacy', 'about']);
+  'defaults', 'permissions', 'instructions', 'projects', 'editor', 'devices', 'privacy', 'about']);
 export type SettingsPanel = z.infer<typeof settingsPanel>;
 /** The panels with their own entry in the sidebar; a provider's page belongs to Providers. */
 export type PageId = Exclude<SettingsPanel, 'external' | 'local'>;
@@ -19,6 +19,7 @@ export const pages = {
   instructions: { title: 'Instructions', icon: FileTextIcon, description: 'Text Yokai adds for every agent. Project files such as AGENTS.md still apply.' },
   projects: { title: 'Projects', icon: FolderIcon, description: 'Folders Yokai knows about. Open one to override the defaults for it.' },
   editor: { title: 'Editor and terminal', icon: TerminalIcon, description: 'Files and the Terminal tab.' },
+  devices: { title: 'Devices', icon: LaptopIcon, description: 'Use Yokai from a phone or browser on your local network.' },
   privacy: { title: 'Privacy and data', icon: LockIcon, description: 'Threads and settings are stored on this computer.' },
   about: { title: 'About', icon: InfoIcon, description: 'Version and troubleshooting.' },
 } satisfies Record<PageId, { title: string; icon: typeof CommandIcon; description: string }>;
@@ -27,5 +28,5 @@ export const pageSections: { label: string; ids: PageId[] }[] = [
   { label: 'App', ids: ['general', 'appearance', 'notifications', 'shortcuts'] },
   { label: 'Agents', ids: ['providers', 'defaults', 'permissions', 'instructions'] },
   { label: 'Workspace', ids: ['projects', 'editor'] },
-  { label: 'System', ids: ['privacy', 'about'] },
+  { label: 'System', ids: ['devices', 'privacy', 'about'] },
 ];

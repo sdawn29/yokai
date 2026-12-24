@@ -24,6 +24,7 @@ import { running } from '../agents/attention';
 import { exportThreads } from '../storage/thread-export';
 import { installedEditors, openInEditor } from './editor';
 import { requireHost, withDialog } from './host';
+import { remote } from './remote-access';
 import { cursorAcp, setupConfig, downloadPages } from '../config/constants';
 import type { IpcHandlers } from './receive';
 import { launch } from './launch';
@@ -140,6 +141,26 @@ export const handlers: IpcHandlers = {
       throw new YokaiError('FORBIDDEN', 'This system does not support notifications.');
     }
     return null;
+  },
+  getRemoteAccess: async () => remote.status(),
+  setRemoteAccess: ({ enabled }) => withDialog(async (host) => {
+    ensureSettingsWritable();
+    if (enabled && !remote.status().enabled && !await host.confirm({
+      title: 'Turn on remote access?', details: [], confirm: 'Turn on',
+      body: 'Devices on the same network as this Mac can reach the pairing page. A device you allow can do everything you can do here.',
+    })) return remote.status();
+    await remote.setEnabled(enabled);
+    applyPreferences();
+    return remote.status();
+  }),
+  startPairing: async () => remote.startPairing((name) => withDialog((host) => host.confirm({
+    title: 'Allow this device?', details: [], confirm: 'Allow', cancel: 'Don’t allow',
+    body: `“${name}” scanned your code. Until you remove it, it can run agents and commands on this Mac and change your files.`,
+  }))),
+  cancelPairing: async () => { remote.cancelPairing(); return null; },
+  removeDevice: async ({ id }) => {
+    remote.removeDevice(id);
+    return remote.status();
   },
   openInEditor: (args) => withWorkspace(args.scope, async (roots) => {
     const { filename } = workspacePath(roots, args.path);

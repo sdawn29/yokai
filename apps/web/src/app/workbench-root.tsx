@@ -5,7 +5,8 @@ import { CommandPalette } from '../features/command-palette';
 import { createRedraw, viewKeys } from '../features/extension-views';
 import { useAgentUpdates } from '../features/sessions';
 import { workbenchOptions } from '../features/workbench';
-import { workbenchClient } from '../platform/client';
+import { RemoteHost } from '../features/remote/remote-host';
+import { remote, workbenchClient } from '../platform/client';
 import { AppShortcuts } from './app-shortcuts';
 import { useAppearance } from './preferences';
 
@@ -26,5 +27,5 @@ export function WorkbenchRoot() {
     }
     cache.setQueryData(key, snapshot);
   }), [cache]);
-  return <><Outlet /><CommandPalette /><AppShortcuts /></>;
+  return <><Outlet /><CommandPalette /><AppShortcuts />{remote && <RemoteHost />}</>;
 }

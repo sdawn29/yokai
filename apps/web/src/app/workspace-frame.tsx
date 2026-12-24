@@ -9,7 +9,7 @@ import { SidebarExtras } from '../features/sessions';
 import { useSessionPreview } from '../features/sessions/preview-state';
 import { UpdatesDialog, useWaitingUpdates } from '../features/settings/components/provider-updates';
 import { useHint, useShortcut } from '../features/shortcuts';
-import { nativeTrafficLights, subscribeToFullscreen, workbenchClient } from '../platform/client';
+import { nativeTrafficLights, onPhone, remote, subscribeToFullscreen, workbenchClient } from '../platform/client';
 import { YokaiMark } from './yokai-mark';
 import { HistoryControls } from './history-controls';
 import { useLayout } from './layout-state';
@@ -196,6 +196,8 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
   const href = useRouterState({ select: (state) => state.location.href });
   // Going somewhere answers the question the peek was opened for.
   useEffect(closePeek, [href]);
+  // On a phone the sidebar covers the page, so choosing something in it puts it away.
+  useEffect(() => { if (onPhone()) setLeftOpen(false); }, [href, setLeftOpen]);
   useEffect(() => stopPeek, []);
   useEffect(() => {
     if (!peek) return;
@@ -229,7 +231,7 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
   const settingsLabel = updates === 0 ? 'Settings' : `Settings, ${updates} provider ${updates === 1 ? 'update' : 'updates'}`;
 
   return <div className="workspace-shell" ref={resize.shellRef} style={style}
-    data-native-traffic-lights={nativeTrafficLights} data-fullscreen={fullscreen} data-left-open={leftOpen}
+    data-remote={remote || undefined} data-native-traffic-lights={nativeTrafficLights} data-fullscreen={fullscreen} data-left-open={leftOpen}
     data-has-utility={Boolean(rightPane?.open)} data-pane-full={full}
     data-pane-drag={drag && (drag.over ? 'over' : 'docked')} data-pane-armed={drag?.armed}
     data-left-docked={resize.leftDocked} data-right-docked={resize.rightDocked}>
@@ -254,6 +256,8 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
       <div className="sidebar-panes">
         <div id={panelId} className="context-sidebar" data-peek={peek} inert={(!leftOpen && !peek) || (full && !sidebarShown && !peek)}
           hidden={!leftOpen && !peek} role="region" aria-label={section + ' sidebar'} onKeyDown={arrows}
+          // Choosing the page already open changes no address, and must put the sidebar away too.
+          onClick={(event) => { if (onPhone() && (event.target as Element).closest('a')) setLeftOpen(false); }}
           onPointerEnter={stopPeek} onPointerLeave={leavePeek}>
           {sidebar}
           <footer className="sidebar-footer">

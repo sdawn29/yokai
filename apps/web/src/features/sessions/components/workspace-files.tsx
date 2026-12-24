@@ -4,9 +4,9 @@ import { useQuery } from '@tanstack/react-query';
 import { FileSearch } from './file-search';
 import { retainTabFiles, workspaceExpandedLimit, workspaceTreeWidth } from '@yokai/workbench-contract';
 import type { Actions, WorkspaceEntry, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope, WorkspaceScroll } from '@yokai/workbench-contract';
-import { ChevronDownIcon, CopyButton, EmptyState, FileTextIcon, Resizable, ResizableHandle, ResizablePanel, TreeViewIcon, Tree, TreeGroup, TreeItem,
+import { ChevronDownIcon, ChevronLeftIcon, CopyButton, EmptyState, FileTextIcon, Resizable, ResizableHandle, ResizablePanel, TreeViewIcon, Tree, TreeGroup, TreeItem,
   TreeItemIndicator, TreeItemLabel, FileTypeIcon, FolderTypeIcon, IconButton, Notice, Loading } from '@yokai/ui';
-import { workbenchClient } from '../../../platform/client';
+import { onPhone, remote, workbenchClient } from '../../../platform/client';
 import { ActivityFilePreview, FileHeader } from './activity-file-preview';
 import { EditorMenu } from './editor-menu';
 import { RenderedFile, renderKind } from './file-render';
@@ -283,12 +283,24 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
   // Hiding the tree behind the results can lose its place.
   useLayoutEffect(() => {
     if (!query && tree.current && lastTreeScroll.current) tree.current.scrollTop = lastTreeScroll.current.top;
-  }, [query]);
+  }, [query, previewPath]);
   function openFound(path: string) {
     if (selection?.kind === 'activity') onActivityHandled(selection.activity.revision);
     setSelections((current) => ({ ...current, [tab]: { kind: 'workspace', path, reveal: true } }));
     setQuery('');
   }
+
+  /** A phone shows the tree or the file, so leaving the file is how the tree comes back. */
+  function closeFile() {
+    if (selection?.kind === 'activity') onActivityHandled(selection.activity.revision);
+    delete lastPreviewScroll.current[tab];
+    setSelections((current) => {
+      const next = { ...current };
+      delete next[tab];
+      return next;
+    });
+  }
+  const phone = onPhone();
 
   const files = new Set(Object.values(directories).flatMap(({ entries }) =>
     entries.filter(({ kind }) => kind === 'file').map(({ path }) => path)));
@@ -303,36 +315,7 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
   const rendered = kind && shown?.file && !shown.file.line && !codePaths.has(shown.file.path) ? kind : undefined;
   const root = previewPath ? roots?.find(({ path }) => previewPath.startsWith(path + '/') || previewPath.startsWith(path + '\\')) : undefined;
 
-  return <section ref={measure} aria-label="Workspace files" className="flex h-full min-h-72 min-w-0 flex-col">
-    {previewPath ? <FileHeader path={shown?.file?.path ?? previewPath} display={root ? previewPath.slice(root.path.length + 1) : previewPath}
-      actions={<>
-        {kind && shown?.file && <ViewToggle preview={Boolean(rendered)} onChange={(preview) => setCodePaths((current) => {
-          const next = new Set(current);
-          if (preview) next.delete(shown.file!.path); else next.add(shown.file!.path);
-          return next;
-        })} />}
-        {workbenchClient.mode === 'desktop' && shown?.file && <EditorMenu
-          open={(editor) => { setEditorError(undefined); return workbenchClient.app.openInEditor({ scope, path: shown.file!.path, editor }); }}
-          onError={(error) => setEditorError(error instanceof Error ? error.message : 'Could not open the file.')} />}
-        <CopyButton label="Copy path" onCopy={() => navigator.clipboard.writeText(shown?.file?.path ?? previewPath)} />
-        {treeToggle}
-      </>} />
-      : <div className="rule-b flex h-10 shrink-0 items-center justify-end px-3">{treeToggle}</div>}
-    {editorError && <Notice form="strip">{editorError}</Notice>}
-    {treeError && <Notice form="strip">{treeError}</Notice>}
-    <Resizable orientation="horizontal" className="min-h-0 min-w-0 flex-1 rounded-none! border-0"
-      layout={treeHidden ? [100, 0] : [100 - shownShare, shownShare]}
-      onLayoutChange={([, share], details) => {
-        if (details.reason === 'resize' || share === undefined) return;
-        setTreeHidden(share === 0);
-        if (share) setTreeShare(share);
-      }}
-      onLayoutCommit={([, share]) => {
-        if (share === undefined) return;
-        const treeWidthPercent = Math.max(workspaceTreeWidth.min, Math.min(workspaceTreeWidth.max, Math.round(share * 100) / 100));
-        void remember(share ? { treeHidden: false, treeWidthPercent } : { treeHidden: true });
-      }}>
-    <ResizablePanel minSize={100 - workspaceTreeWidth.max} className="flex min-h-0 min-w-0 flex-col overflow-hidden p-0!">
+  const filePane = <>
       {rendered && shown?.file ? <RenderedFile kind={rendered} text={shown.file.text} />
         : previewPath ? <ActivityFilePreview key={tab} path={previewPath} file={shown?.file} error={shown?.error} focusPreview={Boolean(request)}
         scroll={selection?.kind === 'workspace' ? selection.scroll : undefined} onScroll={(element) => {
@@ -345,10 +328,8 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
           queueScroll({ fileTab: tab, previewScroll: { path, scroll } });
         }} /> : <div className="m-auto p-3"><EmptyState icon={<FileTextIcon size={16} />} title="No file open"
           description={treeHidden ? 'Show the file tree to pick a file.' : 'Choose a file from the tree to preview it.'} /></div>}
-    </ResizablePanel>
-    <ResizableHandle aria-label="Resize file preview and tree" className="relative z-10 w-px shrink-0 cursor-col-resize bg-line hover:bg-edge data-dragging:bg-edge before:absolute before:inset-y-0 before:-inset-x-1" />
-    <ResizablePanel minSize={minShare} maxSize={workspaceTreeWidth.max} collapsible
-      className="flex min-h-0 min-w-0 flex-col gap-1 overflow-hidden p-0!">
+  </>;
+  const treePane = <>
     {!roots ? !treeError && <Loading className="p-3">Loading files</Loading>
         : !roots.length ? <p className="p-2 text-xs text-muted">This thread has no workspace folder.</p>
           : <><FileSearch scope={scope} roots={roots} query={query} onQueryChange={setQuery} onOpen={openFound} />
@@ -386,7 +367,49 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
           </div></>}
     {Object.values(directories).some(({ limited }) => limited) &&
       <p className="px-2 pb-2 text-xs text-muted">Some folders show a limited set of entries.</p>}
+  </>;
+
+  return <section ref={measure} aria-label="Workspace files" className="flex h-full min-h-72 min-w-0 flex-col">
+    {previewPath ? <FileHeader leading={phone && <IconButton label="Back to files" side="bottom" onClick={closeFile}><ChevronLeftIcon size={16} /></IconButton>}
+      path={shown?.file?.path ?? previewPath} display={root ? previewPath.slice(root.path.length + 1) : previewPath}
+      actions={<>
+        {kind && shown?.file && <ViewToggle preview={Boolean(rendered)} onChange={(preview) => setCodePaths((current) => {
+          const next = new Set(current);
+          if (preview) next.delete(shown.file!.path); else next.add(shown.file!.path);
+          return next;
+        })} />}
+        {workbenchClient.mode === 'desktop' && !remote && shown?.file && <EditorMenu
+          open={(editor) => { setEditorError(undefined); return workbenchClient.app.openInEditor({ scope, path: shown.file!.path, editor }); }}
+          onError={(error) => setEditorError(error instanceof Error ? error.message : 'Could not open the file.')} />}
+        <CopyButton label="Copy path" onCopy={() => navigator.clipboard.writeText(shown?.file?.path ?? previewPath)} />
+        {!phone && treeToggle}
+      </>} />
+      : !phone && <div className="rule-b flex h-10 shrink-0 items-center justify-end px-3">{treeToggle}</div>}
+    {editorError && <Notice form="strip">{editorError}</Notice>}
+    {treeError && <Notice form="strip">{treeError}</Notice>}
+    {phone ? <>
+      <div hidden={!previewPath} className={previewPath ? 'flex min-h-0 flex-1 flex-col overflow-hidden' : undefined}>{filePane}</div>
+      <div hidden={Boolean(previewPath)} className={previewPath ? undefined : 'flex min-h-0 flex-1 flex-col gap-1 overflow-hidden'}>{treePane}</div>
+    </> : <Resizable orientation="horizontal" className="min-h-0 min-w-0 flex-1 rounded-none! border-0"
+      layout={treeHidden ? [100, 0] : [100 - shownShare, shownShare]}
+      onLayoutChange={([, share], details) => {
+        if (details.reason === 'resize' || share === undefined) return;
+        setTreeHidden(share === 0);
+        if (share) setTreeShare(share);
+      }}
+      onLayoutCommit={([, share]) => {
+        if (share === undefined) return;
+        const treeWidthPercent = Math.max(workspaceTreeWidth.min, Math.min(workspaceTreeWidth.max, Math.round(share * 100) / 100));
+        void remember(share ? { treeHidden: false, treeWidthPercent } : { treeHidden: true });
+      }}>
+    <ResizablePanel minSize={100 - workspaceTreeWidth.max} className="flex min-h-0 min-w-0 flex-col overflow-hidden p-0!">
+      {filePane}
     </ResizablePanel>
-    </Resizable>
+    <ResizableHandle aria-label="Resize file preview and tree" className="relative z-10 w-px shrink-0 cursor-col-resize bg-line hover:bg-edge data-dragging:bg-edge before:absolute before:inset-y-0 before:-inset-x-1" />
+    <ResizablePanel minSize={minShare} maxSize={workspaceTreeWidth.max} collapsible
+      className="flex min-h-0 min-w-0 flex-col gap-1 overflow-hidden p-0!">
+      {treePane}
+    </ResizablePanel>
+    </Resizable>}
   </section>;
 }

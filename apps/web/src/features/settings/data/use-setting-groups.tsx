@@ -3,7 +3,7 @@ import type { Preferences } from '@yokai/workbench-contract';
 import { Button, CopyButton } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import { usePreferences, useSetPreferences } from '../../../app/preferences';
-import { workbenchClient } from '../../../platform/client';
+import { remote, workbenchClient } from '../../../platform/client';
 import { useProjects } from '../../projects';
 import { useAgentSnapshot } from '../../sessions';
 import { useShortcuts } from '../../shortcuts/store';
@@ -146,10 +146,10 @@ export function useSettingGroups(page: PageId | 'search') {
       { label: 'How', rows: [
         toggle('notifySound', 'Play a sound', 'With each notification.'),
         toggle('dockBadge', 'Dock badge', 'Count of threads that wait for your answer.'),
-        button('test', 'Test notification', 'Checks that the system lets Yokai notify you.', 'Send test', async () => {
+        ...(remote ? [] : [button('test', 'Test notification', 'Checks that the system lets Yokai notify you.', 'Send test', async () => {
           await workbenchClient.app.testNotification();
           return 'Sent. If nothing appeared, allow notifications for Yokai in your system settings.';
-        }),
+        })]),
       ] },
     ],
     defaults: [
@@ -206,10 +206,10 @@ export function useSettingGroups(page: PageId | 'search') {
       { label: 'History', rows: [
         { id: 'data', label: 'Threads and settings', description: 'Prompts, replies, commands and diffs are saved as readable text.',
           control: <span className="flex items-center gap-2 text-xs text-subtle">{info.data && megabytes(info.data.dataBytes)}
-            <Button variant="secondary" aria-label="Show data folder" disabled={!desktop} onClick={() => action.mutate(async () => {
+            {!remote && <Button variant="secondary" aria-label="Show data folder" disabled={!desktop} onClick={() => action.mutate(async () => {
               await workbenchClient.app.showFolder('data');
               return undefined;
-            })}>Show folder</Button></span> },
+            })}>Show folder</Button>}</span> },
         button('export', 'Export threads', 'One Markdown file per thread, in a new folder.', 'Export', async () => {
           const result = await workbenchClient.app.exportThreads();
           return result ? `Exported ${result.count} threads.` : undefined;
@@ -231,10 +231,10 @@ export function useSettingGroups(page: PageId | 'search') {
           {version && <CopyButton label="Copy version" onCopy={() => workbenchClient.agents.copyReplyCode(version)} />}</span> },
         { id: 'diagnostics', label: 'Copy diagnostics', description: 'Versions and provider status. No paths, prompts or tokens.',
           control: <CopyButton label="Copy diagnostics" onCopy={() => workbenchClient.app.copyDiagnostics()} /> },
-        button('logs', 'Logs', 'Starts and failures, for bug reports.', 'Show folder', async () => {
+        ...(remote ? [] : [button('logs', 'Logs', 'Starts and failures, for bug reports.', 'Show folder', async () => {
           await workbenchClient.app.showFolder('logs');
           return undefined;
-        }),
+        })]),
         button('reset', 'Reset all settings', 'Keeps threads, projects, provider setup and tokens.', 'Reset', resetAll, false, true),
       ] },
     ],

@@ -36,6 +36,25 @@ macOS lets a program read the Keychain entries it saved and asks before another 
 
 `ELECTRON_RUN_AS_NODE` is removed by the service and by each extension process as it starts, so nothing they run inherits it. Packaging must keep Electron's `runAsNode` fuse on. Anyone who can start programs as the person can then use Yokai's binary as Node.
 
+## Remote access
+
+Remote access is off until turned on in **Settings → Devices** or by `pnpm yokai pair`, each after a question. While off, nothing listens.
+
+- A connection from a public address is closed before the TLS handshake, so a forwarded router port does not expose it. A laptop on another private network is reachable from that network.
+- The certificate is self-signed. The browser warns the first time, and someone already on the network could pose as the Mac to a person who accepts a new warning.
+- On a Mac reached by its address, a change of address makes a new certificate, so the browser warns again and a paired device has to be paired again.
+- A request must name the Mac (or loopback) as its host; a claim must also come from the page's own origin, as JSON of at most 4 KB.
+- A code is 128 random bits, works once, lasts 5 minutes and is kept in memory. Wrong codes are rate limited.
+- A claimed device gets nothing until approved at the Mac, in a dialog Electron main draws or in the terminal that showed the code. No network request can approve. An unapproved device is forgotten after 2 minutes.
+- The token is a `__Host-` cookie (Secure, HttpOnly, SameSite=Strict). The service keeps only its SHA-256 hash. A removed device is refused at its next request; a lost phone keeps access until removed.
+- **A paired device can do what the person at the Mac can**: run agents and commands, read and change files, use Git and trust folders. A lost or borrowed phone keeps that on the local network until removed.
+- Only a paired device is served the app's files, `POST /rpc`, `GET /events`, `POST /answer` and `GET /folders`. Posts must come from the page's own origin as JSON. Operations are checked against the same schemas and size limits as the window's.
+- Refused from a device: turning remote access on or off, pairing, entering an extension's token, agent sign-in, opening a file in an editor and opening the Mac's folders. Removing a device or a saved token is allowed, after a question.
+- A question goes to the device that asked and counts as no when it leaves. A device's request never opens a dialog on the Mac, except the macOS notification test.
+- A device name is cut to 40 characters and stripped of control characters.
+- Codes, tokens and cookies are not logged.
+- The headless service's control socket is in a folder only the owner can open. Anything running as that person, agents included, can use it to pair a device, or to replace the token of an installed extension; it cannot read a token. The desktop app does not open the socket.
+
 ## Mock agent sessions
 
 The mock adapter runs local timers and returns static text with the supplied prompt. Its approval covers only a simulated action. The controller binds a decision to the session, active turn and one-time approval ID. Pending requests expire after 10 minutes or clear when the turn stops. Live operations are bounded in memory and transcript history is saved locally. The mock uses no provider credentials, commands, extension tools or network.

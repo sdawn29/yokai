@@ -9,7 +9,9 @@ export type ActivityFileRequest = Omit<Actions['readActivityFile']['args'], 'req
 type FilePreview = Actions['readWorkspaceFile']['result'] & { line?: number };
 
 /** Names the file the Files tab is showing, across its tree and preview. */
-export function FileHeader({ path, display, actions }: {
+export function FileHeader({ path, display, actions, leading }: {
+  /** Sits before the name: a phone's way back to the tree. */
+  leading?: ReactNode;
   path: string;
   /** The path relative to its workspace folder. */
   display: string;
@@ -19,6 +21,7 @@ export function FileHeader({ path, display, actions }: {
   const split = Math.max(display.lastIndexOf('/'), display.lastIndexOf('\\'));
 
   return <div className="rule-b flex h-10 shrink-0 items-center gap-1 px-3">
+    {leading}
     <Tooltip text={path} side="bottom">
       {/* The tooltip trigger brings a button's border and fill; a heading has neither. */}
       <h2 className="flex min-w-0 flex-1 items-center gap-2 border-0! bg-transparent! p-0! text-xs shadow-none!">

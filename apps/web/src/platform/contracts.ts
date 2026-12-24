@@ -25,6 +25,14 @@ export interface WorkbenchClient {
     openInEditor(args: Actions['openInEditor']['args']): Promise<null>;
     listEditors(): Promise<Actions['listEditors']['result']>;
   };
+  /** Phones and browsers that connect to this computer. */
+  remote: {
+    status(): Promise<Actions['getRemoteAccess']['result']>;
+    setEnabled(enabled: boolean): Promise<Actions['setRemoteAccess']['result']>;
+    startPairing(): Promise<Actions['startPairing']['result']>;
+    cancelPairing(): Promise<null>;
+    removeDevice(id: string): Promise<Actions['removeDevice']['result']>;
+  };
   settings: {
     get(): Promise<Actions['getSettings']['result']>;
     pickExecutable(args: Actions['pickAgentExecutable']['args']): Promise<Actions['pickAgentExecutable']['result']>;

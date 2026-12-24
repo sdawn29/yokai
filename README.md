@@ -190,6 +190,24 @@ The result shows the title and head SHA beside a scrollable unified diff. If Git
 
 The tool shows Jira’s returned issue key, summary, status, and description. Headings, lists, tables, and code remain readable as plain text. This slice reads requirements from the description field.
 
+### Pair a phone
+
+Turn on **Settings → Devices → Allow paired devices to connect**, choose **Add device**, scan the code with the phone's camera and choose **Allow**. The phone must be on the same network. Its browser warns about the certificate the first time. A paired phone then runs Yokai itself and can do what you can do at the Mac, including running commands, so remove a lost one in **Settings → Devices**. Pairing, extension tokens, agent sign-in and opening files in an editor stay on the Mac.
+
+### Run without the desktop app (macOS)
+
+After `pnpm install && pnpm build`, quit the desktop app and run:
+
+```bash
+pnpm yokai install
+```
+
+```bash
+pnpm yokai pair
+```
+
+`pnpm yokai status`, `devices`, `devices remove <n>`, `remote off` and `uninstall` manage it. With no screen on the Mac, sign agents in from a thread's Terminal tab (for example `claude auth login`) and save an extension's token with `pnpm yokai token <extension>`. Neither has been tried on a headless Mac yet, and the background service may not be able to read an agent's saved sign-in. It runs while you are logged in and keeps the Mac from sleeping. It uses the same data as the desktop app, so only one of them runs at a time. Run `install` again after moving the folder or changing your `PATH`.
+
 ## Frontend development
 
 ```sh

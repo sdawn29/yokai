@@ -41,6 +41,8 @@ The first slice adds project-local skill discovery and explicit draft insertion 
 
 ## Yokai service
 
-Step 1 is done on macOS: the backend runs in its own process, which the desktop app starts, restarts after a crash and stops ([architecture](ARCHITECTURE.md#service)). It accepts no remote connections, and the desktop app is its only client.
+Step 1 is done on macOS: the backend runs in its own process, which the desktop app starts, restarts after a crash and stops ([architecture](ARCHITECTURE.md#service)). The desktop app is its only workbench client.
 
-The later steps of the [design](superpowers/specs/2026-12-23-yokai-service-design.md#later-steps) remain, and each gets its own design: a headless Mac with pairing, a phone and web client, then files, Git and terminal, then extensions, settings and Linux.
+Step 2 is built on macOS: remote access on the local network with QR pairing, in the desktop app or headless ([architecture](ARCHITECTURE.md#remote-access)). A real iPhone or Android phone has paired with it.
+
+Phone and web client ([design](superpowers/specs/2026-12-24-phone-client-design.md)): part 1 is built. A paired device runs the desktop app, with threads, projects, prompts, approvals and questions shaped for a phone; the owner has tried it on their phone. Part 2 is built: files, Changes, Git and the terminal on a phone, not yet tried on a real one. Part 3 is built: settings and extensions on a phone, Mac-only buttons left out, and `yokai token` for a Mac with no screen. The owner has tried it on their phone; sign-in and tokens have not been tried on a headless Mac. Linux follows.

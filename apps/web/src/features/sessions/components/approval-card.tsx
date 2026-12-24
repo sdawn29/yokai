@@ -54,7 +54,7 @@ export function PendingApproval({ approval, provider, disabled, stop, onAnswer }
       <Button variant="primary" aria-keyshortcuts="Meta+Enter Control+Enter" data-agent-confirm={description}
         disabled={disabled} onClick={() => onAnswer(true)}>
         {plan ? 'Approve plan' : 'Allow once'}
-        <span aria-hidden="true" className="flex items-center opacity-40 group-focus-within/card:opacity-70">
+        <span aria-hidden="true" className="key-hint flex items-center opacity-40 group-focus-within/card:opacity-70">
           {nativeTrafficLights ? <CommandIcon size={12} /> : 'Ctrl'}<CornerDownLeftIcon size={12} />
         </span>
       </Button>

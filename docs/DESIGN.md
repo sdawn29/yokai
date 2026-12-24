@@ -27,6 +27,8 @@ The window is a row of three regions on the canvas color:
 - Every page (`.page-content`) is centred in the workspace with a 32 px inset (16 px when narrow), starts 24 px below the header and is capped at a readable width: 768 px for thread content inside a shared 832 px column, 760 px for extension, detail and settings pages.
 - Below 960 px the utility pane stays on the right and opens over the workspace, up to 22rem wide; it never moves under the composer. A left sidebar with no room to dock opens over the workspace too. A hidden sidebar can be peeked at: it floats over the workspace as an overlay with no header of its own. Columns inside the pane, such as a file and its tree, stay side by side at every width, except in Changes: below 480 px its file list goes under the diff.
 
+On a paired device below 640 px, and never in the desktop window, the left sidebar and right pane start shut; the sidebar lies over the page and closes on a choice, and the pane takes the full width. The header shows the title alone. On touch screens key hints are hidden, row actions are always shown, rows are at least 44 px and icon buttons take taps from 8 px above and below their 28 px. Fields use 16 px text, as iPhone Safari zooms into smaller. Files shows the tree or the file, with a back button. The terminal has a row of 44 px keys: Esc, Tab, Ctrl, which holds for one character, and the arrows. The app is sized to what the on-screen keyboard leaves.
+
 ## Color
 
 All colors are tokens in `packages/ui/src/theme.css`, available as Tailwind utilities such as `text-caution` and `bg-caution-soft`. Features use the tokens, never raw values.

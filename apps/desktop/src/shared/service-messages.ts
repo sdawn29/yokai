@@ -36,6 +36,7 @@ const confirmation: z.ZodType<Confirmation> = z.strictObject({
   notice: text.optional(),
   body: text.optional(),
   confirm: text,
+  cancel: text.optional(),
   danger: z.boolean().optional(),
 } satisfies Record<keyof Confirmation, z.ZodType>);
 
@@ -75,6 +76,7 @@ const state = z.strictObject({
   preferences: preferencesSchema,
   running: z.int().nonnegative(),
   needingAnswer: z.int().nonnegative(),
+  remoteAccess: z.boolean(),
 });
 
 /** The backend publishes on the workbench's channels; between the processes each has a name. */

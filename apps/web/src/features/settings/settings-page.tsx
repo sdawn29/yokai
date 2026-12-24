@@ -11,6 +11,7 @@ import { workbenchClient } from '../../platform/client';
 import { useProjects } from '../projects';
 import { useSessionPreview } from '../sessions';
 import { CommitPromptField } from './components/commit-prompt-field';
+import { Devices } from './components/devices';
 import { InstructionsField } from './components/instructions-field';
 import { ModelDefaults } from './components/model-defaults';
 import { ProjectSettings } from './components/project-settings';
@@ -68,6 +69,7 @@ function Page({ page, projectId, openProject, onProject }: { page: PageId; proje
     {error && <Notice>{error.message}</Notice>}
     <p role="status" className="text-xs text-muted empty:-mt-6">{message}</p>
     {page === 'instructions' && <InstructionsField />}
+    {page === 'devices' && <Devices />}
     {page === 'shortcuts' && <ShortcutSettings />}
     {page === 'projects' && <ProjectSettings openId={projectId} onOpen={onProject} />}
     {page === 'permissions' ? <>

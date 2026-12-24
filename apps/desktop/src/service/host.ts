@@ -1,4 +1,5 @@
 /** What the backend asks of the desktop it runs for, and what it tells it. Nothing here may import Electron. */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { YokaiError } from '@yokai/workbench-contract';
 import type { Confirmation, Preferences } from '@yokai/workbench-contract';
 
@@ -16,7 +17,7 @@ export interface Host {
   appIcon(app: string): Promise<string | undefined>;
 }
 
-export interface DesktopState { preferences: Preferences; running: number; needingAnswer: number }
+export interface DesktopState { preferences: Preferences; running: number; needingAnswer: number; remoteAccess: boolean }
 
 /** What the backend says without waiting for an answer. */
 export interface Listener {
@@ -26,8 +27,17 @@ export interface Listener {
 
 let listener: Listener | undefined;
 export function listen(next: Listener) { listener = next; }
+const subscribers = new Set<Listener['event']>();
+/** Events also go to whoever else watches, such as paired devices. */
+export function subscribe(event: Listener['event']) {
+  subscribers.add(event);
+  return () => { subscribers.delete(event); };
+}
 export const publish: Listener = {
-  event: (channel, payload) => listener?.event(channel, payload),
+  event: (channel, payload) => {
+    listener?.event(channel, payload);
+    for (const subscriber of subscribers) subscriber(channel, payload);
+  },
   desktop: (state) => listener?.desktop(state),
 };
 
@@ -59,22 +69,32 @@ export function attachHost(host: Host) {
   };
 }
 
+/** A request from a paired device has a host of its own, which everything it starts keeps. */
+const requester = new AsyncLocalStorage<{ host: Host; signal: AbortSignal }>();
+export const runWithHost = <T>(current: { host: Host; signal: AbortSignal }, run: () => T) => requester.run(current, run);
+
+/** The Mac's own window, whoever is asking. */
+export const desktopHost = () => attached?.host;
+
 /** The host and a signal that aborts when it goes. */
 export function requireHost() {
+  const asking = requester.getStore();
+  if (asking) return asking;
   if (!attached) throw new YokaiError('FORBIDDEN', 'Workbench is unavailable.');
   return attached;
 }
 
-let dialogOpen = false;
+/** Hosts with a dialog up. */
+const busyHosts = new WeakSet<Host>();
 
 /** Runs one dialog at a time. `busy` says why another one has to wait. */
 export async function withDialog<T>(invoke: (host: Host, signal: AbortSignal) => Promise<T>, busy = 'Another dialog is open.') {
   const { host, signal } = requireHost();
-  if (dialogOpen) throw new YokaiError('BUSY', busy);
-  dialogOpen = true;
+  if (busyHosts.has(host)) throw new YokaiError('BUSY', busy);
+  busyHosts.add(host);
   try {
     return await invoke(host, signal);
   } finally {
-    dialogOpen = false;
+    busyHosts.delete(host);
   }
 }

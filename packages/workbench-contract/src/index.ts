@@ -3,6 +3,8 @@ import { gitActions } from './git';
 export { gitLimits } from './git';
 export type { GitAction, GitBranch, GitCommit, GitRepository, GitResult } from './git';
 import { preferenceActions } from './preferences';
+import { remoteSchemas } from './remote';
+export type { PairingCode, RemoteAccessStatus, RemoteDevice } from './remote';
 export { defaultAccessLevel, defaultCommitPrompt, defaultPreferences, preferenceLimits, preferencesSchema, readPreferences } from './preferences';
 export type { DefaultAccessLevel, Preferences, PreferencesPatch, ProjectOverride } from './preferences';
 export { contrastRatio, createTheme, formatTheme, parseTheme, readableOn, sameTheme, themePresets, toHex, toLch } from './theme';
@@ -63,6 +65,8 @@ export interface Confirmation {
   body?: string;
   /** The label of the button that agrees. Cancel has the focus. */
   confirm: string;
+  /** The label of the button that refuses, in place of Cancel. */
+  cancel?: string;
   danger?: boolean;
 }
 
@@ -163,6 +167,7 @@ const actions = {
   ...projectActions,
   ...settingsActions,
   ...preferenceActions,
+  ...remoteSchemas,
   ...terminalActions,
   snapshot: { args: z.undefined(), result: workbenchSnapshotSchema },
   addFolder: { args: z.undefined(), result: z.null() },

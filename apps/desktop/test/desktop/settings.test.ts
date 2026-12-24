@@ -33,7 +33,7 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   // Local models are turned off, so nothing in Settings offers them.
   for (const name of ['Ollama', 'LM Studio']) assert.equal(await allProviders.getByRole('link', { name }).count(), 0);
   assert.equal(await main.getByText('Local models').count(), 0);
-  assert.equal(await nav.getByRole('link').count(), 12);
+  assert.equal(await nav.getByRole('link').count(), 13);
   await allProviders.getByRole('link', { name: 'Codex', exact: true }).press('Enter');
   await main.getByRole('heading', { name: 'Codex', exact: true }).waitFor();
   assert.equal(await nav.getByRole('link', { name: 'Providers' }).getAttribute('aria-current'), 'true');

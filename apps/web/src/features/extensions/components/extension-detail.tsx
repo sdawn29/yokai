@@ -3,7 +3,7 @@ import { BlocksIcon, Button, ChevronRightIcon, CommandIcon, FlatTabs, Notice, St
 import type { ExtensionSummary, Workbench } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
 import type { ExtensionTab } from '../../../config/constants';
-import { workbenchClient } from '../../../platform/client';
+import { remote, workbenchClient } from '../../../platform/client';
 import { ToolRunner } from '../../tools';
 import { useExtensionCredential } from '../data/extension-mutations';
 import type { useExtensionActions } from '../data/extension-mutations';
@@ -22,11 +22,12 @@ function Credential({ id, endpoint, missing, onSaved }: { id: string; endpoint: 
         <div className="flex flex-wrap gap-2">
           <Button variant="danger" focusableWhenDisabled disabled={credential.isPending}
             onClick={() => credential.mutate({ id, action: 'remove' })}>Remove token</Button>
-          <Button variant={missing ? 'primary' : 'secondary'} focusableWhenDisabled disabled={credential.isPending}
-            onClick={() => credential.mutate({ id, action: 'set' })}>Set token</Button>
+          {!remote && <Button variant={missing ? 'primary' : 'secondary'} focusableWhenDisabled disabled={credential.isPending}
+            onClick={() => credential.mutate({ id, action: 'set' })}>Set token</Button>}
         </div>
       </div>
     </div>
+    {remote && <p className="text-xs text-muted">Set the token on your Mac. With no screen on it, run <code className="wrap-break-word">pnpm yokai token {id}</code> there.</p>}
     {credential.error && <Notice>{credential.error.message}</Notice>}
     {credential.data && <p role="status" className="text-xs text-muted">
       {credential.data === 'saved' ? 'Token saved in macOS Keychain.' : 'Token removed from macOS Keychain.'}

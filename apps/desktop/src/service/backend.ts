@@ -1,10 +1,14 @@
 /** Starts and stops the whole backend. Loading this opens its stores, so entry.ts does it only with the profile locked. */
+import path from 'node:path';
 import { removeLeftoverReviews } from '../projects/review-checkout';
 import { agents, createAgents, desktopState, history, savedHistoryError } from './agents';
 import { credentialPrompts, credentialWrite, manager, restoreExtensions, reviews, trust } from './extensions';
 import { attachHost } from './host';
 import type { DesktopState, Host } from './host';
 import { launch } from './launch';
+import { handlers } from './handlers';
+import { createRemoteApp } from './remote/app';
+import { remote } from './remote-access';
 import { cancelOperations } from './operations';
 import { setup, watchForUpdates } from './provider-settings';
 import { folderTrust, log, preferences, projects, settings, startQuitting, storage } from './runtime';
@@ -14,10 +18,12 @@ export { handlers } from './handlers';
 export { cancelOperations };
 
 export async function start(): Promise<DesktopState> {
+  remote.app = createRemoteApp({ directory: path.resolve(launch().appFolder, '../web/dist'), handlers });
   // Copies a quit or a crash left behind.
   void removeLeftoverReviews().catch(() => {});
   const [, providers] = await Promise.all([
     storage.initialize().catch(() => {}), settings.load(), folderTrust.load(), preferences.load(),
+    remote.resume().catch(() => log('Remote access could not be started.')),
   ]);
   log(`Yokai ${launch().version} started.`);
   const savedThreads = history.load();
@@ -29,19 +35,27 @@ export async function start(): Promise<DesktopState> {
 }
 
 let detachHost: (() => void) | undefined;
-let attachedBefore = false;
 
 export function attach(host: Host) {
   detachHost?.();
   detachHost = attachHost(host);
-  if (attachedBefore) return;
-  attachedBefore = true;
+  startUnattended();
+}
+
+let unattended = false;
+
+/** What waits for someone to use Yokai: a window here, or on a headless Mac, the service itself. */
+export function startUnattended() {
+  if (unattended) return;
+  unattended = true;
   void restoreExtensions().catch(() => log('Trusted extensions could not be loaded.'));
   watchForUpdates();
 }
 
 export function detach() {
   detachHost?.();
+  // Nobody is at the window to see the code or approve the device.
+  remote.cancelPairing();
   void projects.clearDraft();
 }
 
@@ -55,7 +69,7 @@ export async function stop() {
   const reviewsClosed = Promise.race([reviews.close(), new Promise((resolve) => { setTimeout(resolve, 5_000).unref(); })]);
   await Promise.allSettled([
     reviewsClosed, cancelOperations(true), manager.shutdown(), setup.dispose().then(() => settings.flush()),
-    preferences.flush(), trust.flush(), credentialWrite,
+    preferences.flush(), trust.flush(), credentialWrite, remote.close(),
   ]);
   save();
 }

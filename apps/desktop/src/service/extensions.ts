@@ -233,6 +233,18 @@ export async function savedTokens() {
   return saved.filter((entry) => entry !== undefined);
 }
 
+/** For the `yokai` command on a Mac with no screen, which asks for the token itself. */
+export function extensionTokenTarget(id: string) {
+  const scope = manager.credentialScope(id);
+  return {
+    endpoint: scope.endpoint,
+    save: async (token: string) => {
+      ensureSettingsWritable();
+      await credentials.update(scope, token);
+    },
+  };
+}
+
 export async function updateExtensionCredential({ id, action }: Actions['updateExtensionCredential']['args']) {
   ensureSettingsWritable();
   if (process.platform !== 'darwin') throw new YokaiError('FORBIDDEN', 'Extension credentials are available on macOS.');

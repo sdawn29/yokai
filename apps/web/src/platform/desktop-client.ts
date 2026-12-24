@@ -49,6 +49,13 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       openInEditor: (args) => call('openInEditor', args),
       listEditors: () => call('listEditors', undefined),
     },
+    remote: {
+      status: () => call('getRemoteAccess', undefined),
+      setEnabled: (enabled) => call('setRemoteAccess', { enabled }),
+      startPairing: () => call('startPairing', undefined),
+      cancelPairing: () => call('cancelPairing', undefined),
+      removeDevice: (id) => call('removeDevice', { id }),
+    },
     settings: {
       get: () => call('getSettings', undefined),
       pickExecutable: (args) => call('pickAgentExecutable', args),

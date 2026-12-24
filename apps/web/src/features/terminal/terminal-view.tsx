@@ -1,11 +1,14 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import type { ITheme } from '@xterm/xterm';
 import { readableOn, terminalLimits } from '@yokai/workbench-contract';
 import type { TerminalOutput, Theme, WorkspaceTerminalTab } from '@yokai/workbench-contract';
-import { Button, Notice } from '@yokai/ui';
-import { workbenchClient } from '../../platform/client';
+import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, Button, Notice } from '@yokai/ui';
+import { onPhone, workbenchClient } from '../../platform/client';
+import { keyData, terminalKeys, withCtrl } from './keys';
+import type { TerminalKey } from './keys';
 import { usePreferences, useTheme } from '../../app/preferences';
 import { isShortcut, mac, runAction, useHint } from '../shortcuts';
 import { takeFocusRequest } from './focus';
@@ -51,6 +54,10 @@ function pieces(data: string) {
   return result;
 }
 
+const keyNames: Record<TerminalKey, string> = { escape: 'Escape', tab: 'Tab', left: 'Left arrow', up: 'Up arrow', down: 'Down arrow', right: 'Right arrow' };
+const keyFaces: Record<TerminalKey, ReactNode> = { escape: 'Esc', tab: 'Tab', left: <ArrowLeftIcon size={16} />, up: <ArrowUpIcon size={16} />,
+  down: <ArrowDownIcon size={16} />, right: <ArrowRightIcon size={16} /> };
+
 /** One shell of a thread. The shell lives in the desktop process, so leaving this view does not end it. */
 export function TerminalView({ sessionId, slot }: { sessionId: string; slot: WorkspaceTerminalTab }) {
   const host = useRef<HTMLDivElement>(null);
@@ -60,6 +67,10 @@ export function TerminalView({ sessionId, slot }: { sessionId: string; slot: Wor
   const [error, setError] = useState<string>();
   const hint = useHint('side.terminal').text;
   const describedBy = useId();
+  // Ctrl stays down until the next character, as there is no way to hold two keys on a phone.
+  const [ctrl, setCtrl] = useState(false);
+  const ctrlDown = useRef(false);
+  ctrlDown.current = ctrl;
   const { terminalFontSize: fontSize, terminalScrollback: scrollback, terminalBlink: cursorBlink } = usePreferences();
   const appTheme = useTheme();
   const theme = useMemo(() => terminalTheme(appTheme), [appTheme]);
@@ -144,7 +155,13 @@ export function TerminalView({ sessionId, slot }: { sessionId: string; slot: Wor
 
     const input = terminal.onData((data) => {
       if (replaying) return;
-      for (const piece of pieces(data)) void terminals.write({ ...target, data: piece }).catch(() => {});
+      let typed = data;
+      if (ctrlDown.current) {
+        typed = withCtrl(data);
+        ctrlDown.current = false;
+        setCtrl(false);
+      }
+      for (const piece of pieces(typed)) void terminals.write({ ...target, data: piece }).catch(() => {});
     });
     const resized = terminal.onResize((next) => { void terminals.resize({ ...target, ...size(next) }).catch(() => {}); });
     const observer = new ResizeObserver(() => fit.fit());
@@ -175,6 +192,18 @@ export function TerminalView({ sessionId, slot }: { sessionId: string; slot: Wor
     <div className={`min-h-0 flex-1 overflow-hidden py-1 ps-2 ${error ? 'hidden' : ''}`}>
       <div ref={host} className="size-full" />
     </div>
+    {onPhone() && <div role="group" aria-label="Terminal keys" className="rule-t flex shrink-0 gap-1 p-2"
+      // Taking the focus would put the phone's keyboard away.
+      onPointerDown={(event) => event.preventDefault()}>
+      {(['escape', 'tab', 'ctrl', ...terminalKeys.slice(2)] as const).map((key) => <Button key={key} variant="secondary"
+        className={`min-h-11 min-w-0 flex-1 px-0 ${key === 'ctrl' && ctrl ? 'bg-selected!' : ''}`}
+        aria-label={key === 'ctrl' ? 'Control' : keyNames[key]} aria-pressed={key === 'ctrl' ? ctrl : undefined}
+        onClick={() => {
+          if (key === 'ctrl') return setCtrl((down) => !down);
+          const terminal = shell.current?.terminal;
+          terminal?.input(keyData(key, terminal.modes.applicationCursorKeysMode));
+        }}>{key === 'ctrl' ? 'Ctrl' : keyFaces[key]}</Button>)}
+    </div>}
     {exit !== undefined && <div className="rule-t flex shrink-0 items-center justify-between gap-2 px-3 py-2">
       <p role="status" className="text-xs text-muted">The shell exited{exit ? ` with code ${exit}` : ''}.</p>
       <Button variant="secondary" onClick={() => { restart.current = true; setRun((value) => value + 1); }}>Restart</Button>

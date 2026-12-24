@@ -92,7 +92,7 @@ export function PendingQuestion({ request, provider, disabled, stop, onAnswer }:
       <Button variant="ghost" aria-keyshortcuts="Escape" disabled={disabled} onClick={() => onAnswer(null)}>Skip<Key>Esc</Key></Button>
       <Button variant="primary" aria-keyshortcuts="Meta+Enter Control+Enter" disabled={!ready} onClick={forward}>
         {last ? questions.length > 1 ? 'Send answers' : 'Send answer' : 'Next'}
-        <span aria-hidden="true" className="flex items-center opacity-40 group-focus-within/card:opacity-70">
+        <span aria-hidden="true" className="key-hint flex items-center opacity-40 group-focus-within/card:opacity-70">
           {nativeTrafficLights ? <CommandIcon size={12} /> : 'Ctrl'}<CornerDownLeftIcon size={12} />
         </span>
       </Button>

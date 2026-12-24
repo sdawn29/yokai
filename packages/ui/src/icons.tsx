@@ -44,6 +44,7 @@ export const GithubIcon = mark('<path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53
 export const JiraIcon = mark('<path fill-rule="evenodd" d="M8 1l7 7-7 7-7-7zM8 5.5 5.500 8 8 10.5 10.500 8z"/>');
 
 export const ArrowDownIcon = solarIcon('arrow-down');
+export const ArrowLeftIcon = solarIcon('arrow-left');
 export const ArrowUpIcon = solarIcon('arrow-up');
 export const ArrowRightIcon = solarIcon('arrow-right');
 export const BranchIcon = solarIcon('git-branch');

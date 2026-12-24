@@ -26,7 +26,7 @@ const quitQuestion = {
   title: 'Quit Yokai?', body: 'A turn is still running. Quitting stops it.', details: [], confirm: 'Quit', danger: true,
 };
 const failures = {
-  locked: ['Yokai is already running', 'Quit the other copy, then open Yokai again.'],
+  locked: ['Yokai is already running', 'Quit the other copy, then open Yokai again. If Yokai runs in the background, stop it with pnpm yokai uninstall.'],
   start: ['Yokai could not start', 'Open Yokai again. If this keeps happening, check the log.'],
   crashed: ['Yokai stopped working', 'Your threads are saved. Open Yokai again to continue.'],
 } as const;
@@ -157,10 +157,10 @@ async function createWindow() {
   });
   contents.on('will-attach-webview', (event) => event.preventDefault());
   contents.on('render-process-gone', () => { service?.cancelAll(); });
-  // Closing the only window quits, so it is asked about before the window goes.
+  // Closing the only window quits, unless devices connect to this Mac, so quitting is asked about before the window goes.
   let closing = false;
   owner.on('close', (event) => {
-    closing = quitting || !quitNeedsAnswer();
+    closing = quitting || Boolean(desktop?.remoteAccess) || !quitNeedsAnswer();
     if (closing) return;
     event.preventDefault();
     void askToQuit();
@@ -209,7 +209,8 @@ void app.whenReady().then(async () => {
   });
 }).catch(startupFailure);
 
-app.on('window-all-closed', () => app.quit());
+// With remote access on, Yokai stays in the Dock for the paired devices; Quit stops it.
+app.on('window-all-closed', () => { if (!desktop?.remoteAccess) app.quit(); });
 app.on('second-instance', () => {
   if (window?.isMinimized()) window.restore();
   window?.focus();

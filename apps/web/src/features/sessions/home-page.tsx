@@ -8,7 +8,7 @@ import { useLayout } from '../../app/layout-state';
 import { PageLoading, PageUnavailable } from '../../app/page-state';
 import { WorkspaceFrame } from '../../app/workspace-frame';
 import { inputLimits, paths, sampleExtension } from '../../config/constants';
-import { workbenchClient } from '../../platform/client';
+import { workbenchClient, onPhone } from '../../platform/client';
 import { useWorkbench } from '../workbench';
 import { useProjects } from '../projects';
 import { useShortcut } from '../shortcuts';
@@ -160,7 +160,9 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   const workspaceProjectId = overview || draft ? projectId : undefined;
   const workspaceSessionId = !overview && !draft ? agent?.id : undefined;
   const savedPane = workspaceSessionId ? agent?.filesPane : undefined;
-  const sidebarOpen = savedPane?.open ?? defaultSidebarOpen;
+  // A thread remembers its pane open for the desktop. On a phone it would cover the thread, so it opens only when asked.
+  const [phoneOpen, setPhoneOpen] = useState<string>();
+  const sidebarOpen = onPhone() ? phoneOpen === (workspaceSessionId ?? '') : savedPane?.open ?? defaultSidebarOpen;
   const utilityTab = savedPane?.tab ?? defaultUtilityTab;
   const utilityTabs = workspaceSessionId ? openPaneTabs(savedPane) : unsavedTabs;
   const scope = useMemo<WorkspaceScope | undefined>(() => {
@@ -185,6 +187,12 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   }, [openThread, agent?.unread, keptUnread, setKeptUnread, updateThread]);
 
   async function updateUtility(patch: Pick<WorkspaceFilesState, 'open' | 'tab' | 'tabs' | 'width'>) {
+    if (onPhone() && patch.open !== undefined) {
+      setPhoneOpen(patch.open ? workspaceSessionId ?? '' : undefined);
+      patch = { ...patch };
+      delete patch.open;
+      if (!Object.keys(patch).length) return;
+    }
     if (!workspaceSessionId) {
       if (patch.open !== undefined) setDefaultSidebarOpen(patch.open);
       if (patch.tab !== undefined) setDefaultUtilityTab(patch.tab);

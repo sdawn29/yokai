@@ -129,8 +129,8 @@ export function CommandMenu({ open, onOpenChange, groups, onSelect, filters, que
           {onPin && active.pinnable !== false && <BaseButton aria-label={active.pinned ? 'Unpin' : 'Pin'} aria-keyshortcuts={mod === '⌘' ? 'Meta+P' : 'Control+P'} onClick={pin} className="mr-auto flex items-center gap-2 border-0 bg-transparent p-0 text-caption text-muted hover:text-ink">
             <Keycaps keys={mod === '⌘' ? '⌘P' : 'Ctrl+P'} />{active.pinned ? 'Unpin' : 'Pin'}
           </BaseButton>}
-          <span className="flex items-center gap-1"><Keycaps keys="↑" /><Keycaps keys="↓" /> Navigate</span>
-          <span className="flex items-center gap-1"><Keycaps keys="↵" />{active.verb ?? 'Open'}</span>
+          <span className="key-hint flex items-center gap-1"><Keycaps keys="↑" /><Keycaps keys="↓" /> Navigate</span>
+          <span className="key-hint flex items-center gap-1"><Keycaps keys="↵" />{active.verb ?? 'Open'}</span>
       </footer>}
     </DialogContent>
   </Dialog>;

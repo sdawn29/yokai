@@ -4,6 +4,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { Button, createToaster, Modal, Toast, ToastClose, ToastRegion, ToastTitle, XIcon, IconButton } from '@yokai/ui';
 import type { AgentSessionView } from '@yokai/workbench-contract';
 import { useLayout } from '../../../app/layout-state';
+import { onPhone } from '../../../platform/client';
 import { paths } from '../../../config/constants';
 import { useShortcut } from '../../shortcuts';
 import { useUpdateAgentSession } from '../data/agent-mutations';
@@ -24,7 +25,7 @@ export function SidebarExtras() {
   return <>
     <ThreadDialogs sessions={sessions ?? []} current={search.session} />
     <RecentThreads sessions={sessions ?? []} />
-    <Notices sessions={sessions} />
+    <Notices sessions={sessions} current={search.session} />
   </>;
 }
 
@@ -54,7 +55,7 @@ function RecentThreads({ sessions }: { sessions: AgentSessionView[] }) {
   </Modal>;
 }
 
-function Notices({ sessions }: { sessions?: AgentSessionView[] }) {
+function Notices({ sessions, current }: { sessions?: AgentSessionView[]; current?: string }) {
   const navigate = useNavigate();
   const update = useUpdateAgentSession();
   const hidden = useLayout((state) => !state.leftOpen);
@@ -69,7 +70,8 @@ function Notices({ sessions }: { sessions?: AgentSessionView[] }) {
       const known = seen.has(session.id);
       const before = seen.get(session.id);
       seen.set(session.id, state);
-      if (!known || before === state || !hidden || !alerts || quiet) continue;
+      // On a phone a notice about the thread being read would cover its own buttons.
+      if (!known || before === state || !hidden || !alerts || quiet || onPhone() && session.id === current) continue;
       const news = state === 'needs' ? 'needs you' : state === 'failed' ? 'failed' : state === 'unread' ? 'finished' : undefined;
       if (news) toaster(`${session.title} ${news}`, { data: 'open:' + session.id });
     }

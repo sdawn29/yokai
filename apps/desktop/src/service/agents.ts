@@ -3,14 +3,16 @@ import { mockAgent } from '../agents/mock-adapter';
 import { createAgentFeed } from '../agents/agent-feed';
 import { AgentSessions } from '../agents/sessions';
 import { AgentHistory } from '../agents/history';
+import { YokaiError } from '@yokai/workbench-contract';
 import type { AgentSession } from '@yokai/workbench-contract';
 import { SettingsStore } from '../config/settings-store';
 import { needingAnswer, notices, running } from '../agents/attention';
 import type { Notice } from '../agents/attention';
 import { desktopLimits } from '../config/constants';
 import { agentChanged } from '@yokai/workbench-contract/channels';
+import { remote } from './remote-access';
 import { log, preferences, storage } from './runtime';
-import { publish, requireHost } from './host';
+import { desktopHost, publish } from './host';
 import type { DesktopState } from './host';
 import { configureExternalProvider, nativeProvider } from './providers';
 
@@ -46,11 +48,13 @@ export function createAgents(config: Awaited<ReturnType<SettingsStore['load']>>)
 
 /** What the badge, keeping awake and the quit question depend on. */
 export function desktopState(sessions: readonly AgentSession[] = agents?.snapshot().sessions ?? []): DesktopState {
-  return { preferences: preferences.get(), running: running(sessions), needingAnswer: needingAnswer(sessions) };
+  return { preferences: preferences.get(), running: running(sessions), needingAnswer: needingAnswer(sessions), remoteAccess: remote.listening() };
 }
 
 export async function showNotification(title: string, body: string, onlyUnfocused = false) {
-  return requireHost().host.notify({ title, body, silent: !preferences.get().notifySound, onlyUnfocused });
+  const host = desktopHost();
+  if (!host) throw new YokaiError('FORBIDDEN', 'Workbench is unavailable.');
+  return host.notify({ title, body, silent: !preferences.get().notifySound, onlyUnfocused });
 }
 
 const noticeText: Record<Notice['kind'], string> = {

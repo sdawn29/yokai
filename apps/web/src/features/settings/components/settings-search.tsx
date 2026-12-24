@@ -25,6 +25,7 @@ export function SettingsSearch({ query, onOpen }: { query: string; onOpen(page: 
     { page: 'instructions' as const, name: 'Your instructions' },
     { page: 'instructions' as const, name: 'Commit message prompt' },
     { page: 'permissions' as const, name: 'Trusted folders' },
+    { page: 'devices' as const, name: 'Remote access' },
     { page: 'defaults' as const, name: 'Model and effort by agent' },
   ].filter(({ name }) => matches(name));
 

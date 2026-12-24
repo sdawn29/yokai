@@ -22,6 +22,9 @@ export const layoutStorageKey = 'yokai:layout';
 /** The widths the sidebar options offer. */
 export const sidebarWidthChoices = { narrow: 208, regular: 232, wide: 288 } as const;
 
+/** Narrower than this the sidebar and the pane each take the screen to themselves. */
+export const phoneQuery = '(max-width: 39.999rem)';
+
 export const sidebarLayout = {
   dockRightAt: 960,
   workspaceMin: 360,

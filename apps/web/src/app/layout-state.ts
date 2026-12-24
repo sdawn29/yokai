@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { AgentProvider, WorkspacePaneTab } from '@yokai/workbench-contract';
 import { agentProvider, agentSessionId, projectId, workspacePaneTab } from '@yokai/workbench-contract';
 import { layoutStorageKey, sidebarLayout } from '../config/constants';
+import { onPhone } from '../platform/client';
 import type { SidebarSide } from './sidebar-layout';
 
 export const peekTriggers = ['edge', 'button', 'keys'] as const;
@@ -70,8 +71,8 @@ const savedLayout = z.object({
 });
 
 export const useLayout = create<LayoutState>()(persist((set) => ({
-  leftOpen: true,
-  homeRightOpen: true,
+  leftOpen: !onPhone(),
+  homeRightOpen: !onPhone(),
   summaryOpen: false,
   sidebarWidths: {},
   sidebarSort: 'projects',

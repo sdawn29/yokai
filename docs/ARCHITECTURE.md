@@ -81,6 +81,14 @@ The backend is a Node process of its own that never imports Electron. Main start
 
 This was built and checked on macOS only.
 
+## Remote access
+
+Off by default. When on, the service holds an HTTPS listener on port 47821 (`service/remote/`), with a key and self-signed certificate made by `/usr/bin/openssl`. It names `<name>.local`, or the network card's IPv4 address when the Mac does not resolve its own name, as some managed Macs do not. A new code checks which again. An unpaired device gets the pairing page and three requests, `GET /pair`, `POST /pair` and `GET /me`. A paired one also gets the built workbench and `service/remote/app.ts`.
+
+The page has no preload, so `apps/web/src/platform/remote-bridge.ts` implements the same `DesktopApi`: each operation is a `POST /rpc`, and events arrive on `GET /events` as a server-sent stream. Each stream has a host of its own, carried through its requests by `AsyncLocalStorage`: confirmations, folder and file choices, copy and open-link are sent to that device and drawn by `features/remote`, so they work with the desktop window closed or with no desktop at all. On a device below 640 px the sidebar and right pane start shut and take the screen when opened. The setting, certificate and paired devices are in `remote/` in the profile. The window manages it through named operations like any other, and Electron main draws the approval question. While it listens, closing the window leaves Yokai running.
+
+`service/headless.ts` runs the same backend with no desktop app and no host, started by a login item that `pnpm yokai install` writes. The `yokai` command talks to it over a Unix socket in the profile's `control/` folder and never opens the data itself; `yokai token` sends a typed token this way, after the service has named where it goes. Both use one profile, so the lock lets only one run. See the designs for [pairing](superpowers/specs/2026-12-23-headless-pairing-design.md) and the [phone client](superpowers/specs/2026-12-24-phone-client-design.md).
+
 ## Extension runtime
 
 The manager validates the manifest before asking for trust, exposes contributions after consent, and coalesces concurrent activation requests. Each active extension runs in a Node process that the service forks from Electron's helper program, not from Yokai's own ([why](SECURITY.md#processes)). It ends itself within about a second if the service dies. The worker receives a validated versioned manifest and binds SDK handlers to the declared IDs. It validates tool inputs and results using synchronous draft-07 JSON Schema and forwards bounded SDK logs.
@@ -147,4 +155,4 @@ The composer lists direct `.agents/skills/<name>/SKILL.md` entries from the sele
 
 ## Later milestones
 
-The Browser tab exists only in the web preview, with fixture content; live browsing requires a separately scoped capability. Outbound MCP client integrations remain a later addition. A headless install, remote access and phone and web clients are later steps of the [service](superpowers/specs/2026-12-23-yokai-service-design.md#later-steps).
+The Browser tab exists only in the web preview, with fixture content; live browsing requires a separately scoped capability. Outbound MCP client integrations remain a later addition. Phone and web clients are later steps of the [service](superpowers/specs/2026-12-23-yokai-service-design.md#later-steps).

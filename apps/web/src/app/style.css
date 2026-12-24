@@ -321,6 +321,18 @@
     margin-inline-start: calc(var(--collapsed-toolbar-width) - var(--left-width));
     padding-inline-start: 0.75rem;
   }
+  @media (width < 40rem) {
+    .workspace-shell[data-remote][data-right-docked="false"] .utility-pane { border-inline-start: 0; width: 100dvw; }
+    /* Only the title, whole: the sidebar says where it is. */
+    .workspace-shell[data-remote] .workspace-header > div:first-child > :not(:last-child) { display: none; }
+  }
+  @media (pointer: coarse) {
+    .thread-row-actions { @apply opacity-100; }
+    .workspace-shell :is([data-row], [data-slot="tree-label"]) { min-height: 44px; }
+    /* The control keeps its size and takes taps from a little around it. */
+    button.size-control { position: relative; }
+    button.size-control::after { content: ""; position: absolute; inset: -8px -2px; }
+  }
   .workspace-shell[data-left-docked="false"] .context-sidebar {
     @apply ui-overlay-surface absolute inset-y-0 start-0 z-[4] shadow-overlay;
     width: min(15rem, calc(100dvw - 1rem));
@@ -564,3 +576,13 @@
 
 /* xterm.js paints this black, which shows as a line beside the terminal in a light theme. */
 .xterm .xterm-viewport { background-color: transparent; }
+
+/* Outside the layers, so that these beat the utilities on the elements themselves, menus and dialogs included. */
+@media (pointer: coarse) {
+  kbd, .key-hint { display: none !important; }
+}
+/* iPhone Safari zooms the page into any field with smaller text. */
+@media (pointer: coarse) {
+  :root:has([data-remote]) :is(input, textarea, [contenteditable="true"]) { font-size: 16px !important; }
+}
+.workspace-shell[data-remote] { height: var(--viewport-height, 100dvh); }
