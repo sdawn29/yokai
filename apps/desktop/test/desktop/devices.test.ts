@@ -222,6 +222,14 @@ test('a phone is paired and removed from Settings, and Yokai stays while remote 
   // Choosing the page already open puts the sidebar away too.
   await openSettings('About');
   await phone.locator('main:not([inert])').waitFor();
+  // A search answers in the list, and a result opens its page.
+  await rested();
+  await phone.getByRole('button', { name: 'Settings pages' }).click();
+  await rested();
+  await phone.getByRole('searchbox', { name: 'Search settings' }).or(phone.getByRole('textbox', { name: 'Search settings' })).fill('delete');
+  await phone.getByRole('button', { name: 'Open page' }).first().click();
+  await rested();
+  await phone.locator('main:not([inert])').waitFor();
   const me = () => phone.evaluate(() => fetch('/me').then((reply) => reply.status));
   await main.getByText('iPhone, Safari', { exact: true }).waitFor();
   await dialog.waitFor({ state: 'hidden' });

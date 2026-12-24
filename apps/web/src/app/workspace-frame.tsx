@@ -3,7 +3,7 @@ import { useLayoutEffect, useEffect, useRef, useState, Fragment } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { macWindowChrome } from '@yokai/workbench-contract';
-import { ChevronRightIcon, ComposeIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightOpenIcon, Tooltip, IconButton, Button } from '@yokai/ui';
+import { ChevronLeftIcon, ChevronRightIcon, ComposeIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightOpenIcon, Tooltip, IconButton, Button } from '@yokai/ui';
 import { paths, sidebarLayout } from '../config/constants';
 import { SidebarExtras, useOthersWaiting } from '../features/sessions';
 import { useSessionPreview } from '../features/sessions/preview-state';
@@ -245,8 +245,8 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
     data-pane-drag={drag && (drag.over ? 'over' : 'docked')} data-pane-armed={drag?.armed}
     data-left-docked={phone || resize.leftDocked} data-right-docked={phone || resize.rightDocked}>
     <aside id="workbench-sidebar" aria-label="Workbench sidebar" data-room="left" tabIndex={phone ? -1 : undefined} inert={phone && room !== 'left'}>
-      {/* The phone's threads bring their own. */}
-      {!(phone && section !== 'Settings') && <header className="sidebar-header">
+      {/* A phone's left room brings its own. */}
+      {!phone && <header className="sidebar-header">
         <div className="sidebar-toolbar">
           <div className="flex shrink-0 items-center gap-1">
             <IconButton label={leftOpen ? 'Collapse left sidebar' : 'Expand left sidebar'} shortcut={leftHint.text} side="bottom"
@@ -259,7 +259,7 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
               <ComposeIcon size={16} aria-hidden="true" />
             </IconButton>}
           </div>
-          {(leftOpen || phone) && <HistoryControls />}
+          {leftOpen && <HistoryControls />}
         </div>
       </header>}
       {!leftOpen && !phone && <div aria-hidden="true" className="sidebar-peek-edge" onPointerEnter={() => enterPeek('edge')} onPointerLeave={leavePeek} />}
@@ -270,7 +270,7 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
           onClick={(event) => { if (onPhone() && (event.target as Element).closest('a')) setLeftOpen(false); }}
           onPointerEnter={stopPeek} onPointerLeave={leavePeek}>
           {sidebar}
-          {!(phone && section !== 'Settings') && <footer className="sidebar-footer">
+          {!phone && <footer className="sidebar-footer">
             <Tooltip text="Home" shortcut={homeHint.text} side="top"><Link to={paths.home} search={lastHome} className="sidebar-home" aria-label="Home" aria-keyshortcuts={homeHint.aria}>
               <span role="img" aria-label="Yokai" className="sidebar-brand"><YokaiMark />yokai</span>
             </Link></Tooltip>
@@ -283,7 +283,7 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
     <main className="workspace-main" data-room="page" tabIndex={phone ? -1 : undefined} inert={phone ? room !== 'page' : full}>
       {phone ? <header className="phone-header">
         <span className="glass"><IconButton label={section === 'Settings' ? 'Settings pages' : othersWaiting ? 'Threads, one needs you' : 'Threads'} side="bottom"
-          dot={othersWaiting && section !== 'Settings' ? 'caution' : undefined} onClick={() => setLeftOpen(true)}><PanelLeftOpenIcon size={16} /></IconButton></span>
+          dot={othersWaiting && section !== 'Settings' ? 'caution' : undefined} onClick={() => setLeftOpen(true)}>{section === 'Settings' ? <ChevronLeftIcon size={16} /> : <PanelLeftOpenIcon size={16} />}</IconButton></span>
         {/* A page that has its own title needs no second one. */}
         {phoneTitle === undefined && heading ? <span className="glass"><Title className="truncate px-4 text-xs font-semibold">{title}</Title></span>
           : <><Title className="sr-only">{title}</Title>{phoneTitle && <span className="glass">{phoneTitle}</span>}</>}

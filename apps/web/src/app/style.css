@@ -726,6 +726,39 @@
   .phone-dock > .glass { flex: 1; justify-content: flex-start; gap: 0.75rem; padding-inline: 1rem; color: var(--color-muted); font-size: var(--text-ui); }
   .phone-dock > button:last-child { width: 3.25rem; padding: 0; box-shadow: var(--glass-shadow); }
 
+  /* Settings: the left room is every page in its group, and each page's groups are filled. */
+  [data-room="left"]:has(.phone-settings) { padding-block: 0; background: var(--color-canvas); }
+  .context-sidebar:has(.phone-settings) { position: relative; background: transparent; }
+  .phone-settings {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    overflow: hidden auto;
+    overscroll-behavior-y: contain;
+    padding: var(--phone-top) 1rem var(--phone-bottom);
+  }
+  .phone-settings > * { flex: none; }
+  .phone-settings header { display: flex; align-items: center; justify-content: space-between; padding-inline-start: 0.5rem; }
+  .phone-settings header h2 { font-size: var(--text-title); line-height: var(--text-title--line-height); font-weight: 700; }
+  .phone-settings input { min-height: 2.75rem; }
+  .phone-settings nav { display: grid; gap: 1.5rem; }
+  .phone-settings section { display: grid; gap: 0.5rem; }
+  .phone-settings .ui-group-label { padding-inline: 1rem; }
+  .phone-settings ul { overflow: hidden; border-radius: var(--radius-surface); background: color-mix(in oklab, var(--color-ink) 5%, transparent); }
+  .phone-settings a { display: flex; min-height: 3rem; align-items: center; gap: 0.75rem; padding-inline: 1rem; color: var(--color-ink); text-decoration: none; }
+  .phone-settings a > :first-child { flex-shrink: 0; color: var(--color-muted); }
+  .phone-settings a > :last-child { margin-inline-start: auto; color: var(--color-subtle); }
+  .phone-settings a:active { background: color-mix(in oklab, var(--color-ink) 8%, transparent); }
+  .phone-settings li > button { inset-block-start: 0.75rem; inset-inline-end: 2.5rem; }
+  .phone-settings .page-content { padding: 0; }
+  .workspace-shell:has(.phone-settings) .page-content .ui-list { border: 0; background: color-mix(in oklab, var(--color-ink) 5%, transparent); }
+  .workspace-shell:has(.phone-settings) .page-content .ui-row { min-height: 3rem; padding-inline: 1rem; }
+  /* A switch or a short choice stays beside its words. */
+  .workspace-shell:has(.phone-settings) .page-content .ui-row > .basis-56 { flex-basis: 10rem; }
+  .workspace-shell:has(.phone-settings) .page-content .ui-group-label { padding-inline: 1rem; }
+
   /* The right room: a view that fills it, under the header and the dock. */
   .phone-view { position: absolute; inset: 0; display: flex; flex-direction: column; padding-top: var(--phone-head); }
   /* A view that scrolls as one page, beneath both. */

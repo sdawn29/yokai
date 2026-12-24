@@ -3,11 +3,12 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { externalAgentProvider, nativeAgentProvider } from '@yokai/workbench-contract';
 import type { ExternalAgentProvider, NativeAgentProvider } from '@yokai/workbench-contract';
-import { ArrowUpIcon, Button, ArrowRightIcon, EmptyState, PageHeading, SearchField, TerminalIcon, Tooltip, Notice, Loading } from '@yokai/ui';
+import { ArrowUpIcon, Button, ArrowRightIcon, ChevronRightIcon, EmptyState, IconButton, XIcon, PageHeading, SearchField, TerminalIcon, Tooltip, Notice, Loading } from '@yokai/ui';
 import { WorkspaceFrame } from '../../app/workspace-frame';
 import { SidebarAction, SidebarGroupHeading } from '../../app/sidebar';
 import { paths } from '../../config/constants';
-import { workbenchClient } from '../../platform/client';
+import { useLayout } from '../../app/layout-state';
+import { onPhone, usePhone, workbenchClient } from '../../platform/client';
 import { useProjects } from '../projects';
 import { useSessionPreview } from '../sessions';
 import { CommitPromptField } from './components/commit-prompt-field';
@@ -41,19 +42,26 @@ export function SettingsPage({ panel, provider }: { panel: SettingsPanel; provid
   const navigate = useNavigate();
   const needle = query.trim();
   const project = useProjects().data?.find(({ id }) => page === 'projects' && id === projectId);
-  const title = needle ? 'Search' : pages[page].title;
+  // A phone shows what matches in the list itself, so its page stays as it was.
+  const results = needle && !onPhone() ? needle : '';
+  const title = results ? 'Search' : pages[page].title;
+
+  const phone = usePhone();
+  const setLeftOpen = useLayout((state) => state.setLeftOpen);
 
   function open(next: PageId, project?: string) {
+    // The page may already be the one behind the list, so its address would not change.
+    if (phone) setLeftOpen(false);
     setQuery('');
     setProjectId(project);
     void navigate({ to: paths.settings, search: { panel: next } });
   }
 
-  return <WorkspaceFrame section="Settings" title={project && !needle ? project.name : title} parent={project && !needle
+  return <WorkspaceFrame section="Settings" title={project && !results ? project.name : title} parent={project && !results
     ? ['Settings', { label: 'Projects', onSelect: () => setProjectId(undefined) }] : 'Settings'} heading={false}
-    sidebar={<SettingsNavigation page={needle ? undefined : page} selected={selected} query={query} onQuery={setQuery} />}>
+    sidebar={<SettingsNavigation page={results ? undefined : page} selected={selected} query={query} onQuery={setQuery} onOpen={open} />}>
     <section className="page-content @container" aria-labelledby="settings-panel">
-      {needle ? <SettingsSearch query={needle} onOpen={open} />
+      {results ? <SettingsSearch query={results} onOpen={open} />
         : page === 'providers' ? <ProviderPanel title={title} selected={selected ?? 'claude'} />
         : <Page key={page} page={page} projectId={projectId} openProject={Boolean(project)} onProject={setProjectId} />}
     </section>
@@ -86,8 +94,8 @@ function Page({ page, projectId, openProject, onProject }: { page: PageId; proje
 }
 
 /** Search, then every page in its group. A provider's own page keeps Providers marked. */
-function SettingsNavigation({ page, selected, query, onQuery }: {
-  page?: PageId; selected?: Provider; query: string; onQuery(query: string): void;
+function SettingsNavigation({ page, selected, query, onQuery, onOpen }: {
+  page?: PageId; selected?: Provider; query: string; onQuery(query: string): void; onOpen(page: PageId, projectId?: string): void;
 }) {
   const search = useRef<HTMLInputElement>(null);
 
@@ -109,6 +117,38 @@ function SettingsNavigation({ page, selected, query, onQuery }: {
   const review = useUpdatesDialog((state) => state.review);
   const updatesLabel = updates.length === 1 ? '1 provider update' : `${updates.length} provider updates`;
 
+  const updatesButton = updates.length > 0 && <Tooltip text={updatesLabel} side="right">
+    <button type="button" aria-label={updatesLabel} aria-haspopup="dialog" onClick={() => review(updates)}
+      className="ui-press absolute end-1 top-1 flex h-5.5 items-center gap-0.5 rounded-control border-0 bg-info-soft px-2 text-xs font-semibold text-info">
+      <ArrowUpIcon size={12} />{updates.length}
+    </button>
+  </Tooltip>;
+
+  if (onPhone()) return <div className="phone-settings">
+    <header>
+      <h2>Settings</h2>
+      <IconButton label="Back to app" side="bottom" onClick={() => { void navigate({ to: paths.home, search: lastHome }); }}><XIcon size={16} /></IconButton>
+    </header>
+    <SearchField page label="Search settings" value={query} onValueChange={onQuery} />
+    {query.trim() ? <div className="page-content"><SettingsSearch query={query.trim()} onOpen={onOpen} /></div>
+      : <nav aria-label="Settings pages">
+        {pageSections.map(({ label, ids }) => <section key={label}>
+          <h3 className="ui-group-label">{label}</h3>
+          <ul className="ui-dividers">
+            {ids.map((id) => {
+              const Icon = pages[id].icon;
+              return <li key={id} className="relative">
+                <Link to={paths.settings} search={{ panel: id }} activeOptions={{ exact: true, includeSearch: true }}>
+                  <Icon size={20} />{pages[id].title}<ChevronRightIcon size={16} />
+                </Link>
+                {id === 'providers' && updatesButton}
+              </li>;
+            })}
+          </ul>
+        </section>)}
+      </nav>}
+  </div>;
+
   return <div className="context-sidebar-content grid content-start gap-0.5 pt-3">
     <SidebarAction data-row="" icon={<ArrowRightIcon size={16} className="rotate-180" />} onClick={() => { void navigate({ to: paths.home, search: lastHome }); }}>Back to app</SidebarAction>
     <SearchField ref={search} className="mt-2 mb-1" label="Search settings" shortcut="/" value={query} onValueChange={onQuery} />
@@ -123,12 +163,7 @@ function SettingsNavigation({ page, selected, query, onQuery }: {
               aria-current={page !== id ? undefined : selected ? 'true' : 'page'}>
               <Icon size={16} className="shrink-0" />{pages[id].title}
             </Link>
-            {id === 'providers' && updates.length > 0 && <Tooltip text={updatesLabel} side="right">
-              <button type="button" aria-label={updatesLabel} aria-haspopup="dialog" onClick={() => review(updates)}
-                className="ui-press absolute end-1 top-1 flex h-5.5 items-center gap-0.5 rounded-control border-0 bg-info-soft px-2 text-xs font-semibold text-info">
-                <ArrowUpIcon size={12} />{updates.length}
-              </button>
-            </Tooltip>}
+            {id === 'providers' && updatesButton}
           </div>;
         })}
       </div>)}
