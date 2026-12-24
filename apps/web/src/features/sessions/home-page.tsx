@@ -360,7 +360,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   return <WorkspaceFrame section="Home" title={title} parent={parent} heading={!(overview && project)}
     phoneTitle={draft ? null : workspaceSessionId && agent ? <ThreadActions key={agent.id} session={agent} onShow={showTab} onSummary={() => setSummaryOpen(true)}
       onError={(message) => setPaneError({ sessionId: agent.id, message })}
-      title={<span className="grid max-w-[calc(100vw-10rem)] justify-items-center px-2 text-ink">
+      title={<span className="grid grid-cols-1 max-w-[calc(100vw-10rem)] justify-items-center px-2 text-ink">
         <span className="flex max-w-full items-center gap-1 text-xs leading-4 font-semibold"><span className="truncate">{title}</span><ChevronDownIcon size={12} className="shrink-0" /></span>
         {parent && <span className="max-w-full truncate text-caption leading-4 text-subtle">{parent}</span>}
       </span>} /> : undefined}

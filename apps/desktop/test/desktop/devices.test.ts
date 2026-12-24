@@ -166,6 +166,18 @@ test('a phone is paired and removed from Settings, and Yokai stays while remote 
   // A phone shows the tree or the file, and comes back to the tree.
   await phone.getByRole('link', { name: /^Files conversation/ }).click();
   await rested();
+  // A long title is cut short inside its island, between the two buttons.
+  assert.equal(await phone.getByRole('button', { name: 'Thread actions' }).evaluate((button) => {
+    const title = button.querySelector('.truncate')!, was = title.textContent;
+    title.textContent = 'A thread title far too long for the room between the two buttons of a phone';
+    const island = button.parentElement!.getBoundingClientRect();
+    const fits = Array.from(button.querySelectorAll('.truncate, svg')).every((part) => {
+      const box = part.getBoundingClientRect();
+      return box.left >= island.left && box.right <= island.right;
+    });
+    title.textContent = was;
+    return fits;
+  }), true);
   await phone.getByRole('button', { name: 'Workspace', exact: true }).click();
   await rested();
   const views = phone.getByRole('navigation', { name: 'Workspace views' });
