@@ -134,6 +134,19 @@ test('only a paired device gets the app, its operations and its events', async (
   await left;
   assert.deepEqual(answers, [true, false]);
 
+  // A device removed while its request is still arriving does not get it done.
+  const cut = await stream(address + '/events?client=a', { cookie });
+  const late = new Promise<number>((resolve, reject) => {
+    const sent = https.request(`${address}/rpc?client=a`, { method: 'POST', rejectUnauthorized: false, agent: false,
+      headers: { cookie, origin: address, 'content-type': 'application/json' } }, (answer) => { answer.resume(); resolve(answer.statusCode!); });
+    sent.on('error', reject);
+    sent.write('{"action":');
+    setTimeout(() => { cut.close(); }, 50);
+    setTimeout(() => { sent.end('"getAppInfo"}'); }, 150);
+  });
+  assert.equal(await late, 409);
+  assert.equal(answers.length, 2, 'nothing ran');
+
   const again = await stream(address + '/events?client=a', { cookie });
   const ended = new Promise((resolve) => again.answer.on('close', resolve));
   remote.removeDevice(remote.status().devices[0]!.id);

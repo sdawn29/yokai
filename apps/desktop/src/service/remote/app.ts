@@ -180,6 +180,8 @@ export function createRemoteApp({ directory, handlers }: {
       if (!client) return void response.writeHead(409).end();
       const body = await readBody(request);
       if (body === undefined) return void response.writeHead(413).end();
+      // Removed, or its stream replaced, while the body was on its way. Asking again goes through pairing first.
+      if (client.gone.signal.aborted) return void response.writeHead(409).end();
 
       if (url.pathname === '/answer') {
         const answer = answered.parse(body);
