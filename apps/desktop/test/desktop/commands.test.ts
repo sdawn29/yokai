@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
-import { launchWorkbench, sidePane, openThread, filesProfile } from './workbench';
+import { launchWorkbench, sidePane, openThread, filesProfile, openSearch } from './workbench';
 
 test('@ puts a file in the message as a chip, and the sent message opens it', { timeout: 60_000 }, async (context) => {
   const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
@@ -191,7 +191,7 @@ test('Command palette opens projects and files, shares thread pins and restores 
   await option('draft.txt').click();
   await sidePane(page).getByLabel('Selected file preview').getByText('The last file I opened').waitFor();
   const restored = await relaunch();
-  await restored.getByRole('button', { name: 'Search', exact: true }).click();
+  await openSearch(restored);
   const pinned = restored.getByRole('dialog', { name: 'Search' }).getByRole('group', { name: 'Pinned' });
   await pinned.getByText('File project', { exact: true }).first().waitFor();
   assert.equal(await pinned.getByRole('option').count(), 3);
@@ -228,7 +228,7 @@ test('Search opens migrated conversations and SQLite preserves project membershi
     },
   });
   await page.getByRole('button', { name: 'Imported project', exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await openSearch(page);
   const search = page.getByRole('dialog', { name: 'Search' });
   await search.getByRole('combobox').fill('marigold');
   const result = search.getByRole('option', { name: 'Saved conversation' });
@@ -257,7 +257,7 @@ test('Search opens migrated conversations and SQLite preserves project membershi
   assert.equal(await application.evaluate(({ shell }) => Reflect.get(shell, 'testLink')), 'https://example.com/guide');
   assert.ok(page.url().includes(threadId));
   const restored = await relaunch();
-  await restored.getByRole('button', { name: 'Search', exact: true }).click();
+  await openSearch(restored);
   await restored.getByRole('dialog', { name: 'Search' }).getByRole('combobox').fill('readiness');
   await restored.getByRole('option', { name: 'Saved conversation' }).click();
   await restored.getByRole('group', { name: 'Imported project' }).getByRole('link', { name: 'Saved conversation' }).waitFor();

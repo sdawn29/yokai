@@ -4,7 +4,10 @@ import { mkdtemp, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { folderQuestion } from '../projects/folder-question';
 import type { TrustCause } from '../projects/folder-question';
+import { createThreadFolder } from '../projects/thread-folders';
 import { findRepository } from '../projects/workspace-git';
+import { sourceFolder, worktreeRoots } from '../projects/worktree';
+import type { Worktree } from '../projects/worktree';
 import { spawn as spawnPty } from 'node-pty';
 import { shellEnv, Terminals, userShell } from '../terminal/terminals';
 import type { WorkspaceScope, AgentProvider } from '@yokai/workbench-contract';
@@ -14,13 +17,23 @@ import { terminalOutput } from '@yokai/workbench-contract/channels';
 import { folderTrust, ownFolders, projects, quitting, selectFolders } from './runtime';
 import { agents } from './agents';
 
-export async function agentRoots(provider: AgentProvider, projectId?: string, standaloneRoot?: string) {
-  if (projectId) return projects.workspaces(projectId);
-  if (!isExternalAgent(provider)) return [];
-  if (standaloneRoot) {
-    const current = await realpath(standaloneRoot).catch(() => undefined);
-    if (current === standaloneRoot && (await stat(current).catch(() => undefined))?.isDirectory()) return [current];
+/** A project's folders as one thread sees them. A checkout that was removed is reported, not replaced. */
+async function inWorktree(roots: string[], worktree?: Worktree) {
+  if (!worktree) return roots;
+  const moved = worktreeRoots(roots, worktree);
+  for (const folder of moved) {
+    if (!await stat(folder).then((entry) => entry.isDirectory(), () => false)) throw new YokaiError('NOT_FOUND', 'This thread\'s worktree is no longer there.');
   }
+  return moved;
+}
+
+export async function agentRoots(provider: AgentProvider, projectId?: string, standaloneRoot?: string, worktree?: Worktree) {
+  if (projectId) return inWorktree(await projects.workspaces(projectId), worktree);
+  if (!isExternalAgent(provider)) return [];
+  // A thread with no project starts in a folder of its own. One whose folder has gone asks where to go on.
+  if (!standaloneRoot) return [await createThreadFolder()];
+  const current = await realpath(standaloneRoot).catch(() => undefined);
+  if (current === standaloneRoot && (await stat(current).catch(() => undefined))?.isDirectory()) return [current];
   const name = agentProviderNames[provider];
   const [folder] = (await selectFolders(`Choose a workspace for ${name}`, `Open ${name} session`)) ?? [];
   if (!folder) return;
@@ -31,7 +44,9 @@ export async function agentRoots(provider: AgentProvider, projectId?: string, st
 
 /** Asks once for each folder before any agent or Git action runs in it, saying what `cause` would run. */
 export async function trustFolders(roots: readonly string[], cause: TrustCause) {
-  const unknown = folderTrust.untrusted(roots);
+  // A thread's checkout is covered by the trust given to the folder it was made from.
+  const worktrees = agents.worktrees();
+  const unknown = folderTrust.untrusted(roots.map((root) => sourceFolder(root, worktrees)));
   if (!unknown.length) return true;
   if (quitting) return false;
   return withDialog(async (host, signal) => {
@@ -66,8 +81,8 @@ export async function withReadableRoots<T>(roots: string[] | undefined, read: (r
   }
 }
 
-export async function validateAgentRoots(roots: readonly string[], projectId?: string) {
-  const current = projectId ? await projects.workspaces(projectId) : await Promise.all(roots.map(async (root) => {
+export async function validateAgentRoots(roots: readonly string[], projectId?: string, worktree?: Worktree) {
+  const current = projectId ? await inWorktree(await projects.workspaces(projectId), worktree) : await Promise.all(roots.map(async (root) => {
     if (!path.isAbsolute(root)) return undefined;
     const canonical = await realpath(root).catch(() => undefined);
     return canonical && (await stat(canonical).catch(() => undefined))?.isDirectory() ? canonical : undefined;
@@ -111,6 +126,7 @@ export async function gitRepository(scope: WorkspaceScope, folder: string, signa
 export function withWorkspace<T>(scope: WorkspaceScope, inspect: (roots: string[]) => Promise<T>) {
   const workspace = scope.kind === 'project' ? { projectId: scope.projectId, standaloneRoot: undefined } : agents.workspace(scope.sessionId);
   return workspace.projectId
-    ? projects.withSourceFolders(workspace.projectId, (folders) => inspect(folders.map(({ root }) => root)))
+    ? projects.withSourceFolders(workspace.projectId, (folders) => inspect(worktreeRoots(folders.map(({ root }) => root),
+      'worktree' in workspace ? workspace.worktree : undefined)))
     : inspect(workspace.standaloneRoot ? [workspace.standaloneRoot] : []);
 }

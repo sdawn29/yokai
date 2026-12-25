@@ -111,7 +111,9 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   const sample = !desktop && !overview && parsedSample.success ? parsedSample.data : undefined;
   const agent = agents.data?.sessions.find(({ id }) => id === sessionId);
   const launch = useRef<{ id: string; top: number } | null>(null);
+  const startedHere = useRef<string | undefined>(undefined);
   function rememberComposer(id: string) {
+    startedHere.current = id;
     const composer = document.querySelector('.session-composer');
     if (composer) launch.current = { id, top: composer.getBoundingClientRect().top };
   }
@@ -281,7 +283,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     setSummaryOpen(false);
     requestAnimationFrame(() => document.getElementById('thread-summary-toggle')?.focus());
   }
-  const summary = workspaceSessionId && agent && scope ? agent : undefined;
+  const summary = workspaceSessionId && agent && scope && !agent.machine ? agent : undefined;
   const summaryPanel = summary && summaryOpen && scope && <SummaryPanel key={`summary:${summary.id}`} session={summary} scope={scope}
     onClose={closeSummary} onOpenActivity={(...at) => { if (phone) setSummaryOpen(false); openActivityFile(...at); }}
     onViewChanges={(turnId) => { if (phone) setSummaryOpen(false); viewChanges(turnId); }}
@@ -298,7 +300,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   // The same tabs the pane lists, so a key and a click agree.
   const openTabs = utilityTabs.filter((value) => isFilesTab(value) || (viewOfTab(value) ? paneViews.some(({ id }) => id === viewOfTab(value))
     : value === 'subagents' ? Boolean(terminalSessionId)
-    : isTerminalTab(value) ? Boolean(terminalSessionId) : value === (desktop ? 'changes' : 'browser')));
+    : isTerminalTab(value) ? Boolean(terminalSessionId && !agent?.machine) : value === (desktop ? 'changes' : 'browser')));
   const activeTab = openTabs.includes(utilityTab) ? utilityTab : openTabs[0];
   function stepTab(by: 1 | -1) {
     const next = openTabs[(openTabs.indexOf(activeTab!) + by + openTabs.length) % openTabs.length];
@@ -329,14 +331,18 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     addTab(target);
   }
   // A subagent that starts opens the Subagents tab, once; work already listed when the thread opens does not.
+  // A thread just started here had none, though its first view may already list some.
   const seenWork = useRef<{ sessionId: string; ids: Set<string> } | undefined>(undefined);
   const showSubagents = useRef(() => {});
   useLayoutEffect(() => { showSubagents.current = () => addTab('subagents'); });
   useEffect(() => {
     if (!desktop || !agent) return;
     const work = agent.work ?? [];
+    if (seenWork.current?.sessionId !== agent.id) {
+      seenWork.current = { sessionId: agent.id, ids: new Set(startedHere.current === agent.id ? [] : work.map(({ id }) => id)) };
+      startedHere.current = undefined;
+    }
     const seen = seenWork.current;
-    if (seen?.sessionId !== agent.id) { seenWork.current = { sessionId: agent.id, ids: new Set(work.map(({ id }) => id)) }; return; }
     const started = work.filter(({ id, status }) => !seen.ids.has(id) && status === 'running');
     work.forEach(({ id }) => seen.ids.add(id));
     // On a phone the pane would take the thread's place. Its message box lists them.
@@ -351,7 +357,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   useShortcut('side.previousTab', severalTabs ? () => stepTab(-1) : undefined);
   useShortcut('side.nextTab', severalTabs ? () => stepTab(1) : undefined);
   useShortcut('side.closeTab', sidebarOpen && activeTab ? () => void closeTab(activeTab) : undefined);
-  useShortcut('side.terminal', terminalSessionId ? showTerminal : undefined);
+  useShortcut('side.terminal', terminalSessionId && !agent?.machine ? showTerminal : undefined);
 
   const parent = overview ? project && 'Projects' : draft ? project?.name
     : sessionProject?.name ?? (sample ? 'Sample session' : undefined);
@@ -369,7 +375,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
         : latestAgentTurn?.status === 'running' && <StatusLabel indicator="running" tint>Working</StatusLabel>}
       <ThreadActions key={agent.id} session={agent} onShow={showTab}
         onError={(message) => setPaneError({ sessionId: agent.id, message })} />
-      <SummaryButton open={summaryOpen} waiting={waiting} usage={agent.usage} onToggle={() => setSummaryOpen(!summaryOpen)} />
+      {!agent.machine && <SummaryButton open={summaryOpen} waiting={waiting} usage={agent.usage} onToggle={() => setSummaryOpen(!summaryOpen)} />}
     </>}
     ownScroll={!overview && Boolean(draft || sample || agent)}
     sidebar={<SessionNavigation sessionId={overview ? undefined : sessionId} sessions={agents.data?.sessions ?? []}
@@ -380,7 +386,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       onClose: closeUtility,
       size: workspaceSessionId ? { sessionId: workspaceSessionId, width: savedPane?.width, onCommit: (width) => updateUtility({ width }) } : undefined,
       content: (view) => (sidebarOpen || view.peeking) && <HomeUtility view={view} key={workspaceProjectId ?? (workspaceSessionId && `${workspaceSessionId}:${agent?.projectId ?? agent?.provider}`)}
-        scope={scope} savedFilesPane={savedPane} turn={earlierTurn ?? latestTurn}
+        elsewhere={Boolean(agent?.machine)} scope={scope} savedFilesPane={savedPane} turn={earlierTurn ?? latestTurn}
         earlierTurn={Boolean(earlierTurn)} onLatestTurn={() => setViewedTurn(undefined)} onOpenActivity={openActivityFile} tabs={utilityTabs} tab={utilityTab} onPaneChange={(patch) => void updateUtility(patch)} onCloseTab={(closed) => void closeTab(closed)} work={agent?.work}
         onActivityHandled={onActivityHandled} onLinkedHandled={onLinkedHandled}
         linkedFile={scope && linkedFile?.scope === scope ? linkedFile : undefined} activityFile={agent && activityFile?.request.sessionId === agent.id ? activityFile : undefined}

@@ -6,6 +6,7 @@ import {
 } from '@yokai/ui';
 import { remote as paired, workbenchClient } from '../../../platform/client';
 import { pairedText, timeLeft } from '../model/devices-text';
+import { Machines } from './machines';
 import { SettingRows, Toggle } from './rows';
 
 const key = ['settings', 'remote-access'];
@@ -41,6 +42,7 @@ export function Devices() {
 
   return <>
     {paired && <p className="text-xs text-muted">Turn remote access on or off, and add devices, on your Mac.</p>}
+    {!paired && <Machines />}
     {!paired && <PageGroup label="Remote access" id="settings-remote">
       <SettingRows rows={[{
         id: 'remote', label: toggleLabel,

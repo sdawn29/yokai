@@ -29,7 +29,7 @@ Local model and port changes apply when saved and persist across launches. Launc
 
 In **Home**, choose **Add project**, enter a project name and use **Add folders** to select one or more local source folders. You can use the picker again to add folders from different locations. Choose **Create project** to save it. Open the project from the sidebar and choose **New thread**, or pick a project directly in the new thread composer. External agents use the first source folder as their working directory. Grok Build gets the other folders with `--add-dir` and is told about them. Codex uses runtime workspace roots. Claude Code receives them as additional directories.
 
-Project names, source folders, and agent threads are remembered across launches. **Remove project** forgets the registration and moves its threads to **Standalone threads**. Project files stay on disk.
+Project names, source folders, and agent threads are remembered across launches. **Remove project** forgets the registration and moves its threads to **No project**. Project files stay on disk.
 
 Between turns, open **Model** in the conversation and choose a model from another available agent's tab. The transcript and draft stay in place. The new agent begins a fresh session when you send your next message.
 
@@ -68,7 +68,7 @@ Grok Build is xAI's [`grok` command](https://docs.grok.com/build/cli/reference).
 
 1. Install with `curl -fsSL https://x.ai/cli/install.sh | bash`, then sign in with `grok login`.
 2. Run `pnpm build && pnpm start`. Yokai checks `~/.grok/bin/grok` on launch. If your CLI lives elsewhere, select it under **Settings → Grok Build** or use an absolute launch override, for example `YOKAI_GROK=/path/to/grok pnpm start`.
-3. In **Home**, choose **New thread**, pick a model from the composer's **Model** menu and send a text prompt. If you selected **No project**, Yokai asks for a standalone working folder. Use **Stop response** to cancel. When Grok Build supplies a reviewable action and one-time approval options, Yokai shows the operation details with **Deny** and **Allow once**.
+3. In **Home**, choose **New thread**, pick a model from the composer's **Model** menu and send a text prompt. If you selected **No project**, the agent works in a new folder Yokai makes under `~/.yokai/threads`, which is removed with the thread only if it is still empty. Use **Stop response** to cancel. When Grok Build supplies a reviewable action and one-time approval options, Yokai shows the operation details with **Deny** and **Allow once**.
 
 Yokai shows the last successful model list from the local cache and refreshes it in the background. Effort can be chosen before the first message, for models that offer it. Grok Build takes images and text files.
 
@@ -106,13 +106,13 @@ When Codex delegates work or leaves a command running, expand the activity summa
 
 Upgrading from ACP? Yokai ignores saved paths named `codex-acp` and the old `YOKAI_CODEX_ACP` override. Check any custom executable path. Local transcripts stay in place. Yokai tries to resume the original provider thread by ID. If Codex no longer recognizes it, use transcript continuation. Yokai leaves authentication to the CLI and does not forward API-key environment variables.
 
-For a standalone draft, Yokai previews the catalog in an empty temporary folder. The model is checked again in the chosen workspace when the session starts. If the preview fails, retry or use **Codex default** to resolve the model when connecting.
+For a standalone draft, Yokai previews the catalog in an empty temporary folder. The model is checked again in the thread's folder when the session starts. If the preview fails, retry or use **Codex default** to resolve the model when connecting.
 
 ### Connect Claude Code
 
 1. Choose **Install** and then **Sign in** under **Settings → Providers → Claude Code**, or run `curl -fsSL https://claude.ai/install.sh | bash` and `claude auth login`. Yokai never reads its credentials. [Claude Code setup](https://code.claude.com/docs/en/setup) · [Claude CLI reference](https://code.claude.com/docs/en/cli-reference)
 2. Build and launch Yokai with `pnpm build && pnpm start`. Yokai checks `~/.local/bin/claude` on launch. Select another executable under **Settings → Claude Code** or launch with `YOKAI_CLAUDE="$(command -v claude)" pnpm start`.
-3. In **Home**, open **New thread** or wait for an open thread to finish its current turn. Open **Model** and choose the **Claude Code** tab. Select a model or **Default** and send a message. Choose a standalone working folder when prompted, or use a project to supply all its source folders.
+3. In **Home**, open **New thread** or wait for an open thread to finish its current turn. Open **Model** and choose the **Claude Code** tab. Select a model or **Default** and send a message. With **No project** it works in a folder of its own; use a project to supply your source folders.
 
 Yokai drives your installed `claude` through the [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview) 0.3.346, so Claude Code keeps its own account, settings, tools and permissions. Yokai forwards no API-key environment variables. After restart, reopen a saved Claude Code thread to resume it when Claude still has the session. Threads saved while Claude Code ran over ACP resume the same way.
 
@@ -193,6 +193,8 @@ The tool shows Jira’s returned issue key, summary, status, and description. He
 ### Pair a phone
 
 Turn on **Settings → Devices → Allow paired devices to connect**, choose **Add device**, scan the code with the phone's camera and choose **Allow**. The phone must be on the same network. Its browser warns about the certificate the first time. A paired phone then runs Yokai itself and can do what you can do at the Mac, including running commands, so remove a lost one in **Settings → Devices**. Pairing, extension tokens, agent sign-in and opening files in an editor stay on the Mac.
+
+To pair another Mac, choose **Settings → Devices → Add machine → Over SSH** and give its SSH address: Yokai copies this checkout there, builds it, starts it in the background and pairs. That Mac needs Remote Login, SSH key sign-in from this one, Node.js 24.14.1 or newer, pnpm and someone logged in. Or set it up by hand: run `pnpm yokai pair` there and paste the link it prints for a Mac into **Settings → Devices → Add machine** here. Then choose it from **Run in** under a new thread's box; Yokai offers to clone the project there if it is missing. **Continue on** in a thread's menu moves it, with its uncommitted files, between the two Macs.
 
 ### Run without the desktop app (macOS)
 

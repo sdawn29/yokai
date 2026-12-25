@@ -4,7 +4,7 @@ export { gitLimits } from './git';
 export type { GitAction, GitBranch, GitCommit, GitRepository, GitResult } from './git';
 import { preferenceActions } from './preferences';
 import { remoteSchemas } from './remote';
-export type { PairingCode, RemoteAccessStatus, RemoteDevice } from './remote';
+export type { Machine, MachineSetup, MachineSetupStep, MachineProject, MachinesStatus, ProjectRemote, PairingCode, RemoteAccessStatus, RemoteDevice } from './remote';
 export { defaultAccessLevel, defaultCommitPrompt, defaultPreferences, preferenceLimits, preferencesSchema, readPreferences } from './preferences';
 export type { DefaultAccessLevel, Preferences, PreferencesPatch, ProjectOverride } from './preferences';
 export { contrastRatio, createTheme, formatTheme, parseTheme, readableOn, sameTheme, themePresets, toHex, toLch } from './theme';
@@ -29,7 +29,7 @@ import { projectActions } from './projects';
 export { projectFolderId, projectFolderLimit, projectId, projectLimit, projectName, projectNameLimit, projectSkillLimits, projectSkillName } from './projects';
 export type { Project, ProjectFolder, ProjectSkill } from './projects';
 export { accessLevel, activityDiffLineLimit, approvalView, approvalViewLimits, activityFileBytes, turnImageBytes, visualLimits, agentActivityLimits, agentCommandLimits, agentCommandSchema, agentLimits, agentModelCatalogSchema, agentModelsSchema, agentProvider, agentProviderNames, agentQuestionsSchema, agentSessionId, agentSessionSchema, agentSnapshotSchema, agentUpdateSchema, agentViewSchema, applyAgentUpdate, diffAgentSnapshot, agentUsageSchema, attachmentBytes, attachmentLimits, imageTypes, questionLimits, changedFiles, conversationSearchLimits, externalAgentProvider, isExternalAgent, isFilesTab, isNativeAgent, mockScenario, modelSettingsFromCatalog, nativeAgentProvider, offeredNativeAgents, openPaneTabs, retainTabFiles, viewedChangesLimit, workspaceChangeLimits, workspaceSearchLimits, workspaceDirectoryLimit, workspaceExpandedLimit, workspaceFilesTabs, paneViewLimit, viewOfTab, workspacePaneTab, workspacePaneTabs, workspacePaneWidth, workspaceTreeWidth } from './agents';
-export type { AccessLevel, ChangesState, AgentAnswer, AgentCommand, AgentQuestion, AgentQuestionRequest, AgentUsage, ApprovalView, AgentWork, AgentWorkStep, AgentAttachment, AttachedFile, AgentModel, AgentModelConfiguration, AgentModelSettings, AgentModels, AgentPlanStep, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, AgentUpdate, AgentView, AgentSessionView, AgentTurnView, AgentToolCallView, ExternalAgentProvider, MockScenario, NativeAgentProvider, NativeModels, WorkspaceChange, WorkspaceChanges, WorkspaceEntry, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope, WorkspaceScroll } from './agents';
+export type { ViewMachine, AccessLevel, ChangesState, AgentAnswer, AgentCommand, AgentQuestion, AgentQuestionRequest, AgentUsage, ApprovalView, AgentWork, AgentWorkStep, AgentAttachment, AttachedFile, AgentModel, AgentModelConfiguration, AgentModelSettings, AgentModels, AgentPlanStep, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, AgentUpdate, AgentView, AgentSessionView, AgentTurnView, AgentToolCallView, ExternalAgentProvider, MockScenario, NativeAgentProvider, NativeModels, WorkspaceChange, WorkspaceChanges, WorkspaceEntry, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope, WorkspaceScroll } from './agents';
 
 export const macWindowChrome = {
   trafficLightPosition: { x: 12, y: 15 },
@@ -218,3 +218,5 @@ export { replyParts } from './reply-parts';
 export type { Activity } from './reply-parts';
 export { groupWorkSteps, isCurrentStep, isWorkTool, summarizeWorkSteps } from './work-steps';
 export type { WorkStepGroup } from './work-steps';
+export { movedWorkBytes } from './agents';
+export type { ThreadPackage } from './agents';

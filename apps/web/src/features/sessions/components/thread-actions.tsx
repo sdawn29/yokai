@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { ActionMenu, CheckIcon, ComposeIcon, CopyIcon, DiffIcon, EllipsisIcon, TitleIcon, FolderIcon, SummaryIcon } from '@yokai/ui';
+import { ActionMenu, CheckIcon, ComposeIcon, CopyIcon, DiffIcon, EllipsisIcon, TitleIcon, FolderIcon, LaptopIcon, SummaryIcon } from '@yokai/ui';
 import type { AgentSessionView } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
 import { useHint, useShortcut } from '../../shortcuts';
-import { workbenchClient } from '../../../platform/client';
+import { remote as fromDevice, workbenchClient } from '../../../platform/client';
+import { useAgentSnapshot } from '../data/agent-queries';
+import { useSessionPreview } from '../preview-state';
+import { movesTo } from '../thread-moves';
 import { useThreadCommands } from '../thread-commands';
 import type { ThreadCommand } from '../thread-commands';
 import { threadMenuItem } from './thread-menu';
@@ -21,6 +24,10 @@ export function ThreadActions({ session, title, onShow, onSummary, onError }: {
 }) {
   const navigate = useNavigate();
   const thread = useThreadCommands();
+  const setMoveRequest = useSessionPreview((state) => state.setMoveRequest);
+  const places = movesTo(session, useAgentSnapshot().data?.machines);
+  const moves = fromDevice ? [] : places.map(({ machineId, name }, index) =>
+    ({ value: `move:${machineId ?? ''}`, label: `Continue on ${name}`, icon: <LaptopIcon size={16} />, separated: index === 0 }));
   const reply = [...session.turns].reverse().find((turn) => turn.response)?.response;
   // The menu is gone by the time the text is copied, so its button says that it was.
   const [copied, setCopied] = useState(false);
@@ -42,6 +49,7 @@ export function ThreadActions({ session, title, onShow, onSummary, onError }: {
   function act(value: string) {
     if (value === 'summary') onSummary?.();
     else if (value === 'changes' || value === 'files') onShow(value);
+    else if (value.startsWith('move:')) setMoveRequest({ sessionId: session.id, ...(value.length > 5 && { machineId: value.slice(5) }) });
     else if (value === 'copy-title') void copy(session.title);
     else if (value === 'copy-reply' && reply) void copy(reply);
     else if (value === 'new') void navigate({ to: paths.home, search: { session: 'new', project: session.projectId } });
@@ -62,6 +70,7 @@ export function ThreadActions({ session, title, onShow, onSummary, onError }: {
         { value: 'new', shortcut: shortcuts.new, label: 'New thread', icon: <ComposeIcon size={16} /> },
         ...(onSummary ? [{ value: 'summary', label: 'Summary', icon: <SummaryIcon size={16} /> }] : []),
         command('reply'), command('rename'), command('pin'), command('unread'),
+        ...moves,
         { value: 'changes', shortcut: shortcuts.changes, label: 'Review changes', icon: <DiffIcon size={16} />, separated: true },
         { value: 'files', shortcut: shortcuts.files, label: 'Browse files', icon: <FolderIcon size={16} /> },
         { value: 'copy-reply', shortcut: shortcuts['copy-reply'], label: 'Copy last reply', icon: <CopyIcon size={16} />, separated: true, disabled: !reply,

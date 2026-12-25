@@ -29,7 +29,7 @@ const row = `flex min-h-control min-w-0 cursor-pointer items-center gap-2 rounde
   data-disabled:cursor-default data-disabled:opacity-50`;
 
 /** The branch checked out, opening a searchable list to switch or create one. */
-export function BranchPicker({ label, detached, branches, onOpenChange, onPick, onCreate, disabled, variant = 'chip', side = 'top', counts, folders, inside, onInside, onInit }: {
+export function BranchPicker({ label, detached, branches, onOpenChange, onPick, onCreate, disabled, variant = 'chip', side = 'top', counts, folder, folders, inside, onInside, onInit }: {
   /** The branch, the commit on a detached head, or what several folders are called together. */
   label: string;
   detached?: boolean;
@@ -44,6 +44,8 @@ export function BranchPicker({ label, detached, branches, onOpenChange, onPick, 
   side?: 'top' | 'bottom';
   /** Commits to push and pull, after the label. */
   counts?: ReactNode;
+  /** Names the chip after one folder of several, with its branch beside it. */
+  folder?: { name: string; icon: ReactNode; changes: number; hint?: string };
   /** Set when there are several folders: they are listed first, then one folder's branches. */
   folders?: readonly BranchFolder[];
   inside?: string;
@@ -70,21 +72,24 @@ export function BranchPicker({ label, detached, branches, onOpenChange, onPick, 
   }
 
   const face = <>
-    <BranchIcon size={16} />
-    <span className="min-w-0 truncate">{label}</span>
+    {folder ? <>{folder.icon}<span className="min-w-0 truncate font-mono text-ink">{folder.name}</span></> : <BranchIcon size={16} />}
+    <span className={'min-w-0 truncate' + (folder ? ' font-mono' : '') + (variant === 'chip' ? ' ui-chip-words' : '')}>{label}</span>
     {detached && <span className="shrink-0 text-caution">detached</span>}
     {counts}
+    {folder && folder.changes > 0 && <span className="shrink-0 tabular-nums text-subtle">{folder.changes}</span>}
     {variant === 'bar' && <Chevron />}
   </>;
-  const shape = variant === 'chip' ? 'ui-chip max-w-56'
+  const name = folder ? [folder.name, `branch ${label}`, ...(folder.changes ? [`${folder.changes} changed`] : []), ...(folder.hint ? [folder.hint] : [])].join(', ')
+    : `Branch ${label}`;
+  const shape = folder ? 'ui-chip max-w-80 shrink-0' : variant === 'chip' ? 'ui-chip max-w-56'
     : 'inline-flex h-control min-w-0 max-w-56 items-center gap-2 rounded-control border-0 bg-transparent px-2 text-ui';
 
   if (disabled) return <Tooltip text={disabled} side={side}>
-    <Button aria-disabled="true" aria-label={`Branch ${label}. ${disabled}`} className={`${shape} cursor-default font-normal text-muted opacity-60`}>{face}</Button>
+    <Button aria-disabled="true" aria-label={`${name}. ${disabled}`} className={`${shape} cursor-default font-normal text-muted opacity-60`}>{face}</Button>
   </Tooltip>;
 
   return <Popover presentation="auto" open={open} onOpenChange={change}>
-    <PopoverTrigger type="button" aria-label={`Branch ${label}`} className={`ui-press ${shape} text-ink enabled:hover:bg-raised data-open:bg-selected`}>{face}</PopoverTrigger>
+    <PopoverTrigger type="button" aria-label={name} title={variant === 'chip' ? name : undefined} className={`ui-press ${shape} ${folder ? '' : 'text-ink'} enabled:hover:bg-raised data-open:bg-selected`}>{face}</PopoverTrigger>
     <PopoverContent side={side} align="start" sideOffset={8} collisionPadding={12} initialFocus={pickerFocus('#' + inputId)}
       className="ui-overlay-surface ui-popup-motion ui-edge z-50 flex w-80 max-w-[calc(100vw-1.5rem)] flex-col gap-0 overflow-hidden rounded-overlay p-0 shadow-overlay">
       <PopoverTitle className="sr-only">Switch branch</PopoverTitle>

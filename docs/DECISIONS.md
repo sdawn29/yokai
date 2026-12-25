@@ -264,3 +264,7 @@ The owner wants every desktop feature on a phone, looking like the desktop. A se
 At the project owner's request, devices connect over the local network and nothing else. Tailscale was designed first and removed. The connection is HTTPS with a self-signed certificate, which costs a browser warning once, rather than plain HTTP, which would let anyone on the network read the token. The certificate is made with the system's OpenSSL, and `uqr` 0.1.3 (MIT, no dependencies) draws the QR code. The control socket is opened only by the headless service, because a socket in the desktop app would let any local program approve a device without a window. The [design](superpowers/specs/2026-12-23-headless-pairing-design.md) records the alternatives and open risks.
 
 The first real phone could not connect: a managed work Mac did not resolve its own `.local` name. Yokai now falls back to the network address in that case. The name stays first because an address changes with the network.
+
+## Threads with no project
+
+On December 24, 2026, at the project owner's request, **No project** stopped asking for a folder: each such thread gets a new one under `~/.yokai/threads`, outside the profile like worktrees. One folder per thread was chosen over a shared scratch folder or the home folder, so threads cannot overwrite each other's files and an agent does not start with all of the person's files. A thread whose folder has gone still asks where to go on. Work in an existing folder is done through a project.

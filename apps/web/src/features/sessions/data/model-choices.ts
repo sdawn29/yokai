@@ -29,13 +29,15 @@ export function findModelChoice(groups: readonly AgentChoices[], value: string) 
   return undefined;
 }
 
-export function useModelChoices({ grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, projectId, enabled = true, session }: {
+export function useModelChoices({ grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, projectId, machineId, enabled = true, session }: {
   grokAvailable: boolean;
   codexAvailable: boolean;
   claudeAvailable: boolean;
   cursorAvailable: boolean;
   nativeModels?: NativeModels;
   projectId?: string;
+  /** A paired Mac whose agents these are. */
+  machineId?: string;
   enabled?: boolean;
   session?: AgentSessionView;
 }) {
@@ -44,15 +46,17 @@ export function useModelChoices({ grokAvailable, codexAvailable, claudeAvailable
   const codexEnabled = codexAvailable && usesCatalog('codex');
   const claudeEnabled = claudeAvailable && usesCatalog('claude');
   const cursorEnabled = cursorAvailable && usesCatalog('cursor');
-  const cached = useCachedModelCatalogs(grokEnabled || codexEnabled || claudeEnabled || cursorEnabled, projectId).data;
-  const grok = useAgentModels('grok', grokEnabled, projectId);
-  const codex = useAgentModels('codex', codexEnabled, projectId);
-  const claude = useAgentModels('claude', claudeEnabled, projectId);
-  const cursor = useAgentModels('cursor', cursorEnabled, projectId);
-  const grokModels = grok.data ?? cached?.grok;
+  const cached = useCachedModelCatalogs(!machineId && (grokEnabled || codexEnabled || claudeEnabled || cursorEnabled), projectId).data;
+  const grok = useAgentModels('grok', grokEnabled, projectId, machineId);
+  const codex = useAgentModels('codex', codexEnabled, projectId, machineId);
+  const claude = useAgentModels('claude', claudeEnabled, projectId, machineId);
+  const cursor = useAgentModels('cursor', cursorEnabled, projectId, machineId);
+  // This Mac's saved lists say nothing about another's.
+  const saved = machineId ? undefined : cached;
+  const grokModels = grok.data ?? saved?.grok;
   const codexModels = codex.isError ? undefined : codex.data;
-  const claudeModels = claude.data ?? cached?.claude;
-  const cursorModels = cursor.data ?? cached?.cursor;
+  const claudeModels = claude.data ?? saved?.claude;
+  const cursorModels = cursor.data ?? saved?.cursor;
 
   function options(provider: ExternalAgentProvider, available: readonly AgentModel[], catalogPreview?: Actions['listAgentModels']['result']): ModelOption[] {
     const current = session?.provider === provider ? session : undefined;
@@ -92,7 +96,7 @@ export function useModelChoices({ grokAvailable, codexAvailable, claudeAvailable
     const model = nativeModels?.[provider];
     if (model) groups.push({ provider, items: [{ value: provider, label: model.name }] });
   }
-  groups.push({ provider: 'mock', items: [{ value: 'mock', label: 'Mock agent' }] });
+  if (!machineId) groups.push({ provider: 'mock', items: [{ value: 'mock', label: 'Mock agent' }] });
   return { groups, agentCatalogs: { grok: grokModels, claude: claudeModels, codex: codexModels, cursor: cursorModels }, catalogs: {
     [agentProviderNames.grok]: { ...grok, data: grokModels },
     Codex: { ...codex, data: codexModels },

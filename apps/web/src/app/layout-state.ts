@@ -22,6 +22,7 @@ interface LayoutState {
   utilityTabs: WorkspacePaneTab[];
   diffView: 'unified' | 'split';
   commandOpen: boolean;
+  commandQuery: string;
   openViews: string[];
   /** The thread open most recently, reopened on the next launch. */
   lastThread?: string;
@@ -47,6 +48,7 @@ interface LayoutState {
   setUtilityTabs(tabs: LayoutState['utilityTabs']): void;
   setDiffView(view: LayoutState['diffView']): void;
   setCommandOpen(open: boolean): void;
+  setCommandQuery(query: string): void;
   openView(id: string): void;
   closeView(id: string): void;
 }
@@ -85,6 +87,7 @@ export const useLayout = create<LayoutState>()(persist((set) => ({
   utilityTabs: [],
   diffView: 'unified',
   commandOpen: false,
+  commandQuery: '',
   openViews: [],
   setLastThread: (lastThread) => set({ lastThread }),
   setLastStart: (lastAgent, lastProject) => set({ lastAgent, lastProject }),
@@ -99,6 +102,7 @@ export const useLayout = create<LayoutState>()(persist((set) => ({
   setUtilityTabs: (utilityTabs) => set({ utilityTabs }),
   setDiffView: (diffView) => set({ diffView }),
   setCommandOpen: (commandOpen) => set({ commandOpen }),
+  setCommandQuery: (commandQuery) => set({ commandQuery }),
   openView: (id) => set(({ openViews }) => openViews.includes(id) ? {} : { openViews: [...openViews, id] }),
   closeView: (id) => set(({ openViews }) => ({ openViews: openViews.filter((view) => view !== id) })),
 }), {

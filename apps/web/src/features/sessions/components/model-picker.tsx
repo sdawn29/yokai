@@ -24,11 +24,12 @@ function providerIcon(provider: AgentProvider) {
   return provider === 'mock' ? <GhostIcon size={16} /> : <AgentLogo provider={provider} />;
 }
 
-export function ModelPicker({ agents, value, settings, scope, switchNotice, onValueChange, onConfigureChange, disabled }: {
+export function ModelPicker({ agents, value, settings, scope, machineId, switchNotice, onValueChange, onConfigureChange, disabled }: {
   agents: readonly AgentChoices[];
   value: string;
   settings?: AgentModelSettings;
   scope?: WorkspaceScope;
+  machineId?: string;
   switchNotice?: string;
   onValueChange(value: string, settings?: AgentModelSettings): void;
   onConfigureChange(configuring: boolean): void;
@@ -49,7 +50,7 @@ export function ModelPicker({ agents, value, settings, scope, switchNotice, onVa
   const applied = appliedSettings?.model === value ? appliedSettings.configuration : undefined;
   const catalog = active?.item.previewConfiguration;
   const request = active?.item.preview && isExternalAgent(active.provider)
-    ? { provider: active.provider, ...(scope && { scope }), ...(active.item.modelId && { modelId: active.item.modelId }) }
+    ? { provider: active.provider, ...(scope && { scope }), ...(machineId && { machineId }), ...(active.item.modelId && { modelId: active.item.modelId }) }
     : undefined;
   const needsOptions = !confirmed && settingKeys.some((key) =>
     settings?.[key] && !(applied?.[key] ?? catalog?.[key]));
@@ -87,7 +88,7 @@ export function ModelPicker({ agents, value, settings, scope, switchNotice, onVa
           if (!option) return null;
           const { item, provider } = option;
           const preview = item.preview && isExternalAgent(provider)
-            ? { provider, ...(scope && { scope }), ...(item.modelId && { modelId: item.modelId }) } : undefined;
+            ? { provider, ...(scope && { scope }), ...(machineId && { machineId }), ...(item.modelId && { modelId: item.modelId }) } : undefined;
           return <ModelSettingsPanel title={item.label} agent={agentProviderNames[provider]} icon={providerIcon(provider)} configuration={item.configuration ?? item.previewConfiguration}
             recommendedEffort={item.recommendedEffort} settings={next === value ? settings : undefined}
             preview={preview} selected={selected} onConfigureChange={onConfigureChange} apply={(chosen, configuration) => {

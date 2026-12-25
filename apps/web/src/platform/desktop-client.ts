@@ -55,6 +55,14 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       startPairing: () => call('startPairing', undefined),
       cancelPairing: () => call('cancelPairing', undefined),
       removeDevice: (id) => call('removeDevice', { id }),
+      machines: () => call('listMachines', undefined),
+      pairMachine: (args) => call('pairMachine', args),
+      cancelMachinePairing: () => call('cancelMachinePairing', undefined),
+      setUpMachine: (args) => call('setUpMachine', args),
+      cancelMachineSetup: () => call('cancelMachineSetup', undefined),
+      removeMachine: (id) => call('removeMachine', { id }),
+      machineProject: (args) => call('machineProject', args),
+      cloneToMachine: (args) => call('cloneToMachine', args),
     },
     settings: {
       get: () => call('getSettings', undefined),
@@ -117,8 +125,8 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       searchConversations: (query) => call('searchConversations', { query }),
       cachedModels: (projectId) => call('cachedAgentModels', projectId ? { projectId } : {}),
       listCommands: (args, options) => run((requestId) => call('listAgentCommands', { ...args, requestId }), options),
-      listAgentModels: (provider, projectId, options) => run(
-        (requestId) => call('listAgentModels', { requestId, provider, ...(projectId ? { projectId } : {}) }), options,
+      listAgentModels: (provider, projectId, options, machineId) => run(
+        (requestId) => call('listAgentModels', { requestId, provider, ...(projectId ? { projectId } : {}), ...(machineId && { machineId }) }), options,
       ),
       previewModel: (args, options) => run((requestId) => call('previewAgentModel', { ...args, requestId }), options),
       subscribe: (listener) => api.onAgentChanged((value) => {
@@ -137,6 +145,8 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       stop: (args) => call('stopAgentTurn', args),
       answer: (args) => call('answerAgentApproval', args),
       answerQuestion: (args) => call('answerAgentQuestion', args),
+      previewMove: (sessionId) => call('previewThreadMove', { sessionId }),
+      move: (args) => call('moveThread', args),
       delete: (args) => call('deleteAgentSession', args),
       update: (args) => call('updateAgentSession', args),
       queue: (args) => call('queueAgentPrompt', args),

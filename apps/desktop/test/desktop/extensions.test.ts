@@ -5,7 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { filesProfile, inService, launchWorkbench, openFiles, openThread, sidePane } from './workbench';
+import { filesProfile, inService, launchWorkbench, openFiles, openThread, sidePane, openSearch } from './workbench';
 
 /** Adds the chosen folder, then installs one of the extensions it lists. */
 async function installFromFolder(page: Page, name: string) {
@@ -172,11 +172,9 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   // The desktop opens on an empty draft, without sample conversations or files.
   assert.equal(await page.getByText('Draft release notes').count(), 0);
   assert.equal(await page.locator('.workspace-header').evaluate((element) => element.getBoundingClientRect().height), 44);
-  const searchButton = page.getByRole('region', { name: 'Home sidebar' }).getByRole('button', { name: 'Search', exact: true });
   const searchDialog = page.getByRole('dialog', { name: 'Search', exact: true });
   const searchInput = searchDialog.getByRole('combobox', { name: 'Search conversations and commands' });
-  assert.equal(await main.getByRole('button', { name: 'Search', exact: true }).count(), 0);
-  await searchButton.click();
+  await openSearch(page);
   await searchInput.and(page.locator(':focus')).waitFor();
   const panelAlpha = await searchDialog.evaluate((element) => {
     const canvas = document.createElement('canvas');
@@ -187,7 +185,7 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   });
   assert.ok(panelAlpha > 0 && panelAlpha < 255);
   await page.keyboard.press('Escape');
-  await searchButton.and(page.locator(':focus')).waitFor();
+  await searchDialog.waitFor({ state: 'hidden' });
   await openFiles(page);
   const utilityBar = utility.getByRole('tablist').locator('xpath=ancestor::div[2]');
   assert.equal(await utilityBar.evaluate((element) => element.getBoundingClientRect().height), 44);
@@ -373,7 +371,6 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
   await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).click();
   await enabled.click();
   await enabled.and(page.locator('[aria-checked="false"]')).waitFor();
-  assert.equal(await button('Search').count(), 1);
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
   await searchDialog.getByText('Quick actions').waitFor();
   await searchDialog.getByRole('button', { name: 'Extensions', exact: true }).click();

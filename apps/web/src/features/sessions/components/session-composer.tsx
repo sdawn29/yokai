@@ -19,7 +19,7 @@ import { usePhone } from '../../../platform/client';
 import { useComposerMotion } from '../../../app/workbench-motion';
 import { reducedMotion } from '../../../app/motion';
 
-export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, context, access, options, plan, ask, feedback, top, request, activeControl, followUp, sending, focusOnMount, inputRef, slash, attachments, files, history }: {
+export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, context, access, options, plan, ask, feedback, top, folders, request, activeControl, followUp, sending, focusOnMount, inputRef, slash, attachments, files, history }: {
   draft: string;
   onDraft(value: string): void;
   onSend(): void;
@@ -37,6 +37,8 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   feedback?: ReactNode;
   /** Rows about the running turn, at the top of the message box. */
   top?: ReactNode;
+  /** The folder row of a project with several, above the field. */
+  folders?: ReactNode;
   /** A card to answer first. It takes the place of the message box, which keeps its draft and comes back after. */
   request?: ReactNode;
   activeControl?: ReactNode;
@@ -143,20 +145,19 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
       box.animate([{ height: before.height + 'px' }, { height: box.offsetHeight + 'px' }], { duration: 380, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
     }
   });
-  const where = context && <div ref={contextSlot} className="flex min-w-0 max-w-full items-center gap-2">{context}</div>;
+  const where = context && <div ref={contextSlot} role="group" aria-label="Where it runs" className="flex min-w-0 max-w-full items-center gap-1">{context}</div>;
   const choices = <>
     {/* The switch sits in a menu, so an active plan stays in view here. */}
     {plan?.active && <BaseButton type="button" aria-label="Turn off Plan mode" disabled={plan.disabled}
       className="ui-chip ui-press text-info enabled:hover:bg-raised disabled:opacity-60"
       onClick={() => { input.current?.focus(); plan.onChange(false); }}>
-      <ListChecksIcon size={16} />Plan<XIcon size={12} />
+      <ListChecksIcon size={16} /><span className="ui-chip-words">Plan</span><XIcon size={12} />
     </BaseButton>}
     {ask?.active && <BaseButton type="button" aria-label="Turn off Q&A mode" disabled={ask.disabled}
       className="ui-chip ui-press text-info enabled:hover:bg-raised disabled:opacity-60"
       onClick={() => { input.current?.focus(); ask.onChange(false); }}>
-      <QuestionIcon size={16} />Q&amp;A<XIcon size={12} />
+      <QuestionIcon size={16} /><span className="ui-chip-words">Q&amp;A</span><XIcon size={12} />
     </BaseButton>}
-    {!phone && <span className="flex-1" />}
     <div ref={accessSlot} className="contents">{access && <AccessSelect {...access} />}</div>
     <div ref={optionsSlot} className="contents">{options}</div>
   </>;
@@ -191,6 +192,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
           void attach(Array.from(event.dataTransfer.files));
         }}>
         {top && <div className="rule-b grid grid-cols-[minmax(0,1fr)] p-1 text-xs">{top}</div>}
+        {folders}
         {items.length > 0 && <div className="px-2 pt-2">
           <AttachmentList items={items.map((item) => ({ kind: item.kind, name: item.name, size: attachmentBytes(item), ...(item.kind === 'image' && { thumbnail: item.thumbnail }) }))}
             onRemove={(index) => {
@@ -273,7 +275,10 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
       </SlashMenu>
       {blocked ? <Notice form="line" tone="caution" role="alert" className="px-2">{attachments!.refusedBy} does not take attachments. Remove them to send.</Notice>
         : problem && <Notice form="line" className="px-2" title={problem.title}>{problem.text}</Notice>}
-      {!phone && <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-1">{where}{choices}</div>}
+      {/* Where it runs stays together, and so does how it works, when the row wraps. */}
+      {!phone && <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1">{where}
+        <div role="group" aria-label="How it works" className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1">{choices}</div>
+      </div>}
     </section>
   </div>;
 }

@@ -216,6 +216,18 @@ test('the headless service pairs a phone from the terminal, with no Electron app
   assert.match(removed.output(), /Removed iPhone, Safari/);
   assert.equal((await request(address + '/me', { headers })).status, 401);
 
+  // As a Mac setting this one up over SSH asks: one line of JSON at each turn.
+  const setup = run('cli/yokai.js', 'pair', '--json');
+  const [, link] = await setup.printed(/\{"link":"([^"]+)"\}/);
+  const offered = new URLSearchParams(new URL(link!).hash.slice(1)).get('code');
+  const mac = await request(address + '/pair', { method: 'POST', headers: { origin: address, 'content-type': 'application/json' } },
+    JSON.stringify({ code: offered, name: 'MacBook, Yokai' }));
+  assert.equal(mac.status, 200, mac.body);
+  await setup.printed(/\{"ask":"MacBook, Yokai"\}/);
+  setup.child.stdin.write('allow\n');
+  await setup.exited;
+  assert.match(setup.output(), /\{"paired":true\}/);
+
   service.child.kill('SIGTERM');
   await service.exited;
   assert.equal(service.child.exitCode, 0, service.output());

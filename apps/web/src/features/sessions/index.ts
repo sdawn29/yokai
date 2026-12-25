@@ -1,6 +1,7 @@
 export { HomePage } from './home-page';
 export { HomeSidebar } from './components/session-navigation';
 export { SidebarExtras, useOthersWaiting } from './components/sidebar-extras';
+export { SidebarOptions } from './components/sidebar-options';
 export { useSessionPreview } from './preview-state';
 export { homeSessionSchema } from './session-preview';
 export type { HomeSearch } from './session-preview';

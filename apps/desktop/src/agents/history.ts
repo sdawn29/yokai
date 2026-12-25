@@ -8,6 +8,7 @@ import { nativeSummaryChars } from './native-thread';
 import type { NativeContextSummary } from './native-thread';
 import { externalSummaryChars } from './transcript-context';
 import type { ExternalContextSummary } from './transcript-context';
+import type { Worktree } from '../projects/worktree';
 
 const storedSession = agentSessionSchema.omit({ queued: true, forkableTurnIds: true, models: true, commands: true, newAgentSession: true, historyOnly: true, canResume: true });
 const resumeRecord = z.strictObject({
@@ -19,6 +20,8 @@ export type AgentResumeRecord = z.infer<typeof resumeRecord>;
 export type SavedAgentSession = AgentSession & {
   resume?: AgentResumeRecord;
   standaloneRoot?: string;
+  /** Where `worktree` is checked out. The window is told only its branch. */
+  worktreeFolders?: Omit<Worktree, 'branch'>;
   nativeSummary?: NativeContextSummary;
   externalSummary?: ExternalContextSummary;
 };
@@ -26,6 +29,7 @@ const historyFile = z.discriminatedUnion('version', [
   z.strictObject({ version: z.literal(1), sessions: z.array(storedSession) }),
   z.strictObject({ version: z.literal(2), sessions: z.array(storedSession.extend({
     resume: resumeRecord.optional(), newAgentSession: z.literal(true).optional(), standaloneRoot: z.string().min(1).max(4096).optional(),
+    worktreeFolders: z.strictObject({ source: z.string().min(1).max(4096), checkout: z.string().min(1).max(4096) }).optional(),
     nativeSummary: z.strictObject({ through: z.uuid(), text: z.string().min(1).max(nativeSummaryChars) }).optional(),
     externalSummary: z.strictObject({ through: z.uuid(), text: z.string().min(1).max(externalSummaryChars) }).optional(),
   })) }),
@@ -120,7 +124,7 @@ function storedCalls(calls?: AgentToolCall[]) {
 }
 
 export function storedThread({ id, title, provider, projectId, model, access, turns, work, resume, newAgentSession, standaloneRoot, filesPane,
-  nativeSummary, externalSummary, contextLimitReached, usage, pinned, archived, unread }: SavedAgentSession): SavedAgentSession {
+  nativeSummary, externalSummary, contextLimitReached, usage, pinned, archived, unread, movedTo, worktree, worktreeFolders }: SavedAgentSession): SavedAgentSession {
   const savedTurns = turns.map((turn) => ({
     ...turn, canSteer: undefined, toolCalls: storedCalls(turn.toolCalls),
     attachments: turn.attachments?.map(({ kind, name, size }) => ({ kind, name, size })),
@@ -129,9 +133,11 @@ export function storedThread({ id, title, provider, projectId, model, access, tu
   }));
   return {
     id, title, provider, projectId, model, resume, filesPane,
+    // Without these a restart would run the thread in the project's own checkout.
+    worktree, worktreeFolders,
     // Full access does not outlive the run of the app it was chosen in.
     access: access === 'full' ? undefined : access,
-    contextLimitReached, usage, pinned, archived, unread, work: settleWork(work),
+    contextLimitReached, usage, pinned, archived, unread, movedTo, work: settleWork(work),
     nativeSummary: isNativeAgent(provider) ? nativeSummary : undefined,
     externalSummary: isExternalAgent(provider) ? externalSummary : undefined,
     standaloneRoot: !projectId && (isExternalAgent(provider) || filesPane || savedTurns.some(({ toolCalls }) => toolCalls?.length)) ? standaloneRoot : undefined,

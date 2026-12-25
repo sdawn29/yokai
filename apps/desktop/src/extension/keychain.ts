@@ -1,10 +1,10 @@
 import type { CredentialStore } from './credential-broker';
 
-export function macKeychain(profileKey: string): CredentialStore {
+export function macKeychain(profileKey: string, kind = 'extension credentials'): CredentialStore {
   async function entry(account: string) {
     if (process.platform !== 'darwin') throw new Error('macOS Keychain is unavailable.');
     const { AsyncEntry } = await import('@napi-rs/keyring');
-    return new AsyncEntry(`Yokai extension credentials (${profileKey})`, account);
+    return new AsyncEntry(`Yokai ${kind} (${profileKey})`, account);
   }
   return {
     async read(account, signal) { return (await entry(account)).getPassword(signal); },

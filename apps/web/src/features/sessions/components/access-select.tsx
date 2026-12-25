@@ -35,6 +35,7 @@ export function catalogAsks(catalog: Actions['listAgentModels']['result'] | unde
 }
 
 export function AccessSelect({ value, asks, disabled, onChange }: AccessChoice) {
+  const items = accessOptions(asks);
   return <Select label="Access" variant="outline" side="top" align="end" value={value} disabled={disabled}
-    items={accessOptions(asks)} onValueChange={(next) => onChange(next as AccessLevel)} />;
+    hint={{ text: `Access: ${items.find((item) => item.value === value)?.label}` }} items={items} onValueChange={(next) => onChange(next as AccessLevel)} />;
 }

@@ -223,7 +223,8 @@ test('Codex plans read-only, accepts revisions and implements at the chosen acce
   await plans.getByText('Revised steps').waitFor();
   await input.fill('Unsent draft');
   await button('Implement plan').click();
-  await page.getByText('Implementation using danger-full-access').waitFor();
+  // The thread's row quotes the reply too, so this looks in the conversation.
+  await page.getByRole('log').getByText('Implementation using danger-full-access').waitFor();
   assert.equal(await input.innerText(), 'Unsent draft');
   assert.equal(await planning(), false);
   assert.equal(await button('Implement plan').count(), 0);
@@ -283,7 +284,7 @@ test('Codex forks at the selected reply, keeps the original draft and resumes th
   await button('Send message').click();
   await fork.nth(1).waitFor();
   await input.fill('Original draft');
-  const links = page.getByRole('navigation', { name: 'Standalone threads' }).getByRole('link');
+  const links = page.getByRole('group', { name: 'No project', exact: true }).getByRole('link');
   const original = await links.first().getAttribute('href');
   assert.ok(original);
   await page.setViewportSize({ width: 600, height: 750 });

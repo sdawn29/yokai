@@ -418,8 +418,12 @@ export type AgentWork = z.infer<typeof agentWork>;
 export const agentSessionSchema = z.strictObject({
   id: agentSessionId,
   title: z.string().min(1).max(120),
+  /** The Mac this thread was moved to. It is read-only from then on. */
+  movedTo: z.string().min(1).max(80).optional(),
   provider: agentProvider,
   projectId: projectId.optional(),
+  /** The thread works in its own checkout, on this branch. */
+  worktree: z.strictObject({ branch: z.string().min(1).max(256) }).optional(),
   model: agentModel.optional(),
   models: agentModelsSchema.optional(),
   commands: z.array(agentCommand).max(agentCommandLimits.commands).optional(),
@@ -479,8 +483,20 @@ const turnView = turn.omit({ toolCalls: true, turnDiff: true, visuals: true }).e
   patchKey: z.string().max(64).optional(),
   patchesUnavailable: z.literal(true).optional(),
 });
-const sessionView = agentSessionSchema.extend({ turns: z.array(turnView) });
-export const agentViewSchema = agentSnapshotSchema.extend({ sessions: z.array(sessionView) });
+export const machineStates = ['connecting', 'connected', 'reconnecting', 'offline', 'removed', 'changed'] as const;
+const machineState = z.enum(machineStates);
+const sessionView = agentSessionSchema.extend({
+  turns: z.array(turnView),
+  /** The paired Mac this thread runs on. Absent on this one. */
+  machine: z.strictObject({ id: z.uuid(), name: z.string().max(40), state: machineState }).optional(),
+});
+/** A paired Mac as the composer offers it. */
+const viewMachine = z.strictObject({
+  id: z.uuid(), name: z.string().max(40), state: machineState,
+  grokAvailable: z.boolean(), codexAvailable: z.boolean(), claudeAvailable: z.boolean(), cursorAvailable: z.boolean(),
+});
+export type ViewMachine = z.infer<typeof viewMachine>;
+export const agentViewSchema = agentSnapshotSchema.extend({ sessions: z.array(sessionView), machines: z.array(viewMachine).max(20).optional() });
 export type AgentView = z.infer<typeof agentViewSchema>;
 export type AgentSessionView = z.infer<typeof sessionView>;
 export type AgentTurnView = z.infer<typeof turnView>;
@@ -574,7 +590,26 @@ const workspaceEntry = z.strictObject({ path: workspacePath, name: z.string().mi
 export type WorkspaceEntry = z.infer<typeof workspaceEntry>;
 const workspaceFile = { path: workspacePath, text: z.string().max(activityFileBytes) };
 const message = z.string().trim().max(agentLimits.prompt);
+/** The largest work a move carries, before encoding. */
+export const movedWorkBytes = 6 * 1024 * 1024;
+/** A thread and its uncommitted work, as one Mac hands it to another. */
+const threadPackage = z.strictObject({
+  title: z.string().min(1).max(120), provider: externalAgentProvider,
+  /** The origin both Macs find the project by. */
+  url: z.string().min(1).max(2048),
+  commit: z.string().regex(/^([0-9a-f]{40}|[0-9a-f]{64})$/),
+  bundle: z.string().min(1).max(Math.ceil(movedWorkBytes / 3) * 4).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  turns: agentSessionSchema.shape.turns,
+});
+export type ThreadPackage = z.infer<typeof threadPackage>;
+
 export const agentActions = {
+  previewThreadMove: { args: z.strictObject({ sessionId: agentSessionId }), result: z.strictObject({ files: z.int().nonnegative() }) },
+  exportThread: { args: z.strictObject({ sessionId: agentSessionId }), result: threadPackage },
+  importThread: { args: z.strictObject({ thread: threadPackage }), result: agentSessionId.nullable() },
+  settleMovedThread: { args: z.strictObject({ sessionId: agentSessionId, to: z.string().min(1).max(80), turns: z.int().positive() }), result: z.null() },
+  /** To a paired Mac, or to this one from the paired Mac the thread is on. */
+  moveThread: { args: z.strictObject({ sessionId: agentSessionId, machineId: z.uuid().optional() }), result: agentSessionId.nullable() },
   agentSnapshot: { args: z.undefined(), result: agentViewSchema },
   deleteAgentSession: { args: z.strictObject({ sessionId: agentSessionId }), result: z.null() },
   copyReplyCode: { args: z.strictObject({ code: z.string().max(agentLimits.proposedPlan + 1) }), result: z.null() },
@@ -706,21 +741,25 @@ export const agentActions = {
     args: z.strictObject({ provider: externalAgentProvider, requestId: z.uuid(), projectId: projectId.optional() }),
     result: z.array(agentCommand).max(agentCommandLimits.commands),
   },
-  listAgentModels: { args: z.strictObject({ provider: externalAgentProvider, requestId: z.uuid(), projectId: projectId.optional() }), result: agentModelPreviewSchema },
+  listAgentModels: { args: z.strictObject({ provider: externalAgentProvider, requestId: z.uuid(), projectId: projectId.optional(), machineId: z.uuid().optional() }), result: agentModelPreviewSchema },
   previewAgentModel: {
-    args: z.strictObject({ provider: externalAgentProvider, modelId: modelId.optional(), scope: workspaceScope.optional(), requestId: z.uuid() }),
+    args: z.strictObject({ provider: externalAgentProvider, modelId: modelId.optional(), scope: workspaceScope.optional(), requestId: z.uuid(), machineId: z.uuid().optional() }),
     result: agentModelConfigurationSchema.nullable(),
   },
   createAgentSession: {
     args: z.strictObject({
       provider: agentProvider, projectId: projectId.optional(),
+      /** A paired Mac to start it on. */
+      machineId: z.uuid().optional(),
+      worktree: z.literal(true).optional(),
       planMode: z.literal(true).optional(), firstPrompt: message.optional(), attachments: agentAttachments.optional(),
       modelId: modelId.optional(), modelSettings: agentModelSettings.optional(), access: accessLevel.optional(),
     }).refine((args) => !args.planMode || args.provider === 'codex' && Boolean(args.firstPrompt || args.attachments))
       .refine((args) => !(args.modelId || args.modelSettings) || (isExternalAgent(args.provider) && Boolean(args.firstPrompt || args.attachments)))
       .refine((args) => args.firstPrompt !== '' || Boolean(args.attachments))
       .refine((args) => !args.attachments || isExternalAgent(args.provider))
-      .refine((args) => !args.access || isExternalAgent(args.provider)),
+      .refine((args) => !args.access || isExternalAgent(args.provider))
+      .refine((args) => !args.worktree || Boolean(args.projectId) && isExternalAgent(args.provider)),
     result: agentSessionId.nullable(),
   },
   forkAgentSession: {

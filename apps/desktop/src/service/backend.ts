@@ -1,7 +1,7 @@
 /** Starts and stops the whole backend. Loading this opens its stores, so entry.ts does it only with the profile locked. */
 import path from 'node:path';
 import { removeLeftoverReviews } from '../projects/review-checkout';
-import { agents, createAgents, desktopState, history, savedHistoryError } from './agents';
+import { agents, createAgents, desktopState, history, savedHistoryError, relay } from './agents';
 import { credentialPrompts, credentialWrite, manager, restoreExtensions, reviews, trust } from './extensions';
 import { attachHost } from './host';
 import type { DesktopState, Host } from './host';
@@ -29,6 +29,7 @@ export async function start(): Promise<DesktopState> {
   const savedThreads = history.load();
   const savedProjects = await projects.list().catch(() => undefined);
   createAgents(providers);
+  void relay.sync().catch(() => log('Paired machines could not be reached.'));
   if (savedHistoryError) agents.setHistoryError(savedHistoryError);
   agents.restore(savedThreads, savedProjects && new Set(savedProjects.map(({ id }) => id)));
   return desktopState();
@@ -69,7 +70,7 @@ export async function stop() {
   const reviewsClosed = Promise.race([reviews.close(), new Promise((resolve) => { setTimeout(resolve, 5_000).unref(); })]);
   await Promise.allSettled([
     reviewsClosed, cancelOperations(true), manager.shutdown(), setup.dispose().then(() => settings.flush()),
-    preferences.flush(), trust.flush(), credentialWrite, remote.close(),
+    preferences.flush(), trust.flush(), credentialWrite, remote.close(), relay.close(),
   ]);
   save();
 }

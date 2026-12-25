@@ -17,7 +17,10 @@ import type { IpcHandlers } from '../receive';
 import { agentChanged, terminalOutput, viewChanged, workbenchChanged } from '@yokai/workbench-contract/channels';
 
 /** What a device may not ask: it would let the network let itself in, take a secret or act on the Mac's screen. */
-const atTheMac = new Set<keyof Actions>(['setRemoteAccess', 'startPairing', 'cancelPairing', 'updateExtensionCredential', 'signInProvider', 'openInEditor', 'showFolder']);
+import { deviceEvent } from './device-view';
+
+const atTheMac = new Set<keyof Actions>(['setRemoteAccess', 'startPairing', 'cancelPairing',
+  'listMachines', 'pairMachine', 'setUpMachine', 'cancelMachineSetup', 'cancelMachinePairing', 'removeMachine', 'machineProject', 'cloneToMachine', 'moveThread', 'updateExtensionCredential', 'signInProvider', 'openInEditor', 'showFolder']);
 /** Forgetting a token takes no secret and asks the device first, so it is not only for the Mac. */
 const removesToken = (action: string, args: unknown) => action === 'updateExtensionCredential' && (args as { action?: unknown } | undefined)?.action === 'remove';
 /** What a phone reads to add the workbench to its Home Screen. It reads them without its cookie, so anyone on the network may. */
@@ -117,7 +120,8 @@ export function createRemoteApp({ directory, handlers }: {
 
   subscribe((channel, payload) => {
     if (!clients.size || !eventNames.includes(channel as typeof agentChanged)) return;
-    for (const client of clients.values()) write(client, { kind: 'event', channel, payload });
+    const shown = deviceEvent(channel, payload);
+    for (const client of clients.values()) write(client, { kind: 'event', channel, payload: shown });
   });
 
   async function load() {

@@ -2,9 +2,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario, offeredNativeAgents, replyParts } from '@yokai/workbench-contract';
 import type { AccessLevel, AgentModelSettings, AgentSessionView, MockScenario, NativeModels, AgentAttachment } from '@yokai/workbench-contract';
-import { ArrowDownIcon, Button, ClockIcon, IconButton, Select, SlidersIcon, StopIcon, Tooltip, Notice, XIcon } from '@yokai/ui';
+import { ArrowDownIcon, Button, ClockIcon, IconButton, Select, SlidersIcon, StopIcon, Tooltip, Notice, XIcon, FolderAddIcon, LaptopIcon } from '@yokai/ui';
+import { useAgentSnapshot } from '../data/agent-queries';
+import { MachineStatus } from './machine-status';
+import { movesTo } from '../thread-moves';
 import { paths } from '../../../config/constants';
-import { usePhone } from '../../../platform/client';
+import { usePhone, remote as fromDevice } from '../../../platform/client';
 import { useHint, useShortcut } from '../../shortcuts';
 import { YokaiMark } from '../../../app/yokai-mark';
 import { useAgentAction, useForkAgentSession } from '../data/agent-mutations';
@@ -18,6 +21,7 @@ import { catalogAsks } from './access-select';
 import { ModelPicker } from './model-picker';
 import { ModelCatalogFeedback } from './model-catalog-feedback';
 import { ComposerBranch } from './git/composer-branch';
+import { ComposerFolders } from './git/composer-folders';
 import { SessionComposer } from './session-composer';
 import { AgentReply, UserMessage } from './conversation-bubbles';
 import { ReplyContext } from './markdown/context';
@@ -140,27 +144,37 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const connectionError = actions.variables?.type === 'resume' ? actions.error : null;
   const isMock = session.provider === 'mock';
   const providerName = agentProviderNames[session.provider];
-  const available = { grok: grokAvailable, codex: codexAvailable, claude: claudeAvailable, cursor: cursorAvailable };
+  // A thread on a paired Mac has that Mac's agents, and can be asked nothing while it is away.
+  const elsewhere = session.machine;
+  const there = useAgentSnapshot().data?.machines?.find(({ id }) => id === elsewhere?.id);
+  const agentsThere = elsewhere ? there : { grokAvailable, codexAvailable, claudeAvailable, cursorAvailable };
+  const available = { grok: Boolean(agentsThere?.grokAvailable), codex: Boolean(agentsThere?.codexAvailable), claude: Boolean(agentsThere?.claudeAvailable), cursor: Boolean(agentsThere?.cursorAvailable) };
+  const gone = Boolean(elsewhere && elsewhere.state !== 'connected');
+  const setMoveRequest = useSessionPreview((state) => state.setMoveRequest);
+  // A thread on a paired Mac can come back once it is at rest.
+  const movesBack = !phone && !fromDevice && elsewhere?.state === 'connected' && movesTo(session, undefined).length > 0 && session.turns.at(-1)?.status !== 'running';
   const providerUnavailable = isExternalAgent(session.provider) && !available[session.provider];
-  const canUseTranscript = session.historyOnly && isExternalAgent(session.provider) && session.turns.length > 0;
+  const movedTo = session.movedTo;
+  const canUseTranscript = !movedTo && session.historyOnly && isExternalAgent(session.provider) && session.turns.length > 0;
   // With no saved session to reconnect to, the transcript is the only way on, so there is nothing to ask.
   const noSavedSession = Boolean(canUseTranscript && !session.canResume && !providerUnavailable);
   const usingTranscript = noSavedSession || Boolean(canUseTranscript && connectionView === 'transcript');
-  const showConnectionOptions = session.historyOnly && !usingTranscript &&
+  const showConnectionOptions = !movedTo && session.historyOnly && !usingTranscript &&
     (providerUnavailable || (!actions.isPending && (!canReconnect || connectionError)));
   const busy = Boolean(active) || actions.isPending || fork.isPending;
   // While continuing from the transcript, any external agent can be the one that picks it up.
   const pickingContinuation = Boolean(canUseTranscript && (usingTranscript || providerUnavailable));
   const pickerLocked = Boolean(session.historyOnly && !pickingContinuation);
-  const { groups: allGroups, catalogs, agentCatalogs } = useModelChoices({ grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, projectId: session.projectId,
-    enabled: !pickerLocked, session: pickingContinuation ? { ...session, newAgentSession: true, models: undefined } : session });
+  const { groups: allGroups, catalogs, agentCatalogs } = useModelChoices({ grokAvailable: available.grok, codexAvailable: available.codex, claudeAvailable: available.claude, cursorAvailable: available.cursor,
+    nativeModels: elsewhere ? undefined : nativeModels, projectId: session.projectId, machineId: elsewhere?.id,
+    enabled: !pickerLocked && !gone, session: pickingContinuation ? { ...session, newAgentSession: true, models: undefined } : session });
   const groups = pickingContinuation ? allGroups.filter(({ provider }) => isExternalAgent(provider)) : allGroups;
   const modelValue = modelChoiceValue(session.provider, isNativeAgent(session.provider) ? undefined : session.models?.current ?? session.model?.id);
   const external = isExternalAgent(session.provider) && !providerUnavailable ? session.provider : undefined;
   const catalog = external && session.newAgentSession ? agentCatalogs[external] : undefined;
   useEffect(() => {
-    if (canReconnect && !providerUnavailable && isIdle) mutate({ type: 'resume', args: { sessionId: session.id } });
-  }, [canReconnect, providerUnavailable, isIdle, mutate, session.id]);
+    if (canReconnect && !gone && !providerUnavailable && isIdle) mutate({ type: 'resume', args: { sessionId: session.id } });
+  }, [canReconnect, gone, providerUnavailable, isIdle, mutate, session.id]);
 
   const stop = active && !actions.isPending
     ? () => actions.mutate({ type: 'stop', args: { sessionId: session.id, turnId: active.id } }) : undefined;
@@ -181,7 +195,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const { followUp } = usePreferences();
   // Queueing works for every agent and at any point of a turn. Steering needs one that takes instructions.
   const queueing = Boolean(active) && followUp === 'queue';
-  const composerDisabled = fork.isPending || steering.isPending || actions.isPending || providerUnavailable ||
+  const composerDisabled = Boolean(movedTo) || gone || fork.isPending || steering.isPending || actions.isPending || providerUnavailable ||
     Boolean(active && ((!canSteer && !queueing) || attachments?.length)) || Boolean(session.historyOnly && !usingTranscript);
 
   const canPlan = session.provider === 'codex' && !session.historyOnly && !providerUnavailable &&
@@ -425,7 +439,9 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
             log.current?.focus();
             actions.mutate({ type: 'question', args: { sessionId: session.id, turnId: active.id, questionId: question.id, answers } });
           }} /> : undefined}
-      top={session.queued || plan || turnWork?.length || (phone && active) ? <>
+      top={movedTo || gone || session.queued || plan || turnWork?.length || (phone && active) ? <>
+        {elsewhere && <MachineStatus machine={elsewhere} />}
+        {movedTo && <Notice form="line" tone="info" className="px-2">This thread moved to {movedTo}. It is read-only here.</Notice>}
         {phone && active && <LiveStrip turn={active} onOpen={openSummary} />}
         {plan && <PlanDock key={active?.id} plan={plan} />}
         {turnWork?.length ? <AgentWorkLink work={turnWork} onOpen={openSubagents} /> : null}
@@ -441,11 +457,12 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
           </span>
         </div>}
       </> : undefined}
+      folders={session.projectId && !phone && !elsewhere ? <ComposerFolders scope={{ kind: 'thread', sessionId: session.id }} stamp={`${active?.id ?? ''}:${busy}`} /> : undefined}
       focusOnMount={Boolean(session.forkableTurnIds?.length && !session.historyOnly)} attachments={{
         items: attachments ?? [], onChange: (change) => setAttachments(session.id, change),
         ...(!isExternalAgent(session.provider) && { refusedBy: providerName }),
       }} slash={{
-        projectId: session.projectId, agent: providerUnavailable ? undefined : session.provider, agentCommands: session.commands,
+        projectId: elsewhere ? undefined : session.projectId, agent: providerUnavailable || elsewhere ? undefined : session.provider, agentCommands: session.commands,
         deletableSessionId: active ? undefined : session.id,
         canChooseModel: !busy && !pickerLocked && (!isMock || groups.length > 1),
         models: { groups, value: modelValue, settings: session.modelSettings, onChoose: chooseModel },
@@ -453,7 +470,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       access={accessChoice}
       plan={planSwitch && { ...planSwitch, disabled: busy || (canPlan && configuringModel) }}
       ask={askSwitch && { ...askSwitch, disabled: busy }}
-      draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput} files={{ kind: 'thread', sessionId: session.id }}
+      draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput} files={elsewhere ? undefined : { kind: 'thread', sessionId: session.id }}
       limit={agentLimits.prompt} disabled={composerDisabled} followUp={queueing ? 'queue' : canSteer ? 'steer' : undefined}
       sending={steering.isPending}
       placeholder={queueing ? 'Queue a message for after this response' : canSteer ? 'Guide the current response' : askSwitch?.active ? 'Ask about the code' : planSwitch?.active ? 'Describe what to plan or revise' : !isMock ? `Message ${providerName}` : 'Message the mock agent'}
@@ -464,6 +481,9 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
         {session.contextLimitReached && !active && <p role="status" className="px-2 pb-2 text-xs text-muted">
           Your next message will start a fresh {providerName} session with a shorter version of the saved context.
         </p>}
+        {movesBack && <div className="flex justify-end px-2 pb-2">
+          <Button variant="ghost" onClick={() => setMoveRequest({ sessionId: session.id })}>Continue on Local</Button>
+        </div>}
         {usingTranscript && <div className="flex flex-wrap items-center justify-between gap-1 px-2 pb-2 text-xs text-muted">
           <p>Your next message will send recent saved prompts and replies to a fresh {providerName} session.</p>
           {!noSavedSession && <Button variant="ghost" disabled={busy} onClick={() => setConnectionView('returning')}>Connection options</Button>}
@@ -475,10 +495,14 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
           {providerName} will answer the next message in a fresh agent session. Include any earlier context it needs.
         </p>}
       </>}
-      context={(isMock || (session.projectId && !phone)) && <>{isMock && <Select label="Scenario" variant="outline" value={scenario} items={scenarios} disabled={busy}
+      context={(isMock || ((session.projectId || elsewhere) && !phone)) && <>{isMock && <Select label="Scenario" variant="outline" value={scenario} items={scenarios} disabled={busy}
         icon={<SlidersIcon size={16} />} side="top" onValueChange={(value) => setScenario(mockScenario.parse(value))} />}
-        {session.projectId && !phone && <ComposerBranch scope={{ kind: 'thread', sessionId: session.id }} stamp={`${active?.id ?? ''}:${busy}`} />}</>}
-      options={!isMock || groups.length > 1 ? <ModelPicker value={modelValue} disabled={busy || pickerLocked}
+        {elsewhere && <span className="ui-chip" title={`${elsewhere.name}. A thread stays on the machine it started on`}>
+          <LaptopIcon size={16} /><span className="ui-chip-words">{elsewhere.name}</span></span>}
+        {session.projectId && !phone && !elsewhere && <span className="ui-chip" title={`${session.worktree ? 'Worktree' : 'Local'}. A thread stays where it started`}>
+          {session.worktree ? <FolderAddIcon size={16} /> : <LaptopIcon size={16} />}<span className="ui-chip-words">{session.worktree ? 'Worktree' : 'Local'}</span></span>}
+        {session.projectId && !phone && !elsewhere && <ComposerBranch scope={{ kind: 'thread', sessionId: session.id }} stamp={`${active?.id ?? ''}:${busy}`} />}</>}
+      options={!isMock || groups.length > 1 ? <ModelPicker value={modelValue} machineId={elsewhere?.id} disabled={busy || pickerLocked}
         agents={groups} settings={session.modelSettings} scope={{ kind: 'thread', sessionId: session.id }}
         switchNotice={session.turns.length ? 'Switching agent starts a fresh session.' : undefined}
         onConfigureChange={setConfiguringModel} onValueChange={chooseModel} /> : undefined}

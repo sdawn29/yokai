@@ -3,9 +3,9 @@ import { useLayoutEffect, useEffect, useRef, useState, Fragment } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { macWindowChrome } from '@yokai/workbench-contract';
-import { ChevronLeftIcon, ChevronRightIcon, ComposeIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightOpenIcon, Tooltip, IconButton, Button } from '@yokai/ui';
+import { BlocksIcon, ChevronLeftIcon, ChevronRightIcon, ComposeIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightOpenIcon, Tooltip, IconButton, Button } from '@yokai/ui';
 import { paths, sidebarLayout } from '../config/constants';
-import { SidebarExtras, useOthersWaiting } from '../features/sessions';
+import { SidebarExtras, SidebarOptions, useOthersWaiting } from '../features/sessions';
 import { useSessionPreview } from '../features/sessions/preview-state';
 import { UpdatesDialog } from '../features/settings/components/provider-updates';
 import { useHint, useShortcut } from '../features/shortcuts';
@@ -237,6 +237,7 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
   const rightHint = useHint('view.rightSidebar');
   const newHint = useHint('thread.new');
   const homeHint = useHint('nav.home');
+  const extensionsHint = useHint('nav.extensions');
   const navigate = useNavigate();
 
   return <div className="workspace-shell" ref={resize.shellRef} style={style}
@@ -274,7 +275,14 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
             <Tooltip text="Home" shortcut={homeHint.text} side="top"><Link to={paths.home} search={lastHome} className="sidebar-home" aria-label="Home" aria-keyshortcuts={homeHint.aria}>
               <span role="img" aria-label="Yokai" className="sidebar-brand"><YokaiMark />yokai</span>
             </Link></Tooltip>
-            <SettingsLink current={section === 'Settings'} />
+            <span className="flex items-center">
+              {section !== 'Settings' && <SidebarOptions />}
+              <nav aria-label="App sections" className="flex">
+                <Tooltip text="Extensions" shortcut={extensionsHint.text} side="top"><Link to={paths.extensions} className="section-nav-link" aria-label="Extensions"
+                  aria-keyshortcuts={extensionsHint.aria} activeProps={{ 'aria-current': 'page' }}><BlocksIcon size={16} /></Link></Tooltip>
+                <SettingsLink current={section === 'Settings'} />
+              </nav>
+            </span>
           </footer>}
         </div>
       </div>

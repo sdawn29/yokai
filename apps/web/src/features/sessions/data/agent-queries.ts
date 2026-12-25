@@ -15,7 +15,7 @@ const agentKeys = {
   settingsProvider: (provider?: ExternalAgentProvider) => [...agentKeys.all(), 'model-settings', provider ?? null] as const,
   commandsProvider: (provider: ExternalAgentProvider) => [...agentKeys.all(), 'commands', provider] as const,
   catalogProvider: (provider: CatalogProvider) => [...agentKeys.all(), 'agent-models', provider] as const,
-  agentModels: (provider: CatalogProvider, projectId?: string) => [...agentKeys.catalogProvider(provider), projectId ?? null] as const,
+  agentModels: (provider: CatalogProvider, projectId?: string, machineId?: string) => [...agentKeys.catalogProvider(provider), projectId ?? null, machineId ?? null] as const,
 };
 
 export function resetProviderModels(cache: QueryClient, provider: ExternalAgentProvider) {
@@ -52,11 +52,11 @@ export function useCachedModelCatalogs(enabled: boolean, projectId?: string) {
   });
 }
 
-export function useAgentModels(provider: CatalogProvider, enabled: boolean, projectId?: string) {
+export function useAgentModels(provider: CatalogProvider, enabled: boolean, projectId?: string, machineId?: string) {
   return useQuery({
-    queryKey: agentKeys.agentModels(provider, projectId),
+    queryKey: agentKeys.agentModels(provider, projectId, machineId),
     // Not cancelled on leaving the page: a slow list has to finish once to be there the next time.
-    queryFn: () => workbenchClient.agents.listAgentModels(provider, projectId),
+    queryFn: () => workbenchClient.agents.listAgentModels(provider, projectId, undefined, machineId),
     enabled,
     staleTime: provider === 'codex' ? 0 : agentModelCacheMs,
     retry: false,

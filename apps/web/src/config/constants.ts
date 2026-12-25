@@ -20,7 +20,7 @@ export const agentModelCacheMs = 5 * 60_000;
 export const layoutStorageKey = 'yokai:layout';
 
 /** The widths the sidebar options offer. */
-export const sidebarWidthChoices = { narrow: 208, regular: 232, wide: 288 } as const;
+export const sidebarWidthChoices = { narrow: 208, regular: 264, wide: 320 } as const;
 
 /** Narrower than this the sidebar and the pane each take the screen to themselves. */
 export const phoneQuery = '(max-width: 39.999rem)';
@@ -30,6 +30,6 @@ export const sidebarLayout = {
   workspaceMin: 360,
   collapsedToolbarWidth: 80,
   keyboardStep: 16,
-  left: { min: 208, max: 400, defaultShare: 0.18, defaultMax: 232 },
+  left: { min: 208, max: 400, defaultShare: 0.22, defaultMax: 264 },
   right: { ...workspacePaneWidth, defaultShare: 0.22, defaultMax: 288 },
 } as const;

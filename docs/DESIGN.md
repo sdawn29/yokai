@@ -10,7 +10,7 @@ This is the design system for Yokai's renderer (`apps/web`) and shared UI packag
 - **One clear hierarchy.** One page title, then headings, then body text, then metadata. Each level differs in size or weight, never both at once without reason.
 - **Shared pieces.** Every surface is built from components in `@yokai/ui`, which wrap UI SDK behaviors. A feature does not restyle a shared component or draw its own copy of one. Every copy action is `CopyButton`: a copy icon with an accessible name, which shows a check, or a warning if copying failed, for two seconds.
 - **No ellipses.** UI text never uses `…`, `...` or `⋯`, including menu items that open a dialog and loading messages. Text the user wrote may be marked where it is cut short. The `EllipsisIcon` menu button is an icon, not text.
-- **The face speaks for the app, icons speak for things.** The Yokai mark appears only where the app itself is loading, waiting or lost: a whole page. An area inside a page uses a skeleton or an icon tile.
+- **The face speaks for the app, icons speak for things.** The Yokai mark appears where the app itself is loading, waiting or lost (a whole page). A thread's status in the desktop sidebar is an icon. An area inside a page uses a skeleton or an icon tile.
 - **Dense, but legible.** Compact rows and controls, a little inset padding everywhere, readable secondary text.
 
 ## Layout
@@ -19,7 +19,7 @@ The window is a row of three regions on the canvas color:
 
 | Region | Width | Fill | Contents |
 |---|---|---|---|
-| Left sidebar | 232 px default, resizable (208 to 400) | sidebar | New thread and Search held at the top; Extensions and the threads scroll below; a bottom bar with the Yokai mark (Home) and Settings. |
+| Left sidebar | 264 px default, resizable (208 to 400) | sidebar | **Find a thread** and New thread held at the top; the threads scroll below; a bottom bar with the Yokai mark (Home), Sidebar options, Extensions and Settings. |
 | Workspace | Remaining | canvas | 44 px header with the breadcrumb, the page status and page actions; then the page. |
 | Utility pane (Home only) | 288 px default, resizable | canvas | Browser and Files tabs; in Files, the file header, then the preview and the tree. |
 
@@ -207,7 +207,7 @@ Icons are 16 px. Only chevrons and small status shapes are 12 px. One glyph has 
 
 ### Rows and lists
 
-- Sidebar rows are 30 px, inset 8 px, with `raised` on hover and selection. A row's status sits at its end.
+- Sidebar rows are 30 px, inset 8 px, with `raised` on hover and selection. A row's status sits at its end, except in a thread row, which leads with it.
 - A grouped list (level 1) has rows of 12 px horizontal padding with a leading icon or provider tile, a name with a 12 px description underneath, then status, a control and a chevron when the row opens a page.
 - `PageGroup` labels a group with the 11 px label style and an optional action.
 - Metadata stays in the row it describes.
@@ -262,8 +262,8 @@ The confirmation that trusts a folder or an extension says what agreeing would r
 
 ### Home and threads
 
-- The sidebar lists **Needs you** (waiting or failed), **Pinned**, **Projects**, then standalone **Threads**, or everything under **Recent**. **Archived** is a disclosure at the end.
-- A thread row starts with a 16 px slot for its state (▲ needs you, ⊗ failed, dashed circle running, filled dot unread) or its pin, and ends with its age or project. Hovering shows its actions on a transparent button and a preview card.
+- The sidebar lists **Pinned**, then **Projects** with **No project** last, or everything under **Recent** (mock `docs/mocks/sidebar-redesign.html`). **Archived** is a disclosure at the end. In a project, threads that need you come first, then failed, new replies, working and finished, each newest first. Three finished threads show; the rest are behind **Show N more**. A thread with a status, or the open one, is always listed.
+- A thread row is one 30 px line: a single 16 px status mark, the name and the age (**Offline** or **Moved** in its place, with a laptop before it for a paired Mac). Each status has its own shape: a question mark in caution (needs you), a cross in danger (failed), a message in positive (new reply) and the spinner in info (working). A finished thread has none, and its space stays empty so names line up. Nothing else about the state is in the row: hovering shows its menu and a card with the full name, the state in words and what is happening, the agent, project, plan step, branch and line counts. A closed project shows its most urgent status in place of its folder, and its thread count.
 - The header shows the breadcrumb (project, thread), the turn's status label while it runs, and **Thread actions** (•••).
 - The user's message is a right-aligned `raised` bubble, at most 80% wide. The agent's reply uses the full 768 px column.
 - Failures appear as notices in the reply, above the text that follows them.
@@ -279,7 +279,8 @@ Agent replies are Markdown laid out as a document, with 16 px between blocks, 32
 ### Composer
 
 - The box holds a 32 px **+** button that opens **Attach files** and **Plan mode**, the message field and the 32 px **Send** or danger-toned **Stop** button. While Plan mode is on, an info-toned **Plan** chip under the box turns it off. With the default shortcut, Send keeps the Enter icon muted while empty and turns white when ready. Custom shortcuts and steering use a separate hint. Align controls with the last line and move the hint below the field in narrow panes. It uses the `sidebar` fill, a `line` hairline and an 18 px radius, and grows with its text to a height limit.
-- Under the box sits one row of chips, 24 px tall with a 10 px squircle radius, a `line` hairline and no fill change. The **project** chip sits at the leading end. The **model** chip sits at the trailing end, under Send, and shows the agent's mark, the model and the effort in brighter text.
+- Under the box sits one row of chips, 24 px tall with a 10 px squircle radius, a `line` hairline and no fill change. The **project** chip sits at the leading end. The **model** chip sits at the trailing end, under Send, and shows the agent's mark, the model and the effort in brighter text. Chips are grouped: where the thread runs (**project**, **Run in** and branch) at the leading end, how it works (modes, access, model) at the trailing end, and each group wraps together. **Run in** offers **Local**, **New worktree** for a committed repository, each paired Mac with its state, and **Add machine**; a started thread shows where it runs as a fixed chip. A thread on a paired Mac has a laptop glyph in its row (**Offline** in place of its age while away) and no files, changes, terminal or summary. Above its box one line says why nothing can be sent: a `Loading` line while connecting or reconnecting, a caution `Notice` when offline, no longer allowed, or signed out. A project missing there gets an info line and **Clone to (name)**, which opens a dialog naming the folder and address. A thread at rest moves from its menu (**Continue on (name)**), and a remote one also from a ghost **Continue on Local** button above its box; the dialog says how many uncommitted files go and that the original becomes read-only. The original reads **Moved** in its row and says where it went above its box. **Add machine** has `FlatTabs` for **Pairing link** and **Over SSH**; an SSH setup has a dialog of its own with one `Loading` line per step, and on failure a `Notice` with what the other Mac said, **Close** and **Try again**. Mock: `docs/mocks/machines.html`. In a composer under 32 rem, outside the phone layout, chips keep their icons and drop their words, and the model chip reads the model and effort. Mock: `docs/mocks/composer.html`.
+- **Folder row.** A workspace with several repositories or folders has one row of chips at the top of the box, above a hairline, instead of the branch chip below it. It scrolls sideways rather than wrapping. Each chip is a folder icon (open on the folder the agent starts in), the folder's name in mono, its branch and uncommitted count. In a narrow composer the branch is dropped. Mock: `docs/mocks/composer-folders.html`, option B.
 - The model chip opens the model picker described in [WORKBENCH.md](WORKBENCH.md).
 - **Shortcut hints.** Every shortcut shown beside an option, in a menu, tooltip, search field, the `/` menu, Search or the send hint, is `Keycaps` from `@yokai/ui`: one 20 px cap per key on the `raised` fill with a 6 px radius, decorative and hidden from assistive technology (the control keeps `aria-keyshortcuts`). macOS shows one cap per modifier symbol and key; other platforms one per word, with no plus signs. Settings / Shortcuts uses the 24 px size, a search field, a selected-fill row while recording, and the same caps for fixed shortcuts. Mock: `docs/mocks/shortcuts-page.html`.
 - **Action menus.** Every `ActionMenu` row has the same columns: 16 px icon, label, a muted current value on a row with choices, keycaps, then a 16 px slot for a tick or chevron, which plain rows keep empty so keycaps end in one place. Rows are 28 px with 8 px padding and gap. Mock: `docs/mocks/sidebar-options.html`.
@@ -366,7 +367,7 @@ The audit's changes are all in the code as of December 2026:
 
 11. **Consistency pass** (mock `mocks/consistency-pass.html`). One part for each job, used everywhere: `IconButton`, `Notice`, `Loading` and `Spinner`, `Segments`, and `EmptyState` with the Yokai mark for whole pages. Every page is centred. Project settings open under **Settings / Projects / name**, with **Remove project** as a row. A tool's result has its status and a copy button.
 
-Thread rows in the sidebar show a state shape before the name: needs you, failed, running, or unread once a reply finishes unseen. Screen readers hear it as the link's description.
+Thread rows in the sidebar show the state as one icon with a shape of its own. Screen readers hear it as the link's description, and a closed project's as its button's.
 
 ## Verification
 

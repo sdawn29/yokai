@@ -13,6 +13,12 @@ export class FolderTrust {
 
   constructor(private readonly filename: string) {}
 
+  /** The folder whose trust covers this one, such as the original of a thread's checkout. */
+  standsFor = (folder: string) => folder;
+
+  /** Folders Yokai made for the person to work in, which hold nothing they have not put or allowed there. */
+  isOwn: (folder: string) => boolean = () => false;
+
   async load() {
     try {
       this.folders = new Set(stored.parse(JSON.parse(await readFile(this.filename, 'utf8'))).folders);
@@ -23,7 +29,10 @@ export class FolderTrust {
 
   /** Which of these folders, given as canonical paths, the person has not trusted. */
   untrusted(folders: readonly string[]) {
-    return folders.filter((folder) => !this.folders.has(folder));
+    return folders.filter((folder) => {
+      const source = this.standsFor(folder);
+      return !this.folders.has(source) && !this.isOwn(source);
+    });
   }
 
   list() {

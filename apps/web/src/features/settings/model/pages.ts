@@ -19,7 +19,7 @@ export const pages = {
   instructions: { title: 'Instructions', icon: FileTextIcon, description: 'Text Yokai adds for every agent. Project files such as AGENTS.md still apply.' },
   projects: { title: 'Projects', icon: FolderIcon, description: 'Folders Yokai knows about. Open one to override the defaults for it.' },
   editor: { title: 'Editor and terminal', icon: TerminalIcon, description: 'Files and the Terminal tab.' },
-  devices: { title: 'Devices', icon: LaptopIcon, description: 'Use Yokai from a phone or browser on your local network.' },
+  devices: { title: 'Devices', icon: LaptopIcon, description: 'Pair other Macs, or use this Mac from a phone or browser on your local network.' },
   privacy: { title: 'Privacy and data', icon: LockIcon, description: 'Threads and settings are stored on this computer.' },
   about: { title: 'About', icon: InfoIcon, description: 'Version and troubleshooting.' },
 } satisfies Record<PageId, { title: string; icon: typeof CommandIcon; description: string }>;

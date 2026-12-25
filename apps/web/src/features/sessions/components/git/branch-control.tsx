@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import type { GitRepository, WorkspaceScope } from '@yokai/workbench-contract';
 import { BranchPicker, Button, Modal } from '@yokai/ui';
 import type { BranchChoice } from '@yokai/ui';
@@ -7,7 +7,7 @@ import { age, branchLabel, useBranches } from './use-git';
 import type { useGitActions } from './use-git';
 
 /** The branch picker for one workspace, asking what to do with uncommitted files before a switch. */
-export function BranchControl({ scope, repositories, actions, variant, side, counts }: {
+export function BranchControl({ scope, repositories, actions, variant, side, counts, folder }: {
   scope: WorkspaceScope;
   /** One repository, or several to choose among first. */
   repositories: readonly GitRepository[];
@@ -16,6 +16,8 @@ export function BranchControl({ scope, repositories, actions, variant, side, cou
   side: 'top' | 'bottom';
   /** Commits to push and pull, after the branch's name. */
   counts?: ReactNode;
+  /** Set on a chip of the composer's folder row. */
+  folder?: ComponentProps<typeof BranchPicker>['folder'];
 }) {
   const several = repositories.length > 1;
   const [inside, setInside] = useState<string>();
@@ -36,7 +38,7 @@ export function BranchControl({ scope, repositories, actions, variant, side, cou
   const stashing = asked && asked.repository.changes;
 
   return <>
-    <BranchPicker variant={variant} side={side} counts={counts} branches={choices}
+    <BranchPicker variant={variant} side={side} counts={counts} folder={folder} branches={choices}
       label={several ? `${repositories.filter((entry) => entry.repository).length} repositories` : branchLabel(repository!)}
       detached={!several && !repository!.branch && repository!.hasCommits}
       disabled={busy ? 'Stop the agent to switch branch' : actions.running ? 'Git is busy' : undefined}

@@ -108,7 +108,7 @@
   }
   .sidebar-panes { @apply relative flex min-h-0 flex-1; }
   .context-sidebar { @apply flex min-h-0 min-w-0 flex-1 flex-col bg-sidebar; }
-  .sidebar-fixed { @apply grid shrink-0 gap-0.5 px-2 pt-3 pb-0.5; }
+  .sidebar-fixed { @apply flex shrink-0 items-center gap-1 px-2 pt-2 pb-1; }
   .context-sidebar-content { @apply min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-2 pb-3; }
   .sidebar-footer { @apply rule-t flex min-h-toolbar shrink-0 items-center justify-between gap-1 px-2; }
   .sidebar-home { @apply rounded-control border-0 bg-transparent px-1 py-1 text-ink no-underline; }
@@ -253,6 +253,11 @@
 
   .workspace-shell :is(.workspace-main, #workbench-sidebar, .utility-pane) { @apply min-h-0; }
   .conversation-column { @apply mx-auto w-full max-w-208 px-4 sm:px-5 md:px-8; }
+  /* A narrow composer's chips keep their icons and drop the words, which stay as their names. A phone has its own layout. */
+  @container (max-width: 32rem) {
+    :root:not([data-phone]) .session-composer .ui-chip-words { @apply sr-only; }
+    :root:not([data-phone]) .session-composer .ui-chip:has(.ui-chip-words) { @apply px-2; }
+  }
   .workspace-body, .conversation-scroll { @apply relative min-h-0 overflow-y-auto overscroll-contain; }
   .workspace-body[data-own-scroll="true"] { @apply overflow-hidden; }
   /* The Summary card floats over the thread. Its background lets the chat show through, blurred, unless

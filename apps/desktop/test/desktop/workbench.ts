@@ -54,6 +54,7 @@ export async function launchWorkbench(context: TestContext, useGrokFixture: bool
   }
   const launchEnv: Record<string, string> = {
     ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
+    YOKAI_THREADS: path.join(profile, 'threads'),
     ...(settingsMode ? { HOME: profile, USERPROFILE: profile } : {}),
     // A test's own programs, when it puts any there.
     PATH: [path.join(profile, 'tools'), path.dirname(process.execPath), process.env.PATH].filter(Boolean).join(path.delimiter),
@@ -186,8 +187,16 @@ export async function openFiles(page: Page) {
   await tab.waitFor();
 }
 
+/** Opens Search from the keyboard; the sidebar offers it only while finding a thread. */
+export async function openSearch(page: Page) {
+  // A key pressed before the window has drawn goes nowhere.
+  await page.getByRole('link', { name: 'Home', exact: true }).waitFor();
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.getByRole('dialog', { name: 'Search', exact: true }).waitFor();
+}
+
 export async function openThread(page: Page, title: string, query: string) {
-  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await openSearch(page);
   const search = page.getByRole('dialog', { name: 'Search' });
   await search.getByRole('combobox').fill(query);
   await search.getByRole('option', { name: title }).click();
@@ -222,7 +231,36 @@ export function filesProfile(projectId: string, sessionId: string, secondId: str
   };
 }
 
+/** Adds the folder the test's folder dialog answers with as a project, which new threads then start in. */
+export async function addProject(page: Page, name = 'Test project') {
+  await page.getByRole('button', { name: 'Add project', exact: true }).click();
+  const modal = page.getByRole('dialog', { name: 'New project' });
+  await modal.getByRole('textbox', { name: 'Project name' }).fill(name);
+  await modal.getByRole('button', { name: 'Add folders' }).click();
+  await modal.getByRole('button', { name: 'Create project' }).click();
+  await page.getByRole('heading', { name, level: 1 }).waitFor();
+}
+
 export async function togglePlan(page: Page) {
   await page.getByRole('button', { name: 'Add', exact: true }).and(page.locator(':enabled')).click();
   await page.getByRole('menuitemcheckbox', { name: /^Plan mode/ }).click();
 }
+
+// Tokens are kept in memory, so no test touches the Keychain. The service loads the module with `import()`,
+// which only a module hook sees. The stub marks a file, and the test fails unless it was the one used.
+export const memoryKeychain = (marker: string) => inService((marker) => {
+  const stub = `import { writeFileSync } from 'node:fs';
+    const kept = new Map();
+    export class AsyncEntry {
+      constructor(service, account) { this.key = service + ' ' + account; }
+      async getPassword() { return kept.get(this.key) ?? null; }
+      async setPassword(value) { kept.set(this.key, value); writeFileSync(${JSON.stringify(marker)}, ''); }
+      async deleteCredential() { return kept.delete(this.key); }
+    }`;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { registerHooks } = require('node:module') as { registerHooks(hooks: {
+    resolve(specifier: string, context: unknown, next: (specifier: string, context: unknown) => unknown): unknown;
+  }): void };
+  registerHooks({ resolve: (specifier, context, next) => specifier === '@napi-rs/keyring'
+    ? { url: `data:text/javascript,${encodeURIComponent(stub)}`, format: 'module', shortCircuit: true } : next(specifier, context) });
+}, marker);

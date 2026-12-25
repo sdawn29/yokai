@@ -77,7 +77,7 @@ const viewIcon = (icon?: keyof typeof viewIcons) => {
   return <Icon size={16} />;
 };
 
-export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile, scope, savedFilesPane, turn, earlierTurn, onLatestTurn, onOpenActivity, onActivityHandled, tabs, tab, onPaneChange, onCloseTab, work, view: { full, setFull } }: {
+export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile, scope, savedFilesPane, turn, earlierTurn, onLatestTurn, onOpenActivity, onActivityHandled, tabs, tab, onPaneChange, onCloseTab, work, elsewhere, view: { full, setFull } }: {
   view: PaneView;
   onClose(): void;
   activityFile?: ActivitySelection;
@@ -96,6 +96,8 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   tab: WorkspacePaneTab;
   onPaneChange(patch: { tab?: WorkspacePaneTab; tabs?: WorkspacePaneTab[] }): void;
   onCloseTab(tab: WorkspacePaneTab): void;
+  /** The thread runs on a paired Mac, whose files and shells are not shown here. */
+  elsewhere?: boolean;
   /** What the thread's agent started, shown in the Subagents tab. */
   work?: AgentWork[];
 }) {
@@ -128,12 +130,12 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   const preview = workbenchClient.mode === 'preview';
   // A shell belongs to a thread.
   const sessionId = !preview && scope?.kind === 'thread' ? scope.sessionId : undefined;
-  const offered = preview ? ['browser', 'files'] as const : sessionId ? ['subagents', 'changes', 'files', 'terminal'] as const : ['changes', 'files'] as const;
+  const offered = preview ? ['browser', 'files'] as const : elsewhere ? ['subagents'] as const : sessionId ? ['subagents', 'changes', 'files', 'terminal'] as const : ['changes', 'files'] as const;
   const navigate = useNavigate();
   const { data: workbench } = useWorkbench();
   const paneViews = !preview && scope ? workbench?.views.filter(({ location }) => location === 'pane') ?? [] : [];
   const paneView = (value: string) => paneViews.find(({ id }) => id === viewOfTab(value));
-  const open = tabs.filter((value) => isFilesTab(value) || (viewOfTab(value) ? Boolean(paneView(value)) : value === 'subagents' ? Boolean(sessionId) : isTerminalTab(value) ? Boolean(sessionId) : preview ? value === 'browser' : value === 'changes'));
+  const open = tabs.filter((value) => elsewhere ? value === 'subagents' : isFilesTab(value) || (viewOfTab(value) ? Boolean(paneView(value)) : value === 'subagents' ? Boolean(sessionId) : isTerminalTab(value) ? Boolean(sessionId) : preview ? value === 'browser' : value === 'changes'));
   const active = open.includes(tab) ? tab : open[0];
   // Every Files tab shows through one view, so the tree stays as it is from tab to tab.
   const filesTab = isFilesTab(active) ? active : open.find(isFilesTab) ?? 'files';

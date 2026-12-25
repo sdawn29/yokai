@@ -17,6 +17,14 @@ import {
   blockedWhileRunning, commitDiff, findRepository, pullRequestUrl, readBranches, readHistory, readRepositories, runGitAction,
 } from '../projects/workspace-git';
 import { searchWorkspaceFiles } from '../projects/workspace-search';
+import { createWorktree, packWork, removeWorktree, sourceFolder, uncommittedFiles, unpackWork, worktreeRoots } from '../projects/worktree';
+import { movedTurns } from '../agents/moved-turns';
+import { movedWorkBytes } from '@yokai/workbench-contract';
+import { hostname } from 'node:os';
+import { cloneRepository, repositoryKey } from '../projects/project-remote';
+import { projectRemotes } from './project-remotes';
+import { fromDevice } from './host';
+import { relayed } from './remote/device-view';
 import {
   agentProviderNames, externalAgentProvider, isExternalAgent, modelSettingsFromCatalog, offeredNativeAgents, YokaiError,
 } from '@yokai/workbench-contract';
@@ -24,17 +32,16 @@ import { running } from '../agents/attention';
 import { exportThreads } from '../storage/thread-export';
 import { installedEditors, openInEditor } from './editor';
 import { requireHost, withDialog } from './host';
-import { remote } from './remote-access';
+import { machines, remote, sshSetup } from './remote-access';
 import { cursorAcp, setupConfig, downloadPages } from '../config/constants';
 import type { IpcHandlers } from './receive';
 import { launch } from './launch';
 import {
-  dataFolder, ensureSettingsWritable, folderTrust, logFolder, preferences, projects, quitting, selectFolders, settings, storage,
-} from './runtime';
+  dataFolder, ensureSettingsWritable, folderTrust, logFolder, preferences, projects, quitting, selectFolders, settings, storage, worktreeFolder, cloneFolder } from './runtime';
 import { addExample, addExtensionFolder, extensionLibrary, installExtension, removeExtensionFolder, manager, removeExtension, setExtensionEnabled, savedTokens, updateExtensionCredential, readView, runViewAction } from './extensions';
 import { catalogs, knownCatalog, nativeProvider, requestedModel, requireExternalProvider } from './providers';
 import { loadCatalog } from './model-catalogs';
-import { agentFeed, agents, applyPreferences, history, showNotification } from './agents';
+import { agentFeed, agents, applyPreferences, history, showNotification, relay } from './agents';
 import { operations, run, runExternal } from './operations';
 import {
   agentRoots, gitRepository, requireTrustedRoots, runningRoots, terminalFolder, terminals, trustFolders, validateAgentRoots,
@@ -70,7 +77,7 @@ async function diagnostics() {
   ].join('\n');
 }
 
-export const handlers: IpcHandlers = {
+const own: IpcHandlers = {
   getPreferences: async () => preferences.get(),
   setPreferences: async (patch) => {
     ensureSettingsWritable();
@@ -162,6 +169,48 @@ export const handlers: IpcHandlers = {
     remote.removeDevice(id);
     return remote.status();
   },
+  listMachines: () => machineStatus(),
+  setUpMachine: async ({ host, name }) => { sshSetup.start(host, name); return machineStatus(); },
+  cancelMachineSetup: async () => { sshSetup.cancel(); return machineStatus(); },
+  pairMachine: ({ link, name }) => machines.pair(link, name),
+  cancelMachinePairing: async () => { machines.cancel(); return machineStatus(); },
+  removeMachine: async ({ id }) => {
+    await machines.remove(id);
+    return machines.status();
+  },
+  listProjectRemotes: () => projectRemotes(),
+  cloneProject: async ({ url }) => {
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    const folder = await cloneRepository(url, cloneFolder);
+    const staged = await projects.stage([folder], []);
+    return (await projects.add(path.basename(folder), staged.map(({ id }) => id))).id;
+  },
+  machineProject: ({ machineId, projectId }) => relay.project(machineId, projectId),
+  cloneToMachine: ({ machineId, projectId }) => relay.clone(machineId, projectId),
+  previewThreadMove: async ({ sessionId }) => ({ files: await uncommittedFiles(await movedFolder(sessionId)) }),
+  exportThread: async ({ sessionId }) => {
+    const { title, provider, projectId, turns } = agents.movable(sessionId);
+    const url = (await projectRemotes()).find((project) => project.projectId === projectId)?.url;
+    if (!url) throw new YokaiError('INVALID_INPUT', 'This project has no Git remote, so its thread cannot be moved.');
+    const work = await packWork(await movedFolder(sessionId), movedWorkBytes);
+    return { title, provider, url, turns: movedTurns(turns), ...work };
+  },
+  importThread: async ({ thread: { url, title, provider, turns, commit, bundle } }) => {
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    const project = (await projectRemotes()).find((item) => item.url && repositoryKey(item.url) === repositoryKey(url));
+    if (!project) throw new YokaiError('NOT_FOUND', `Add the project of ${repositoryKey(url)} to this Mac first.`);
+    const { projectId } = project;
+    const roots = await agentRoots(provider, projectId);
+    if (!roots || !await trustFolders(roots, { provider })) return null;
+    const checkout = await unpackWork(roots[0]!, worktreeFolder, { commit, bundle });
+    return agents.adopt({ title, provider, projectId, turns }, checkout);
+  },
+  settleMovedThread: async ({ sessionId, to, turns }) => {
+    await agents.markMoved(sessionId, to, turns);
+    terminals.closeSession(sessionId);
+    return null;
+  },
+  moveThread: (args) => relay.move(args, { ...own, name: hostname().replace(/\.local$/, '').slice(0, 80) || 'another Mac' }),
   openInEditor: (args) => withWorkspace(args.scope, async (roots) => {
     const { filename } = workspacePath(roots, args.path);
     if (await realpath(filename).catch(() => undefined) !== filename || !(await stat(filename)).isFile()) {
@@ -230,7 +279,7 @@ export const handlers: IpcHandlers = {
   },
   agentSnapshot: async () => {
     agentFeed.flush();
-    return agentView(agents.snapshot());
+    return relay.merge(agentView(agents.snapshot()));
   },
   copyReplyCode: async ({ code }) => { await requireHost().host.copyText(code); return null; },
   openReplyLink: async ({ url }) => { await requireHost().host.openLink(new URL(url).href); return null; },
@@ -279,8 +328,12 @@ export const handlers: IpcHandlers = {
     })),
   readWorkspaceChanges: ({ scope, requestId }) => run(requestId, (signal) =>
     withWorkspace(scope, (roots) => readWorkspaceChanges(roots, signal))),
-  readRepositories: ({ scope, requestId }) => run(requestId, async (signal) =>
-    readRepositories(await workspaceRoots(scope), await runningRoots(), signal)),
+  readRepositories: ({ scope, requestId }) => run(requestId, async (signal) => {
+    const found = await readRepositories(await workspaceRoots(scope), await runningRoots(), signal);
+    const worktree = scope.kind === 'thread' ? agents.workspace(scope.sessionId).worktree : undefined;
+    // A checkout's folder has a random name, so it goes by the folder it stands for.
+    return worktree ? found.map((entry) => ({ ...entry, name: path.basename(sourceFolder(entry.folder, [worktree])) })) : found;
+  }),
   readGitBranches: ({ scope, folder, requestId }) => run(requestId, async (signal) =>
     readBranches((await gitRepository(scope, folder, signal)).folder, signal)),
   readGitHistory: ({ scope, folder, requestId }) => run(requestId, async (signal) =>
@@ -401,14 +454,21 @@ export const handlers: IpcHandlers = {
     }
     return null;
   },
-  createAgentSession: async ({ provider, projectId, firstPrompt, attachments, modelId, modelSettings, planMode, access }) => {
+  createAgentSession: async ({ provider, projectId, worktree, firstPrompt, attachments, modelId, modelSettings, planMode, access }) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
     const external = isExternalAgent(provider) ? requireExternalProvider(provider) : undefined;
     const model = requestedModel(provider, modelId, projectId);
     const roots = await agentRoots(provider, projectId);
     if (!roots || quitting || external && !await trustFolders(roots, { provider })) return null;
     external?.controller.signal.throwIfAborted();
-    const sessionId = agents.create(provider, roots, projectId, model, modelSettings);
+    const checkout = worktree ? await createWorktree(roots[0]!, worktreeFolder, external?.controller.signal) : undefined;
+    let sessionId: string;
+    try {
+      sessionId = agents.create(provider, worktreeRoots(roots, checkout), projectId, model, modelSettings, checkout);
+    } catch (error) {
+      if (checkout) await removeWorktree(checkout);
+      throw error;
+    }
     if (access) agents.setAccess({ sessionId, access });
     if (firstPrompt || attachments) agents.send({ sessionId, prompt: firstPrompt ?? '', scenario: 'reply', planMode, ...(attachments && { attachments }) });
     return sessionId;
@@ -417,7 +477,7 @@ export const handlers: IpcHandlers = {
     const provider = agents.snapshot().sessions.find(({ id }) => id === sessionId)?.provider;
     if (!provider || !isExternalAgent(provider)) throw new YokaiError('FORBIDDEN', 'This reply cannot be forked.');
     return runExternal(requestId, provider, (_executable, signal) => agents.fork(sessionId, turnId, async (roots, projectId) => {
-      await validateAgentRoots(roots, projectId);
+      await validateAgentRoots(roots, projectId, agents.workspace(sessionId).worktree);
       await requireTrustedRoots(roots, { provider });
     }, signal));
   },
@@ -428,7 +488,7 @@ export const handlers: IpcHandlers = {
       if (quitting || signal.aborted) {
         throw new YokaiError('CANCELLED', 'Workbench is closing');
       }
-      await validateAgentRoots(roots, projectId);
+      await validateAgentRoots(roots, projectId, agents.workspace(sessionId).worktree);
       await requireTrustedRoots(roots, { provider: agents.snapshot().sessions.find(({ id }) => id === sessionId)?.provider });
     });
     return null;
@@ -459,7 +519,7 @@ export const handlers: IpcHandlers = {
       await agents.continueFromTranscript(args, async (provider, projectId, standaloneRoot) => {
         if (signal.aborted) throw new YokaiError('CANCELLED', 'Workbench is closing');
         const external = requireExternalProvider(provider);
-        const roots = await agentRoots(provider, projectId, standaloneRoot);
+        const roots = await agentRoots(provider, projectId, standaloneRoot, agents.workspace(args.sessionId).worktree);
         external.controller.signal.throwIfAborted();
         if (quitting || signal.aborted) throw new YokaiError('CANCELLED', 'Workbench is closing');
         if (!roots) throw new YokaiError('CANCELLED', 'Workspace selection was cancelled.');
@@ -467,7 +527,7 @@ export const handlers: IpcHandlers = {
         return roots;
       }, async (roots, projectId) => {
         if (quitting || signal.aborted) throw new YokaiError('CANCELLED', 'Workbench is closing');
-        await validateAgentRoots(roots, projectId);
+        await validateAgentRoots(roots, projectId, agents.workspace(args.sessionId).worktree);
       });
     } else agents.send(args);
     return null;
@@ -487,7 +547,7 @@ export const handlers: IpcHandlers = {
     await agents.switchAgent(args, async (projectId, standaloneRoot) => {
       const external = isExternalAgent(args.provider) ? requireExternalProvider(args.provider) : undefined;
       const model = requestedModel(args.provider, args.modelId, projectId);
-      const roots = args.provider === 'mock' ? [] : await agentRoots(args.provider, projectId, standaloneRoot);
+      const roots = args.provider === 'mock' ? [] : await agentRoots(args.provider, projectId, standaloneRoot, agents.workspace(args.sessionId).worktree);
       if (external && roots && !await trustFolders(roots, { provider: args.provider })) return undefined;
       external?.controller.signal.throwIfAborted();
       return roots && !quitting && !signal.aborted ? { roots, model } : undefined;
@@ -521,3 +581,21 @@ export const handlers: IpcHandlers = {
     return null;
   },
 };
+
+/** The paired Macs, and the one being set up over SSH. */
+async function machineStatus() {
+  const setup = sshSetup.status();
+  const status = await machines.status();
+  // While setting up, the pairing is one of its steps.
+  return { ...status, ...(setup && { setup, pairing: undefined }) };
+}
+
+/** Where a thread's work is: its own checkout, or its project's first folder. */
+async function movedFolder(sessionId: string) {
+  const { projectId } = agents.movable(sessionId);
+  const root = await projects.withSourceFolders(projectId, async ([folder]) => folder?.root);
+  if (!root) throw new YokaiError('NOT_FOUND', 'This thread has no folder to move.');
+  return worktreeRoots([root], agents.workspace(sessionId).worktree)[0]!;
+}
+
+export const handlers = relayed(own, relay, fromDevice);

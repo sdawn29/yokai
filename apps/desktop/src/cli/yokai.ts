@@ -16,7 +16,7 @@ const usage = `Usage: pnpm yokai <command>
   install              Run Yokai in the background, starting when you log in
   uninstall            Stop it. Threads and paired devices are kept
   status               Show whether it runs and where devices connect
-  pair                 Show a code for a phone to scan
+  pair                 Show a code for a phone to scan, or a link for another Mac
   devices              List paired devices
   devices remove <n>   Remove one
   remote off           Stop accepting connections
@@ -117,6 +117,7 @@ async function pair() {
   console.log(renderUnicodeCompact(code!.url, { border: 2 }));
   console.log(`\n${code!.url}\n\nScan with your phone’s camera. The code works once, for 5 minutes.`);
   console.log('The first time, your phone warns about the connection. Continue to the site.');
+  console.log(`\nOr, in Yokai on another Mac, open Settings → Devices → Add machine and paste:\n${code!.machineLink}`);
   const expired = setTimeout(() => { console.log('This code no longer works. Run pnpm yokai pair again.'); process.exit(1); }, code!.expiresAt - Date.now());
   const { ask } = await service.next();
   clearTimeout(expired);
@@ -124,6 +125,36 @@ async function pair() {
   const { paired } = await service.next();
   service.close();
   console.log(paired ? 'Paired. See it with: pnpm yokai devices' : 'Not paired.');
+}
+
+/** Pairing for the Mac that is setting this one up over SSH: one line of JSON at each turn, and `allow` to agree. */
+async function pairForSetup() {
+  // The service was only just started.
+  let status: RemoteAccessStatus | undefined;
+  for (let attempt = 0; !status; attempt++) {
+    status = await request({ op: 'status' }).catch(async (error: unknown) => {
+      if (attempt >= 60) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      return undefined;
+    });
+  }
+  if (!status.enabled || !status.address) status = await request({ op: 'enable' });
+  if (!status.address) throw new Error(status.error ?? 'Yokai could not open remote access.');
+  const service = await connect();
+  service.send({ op: 'pair' });
+  const { code } = await service.next();
+  console.log(JSON.stringify({ link: code!.machineLink }));
+  const { ask } = await service.next();
+  console.log(JSON.stringify({ ask }));
+  const answer = await new Promise<string>((resolve) => {
+    const input = createInterface({ input: process.stdin });
+    input.once('line', (line) => { resolve(line); input.close(); });
+    input.once('close', () => resolve(''));
+  });
+  service.send({ allow: answer === 'allow' });
+  const { paired } = await service.next();
+  service.close();
+  console.log(JSON.stringify({ paired: Boolean(paired) }));
 }
 
 const launchctl = (...args: string[]) => execFileSync('/bin/launchctl', args, { stdio: 'pipe' });
@@ -175,7 +206,7 @@ async function main([command, argument, index]: string[]) {
       console.log(!status.enabled ? 'Remote access is off.' : status.address ? `Remote access is on: ${status.address}` : status.error);
       return console.log(`Paired devices: ${status.devices.length}`);
     }
-    case 'pair': return pair();
+    case 'pair': return argument === '--json' ? pairForSetup() : pair();
     case 'token':
       if (!argument) throw new Error(usage);
       return saveToken(argument);

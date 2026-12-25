@@ -9,7 +9,7 @@ import path from 'node:path';
 import { offeredNativeAgents } from '@yokai/workbench-contract';
 import { test } from 'node:test';
 import type { Locator, Page } from 'playwright-core';
-import { launchWorkbench, waitForImage, sidePane, openThread, filesProfile } from './workbench';
+import { launchWorkbench, waitForImage, sidePane, openThread, filesProfile, openSearch } from './workbench';
 
 async function checkViewerOverlay(dialog: Locator) {
   assert.ok(await dialog.evaluate((el) => {
@@ -591,11 +591,15 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   const threadStatus = (thread: typeof firstThread) => thread.getAttribute('aria-description');
   await secondThread.and(page.locator('[aria-description="Needs you"]')).waitFor();
   assert.equal(await threadStatus(firstThread), null);
+  // One mark before the name, and nothing else about the state in the row.
+  await secondThread.locator('[data-status="needs"]:first-child').waitFor();
+  assert.equal(await secondThread.getByText('Needs you').count(), 0);
+  assert.equal((await secondThread.boundingBox())!.height, 30);
 
   await firstThread.click();
   assert.equal(await message.innerText(), 'Draft kept when switching');
   await log.getByText(/Prompt: First prompt/).waitFor();
-  await button('Search').click();
+  await openSearch(page);
   const attention = page.getByRole('dialog', { name: 'Search' }).getByRole('group', { name: 'Needs you' });
   await attention.getByRole('option', { name: /Second thread.*Approval needed/ }).click();
   await button('Deny').click();
@@ -621,6 +625,8 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   await log.getByText(/Prompt: Try again/).waitFor();
   await complete.waitFor();
   await secondThread.and(page.locator(':not([aria-description])')).waitFor();
+  // A finished thread shows only its title and age.
+  assert.equal(await secondThread.locator('[data-status], svg').count(), 0);
   await page.reload();
   await heading('Second thread').waitFor();
   await log.getByText(/Prompt: Try again/).waitFor();

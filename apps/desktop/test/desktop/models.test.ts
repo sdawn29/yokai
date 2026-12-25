@@ -1,18 +1,15 @@
 import assert from 'node:assert/strict';
-import { mkdir, realpath } from 'node:fs/promises';
+import { mkdir, readdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { launchWorkbench, chooseEffort } from './workbench';
 
 test('an idle thread switches agents and keeps its workspace, transcript, and turn ownership', { timeout: 45_000 }, async (context) => {
-  const { application, page, workspace } = await launchWorkbench(context, true, true);
-  await application.evaluate(({ dialog }, folder) => {
-    let attempts = 0;
-    dialog.showOpenDialog = async () => {
-      if (attempts++ !== 0) throw new Error('Expected the confirmed standalone workspace to be reused');
-      return { canceled: false, filePaths: [folder] };
-    };
-  }, workspace);
+  const { application, page } = await launchWorkbench(context, true, true);
+  // A thread with no project has a folder of its own, so nothing is asked for.
+  await application.evaluate(({ dialog }) => {
+    dialog.showOpenDialog = async () => { throw new Error('Expected no folder dialog'); };
+  });
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const log = page.getByRole('log', { name: 'Agent conversation' });
   const composer = page.getByRole('textbox', { name: 'Message' });
@@ -44,7 +41,9 @@ test('an idle thread switches agents and keeps its workspace, transcript, and tu
   await page.getByText(/Codex will answer the next message in a fresh agent session/).waitFor();
   assert.equal(await composer.innerText(), 'workspace');
   await button('Send message').click();
-  await log.getByText(/Codex turn 1\. Workspace: workspace\. Model: fast\. Effort: medium/).waitFor();
+  const reply = log.getByText(/Codex turn 1\. Workspace: \d{4}-\d{2}-\d{2}-\w+\. Model: fast\. Effort: medium/);
+  await reply.waitFor();
+  const folder = /Workspace: ([\w-]+)/.exec(await reply.innerText())![1]!;
   await page.getByText('Response complete.', { exact: true }).waitFor();
   await send('approve');
   await button('Allow once').waitFor();
@@ -55,7 +54,8 @@ test('an idle thread switches agents and keeps its workspace, transcript, and tu
 
   await choose('Grok Build', 'Standard');
   await send('workspace');
-  await log.getByText(/Grok turn 1\. Workspace: workspace/).waitFor();
+  // The next agent works in the same folder.
+  await log.getByText(new RegExp(`Grok turn 1\\. Workspace: ${folder}`)).waitFor();
   await page.getByText('Response complete.', { exact: true }).waitFor();
 
   assert.equal(await log.getByRole('group', { name: 'Codex', exact: true }).getByText('Fast', { exact: true }).count(), 1, 'named only where the agent or model changes');
@@ -97,11 +97,9 @@ test('Home scopes threads to a whole project and supports the unified model pick
   const addProject = button('Add project');
   assert.equal(await addProject.evaluate((element) => getComputedStyle(element).opacity), '1');
   const newThread = button('New thread');
-  await newThread.focus();
+  await page.getByRole('searchbox', { name: 'Find a thread' }).focus();
   await page.keyboard.press('Tab');
-  const search = button('Search');
-  assert.equal(await search.evaluate((element) => element === document.activeElement), true);
-  // Extensions and the list's options come between Search and the new project button.
+  assert.equal(await newThread.evaluate((element) => element === document.activeElement), true);
   await addProject.focus();
   await page.keyboard.press('Enter');
   const modal = page.getByRole('dialog', { name: 'New project' });
@@ -152,7 +150,7 @@ test('Home scopes threads to a whole project and supports the unified model pick
   assert.equal(await projectLink.evaluate((element) => element === document.activeElement), true);
   await page.keyboard.press('Escape');
   await details.waitFor({ state: 'hidden' });
-  const standalone = page.getByRole('navigation', { name: 'Standalone threads' });
+  const standalone = page.getByRole('group', { name: 'No project', exact: true });
   assert.equal(await newThread.count(), 1);
   const idleBackground = await newThread.evaluate((element) => getComputedStyle(element).backgroundColor);
   assert.equal(idleBackground, 'rgba(0, 0, 0, 0)');
@@ -171,7 +169,7 @@ test('Home scopes threads to a whole project and supports the unified model pick
   const hoveredBackground = await hoverBackground(projectToggle);
   assert.equal(hoveredBackground, 'rgb(37, 37, 37)');
   assert.equal(await hoverBackground(newThread), hoveredBackground);
-  const sidebarInk = await newThread.evaluate((element) => getComputedStyle(element).color);
+  const sidebarInk = await projectToggle.locator('span').evaluate((element) => getComputedStyle(element).color);
   const fontSize = (row: typeof newThread) => row.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
   assert.ok(await fontSize(page.getByRole('heading', { name: 'Projects', exact: true })) < await fontSize(projectToggle));
 
@@ -214,8 +212,11 @@ test('Home scopes threads to a whole project and supports the unified model pick
   });
   assert.equal(await composerBox.evaluate((element) => getComputedStyle(element).outlineStyle), 'none');
   await message.press('Backspace');
+  // A project with two folders has a row for them above the message, which is one line while empty.
+  const folderRow = composerBox.getByRole('group', { name: 'Folders' });
+  await folderRow.waitFor();
   const emptyHeight = await composerBox.evaluate((element) => element.getBoundingClientRect().height);
-  assert.ok(emptyHeight < 90);
+  assert.ok(emptyHeight - (await folderRow.boundingBox())!.height < 60);
   const send = button('Send message');
   assert.equal(await send.evaluate((element) => {
     const { width, height } = element.getBoundingClientRect();
@@ -264,8 +265,7 @@ test('Home scopes threads to a whole project and supports the unified model pick
   await message.fill(standaloneTitle);
   await button('Send message').click();
   const standaloneThread = standalone.getByRole('link', { name: standaloneTitle, exact: true });
-  // The first span holds the status mark; the title follows it.
-  const standaloneLabel = standaloneThread.locator('span').nth(1);
+  const standaloneLabel = standaloneThread.locator('[data-title]');
   assert.deepEqual(await standaloneLabel.evaluate((element) => {
     const { textAlign, whiteSpace, textOverflow } = getComputedStyle(element);
     return { textAlign, whiteSpace, textOverflow, clipped: element.scrollWidth > element.clientWidth };
@@ -360,4 +360,30 @@ test('the model picker lists only providers that can answer and leads to adding 
   assert.deepEqual(await agents.evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute('aria-label'))), ['Mock']);
   await page.getByRole('dialog', { name: 'Model' }).getByRole('link', { name: 'Add providers' }).click();
   await page.getByRole('heading', { name: 'Providers', level: 1 }).waitFor();
+});
+
+test('a thread with no project starts in a folder of its own, removed with it while empty', { timeout: 40_000 }, async (context) => {
+  const { application, page, profile } = await launchWorkbench(context, false, true);
+  await application.evaluate(({ dialog }) => {
+    dialog.showOpenDialog = async () => { throw new Error('Expected no folder dialog'); };
+  });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('New thread').click();
+  await button('Model').click();
+  await page.getByRole('tab', { name: 'Codex', exact: true }).click();
+  await page.getByRole('option', { name: 'Fast', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('textbox', { name: 'Message' }).fill('workspace');
+  await button('Send message').click();
+  await page.getByRole('log', { name: 'Agent conversation' }).getByText(/Codex turn 1\. Workspace: \d{4}-\d{2}-\d{2}-\w+\./).waitFor();
+  await page.getByText('Response complete.', { exact: true }).waitFor();
+  const folders = path.join(profile, 'threads');
+  assert.equal((await readdir(folders)).length, 1);
+
+  await button('Thread actions').click();
+  await page.getByRole('menuitem', { name: 'Delete thread', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  const deadline = Date.now() + 5000;
+  while ((await readdir(folders)).length && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(await readdir(folders), []);
 });

@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ElectronApplication, Page } from 'playwright-core';
 import { createTheme, defaultPreferences } from '@yokai/workbench-contract';
-import { filesProfile, launchWorkbench, openThread, sidePane } from './workbench';
+import { filesProfile, launchWorkbench, openThread, sidePane, addProject } from './workbench';
 
 /** Every process as [pid, parent, command]. */
 function processes() {
@@ -107,6 +107,7 @@ test('a crash withdraws an open question', { timeout: 40_000 }, async (context) 
   await application.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
   }, workspace);
+  await addProject(page);
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
   const asked = application.waitForEvent('window');
   await send(page, 'state');
@@ -121,7 +122,7 @@ test('a crash withdraws an open question', { timeout: 40_000 }, async (context) 
   await assert.rejects(readFile(path.join(profile, 'trusted-folders.json')), { code: 'ENOENT' });
   // An agent runs only for a thread, and there is none. Reading its models starts it too, in a folder of Yokai's own.
   assert.equal(await conversation(page).count(), 0);
-  assert.equal(await page.getByRole('navigation', { name: 'Standalone threads' }).getByRole('link').count(), 0);
+  assert.equal(await page.getByRole('group', { name: 'No project', exact: true }).getByRole('link').count(), 0);
 });
 
 test('a crash withdraws the quit question', { timeout: 40_000 }, async (context) => {

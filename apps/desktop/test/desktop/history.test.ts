@@ -3,11 +3,11 @@ import { rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { launchWorkbench } from './workbench';
+import { launchWorkbench, addProject, openSearch } from './workbench';
 
 test('Yokai reopens the thread that was last open', { timeout: 45_000 }, async (context) => {
   const { page, relaunch } = await launchWorkbench(context);
-  const threads = (target: typeof page) => target.getByRole('navigation', { name: 'Standalone threads' }).getByRole('link');
+  const threads = (target: typeof page) => target.getByRole('group', { name: 'No project', exact: true }).getByRole('link');
   for (const prompt of ['First thread', 'Second thread']) {
     await page.getByRole('button', { name: 'New thread', exact: true }).click();
     await page.getByRole('textbox', { name: 'Message' }).fill(prompt);
@@ -70,7 +70,7 @@ test('project threads and interrupted approvals survive a desktop restart', { ti
   await restored.getByRole('textbox', { name: 'Message' }).fill('Continue after restart');
   await restored.getByRole('button', { name: 'Send message' }).click();
   await log.getByText(/Prompt: Continue after restart/).waitFor();
-  await restored.getByRole('button', { name: 'Search', exact: true }).click();
+  await openSearch(restored);
   const search = restored.getByRole('dialog', { name: 'Search', exact: true });
   await search.getByRole('combobox').fill('continue after restart');
   await search.getByRole('option', { name: 'Persist this reply' }).click();
@@ -115,6 +115,7 @@ test('a saved thread can continue past 24 turns when the provider loses its sess
   await application.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
   }, workspace);
+  await addProject(page);
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
   await page.getByRole('button', { name: 'Model', exact: true }).click();
   await page.getByRole('option', { name: 'Fast', exact: true }).click();
@@ -214,6 +215,6 @@ test('a thread is deleted only after confirmation and stays deleted after restar
   await page.getByRole('heading', { name: 'Thread unavailable' }).waitFor({ state: 'hidden' });
 
   const restored = await relaunch();
-  await restored.getByRole('navigation', { name: 'Standalone threads' }).waitFor();
+  await restored.getByRole('group', { name: 'No project', exact: true }).waitFor();
   assert.equal(await restored.getByRole('link', { name: 'Disposable prompt' }).count(), 0);
 });

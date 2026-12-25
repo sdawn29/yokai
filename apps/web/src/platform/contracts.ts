@@ -32,6 +32,14 @@ export interface WorkbenchClient {
     startPairing(): Promise<Actions['startPairing']['result']>;
     cancelPairing(): Promise<null>;
     removeDevice(id: string): Promise<Actions['removeDevice']['result']>;
+    machines(): Promise<Actions['listMachines']['result']>;
+    pairMachine(args: Actions['pairMachine']['args']): Promise<Actions['pairMachine']['result']>;
+    cancelMachinePairing(): Promise<Actions['cancelMachinePairing']['result']>;
+    setUpMachine(args: Actions['setUpMachine']['args']): Promise<Actions['setUpMachine']['result']>;
+    cancelMachineSetup(): Promise<Actions['cancelMachineSetup']['result']>;
+    removeMachine(id: string): Promise<Actions['removeMachine']['result']>;
+    machineProject(args: Actions['machineProject']['args']): Promise<Actions['machineProject']['result']>;
+    cloneToMachine(args: Actions['cloneToMachine']['args']): Promise<Actions['cloneToMachine']['result']>;
   };
   settings: {
     get(): Promise<Actions['getSettings']['result']>;
@@ -91,12 +99,14 @@ export interface WorkbenchClient {
     searchConversations(query: string): Promise<Actions['searchConversations']['result']>;
     cachedModels(projectId?: string): Promise<Actions['cachedAgentModels']['result']>;
     listCommands(args: Omit<Actions['listAgentCommands']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['listAgentCommands']['result']>;
-    listAgentModels(provider: Actions['listAgentModels']['args']['provider'], projectId?: string, options?: RequestOptions): Promise<Actions['listAgentModels']['result']>;
+    listAgentModels(provider: Actions['listAgentModels']['args']['provider'], projectId?: string, options?: RequestOptions, machineId?: string): Promise<Actions['listAgentModels']['result']>;
     previewModel(args: Omit<Actions['previewAgentModel']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['previewAgentModel']['result']>;
     subscribe(listener: (update: AgentUpdate) => void): () => void;
     create(args: Actions['createAgentSession']['args']): Promise<string | null>;
     fork(args: Omit<Actions['forkAgentSession']['args'], 'requestId'>, options?: RequestOptions): Promise<string>;
     resume(args: Actions['resumeAgentSession']['args']): Promise<null>;
+    previewMove(sessionId: string): Promise<Actions['previewThreadMove']['result']>;
+    move(args: Actions['moveThread']['args']): Promise<Actions['moveThread']['result']>;
     send(args: Actions['sendAgentPrompt']['args']): Promise<null>;
     setAccess(args: Actions['setAgentAccess']['args']): Promise<Actions['setAgentAccess']['result']>;
     setModel(args: Actions['setAgentModel']['args']): Promise<Actions['setAgentModel']['result']>;

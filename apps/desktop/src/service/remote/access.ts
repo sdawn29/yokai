@@ -1,5 +1,6 @@
 /** Remote access as a whole: whether it is on, the listener while it is, and who is paired. */
 import { execFile } from 'node:child_process';
+import { X509Certificate } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import type { Server } from 'node:https';
@@ -45,7 +46,7 @@ export async function localHost() {
 
 export class RemoteAccess {
   #enabled = false;
-  #listening?: { server: Server; host: string; address: string };
+  #listening?: { server: Server; host: string; address: string; fingerprint: string };
   #error?: string;
   #devices: DeviceStore;
   #pairing: Pairing;
@@ -128,7 +129,7 @@ export class RemoteAccess {
       // A later failure of the listener must not end the service.
       server.on('error', () => {});
       bound = (server.address() as AddressInfo).port;
-      this.#listening = { server, host: name, address: `https://${name}:${bound}` };
+      this.#listening = { server, host: name, address: `https://${name}:${bound}`, fingerprint: new X509Certificate(tls.cert).fingerprint256 };
     } catch (error) {
       this.#error = (error as NodeJS.ErrnoException).code === 'EADDRINUSE'
         ? `Another app is using port ${port}.` : 'Yokai could not set up a secure connection.';
@@ -154,7 +155,9 @@ export class RemoteAccess {
       if (!this.#listening) throw new YokaiError('INVALID_REQUEST', 'Turn on remote access first.');
       const { code, expiresAt } = this.#pairing.start(approve);
       const url = `${this.#listening.address}/pair#${code}`;
-      return { url, expiresAt, rows: encode(url, { border: 0 }).data.map((row) => row.map((dark) => dark ? '1' : '0').join('')) };
+      // Another Mac pins the certificate from the link, where a browser can only ask the person to accept it.
+      const machineLink = `${this.#listening.address}/pair#code=${code}&cert=${this.#listening.fingerprint.replaceAll(':', '')}`;
+      return { url, machineLink, expiresAt, rows: encode(url, { border: 0 }).data.map((row) => row.map((dark) => dark ? '1' : '0').join('')) };
     });
   }
 

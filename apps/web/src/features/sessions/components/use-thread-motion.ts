@@ -7,13 +7,13 @@ interface Row {
   label: string;
 }
 
-/** Positions are relative to the scroll content, so scrolling cannot look like a reorder. */
-export function useThreadMotion(order: string) {
+/** Nothing moves while `order` is undefined, or on the change back from it. Positions are relative to the scroll content, so scrolling cannot look like a reorder. */
+export function useThreadMotion(order: string | undefined) {
   const list = useRef<HTMLDivElement>(null);
   const previous = useRef<Map<string, Row>>(undefined);
   useLayoutEffect(() => {
     const root = list.current;
-    if (!root || reducedMotion() || !root.clientHeight) {
+    if (!root || order === undefined || reducedMotion() || !root.clientHeight) {
       previous.current = undefined;
       return;
     }
@@ -22,7 +22,7 @@ export function useThreadMotion(order: string) {
     const before = previous.current;
     const after = new Map<string, Row>();
     for (const row of rows) {
-      after.set(row.dataset.thread!, { top: row.getBoundingClientRect().top - origin, label: row.querySelector('[data-row] > .truncate')?.textContent ?? '' });
+      after.set(row.dataset.thread!, { top: row.getBoundingClientRect().top - origin, label: row.querySelector('[data-title]')?.textContent ?? '' });
     }
     previous.current = after;
     if (!before) return;

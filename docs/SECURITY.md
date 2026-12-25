@@ -36,6 +36,10 @@ macOS lets a program read the Keychain entries it saved and asks before another 
 
 `ELECTRON_RUN_AS_NODE` is removed by the service and by each extension process as it starts, so nothing they run inherits it. Packaging must keep Electron's `runAsNode` fuse on. Anyone who can start programs as the person can then use Yokai's binary as Node.
 
+## Worktrees
+
+Making a worktree runs the repository's `post-checkout` hook and filters, so it happens only after the project's folders are trusted. A checkout is covered by the trust given to the folder it was made from, and revoking that covers it too. When its last thread is deleted, Yokai runs `git worktree remove` and `git branch -d` without force: a checkout with changes stays on disk and an unmerged branch is kept. Ignored files in a removed checkout are deleted with it.
+
 ## Remote access
 
 Remote access is off until turned on in **Settings → Devices** or by `pnpm yokai pair`, each after a question. While off, nothing listens.
@@ -55,6 +59,23 @@ Remote access is off until turned on in **Settings → Devices** or by `pnpm yok
 - A device name is cut to 40 characters and stripped of control characters.
 - Codes, tokens and cookies are not logged.
 - The headless service's control socket is in a folder only the owner can open. Anything running as that person, agents included, can use it to pair a device, or to replace the token of an installed extension; it cannot read a token. The desktop app does not open the socket.
+
+## Paired machines
+
+This Mac can pair with Yokai on another Mac, which lists it as a paired device. Once paired, this Mac starts and drives threads there.
+
+- **Over SSH** does all of it from here, with your own `ssh`, keys and known hosts, in batch mode: it asks for no password and accepts no new host key. It copies this checkout's files that Git does not ignore (so no `.env`, but any other untracked file) to `~/.yokai/app`, replacing what an earlier setup put there, runs `pnpm install --frozen-lockfile`, which fetches packages and runs their allowed build scripts, builds, installs the background service and turns on remote access. The pairing link comes back over the same connection, so there is no link to carry, and the other Mac is told to allow only after this Mac has claimed the code.
+- The other Mac prints a link for this with `pnpm yokai pair`. It holds the one-time code and the SHA-256 fingerprint of that Mac's certificate. **The link is the trust**: take it from that Mac's own screen or a channel only you can write to. Someone who can swap the link can stand in for the Mac.
+- Before anything is sent, the certificate must match the fingerprint and the address must be on a private network. A certificate that differs, at pairing or later, ends the connection, and there is no way to accept it: pair again.
+- The other Mac still asks before it allows this one, as for a phone. Over SSH, this Mac answers, having the right to do anything there already.
+- The token is kept in macOS Keychain. The address, name and fingerprint are kept in the profile, readable only by its owner.
+- A change to the other Mac's address makes it a new certificate, so it has to be paired again.
+- **A paired Mac gets what a paired phone gets**: it can do there whatever the person at that Mac can. Anything running as you on this Mac that can read the Keychain item has the same.
+- Removing a machine here forgets its token. The other Mac lists this one until it is removed there.
+- A paired device cannot list, set up, pair or remove machines. It is not shown this Mac's threads on other machines and cannot act on them, so nothing chains from one Mac through another.
+- What the other Mac sends is validated like any input. The one thing it may ask of this Mac is a yes or no, such as whether to trust a folder; the question is shown with its name.
+- A paired Mac or phone may ask this Mac for its projects' `origin` addresses (without any password in them) and may clone a repository into `~/Developer`. Only `https`, `http` and `ssh` addresses are accepted, into a folder that does not exist yet, with that Mac's own Git sign-in. Cloning runs no project code, and agents still start only once the folder is trusted.
+- A paired Mac or phone can take a thread's conversation with its unpushed commits and uncommitted files, and can put such work into a new worktree of a project here. Files Git ignores, such as `.env`, are not included; other untracked files are, secrets among them. No Git hook of the receiving repository runs while the work is unpacked. The agent then reads and runs what arrived, as it would the project's own files.
 
 ## Mock agent sessions
 
@@ -85,6 +106,8 @@ Yokai asks before trusting a folder or an extension, installing a tool or removi
 ## Folder trust
 
 Yokai runs Claude Code, Codex, Grok Build and Cursor in a person's folder only after they have trusted it. Before a thread is created, resumed, forked, continued from its transcript or switched to another agent, Yokai shows a [confirmation](#confirmations) listing the folders not yet trusted, with Cancel focused. The answer covers every provider and is stored by exact canonical path in `trusted-folders.json` under the Electron profile; it does not extend to parent or child folders. The renderer can neither grant nor read it, and an unreadable file trusts nothing. Listing models and commands never asks: for a folder not yet trusted it runs in an empty folder Yokai creates, as titles and summaries always do. Ollama and LM Studio have no folder access and ask nothing.
+
+A thread with no project works in a new, empty folder that Yokai makes under `~/.yokai/threads`, readable only by the user. A direct child of that folder counts as trusted without a question and is not listed with the trusted folders. Anything in it was put there by an agent or the person, so settings an agent writes there, with the approval its access level needs, take effect the next time that thread's agent starts. Folders inside one are not covered. Deleting a thread removes its folder only while it is empty.
 
 Trust lets a folder's own settings take effect, which can include hooks, MCP servers and permission rules that run with the user's account. It is a consent step, not a sandbox.
 

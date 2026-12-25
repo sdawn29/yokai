@@ -10,8 +10,11 @@ import { needingAnswer, notices, running } from '../agents/attention';
 import type { Notice } from '../agents/attention';
 import { desktopLimits } from '../config/constants';
 import { agentChanged } from '@yokai/workbench-contract/channels';
-import { remote } from './remote-access';
-import { log, preferences, storage } from './runtime';
+import { machines, remote } from './remote-access';
+import { Relay } from './remote/relay';
+import { projectRemotes } from './project-remotes';
+import { folderTrust, log, preferences, storage } from './runtime';
+import { sourceFolder } from '../projects/worktree';
 import { desktopHost, publish } from './host';
 import type { DesktopState } from './host';
 import { configureExternalProvider, nativeProvider } from './providers';
@@ -25,7 +28,14 @@ let checkpointed: AgentSession[] | undefined;
 export let agents: AgentSessions;
 let seen: AgentSession[] = [];
 
-export const agentFeed = createAgentFeed((update) => publish.event(agentChanged, update), desktopLimits.agentUpdateDelayMs);
+export const agentFeed = createAgentFeed((update) => publish.event(agentChanged, update), desktopLimits.agentUpdateDelayMs,
+  (view) => relay.merge(view));
+
+/** The paired Macs' threads, among this one's. */
+export const relay = new Relay({
+  machines, localProjects: projectRemotes, changed: () => agentFeed.touch(),
+  confirm: async (question) => await desktopHost()?.confirm(question) ?? false,
+});
 
 export function createAgents(config: Awaited<ReturnType<SettingsStore['load']>>) {
   agents = new AgentSessions(mockAgent, (snapshot) => {
@@ -44,6 +54,8 @@ export function createAgents(config: Awaited<ReturnType<SettingsStore['load']>>)
     ollama: nativeProvider('ollama', config.local.ollama),
     lmstudio: nativeProvider('lmstudio', config.local.lmstudio),
   }, preferences.get);
+  // A thread's checkout is trusted through the folder it was made from.
+  folderTrust.standsFor = (folder) => sourceFolder(folder, agents.worktrees());
 }
 
 /** What the badge, keeping awake and the quit question depend on. */

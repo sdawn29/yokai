@@ -19,6 +19,9 @@ interface SessionPreviewState {
   deleteRequest?: string;
   setDeleteRequest(id?: string): void;
   renameRequest?: string;
+  /** The thread being moved, and the paired Mac it goes to. Without one it comes to this Mac. */
+  moveRequest?: { sessionId: string; machineId?: string };
+  setMoveRequest(request?: { sessionId: string; machineId?: string }): void;
   setRenameRequest(id?: string): void;
   /** Marked unread by hand while open, so opening it does not clear the mark. */
   keptUnread?: string;
@@ -48,6 +51,7 @@ export const useSessionPreview = create<SessionPreviewState>()((set) => ({
   setDeleteRequest: (deleteRequest) => set({ deleteRequest }),
   setRenameRequest: (renameRequest) => set({ renameRequest }),
   noteArchived: (archived) => set({ archived }),
+  setMoveRequest: (moveRequest) => set({ moveRequest }),
   setKeptUnread: (keptUnread) => set({ keptUnread }),
   setProjectExpansion: (changes) => set(({ projectExpansion }) => ({ projectExpansion: { ...projectExpansion, ...changes } })),
   setLastHome: (lastHome) => set({ lastHome }),

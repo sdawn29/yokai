@@ -73,6 +73,9 @@ export function attachHost(host: Host) {
 const requester = new AsyncLocalStorage<{ host: Host; signal: AbortSignal }>();
 export const runWithHost = <T>(current: { host: Host; signal: AbortSignal }, run: () => T) => requester.run(current, run);
 
+/** Whether a paired device is the one asking. */
+export const fromDevice = () => Boolean(requester.getStore());
+
 /** The Mac's own window, whoever is asking. */
 export const desktopHost = () => attached?.host;
 

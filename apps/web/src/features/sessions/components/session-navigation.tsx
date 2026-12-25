@@ -1,22 +1,20 @@
 import { useThreadMotion } from './use-thread-motion';
-import { useState } from 'react';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger, ActionMenu, BlocksIcon, Button, ChevronDownIcon,
-  ChevronRightIcon, CircleDashedIcon, CircleIcon, CircleXIcon, ComposeIcon, EllipsisIcon, FolderIcon, FolderOpenIcon, BellIcon, BellOffIcon,
-  ClockIcon, CollapseIcon, ExpandIcon, HoverCard, HoverCardContent, HoverCardTrigger, PanelLeftOpenIcon, PinIcon, PlusIcon, SlidersIcon,
-  TriangleAlertIcon, EyeIcon, MoveIcon, CommandIcon, IconButton } from '@yokai/ui';
-import { plainMentions, agentProviderNames } from '@yokai/workbench-contract';
+import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger, ActionMenu, BranchIcon, Button, ChevronDownIcon,
+  ChevronRightIcon, CircleXIcon, ComposeIcon, EllipsisIcon, FolderIcon, FolderOpenIcon, HoverCard, HoverCardContent, HoverCardTrigger, PlusIcon,
+  GhostIcon, IconButton, LaptopIcon, MessageIcon, QuestionIcon, SearchField, Spinner } from '@yokai/ui';
+import { plainMentions, agentProviderNames, changedFiles } from '@yokai/workbench-contract';
 import type { AgentSessionView, Project } from '@yokai/workbench-contract';
 import { useLayout } from '../../../app/layout-state';
-import type { PeekTrigger } from '../../../app/layout-state';
-import { SidebarAction, SidebarGroupHeading } from '../../../app/sidebar';
-import { paths, sidebarWidthChoices } from '../../../config/constants';
+import { SidebarGroupHeading } from '../../../app/sidebar';
+import { paths } from '../../../config/constants';
 import { usePhone, workbenchClient } from '../../../platform/client';
 import { SearchLauncher } from '../../command-palette';
 import { ContributionNav } from '../../extension-views';
 import { NewProjectDialog, projectTitle, useProjects } from '../../projects';
-import { Keys, useHint, useShortcut } from '../../shortcuts';
+import { useHint, useShortcut } from '../../shortcuts';
 import { useAgentSnapshot } from '../data/agent-queries';
 import { useSessionPreview } from '../preview-state';
 import { sampleSessions, sessionThreads } from '../session-preview';
@@ -24,60 +22,104 @@ import type { HomeSessionId } from '../session-preview';
 import { useThreadCommands } from '../thread-commands';
 import type { ThreadCommand } from '../thread-commands';
 import { useNow } from '../use-now';
-import { isAsking, threadActivity, threadAge, threadStates, threadStatus } from '../thread-status';
+import { isAsking, lastLine, threadActivity, threadAge, threadStatus } from '../thread-status';
 import type { ThreadState } from '../thread-status';
+import { AgentLogo } from './agent-logo';
 import { PhoneThreads } from './phone-threads';
+import { noProject } from './sidebar-options';
 import { threadMenuItem } from './thread-menu';
+import { callTarget, LineCounts, toolVerbs } from './tool-row';
 
-const marks: Record<ThreadState, { Shape: typeof CircleIcon; color: string }> = {
-  needs: { Shape: TriangleAlertIcon, color: 'text-caution' },
-  failed: { Shape: CircleXIcon, color: 'text-danger' },
-  running: { Shape: CircleDashedIcon, color: 'text-info' },
-  unread: { Shape: CircleIcon, color: 'fill-current text-muted' },
+/** How many finished threads a project lists before the rest are behind Show more. */
+const shown = 3;
+
+/** Each status has its own shape, so its color is never the only sign. A finished thread has none. */
+const statuses: Record<ThreadState, { word: string; color: string; mark: ReactNode }> = {
+  needs: { word: 'Needs you', color: 'text-caution', mark: <QuestionIcon size={16} /> },
+  failed: { word: 'Failed', color: 'text-danger', mark: <CircleXIcon size={16} /> },
+  unread: { word: 'New reply', color: 'text-positive', mark: <MessageIcon size={16} /> },
+  running: { word: 'Working', color: 'text-info', mark: <Spinner /> },
 };
-const shown = 5;
-const next = <Value,>(values: readonly Value[], value: Value) => values[(values.indexOf(value) + 1) % values.length]!;
-const widthNames = ['narrow', 'regular', 'wide'] as const;
-const widthIcons = { narrow: <CollapseIcon size={16} />, regular: <PanelLeftOpenIcon size={16} />, wide: <ExpandIcon size={16} /> };
-const triggerIcons: Record<PeekTrigger, ReactNode> = { edge: <MoveIcon size={16} />, button: <PanelLeftOpenIcon size={16} />, keys: <CommandIcon size={16} /> };
-const triggerNames: Record<PeekTrigger, string> = { edge: 'Edge and button', button: 'Button only', keys: 'Keyboard only' };
+/** The order within a project, and which status a closed project shows. */
+const urgency: (ThreadState | undefined)[] = ['needs', 'failed', 'unread', 'running', undefined];
 
-function Mark({ state }: { state: ThreadState }) {
-  const { Shape, color } = marks[state];
-  return <Shape key={state} size={16} className={`ui-feedback ${color}`} />;
+/** Most urgent first, then the newest: threads are stored oldest first. */
+function sorted(sessions: AgentSessionView[]) {
+  const rank = (session: AgentSessionView) => urgency.indexOf(threadStatus(session)?.state);
+  return [...sessions].sort((a, b) => rank(a) - rank(b) || (threadActivity(b) ?? 0) - (threadActivity(a) ?? 0));
+}
+
+function StatusMark({ state }: { state?: ThreadState }) {
+  return <span aria-hidden="true" data-status={state} className={`grid size-4 shrink-0 place-items-center${state ? ` ${statuses[state].color}` : ''}`}>
+    {state && statuses[state].mark}
+  </span>;
+}
+
+/** What the thread is doing or asking now, else its newest message. */
+function threadLine(session: AgentSessionView, state: ThreadState | undefined) {
+  const turn = session.turns.at(-1);
+  if (state === 'needs') {
+    const question = turn?.questions?.find(({ status }) => status === 'pending')?.questions[0]?.prompt;
+    return turn?.approval?.status === 'pending' ? turn.approval.description : question;
+  }
+  if (state === 'failed') return turn?.error ?? lastLine(session);
+  if (state === 'running') {
+    const call = [...turn?.toolCalls ?? []].reverse().find(({ status }) => status === 'in_progress');
+    if (!call) return turn?.response ? lastLine(session) : 'Thinking';
+    const target = callTarget(call);
+    return call.kind && target ? `${toolVerbs[call.kind].active} ${target}` : call.title;
+  }
+  return lastLine(session);
 }
 
 interface RowProps {
   session: AgentSessionView;
   current: boolean;
-  meta?: string;
   project?: string;
+  age?: string;
   thread: ReturnType<typeof useThreadCommands>;
 }
 
-function ThreadRow({ session, current, meta, project, thread }: RowProps) {
+/** One line: the status, the name and the age. What the thread is doing is in the card that hovering opens. */
+function ThreadRow({ session, current, project, age, thread }: RowProps) {
   const status = threadStatus(session);
   const turn = session.turns.at(-1);
   const last = turn?.response || (turn?.prompt && plainMentions(turn.prompt));
   const commands: ThreadCommand[] = ['reply', 'rename', 'pin', 'unread', 'archive', 'delete'];
+  const line = threadLine(session, status?.state);
+  const step = turn?.status === 'running' ? (turn.plan?.findIndex((item) => item.status === 'in_progress') ?? -1) : -1;
+  const files = turn?.patches?.length ? turn.patches : changedFiles(turn?.toolCalls ?? []);
+  const counted = files.some(({ added }) => added !== undefined);
+  const branch = session.worktree?.branch;
 
   return <li className="thread-row" data-thread={session.id}>
     <HoverCard delay={450} closeDelay={160}>
       <HoverCardTrigger render={<Link to={paths.home} search={{ session: session.id }} activeOptions={{ exact: true }} data-row=""
         aria-current={current ? 'page' : undefined} aria-description={status?.label} className="section-link section-item w-full">
-        <span aria-hidden="true" className="grid w-4 shrink-0 place-items-center">
-          {status ? <Mark state={status.state} /> : session.pinned && <PinIcon size={16} className="text-subtle" />}
-        </span>
-        <span className={`min-w-0 flex-1 truncate text-left${status ? ' text-ink' : ''}`}>{session.title}</span>
-        {meta && <span aria-hidden="true" className="thread-meta">{meta}</span>}
+        <StatusMark state={status?.state} />
+        <span data-title="" className={`min-w-0 flex-1 truncate text-left${status ? ' text-ink' : ''}`}>{session.title}</span>
+        {session.machine && <span role="img" aria-label={`On ${session.machine.name}`} title={`On ${session.machine.name}`}
+          className="shrink-0 text-subtle"><LaptopIcon size={12} /></span>}
+        {session.movedTo ? <span className="thread-meta">Moved</span> : session.machine?.state === 'offline' ? <span className="thread-meta">Offline</span>
+          : age && <span aria-hidden="true" className="thread-meta">{age}</span>}
       </Link>} />
       <HoverCardContent>
-        <div className="px-3 py-2 text-xs">
+        <div className="grid gap-2 px-3 py-2 text-xs">
           <p className="font-semibold wrap-anywhere">{session.title}</p>
-          <p className="mt-0.5 text-subtle">{agentProviderNames[session.provider]}{project && ` · ${project}`}</p>
-          {last && <p className="mt-2 line-clamp-4 text-muted wrap-anywhere">{last}</p>}
-          {session.queued && <p className="rule-t mt-2 pt-2 text-subtle">{session.queued.length} queued</p>}
-          {!isAsking(turn) && <Button variant="secondary" className="mt-2" onClick={() => thread.run(session, 'reply')}>Follow up</Button>}
+          {status ? <p className="line-clamp-4 text-muted wrap-anywhere"><span className={statuses[status.state].color}>{statuses[status.state].word}</span>{line && ` · ${line}`}</p>
+            : last && <p className="line-clamp-4 text-muted wrap-anywhere">{last}</p>}
+          <div className="grid gap-1 text-subtle">
+            <p className="flex min-w-0 items-center gap-1">
+              <span aria-hidden="true" className="grid shrink-0 place-items-center">{session.provider === 'mock' ? <GhostIcon size={12} /> : <AgentLogo provider={session.provider} size={12} />}</span>
+              <span className="min-w-0 truncate">{[agentProviderNames[session.provider], project, step >= 0 && `Step ${step + 1} of ${turn!.plan!.length}`].filter(Boolean).join(' · ')}</span>
+            </p>
+            {(branch || counted) && <p className="flex min-w-0 items-center gap-1">
+              {branch && <><BranchIcon size={12} className="shrink-0" /><span className="min-w-0 truncate">{branch}</span></>}
+              {counted && <LineCounts files={files} />}
+            </p>}
+          </div>
+          {session.queued && <p className="rule-t line-clamp-2 pt-2 text-subtle wrap-anywhere">Queued: {plainMentions(session.queued)}</p>}
+          {!isAsking(turn) && <Button variant="secondary" className="justify-self-start" onClick={() => thread.run(session, 'reply')}>Follow up</Button>}
         </div>
       </HoverCardContent>
     </HoverCard>
@@ -89,9 +131,9 @@ function ThreadRow({ session, current, meta, project, thread }: RowProps) {
   </li>;
 }
 
-function Group({ label, count, action, children }: { label: string; count?: number; action?: ReactNode; children: ReactNode }) {
+function Group({ label, action, children }: { label: string; action?: ReactNode; children: ReactNode }) {
   return <section aria-label={label}>
-    <SidebarGroupHeading action={action ?? <span className="ui-group-label">{count}</span>}>{label}</SidebarGroupHeading>
+    <SidebarGroupHeading action={action}>{label}</SidebarGroupHeading>
     {children}
   </section>;
 }
@@ -128,44 +170,49 @@ function ProjectDetails({ project, title, threadCount, current, onOpenOverview }
   </section>;
 }
 
-function ProjectThreadGroup({ project, title, threads, rest, open, active, overview, row, onNewThread }: {
-  project: Project; title: string; threads: AgentSessionView[];
-  /** The threads listed here: those no group above already lists. */
-  rest: AgentSessionView[];
-  open: boolean; active: boolean; overview: boolean;
+function ProjectThreadGroup({ project, title, threadCount, threads, open, finding, active, overview, sessionId, row, onNewThread, children }: {
+  /** Absent for the threads that belong to no project. */
+  project?: Project;
+  title: string; threadCount: number;
+  /** The threads listed here, in order: Pinned already lists the others. */
+  threads: AgentSessionView[];
+  open: boolean; finding: boolean; active: boolean; overview: boolean; sessionId?: HomeSessionId;
   row(session: AgentSessionView): ReactNode;
-  onNewThread(): void;
+  onNewThread?(): void;
+  children?: ReactNode;
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [all, setAll] = useState(false);
-  const top = threadStates.find((state) => threads.some((session) => threadStatus(session)?.state === state));
-  return <AccordionItem value={project.id} role="group" aria-label={title} className="mt-0.5 border-b-0">
-    <div className="thread-row min-w-0 pb-0.5">
-      <HoverCard open={detailsOpen} onOpenChange={setDetailsOpen} delay={220} closeDelay={160}>
-        <AccordionHeader className="min-w-0 flex-1">
-          <HoverCardTrigger render={
-            <AccordionTrigger type="button" data-active-project={active} data-row=""
-              className="section-link w-full text-left data-[active-project=true]:font-semibold [&>svg:last-child]:hidden">
-              {open ? <FolderOpenIcon size={16} className="shrink-0" /> : <FolderIcon size={16} className="shrink-0" />}
-              <span className="min-w-0 flex-1 truncate">{title}</span>
-              {!open && top && <span aria-hidden="true" className="grid shrink-0 place-items-center"><Mark state={top} /></span>}
-            </AccordionTrigger>
-          } />
-        </AccordionHeader>
+  const top = threads[0] && threadStatus(threads[0])?.state;
+  const recent = new Set(threads.filter((session) => !threadStatus(session)).slice(0, shown));
+  // A thread with a status is never behind Show more, nor is the one that is open.
+  const brief = threads.filter((session) => threadStatus(session) || recent.has(session) || session.id === sessionId);
+  const hidden = threads.length - brief.length;
+  const toggle = <AccordionTrigger type="button" data-active-project={active} data-row="" aria-description={!open && top ? statuses[top].word : undefined}
+    className="section-link w-full text-left data-[active-project=true]:font-semibold after:hidden!">
+    {/* Closed, a project carries the most urgent status inside it. */}
+    {open ? <FolderOpenIcon size={16} className="shrink-0" /> : top ? <StatusMark state={top} /> : <FolderIcon size={16} className="shrink-0" />}
+    <span className="min-w-0 flex-1 truncate">{title}</span>
+    {!open && threads.length > 0 && <span aria-hidden="true" className="thread-meta font-normal">{threads.length}</span>}
+  </AccordionTrigger>;
+  return <AccordionItem value={project?.id ?? noProject} role="group" aria-label={title} className="border-b-0 pb-2">
+    <div className="thread-row min-w-0">
+      {project ? <HoverCard open={detailsOpen} onOpenChange={setDetailsOpen} delay={220} closeDelay={160}>
+        <AccordionHeader className="min-w-0 flex-1"><HoverCardTrigger render={toggle} /></AccordionHeader>
         <HoverCardContent>
-          <ProjectDetails project={project} title={title} threadCount={threads.length}
+          <ProjectDetails project={project} title={title} threadCount={threadCount}
             current={overview} onOpenOverview={() => setDetailsOpen(false)} />
         </HoverCardContent>
-      </HoverCard>
-      <span className="thread-row-actions">
+      </HoverCard> : <AccordionHeader className="min-w-0 flex-1">{toggle}</AccordionHeader>}
+      {onNewThread && <span className="thread-row-actions">
         <IconButton label={`New thread in ${title}`} onClick={onNewThread}><PlusIcon size={16} /></IconButton>
-      </span>
+      </span>}
     </div>
     <AccordionPanel className="pb-0">
-      {rest.length > 0 && <ul role="list" className="grid grid-cols-[minmax(0,1fr)] gap-0.5">{(all ? rest : rest.slice(0, shown)).map(row)}</ul>}
-      {threads.length === 0 && <p className="py-1 ps-8 text-xs text-subtle">No threads yet</p>}
-      {rest.length > shown && <button type="button" data-row="" className="section-link section-item w-full ps-8 text-xs" onClick={() => setAll(!all)}>
-        {all ? 'Show less' : `Show ${rest.length - shown} more`}
+      {(threads.length > 0 || children) && <ul role="list" className="grid grid-cols-[minmax(0,1fr)] gap-0.5">{(all || finding ? threads : brief).map(row)}{children}</ul>}
+      {threadCount === 0 && !children && <p className="py-1 ps-8 text-xs text-subtle">No threads yet</p>}
+      {hidden > 0 && !finding && <button type="button" data-row="" className="section-link section-item w-full ps-8 text-xs" onClick={() => setAll(!all)}>
+        {all ? 'Show less' : `Show ${hidden} more`}
       </button>}
     </AccordionPanel>
   </AccordionItem>;
@@ -190,15 +237,13 @@ function SidebarNavigation({ sessionId, sessions, projects, projectId, projectsE
   const now = useNow();
   const thread = useThreadCommands();
   const sort = useLayout((state) => state.sidebarSort);
-  const peekTrigger = useLayout((state) => state.peekTrigger);
-  const alerts = useLayout((state) => state.sidebarAlerts);
-  const quiet = useLayout((state) => state.doNotDisturb);
-  const width = useLayout((state) => state.sidebarWidths.left);
-  const setOptions = useLayout((state) => state.setSidebarOptions);
-  const setWidth = useLayout((state) => state.setSidebarWidth);
   const projectExpansion = useSessionPreview((state) => state.projectExpansion);
   const setProjectExpansion = useSessionPreview((state) => state.setProjectExpansion);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const field = useRef<HTMLInputElement>(null);
+  const needle = query.trim().toLowerCase();
+  const finding = needle !== '';
 
   const live = sessions.filter(({ archived }) => !archived);
   const archived = sessions.filter((session) => session.archived);
@@ -210,14 +255,15 @@ function SidebarNavigation({ sessionId, sessions, projects, projectId, projectsE
   };
   const selected = sessions.find(({ id }) => id === sessionId);
   const activeProjectId = projectId ?? (selected?.projectId && knownProjects.has(selected.projectId) ? selected.projectId : undefined);
-  const isOpen = (id: string) => projectExpansion[id] ?? true;
-  const openProjects = projects.filter(({ id }) => isOpen(id)).map(({ id }) => id);
+  const groupIds = [...projects.map(({ id }) => id), noProject];
+  const openGroups = groupIds.filter((id) => finding || (projectExpansion[id] ?? true));
 
-  const needs = live.filter((session) => ['needs', 'failed'].includes(threadStatus(session)?.state ?? ''));
-  const pinned = live.filter((session) => session.pinned && !needs.includes(session));
-  const rest = live.filter((session) => !needs.includes(session) && !pinned.includes(session));
-  const standalone = rest.filter(({ projectId }) => !projectId || !knownProjects.has(projectId));
-  const recent = [...live].sort((a, b) => (threadActivity(b) ?? 0) - (threadActivity(a) ?? 0));
+  const found = sorted(finding ? live.filter((session) => [session.title, projectName(session), session.worktree?.branch]
+    .some((text) => text?.toLowerCase().includes(needle))) : live);
+  const pinned = found.filter((session) => session.pinned);
+  const inProject = (id: string) => found.filter((session) => !session.pinned && session.projectId === id);
+  const standalone = found.filter(({ pinned, projectId }) => !pinned && (!projectId || !knownProjects.has(projectId)));
+  const recent = [...found].sort((a, b) => (threadActivity(b) ?? 0) - (threadActivity(a) ?? 0));
 
   const newThread = (project = activeProjectId) => { void navigate({
     to: paths.home, search: (current) => current.session === 'new' && current.project === project ? current
@@ -226,17 +272,16 @@ function SidebarNavigation({ sessionId, sessions, projects, projectId, projectsE
   // The order the sidebar lists them in.
   const ordered: HomeSessionId[] = [
     ...(sort === 'recent' ? recent : [
-      ...needs, ...pinned,
-      ...(desktop ? projects.flatMap((project) => rest.filter((item) => item.projectId === project.id)) : []),
-      ...standalone,
+      ...pinned, ...(desktop ? projects.flatMap(({ id }) => inProject(id)) : []), ...standalone,
     ]).map(({ id }) => id),
     ...(desktop ? [] : sessionThreads),
   ];
-  const threadList = useThreadMotion(JSON.stringify([sort, ordered, needs.length, pinned.length, openProjects, archiveOpen]));
+  const threadList = useThreadMotion(finding ? undefined : JSON.stringify([sort, ordered, pinned.length, openGroups, archiveOpen]));
+  const openThread = (id: HomeSessionId) => { void navigate({ to: paths.home, search: { session: id } }); };
   function step(by: 1 | -1) {
     const at = sessionId ? ordered.indexOf(sessionId) : -1;
     const id = ordered[at < 0 ? (by > 0 ? 0 : ordered.length - 1) : (at + by + ordered.length) % ordered.length];
-    if (id) void navigate({ to: paths.home, search: { session: id } });
+    if (id) openThread(id);
   }
   useShortcut('thread.new', () => newThread());
   useShortcut('thread.previous', ordered.length ? () => step(-1) : undefined);
@@ -261,99 +306,84 @@ function SidebarNavigation({ sessionId, sessions, projects, projectId, projectsE
   useShortcut('thread.archive', has ? () => onTarget('archive') : undefined);
   useShortcut('thread.delete', has ? () => onTarget('delete') : undefined);
 
-  const currentWidth = widthNames.find((name) => sidebarWidthChoices[name] === width) ?? (width === undefined ? 'regular' : undefined);
-  const chooseWidth = (name: typeof widthNames[number]) => setWidth('left', sidebarWidthChoices[name]);
-  const allShut = projects.length > 0 && openProjects.length === 0;
-  const optionRuns = {
-    recent: () => setOptions({ sidebarSort: sort === 'recent' ? 'projects' : 'recent' }),
-    // The two settings with choices step to the next one from the keyboard.
-    peek: () => setOptions({ peekTrigger: next(Object.keys(triggerNames) as PeekTrigger[], peekTrigger) }),
-    width: () => chooseWidth(next(widthNames, currentWidth ?? 'wide')),
-    collapse: () => setProjectExpansion(Object.fromEntries(projects.map(({ id }) => [id, allShut]))),
-    alerts: () => setOptions({ sidebarAlerts: !alerts }),
-    quiet: () => setOptions({ doNotDisturb: !quiet }),
-  };
-  useShortcut('sidebar.sortRecent', optionRuns.recent);
-  useShortcut('sidebar.peekMode', optionRuns.peek);
-  useShortcut('sidebar.width', optionRuns.width);
-  useShortcut('sidebar.collapseAll', projects.length ? optionRuns.collapse : undefined);
-  useShortcut('sidebar.alerts', optionRuns.alerts);
-  useShortcut('sidebar.quiet', optionRuns.quiet);
-  const hints = {
-    recent: useHint('sidebar.sortRecent').text, peek: useHint('sidebar.peekMode').text, width: useHint('sidebar.width').text,
-    collapse: useHint('sidebar.collapseAll').text, alerts: useHint('sidebar.alerts').text, quiet: useHint('sidebar.quiet').text,
-  };
+  // What was found is open now, so the whole list comes back.
+  useEffect(() => setQuery(''), [sessionId]);
+  useEffect(() => {
+    function focusField(event: KeyboardEvent) {
+      if (event.key !== '/' || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || !field.current?.checkVisibility()) return;
+      // Typed as text in a field, and a dialog or menu keeps the keys pressed over it.
+      if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.closest('input, textarea, select, [role="dialog"], [role="menu"]'))) return;
+      event.preventDefault();
+      field.current.focus();
+    }
+    window.addEventListener('keydown', focusField);
+    return () => window.removeEventListener('keydown', focusField);
+  }, []);
+  function fieldKeys(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (query) setQuery(''); else event.currentTarget.blur();
+    }
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      event.stopPropagation();
+      const rows = threadList.current;
+      (finding && rows?.querySelector<HTMLElement>('[data-thread] [data-row]') || rows?.querySelector<HTMLElement>('[data-row]'))?.focus();
+    }
+    if (event.key === 'Enter' && finding && ordered[0]) {
+      openThread(ordered[0]);
+      setQuery('');
+    }
+  }
 
-  const options = <ActionMenu label="Sidebar options" trigger={<SlidersIcon size={16} />}
-    onAction={(value) => optionRuns[value as keyof typeof optionRuns]?.()} items={[
-      { value: 'recent', label: 'Sort by recent', shortcut: hints.recent, icon: <ClockIcon size={16} />, checked: sort === 'recent' },
-      { value: 'peek', label: 'Peek', shortcut: hints.peek, icon: <EyeIcon size={16} />, choices: {
-        value: peekTrigger, onChoose: (value) => setOptions({ peekTrigger: value as PeekTrigger }),
-        options: (Object.keys(triggerNames) as PeekTrigger[]).map((value) => ({ value, label: triggerNames[value], icon: triggerIcons[value], tone: 'neutral' as const })),
-      } },
-      { value: 'width', label: 'Width', shortcut: hints.width, icon: <ExpandIcon size={16} />, choices: {
-        value: currentWidth ?? '', onChoose: (value) => chooseWidth(value as typeof widthNames[number]),
-        options: widthNames.map((value) => ({ value, label: value[0]!.toUpperCase() + value.slice(1), icon: widthIcons[value], tone: 'neutral' as const })),
-      } },
-      { value: 'collapse', label: allShut ? 'Expand all projects' : 'Collapse all projects', shortcut: hints.collapse, icon: <FolderIcon size={16} />, disabled: !projects.length },
-      { value: 'alerts', label: 'Alerts while hidden', shortcut: hints.alerts, icon: <BellIcon size={16} />, checked: alerts, separated: true },
-      { value: 'quiet', label: 'Do not disturb', shortcut: hints.quiet, icon: <BellOffIcon size={16} />, checked: quiet },
-    ]} />;
-
-  const row = (meta: (session: AgentSessionView) => string | undefined) => (session: AgentSessionView) =>
-    <ThreadRow key={session.id} session={session} current={session.id === sessionId} meta={meta(session)} project={projectName(session)} thread={thread} />;
-  const list = (items: AgentSessionView[], meta: (session: AgentSessionView) => string | undefined, children?: ReactNode) =>
-    <ul role="list" className="grid grid-cols-[minmax(0,1fr)] gap-0.5">{items.map(row(meta))}{children}</ul>;
+  const row = (session: AgentSessionView) => <ThreadRow key={session.id} session={session} current={session.id === sessionId}
+    project={projectName(session)} age={age(session)} thread={thread} />;
+  const list = (items: AgentSessionView[], children?: ReactNode) =>
+    <ul role="list" className="grid grid-cols-[minmax(0,1fr)] gap-0.5">{items.map(row)}{children}</ul>;
   const samples = desktop ? null : sessionThreads.map((id) => <li key={id}>
     <Link to={paths.home} search={{ session: id }} activeOptions={{ exact: true }} data-row="" aria-current={id === sessionId ? 'page' : undefined}
-      className="section-link section-item w-full"><span className="w-4 shrink-0" /><span className="min-w-0 flex-1 truncate">{sampleSessions[id].title}</span></Link>
+      className="section-link section-item w-full"><StatusMark /><span className="min-w-0 flex-1 truncate">{sampleSessions[id].title}</span></Link>
   </li>);
 
   return <>
     <div className="sidebar-fixed">
-      <SidebarAction data-row="" icon={<ComposeIcon size={16} />} aria-label="New thread" aria-keyshortcuts={newHint.aria} onClick={() => newThread()}>
-        <span className="flex items-center justify-between gap-2">New thread<Keys id="thread.new" /></span>
-      </SidebarAction>
-      <SearchLauncher />
+      <SearchField ref={field} label="Find a thread" shortcut="/" className="flex-1" autoComplete="off" spellCheck={false} value={query}
+        onValueChange={setQuery} onKeyDown={fieldKeys} />
+      <IconButton label="New thread" shortcut={newHint.text} side="bottom" aria-keyshortcuts={newHint.aria} onClick={() => newThread()}><ComposeIcon size={16} /></IconButton>
     </div>
     <div ref={threadList} className="context-sidebar-content relative">
-      <nav aria-label="App sections" className="grid gap-0.5">
-        <Link to={paths.extensions} data-row="" className="section-link" activeProps={{ 'aria-current': 'page' }}>
-          <BlocksIcon size={16} className="shrink-0" />Extensions
-        </Link>
-      </nav>
-      {sort === 'recent' ? <Group label="Recent" action={options}>{list(recent, age, samples)}</Group> : <>
-        {needs.length > 0 && <Group label="Needs you" count={needs.length}>{list(needs, projectName)}</Group>}
-        {pinned.length > 0 && <Group label="Pinned" count={pinned.length}>{list(pinned, projectName)}</Group>}
-        {desktop && <Group label="Projects" action={<span className="flex">
-          {options}
-          <NewProjectDialog onCreated={(project) => { void navigate({ to: paths.home, search: { project: project.id } }); }} />
-        </span>}>
+      {sort === 'recent' ? (!finding || recent.length > 0) && <Group label="Recent">{list(recent, finding ? undefined : samples)}</Group> : <>
+        {pinned.length > 0 && <Group label="Pinned">{list(pinned)}</Group>}
+        {(!finding || found.length > pinned.length) && <Group label="Projects" action={desktop && !finding
+          && <NewProjectDialog onCreated={(project) => { void navigate({ to: paths.home, search: { project: project.id } }); }} />}>
           {projectsError && <p className="px-2 py-1 text-xs text-subtle">Not available</p>}
-          <Accordion multiple value={openProjects} className="border-t-0" onValueChange={(value) => {
-            setProjectExpansion(Object.fromEntries(projects.filter(({ id }) => value.includes(id) !== openProjects.includes(id))
-              .map(({ id }) => [id, value.includes(id)])));
+          <Accordion multiple value={openGroups} className="border-t-0" onValueChange={(value) => {
+            // While finding, every group with a match stays open.
+            if (!finding) setProjectExpansion(Object.fromEntries(groupIds.filter((id) => value.includes(id) !== openGroups.includes(id)).map((id) => [id, value.includes(id)])));
           }}>
-            {projects.map((project) => <ProjectThreadGroup key={project.id} project={project} title={projectTitle(project, projects)}
-              threads={live.filter((item) => item.projectId === project.id)} rest={rest.filter((item) => item.projectId === project.id)}
-              open={isOpen(project.id)} active={activeProjectId === project.id} overview={projectId === project.id && !sessionId}
-              row={row(age)} onNewThread={() => newThread(project.id)} />)}
+            {desktop && projects.map((project) => {
+              const threads = inProject(project.id);
+              return (!finding || threads.length > 0) && <ProjectThreadGroup key={project.id} project={project} title={projectTitle(project, projects)}
+                threadCount={live.filter((item) => item.projectId === project.id).length} threads={threads} open={openGroups.includes(project.id)} finding={finding}
+                active={activeProjectId === project.id} overview={projectId === project.id && !sessionId} sessionId={sessionId}
+                row={row} onNewThread={() => newThread(project.id)} />;
+            })}
+            {(!finding || standalone.length > 0) && <ProjectThreadGroup title="No project" threadCount={standalone.length} threads={standalone}
+              open={openGroups.includes(noProject)} finding={finding} active={false} overview={false} sessionId={sessionId} row={row}>{!finding && samples}</ProjectThreadGroup>}
           </Accordion>
         </Group>}
-        <nav aria-label="Standalone threads">
-          <SidebarGroupHeading action={desktop ? undefined : options}>Threads</SidebarGroupHeading>
-          {list(standalone, age, samples)}
-          {desktop && standalone.length === 0 && <p className="px-2 py-1 text-xs text-subtle">No threads yet</p>}
-        </nav>
       </>}
+      {finding && found.length === 0 && <p role="status" className="px-2 py-1 text-xs text-subtle">No threads match</p>}
+      {finding ? <SearchLauncher query={query.trim()} /> : <>
       <ContributionNav />
       {archived.length > 0 && <section aria-label="Archived threads" className="pt-3">
         <button type="button" data-row="" className="section-link section-item w-full" aria-expanded={archiveOpen} onClick={() => setArchiveOpen(!archiveOpen)}>
           <span className="grid w-4 shrink-0 place-items-center">{archiveOpen ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}</span>
           <span className="min-w-0 flex-1 text-left">Archived</span><span aria-hidden="true" className="thread-meta">{archived.length}</span>
         </button>
-        {archiveOpen && list(archived, () => undefined)}
+        {archiveOpen && list(archived)}
       </section>}
+      </>}
     </div>
   </>;
 }

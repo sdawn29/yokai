@@ -46,7 +46,7 @@ export function Select({ label, hint, value, items, onValueChange, disabled, ico
           : 'inline-flex h-control items-center gap-2 rounded-control border-0 px-3 text-xs ' + (variant === 'filled' ? 'min-w-24 bg-selected text-ink' : 'bg-transparent text-muted'),
       ].join(' ')}>
       {triggerIcon && <span key={value} className={'ui-feedback grid shrink-0 place-items-center ' + (tone ?? 'text-muted')} aria-hidden="true">{triggerIcon}</span>}
-      <SelectValue className={'min-w-0 truncate motion-safe:transition-colors ' + (tone ?? '')} />
+      <SelectValue className={'min-w-0 truncate motion-safe:transition-colors ' + (variant === 'outline' ? 'ui-chip-words ' : '') + (tone ?? '')} />
       {variant === 'filled' && <span className="ms-auto text-subtle"><Chevron /></span>}
     </SelectTrigger></Hinted>
     <SelectContent side={side} align={align} sideOffset={5} collisionPadding={12}

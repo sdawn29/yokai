@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import type { ElectronApplication, Page } from 'playwright-core';
 import type { DesktopApi } from '@yokai/workbench-contract';
-import { launchWorkbench, waitForImage, openProviderPage, chooseEffort, sidePane, togglePlan } from './workbench';
+import { launchWorkbench, waitForImage, openProviderPage, chooseEffort, sidePane, togglePlan, addProject } from './workbench';
 
 test('Grok Build takes a model before the first message and changes its effort in the thread', { timeout: 35_000 }, async (context) => {
   const { application, page, workspace } = await launchWorkbench(context, true);
@@ -78,6 +78,7 @@ test('Yokai asks once before an agent runs in a folder, and remembers the answer
   const servers = Array.from({ length: 40 }, (_, index) => [`server-${index}`, { command: 'never-run' }]);
   await writeFile(path.join(workspace, '.mcp.json'), JSON.stringify({ mcpServers: Object.fromEntries(servers) }));
   await chooseFolder(application);
+  await addProject(page);
   let asked = application.waitForEvent('window');
   await send(page);
   let prompt = await question(asked);
@@ -229,6 +230,7 @@ test('tool calls show where they happened in the reply, and each line stays as i
   await application.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
   }, workspace);
+  await addProject(page);
   await page.getByRole('button', { name: 'New thread', exact: true }).and(page.locator(':enabled')).press('Enter');
   await page.getByRole('textbox', { name: 'Message' }).fill('work in order');
   await page.getByRole('button', { name: 'Send message' }).click();
@@ -287,6 +289,7 @@ test('desktop can pick a catalog model before the first Grok ACP thread', { time
   await application.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
   }, workspace);
+  await addProject(page);
   const newThread = page.getByRole('button', { name: 'New thread', exact: true });
   await newThread.and(page.locator(':enabled')).press('Enter');
   assert.equal(await page.getByRole('combobox', { name: 'Agent', exact: true }).count(), 0);
@@ -532,7 +535,7 @@ test('desktop can pick a catalog model before the first Grok ACP thread', { time
   const restored = await relaunch();
   const persistedPosition = await readPosition(restored);
   assert.equal(persistedPosition?.unified?.top, scrollTop, JSON.stringify(persistedPosition));
-  await restored.getByRole('navigation', { name: 'Standalone threads' }).getByRole('link', { name: 'approve', exact: true }).click();
+  await restored.getByRole('link', { name: 'approve', exact: true }).click();
   const restoredLog = restored.getByRole('log', { name: 'Agent conversation' });
   const savedTools = restoredLog.getByRole('region', { name: 'Tool calls' });
   const savedDiff = savedTools.getByLabel(`Changes to ${samplePath}`, { exact: true });
