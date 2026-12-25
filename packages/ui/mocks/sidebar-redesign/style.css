@@ -1,0 +1,33 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+@import "../../src/theme.css";
+@source "../../src";
+@source ".";
+
+@layer components {
+  body { @apply m-0 bg-canvas text-ui text-ink; font-family: var(--font-sans); }
+  * { corner-shape: squircle; }
+  .shell { @apply grid h-dvh min-h-0; grid-template-columns: auto minmax(0, 1fr); }
+  .side { @apply flex min-h-0 w-[264px] flex-col bg-sidebar; border-inline-end: 1px solid var(--color-line); }
+  .scroll { @apply min-h-0 flex-1 overflow-y-auto px-2 pb-3; scrollbar-width: none; }
+  .heading { @apply flex min-h-control items-center justify-between gap-1 ps-2 pt-2; }
+  .thread { @apply relative rounded-control text-muted; }
+  .thread:hover { @apply bg-raised; }
+  .thread[data-current] { @apply bg-selected text-ink; }
+  .thread:has(> .open:focus-visible) { @apply bg-edge text-ink; }
+  .open { @apply flex h-auto! min-h-[30px]! w-full min-w-0 cursor-default items-center justify-start! gap-2 border-0 bg-transparent! px-2 py-[5px] text-start text-ui text-inherit; font-family: inherit; outline: none; }
+  .line { @apply flex min-w-0 items-center gap-1 text-caption text-subtle; }
+  .end { @apply grid shrink-0 justify-items-end text-caption leading-5 text-subtle tabular-nums; }
+  .quick { @apply absolute end-0.5 top-px flex opacity-0; }
+  .thread:is(:hover, :focus-within, :has([data-popup-open])) > .quick { @apply opacity-100; }
+  .thread:is(:hover, :focus-within, :has([data-popup-open])):not([data-numbered]) .end { @apply invisible; }
+  .thread[data-numbered] > .quick { @apply opacity-0!; }
+  .project { @apply flex h-[30px]! w-full items-center justify-start! gap-2 rounded-control border-0 bg-transparent px-2 text-start text-ui text-ink hover:bg-raised; font-family: inherit; }
+  .version { @apply flex h-auto! w-full items-center justify-start! gap-3 border-0 bg-transparent px-3 py-2 text-start text-ui hover:bg-raised; font-family: inherit; }
+  .version[aria-pressed='true'] { @apply bg-selected; }
+  .logo-dark { filter: invert(1); }
+  .toast { @apply fixed end-4 bottom-4 flex items-center gap-2 rounded-field bg-panel ps-3 pe-1 py-1 shadow-overlay; }
+}
+
+@media (prefers-reduced-motion: no-preference) { .quick { transition: opacity 80ms; } }
