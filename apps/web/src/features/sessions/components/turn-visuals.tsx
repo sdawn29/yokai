@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { use, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, CopyButton, ExpandIcon, GlobeIcon, Modal, MoveIcon, RetryIcon, IconButton, Notice, Loading, Widget } from '@yokai/ui';
+import { Button, CopyButton, ExpandIcon, GlobeIcon, Modal, MoveIcon, RetryIcon, IconButton, Notice, Loading, Widget, ChevronDownIcon } from '@yokai/ui';
 import { codeBox } from './markdown/code-block';
+import { KeepTurnContext } from './turn-list';
+import { rememberedSize, rememberSize } from './remembered-sizes';
 import { ViewToggle } from './view-toggle';
 import { useViewerZoom, ViewerHeader } from './viewer-zoom';
 import { useQuery } from '@tanstack/react-query';
@@ -9,8 +11,8 @@ import { workbenchClient } from '../../../platform/client';
 
 /** A page taller than this is cut off with a button to see all of it, so a long page keeps its text size. */
 const tallest = 480;
-/** A long thread unmounts turns, so a page comes back at the height it had. */
-const heights = new Map<string, number>();
+/** Pages shown whole, which stay so when their turn is mounted again. */
+const whole = new Set<string>();
 
 function themeChanges(changed: () => void) {
   const observer = new MutationObserver(changed);
@@ -29,9 +31,17 @@ function themeStyle() {
   const scheme = root.colorScheme.includes('dark') ? 'dark' : 'light';
   // Plain elements come out the Yokai way; a page that styles its own overrides these, as its rules come later.
   const base = '*,::before,::after{corner-shape:squircle}'
-    + 'button{font:inherit;color:var(--foreground);background:var(--muted);border:0;border-radius:10px;min-height:28px;padding:0 12px;cursor:pointer}'
+    + 'button,input:where([type=button],[type=submit],[type=reset]){font:inherit;color:var(--foreground);background:var(--muted);border:0;border-radius:10px;min-height:28px;padding:0 12px;cursor:pointer}'
     + 'button:hover:not(:disabled){background:var(--accent)}button:disabled{opacity:.5;cursor:not-allowed}'
-    + 'button:focus-visible{outline:none;background:var(--accent)}';
+    + 'button:focus-visible{outline:none;background:var(--accent)}'
+    // Fields and tables, at no added weight, so any rule of the page's own wins.
+    + ':where(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=button],[type=submit],[type=reset],[type=image]),select,textarea)'
+    + '{box-sizing:border-box;font:inherit;color:var(--foreground);background:var(--muted);border:0;border-radius:10px;min-height:32px;padding:4px 12px}'
+    + ':where(input,select,textarea):where(:focus-visible){outline:none;background:var(--accent)}'
+    + ':where(input:is([type=checkbox],[type=radio],[type=range])){accent-color:var(--primary)}'
+    + ':where(input:is([type=checkbox],[type=radio],[type=range])):focus-visible{outline:2px solid var(--foreground);outline-offset:2px}'
+    + ':where(table){border-collapse:collapse}:where(th,td){padding:4px 12px 4px 0;text-align:start;border-bottom:1px solid var(--border)}'
+    + ':where(tr:last-child>td){border-bottom:0}';
   return `:root{color-scheme:${scheme};${variables}}body{margin:0;color:var(--foreground);font:14px/1.5 system-ui,sans-serif}a{color:var(--foreground)}${base}`;
 }
 
@@ -66,13 +76,17 @@ function ExpandedPage({ title, frame, close }: { title: string; frame: React.Ref
   </>;
 }
 
-function VisualFrame({ id, title, html, style, trigger, open, setOpen, onError, onLink, onPrompt }: {
+function VisualFrame({ id, title, html, style, trigger, open, setOpen, onError, onLink, onPrompt, onUse }: {
   id: string; title: string; html: string; style: string; trigger: string; open: boolean; setOpen(open: boolean): void;
-  onError(message: string): void; onLink(href: string): void; onPrompt(text: string): void;
+  onError(message: string): void; onLink(href: string): void; onPrompt(text: string): void; onUse(): void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  const [height, setHeight] = useState(() => heights.get(id) ?? 160);
+  // Until the page reports, its box is as tall as it came out before.
+  const [before] = useState(() => rememberedSize(`page:${id}`)?.[0]);
+  const [height, setHeight] = useState(before ?? 160);
+  const [measured, setMeasured] = useState(false);
+  const [full, setFull] = useState(() => whole.has(id));
   const [wide, setWide] = useState(0);
   const [room, setRoom] = useState(0);
   useLayoutEffect(() => {
@@ -82,7 +96,7 @@ function VisualFrame({ id, title, html, style, trigger, open, setOpen, onError, 
   }, []);
   // A page wider than its container is scaled down to fit. A taller one keeps its size and is cut off, with a button for the rest.
   const scale = wide > 0 && room > 0 ? Math.min(1, room / wide) : 1;
-  // Measuring a scaled frame feeds back (a page sized to its viewport grows with it), so only an unscaled frame is measured.
+  // A scaled frame is as wide as its page asked, so taking its width again would feed back. Only its height is followed.
   const scaled = useRef(false);
   scaled.current = scale < 1;
   useEffect(() => setWide(0), [room]);
@@ -93,36 +107,50 @@ function VisualFrame({ id, title, html, style, trigger, open, setOpen, onError, 
       if (typeof data?.error === 'string') return onError(data.error.slice(0, 300));
       if (typeof data?.link === 'string') return onLink(data.link);
       if (typeof data?.prompt === 'string') return onPrompt(data.prompt);
-      if (open || scaled.current || typeof data?.height !== 'number' || !Number.isFinite(data.height)) return;
+      if (data?.used === true) return onUse();
+      if (open || typeof data?.height !== 'number' || !Number.isFinite(data.height)) return;
       const next = Math.max(data.height, 24);
-      heights.set(id, next);
       setHeight(next);
-      setWide(typeof data.width === 'number' && Number.isFinite(data.width) ? data.width : 0);
+      setMeasured(true);
+      if (!scaled.current) setWide(typeof data.width === 'number' && Number.isFinite(data.width) ? data.width : 0);
     }
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [id, open, setOpen, onError, onLink, onPrompt]);
+  }, [id, open, setOpen, onError, onLink, onPrompt, onUse]);
   // A new theme is sent to the page, which swaps it in place.
   const loaded = useRef(false);
   const latest = useRef(style);
   latest.current = style;
   useEffect(() => { if (loaded.current) frame.current?.contentWindow?.postMessage({ style }, '*'); }, [style]);
-  const shown = height * scale;
-  const cut = !open && shown > tallest;
-  return <div ref={box} className="relative overflow-hidden" style={{ height: open ? height : Math.min(shown, tallest) }}>
+  const shown = measured ? height * scale : before ?? height;
+  useEffect(() => { if (measured && !open) rememberSize(`page:${id}`, [Math.round(height * scale)]); }, [id, measured, open, height, scale]);
+  const long = !open && shown > tallest;
+  function toggle() {
+    if (full) whole.delete(id);
+    else whole.add(id);
+    setFull(!full);
+    // Closing from far down would otherwise leave the view past the page.
+    if (full) requestAnimationFrame(() => box.current?.scrollIntoView({ block: 'nearest' }));
+  }
+  return <>
+    <div ref={box} className="relative overflow-hidden" style={{ height: open ? height : full ? shown : Math.min(shown, tallest) }}>
     <iframe ref={frame} title={title} sandbox="allow-scripts" src={new URL('visual.html', document.baseURI).href}
       className="block size-full origin-top-left border-0"
       style={open ? undefined : scale < 1 ? { width: room / scale, height, transform: `scale(${scale})` } : { height }}
       // Its origin is its own, so it can only be addressed as any.
       onLoad={() => { loaded.current = true; frame.current?.contentWindow?.postMessage({ html, style: latest.current }, '*'); }} />
-    {cut && <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-16 items-end justify-center bg-linear-to-b from-transparent to-canvas pb-2">
-      <Button variant="secondary" className="pointer-events-auto" onClick={() => setOpen(true)}><ExpandIcon size={16} />Show full page</Button>
-    </div>}
     {createPortal(<Modal title={title} layout="expanded" open={open} onOpenChange={setOpen}
       initialFocus="[data-expanded-page]" finalFocus={`#${CSS.escape(trigger)}`}>
       <ExpandedPage title={title} frame={frame} close={() => setOpen(false)} />
     </Modal>, document.body)}
-  </div>;
+    </div>
+    {/* One button for both, so it keeps keyboard focus. */}
+    {long && <div className={full ? 'flex justify-center pt-2' : 'pointer-events-none relative -mt-16 flex h-16 items-end justify-center bg-linear-to-b from-transparent to-canvas pb-2'}>
+      <Button variant="secondary" className="pointer-events-auto" aria-expanded={full} onClick={toggle}>
+        <ChevronDownIcon size={16} className={full ? 'rotate-180' : ''} />{full ? 'Show less' : 'Show full page'}
+      </Button>
+    </div>}
+  </>;
 }
 
 /** The most a page can put in the message box at once. */
@@ -132,6 +160,8 @@ export function TurnVisual({ sessionId, turnId, visual, onPrompt }: {
   sessionId: string; turnId: string; visual: { id: string; title: string }; onPrompt(text: string): void;
 }) {
   const [open, setOpen] = useState(false);
+  const keep = use(KeepTurnContext);
+  const used = useCallback(() => keep(turnId), [keep, turnId]);
   const trigger = useId();
   const [source, setSource] = useState(false);
   const [error, setError] = useState<string>();
@@ -167,11 +197,16 @@ export function TurnVisual({ sessionId, turnId, visual, onPrompt }: {
       {!source && <IconButton id={trigger} label="Expand page" aria-haspopup="dialog" onClick={() => setOpen(true)}><ExpandIcon size={16} /></IconButton>}
     </>}>
       {!page.data ? (page.error ? <Notice role="status" form="line">Couldn’t show this page. {page.error.message}</Notice>
-        : <Loading className="min-h-40">Loading page</Loading>)
-        : source ? <pre tabIndex={0} aria-label="Page source" className={`${codeBox} mt-1 max-h-128 overflow-y-auto`}>{page.data.html}</pre>
-        // A reload is a new frame: the page is written into it once.
-        : <div className="pt-1"><VisualFrame key={reloads} open={open} setOpen={setOpen} trigger={trigger} id={visual.id} title={visual.title}
-          html={page.data.html} style={style} onError={fail} onLink={ask} onPrompt={fill} /></div>}
+        : <div className="grid" style={{ minHeight: Math.min(rememberedSize(`page:${visual.id}`)?.[0] ?? 160, tallest) }}><Loading>Loading page</Loading></div>)
+        : <>
+          {source && <pre tabIndex={0} aria-label="Page source" className={`${codeBox} mt-1 max-h-128 overflow-y-auto`}>{page.data.html}</pre>}
+          {/* Hidden rather than removed, at its own width, so the page keeps its state behind the code. */}
+          <div className={source ? 'invisible h-0 overflow-hidden' : 'pt-1'}>
+            {/* A reload is a new frame: the page is written into it once. */}
+            <VisualFrame key={reloads} open={open} setOpen={setOpen} trigger={trigger} id={visual.id} title={visual.title}
+              html={page.data.html} style={style} onError={fail} onLink={ask} onPrompt={fill} onUse={used} />
+          </div>
+        </>}
     </Widget>
     {error && !source && <Notice form="text" title="This page stopped with an error">{error}</Notice>}
     {link && <div role="group" aria-label="Open link" className="flex items-center gap-2 rounded-field bg-raised py-1 pe-1 ps-3 text-xs">

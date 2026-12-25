@@ -1,4 +1,4 @@
-import type { AgentToolCallView } from '@yokai/workbench-contract';
+import type { AgentToolCallView, AgentTurnView } from '@yokai/workbench-contract';
 
 /** What a call did. An agent names its own searches and listings only in their title. */
 export function callKind({ kind, title }: Pick<AgentToolCallView, 'kind' | 'title'>) {
@@ -6,6 +6,13 @@ export function callKind({ kind, title }: Pick<AgentToolCallView, 'kind' | 'titl
 }
 
 const plural = (value: number, noun: string) => `${value} ${noun}${value === 1 ? '' : 's'}`;
+
+// Yokai's own page tool arrives under each agent's own title, such as Show HTML or mcp__yokai__show_html.
+export const isPageCall = ({ title }: AgentToolCallView) => /show[_ ]html/i.test(title);
+
+/** Whether a page is being written: its call has begun and the page it makes has not arrived. */
+export const writingPage = ({ status, toolCalls, visuals }: AgentTurnView) => status === 'running' &&
+  Boolean(toolCalls?.some((call) => isPageCall(call) && call.status === 'in_progress' && (visuals?.length ?? 0) <= (call.precedingPages ?? 0)));
 
 export function summarizeCalls(calls: AgentToolCallView[]) {
   const of = (kind: ReturnType<typeof callKind>) => calls.filter((call) => callKind(call) === kind);
@@ -15,8 +22,7 @@ export function summarizeCalls(calls: AgentToolCallView[]) {
     return paths.length ? paths : [call.id];
   })).size;
   const [searches, lists, reads, edits, commands] = [of('search').length, of('list').length, files('read'), files('edit'), of('execute').length];
-  // Yokai's own page tool arrives under each agent's own title, such as Show HTML or mcp__yokai__show_html.
-  const pages = of('other').filter((call) => /show[_ ]html/i.test(call.title)).length;
+  const pages = of('other').filter(isPageCall).length;
   const others = of('other').length - pages;
   const text = [
     searches && (searches === 1 ? 'searched once' : `searched ${searches} times`), lists && `listed ${plural(lists, 'folder')}`,

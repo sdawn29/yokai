@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { AgentToolCallView } from '@yokai/workbench-contract';
-import { groupCalls, summarizeCalls } from './call-groups.ts';
+import { groupCalls, summarizeCalls, writingPage } from './call-groups.ts';
 
 const call = (id: string, kind: AgentToolCallView['kind'] = 'read', status: AgentToolCallView['status'] = 'completed'): AgentToolCallView =>
   ({ id, kind, status, title: `Call ${id}`, paths: [{ path: `src/${id}.ts` }] });
@@ -35,4 +35,11 @@ test('a file touched more than once counts once', () => {
   const same = ['a', 'b', 'c'].map((id) => ({ ...call(id), paths: [{ path: 'src/x.ts' }] }));
   assert.equal(summarizeCalls(same), 'Read 1 file');
   assert.equal(summarizeCalls([{ ...call('a'), kind: undefined, title: 'List files in src' }, call('b')]), 'Listed 1 folder, read 1 file');
+});
+
+test('a page counts as being written from its call’s start until it arrives', () => {
+  const turn = { status: 'running', toolCalls: [{ id: 'a', title: 'yokai · show_html', status: 'in_progress', precedingPages: 0 }] } as never;
+  assert.ok(writingPage(turn));
+  assert.ok(!writingPage(Object.assign({}, turn, { visuals: [{ id: 'v', title: 'Chart' }] })));
+  assert.ok(!writingPage(Object.assign({}, turn, { status: 'stopped' })));
 });

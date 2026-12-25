@@ -437,6 +437,30 @@ test('Claude SDK leaves subagent tool calls and unknown results off the turn', a
   assert.deepEqual(rows, []);
 });
 
+test('Claude SDK shows a page’s call as soon as Claude starts writing it', async (context) => {
+  const sdk = fakeClaudeSdk();
+  const factory = () => {
+    const thread = claudeAgent('/opt/claude', '/work', [], () => {}, undefined, undefined, undefined, false, sdk.load);
+    context.after(() => thread.close());
+    return thread;
+  };
+  const sessions = new AgentSessions(factory, () => {}, { claude: factory });
+  const id = sessions.create('claude', ['/work']);
+  sessions.send({ sessionId: id, prompt: 'Draw', scenario: 'reply' });
+  const query = await sent(sdk.queries);
+  query.emit({ type: 'stream_event', parent_tool_use_id: null,
+    event: { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'page', name: 'mcp__yokai__show_html', input: {} } } });
+  const turnOf = () => sessions.snapshot().sessions[0]!.turns[0]!;
+  const calls = await until(() => turnOf().toolCalls);
+  assert.deepEqual(calls.map(({ title, status }) => [title, status]), [['yokai · show_html', 'in_progress']]);
+  // The whole block that follows is the same call.
+  query.emit(toolUse('page', 'mcp__yokai__show_html', { title: 'Chart', html: '<p>Chart</p>' }));
+  query.emit(toolResult('page', 'Shown'));
+  query.emit(result());
+  await until(() => turnOf().status === 'completed');
+  assert.deepEqual(turnOf().toolCalls!.map(({ status }) => status), ['completed']);
+});
+
 test('Claude SDK keeps odd and oversized tool input within the thread’s limits', async (context) => {
   const sdk = fakeClaudeSdk();
   const factory = () => {

@@ -12,7 +12,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { paths as routes } from '../../../config/constants';
 import { ViewScreen } from '../../extension-views';
 import { useWorkbench } from '../../workbench';
-import type { AgentTurnView, AgentWork, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope } from '@yokai/workbench-contract';
+import type { AgentTurnView, AgentWork, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope, ViewMachine } from '@yokai/workbench-contract';
 import { useHint } from '../../shortcuts';
 import { focusTerminal, TerminalView } from '../../terminal';
 import { AgentWorkPanel } from './agent-work';
@@ -96,8 +96,8 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   tab: WorkspacePaneTab;
   onPaneChange(patch: { tab?: WorkspacePaneTab; tabs?: WorkspacePaneTab[] }): void;
   onCloseTab(tab: WorkspacePaneTab): void;
-  /** The thread runs on a paired Mac, whose files and shells are not shown here. */
-  elsewhere?: boolean;
+  /** The connection to the paired Mac the thread runs on. Its extension views are not shown here. */
+  elsewhere?: ViewMachine['state'];
   /** What the thread's agent started, shown in the Subagents tab. */
   work?: AgentWork[];
 }) {
@@ -130,12 +130,12 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   const preview = workbenchClient.mode === 'preview';
   // A shell belongs to a thread.
   const sessionId = !preview && scope?.kind === 'thread' ? scope.sessionId : undefined;
-  const offered = preview ? ['browser', 'files'] as const : elsewhere ? ['subagents'] as const : sessionId ? ['subagents', 'changes', 'files', 'terminal'] as const : ['changes', 'files'] as const;
+  const offered = preview ? ['browser', 'files'] as const : sessionId ? ['subagents', 'changes', 'files', 'terminal'] as const : ['changes', 'files'] as const;
   const navigate = useNavigate();
   const { data: workbench } = useWorkbench();
-  const paneViews = !preview && scope ? workbench?.views.filter(({ location }) => location === 'pane') ?? [] : [];
+  const paneViews = !preview && scope && !elsewhere ? workbench?.views.filter(({ location }) => location === 'pane') ?? [] : [];
   const paneView = (value: string) => paneViews.find(({ id }) => id === viewOfTab(value));
-  const open = tabs.filter((value) => elsewhere ? value === 'subagents' : isFilesTab(value) || (viewOfTab(value) ? Boolean(paneView(value)) : value === 'subagents' ? Boolean(sessionId) : isTerminalTab(value) ? Boolean(sessionId) : preview ? value === 'browser' : value === 'changes'));
+  const open = tabs.filter((value) => isFilesTab(value) || (viewOfTab(value) ? Boolean(paneView(value)) : value === 'subagents' ? Boolean(sessionId) : isTerminalTab(value) ? Boolean(sessionId) : preview ? value === 'browser' : value === 'changes'));
   const active = open.includes(tab) ? tab : open[0];
   // Every Files tab shows through one view, so the tree stays as it is from tab to tab.
   const filesTab = isFilesTab(active) ? active : open.find(isFilesTab) ?? 'files';
@@ -147,7 +147,7 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
     setDraft(id, [drafts[id], text].filter(Boolean).join('\n\n'));
   }
   const files = scope
-    ? <WorkspaceFiles scope={scope} tab={filesTab} openTabs={open} activity={activityFile} opened={opened} savedPane={savedFilesPane} onActivityHandled={onActivityHandled} onPathsChange={setPaths} />
+    ? <WorkspaceFiles scope={scope} elsewhere={Boolean(elsewhere)} tab={filesTab} openTabs={open} activity={activityFile} opened={opened} savedPane={savedFilesPane} onActivityHandled={onActivityHandled} onPathsChange={setPaths} />
     : preview ? <FilesPreview /> : <p className="px-2 py-1 text-xs text-muted">Choose a project to browse its files.</p>;
   const browser = <div className="h-full overflow-y-auto overscroll-contain p-3"><BrowserPreview /></div>;
   const filesView = <section aria-label="Files" className={`flex h-full min-w-0 flex-col overflow-y-auto overscroll-contain ${scope ? '' : 'p-2'}`}>{files}</section>;
@@ -158,7 +158,7 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
     show(filesTab);
   }
   const changes = scope
-    ? <WorkspaceChanges scope={scope} optionsSlot={optionsSlot} saved={savedFilesPane?.changes} turn={turn} earlierTurn={earlierTurn} onLatestTurn={onLatestTurn} onOpenFile={openWorkspaceFile} onOpenActivity={onOpenActivity} />
+    ? <WorkspaceChanges scope={scope} elsewhere={Boolean(elsewhere)} optionsSlot={optionsSlot} saved={savedFilesPane?.changes} turn={turn} earlierTurn={earlierTurn} onLatestTurn={onLatestTurn} onOpenFile={openWorkspaceFile} onOpenActivity={onOpenActivity} />
     : <p className="px-3 py-2 text-xs text-muted">Choose a project to review its changes.</p>;
 
   /** Adds a tab to the saved ones, which may hold hidden extension tabs. */
@@ -194,7 +194,7 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
     if (value === 'subagents') return { value, content: <AgentWorkPanel sessionId={sessionId!} work={work ?? []} />, ...kinds.subagents };
     if (isTerminalTab(value)) {
       const number = workspaceTerminalTabs.indexOf(value);
-      return { value, content: <TerminalView key={value} sessionId={sessionId!} slot={value} />, icon: kinds.terminal.icon,
+      return { value, content: <TerminalView key={`${value}:${elsewhere}`} sessionId={sessionId!} slot={value} />, icon: kinds.terminal.icon,
         label: kinds.terminal.label, ...(number ? { suffix: String(number + 1) } : {}) };
     }
     if (!isFilesTab(value)) return { value, content: browser, ...kinds.browser };

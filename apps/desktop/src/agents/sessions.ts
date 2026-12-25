@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { plainMentions, defaultPreferences, viewedChangesLimit, visualLimits, agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, openPaneTabs, problem, retainTabFiles, YokaiError, attachmentBytes } from '@yokai/workbench-contract';
-import type { AccessLevel, AgentAnswer, AgentAttachment, AgentQuestion, AgentQuestionRequest, ApprovalView, ChangesState, Actions, AgentModel, AgentModelSettings, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels, Preferences } from '@yokai/workbench-contract';
+import { plainMentions, defaultPreferences, visualLimits, agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, problem, YokaiError, attachmentBytes } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentAnswer, AgentAttachment, AgentQuestion, AgentQuestionRequest, ApprovalView, Actions, AgentModel, AgentModelSettings, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels, Preferences } from '@yokai/workbench-contract';
 import { approvesWithoutAsking } from './access';
+import { nextFilesPane } from './files-pane';
 import { instructionsText, withInstructions } from './instructions';
 import { shownView } from './approval-view';
 import type { ApprovalSubject } from './access';
@@ -59,17 +60,6 @@ function settleTools(calls: AgentToolCall[] | undefined): AgentToolCall[] | unde
 function clearWorkspacePaths(pane: AgentSession['filesPane']): AgentSession['filesPane'] {
   return pane && (pane.open !== undefined || pane.tab !== undefined || pane.tabs !== undefined || pane.width !== undefined)
     ? { open: pane.open, tab: pane.tab, tabs: pane.tabs, treeHidden: pane.treeHidden, width: pane.width, expanded: [] } : undefined;
-}
-
-function mergeChanges(saved: ChangesState | undefined,
-  { viewed, ...view }: NonNullable<Actions['setWorkspaceFilesState']['args']['changes']>): ChangesState {
-  const next: ChangesState = { ...saved, ...Object.fromEntries(Object.entries(view).filter(([, value]) => value !== undefined)) };
-  if (viewed) {
-    const rest = (saved?.viewed ?? []).filter(({ path }) => path !== viewed.path);
-    // The newest mark goes last, so the limit drops the oldest.
-    next.viewed = (viewed.mark === null ? rest : [...rest, { path: viewed.path, mark: viewed.mark }]).slice(-viewedChangesLimit);
-  }
-  return next;
 }
 
 /** Owns in-memory sessions and binds controls to the particular active turn and approval. */
@@ -335,33 +325,8 @@ export class AgentSessions {
     return { projectId: session.projectId, worktree: this.checkouts.get(sessionId), standaloneRoot: this.standaloneRoots.get(sessionId) ?? this.resumable.get(sessionId)?.roots[0] };
   }
 
-  setWorkspaceFilesState({ sessionId, open, tab, tabs, treeHidden, width, expanded, file, fileTab = 'files', treeScroll, previewScroll, treeWidthPercent, changes }: Actions['setWorkspaceFilesState']['args']) {
-    this.update(sessionId, (session) => {
-      const pane = session.filesPane;
-      let files: NonNullable<typeof pane>['tabFiles'] = { ...pane?.tabFiles, ...(pane?.file ? { files: pane.file } : {}) };
-      if (tabs) files = retainTabFiles(files, openPaneTabs(pane), tabs);
-      const nextTabs = tabs ?? pane?.tabs;
-      // A save can arrive after its tab closed; the next tab to take the name must not inherit it.
-      if (file && (fileTab === 'files' || nextTabs?.includes(fileTab))) files[fileTab] = file;
-      const shown = files[fileTab];
-      if (shown && previewScroll?.path === shown.path) files[fileTab] = { ...shown, scroll: previewScroll.scroll };
-      const { files: first, ...further } = files;
-      return {
-        ...session, filesPane: {
-          open: open ?? session.filesPane?.open,
-          tab: tab ?? session.filesPane?.tab,
-          tabs: tabs ?? session.filesPane?.tabs,
-          treeHidden: treeHidden ?? session.filesPane?.treeHidden,
-          width: width ?? session.filesPane?.width,
-          expanded: expanded ?? session.filesPane?.expanded ?? [],
-          file: first,
-          tabFiles: Object.keys(further).length ? further : undefined,
-          treeScroll: treeScroll ?? session.filesPane?.treeScroll,
-          treeWidthPercent: treeWidthPercent ?? session.filesPane?.treeWidthPercent,
-          changes: changes ? mergeChanges(pane?.changes, changes) : pane?.changes,
-        },
-      };
-    });
+  setWorkspaceFilesState({ sessionId, ...patch }: Actions['setWorkspaceFilesState']['args']) {
+    this.update(sessionId, (session) => ({ ...session, filesPane: nextFilesPane(session.filesPane, patch) }));
   }
 
   restore(sessions: SavedAgentSession[], projectIds?: ReadonlySet<string>) {

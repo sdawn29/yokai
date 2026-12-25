@@ -41,6 +41,9 @@ export const publish: Listener = {
   desktop: (state) => listener?.desktop(state),
 };
 
+/** For the window only, such as what a paired Mac sends, which goes no further. */
+export const publishToWindow: Listener['event'] = (channel, payload) => listener?.event(channel, payload);
+
 let attached: { host: Host; signal: AbortSignal } | undefined;
 
 /** Uses this host until the returned function is called. Questions still open then are answered no. */

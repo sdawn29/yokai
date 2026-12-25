@@ -2,9 +2,9 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
-import { actionSchemas, agentUpdateSchema, applyAgentUpdate, problemSchema, YokaiError } from '@yokai/workbench-contract';
-import type { Actions, AgentView, Confirmation, ViewMachine } from '@yokai/workbench-contract';
-import { agentChanged } from '@yokai/workbench-contract/channels';
+import { actionSchemas, agentUpdateSchema, applyAgentUpdate, problemSchema, terminalOutputSchema, YokaiError } from '@yokai/workbench-contract';
+import type { Actions, AgentView, Confirmation, TerminalOutput, ViewMachine } from '@yokai/workbench-contract';
+import { agentChanged, terminalOutput } from '@yokai/workbench-contract/channels';
 import { hostSchemas } from '../../shared/service-messages';
 import { ask, CertificateMismatch, open, readText } from './machine-client';
 import type { Peer } from './machine-client';
@@ -31,6 +31,8 @@ export class MachineLink {
 
   constructor(private readonly peer: Peer, private readonly token: string, private readonly options: {
     changed(): void;
+    /** What a terminal on the other Mac printed. */
+    output?(event: TerminalOutput): void;
     /** A question the other Mac asks of whoever uses it. */
     confirm(question: Confirmation): Promise<boolean>;
     retryMs?: number;
@@ -82,6 +84,9 @@ export class MachineLink {
       const question = said.method === 'confirm' ? hostSchemas.confirm.args.safeParse([said.args]) : undefined;
       void (question?.success ? this.options.confirm(question.data[0]) : Promise.resolve(undefined))
         .then((value) => this.#post('/answer', { id: said.id, value }, silentMs)).catch(() => {});
+    } else if (said.channel === terminalOutput) {
+      const output = terminalOutputSchema.safeParse(said.payload);
+      if (output.success) this.options.output?.(output.data);
     } else if (said.channel === agentChanged) {
       const update = agentUpdateSchema.parse(said.payload);
       if (this.view && update.revision <= this.view.revision) return;

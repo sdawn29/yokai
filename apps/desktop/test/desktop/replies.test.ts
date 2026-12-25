@@ -63,12 +63,16 @@ fetch('${address}/fetch').then(() => 'network reached', () => 'network refused')
 });
 
 </script>`;
+  // Wider than the thread, so it is scaled down, and it grows when used.
+  const wide = `<div style="width:1400px;height:100px"><button onclick="this.parentElement.style.height='400px'">Grow</button>
+<input aria-label="Name"><table><tr><td>cell</td></tr></table></div>`;
   const { page } = await launchWorkbench(context, false, false, { prepareProfile: async (profile) => {
     await filesProfile(projectId, sessionId, secondId)(profile);
     const file = path.join(profile, 'workbench', 'threads.json');
     const saved = JSON.parse(await readFile(file, 'utf8')) as { sessions: { turns: unknown[] }[] };
     saved.sessions[0]!.turns = [{ id: randomUUID(), prompt: 'Draw the saved draft', response: 'Here it is.', status: 'completed',
-      visuals: [{ id: randomUUID(), title: 'Draft map', html }, { id: randomUUID(), title: 'Long page', html: '<div style="height:1200px">tall</div>' }] }];
+      visuals: [{ id: randomUUID(), title: 'Draft map', html }, { id: randomUUID(), title: 'Long page', html: '<div style="height:1200px">tall</div>' },
+        { id: randomUUID(), title: 'Wide page', html: wide }] }];
     await writeFile(file, JSON.stringify(saved));
   } });
   await openThread(page, 'Files conversation', 'saved draft');
@@ -81,7 +85,12 @@ fetch('${address}/fetch').then(() => 'network reached', () => 'network refused')
   const tall = page.getByRole('figure', { name: 'Long page' });
   await tall.getByRole('button', { name: 'Show full page' }).waitFor();
   assert.ok(await tall.locator('iframe').evaluate((frame) => frame.parentElement!.getBoundingClientRect().height <= 480));
+  // It opens in place, and closes again.
   await tall.getByRole('button', { name: 'Show full page' }).click();
+  assert.ok(await tall.locator('iframe').evaluate((frame) => frame.parentElement!.getBoundingClientRect().height >= 1200));
+  await tall.getByRole('button', { name: 'Show less' }).click();
+  assert.ok(await tall.locator('iframe').evaluate((frame) => frame.parentElement!.getBoundingClientRect().height <= 480));
+  await tall.getByRole('button', { name: 'Expand page' }).click();
   await page.getByRole('dialog', { name: 'Long page' }).waitFor();
   await page.keyboard.press('Escape');
   await page.getByRole('dialog', { name: 'Long page' }).waitFor({ state: 'hidden' });
@@ -106,6 +115,11 @@ fetch('${address}/fetch').then(() => 'network reached', () => 'network refused')
   for (let tries = 0; tries < 30 && (await ink()) === before; tries++) await delay(100);
   assert.notEqual(await ink(), before);
   assert.ok(await keep.isChecked());
+  // And behind the code.
+  await figure.getByRole('radio', { name: 'Code' }).click();
+  await figure.getByLabel('Page source').getByText('script ran', { exact: false }).waitFor();
+  await figure.getByRole('radio', { name: 'Preview' }).click();
+  assert.ok(await keep.isChecked());
   // A page can put text in the message box, and nothing is sent.
   await drawn.getByRole('button', { name: 'Pick B' }).click();
   await page.getByRole('textbox', { name: 'Message' }).getByText('Use option B').waitFor();
@@ -116,8 +130,29 @@ fetch('${address}/fetch').then(() => 'network reached', () => 'network refused')
   await drawn.locator('body').evaluate((_, url) => { location.href = url; }, `${address}/navigate`);
   await delay(500);
   assert.equal(requests, 0);
-  await figure.getByRole('radio', { name: 'Code' }).click();
-  await figure.getByText('script ran', { exact: false }).waitFor();
+  // Form controls come styled, and a scaled page still follows its own height.
+  const scaled = page.getByRole('figure', { name: 'Wide page' });
+  const field = scaled.frameLocator('iframe').getByRole('textbox', { name: 'Name' });
+  assert.equal(await field.evaluate((element) => getComputedStyle(element).borderTopWidth + ' ' + getComputedStyle(element).minHeight), '0px 32px');
+  const height = () => scaled.locator('iframe').evaluate((frame) => frame.getBoundingClientRect().height);
+  await scaled.locator('iframe').evaluate((frame) => frame.scrollIntoView({ block: 'center' }));
+  await delay(200);
+  const short = await height();
+  // Playwright does not allow for a frame's scale, so the button's place on screen is worked out here.
+  const grow = await scaled.frameLocator('iframe').getByRole('button', { name: 'Grow' }).evaluate((button) => {
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2 };
+  });
+  const placed = await scaled.locator('iframe').evaluate((frame) => {
+    const { x, y, width } = frame.getBoundingClientRect();
+    return { x, y, scale: width / (frame as HTMLIFrameElement).offsetWidth };
+  });
+  await page.mouse.click(placed.x + grow.x * placed.scale, placed.y + grow.y * placed.scale);
+  for (let tries = 0; tries < 30 && (await height()) < short * 2; tries++) await delay(100);
+  assert.ok(await height() >= short * 2);
+  // How tall each page came out is kept, to hold its place when it loads again.
+  await delay(700);
+  assert.match(await page.evaluate(() => localStorage.getItem('yokai.sizes') ?? ''), /"page:/);
 });
 
 test('a reply renders math, diagrams, callouts, pictures, file links and runnable commands', {
@@ -292,7 +327,8 @@ test('a long thread mounts only the turns near the view and stays at its end', {
     const file = path.join(profile, 'workbench', 'threads.json');
     const saved = JSON.parse(await readFile(file, 'utf8')) as { sessions: { turns: unknown[] }[] };
     saved.sessions[0]!.turns = Array.from({ length: 150 }, (_, index) => ({ id: randomUUID(), prompt: `Question ${index}`,
-      response: `Answer ${index}\n\n${'Some words in a paragraph. '.repeat(index % 7 * 8 + 1)}`, status: 'completed' }));
+      response: `Answer ${index}\n\n${'Some words in a paragraph. '.repeat(index % 7 * 8 + 1)}`, status: 'completed',
+      ...index === 149 && { visuals: [{ id: randomUUID(), title: 'Choices', html: '<label><input type="checkbox"> Keep</label>' }] } }));
     await writeFile(file, JSON.stringify(saved));
   } });
   await openThread(page, 'Files conversation', 'Question 3');
@@ -300,8 +336,16 @@ test('a long thread mounts only the turns near the view and stays at its end', {
   await log.getByText('Answer 149', { exact: true }).waitFor();
   await reachedEnd(log);
   assert.ok(await log.getByRole('article').count() < 60);
+  // A page the person has used stays mounted out of view, with its state.
+  const choice = log.getByRole('figure', { name: 'Choices' }).frameLocator('iframe').getByRole('checkbox', { name: 'Keep' });
+  await choice.check();
+  await reachedEnd(log);
   await log.evaluate((element) => { element.scrollTop = 0; element.dispatchEvent(new Event('scroll')); });
   await log.getByText('Answer 0', { exact: true }).waitFor();
+  assert.ok(await choice.isChecked());
+  assert.ok(await log.getByRole('article').count() < 60);
+  // Keys pressed inside a page stay in it, so focus goes back to the conversation.
+  await log.focus();
   // Find searches the turns that are not mounted, and brings the chosen match into view.
   await page.keyboard.press('ControlOrMeta+f');
   const find = page.getByRole('search', { name: 'Find in thread' });

@@ -28,6 +28,9 @@
         // A later theme replaces the style in place, so the page keeps its state.
         + 'addEventListener("message", function (e) { var theme = document.getElementById("yokai-theme");'
         + 'if (e.source === parent && theme && typeof e.data?.style === "string") theme.textContent = e.data.style; });'
+        // A page the person has used is kept mounted, so it does not lose what they did.
+        + 'var used; function use() { if (!used) { used = true; parent.postMessage({ used: true }, "*"); } }'
+        + 'addEventListener("pointerdown", use, true); addEventListener("keydown", use, true);'
         // The page can put text in the person's message box. It is theirs to read and send.
         + 'window.yokai = Object.freeze({ ask: function (text) { parent.postMessage({ prompt: String(text) }, "*"); } });'
         // A script that stops is reported, so the person is told rather than left with a blank page.

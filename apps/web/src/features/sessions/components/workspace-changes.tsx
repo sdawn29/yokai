@@ -107,8 +107,10 @@ function NoRepository({ busy, onInit }: { busy: boolean; onInit(): void }) {
     action={<Button variant="primary" disabled={busy} onClick={onInit}>Initialize Git</Button>} /></section>;
 }
 
-export function WorkspaceChanges({ scope, optionsSlot, saved, turn, earlierTurn, onLatestTurn, onOpenFile, onOpenActivity }: {
+export function WorkspaceChanges({ scope, elsewhere, optionsSlot, saved, turn, earlierTurn, onLatestTurn, onOpenFile, onOpenActivity }: {
   scope: WorkspaceScope;
+  /** The repository is on a paired Mac, where a pull request would open unseen. */
+  elsewhere?: boolean;
   /** Where a phone shows the view options: its header. */
   optionsSlot?: HTMLElement | null;
   saved?: ChangesState;
@@ -307,15 +309,15 @@ export function WorkspaceChanges({ scope, optionsSlot, saved, turn, earlierTurn,
     : repo.ahead && repo.behind ? { label: 'Sync', disabled: busy, run: () => run({ type: 'pull', mode: 'rebase' }) }
     : repo.behind ? { label: 'Sync', disabled: busy, run: () => run({ type: 'pull', mode: 'ff' }) }
     : repo.ahead || unpublished ? { label: repo.ahead ? `Push ${repo.ahead}` : 'Publish', disabled: Boolean(git.running), run: () => run({ type: 'push' }) }
-    : repo.hasRemote && !repo.defaultBranch && repo.branch ? { label: 'Open PR', disabled: Boolean(git.running), run: () => run({ type: 'openPullRequest' }) }
+    : !elsewhere && repo.hasRemote && !repo.defaultBranch && repo.branch ? { label: 'Open PR', disabled: Boolean(git.running), run: () => run({ type: 'openPullRequest' }) }
     : { label: 'Commit', disabled: true, run: () => {} };
   const menu = repo?.repository ? [
     { value: 'commit', label: 'Commit', disabled: !repo.changes || Boolean(repo.operation) || Boolean(git.running) },
     { value: 'push', label: 'Push', disabled: !repo.hasRemote || !repo.hasCommits || Boolean(git.running) },
     { value: 'pull', label: 'Pull', disabled: !repo.upstream || busy },
     { value: 'fetch', label: 'Fetch', disabled: !repo.hasRemote || Boolean(git.running) },
-    { value: 'openPullRequest', label: 'Open pull request', separated: true, disabled: !repo.hasRemote || !repo.branch || repo.defaultBranch },
-    { value: 'stash', label: 'Stash changes', disabled: !repo.changes || !repo.hasCommits || busy },
+    ...(elsewhere ? [] : [{ value: 'openPullRequest', label: 'Open pull request', separated: true, disabled: !repo.hasRemote || !repo.branch || repo.defaultBranch }]),
+    { value: 'stash', label: 'Stash changes', separated: elsewhere, disabled: !repo.changes || !repo.hasCommits || busy },
     { value: 'unstash', label: 'Apply latest stash', disabled: !repo.hasCommits || busy },
   ] : [];
   function onMenu(value: string) {

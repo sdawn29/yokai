@@ -1,6 +1,6 @@
 # Extension UI building blocks
 
-Status: waiting for approval. Mock of the target screens: [pr-review.html](../../mocks/pr-review.html).
+Status: waiting for approval.
 
 ## Why
 

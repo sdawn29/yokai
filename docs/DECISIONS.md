@@ -268,3 +268,7 @@ The first real phone could not connect: a managed work Mac did not resolve its o
 ## Threads with no project
 
 On December 24, 2026, at the project owner's request, **No project** stopped asking for a folder: each such thread gets a new one under `~/.yokai/threads`, outside the profile like worktrees. One folder per thread was chosen over a shared scratch folder or the home folder, so threads cannot overwrite each other's files and an agent does not start with all of the person's files. A thread whose folder has gone still asks where to go on. Work in an existing folder is done through a project.
+
+## Extension sandbox (December 26, 2026)
+
+Extensions that name no `programs` run under a macOS Seatbelt profile. Node's [permission model](https://nodejs.org/api/permissions.html) was not used: its documentation says it does not protect against malicious code. Extensions that name programs stay unconfined, because `git` and `glab` need the person's files, accounts and network, and a profile wide enough for them would promise more than it holds. Checked on macOS 27 with Electron 45.6.1's helper and Node 26.15.1. Linux has no sandbox yet.

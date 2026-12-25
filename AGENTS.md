@@ -6,7 +6,7 @@ Yokai is a new, desktop-first, general-purpose AI agent harness. Do not assume a
 - Keep domain integrations outside core. First-party extensions use the same public SDK as community extensions.
 - Use strict TypeScript, explicit contracts, runtime validation at IPC and extension boundaries, cancellation, structured errors, and tests.
 - Keep Electron renderer unprivileged; use a narrow typed preload bridge. Never expose raw IPC, Node or credentials to webviews.
-- Treat extension processes as trusted executable code until enforceable sandboxing exists. Do not advertise process separation as a security boundary.
+- Treat extension processes as trusted executable code: only those that name no programs are sandboxed, and only on macOS. Do not advertise process separation as a security boundary.
 - Keep agent and model integrations behind adapters; negotiate capabilities rather than assume parity. Do not extract credentials from existing applications.
 - Use mocks for automated external-agent and connector tests. Never post reviews, mutate tickets, install agents or access real secrets in tests.
 - Verify dependency APIs against current official docs before using them; record versions and assumptions. Do not invent APIs.

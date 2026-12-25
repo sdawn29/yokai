@@ -249,13 +249,16 @@ export async function togglePlan(page: Page) {
 // Tokens are kept in memory, so no test touches the Keychain. The service loads the module with `import()`,
 // which only a module hook sees. The stub marks a file, and the test fails unless it was the one used.
 export const memoryKeychain = (marker: string) => inService((marker) => {
-  const stub = `import { writeFileSync } from 'node:fs';
-    const kept = new Map();
+  const stub = `import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+    const file = ${JSON.stringify(marker)};
+    // Kept in the marker file, so it is still there after a restart.
+    const kept = new Map(existsSync(file) ? JSON.parse(readFileSync(file, 'utf8') || '[]') : []);
+    const save = () => writeFileSync(file, JSON.stringify([...kept]));
     export class AsyncEntry {
       constructor(service, account) { this.key = service + ' ' + account; }
       async getPassword() { return kept.get(this.key) ?? null; }
-      async setPassword(value) { kept.set(this.key, value); writeFileSync(${JSON.stringify(marker)}, ''); }
-      async deleteCredential() { return kept.delete(this.key); }
+      async setPassword(value) { kept.set(this.key, value); save(); }
+      async deleteCredential() { const had = kept.delete(this.key); save(); return had; }
     }`;
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { registerHooks } = require('node:module') as { registerHooks(hooks: {

@@ -1,6 +1,8 @@
 import { use, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { workbenchClient } from '../../../../platform/client';
+import { pictureBox } from '../picture-loading';
+import { rememberSize } from '../remembered-sizes';
 import { ReplyContext } from './context';
 import { fileTarget } from './links';
 
@@ -8,8 +10,12 @@ function Picture({ alt, queryKey, read }: {
   alt: string; queryKey: string[]; read(signal: AbortSignal): Promise<{ dataUrl: string }>;
 }) {
   const image = useQuery({ queryKey, queryFn: ({ signal }) => read(signal), staleTime: Infinity, gcTime: 60_000, retry: false });
-  return image.data ? <img src={image.data.dataUrl} alt={alt} className="block max-h-96 max-w-full rounded-control object-contain" />
-    : <span role="status" className="text-xs text-muted">{image.error ? `Couldn’t show this picture. ${image.error.message}` : 'Loading picture'}</span>;
+  const sizeKey = `picture:${queryKey.join(':')}`;
+  return image.data ? <img src={image.data.dataUrl} alt={alt} className="block max-h-96 max-w-full rounded-control object-contain"
+    onLoad={({ currentTarget }) => rememberSize(sizeKey, [currentTarget.naturalWidth, currentTarget.naturalHeight])} />
+    // Spans only: a picture sits inside a paragraph.
+    : <span role="status" className="inline-block max-w-full overflow-hidden text-xs text-muted" style={image.error ? undefined : pictureBox(sizeKey)}>
+      {image.error ? `Couldn’t show this picture. ${image.error.message}` : 'Loading picture'}</span>;
 }
 
 /** A picture from the web is asked for only when you say so, since its address can carry what an agent has read. */

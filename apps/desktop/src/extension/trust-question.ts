@@ -2,6 +2,7 @@ import type { ExtensionManifest } from '@yokai/sdk';
 import type { Confirmation, ConfirmationRow } from '@yokai/workbench-contract';
 import { visible } from '../agents/approval-view';
 import type { Candidate } from './discovery';
+import { confines } from './sandbox';
 import type { Declared, Trusted } from './trust-store';
 
 export const declaredBy = ({ version, programs = [], reviews = false, writes = false, credential }: ExtensionManifest): Declared =>
@@ -19,10 +20,12 @@ function abilities({ programs, reviews, writes, endpoint }: Omit<Declared, 'vers
 }
 
 /** Asks to trust an extension, or to trust it again, with what is new since `saved` first. */
-export function extensionQuestion({ manifest, root }: Candidate, saved?: Trusted): Confirmation {
+export function extensionQuestion({ manifest, root }: Candidate, saved?: Trusted, platform = process.platform): Confirmation {
   const now = declaredBy(manifest);
   const before = saved?.id === manifest.id ? saved.declared : undefined;
-  const account: ConfirmationRow = { icon: 'account', title: 'Runs as you', note: 'Its code can use your files, network and programs' };
+  const account: ConfirmationRow = confines(manifest, platform)
+    ? { icon: 'sandbox', title: 'Runs in a sandbox', note: 'Its code cannot read your files, use the network or run programs' }
+    : { icon: 'account', title: 'Runs as you', note: 'Its code can use your files, network and programs' };
   const added = before ? abilities({
     programs: now.programs.filter((name) => !before.programs.includes(name)),
     reviews: now.reviews && !before.reviews,

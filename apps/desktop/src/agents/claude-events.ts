@@ -48,6 +48,10 @@ export function claudeEvents(context: TurnContext, plan: ReturnType<typeof claud
       } else if (message.type === 'stream_event') {
         const { event } = message;
         if (event.type === 'message_start') current = event.message.id;
+        // A page takes a while to write, so its call is shown as it starts rather than once its HTML is whole.
+        if (event.type === 'content_block_start' && event.content_block.type === 'tool_use' && event.content_block.name === 'mcp__yokai__show_html') {
+          tools.use(event.content_block);
+        }
         if (event.type !== 'content_block_delta') return undefined;
         if (event.delta.type === 'text_delta') {
           if (current) streamed.add(current);

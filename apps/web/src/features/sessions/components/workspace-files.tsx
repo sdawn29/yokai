@@ -60,8 +60,10 @@ function FileItems({ items, directories, expanded, marks }: {
 type Selection = { kind: 'activity'; activity: ActivitySelection }
   | { kind: 'workspace'; path: string; line?: number; scroll?: WorkspaceScroll; restored?: true; reveal?: true };
 
-export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPane, onActivityHandled, onPathsChange }: {
+export function WorkspaceFiles({ scope, elsewhere, tab, openTabs, activity, opened, savedPane, onActivityHandled, onPathsChange }: {
   scope: WorkspaceScope;
+  /** The files are on a paired Mac, so no editor here can open them. */
+  elsewhere?: boolean;
   /** The Files tab being shown. Each has its own file; the tree is shared. */
   tab: WorkspaceFilesTab;
   openTabs: readonly WorkspacePaneTab[];
@@ -378,7 +380,7 @@ export function WorkspaceFiles({ scope, tab, openTabs, activity, opened, savedPa
           if (preview) next.delete(shown.file!.path); else next.add(shown.file!.path);
           return next;
         })} />}
-        {workbenchClient.mode === 'desktop' && !remote && shown?.file && <EditorMenu
+        {workbenchClient.mode === 'desktop' && !remote && !elsewhere && shown?.file && <EditorMenu
           open={(editor) => { setEditorError(undefined); return workbenchClient.app.openInEditor({ scope, path: shown.file!.path, editor }); }}
           onError={(error) => setEditorError(error instanceof Error ? error.message : 'Could not open the file.')} />}
         <CopyButton label="Copy path" onCopy={() => navigator.clipboard.writeText(shown?.file?.path ?? previewPath)} />

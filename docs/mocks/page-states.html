@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Pages in a reply: writing, cut off and whole</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; corner-shape: squircle; }
+  body { margin: 0; padding: 32px; background: #0f0f0f; color: #ececec; font: 13px/20px system-ui, sans-serif; }
+  main { display: grid; gap: 32px; max-width: 720px; margin: auto; }
+  h2 { margin: 0 0 8px; font-size: 13px; }
+  .bone { height: 12px; border-radius: 6px; background: #222; margin-top: 12px; }
+  .page { height: 160px; background: #191919; border-radius: 10px; }
+  .fade { display: flex; justify-content: center; align-items: end; height: 64px; margin-top: -64px; padding-bottom: 8px; position: relative; background: linear-gradient(transparent, #0f0f0f); }
+  .after { display: flex; justify-content: center; padding-top: 8px; }
+  button { font: inherit; color: inherit; background: #222; border: 0; border-radius: 10px; height: 28px; padding: 0 12px; }
+  .muted { color: #999; }
+</style>
+<main>
+  <section><h2>Being written</h2><div class="muted">Writing page</div><div class="bone"></div><div class="bone" style="width:80%"></div><div class="bone" style="width:60%"></div></section>
+  <section><h2>Cut off</h2><div class="page"></div><div class="fade"><button>&#8964; Show full page</button></div></section>
+  <section><h2>Whole</h2><div class="page" style="height:320px"></div><div class="after"><button>&#8963; Show less</button></div></section>
+</main>
+</html>

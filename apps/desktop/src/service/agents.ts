@@ -1,4 +1,5 @@
 /** The live threads, and what they do outside the window: history, notifications, desktop state. */
+import { terminalOutput } from '@yokai/workbench-contract/channels';
 import { mockAgent } from '../agents/mock-adapter';
 import { createAgentFeed } from '../agents/agent-feed';
 import { AgentSessions } from '../agents/sessions';
@@ -10,12 +11,12 @@ import { needingAnswer, notices, running } from '../agents/attention';
 import type { Notice } from '../agents/attention';
 import { desktopLimits } from '../config/constants';
 import { agentChanged } from '@yokai/workbench-contract/channels';
-import { machines, remote } from './remote-access';
+import { machines, remote, machineThreads } from './remote-access';
 import { Relay } from './remote/relay';
 import { projectRemotes } from './project-remotes';
 import { folderTrust, log, preferences, storage } from './runtime';
 import { sourceFolder } from '../projects/worktree';
-import { desktopHost, publish } from './host';
+import { desktopHost, publish, publishToWindow } from './host';
 import type { DesktopState } from './host';
 import { configureExternalProvider, nativeProvider } from './providers';
 
@@ -33,7 +34,8 @@ export const agentFeed = createAgentFeed((update) => publish.event(agentChanged,
 
 /** The paired Macs' threads, among this one's. */
 export const relay = new Relay({
-  machines, localProjects: projectRemotes, changed: () => agentFeed.touch(),
+  machines, threads: machineThreads, localProjects: projectRemotes, changed: () => agentFeed.touch(),
+  output: (event) => publishToWindow(terminalOutput, event),
   confirm: async (question) => await desktopHost()?.confirm(question) ?? false,
 });
 

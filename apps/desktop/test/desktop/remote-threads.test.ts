@@ -23,6 +23,7 @@ test('a project is cloned to a paired Mac, and a thread runs there and moves bot
   Object.assign(process.env, { YOKAI_REMOTE_PORT: '0', YOKAI_REMOTE_BIND: '127.0.0.1' });
   const other = await launchWorkbench(context, false, true, {
     settingsMode: true,
+    terminal: true,
     // Its Git reaches the made-up address in the local repository, so nothing goes on the network.
     prepareProfile: async (profile) => {
       await mkdir(path.join(profile, 'tools'), { recursive: true });
@@ -47,7 +48,7 @@ exec /usr/bin/git "$@"
   const link = await other.page.evaluate(async () => (await (window as unknown as Api).yokai.startPairing()).value.machineLink);
 
   // With a home of its own too, so a moved thread's worktree stays out of the real one.
-  const { application, page, profile } = await launchWorkbench(context, false, true, { service: memoryKeychain(path.join(folder, 'stub-used')), askTrust: false, terminal: true });
+  const { application, page, profile, relaunch } = await launchWorkbench(context, false, true, { service: memoryKeychain(path.join(folder, 'stub-used')), askTrust: false, terminal: true });
   const shot = async (name: string) => {
     if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.YOKAI_SCREENSHOTS, name + '.png') });
   };
@@ -99,6 +100,46 @@ exec /usr/bin/git "$@"
   const clone = path.join(other.profile, 'Developer', 'site');
   await writeFile(path.join(clone, 'a.txt'), 'changed\n');
   await writeFile(path.join(clone, 'notes.txt'), 'new\n');
+
+  // Its changes and files are read from over there.
+  if (await button('Expand right sidebar').isVisible()) await button('Expand right sidebar').click();
+  const pane = page.locator('#home-utility');
+  await pane.getByRole('button', { name: /^Changes/ }).click();
+  await pane.getByRole('tab', { name: 'Changes', exact: true, selected: true }).waitFor();
+  await pane.getByRole('tablist', { name: 'Changes shown', exact: true }).getByRole('tab', { name: /^Uncommitted/ }).click();
+  await pane.getByText('changed', { exact: true }).waitFor({ timeout: 15_000 });
+  await shot('remote-4b-changes');
+  await pane.getByRole('button', { name: 'Add to the side pane' }).click();
+  await page.getByRole('menuitem', { name: /^Files/ }).click();
+  await pane.getByRole('tree', { name: 'Workspace file tree' }).getByRole('treeitem', { name: 'site', exact: true }).click({ timeout: 15_000 });
+  await pane.getByRole('tree', { name: 'Workspace file tree' }).getByRole('treeitem', { name: 'notes.txt' }).click({ timeout: 15_000 });
+  await pane.getByText('new', { exact: true }).waitFor({ timeout: 15_000 });
+  await shot('remote-4c-files');
+  assert.equal(await pane.getByRole('button', { name: /^Open in/ }).count(), 0);
+
+  // Its terminal is a shell over there, and what is typed arrives in order.
+  await pane.getByRole('button', { name: 'Add to the side pane' }).click();
+  await page.getByRole('menuitem', { name: /^Terminal/ }).click();
+  const screen = pane.locator('.xterm-rows');
+  await pane.getByRole('region', { name: 'Terminal' }).locator('textarea').focus();
+  await page.keyboard.type('echo shell-$((40+2)) && cat notes.txt && pwd > where.txt');
+  await page.keyboard.press('Enter');
+  await screen.filter({ hasText: 'shell-42' }).filter({ hasText: 'new' }).waitFor({ timeout: 15_000 });
+  await shot('remote-4d-terminal');
+  const where = await readFile(path.join(clone, 'where.txt'), 'utf8');
+  assert.match(where, /Developer\/site\n$/);
+  await rm(path.join(clone, 'where.txt'));
+
+  // A fork is made over there too, and shares its files.
+  await log.getByRole('button', { name: 'Fork conversation' }).first().press('Enter');
+  await page.getByRole('heading', { name: /^Fork · / }).waitFor({ timeout: 20_000 });
+  await page.getByRole('img', { name: 'On mac-mini' }).nth(1).waitFor();
+  await shot('remote-4e-fork');
+  await button('Thread actions').click();
+  await page.getByRole('menuitem', { name: 'Delete thread' }).click();
+  await page.getByRole('dialog').or(page.getByRole('alertdialog')).getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('heading', { name: /^Fork · / }).waitFor({ state: 'hidden', timeout: 20_000 });
+  await page.getByRole('link', { name: /^hello/ }).click();
   await button('Continue on Local').click();
   const move = page.getByRole('dialog', { name: 'Continue on Local' });
   await move.getByText(/including 2 uncommitted files/).waitFor({ timeout: 15_000 });
@@ -139,4 +180,18 @@ exec /usr/bin/git "$@"
   await shot('remote-8-reconnecting');
   await page.getByText('mac-mini is offline. Wake it, or choose another machine.').waitFor({ timeout: 60_000 });
   await shot('remote-9-offline');
+
+  // Quit and started again with that Mac still away, its threads are still listed, without what was said.
+  const saved = await readFile(path.join(profile, 'machine-threads.json'), 'utf8');
+  assert.match(saved, /"title":"hello"/);
+  assert.doesNotMatch(saved, /Codex turn|"turns"/);
+  const again = await relaunch();
+  const rows = again.getByRole('group', { name: 'site', exact: true }).getByRole('link', { name: /^hello/ });
+  await again.getByText('Offline', { exact: true }).waitFor({ timeout: 60_000 });
+  assert.equal(await rows.count(), 3);
+  await rows.filter({ hasText: 'Offline' }).click();
+  await again.getByText('This conversation is on mac-mini. It shows here once that Mac can be reached.').waitFor();
+  await again.getByText('mac-mini is offline. Wake it, or choose another machine.').waitFor();
+  assert.equal(await again.getByText(/is unavailable/).count(), 0);
+  if (process.env.YOKAI_SCREENSHOTS) await again.screenshot({ path: path.join(process.env.YOKAI_SCREENSHOTS, 'remote-10-restarted.png') });
 });

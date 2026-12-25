@@ -37,7 +37,7 @@ export const macWindowChrome = {
   minimumSidebarWidth: 252,
 } as const;
 
-export type ConfirmationIcon = 'account' | 'agents' | 'git' | 'hook' | 'program' | 'rule' | 'server' | 'settings' | 'token' | 'write';
+export type ConfirmationIcon = 'account' | 'agents' | 'git' | 'hook' | 'program' | 'rule' | 'sandbox' | 'server' | 'settings' | 'token' | 'write';
 
 /** One thing that agreeing lets run. */
 export interface ConfirmationRow {

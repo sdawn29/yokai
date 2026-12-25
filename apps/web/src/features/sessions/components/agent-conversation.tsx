@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario, offeredNativeAgents, replyParts } from '@yokai/workbench-contract';
 import type { AccessLevel, AgentModelSettings, AgentSessionView, MockScenario, NativeModels, AgentAttachment } from '@yokai/workbench-contract';
-import { ArrowDownIcon, Button, ClockIcon, IconButton, Select, SlidersIcon, StopIcon, Tooltip, Notice, XIcon, FolderAddIcon, LaptopIcon } from '@yokai/ui';
+import { ArrowDownIcon, Button, ClockIcon, IconButton, Select, SlidersIcon, StopIcon, Tooltip, Notice, XIcon, FolderAddIcon, LaptopIcon, Loading, Widget } from '@yokai/ui';
 import { useAgentSnapshot } from '../data/agent-queries';
 import { MachineStatus } from './machine-status';
 import { movesTo } from '../thread-moves';
@@ -34,6 +34,7 @@ import { PendingQuestion, QuestionRecord } from './question-card';
 import { ChangedFiles } from './changed-files';
 import { TurnImages } from './turn-images';
 import { TurnVisual } from './turn-visuals';
+import { writingPage } from '../call-groups';
 import { LiveStatus, LiveStrip, TurnReaction } from './live-status';
 import { AgentWorkLink, isActive } from './agent-work';
 import { PlanDock } from './plan-dock';
@@ -153,7 +154,8 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const setMoveRequest = useSessionPreview((state) => state.setMoveRequest);
   // A thread on a paired Mac can come back once it is at rest.
   const movesBack = !phone && !fromDevice && elsewhere?.state === 'connected' && movesTo(session, undefined).length > 0 && session.turns.at(-1)?.status !== 'running';
-  const providerUnavailable = isExternalAgent(session.provider) && !available[session.provider];
+  // A Mac that cannot be reached says nothing about its agents, and the line above the box says why.
+  const providerUnavailable = !gone && isExternalAgent(session.provider) && !available[session.provider];
   const movedTo = session.movedTo;
   const canUseTranscript = !movedTo && session.historyOnly && isExternalAgent(session.provider) && session.turns.length > 0;
   // With no saved session to reconnect to, the transcript is the only way on, so there is nothing to ask.
@@ -295,7 +297,9 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       role="log" aria-label="Agent conversation" aria-live="off" tabIndex={0}
       onScroll={onScroll} onClickCapture={onClickCapture}>
       <div className="conversation-column flex min-h-40 shrink-0 grow flex-col gap-8 py-6">
-        {session.turns.length === 0 && <div className="m-auto max-w-sm text-center">
+        {session.turns.length === 0 && gone && <p className="m-auto max-w-sm text-center text-ui text-muted">
+          This conversation is on {elsewhere!.name}. It shows here once that Mac can be reached.</p>}
+        {session.turns.length === 0 && !gone && <div className="m-auto max-w-sm text-center">
           <span className="mb-2 flex justify-center"><YokaiMark size={40} /></span>
           <h2 className="ui-section-title">{!isMock ? `Start a ${providerName} conversation` : 'Try the mock agent'}</h2>
           <p className="mt-2 text-ui text-muted">{!isMock
@@ -334,6 +338,8 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
                   <MarkdownReply text={part.text} streaming={turn.status === 'running'} />
                 </div>;
               })}
+              {/* Where the page will land. */}
+              {writingPage(turn) && <Widget><Loading className="min-h-40">Writing page</Loading></Widget>}
               {turn.proposedPlan && <ProposedPlan proposal={turn.proposedPlan} running={turn.status === 'running'}
                 actions={canPlan && canFork && turn === latest && !session.contextLimitReached && !composerDisabled ? {
                   implement: () => {
@@ -470,7 +476,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       access={accessChoice}
       plan={planSwitch && { ...planSwitch, disabled: busy || (canPlan && configuringModel) }}
       ask={askSwitch && { ...askSwitch, disabled: busy }}
-      draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput} files={elsewhere ? undefined : { kind: 'thread', sessionId: session.id }}
+      draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput} files={elsewhere && elsewhere.state !== 'connected' ? undefined : { kind: 'thread', sessionId: session.id }}
       limit={agentLimits.prompt} disabled={composerDisabled} followUp={queueing ? 'queue' : canSteer ? 'steer' : undefined}
       sending={steering.isPending}
       placeholder={queueing ? 'Queue a message for after this response' : canSteer ? 'Guide the current response' : askSwitch?.active ? 'Ask about the code' : planSwitch?.active ? 'Describe what to plan or revise' : !isMock ? `Message ${providerName}` : 'Message the mock agent'}
@@ -501,7 +507,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
           <LaptopIcon size={16} /><span className="ui-chip-words">{elsewhere.name}</span></span>}
         {session.projectId && !phone && !elsewhere && <span className="ui-chip" title={`${session.worktree ? 'Worktree' : 'Local'}. A thread stays where it started`}>
           {session.worktree ? <FolderAddIcon size={16} /> : <LaptopIcon size={16} />}<span className="ui-chip-words">{session.worktree ? 'Worktree' : 'Local'}</span></span>}
-        {session.projectId && !phone && !elsewhere && <ComposerBranch scope={{ kind: 'thread', sessionId: session.id }} stamp={`${active?.id ?? ''}:${busy}`} />}</>}
+        {session.projectId && !phone && (!elsewhere || elsewhere.state === 'connected') && <ComposerBranch scope={{ kind: 'thread', sessionId: session.id }} stamp={`${active?.id ?? ''}:${busy}`} />}</>}
       options={!isMock || groups.length > 1 ? <ModelPicker value={modelValue} machineId={elsewhere?.id} disabled={busy || pickerLocked}
         agents={groups} settings={session.modelSettings} scope={{ kind: 'thread', sessionId: session.id }}
         switchNotice={session.turns.length ? 'Switching agent starts a fresh session.' : undefined}

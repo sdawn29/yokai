@@ -9,6 +9,7 @@ import { FolderStore } from '../extension/folder-store';
 import { TrustStore } from '../extension/trust-store';
 import { declaredBy, extensionQuestion } from '../extension/trust-question';
 import { programEnvironment } from '../extension/program-environment';
+import { confines } from '../extension/sandbox';
 import { startExtensionHost } from '../extension/start-host';
 import { CredentialBroker } from '../extension/credential-broker';
 import { macKeychain } from '../extension/keychain';
@@ -49,7 +50,7 @@ export const manager = new ExtensionManager(
   async ({ root, manifest }) => {
     const env = await programEnvironment(manifest.programs, process.env,
       setupConfig.fallbackDirectories, setupConfig.systemDirectories);
-    return startExtensionHost(root, env, launch().helper);
+    return startExtensionHost(root, env, launch().helper, confines(manifest));
   },
   () => {
     snapshotTimer ??= setTimeout(() => {

@@ -114,6 +114,9 @@ test('an extension asked about again shows what is new first', () => {
   const fresh = extensionQuestion(candidate);
   assert.equal(fresh.title, 'Trust One?');
   assert.deepEqual(titles(fresh), [['What it can do', 'Runs as you', 'Runs glab and git', 'Asks your agents to write text']]);
+  const contained = { ...candidate, manifest: { ...candidate.manifest, programs: [] } };
+  assert.equal(titles(extensionQuestion(contained, undefined, 'darwin'))[0]?.[1], 'Runs in a sandbox');
+  assert.equal(titles(extensionQuestion(contained, undefined, 'linux'))[0]?.[1], 'Runs as you');
 
   const saved = { id: 'fixture.one', root: '/one', hash: 'a'.repeat(64), enabled: true };
   const again = extensionQuestion(candidate, { ...saved, declared: { version: '1.0.0', programs: ['git'], reviews: false, writes: false } });

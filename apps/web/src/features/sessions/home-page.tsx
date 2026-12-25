@@ -298,9 +298,9 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
 
   const terminalSessionId = desktop ? workspaceSessionId : undefined;
   // The same tabs the pane lists, so a key and a click agree.
-  const openTabs = utilityTabs.filter((value) => isFilesTab(value) || (viewOfTab(value) ? paneViews.some(({ id }) => id === viewOfTab(value))
+  const openTabs = utilityTabs.filter((value) => isFilesTab(value) || (viewOfTab(value) ? !agent?.machine && paneViews.some(({ id }) => id === viewOfTab(value))
     : value === 'subagents' ? Boolean(terminalSessionId)
-    : isTerminalTab(value) ? Boolean(terminalSessionId && !agent?.machine) : value === (desktop ? 'changes' : 'browser')));
+    : isTerminalTab(value) ? Boolean(terminalSessionId) : value === (desktop ? 'changes' : 'browser')));
   const activeTab = openTabs.includes(utilityTab) ? utilityTab : openTabs[0];
   function stepTab(by: 1 | -1) {
     const next = openTabs[(openTabs.indexOf(activeTab!) + by + openTabs.length) % openTabs.length];
@@ -357,7 +357,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   useShortcut('side.previousTab', severalTabs ? () => stepTab(-1) : undefined);
   useShortcut('side.nextTab', severalTabs ? () => stepTab(1) : undefined);
   useShortcut('side.closeTab', sidebarOpen && activeTab ? () => void closeTab(activeTab) : undefined);
-  useShortcut('side.terminal', terminalSessionId && !agent?.machine ? showTerminal : undefined);
+  useShortcut('side.terminal', terminalSessionId ? showTerminal : undefined);
 
   const parent = overview ? project && 'Projects' : draft ? project?.name
     : sessionProject?.name ?? (sample ? 'Sample session' : undefined);
@@ -386,7 +386,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       onClose: closeUtility,
       size: workspaceSessionId ? { sessionId: workspaceSessionId, width: savedPane?.width, onCommit: (width) => updateUtility({ width }) } : undefined,
       content: (view) => (sidebarOpen || view.peeking) && <HomeUtility view={view} key={workspaceProjectId ?? (workspaceSessionId && `${workspaceSessionId}:${agent?.projectId ?? agent?.provider}`)}
-        elsewhere={Boolean(agent?.machine)} scope={scope} savedFilesPane={savedPane} turn={earlierTurn ?? latestTurn}
+        elsewhere={agent?.machine?.state} scope={scope} savedFilesPane={savedPane} turn={earlierTurn ?? latestTurn}
         earlierTurn={Boolean(earlierTurn)} onLatestTurn={() => setViewedTurn(undefined)} onOpenActivity={openActivityFile} tabs={utilityTabs} tab={utilityTab} onPaneChange={(patch) => void updateUtility(patch)} onCloseTab={(closed) => void closeTab(closed)} work={agent?.work}
         onActivityHandled={onActivityHandled} onLinkedHandled={onLinkedHandled}
         linkedFile={scope && linkedFile?.scope === scope ? linkedFile : undefined} activityFile={agent && activityFile?.request.sessionId === agent.id ? activityFile : undefined}

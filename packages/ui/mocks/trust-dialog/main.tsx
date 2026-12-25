@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import claudeLogo from '../../../../apps/web/src/features/sessions/assets/claude.svg';
-import {
+import { ShieldKeyholeIcon,
   BlocksIcon, BranchIcon, Button, Chevron, FolderIcon, HandIcon, LightningIcon, LockIcon, Notice, PageGroup, PencilIcon, PlugIcon,
   Segments, StatusLabel, SubagentsIcon, TerminalIcon, UserIcon,
 } from '../../src';
@@ -48,6 +48,7 @@ const mcp: Row = { Icon: PlugIcon, title: '1 MCP server', note: 'Starts with Cla
 const rules: Row = { Icon: HandIcon, title: '3 allowed commands', note: 'Cursor runs these without asking', file: '.cursor/cli.json', runs: ['Shell(pnpm)', 'Shell(git)', 'Shell(docker)'] };
 const gitHooks: Row = { Icon: BranchIcon, title: '2 Git hooks', note: 'Run when you or an agent commits or pushes', file: '.husky', runs: ['pre-commit: pnpm lint-staged', 'pre-push: pnpm test'] };
 const account: Row = { Icon: UserIcon, title: 'Runs as you', note: 'Its code can use your files, network and programs' };
+const sandbox: Row = { Icon: ShieldKeyholeIcon, title: 'Runs in a sandbox', note: 'Its code cannot read your files, use the network or run programs' };
 
 const scenes = {
   thread: {
@@ -97,6 +98,16 @@ const scenes = {
     ] }],
     scope: extensionScope, confirm: 'Trust this extension',
     today: { details: ['yokai.gitlab  •  0.1.0', '/Users/sam/extensions/gitlab', 'Runs: glab, git', 'Can ask your agents to review code. Yokai asks you each time.', 'Can ask your agents to write text from what it sends them. Yokai does not ask each time.'], body: extensionToday },
+  },
+  contained: {
+    name: 'Adding a sandboxed extension', about: 'One that names no programs is held in by macOS, so the first row says what it cannot do.', behind: 'extensions',
+    title: 'Trust GitHub?', reason: 'You are adding this extension. Trusting it lets its code run.', where: ['/Users/sam/extensions/github', 'yokai.github  0.1.0'],
+    groups: [{ label: 'What it can do', rows: [
+      sandbox,
+      { Icon: LockIcon, title: 'Uses a token you save', note: 'Yokai sends it to https://api.github.com' },
+    ] }],
+    scope: extensionScope, confirm: 'Trust this extension',
+    today: { details: ['yokai.github  •  0.1.0', '/Users/sam/extensions/github'], body: extensionToday },
   },
   changed: {
     name: 'Extension changed', about: 'Asked at launch. New abilities come first and are marked, so an update is quick to judge.', behind: 'extensions',

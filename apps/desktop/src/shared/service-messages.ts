@@ -10,7 +10,7 @@ const nothing = z.undefined();
 
 // A record, so that an icon added to the contract cannot be left out here and have its question answered no.
 const icons: Record<ConfirmationIcon, true> = {
-  account: true, agents: true, git: true, hook: true, program: true, rule: true, server: true, settings: true, token: true, write: true,
+  account: true, agents: true, git: true, hook: true, program: true, rule: true, sandbox: true, server: true, settings: true, token: true, write: true,
 };
 
 type ConfirmationGroup = NonNullable<Confirmation['groups']>[number];

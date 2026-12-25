@@ -18,7 +18,7 @@ Export `activate(context)` and optionally `deactivate()`. The first command, vie
 
 Commands return `{ message: string }`. Views return `{ blocks: [...] }`; see [Views](#views).
 
-Tools receive JSON values and return JSON values. The worker compiles both schemas with strict Ajv using draft-07 before module activation and validates both invocation boundaries. The workbench runs tools declared side-effect-free and the credential-backed read tool described below. Other read and write declarations are visible metadata. Trusted modules execute with the user's access regardless of that metadata. Enabled tools declared side-effect-free with a bounded object input schema are eligible for native models with tool support and external ACP agents with HTTP MCP support. Each agent invocation requires one-time approval of its exact arguments.
+Tools receive JSON values and return JSON values. The worker compiles both schemas with strict Ajv using draft-07 before module activation and validates both invocation boundaries. The workbench runs tools declared side-effect-free and the credential-backed read tool described below. Other read and write declarations are visible metadata. What a module can reach is set by the [sandbox](#sandbox), not by that metadata. Enabled tools declared side-effect-free with a bounded object input schema are eligible for native models with tool support and external ACP agents with HTTP MCP support. Each agent invocation requires one-time approval of its exact arguments.
 
 ## Views
 
@@ -122,6 +122,16 @@ The service sends a single GET, requires an `application/json` response of at mo
 To authorize one tool instead of a command, declare its ID in `credential.tool` and set its `sideEffects` to `read`. Use a fixed HTTPS origin and a path template whose placeholders occupy entire segments. Names such as `{owner}` refer to top-level fields in the original tool input. The service allows only bounded unreserved strings or positive safe integers as substitutions. An optional literal query in the manifest stays fixed for every invocation. Keep credentials out of the endpoint and query. Declare a JSON media type in `credential.accept.json` and add `credential.accept.text` if the tool also needs text. See the [GitHub manifest](../extensions/github/yokai.json) and [Jira manifest](../extensions/jira/yokai.json).
 
 The user configures the credential from the extension page and runs the tool from the extension's **Tools** tab. The handler may call `getAuthenticatedJson()` and `getAuthenticatedText()` up to three times in sequence against the resolved endpoint. JSON and text are limited to 96 KiB and 60 KiB respectively. The optional tool `resultText` declaration names a string field and display title for text such as a diff. Other result fields remain visible as JSON. A handler can use `ExtensionError` from the SDK to surface an actionable `INVALID_INPUT`, `INVALID_OUTPUT`, or `BUSY` error.
+
+## Sandbox
+
+On macOS, an extension that names no `programs` can read only its own folder and Node's and Yokai's libraries. It has no network, cannot write and cannot start programs. So:
+
+- Keep every file and dependency it needs inside its folder. A dependency linked from elsewhere is refused.
+- Reach a service with a `credential` and `getAuthenticatedJson()`, not `fetch`.
+- The `folder` a view is given names the project; reading it is refused.
+
+An extension that names a program runs with the person's full access. [SECURITY.md](SECURITY.md#extension-sandbox) lists what the sandbox does not cover.
 
 ## Local trust
 
