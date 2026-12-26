@@ -118,6 +118,7 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       readRepositories: (args, options) => run((requestId) => call('readRepositories', { ...args, requestId }), options),
       readBranches: (args, options) => run((requestId) => call('readGitBranches', { ...args, requestId }), options),
       readHistory: (args, options) => run((requestId) => call('readGitHistory', { ...args, requestId }), options),
+      readCommit: (args, options) => run((requestId) => call('readGitCommit', { ...args, requestId }), options),
       runGit: (args, options) => run((requestId) => call('runGitAction', { ...args, requestId }), options),
       writeCommitMessage: (args, options) => run((requestId) => call('writeCommitMessage', { ...args, requestId }), options),
       searchWorkspaceFiles: (args, options) => run((requestId) => call('searchWorkspaceFiles', { ...args, requestId }), options),

@@ -19,13 +19,13 @@ The window is a row of three regions on the canvas color:
 
 | Region | Width | Fill | Contents |
 |---|---|---|---|
-| Left sidebar | 264 px default, resizable (208 to 400) | sidebar | **Find a thread** and New thread held at the top; the threads scroll below; a bottom bar with the Yokai mark (Home), Sidebar options, Extensions and Settings. |
+| Left sidebar | 264 px default, resizable (208 to 400) | sidebar | **New thread** and **Search** rows held at the top, each with its keys; the threads scroll below; a bottom bar with the Yokai mark (Home), Sidebar options, Extensions and Settings. |
 | Workspace | Remaining | canvas | 44 px header with the breadcrumb, the page status and page actions; then the page. |
 | Utility pane (Home only) | 288 px default, resizable | canvas | Browser and Files tabs; in Files, the file header, then the preview and the tree. |
 
 - Toolbars and headers are 44 px tall. The breadcrumb names the section and the page, such as **Settings / Providers / Codex**, with the last part in ink and semibold.
 - Every page (`.page-content`) is centred in the workspace with a 32 px inset (16 px when narrow), starts 24 px below the header and is capped at a readable width: 768 px for thread content inside a shared 832 px column, 760 px for extension, detail and settings pages.
-- Below 960 px the utility pane stays on the right and opens over the workspace, up to 22rem wide; it never moves under the composer. A left sidebar with no room to dock opens over the workspace too. A hidden sidebar can be peeked at: it floats over the workspace as an overlay with no header of its own. Columns inside the pane, such as a file and its tree, stay side by side at every width, except in Changes: below 480 px its file list goes under the diff.
+- Below 960 px the utility pane stays on the right and opens over the workspace, up to 22rem wide; it never moves under the composer. A left sidebar with no room to dock opens over the workspace too. A hidden sidebar can be peeked at: it floats over the workspace as an overlay with no header of its own. Columns inside the pane, such as a file and its tree, stay side by side at every width, except in Changes: below 576 px its file tree lies over the files, and a phone has a layout of its own.
 
 ### On a phone
 
@@ -33,7 +33,7 @@ A paired device below 640 px, and never a narrow desktop window, has a layout of
 
 - **Rooms.** The left sidebar, the page and the right pane are three screens side by side, swiped between or opened with the two buttons in the header. It opens on the page. Something wide, such as a diff or a table, takes the swipe itself.
 - **Threads.** The left room on every page but Settings (`phone-threads.tsx`). First the threads that need you, failed, are working or have a new reply, as 60 px Yokai faces with their state in words, up to eight and whatever the filter. Then the project filter, and every other thread by when it was last worked on, pinned first, with the agent and the start of its newest message. A project's folder opens its overview. Search and New thread float at the bottom, and a new thread starts in the project filtered to.
-- **Workspace.** The right room of a thread or project (`phone-workspace.tsx`), the desktop's side pane with its views in a dock at the bottom: Changes, Files, Terminal, Subagents and More, which holds extension views and new tabs. The header has the way back to the chat, the branch, and the options of the view. Files and terminals get a strip of tabs when there is more than one to choose from; terminals always have it. Changes opens on its first file, with the commit bar above the dock. The dock hides while the keyboard is up.
+- **Workspace.** The right room of a thread or project (`phone-workspace.tsx`), the desktop's side pane with its views in a dock at the bottom: Changes, Files, Terminal, Subagents and More, which holds extension views and new tabs. The header has the way back to the chat, the branch, and nothing else. Files and terminals get a strip of tabs when there is more than one to choose from; terminals always have it. Changes has a layout of its own, described under Changes. The dock hides while the keyboard is up.
 - **Settings.** The left room lists every page in filled groups under a large title, with search above and a button back to the app; a search answers there, editable. A page has a back button to the list, its groups are filled, and a switch or short choice stays beside its words.
 - **Header.** The Threads button, with a dot when another thread needs you, the thread's name and project, which open its menu, and the Workspace button. They float on the page with no bar. A page with a title of its own shows none here.
 - **Island.** One box floats at the bottom of a thread. While an agent works, it says what is happening now, and a tap opens the Summary. An approval or question takes the place of the message, with the Yokai face and 48 px answers. The box grows and shrinks between them. Return starts a new line, and only the button sends.
@@ -292,7 +292,20 @@ The utility pane's tab row holds **Browser** and **Files** as a segmented choice
 
 ### Changes
 
-One 44 px bar of `FlatTabs` (**Last turn**, **Uncommitted**, **Commits**; the chosen tab takes the `selected` fill and the rest are bare text, each with a subtle count after it) and three icon buttons: Refresh, **View options** (a menu with an icon on each row) and the file list. A 32 px context line follows with the branch, ahead and behind, and the totals. A file's header is a `sidebar` fill with no hairline: checkbox (uncommitted only), chevron, icon, name, folder, counts, **Viewed** and the menu. In **Uncommitted** a 48 px bar under a hairline holds select-all, the selected count and the Git button. Below 480 px the tabs keep only the chosen count and Refresh moves into View options. Mocks: `docs/mocks/changes-tab-a.html` (frames) and `docs/mocks/changes-header.html` (header options; flat tabs chosen). Commit detail (its files and diffs) is not built; it needs a history API that returns a commit's files.
+On the desktop it is one layout at every width; it reflows with the pane's own width and has no docked or full-view variant. A paired phone has its own, below. Mocks: `docs/mocks/changes-redesign.html` and `docs/mocks/changes-mobile.html`.
+
+- **Heading.** Two tiers in one. Above, what changed: include all (when committing), expand or collapse all, the source dropdown (**Uncommitted**, **Last turn**, **Commits**) and facts: line totals, conflicts, unread, file count and how many are edited, new or deleted, or how many commits and how many are not pushed. Below, where it goes: folder (with several repositories), branch, ahead and behind or **Up to date**, **Agent working**, the last commit's age and the upstream. A fact with no room drops out whole, the least telling first; none is cut mid-word.
+- **Controls.** The diff layout switch, wrap, the three-dot menu (**Mark all read**, **Refresh changes**) and the file tree toggle. Every other Git action is an icon button left of the next step, which is the one primary button (**Commit 3 files**, **Push**, **Pull**, **Open pull request**, **Continue**). There is no Git dropdown.
+- **Commit.** The button opens the message field under the heading, with **Cancel** and **Commit**.
+- **Files.** An accordion. Each row is a sticky 36 px header: include checkbox, chevron, icon, name, folder, **Unread**, **New** or **Deleted**, line counts and a menu, opening to the diff. Narrow rows drop the folder and the words. The first file starts open, and opening a file reads it. Commits are an accordion of the same kind, holding their files.
+- **File tree.** A 288 px column on the right, shown by default from 576 px of pane width. Narrower, it lies over the files and closes once one is chosen. It has its own filter.
+
+On a phone (below 640 px, served to a paired device):
+
+- **Header.** The island keeps the branch; the right button is the three-dot menu (**Expand all** or **Collapse all**, **Mark all read**, **Refresh changes**). **Uncommitted**, **Last turn** and **Commits** are segments across the whole width. Under them: include all, the file count, totals, unread, the state of the branch, and the file tree button.
+- **Rows.** Two lines: the name over the folder, the line counts over **Unread** and **New** or **Deleted**. Diffs are unified and wrapped; there is no layout switch.
+- **Actions.** A bar floats over the dock with the Git icon buttons and the next step, in thumb's reach.
+- **Sheets.** The file tree and the commit message open as sheets, the latter with **Commit** and **Commit and push**.
 
 ### Extensions
 
@@ -360,7 +373,7 @@ The audit's changes are all in the code as of December 2026:
     - Destructive settings buttons (Delete, Revoke, Reset) use the danger variant, and About's Copy buttons are `CopyButton`. A switch, not an Off and On segment, turns Plan mode on.
     - Search (Command K) is a fixed 420 px panel, shows the highlighted row with the keyboard-focus fill, uses a message icon for threads, a 28 px Close icon and tabs, shows the running ring in place of the search icon while it works, and lists Pin, Navigate and Open as the same keycap and label.
     - Pane tabs always show their full names. The tab strip scrolls sideways instead of shrinking or cutting a name; the selected tab scrolls into view.
-    - In Changes the Commit button and its menu are two buttons, not a split block. A struck name means a deleted file; a file left out of a commit is only dimmed. An empty Files preview uses `EmptyState`.
+    - A struck name means a deleted file; a file left out of a commit is only dimmed. An empty Files preview uses `EmptyState`.
     - A failed turn is the danger notice, never bare red text. The plan row in the message box and Summary both say "Step N of M" while running. Plan progress marks are 4 px squircles and the update dot is a squircle.
     - Pages an agent draws start from a base stylesheet that gives plain buttons the Yokai look and squircle corners.
     - The terminal falls back to an installed Nerd Font for prompt symbols. Bundling a symbols font is not done yet.

@@ -12,14 +12,14 @@ function Counts({ added, removed }: { added: number; removed: number }) {
   </span>;
 }
 
-export function PatchView({ patch, view: forced }: { patch: TurnPatch; view?: 'unified' | 'split' }) {
+export function PatchView({ patch, view: forced, wrap }: { patch: TurnPatch; view?: 'unified' | 'split'; wrap?: boolean }) {
   const chosen = useLayout((state) => state.diffView);
   const view = forced ?? chosen;
   return <>
     {patch.metadata.map((line) => <p key={line} className="px-3 py-1 text-xs wrap-anywhere text-muted">{line}</p>)}
     {patch.hunks.map(({ key, lines }) => <div key={key}>
       <p className="bg-raised px-3 py-1 font-mono text-caption wrap-anywhere text-subtle">{key}</p>
-      <DiffTable view={view} sections={[{ key, lines }]} expanded={new Set()} toggle={() => undefined} activeChange={-1} />
+      <DiffTable view={view} wrap={wrap} sections={[{ key, lines }]} expanded={new Set()} toggle={() => undefined} activeChange={-1} />
     </div>)}
   </>;
 }

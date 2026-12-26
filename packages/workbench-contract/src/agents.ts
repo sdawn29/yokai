@@ -310,7 +310,7 @@ const workspacePath = z.string().min(1).max(4096).refine((path) => !path.include
 const workspaceAncestors = z.array(workspacePath).max(512);
 export const workspaceSearchLimits = { results: 100, scanned: 20_000 } as const;
 export const workspaceChangeLimits = { files: 100, scanned: 500, bytes: 2 * 1024 * 1024 } as const;
-const workspaceChange = z.strictObject({
+export const workspaceChange = z.strictObject({
   path: workspacePath,
   /** `U` is a file a merge or rebase left in conflict. */
   status: z.enum(['A', 'M', 'D', 'U']),
@@ -340,16 +340,11 @@ export const paneViewLimit = 8;
 /** The view a pane tab shows, or nothing for a built-in tab. */
 export const viewOfTab = (tab: string) => tab.startsWith('view:') ? tab.slice(5) : undefined;
 export type WorkspacePaneTab = z.infer<typeof workspacePaneTab>;
-const changesView = {
-  source: z.enum(['turn', 'uncommitted', 'history']).optional(),
-  listHidden: z.boolean().optional(),
-  /** The changed files as one list instead of their folders. */
-  flat: z.boolean().optional(),
-  listWidthPercent: z.number().min(workspaceTreeWidth.min).max(workspaceTreeWidth.max).optional(),
-};
-/** `mark` stands for the file's diff as it was when viewed, so a further edit makes it unviewed again. */
+const changesSource = z.enum(['turn', 'uncommitted', 'history']).optional();
+/** `mark` stands for the file's diff as it was when read, so a further edit makes it unread again. */
 const viewedChange = { path: workspacePath, mark: z.string().min(1).max(32) };
-const changesState = z.strictObject({ ...changesView, viewed: z.array(z.strictObject(viewedChange)).max(viewedChangesLimit).optional() });
+/** Not strict: threads saved by earlier versions also hold how the old file list was laid out. */
+const changesState = z.object({ source: changesSource, viewed: z.array(z.strictObject(viewedChange)).max(viewedChangesLimit).optional() });
 export type ChangesState = z.infer<typeof changesState>;
 const workspaceFilesState = z.strictObject({
   open: z.boolean().optional(),
@@ -717,8 +712,9 @@ export const agentActions = {
       treeScroll: workspaceScroll.optional(),
       treeWidthPercent: workspaceFilesState.shape.treeWidthPercent,
       previewScroll: z.strictObject({ path: workspacePath, scroll: workspaceScroll }).optional(),
-      changes: z.strictObject({ ...changesView,
-        viewed: z.strictObject({ path: viewedChange.path, mark: viewedChange.mark.nullable() }).optional() }).optional(),
+      /** A file whose mark is null is unread again. */
+      changes: z.strictObject({ source: changesSource,
+        viewed: z.array(z.strictObject({ path: viewedChange.path, mark: viewedChange.mark.nullable() })).max(viewedChangesLimit).optional() }).optional(),
     }).refine((args) => Object.entries(args).some(([key, value]) => key !== 'sessionId' && value !== undefined)),
     result: z.null(),
   },

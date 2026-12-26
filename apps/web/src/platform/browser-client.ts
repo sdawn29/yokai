@@ -75,6 +75,7 @@ export const browserClient: WorkbenchClient = {
     readRepositories: desktopOnly,
     readBranches: desktopOnly,
     readHistory: desktopOnly,
+    readCommit: desktopOnly,
     runGit: desktopOnly,
     writeCommitMessage: desktopOnly,
     searchWorkspaceFiles: desktopOnly,

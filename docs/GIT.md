@@ -1,25 +1,24 @@
 # Git workflow
 
-Status: built on December 17, 2026, except [what is left](#what-is-left). Mocks: [mocks/git-workflow.html](mocks/git-workflow.html), [mocks/composer-branch.html](mocks/composer-branch.html).
+Status: built on December 17, 2026, except [what is left](#what-is-left). Mocks: [mocks/changes-redesign.html](mocks/changes-redesign.html), [mocks/composer-branch.html](mocks/composer-branch.html).
 
 The **Changes** tab and the branch chip in the composer let a person review, commit, push, switch branches, undo and open a pull request without leaving Yokai.
 
 ## Where it lives
 
-Git is part of the **Changes** tab. The layout takes its structure from [t3code](https://github.com/pingdotgg/t3code), drawn with Yokai's own components.
+Git is part of the **Changes** tab. The desktop has one layout at every width; a paired phone has a bar of actions over its dock and sheets for the tree and the commit message ([mocks/changes-mobile.html](mocks/changes-mobile.html)).
 
 - **No repository:** **Last turn** still shows the agent's reported edits and opens by default. **Uncommitted** and **Commits** show **Not a Git repository** with **Initialize Git**, which runs `git init` only when the person clicks it. The branch, **Commit** and **Discard changes** are hidden. Every file then shows as added until the first commit, and the actions that need a remote or a commit are disabled.
 - **Several folders:** with more than one repository, a folder dropdown in **Changes** sits before the branch, naming each folder's branch and change count. Diffs, commit, push and branch switching apply to the chosen one. There is no commit across repositories. Folders without Git are listed and offer **Initialize Git**. One repository needs no dropdown.
 - **Several folders, none in Git:** **Uncommitted** and **Commits** show **No Git repositories** and list each folder with its own **Initialize Git**. There is no button to initialize them all. The composer shows no branch chip, only its folder row.
 - **Composer:** with several repositories or folders, a row at the top of the message box replaces the branch chip. Each repository or non-Git folder has a chip with its name, branch and uncommitted count, opening that repository's branches, or **Initialize Git**. The first is where the agent starts. With **New worktree** chosen the chips read **Copied** or **In place** and a caution line says that only the first folder's repository is copied. Folders inside one repository share a chip. Mock: [mocks/composer-folders.html](mocks/composer-folders.html), option B.
-- **Repository bar:** the branch, how far it is ahead or behind, and one Git button whose label follows the state (**Commit**, **Push**, **Sync**, **Resolve**, **Open PR**). Its menu holds the other actions.
-- **View bar:** a scope dropdown (**Last turn**, **Uncommitted**, **Commits**), coloured **Unified** and **Split** icons when the pane is wide enough, collapse all and the file list. Totals sit in the repository bar.
-- **Diffs:** every changed file in one scroll, each under a sticky header that collapses it. The header's checkbox includes the file in the commit. All files start included except new files nothing tracks yet.
-- **File list:** shown as a tree or a flat list, chosen in the view bar while the list is open. Both dropdowns show a chevron.
-- **File tree:** beside the diffs when the pane is wide, in their place when it is narrow. Folders nest and collapse, and a folder holding only one folder shares its row. A filter box matches anywhere in the path; / focuses it, Enter opens the first match and Escape clears it.
-- **Viewed:** each file's menu marks it as viewed, which folds it until its diff changes. The list counts them.
-- **Commit:** a dialog with the branch, the files and an optional message, offering **Commit**, **Commit and push** and **New branch**. It says when the branch is the default one.
-- **Keys**, only while the tab has focus and never while typing: J and K move between files, X includes or excludes, C commits.
+- **Heading:** the branch and how far it is ahead or behind, and one button for the next step (**Commit**, **Push**, **Pull**, **Continue**, **Open pull request**). Every other action (fetch, pull, push, open pull request, stash, apply stash, commit to a new branch, commit and push) is an icon button beside it, shown when it applies. On a tree with uncommitted files, **Apply latest stash** is in the three-dot menu.
+- **Files:** an accordion, each row with a checkbox that includes the file in the commit. All files start included except new files nothing tracks yet.
+- **Commits:** an accordion too. Opening a commit shows the files it changed, for a merge against its first parent, and only those in the workspace's folders. Its menu copies the hash and undoes or reverts it.
+- **File tree:** on the right, beside the files or over them in a narrow pane. Folders nest and collapse, and a folder holding only one folder shares its row. A filter box matches anywhere in the path; / focuses it, Enter opens the first match and Escape clears it.
+- **Read marks:** opening a file marks it read until its diff changes.
+- **Commit:** the button opens the message under the heading, with **Cancel** and **Commit**.
+- **Keys**, only while the tab has focus and never while typing: J and K move between files, X includes or excludes, C writes the message, T shows the tree.
 
 An empty message asks the thread's agent to write one, and **Write message** puts it in the box to read or change first. What the agent is asked can be changed in **Settings → Instructions → Commit message prompt**. With no thread, the message is required.
 
@@ -32,7 +31,7 @@ There is no staging area. Each changed file has a checkbox, and **Commit** recor
 | Initialize, commit | `init`, `add`, `commit -- <paths>`, `switch --create` |
 | Sync | `fetch --all --prune`, `pull` with `--ff-only`, `--rebase` or `--no-rebase`, `push` |
 | Branches | `switch`, `stash push`, `stash pop` |
-| Undo and history | `restore`, `rm --cached`, `reset --soft`, `log`, `revert` |
+| Undo and history | `restore`, `rm --cached`, `reset --soft`, `log`, `diff-tree`, `revert` |
 | Conflicts | `add`, `commit --no-edit`, `rebase --continue`, `merge --abort`, `rebase --abort` |
 | Pull request | none: the host's compare page opens in the browser |
 

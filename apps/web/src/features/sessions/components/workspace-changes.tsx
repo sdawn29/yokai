@@ -1,94 +1,46 @@
-import { emphasize } from '../../../app/workbench-motion';
-import { reducedMotion } from '../../../app/motion';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { changedFiles, diffLines, textLines, turnPatches, workspaceTreeWidth } from '@yokai/workbench-contract';
+import { changedFiles } from '@yokai/workbench-contract';
 import type { Actions, AgentTurnView, ChangesState, GitAction, GitRepository, WorkspaceScope } from '@yokai/workbench-contract';
-import { ActionMenu, ArrowDownIcon, ArrowUpIcon, BranchIcon, Button, CheckIcon, Checkbox, CheckboxIndicator, Chevron, CircleCheckIcon, CollapseIcon,
-  EllipsisIcon, EmptyState, ExpandIcon, FilesPanelIcon, FileTypeIcon, FlatTabs, FolderTypeIcon, ListIcon, Modal, Resizable, ResizableHandle,
-  ResizablePanel, RetryIcon, SlidersIcon, StatusLabel, TreeIcon, IconButton, Notice, Loading, Segments, DiffIcon, FileTextIcon, CopyIcon, TrashIcon } from '@yokai/ui';
-import { turnStamp, useTurnDetails } from '../data/turn-details';
+import { ActionMenu, ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, BranchIcon, Button, CheckIcon, Checkbox, CheckboxIndicator, Chevron, CircleCheckIcon, ClockIcon,
+  CopyIcon, DiffIcon, EllipsisIcon, EmptyState, EyeIcon, FilesPanelIcon, FileTextIcon, FoldAllIcon, FolderTypeIcon, ForkIcon, GlobeIcon, IconButton, LayersIcon,
+  Loading, MessageIcon, Modal, Notice, PullIcon, PushIcon, RetryIcon, Segments, StatusLabel, TrashIcon, UnfoldAllIcon, UnstashIcon, WrapIcon } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import { onPhone, workbenchClient } from '../../../platform/client';
-import { useListMinShare } from './use-list-min-share';
+import { turnStamp, useTurnDetails } from '../data/turn-details';
 import { nameIn, splitName } from './workspace-names';
 import { BranchControl } from './git/branch-control';
-import { CommitDialog } from './git/commit-dialog';
-import type { CommitRequest } from './git/commit-dialog';
-import { Counts, Totals } from './git/counts';
-import { FileDiff, lineLimit } from './git/file-diff';
-import { FileList } from './git/file-list';
+import { fingerprint, gitFiles, turnFiles } from './git/changed-file';
+import { CommitBox, NewBranchDialog, useCommit } from './git/commit-box';
+import type { CommitOptions } from './git/commit-box';
+import { Totals } from './git/counts';
+import { LayoutSwitch } from './git/diff-options';
+import { FileTree } from './git/file-tree';
+import { CommitFold, FileFold } from './git/folds';
 import { GitNotice } from './git/git-notice';
-import { History } from './git/history';
-import { statusName } from './git/types';
+import { filesLabel } from './git/types';
 import type { ChangedFile } from './git/types';
-import { branchLabel, useGitActions, useRepositories } from './git/use-git';
+import { age, branchLabel, useGitActions, useHistory, useRepositories } from './git/use-git';
 import type { GitProblem } from './git/use-git';
 
-/** Below this many pixels the file list takes the diffs' place, and they are drawn unified. */
-const stackBelow = 480;
-/** More files than this start collapsed, so a large change stays quick to open. */
-const openAtFirst = 20;
+/** From this many pixels the file tree stands beside the files. Narrower, it lies over them until a file is chosen. */
+const columnsFrom = 576;
 
 type Source = NonNullable<ChangesState['source']>;
-type Found = Omit<ChangedFile, 'name' | 'mark'>;
-const sourceNames: Record<Source, string> = { turn: 'Last turn', uncommitted: 'Uncommitted', history: 'Commits' };
-
-/** Stands for a file's diff, so a viewed mark lasts until the diff is a different one. */
-function fingerprint({ status, diffs, patch, skipped }: Found) {
-  const text = JSON.stringify([status, skipped, patch, diffs.map(({ before, after }) => [before, after])]);
-  let hash = 2166136261;
-  for (let index = 0; index < text.length; index++) hash = Math.imul(hash ^ text.charCodeAt(index), 16777619);
-  return `${(hash >>> 0).toString(36)}-${text.length.toString(36)}`;
-}
-
-/** What the turn's completed edits touched, with each file's edits in the order they happened. */
-function turnFiles(turn: AgentTurnView | undefined, details: Actions['readTurnDetails']['result'] | undefined): Found[] {
-  // Without the bodies a file's diff, and so whether it was viewed, cannot be told.
-  if (!details) return [];
-  const patches = turnPatches(details.turnDiff);
-  const calls = turn?.toolCalls ?? [];
-  if (patches) return patches.map((patch) => {
-    const edit = calls.find((call) => call.kind === 'edit' && call.status === 'completed' &&
-      call.diffs?.some(({ path }) => path === patch.path));
-    return { path: patch.path, added: patch.added, removed: patch.removed, toolCallId: edit?.id,
-      status: patch.status, patch, diffs: [] };
-  });
-  const edits = calls.filter((call) => call.kind === 'edit' && call.status === 'completed').flatMap((call) => call.diffs ?? []);
-  const texts = details.calls.filter(({ id }) => calls.some((call) => call.id === id && call.kind === 'edit' && call.status === 'completed'))
-    .flatMap((call) => call.diffs ?? []);
-  return changedFiles(calls).map((file) => {
-    const reported = edits.filter(({ path }) => path === file.path);
-    const diffs = texts.filter(({ path }) => path === file.path).map((text, index) => ({ ...reported[index], ...text }));
-    return { ...file, status: reported[0]?.created ? 'A' : 'M', diffs };
-  });
-}
-
-function uncommittedFiles(result: Actions['readWorkspaceChanges']['result'] | undefined): Found[] {
-  return (result?.files ?? []).map(({ path, status, untracked, partlyStaged, before, after, skipped }) => {
-    const flags = { path, status, untracked, partlyStaged };
-    if (skipped) return { ...flags, skipped, diffs: [] };
-    const previous = textLines(before ?? '');
-    const current = textLines(after ?? '');
-    const truncated = previous.length > lineLimit || current.length > lineLimit;
-    const { lines } = diffLines(previous.slice(0, lineLimit), current.slice(0, lineLimit));
-    return {
-      ...flags, diffs: [{ before, after: after ?? '', truncated }],
-      ...(!truncated && { added: lines.filter(({ sign }) => sign === '+').length, removed: lines.filter(({ sign }) => sign === '-').length }),
-    };
-  });
-}
+const sources: Record<Source, { label: string; icon: ReactNode }> = {
+  uncommitted: { label: 'Uncommitted', icon: <DiffIcon size={16} /> },
+  turn: { label: 'Last turn', icon: <MessageIcon size={16} /> },
+  history: { label: 'Commits', icon: <ClockIcon size={16} /> },
+};
 
 const inside = (folder: string, path: string) => path.startsWith(folder.endsWith('/') ? folder : `${folder}/`);
-
-/** Each layout drawn as it looks: removed lines in danger, added lines in positive. */
-function ViewIcon({ view }: { view: 'unified' | 'split' }) {
-  return <svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true">
-    {view === 'unified' ? <><rect x="1" y="1" width="12" height="5.5" rx="1.5" className="fill-danger" /><rect x="1" y="7.5" width="12" height="5.5" rx="1.5" className="fill-positive" /></>
-      : <><rect x="1" y="1" width="5.5" height="12" rx="1.5" className="fill-danger" /><rect x="7.5" y="1" width="5.5" height="12" rx="1.5" className="fill-positive" /></>}
-  </svg>;
+const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
+/** In the order folders and names are read, which the tree shares. */
+function byName(a: ChangedFile, b: ChangedFile) {
+  const [one, two] = [splitName(a.name), splitName(b.name)];
+  return one.folder.localeCompare(two.folder) || one.base.localeCompare(two.base);
 }
 
 function problemTitle({ action, outcome }: GitProblem) {
@@ -101,10 +53,18 @@ function problemTitle({ action, outcome }: GitProblem) {
   return `${names[action] ?? 'The action'} did not finish`;
 }
 
-function NoRepository({ busy, onInit }: { busy: boolean; onInit(): void }) {
-  return <section aria-label="Set up Git" className="p-3"><EmptyState icon={<BranchIcon size={16} />} title="Not a Git repository"
-    description="Set up Git in this folder to track and commit changes."
-    action={<Button variant="primary" disabled={busy} onClick={onInit}>Initialize Git</Button>} /></section>;
+/** Whether the tree has room beside the files. */
+function useRoomy() {
+  const [roomy, setRoomy] = useState(false);
+  const measure = useCallback((element: HTMLElement | null) => {
+    if (!element) return;
+    const update = () => { if (element.clientWidth) setRoomy(element.clientWidth >= columnsFrom); };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return [measure, roomy] as const;
 }
 
 export function WorkspaceChanges({ scope, elsewhere, optionsSlot, saved, turn, earlierTurn, onLatestTurn, onOpenFile, onOpenActivity }: {
@@ -122,33 +82,35 @@ export function WorkspaceChanges({ scope, elsewhere, optionsSlot, saved, turn, e
   onOpenActivity(turnId: string, toolCallId: string, path: string): void;
 }) {
   const phone = onPhone();
-  const [source, setSource] = useState<Source>(saved?.source ?? 'turn');
+  const [chosenSource, setChosenSource] = useState(saved?.source);
   // Another surface, such as the Summary card, can ask for a source while this one is open.
   const askedSource = saved?.source;
-  useEffect(() => { if (askedSource) setSource(askedSource); }, [askedSource]);
-  // Until the person says, a wide pane has the list beside the diffs and a narrow one does not.
-  const [listOpen, setListOpen] = useState(phone || saved?.listHidden === undefined ? undefined : !saved.listHidden);
-  const [flat, setFlat] = useState(saved?.flat ?? false);
-  const [measure, minShare, narrow] = useListMinShare(stackBelow);
-  const stacked = phone || narrow;
-  const [listShare, setListShare] = useState(saved?.listWidthPercent ?? workspaceTreeWidth.initial);
-  const shownShare = Math.max(listShare, minShare);
-  const [viewed, setViewed] = useState(() => new Map(saved?.viewed?.map(({ path, mark }) => [path, mark])));
+  useEffect(() => { if (askedSource) setChosenSource(askedSource); }, [askedSource]);
+  const [measure, roomy] = useRoomy();
+  const [readMarks, setReadMarks] = useState(() => new Map(saved?.viewed?.map(({ path, mark }) => [path, mark])));
   const [selected, setSelected] = useState<string>();
+  /** Where a file was opened or closed by hand. Unset, the first one is open. */
+  const [folds, setFolds] = useState<ReadonlyMap<string, boolean>>(new Map());
+  /** The commit opened; null once it is closed, unset until then. */
+  const [chosenCommit, setChosenCommit] = useState<string | null>();
+  const [treeChoice, setTree] = useState<boolean>();
+  const tree = treeChoice ?? roomy;
+  const [committing, setCommitting] = useState(false);
   const [saveError, setSaveError] = useState<string>();
   const [chosenFolder, setChosenFolder] = useState<string>();
+  /** Set by Commit these files: what is included until the person says otherwise. */
+  const [onlyThese, setOnlyThese] = useState<ReadonlySet<string>>();
   /** Where the person's choice differs from the file's default. */
   const [includedChoice, setIncludedChoice] = useState<ReadonlyMap<string, boolean>>(new Map());
-  const [openChoice, setOpenChoice] = useState<ReadonlyMap<string, boolean>>(new Map());
-  const [committing, setCommitting] = useState(false);
-  const [message, setMessage] = useState('');
-  const [pending, setPending] = useState<string>();
-  const [commitError, setCommitError] = useState<string>();
+  const [namingBranch, setNamingBranch] = useState(false);
   const [discarding, setDiscarding] = useState<ChangedFile>();
   const section = useRef<HTMLElement | null>(null);
-  const layout = useLayout((state) => state.diffView);
-  const setLayout = useLayout((state) => state.setDiffView);
-  const view = stacked ? 'unified' : layout;
+  const treeFilter = useRef<HTMLInputElement>(null);
+  const view = useLayout((state) => state.diffView);
+  const wrap = useLayout((state) => state.diffWrap);
+  const setWrap = useLayout((state) => state.setDiffWrap);
+  // Two columns of code have no room on a phone, and there is no switch for them there.
+  const look = phone ? { view: 'unified' as const, wrap: true } : { view, wrap };
   const attach = useCallback((element: HTMLElement | null) => {
     section.current = element;
     return measure(element);
@@ -161,41 +123,65 @@ export function WorkspaceChanges({ scope, elsewhere, optionsSlot, saved, turn, e
   const repo: GitRepository | undefined = repositories?.find(({ folder }) => folder === chosenFolder)
     ?? repositories?.find((entry) => entry.repository) ?? repositories?.[0];
   const noneHaveGit = repositories?.every((entry) => !entry.repository) ?? false;
+  // Without Git there is still what the agent says it edited.
+  const source: Source = chosenSource ?? (noneHaveGit && scope.kind === 'thread' ? 'turn' : 'uncommitted');
   const roots = useQuery({
     queryKey: ['workspace-roots', scope],
     queryFn: ({ signal }) => workbenchClient.agents.listWorkspaceDirectory({ scope }, { signal }),
   }).data?.entries;
+  const nameOf = useCallback((path: string) => nameIn(roots ?? [], path), [roots]);
   const uncommitted = useQuery({
     // A turn starting or ending is when the folder is most likely to have changed.
     queryKey: ['workspace-changes', scope, turn?.id, turn?.status],
     queryFn: ({ signal }) => workbenchClient.agents.readWorkspaceChanges({ scope }, { signal }),
-    enabled: source === 'uncommitted' || committing, gcTime: 0, placeholderData: keepPreviousData, retry: false,
+    enabled: source === 'uncommitted', gcTime: 0, placeholderData: keepPreviousData, retry: false,
   });
   const edited = Boolean(turn?.patches || turn?.toolCalls?.some((call) => call.kind === 'edit' && call.diffs?.length));
   const details = useTurnDetails({ sessionId: scope.kind === 'thread' ? scope.sessionId : '', turnId: turn?.id ?? '' },
     turnStamp(turn), source === 'turn' && scope.kind === 'thread' && edited);
-  const recorded = useMemo(() => turnFiles(turn, details.data), [turn, details.data]);
-  const read = useMemo(() => uncommittedFiles(uncommitted.data), [uncommitted.data]);
-  const named = (list: Found[]): ChangedFile[] => list.map((file) => ({ ...file, name: nameIn(roots ?? [], file.path), mark: fingerprint(file) }))
-    .sort((a, b) => a.name.localeCompare(b.name));
-  const working = useMemo(() => named(read.filter((file) => !several || Boolean(repo?.folders.some((root) => inside(root, file.path))))),
-    [read, roots, several, repo?.folder]);
-  const turned = useMemo(() => named(recorded), [recorded, roots]);
-  const files = source === 'turn' ? turned : source === 'uncommitted' && repo?.repository !== false ? working : [];
-  const file = files.find(({ path }) => path === selected) ?? files[0];
-  const seen = files.filter(({ path, mark }) => viewed.get(path) === mark).length;
+
+  const files = useMemo(() => {
+    const list = source === 'turn' ? turnFiles(turn, details.data)
+      : source === 'uncommitted' && repo?.repository !== false
+        ? gitFiles(uncommitted.data?.files.filter(({ path }) => !several || repo?.folders.some((root) => inside(root, path)))) : [];
+    return list.map((file): ChangedFile => ({ ...file, name: nameOf(file.path), mark: fingerprint(file) })).sort(byName);
+  }, [source, turn, details.data, uncommitted.data, several, repo?.folder, repo?.repository, nameOf]);
+
+  const failure = source === 'turn' ? edited && !details.data ? details.error : undefined : source === 'uncommitted' ? uncommitted.error : undefined;
+  const loading = !failure && (source === 'turn' ? edited && !details.data
+    : !repositories && !found.error || source === 'uncommitted' && Boolean(repo?.repository) && !uncommitted.data);
+  const noGit = source !== 'turn' && repo && !repo.repository;
+  // With no files to show, the commits take their place.
+  const past = Boolean(repo?.repository) && !failure && (source === 'history' || !loading && !files.length);
+  const history = useHistory(scope, repo?.folder, Boolean(repo?.repository));
+  // Not pushed first, as they are listed.
+  const commits = useMemo(() => [...(history.data ?? [])].sort((a, b) => Number(a.pushed) - Number(b.pushed)), [history.data]);
+  const openedHash = past ? chosenCommit === undefined ? commits[0]?.hash : chosenCommit ?? undefined : undefined;
+  const commitChanges = useQuery({
+    queryKey: ['git', 'commit', scope, repo?.folder, openedHash],
+    queryFn: ({ signal }) => workbenchClient.agents.readCommit({ scope, folder: repo!.folder, hash: openedHash! }, { signal }),
+    enabled: Boolean(repo && openedHash), retry: false, staleTime: Infinity,
+  });
+  const committed = useMemo(() => gitFiles(commitChanges.data?.files).map((file): ChangedFile => ({ ...file, name: nameOf(file.path), mark: '' })).sort(byName),
+    [commitChanges.data, nameOf]);
+
+  /** The files on the page: the source's, or the open commit's. */
+  const list = past ? committed : files;
+  const listKey = past ? openedHash ?? '' : source;
+  const current = list.find(({ path }) => path === selected) ?? list[0];
+  const isOpen = (path: string) => folds.get(`${listKey}:${path}`) ?? path === list[0]?.path;
+  const allOpen = list.length > 0 && list.every(({ path }) => isOpen(path));
 
   const busy = Boolean(git.running) || Boolean(repo?.busy);
-  const writing = source === 'uncommitted' && Boolean(repo?.repository) && !repo?.operation;
-  const included = (entry: ChangedFile) => includedChoice.get(entry.path) ?? !(entry.untracked && repo?.hasCommits);
-  const chosen = working.filter(included);
-  const listed = source !== 'history' && files.length > 0;
-  const showList = listOpen ?? !stacked;
-  const isOpen = (entry: ChangedFile) => openChoice.get(entry.path) ?? files.indexOf(entry) < (phone ? 1 : openAtFirst);
-  const allClosed = files.every((entry) => !isOpen(entry));
-  // A struck name is a deleted file. A file left out of the commit is only dimmed: its checkbox already says so.
-  const quiet = (entry: ChangedFile) => entry.status === 'D' ? 'text-danger line-through' : writing && !included(entry) ? 'text-subtle'
-    : viewed.get(entry.path) === entry.mark ? 'text-subtle' : '';
+  const writing = source === 'uncommitted' && Boolean(repo?.repository) && !repo?.operation && !repo?.conflicts && files.length > 0;
+  const included = (entry: ChangedFile) => includedChoice.get(entry.path) ?? onlyThese?.has(entry.path) ?? !(entry.untracked && repo?.hasCommits);
+  const chosen = writing ? files.filter(included) : [];
+  const commit = useCommit(scope, repo?.folder, git.run);
+  const isRead = (entry: ChangedFile) => readMarks.get(entry.path) === entry.mark;
+  const writingMessage = committing && writing;
+  // What Git refused is said under the heading, which the phone's commit sheet would cover.
+  useEffect(() => { if (phone && git.problem) setCommitting(false); }, [phone, git.problem]);
+  useEffect(() => { if (writingMessage) section.current?.querySelector<HTMLTextAreaElement>('[aria-label="Commit message"]')?.focus(); }, [writingMessage]);
 
   async function remember(changes: NonNullable<Actions['setWorkspaceFilesState']['args']['changes']>) {
     if (scope.kind !== 'thread') return;
@@ -206,287 +192,154 @@ export function WorkspaceChanges({ scope, elsewhere, optionsSlot, saved, turn, e
       setSaveError(error instanceof Error ? error.message : 'Could not save the Changes tab.');
     }
   }
-  function choose(next: Source) {
-    setSource(next);
-    setSelected(undefined);
-    void remember({ source: next });
-  }
-  function toggleViewed(entry: ChangedFile) {
-    const mark = viewed.get(entry.path) === entry.mark ? null : entry.mark;
-    setViewed((current) => {
-      const next = new Map(current);
-      if (mark === null) next.delete(entry.path);
-      else next.set(entry.path, mark);
+  function mark(entries: readonly ChangedFile[], read = true) {
+    if (past) return;
+    const changed = [...new Set(entries)].filter((entry) => isRead(entry) !== read).map((entry) => ({ path: entry.path, mark: read ? entry.mark : null }));
+    if (!changed.length) return;
+    setReadMarks((marks) => {
+      const next = new Map(marks);
+      for (const entry of changed) if (entry.mark === null) next.delete(entry.path); else next.set(entry.path, entry.mark);
       return next;
     });
-    // A file marked as viewed is done with, so it folds away.
-    setOpenChoice((current) => new Map(current).set(entry.path, mark === null));
-    void remember({ viewed: { path: entry.path, mark } });
+    void remember({ viewed: changed });
   }
-  const toggleIncluded = (entry: ChangedFile) => setIncludedChoice((current) => new Map(current).set(entry.path, !included(entry)));
-  function setList(shown: boolean) {
-    setListOpen(shown);
-    if (!phone) void remember({ listHidden: !shown });
+  const setOpen = (entries: readonly ChangedFile[], open: boolean) => setFolds((now) => {
+    const next = new Map(now);
+    for (const { path } of entries) next.set(`${listKey}:${path}`, open);
+    return next;
+  });
+  /** The first file is on screen before anyone chooses it, so the next thing done is what reads it. */
+  const seenFirst = () => list[0] && folds.get(`${listKey}:${list[0].path}`) === undefined ? [list[0]] : [];
+  function toggle(entry: ChangedFile) {
+    const open = !isOpen(entry.path);
+    setSelected(entry.path);
+    mark([...seenFirst(), ...(open ? [entry] : [])]);
+    setOpen([entry], open);
   }
+  /** From the tree or the keys: opens the file and brings it to the top. */
   function reveal(path: string) {
+    const entry = list.find((file) => file.path === path);
+    if (!entry) return;
     setSelected(path);
-    setOpenChoice((current) => new Map(current).set(path, true));
-    // In a narrow pane the list is in the diffs' place, so choosing a file puts them back.
-    if (stacked && showList) setListOpen(false);
+    mark([...seenFirst(), entry]);
+    setOpen([entry], true);
+    // Over the files, the tree has done its job once a file is chosen.
+    if (!roomy) setTree(undefined);
     requestAnimationFrame(() => {
-      const target = section.current?.querySelector<HTMLElement>(`[data-file="${CSS.escape(path)}"]`);
-      target?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'instant' : 'smooth' });
-      if (target?.firstElementChild instanceof HTMLElement) emphasize(target.firstElementChild);
+      const row = section.current?.querySelector<HTMLElement>(`[data-file="${CSS.escape(path)}"]`);
+      row?.scrollIntoView({ block: 'nearest' });
+      row?.querySelector<HTMLElement>('[aria-expanded]')?.focus({ preventScroll: true });
     });
   }
-  function step(by: number) {
-    const at = files.findIndex(({ path }) => path === file?.path);
-    const next = files[Math.max(0, Math.min(files.length - 1, at + by))];
-    if (next) reveal(next.path);
-  }
-
-  function startCommit() {
-    if (source !== 'uncommitted') choose('uncommitted');
-    setCommitError(undefined);
-    setCommitting(true);
-  }
-  async function writeMessage(paths: string[]) {
-    if (!repo || scope.kind !== 'thread') return undefined;
-    setCommitError(undefined);
-    setPending('The agent is writing the message');
-    try {
-      const written = await workbenchClient.agents.writeCommitMessage({ sessionId: scope.sessionId, folder: repo.folder, paths });
-      setMessage(written);
-      return written;
-    } catch (error) {
-      setCommitError(error instanceof Error ? error.message : 'The message could not be written.');
-      return undefined;
-    } finally {
-      setPending(undefined);
-    }
-  }
-  async function commit({ message: typed, push, newBranch }: CommitRequest) {
-    if (!repo) return;
-    const paths = chosen.map(({ path }) => path);
-    setCommitError(undefined);
-    let text = typed.trim();
-    if (!text) {
-      const written = await writeMessage(paths);
-      if (!written) return;
-      text = written;
-    }
-    setPending('Committing');
-    const done = await git.run(repo.folder, { type: 'commit', paths, message: text, push, newBranch });
-    setPending(undefined);
+  function choose(next: Source) {
+    setChosenSource(next);
+    setSelected(undefined);
+    setChosenCommit(undefined);
     setCommitting(false);
-    if (done) {
-      setMessage('');
-      setIncludedChoice(new Map());
-    }
+    void remember({ source: next });
+  }
+  function show(next: Source) {
+    if (next === 'turn') onLatestTurn();
+    choose(next);
+  }
+  const include = (entries: readonly ChangedFile[], value: boolean) => setIncludedChoice((choice) => {
+    const next = new Map(choice);
+    for (const { path } of entries) next.set(path, value);
+    return next;
+  });
+  const chosenPaths = () => chosen.map(({ path }) => path);
+  const canCommit = chosen.length > 0 && !commit.pending && !git.running && (commit.canWrite || Boolean(commit.message.trim()));
+  async function submit(options?: CommitOptions) {
+    if (!canCommit || !await commit.commit(chosenPaths(), options)) return;
+    setOnlyThese(undefined);
+    setIncludedChoice(new Map());
+    setSelected(undefined);
+    setCommitting(false);
+    section.current?.focus({ preventScroll: true });
+  }
+  function closeForm() {
+    setCommitting(false);
+    section.current?.focus({ preventScroll: true });
+  }
+  function startFilter() {
+    setTree(true);
+    requestAnimationFrame(() => treeFilter.current?.focus());
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
     const target = event.target as HTMLElement;
     if (event.metaKey || event.ctrlKey || event.altKey || target.closest('textarea, input, [role="menu"], [role="dialog"]')) return;
-    if (event.key === 'j') step(1);
-    else if (event.key === 'k') step(-1);
-    else if (event.key === '/' && listed) {
-      setList(true);
-      requestAnimationFrame(() => section.current?.querySelector<HTMLInputElement>('[aria-label="Filter files"]')?.focus());
-    } else if (event.key === 'x' && writing && file) toggleIncluded(file);
-    else if (event.key === 'c' && writing && chosen.length && !busy) startCommit();
+    const at = current ? list.indexOf(current) : -1;
+    const next = event.key === 'j' ? list[at + 1] : event.key === 'k' ? list[at - 1] : undefined;
+    if (next) reveal(next.path);
+    else if (event.key === '/' && list.length) startFilter();
+    else if (event.key === 't' && list.length) setTree(!tree);
+    else if (event.key === 'x' && writing && current) include([current], !included(current));
+    else if (event.key === 'c' && writing) setCommitting(true);
+    else if (event.key === 'Escape' && writingMessage) closeForm();
+    else if (event.key === 'Escape' && tree && !roomy) setTree(undefined);
     else return;
     event.preventDefault();
+    event.stopPropagation();
   }
 
-  /* One button whose label follows the repository, with the rest in its menu. */
-  const unpublished = Boolean(repo?.hasRemote && repo.hasCommits && repo.branch && !repo.upstream);
   const run = (action: GitAction) => { if (repo) void git.run(repo.folder, action); };
-  const primary = !repo?.repository ? undefined
-    : repo.conflicts ? { label: 'Resolve', disabled: false, run: () => { const first = working.find(({ status }) => status === 'U'); choose('uncommitted'); if (first) onOpenFile(first.path); } }
-    : repo.operation ? { label: 'Continue', disabled: busy, run: () => run({ type: 'continue' }) }
-    : repo.changes ? { label: 'Commit', disabled: Boolean(git.running) || Boolean(source === 'uncommitted' && uncommitted.data && !chosen.length), run: startCommit }
-    : repo.ahead && repo.behind ? { label: 'Sync', disabled: busy, run: () => run({ type: 'pull', mode: 'rebase' }) }
-    : repo.behind ? { label: 'Sync', disabled: busy, run: () => run({ type: 'pull', mode: 'ff' }) }
-    : repo.ahead || unpublished ? { label: repo.ahead ? `Push ${repo.ahead}` : 'Publish', disabled: Boolean(git.running), run: () => run({ type: 'push' }) }
-    : !elsewhere && repo.hasRemote && !repo.defaultBranch && repo.branch ? { label: 'Open PR', disabled: Boolean(git.running), run: () => run({ type: 'openPullRequest' }) }
-    : { label: 'Commit', disabled: true, run: () => {} };
-  const menu = repo?.repository ? [
-    { value: 'commit', label: 'Commit', disabled: !repo.changes || Boolean(repo.operation) || Boolean(git.running) },
-    { value: 'push', label: 'Push', disabled: !repo.hasRemote || !repo.hasCommits || Boolean(git.running) },
-    { value: 'pull', label: 'Pull', disabled: !repo.upstream || busy },
-    { value: 'fetch', label: 'Fetch', disabled: !repo.hasRemote || Boolean(git.running) },
-    ...(elsewhere ? [] : [{ value: 'openPullRequest', label: 'Open pull request', separated: true, disabled: !repo.hasRemote || !repo.branch || repo.defaultBranch }]),
-    { value: 'stash', label: 'Stash changes', separated: elsewhere, disabled: !repo.changes || !repo.hasCommits || busy },
-    { value: 'unstash', label: 'Apply latest stash', disabled: !repo.hasCommits || busy },
-  ] : [];
-  function onMenu(value: string) {
-    if (value === 'commit') startCommit();
-    else if (value === 'pull') run({ type: 'pull', mode: 'ff' });
-    else run({ type: value as 'push' | 'fetch' | 'openPullRequest' | 'stash' | 'unstash' });
-  }
+  const refresh = () => { void found.refetch(); if (source === 'uncommitted') void uncommitted.refetch(); if (repo?.repository) void history.refetch(); };
+  const refreshing = uncommitted.isFetching || found.isFetching || history.isFetching;
+
+  /* The next thing to do with this repository. Everything else has its own button beside it. */
+  const waiting = source === 'uncommitted' && uncommitted.data ? files.length : repo?.changes ?? 0;
+  const unpublished = Boolean(repo?.hasRemote && repo.hasCommits && repo.branch && !repo.upstream);
+  const pullRequest = !elsewhere && Boolean(repo?.hasRemote && repo.branch && !repo.defaultBranch);
+  const next: { id?: 'pull' | 'push' | 'openPullRequest'; label: string; icon: ReactNode; run(): void; disabled?: boolean; expanded?: boolean } | undefined =
+    !repo?.repository || repo.conflicts ? undefined
+    : repo.operation ? { label: 'Continue', icon: <ArrowRightIcon size={16} />, disabled: busy, run: () => run({ type: 'continue' }) }
+    : writing ? { label: chosen.length ? `Commit ${filesLabel(chosen.length)}` : 'Commit', icon: <CheckIcon size={16} />, disabled: !chosen.length || Boolean(git.running), expanded: committing, run: () => setCommitting(!committing) }
+    : waiting && source === 'turn' && files.length ? { label: 'Commit these files', icon: <CheckIcon size={16} />, run: () => {
+        setOnlyThese(new Set(files.map(({ path }) => path)));
+        setIncludedChoice(new Map());
+        choose('uncommitted');
+        setCommitting(true);
+      } }
+    : waiting && source !== 'uncommitted' ? { label: `Review ${filesLabel(waiting)}`, icon: <DiffIcon size={16} />, run: () => choose('uncommitted') }
+    : repo.ahead && repo.behind ? undefined
+    : repo.behind ? { id: 'pull', label: `Pull ${counted(repo.behind, 'commit')}`, icon: <ArrowDownIcon size={16} />, disabled: busy, run: () => run({ type: 'pull', mode: 'ff' }) }
+    : repo.ahead || unpublished ? { id: 'push', label: repo.ahead ? `Push ${counted(repo.ahead, 'commit')}` : 'Publish branch', icon: <ArrowUpIcon size={16} />, disabled: Boolean(git.running), run: () => run({ type: 'push' }) }
+    : pullRequest ? { id: 'openPullRequest', label: 'Open pull request', icon: <GlobeIcon size={16} />, disabled: Boolean(git.running), run: () => run({ type: 'openPullRequest' }) }
+    : undefined;
+
+  const action = (label: string, icon: ReactNode, onClick: () => void, disabled: boolean) =>
+    <IconButton label={label} side="bottom" disabled={disabled} onClick={onClick}>{icon}</IconButton>;
+  const gitStep = repo?.repository && <span className="flex max-w-full flex-wrap items-center justify-end gap-1">
+    {repo.hasRemote && action('Fetch', <ArrowDownIcon size={16} />, () => run({ type: 'fetch' }), Boolean(git.running))}
+    {next?.id !== 'pull' && Boolean(repo.upstream) && repo.behind > 0 && action('Pull', <PullIcon size={16} />, () => run({ type: 'pull', mode: 'ff' }), busy)}
+    {next?.id !== 'push' && repo.hasRemote && repo.hasCommits && (repo.ahead > 0 || unpublished) && action('Push', <PushIcon size={16} />, () => run({ type: 'push' }), Boolean(git.running))}
+    {next?.id !== 'openPullRequest' && pullRequest && action('Open pull request', <GlobeIcon size={16} />, () => run({ type: 'openPullRequest' }), Boolean(git.running))}
+    {repo.hasCommits && !repo.changes && action('Apply latest stash', <UnstashIcon size={16} />, () => run({ type: 'unstash' }), busy)}
+    {repo.hasCommits && repo.changes > 0 && action('Stash changes', <LayersIcon size={16} />, () => run({ type: 'stash' }), busy)}
+    {writing && <>
+      {action('Commit to a new branch', <ForkIcon size={16} />, () => setNamingBranch(true), !canCommit)}
+      {action('Commit and push', <ArrowUpIcon size={16} />, () => void submit({ push: true }), !canCommit || !repo.hasRemote)}
+    </>}
+    {next && <Button variant="primary" className={phone ? 'flex-1' : '@max-sm:flex-1'} aria-expanded={next.expanded} disabled={next.disabled} onClick={next.run}>{next.icon}{next.label}</Button>}
+  </span>;
 
   const about = (entry: GitRepository) => !entry.repository ? 'No Git'
-    : `${branchLabel(entry)}, ${!entry.changes ? 'no changes' : entry.changes === 1 ? '1 change' : `${entry.changes} changes`}`;
-  const picker = several && repo && <ActionMenu label="Folder" align="start" onAction={(value) => { setChosenFolder(value); setSelected(undefined); git.setProblem(undefined); }}
-    trigger={<span className="flex min-w-0 items-center gap-2 text-xs text-ink"><FolderTypeIcon path={repo.name} open={false} /><span className="truncate font-mono">{repo.name}</span><Chevron /></span>}
-    items={repositories!.map((entry) => ({ value: entry.folder, label: entry.name, detail: about(entry), checked: entry.folder === repo.folder }))} />;
+    : `${branchLabel(entry)}, ${!entry.changes ? 'no changes' : counted(entry.changes, 'change')}`;
+  const picker = several && repo && <span className="flex min-w-0 items-center"><ActionMenu label="Folder" align="start"
+    onAction={(value) => { setChosenFolder(value); setSelected(undefined); setChosenCommit(undefined); git.setProblem(undefined); }}
+    trigger={<span className="flex min-w-0 items-center gap-2 px-1 text-xs text-ink"><FolderTypeIcon path={repo.name} open={false} /><span className="truncate">{repo.name}</span><Chevron /></span>}
+    items={repositories!.map((entry) => ({ value: entry.folder, label: entry.name, detail: about(entry), checked: entry.folder === repo.folder }))} /></span>;
 
   const problem = git.problem && repo && git.problem.folder === repo.folder ? git.problem : undefined;
-  const dismiss = <Button onClick={() => git.setProblem(undefined)}>Dismiss</Button>;
   const command = problem?.action === 'pull' ? 'git pull' : problem?.action === 'fetch' ? 'git fetch' : 'git push';
-
-  const empty = source === 'turn'
-    ? !turn ? 'No turn yet' : files.length ? undefined : !edited || details.data ? 'The last turn edited no files'
-      : details.error ? undefined : 'loading'
-    : uncommitted.error ? undefined : !uncommitted.data || !repositories ? 'loading' : undefined;
-  const failure = source === 'turn' ? turn && !files.length && edited && !details.data ? details.error : undefined : uncommitted.error;
-
-  const diffs = <div className="h-full min-h-0 overflow-auto overscroll-contain">{files.map((entry) => {
-    const open = isOpen(entry);
-    const toolCall = entry.toolCallId;
-    return <section key={`${source}:${entry.path}`} data-file={entry.path} className={phone ? 'rule-b scroll-mt-(--phone-head)' : undefined}>
-      <div className={phone ? `flex min-h-14 items-center gap-1 pe-1 text-xs ${writing ? 'ps-1' : 'ps-4'}`
-        : `sticky top-0 z-10 flex min-h-9 items-center gap-1 ps-1 pe-1 text-xs ${entry.path === file?.path ? 'bg-selected' : 'bg-sidebar'}`}>
-        {writing && <span className="grid size-control shrink-0 place-items-center">
-          <Checkbox aria-label={`Include ${entry.name} in the commit`} checked={included(entry)} onCheckedChange={() => toggleIncluded(entry)}><CheckboxIndicator /></Checkbox>
-        </span>}
-        <Button aria-expanded={open} aria-label={`${entry.name}, ${statusName[entry.status]}`}
-          onClick={() => { setSelected(entry.path); setOpenChoice((current) => new Map(current).set(entry.path, !open)); }}
-          className={phone ? 'min-h-14! min-w-0 flex-1 justify-start! gap-3 px-0! text-start font-normal enabled:hover:bg-transparent!'
-            : 'min-w-0 flex-1 justify-start! gap-2 px-2! text-xs! font-normal enabled:hover:bg-transparent!'}>
-          {phone ? <>
-            <FileTypeIcon path={entry.name} size={20} />
-            <span className="grid min-w-0 flex-1"><span className={`truncate text-ui ${quiet(entry)}`}>{splitName(entry.name).base}</span>
-              {splitName(entry.name).folder && <span className="truncate text-caption text-subtle">{splitName(entry.name).folder}</span>}</span>
-          </> : <>
-            <span className="shrink-0 text-muted"><Chevron open={open} /></span>
-            <FileTypeIcon path={entry.name} />
-            <span className={`min-w-0 truncate font-mono ${quiet(entry)}`}>{splitName(entry.name).base}</span>
-            {!stacked && <span className="min-w-0 shrink-[9999] truncate font-mono text-subtle">{splitName(entry.name).folder}</span>}
-          </>}
-        </Button>
-        <Counts added={entry.added} removed={entry.removed} />
-        {!phone && <IconButton label="Viewed" side="bottom" aria-pressed={viewed.get(entry.path) === entry.mark}
-          onClick={() => toggleViewed(entry)}><CircleCheckIcon size={16} /></IconButton>}
-        <ActionMenu label={`Actions for ${entry.name}`} trigger={<EllipsisIcon size={16} />}
-          onAction={(value) => {
-            if (value === 'discard') setDiscarding(entry);
-            else if (value === 'viewed') toggleViewed(entry);
-            else if (value === 'copy') void workbenchClient.agents.copyReplyCode(entry.path);
-            else if (toolCall && turn) onOpenActivity(turn.id, toolCall, entry.path);
-            else onOpenFile(entry.path);
-          }}
-          items={[
-            ...(phone ? [{ value: 'viewed', label: 'Viewed', icon: <CircleCheckIcon size={16} />, checked: viewed.get(entry.path) === entry.mark }] : []),
-            { value: 'open', label: 'Open in Files', icon: <FileTextIcon size={16} />, disabled: entry.status === 'D' || Boolean(entry.patch && !toolCall) },
-            { value: 'copy', label: 'Copy path', icon: <CopyIcon size={16} /> },
-            ...(source === 'uncommitted' ? [{ value: 'discard', label: 'Discard changes', icon: <TrashIcon size={16} />, danger: true, separated: true, disabled: busy }] : []),
-          ]} />
-      </div>
-      {open && <FileDiff file={entry} view={view} />}
-    </section>;
-  })}</div>;
-
-  const list = <FileList files={files} selected={file?.path} flat={flat} quiet={quiet} seen={seen} onSelect={reveal}
-    limited={source === 'uncommitted' && Boolean(uncommitted.data?.limited)} />;
-
-  const body = source !== 'turn' && repo && !repo.repository
-    ? <div className="min-h-0 flex-1 overflow-auto">{noneHaveGit && several
-      ? <section aria-label="Set up Git" className="p-3">
-        <EmptyState icon={<BranchIcon size={16} />} title="No Git repositories" description="Set up Git in the folders whose changes you want to track." />
-        <ul className="m-0 mt-3 list-none p-0">{repositories!.map((entry) => <li key={entry.folder} className="rule-t flex min-h-11 items-center gap-2">
-          <FolderTypeIcon path={entry.name} open={false} /><span className="min-w-0 flex-1 truncate font-mono text-xs">{entry.name}</span>
-          <Button variant="secondary" aria-label={`Initialize Git in ${entry.name}`} disabled={Boolean(git.running)}
-            onClick={() => { setChosenFolder(entry.folder); void git.run(entry.folder, { type: 'init' }); }}>Initialize Git</Button>
-        </li>)}</ul>
-      </section> : <NoRepository busy={Boolean(git.running)} onInit={() => run({ type: 'init' })} />}</div>
-    : source === 'history' ? repo ? <History key={repo.folder} scope={scope} folder={repo.folder} busy={busy} onAction={run} />
-      : <Loading className="flex-1 p-3">Loading commits</Loading>
-    : failure ? <div className="flex-1 p-3"><Notice title="The changes could not be loaded">{failure.message}</Notice></div>
-    : empty === 'loading' ? <Loading className="flex-1 p-3">Loading changes</Loading>
-    : empty ? <EmptyState icon={<DiffIcon size={16} />} title={empty} />
-    : !files.length ? <div className="p-3"><EmptyState icon={<CheckIcon size={16} />} title="Everything is committed"
-      description={repo?.upstream && !repo.ahead && !repo.behind ? `${branchLabel(repo)} matches ${repo.upstream}.` : 'Nothing is uncommitted.'} /></div>
-    : !showList ? <div className="min-h-0 flex-1">{diffs}</div>
-    : stacked ? <div className="flex min-h-0 flex-1 flex-col">{list}</div>
-    : <Resizable orientation="horizontal" className="min-h-0 min-w-0 flex-1 rounded-none! border-0" layout={[100 - shownShare, shownShare]}
-      onLayoutChange={([, share], details) => { if (details.reason !== 'resize' && share) setListShare(share); }}
-      onLayoutCommit={([, share]) => {
-        if (share) void remember({ listWidthPercent: Math.max(workspaceTreeWidth.min, Math.min(workspaceTreeWidth.max, Math.round(share * 100) / 100)) });
-      }}>
-      <ResizablePanel minSize={100 - workspaceTreeWidth.max} className="min-h-0 min-w-0 overflow-hidden p-0!">{diffs}</ResizablePanel>
-      <ResizableHandle aria-label="Resize diff and file list" className="relative z-10 w-px shrink-0 cursor-col-resize bg-line before:absolute before:inset-y-0 before:-inset-x-1 hover:bg-edge data-dragging:bg-edge" />
-      <ResizablePanel minSize={minShare} maxSize={workspaceTreeWidth.max} className="flex min-h-0 min-w-0 flex-col overflow-hidden p-0!">{list}</ResizablePanel>
-    </Resizable>;
-
-  const off = primary?.disabled;
-  const ahead = repo?.repository ? repo.ahead : 0;
-  const show = (value: Source) => { if (value === 'turn') onLatestTurn(); choose(value); };
-  const tabs = [
-    { value: 'turn' as const, label: source === 'turn' && earlierTurn ? 'Earlier turn' : sourceNames.turn, count: turned.length, suffix: turned.length ? String(turned.length) : undefined },
-    { value: 'uncommitted' as const, label: sourceNames.uncommitted, count: repo?.repository ? repo.changes : 0, suffix: repo?.repository && repo.changes ? String(repo.changes) : undefined },
-    { value: 'history' as const, label: sourceNames.history, count: ahead, suffix: ahead ? <span role="img" aria-label={`${ahead} to push`} className="flex items-center gap-0.5 text-caution"><ArrowUpIcon size={12} />{ahead}</span> : undefined },
-  ];
-  const gitButton = primary && <div className="flex shrink-0 items-center gap-1">
-    <Button variant="primary" disabled={off} className="disabled:bg-raised disabled:text-subtle disabled:opacity-100" onClick={primary.run}>
-      {primary.label.startsWith('Push') || primary.label === 'Publish' ? <ArrowUpIcon size={16} /> : <CheckIcon size={16} />}{primary.label}</Button>
-    <ActionMenu label="Git actions" trigger={<Chevron />} onAction={onMenu} items={menu} />
-  </div>;
-  const refresh = () => { void found.refetch(); void uncommitted.refetch(); };
-  const options = source !== 'history' && <ActionMenu label="View options" trigger={<SlidersIcon size={16} />}
-    onAction={(value) => {
-      if (value === 'refresh') refresh();
-      else if (value === 'files') setList(!showList);
-      else if (value === 'unified' || value === 'split') setLayout(value);
-      else if (value === 'tree' || value === 'list') { setFlat(value === 'list'); void remember({ flat: value === 'list' }); }
-      else setOpenChoice(new Map(files.map((entry) => [entry.path, allClosed])));
-    }}
-    items={[
-      ...(source === 'uncommitted' && stacked ? [{ value: 'refresh', label: 'Refresh changes', icon: <RetryIcon size={16} />, disabled: uncommitted.isFetching }] : []),
-      ...(phone ? [{ value: 'files', label: 'File list', icon: <FilesPanelIcon size={16} />, checked: showList, disabled: !listed, separated: source === 'uncommitted' }] : [
-        { value: 'unified', label: 'Unified', icon: <ViewIcon view="unified" />, checked: view === 'unified', disabled: stacked || !listed, separated: source === 'uncommitted' && stacked },
-        { value: 'split', label: 'Split', icon: <ViewIcon view="split" />, checked: view === 'split', disabled: stacked || !listed },
-      ]),
-      { value: 'tree', label: 'Tree', icon: <TreeIcon size={16} />, checked: !flat, disabled: !listed || !showList, separated: !phone },
-      { value: 'list', label: 'List', icon: <ListIcon size={16} />, checked: flat, disabled: !listed || !showList },
-      { value: 'all', label: allClosed ? 'Expand all files' : 'Collapse all files', icon: allClosed ? <ExpandIcon size={16} /> : <CollapseIcon size={16} />, separated: true, disabled: !listed },
-    ]} />;
-  const allChosen = working.length > 0 && chosen.length === working.length;
-  return <section ref={attach} aria-label="Changes" tabIndex={-1}
-    onKeyDown={onKeyDown} className="flex h-full min-h-72 min-w-0 flex-col outline-none">
-    {phone && options && optionsSlot && createPortal(<span className="glass">{options}</span>, optionsSlot)}
-    <div className={phone ? 'phone-scroll' : 'contents'}>
-    {saveError && <Notice form="strip">{saveError}</Notice>}
-    {phone ? <div className="phone-segments"><Segments label="Changes shown" value={source} onChange={show}
-      options={tabs.map(({ value, label, count }) => ({ value, label: count ? `${label} ${count}` : label }))} /></div>
-    : <div className="rule-b flex h-toolbar min-w-0 shrink-0 items-center gap-1 ps-2 pe-2">
-      <FlatTabs label="Changes shown" tabs={tabs} value={source} compact={stacked} onChange={show} />
-      <span className="flex-1" />
-      {source === 'uncommitted' && !stacked && <IconButton label="Refresh changes" side="bottom" disabled={uncommitted.isFetching} onClick={refresh}><RetryIcon size={16} /></IconButton>}
-      {options}
-      {listed && <IconButton label={showList ? 'Hide file list' : 'Show file list'} shortcut="/" side="bottom" aria-pressed={showList} onClick={() => setList(!showList)}><FilesPanelIcon size={16} /></IconButton>}
-    </div>}
-    {repo && (!phone || several || repo.operation) && <div className={`flex h-8 min-w-0 shrink-0 items-center gap-3 ps-3 pe-2 text-xs text-subtle ${several ? '[&>button]:min-w-0 [&>button]:shrink' : ''}`}>
-      {picker}
-      {phone ? repo.operation && <StatusLabel indicator="attention">{repo.operation === 'merge' ? 'Merging' : 'Rebasing'}</StatusLabel> : repo.repository && <>
-        <BranchControl key={repo.folder} scope={scope} repositories={[repo]} actions={git} variant="bar" side="bottom" />
-        {(repo.ahead > 0 || repo.behind > 0) && <span aria-label={`${repo.ahead} to push, ${repo.behind} to pull`} className="flex shrink-0 items-center gap-1 text-caution">
-          <ArrowUpIcon size={16} />{repo.ahead} <ArrowDownIcon size={16} />{repo.behind}</span>}
-        {repo.operation && <StatusLabel indicator="attention">{repo.operation === 'merge' ? 'Merging' : 'Rebasing'}</StatusLabel>}
-        {listed && <span className="flex min-w-0 items-center gap-3 whitespace-nowrap">
-          <span>{files.length === 1 ? '1 file' : `${files.length} files`}</span><Totals files={files} /></span>}
-        <span className="flex-1" />
-        {source === 'history' && ahead > 0 && <Button variant="secondary" disabled={Boolean(git.running)} onClick={() => run({ type: 'push' })}><ArrowUpIcon size={16} />Push {ahead}</Button>}
-        {source === 'turn' && primary && !off && primary.label !== 'Commit' && gitButton}
-      </>}
-    </div>}
+  const notices = <>
     {problem && problem.outcome !== 'conflict' && <GitNotice tone={problem.outcome === 'dirty' || problem.outcome === 'rejected' ? 'caution' : 'danger'} title={problemTitle(problem)}
       detail={problem.detail} command={problem.outcome === 'sign-in' ? command : undefined}>
       {problem.outcome === 'rejected' && <><Button variant="secondary" disabled={busy} onClick={() => run({ type: 'pull', mode: 'rebase' })}>Pull with rebase</Button>
         <Button disabled={busy} onClick={() => run({ type: 'pull', mode: 'merge' })}>Merge</Button></>}
       {problem.outcome === 'dirty' && <Button variant="secondary" disabled={busy} onClick={() => run({ type: 'stash' })}>Stash changes</Button>}
-      {dismiss}
+      <Button onClick={() => git.setProblem(undefined)}>Dismiss</Button>
     </GitNotice>}
     {repo?.repository && !repo.operation && repo.ahead > 0 && repo.behind > 0 && !problem && <GitNotice tone="caution"
       title={`${branchLabel(repo)} and ${repo.upstream} have both moved`} body={`${repo.ahead} to push and ${repo.behind} to pull.`}>
@@ -496,36 +349,243 @@ export function WorkspaceChanges({ scope, elsewhere, optionsSlot, saved, turn, e
     {repo && (repo.operation || repo.conflicts > 0) && <GitNotice tone="caution"
       title={repo.conflicts ? repo.conflicts === 1 ? '1 file has conflicts' : `${repo.conflicts} files have conflicts` : 'Conflicts are resolved'}
       body={repo.conflicts ? 'Fix the conflict markers, then mark the files resolved.' : `Continue to finish the ${repo.operation}.`}>
-      {repo.conflicts > 0 && <Button variant="secondary" disabled={Boolean(git.running)} onClick={() => {
-        if (source !== 'uncommitted') return choose('uncommitted');
-        run({ type: 'resolve', paths: working.filter(({ status }) => status === 'U').map(({ path }) => path) });
-      }}>Mark resolved</Button>}
+      {repo.conflicts > 0 && (source === 'uncommitted'
+        ? <Button variant="secondary" disabled={Boolean(git.running) || !files.some(({ status }) => status === 'U')}
+          onClick={() => run({ type: 'resolve', paths: files.filter(({ status }) => status === 'U').map(({ path }) => path) })}>Mark resolved</Button>
+        : <Button variant="secondary" onClick={() => choose('uncommitted')}>Review conflicts</Button>)}
       {repo.operation && <Button disabled={busy} onClick={() => run({ type: 'abort' })}>Abort {repo.operation}</Button>}
     </GitNotice>}
-    {body}
-    </div>
-    {repo?.repository && primary && (source === 'uncommitted' ? writing && files.length > 0 || !off : phone && !off && primary.label !== 'Commit')
-      && <div className={phone ? 'glass phone-bar' : 'rule-t flex h-12 shrink-0 items-center gap-2 ps-1 pe-2'}>
-      {writing && files.length > 0 && <>
-        <span className="grid size-control shrink-0 place-items-center">
-          <Checkbox aria-label="Include all files in the commit" checked={allChosen ? true : chosen.length ? 'indeterminate' : false}
-            onCheckedChange={() => setIncludedChoice(new Map(working.map((entry) => [entry.path, !allChosen])))}><CheckboxIndicator /></Checkbox>
+  </>;
+
+  const turnCount = turn?.patches?.length ?? changedFiles(turn?.toolCalls ?? []).length;
+  const sourceDetail: Record<Source, string | undefined> = {
+    uncommitted: repo?.repository ? repo.changes ? filesLabel(repo.changes) : 'Nothing to commit' : undefined,
+    turn: turnCount ? filesLabel(turnCount) : 'No files edited',
+    history: repo?.ahead ? `${repo.ahead} to push` : repo?.upstream ? 'All pushed' : undefined,
+  };
+  const sourceLabel = source === 'turn' && earlierTurn ? 'Earlier turn' : sources[source].label;
+  const sourceMenu = <ActionMenu label={`Changes shown: ${sourceLabel}`} hint="Changes shown" align="start" onAction={(value) => show(value as Source)}
+    trigger={<span className="flex items-center gap-2 px-1 text-ui font-semibold text-ink">{sourceLabel}<Chevron /></span>}
+    items={(Object.keys(sources) as Source[]).map((value) => ({ value, icon: sources[value].icon, label: sources[value].label, checked: value === source, detail: sourceDetail[value] }))} />;
+
+  // What changed, in words and counts. A fact that does not fit drops out whole, the least telling first.
+  const unread = files.filter((file) => !isRead(file)).length;
+  const conflicts = files.filter(({ status }) => status === 'U').length;
+  const kinds = ([['M', 'edited'], ['A', 'new'], ['D', 'deleted']] as const)
+    .map(([status, word]) => [files.filter((file) => file.status === status).length, word] as const).filter(([count]) => count);
+  const notPushed = commits.filter(({ pushed }) => !pushed).length;
+  const facts = <span className="flex h-4 min-w-0 flex-1 basis-0 flex-wrap gap-x-3 overflow-hidden text-xs leading-4 whitespace-nowrap text-subtle">
+    {past ? history.data && <>
+      <span>{counted(commits.length, 'commit')}</span>
+      {notPushed > 0 && <span className="text-caution">{notPushed} not pushed</span>}
+    </> : !loading && files.length > 0 && <>
+      <Totals files={files} />
+      {conflicts > 0 && <span className="text-caution">{counted(conflicts, 'conflict')}</span>}
+      {unread > 0 && <span className="text-info">{unread} unread</span>}
+      <span>{filesLabel(files.length)}</span>
+      <span>{kinds.map(([count, word]) => `${count} ${word}`).join(', ')}</span>
+      {source === 'turn' && turn?.startedAt !== undefined && <span>{age(turn.startedAt / 1000)}</span>}
+    </>}
+  </span>;
+  const newest = history.data?.[0];
+  const where = <span className="flex h-control min-w-0 flex-1 flex-wrap items-center gap-x-3 overflow-hidden text-xs whitespace-nowrap text-subtle">
+    {picker}
+    {repo?.repository && <>
+      <span className="flex h-control max-w-full min-w-0 items-center [&>button]:min-w-0 [&>button]:shrink">
+        <BranchControl key={repo.folder} scope={scope} repositories={[repo]} actions={git} variant="bar" side="bottom" />
+      </span>
+      {repo.operation ? <StatusLabel indicator="attention">{repo.operation === 'merge' ? 'Merging' : 'Rebasing'}</StatusLabel>
+        : repo.ahead || repo.behind ? <>
+          {repo.ahead > 0 && <span className="flex items-center gap-1 text-caution"><ArrowUpIcon size={12} />{repo.ahead} to push</span>}
+          {repo.behind > 0 && <span className="flex items-center gap-1 text-caution"><ArrowDownIcon size={12} />{repo.behind} to pull</span>}
+        </> : repo.upstream ? <span>Up to date</span> : unpublished && <span>Not published</span>}
+      {repo.busy && <StatusLabel indicator="running">Agent working</StatusLabel>}
+      {newest && <span>Last commit {age(newest.time)}</span>}
+      {repo.upstream && <span className="font-mono">{repo.upstream}</span>}
+    </>}
+  </span>;
+
+  const onOption = (value: string) => { if (value === 'refresh') refresh(); else if (value === 'read') mark(files); else run({ type: 'unstash' }); };
+  const menuItems = [
+    { value: 'read', label: 'Mark all read', icon: <CircleCheckIcon size={16} />, disabled: past || files.every(isRead) },
+    { value: 'refresh', label: 'Refresh changes', icon: <RetryIcon size={16} />, disabled: refreshing },
+    // On a clean tree it has its own button.
+    ...(repo?.repository && repo.hasCommits && repo.changes ? [{ value: 'unstash', label: 'Apply latest stash', icon: <UnstashIcon size={16} />, disabled: busy }] : []),
+  ];
+  const viewControls = <span className="flex shrink-0 items-center gap-1">
+    <LayoutSwitch />
+    <IconButton label="Wrap long lines" side="bottom" aria-pressed={wrap} onClick={() => setWrap(!wrap)}><WrapIcon size={16} /></IconButton>
+    <ActionMenu label="More options" trigger={<EllipsisIcon size={16} />} onAction={onOption} items={menuItems} />
+    <IconButton label={tree ? 'Hide file tree' : 'Show file tree'} shortcut="T" side="bottom" aria-pressed={tree} disabled={!list.length} onClick={() => setTree(!tree)}><FilesPanelIcon size={16} /></IconButton>
+  </span>;
+  const picked = chosen.length;
+  const heading = <header className="rule-b shrink-0">
+    {/* What changed above, where it goes below. Narrow, the view controls move beside the branch. */}
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 py-1">
+      <span className="flex min-w-0 items-center gap-1">
+        <span className="flex">
+          {writing && <span className="grid size-control shrink-0 place-items-center">
+            <Checkbox aria-label="Include all files in the commit" checked={picked === files.length ? true : picked ? 'indeterminate' : false}
+              onCheckedChange={() => include(files, picked < files.length)}><CheckboxIndicator /></Checkbox>
+          </span>}
+          {list.length > 0 && <IconButton label={allOpen ? 'Collapse all' : 'Expand all'} side="bottom" onClick={() => setOpen(list, !allOpen)}>
+            {allOpen ? <FoldAllIcon size={16} /> : <UnfoldAllIcon size={16} />}
+          </IconButton>}
         </span>
-        <span className="text-xs text-muted">{chosen.length} of {files.length} selected</span>
+        {sourceMenu}
+      </span>
+      {facts}
+      <span className="ms-auto flex items-center gap-1 @max-md:order-1">{viewControls}{!next && gitStep}</span>
+      {(repo?.repository || several) && <>
+        <span className="-mt-1 h-0 basis-full" />
+        <span className="flex min-w-20 flex-1 ps-1">{where}</span>
       </>}
-      <span className="flex-1" />
-      {gitButton}
-    </div>}
-    {repo?.repository && <CommitDialog open={committing} onClose={() => setCommitting(false)} agentWorking={repo.busy} branch={branchLabel(repo)} defaultBranch={repo.defaultBranch}
-      canPush={repo.hasRemote} canWrite={scope.kind === 'thread'} pending={pending} error={commitError} files={working} included={included}
-      onToggle={toggleIncluded} message={message} onMessage={setMessage} onWrite={() => void writeMessage(chosen.map(({ path }) => path))} onCommit={(request) => void commit(request)} />}
+      {next && <span className="flex min-w-0 items-center justify-end @max-md:order-2 @max-sm:w-full @max-sm:[&>span]:flex-1">{gitStep}</span>}
+    </div>
+    {writingMessage && <form aria-label="Commit" className="grid gap-2 bg-sidebar p-2" onSubmit={(event) => { event.preventDefault(); void submit(); }}
+      onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); closeForm(); } }}>
+      <CommitBox commit={commit} disabled={!chosen.length} onWrite={() => void commit.write(chosenPaths())} onCommit={() => void submit()} />
+      <div className="flex justify-end gap-2">
+        <Button type="button" onClick={closeForm}>Cancel</Button>
+        <Button type="submit" variant="primary" disabled={!canCommit}>Commit</Button>
+      </div>
+    </form>}
+    <div className="grid gap-2 px-2 pb-2 empty:hidden">{notices}</div>
+  </header>;
+
+  const fileMenu = (file: ChangedFile) => [
+    { value: 'open', label: 'Open in Files', icon: <FileTextIcon size={16} />, disabled: file.status === 'D' || Boolean(file.patch && !file.toolCallId) },
+    { value: 'copy', label: 'Copy path', icon: <CopyIcon size={16} /> },
+    ...(past ? [] : [{ value: 'unread', label: 'Mark unread', icon: <EyeIcon size={16} />, disabled: !isRead(file) }]),
+    ...(source === 'uncommitted' && !past ? [{ value: 'discard', label: 'Discard changes', icon: <TrashIcon size={16} />, danger: true, separated: true, disabled: busy }] : []),
+  ];
+  function onFileMenu(file: ChangedFile, value: string) {
+    if (value === 'discard') setDiscarding(file);
+    else if (value === 'copy') void workbenchClient.agents.copyReplyCode(file.path);
+    else if (value === 'unread') { setOpen([file], isOpen(file.path)); mark([file], false); }
+    else if (file.toolCallId && turn) onOpenActivity(turn.id, file.toolCallId, file.path);
+    else onOpenFile(file.path);
+  }
+  const fold = (file: ChangedFile) => <FileFold key={`${listKey}:${file.path}`} stacked={phone} file={file} open={isOpen(file.path)} read={past ? undefined : isRead(file)}
+    current={tree && file === current} look={look} included={writing ? included(file) : undefined} menu={fileMenu(file)}
+    onToggle={() => toggle(file)} onInclude={() => include([file], !included(file))} onMenu={(value) => onFileMenu(file, value)} />;
+
+  const nothing = source === 'uncommitted' ? 'Everything is committed' : source === 'turn' ? turn ? 'The last turn edited no files' : 'No turn yet' : 'No commits yet';
+  const content = noGit ? noneHaveGit && several ? <section aria-label="Set up Git" className="py-3">
+      <EmptyState icon={<BranchIcon size={16} />} title="No Git repositories" description="Set up Git in the folders whose changes you want to track." />
+      <ul className="m-0 mt-3 list-none p-0">{repositories!.map((entry) => <li key={entry.folder} className="rule-t flex min-h-11 items-center gap-2">
+        <FolderTypeIcon path={entry.name} open={false} /><span className="min-w-0 flex-1 truncate text-xs">{entry.name}</span>
+        <Button variant="secondary" aria-label={`Initialize Git in ${entry.name}`} disabled={Boolean(git.running)}
+          onClick={() => { setChosenFolder(entry.folder); void git.run(entry.folder, { type: 'init' }); }}>Initialize Git</Button>
+      </li>)}</ul>
+    </section> : <section aria-label="Set up Git" className="py-3"><EmptyState icon={<BranchIcon size={16} />} title="Not a Git repository"
+      description="Set up Git in this folder to track and commit changes."
+      action={<Button variant="primary" disabled={Boolean(git.running)} onClick={() => run({ type: 'init' })}>Initialize Git</Button>} /></section>
+    : failure ?? found.error ? <Notice className="my-3" title="The changes could not be loaded">{(failure ?? found.error)!.message}</Notice>
+    : loading ? <Loading className="p-3">Loading changes</Loading>
+    : !past && files.length ? <section aria-label="Files changed">{files.map(fold)}{source === 'uncommitted' && uncommitted.data?.limited && <p className="p-3 text-xs text-muted">Only some changes are shown.</p>}</section>
+    : history.error && past ? <Notice className="my-3" title="The commits could not be loaded">{history.error.message}</Notice>
+    : past && !history.data ? <Loading className="p-3">Loading commits</Loading>
+    : past && commits.length ? <nav aria-label="Commits">
+      {source !== 'history' && <p role="status" className="flex min-h-9 items-center gap-2 px-3 text-xs text-muted"><CheckIcon size={16} className="shrink-0 text-positive" />{nothing}</p>}
+      {([['Not pushed', commits.filter(({ pushed }) => !pushed)], ['Pushed', commits.filter(({ pushed }) => pushed)]] as const).map(([label, entries]) => entries.length > 0
+        && <section key={label} aria-label={label}>
+          <h3 className="px-3 pt-3 pb-1 text-caption text-subtle">{label}</h3>
+          {entries.map((entry) => <CommitFold key={entry.hash} stacked={phone} commit={entry} open={entry.hash === openedHash} busy={busy}
+            onToggle={() => { setSelected(undefined); setChosenCommit(entry.hash === openedHash ? null : entry.hash); }}
+            onCopy={() => void workbenchClient.agents.copyReplyCode(entry.hash)}
+            onAction={(type) => { setChosenCommit(undefined); run({ type, hash: entry.hash }); }}>
+            {commitChanges.error ? <Notice className="m-3" title="The commit could not be loaded">{commitChanges.error.message}</Notice>
+              : !commitChanges.data ? <Loading className="p-3">Loading changes</Loading>
+              : !committed.length ? <p className="px-3 py-2 text-xs text-muted">This commit changed no files in this workspace.</p>
+              : committed.map(fold)}
+            {commitChanges.data?.limited && <p className="p-3 text-xs text-muted">Only some changes are shown.</p>}
+          </CommitFold>)}
+        </section>)}
+    </nav>
+    : <EmptyState icon={<DiffIcon size={16} />} title={nothing} description={source === 'history' ? 'Your first commit appears here.' : undefined} />;
+
+  const fileTree = <FileTree key={listKey} files={list} current={current?.path} read={(file) => past || isRead(file)} inputRef={treeFilter} onOpen={reveal} onDismiss={() => { if (!roomy) setTree(undefined); section.current?.focus(); }} />;
+  const discard = <>
+    <NewBranchDialog open={namingBranch} onClose={() => setNamingBranch(false)} onCommit={(name) => { setNamingBranch(false); void submit({ newBranch: name }); }} />
     <Modal title="Discard changes?" open={Boolean(discarding)} onOpenChange={(open) => { if (!open) setDiscarding(undefined); }}>
-      <p className="mt-2 text-ui text-muted wrap-anywhere">Your uncommitted changes to <span className="font-mono">{discarding?.name}</span> are removed.
+      <p className="mt-2 text-ui text-muted wrap-anywhere">Your uncommitted changes to {discarding?.name} are removed.
         {discarding?.status === 'A' ? ' The file goes to the Trash.' : ' This cannot be undone.'}</p>
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="secondary" onClick={() => setDiscarding(undefined)}>Cancel</Button>
         <Button variant="danger" onClick={() => { run({ type: 'discard', paths: [discarding!.path] }); setDiscarding(undefined); }}>Discard</Button>
       </div>
     </Modal>
+  </>;
+
+  if (phone) {
+    const state = !repo?.repository ? [] : [
+      repo.operation ? repo.operation === 'merge' ? 'Merging' : 'Rebasing'
+        : repo.ahead || repo.behind ? [repo.ahead && `${repo.ahead} to push`, repo.behind && `${repo.behind} to pull`].filter(Boolean).join(', ')
+          : repo.upstream ? 'Up to date' : unpublished ? 'Not published' : '',
+      repo.busy ? 'Agent working' : '',
+      newest ? `last commit ${age(newest.time)}` : '',
+    ].filter(Boolean);
+    const options = [
+      ...(list.length ? [{ value: 'fold', label: allOpen ? 'Collapse all' : 'Expand all', icon: allOpen ? <FoldAllIcon size={16} /> : <UnfoldAllIcon size={16} /> }] : []),
+      ...menuItems,
+    ];
+    return <section ref={attach} aria-label="Changes" tabIndex={-1} className="@container flex h-full min-w-0 flex-col outline-none">
+      {optionsSlot && createPortal(<span className="glass"><ActionMenu label="More options" trigger={<EllipsisIcon size={16} />}
+        onAction={(value) => { if (value === 'fold') setOpen(list, !allOpen); else onOption(value); }} items={options} /></span>, optionsSlot)}
+      {saveError && <Notice form="strip">{saveError}</Notice>}
+      <header className="rule-b shrink-0">
+        <div className="phone-segments"><Segments label="Changes shown" value={source} onChange={show}
+          options={(Object.keys(sources) as Source[]).map((value) => ({ value, label: value === source ? sourceLabel : sources[value].label }))} /></div>
+        {(files.length > 0 || past || state.length > 0) && <div className="flex min-h-12 items-center gap-1 px-2 pb-1">
+          {writing && <span className="grid size-11 shrink-0 place-items-center">
+            <Checkbox aria-label="Include all files in the commit" checked={chosen.length === files.length ? true : chosen.length ? 'indeterminate' : false}
+              onCheckedChange={() => include(files, chosen.length < files.length)}><CheckboxIndicator /></Checkbox>
+          </span>}
+          <div className="grid min-w-0 flex-1 px-1 text-xs">
+            <p className="flex min-w-0 flex-wrap gap-x-2">
+              {past ? history.data && <>
+                <span className="font-semibold">{counted(commits.length, 'commit')}</span>
+                {notPushed > 0 && <span className="text-caution">{notPushed} not pushed</span>}
+              </> : files.length > 0 && <>
+                <span className="font-semibold">{filesLabel(files.length)}</span><Totals files={files} />
+                {conflicts > 0 && <span className="text-caution">{counted(conflicts, 'conflict')}</span>}
+                {unread > 0 && <span className="text-info">{unread} unread</span>}
+              </>}
+            </p>
+            <p className="truncate text-subtle first-letter:uppercase">{state.join(', ')}</p>
+          </div>
+          {list.length > 0 && <IconButton label="Show file tree" aria-haspopup="dialog" onClick={() => setTree(true)}><FilesPanelIcon size={16} /></IconButton>}
+        </div>}
+        {picker && <div className="flex px-3 pb-2">{picker}</div>}
+        <div className="grid gap-2 px-3 pb-2 empty:hidden">{notices}</div>
+      </header>
+      <div className={`min-h-0 flex-1 overflow-auto overscroll-contain ${next ? 'phone-bar-space' : 'dock-space'}`}>{content}</div>
+      {gitStep && <div className={next ? 'glass phone-bar' : 'glass phone-bar justify-end'}>{gitStep}</div>}
+      <Modal title="Changed files" open={tree && list.length > 0} onOpenChange={(open) => { if (!open) setTree(undefined); }}>
+        <div className="phone-tree mt-2 flex h-[60dvh] min-h-0 flex-col">{fileTree}</div>
+      </Modal>
+      <Modal title={`Commit ${filesLabel(chosen.length)}`} open={writingMessage} onOpenChange={(open) => { if (!open) setCommitting(false); }}>
+        <form aria-label="Commit" className="mt-3 grid gap-2" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+          <CommitBox tall commit={commit} disabled={!chosen.length} onWrite={() => void commit.write(chosenPaths())} onCommit={() => void submit()} />
+          <Button type="submit" variant="primary" className="min-h-11!" disabled={!canCommit}><CheckIcon size={16} />Commit</Button>
+          <Button type="button" variant="secondary" className="min-h-11!" disabled={!canCommit || !repo?.hasRemote} onClick={() => void submit({ push: true })}><ArrowUpIcon size={16} />Commit and push</Button>
+        </form>
+      </Modal>
+      {discard}
+    </section>;
+  }
+
+  return <section ref={attach} aria-label="Changes" tabIndex={-1} onKeyDown={onKeyDown} className="@container flex h-full min-h-72 min-w-0 flex-col outline-none">
+    {saveError && <Notice form="strip">{saveError}</Notice>}
+    {heading}
+    <div className="relative flex min-h-0 flex-1">
+      <div className="@container min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain pb-3">{content}</div>
+      {/* The same column on the right; with no room beside the files it lies over them. */}
+      {tree && list.length > 0 && <div className="absolute inset-y-0 end-0 z-20 flex w-[min(18rem,85%)] flex-col border-s border-line bg-canvas shadow-overlay @xl:static @xl:w-72 @xl:shrink-0 @xl:shadow-none">
+        {fileTree}
+      </div>}
+    </div>
+    {discard}
   </section>;
 }

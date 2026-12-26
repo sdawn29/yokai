@@ -2806,28 +2806,28 @@ test('reading changes runs no program the repository names', async (context) => 
   await assert.rejects(readFile(marker), { code: 'ENOENT' });
 });
 
-test('a thread keeps what its Changes tab shows, and forgets the oldest viewed marks', (context) => {
+test('a thread keeps what its Changes tab shows, and forgets the oldest read marks', (context) => {
   const sessions = new AgentSessions(mockAgent, () => {});
   context.after(() => sessions.stopAll());
   const sessionId = sessions.create('mock', [tmpdir()]);
   const saved = () => sessions.snapshot().sessions.find(({ id }) => id === sessionId)!.filesPane!.changes!;
-  sessions.setWorkspaceFilesState({ sessionId, changes: { source: 'uncommitted', viewed: { path: 'a.ts', mark: 'one' } } });
-  sessions.setWorkspaceFilesState({ sessionId, changes: { listHidden: true, viewed: { path: 'b.ts', mark: 'two' } } });
-  sessions.setWorkspaceFilesState({ sessionId, changes: { viewed: { path: 'a.ts', mark: 'three' } } });
-  assert.deepEqual(saved(), { source: 'uncommitted', listHidden: true,
+  sessions.setWorkspaceFilesState({ sessionId, changes: { source: 'uncommitted', viewed: [{ path: 'a.ts', mark: 'one' }] } });
+  sessions.setWorkspaceFilesState({ sessionId, changes: { viewed: [{ path: 'b.ts', mark: 'two' }] } });
+  sessions.setWorkspaceFilesState({ sessionId, changes: { viewed: [{ path: 'a.ts', mark: 'three' }] } });
+  assert.deepEqual(saved(), { source: 'uncommitted',
     viewed: [{ path: 'b.ts', mark: 'two' }, { path: 'a.ts', mark: 'three' }] });
-  sessions.setWorkspaceFilesState({ sessionId, changes: { viewed: { path: 'b.ts', mark: null } } });
+  sessions.setWorkspaceFilesState({ sessionId, changes: { viewed: [{ path: 'b.ts', mark: null }] } });
   assert.deepEqual(saved().viewed, [{ path: 'a.ts', mark: 'three' }]);
-  for (let index = 0; index < 200; index++) sessions.setWorkspaceFilesState({ sessionId, changes: { viewed: { path: `${index}.ts`, mark: 'x' } } });
+  sessions.setWorkspaceFilesState({ sessionId, changes: { viewed: Array.from({ length: 200 }, (_, index) => ({ path: `${index}.ts`, mark: 'x' })) } });
   assert.equal(saved().viewed!.length, 200);
   assert.equal(saved().viewed![0]!.path, '0.ts');
 
   const { args } = actionSchemas.setWorkspaceFilesState;
-  for (const patch of [{ tabs: ['changes'], tab: 'changes' }, { changes: { source: 'turn', listWidthPercent: 45 } }]) {
+  for (const patch of [{ tabs: ['changes'], tab: 'changes' }, { changes: { source: 'turn' } }]) {
     assert.equal(args.safeParse({ sessionId, ...patch }).success, true, JSON.stringify(patch));
   }
-  for (const patch of [{ changes: { source: 'branch' } }, { changes: { listWidthPercent: 90 } },
-    { changes: { viewed: { path: 'a', mark: 'x'.repeat(33) } } }]) {
+  for (const patch of [{ changes: { source: 'branch' } }, { changes: { listHidden: true } },
+    { changes: { viewed: [{ path: 'a', mark: 'x'.repeat(33) }] } }]) {
     assert.equal(args.safeParse({ sessionId, ...patch }).success, false, JSON.stringify(patch));
   }
   assert.equal(actionSchemas.readWorkspaceChanges.args.safeParse({ scope: { kind: 'thread', sessionId }, requestId: randomUUID() }).success, true);

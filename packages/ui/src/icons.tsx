@@ -129,3 +129,13 @@ export const XIcon = stroke('M6 6l12 12M18 6L6 18');
 export const WrapIcon = stroke('M4 6h16M4 12h13a3 3 0 0 1 0 6h-4M4 18h5M15 16l-2 2 2 2');
 export const TitleIcon = solarIcon('text-field');
 export const TrashIcon = solarIcon('trash-bin-minimalistic');
+
+/** Commits that leave for the remote, or arrive from it, rest against its line. */
+export const PushIcon = stroke('M5 4h14M12 20V9M7.5 13.5L12 9l4.5 4.5');
+export const PullIcon = stroke('M5 20h14M12 4v11M7.5 10.5L12 15l4.5-4.5');
+/** Stashed changes coming back. */
+export const UnstashIcon = solarIcon('layers-minimalistic');
+
+/** Every row of a list at once: chevrons parting to open them, meeting to close them. */
+export const UnfoldAllIcon = stroke('M7.5 9L12 4.5L16.5 9M7.5 15l4.5 4.5 4.5-4.5');
+export const FoldAllIcon = stroke('M7.5 4.5L12 9l4.5-4.5M7.5 19.5L12 15l4.5 4.5');

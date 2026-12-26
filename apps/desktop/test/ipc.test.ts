@@ -87,6 +87,7 @@ function handler(tool: IpcHandlers['tool']): IpcHandlers {
     readRepositories: async () => assert.fail('Unexpected Git read'),
     readGitBranches: async () => assert.fail('Unexpected Git read'),
     readGitHistory: async () => assert.fail('Unexpected Git read'),
+    readGitCommit: async () => assert.fail('Unexpected Git read'),
     runGitAction: async () => assert.fail('Unexpected Git action'),
     writeCommitMessage: async () => assert.fail('Unexpected commit message'),
     setWorkspaceFilesState: async () => assert.fail('Unexpected Files pane update'),

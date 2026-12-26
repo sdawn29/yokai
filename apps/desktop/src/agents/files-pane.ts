@@ -7,9 +7,13 @@ type Patch = Omit<Actions['setWorkspaceFilesState']['args'], 'sessionId'>;
 function mergeChanges(saved: ChangesState | undefined, { viewed, ...view }: NonNullable<Patch['changes']>): ChangesState {
   const next: ChangesState = { ...saved, ...Object.fromEntries(Object.entries(view).filter(([, value]) => value !== undefined)) };
   if (viewed) {
-    const rest = (saved?.viewed ?? []).filter(({ path }) => path !== viewed.path);
-    // The newest mark goes last, so the limit drops the oldest.
-    next.viewed = (viewed.mark === null ? rest : [...rest, { path: viewed.path, mark: viewed.mark }]).slice(-viewedChangesLimit);
+    const marks = new Map(saved?.viewed?.map(({ path, mark }) => [path, mark]));
+    for (const { path, mark } of viewed) {
+      // The newest mark goes last, so the limit drops the oldest.
+      marks.delete(path);
+      if (mark !== null) marks.set(path, mark);
+    }
+    next.viewed = [...marks].map(([path, mark]) => ({ path, mark })).slice(-viewedChangesLimit);
   }
   return next;
 }

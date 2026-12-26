@@ -27,6 +27,14 @@ export function useBranches(scope: WorkspaceScope, folder: string | undefined, e
   });
 }
 
+export function useHistory(scope: WorkspaceScope, folder: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ['git', 'history', scope, folder],
+    queryFn: ({ signal }) => workbenchClient.agents.readHistory({ scope, folder: folder! }, { signal }),
+    enabled: enabled && Boolean(folder), retry: false, gcTime: 0,
+  });
+}
+
 /** Runs one action at a time and refreshes everything that reads the repository. */
 export function useGitActions(scope: WorkspaceScope) {
   const client = useQueryClient();

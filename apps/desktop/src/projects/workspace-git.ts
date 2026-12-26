@@ -2,9 +2,9 @@ import { execFile } from 'node:child_process';
 import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { gitLimits, YokaiError } from '@yokai/workbench-contract';
-import type { GitAction, GitBranch, GitCommit, GitRepository, GitResult } from '@yokai/workbench-contract';
-import { branchOf, filtersOff, git, statuses } from './workspace-changes';
+import { gitLimits, workspaceChangeLimits, YokaiError } from '@yokai/workbench-contract';
+import type { GitAction, GitBranch, GitCommit, GitCommitChanges, GitRepository, GitResult } from '@yokai/workbench-contract';
+import { boundedChanges, branchOf, committedText, filtersOff, git, statuses } from './workspace-changes';
 
 const run = promisify(execFile);
 const networkTimeout = 120_000;
@@ -125,6 +125,36 @@ export async function readHistory(folder: string, signal: AbortSignal): Promise<
     return { hash, time: Number(time) || 0, title: title.join('\t').slice(0, 512), pushed,
       undoable: index === 0 && !pushed && parents.split(' ').filter(Boolean).length === 1 };
   });
+}
+
+/** What one commit changed in the workspace's folders. A merge is compared with the branch it was made on. */
+export async function readCommit({ folder, folders }: { folder: string; folders: readonly string[] }, hash: string, signal: AbortSignal): Promise<GitCommitChanges> {
+  const parents = await maybe(folder, ['rev-list', '--max-count=1', '--parents', hash], signal);
+  if (!parents) throw new YokaiError('NOT_FOUND', 'This commit is no longer in the repository.');
+  const parent = parents.split(' ')[1];
+  const output = (await git(folder, ['diff-tree', '-r', '-z', '--no-commit-id', '--name-status', '--no-renames', '--ignore-submodules=all',
+    ...(parent ? [parent, hash] : ['--root', hash])], signal, 4 * 1024 * 1024)).toString('utf8').split('\0');
+  const changes = boundedChanges();
+  for (let index = 0; index + 1 < output.length; index += 2) {
+    signal.throwIfAborted();
+    const name = output[index + 1]!;
+    const filename = path.join(folder, name);
+    if (filename.length > 4096 || !folders.some((root) => within(root, filename))) continue;
+    if (changes.files.length >= workspaceChangeLimits.files) {
+      changes.limited = true;
+      break;
+    }
+    const letter = output[index]!;
+    const status = letter === 'A' || letter === 'D' ? letter : 'M';
+    const [before, after] = await Promise.all([
+      status === 'A' ? undefined : committedText(folder, `${parent}:${name}`, signal),
+      status === 'D' ? undefined : committedText(folder, `${hash}:${name}`, signal),
+    ]);
+    const skipped = before?.skipped ?? after?.skipped;
+    changes.add({ path: filename, status, ...(before?.text !== undefined && { before: before.text }),
+      ...(after?.text !== undefined && { after: after.text }), ...(skipped && { skipped }) });
+  }
+  return { limited: changes.limited, files: changes.files };
 }
 
 /** Paths as the repository knows them. Each must be inside one of the workspace's folders there. */

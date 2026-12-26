@@ -97,9 +97,9 @@ test('Home scopes threads to a whole project and supports the unified model pick
   const addProject = button('Add project');
   assert.equal(await addProject.evaluate((element) => getComputedStyle(element).opacity), '1');
   const newThread = button('New thread');
-  await page.getByRole('searchbox', { name: 'Find a thread' }).focus();
+  await newThread.focus();
   await page.keyboard.press('Tab');
-  assert.equal(await newThread.evaluate((element) => element === document.activeElement), true);
+  assert.equal(await button('Search').evaluate((element) => element === document.activeElement), true);
   await addProject.focus();
   await page.keyboard.press('Enter');
   const modal = page.getByRole('dialog', { name: 'New project' });

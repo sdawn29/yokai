@@ -15,7 +15,7 @@ const forwarded = new Set<keyof Actions>([
   'previewThreadMove', 'readTurnDetails', 'readTurnImage', 'readTurnVisual', 'readReplyImage', 'setActivityDisclosure', 'stopAgentWork', 'previewAgentModel',
   'readActivityFile', 'setActivityDiffContext', 'setActivityDiffPosition',
   'listWorkspaceDirectory', 'readWorkspaceFile', 'searchWorkspaceFiles', 'readWorkspaceChanges',
-  'readRepositories', 'readGitBranches', 'readGitHistory', 'runGitAction', 'writeCommitMessage',
+  'readRepositories', 'readGitBranches', 'readGitHistory', 'readGitCommit', 'runGitAction', 'writeCommitMessage',
   'openTerminal', 'writeTerminal', 'resizeTerminal', 'closeTerminal', 'forkAgentSession',
 ]);
 /** Asked for a thread that does not exist yet, so the machine is named. */

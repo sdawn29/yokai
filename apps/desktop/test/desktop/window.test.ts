@@ -395,27 +395,9 @@ test('the sidebar lists threads by project with one status each, and finds them 
   // The library's own chevron would sit under the New thread button.
   assert.equal(await toggle.evaluate((element) => getComputedStyle(element, '::after').display), 'none');
 
-  const find = page.getByRole('searchbox', { name: 'Find a thread' });
-  await toggle.press('/');
-  await find.and(page.locator(':focus')).waitFor();
-  await page.keyboard.type('new');
-  // A match in a closed project shows.
-  assert.deepEqual(await titles(), ['Newest', 'Newer']);
-  assert.equal(await page.getByRole('link', { name: 'Loose thread', exact: true }).count(), 0);
-  await page.keyboard.press('ArrowDown');
-  await project.getByRole('link', { name: 'Newest', exact: true }).and(page.locator(':focus')).waitFor();
-  await find.press('Enter');
-  await page.getByRole('heading', { name: 'Newest', level: 1 }).waitFor();
-  assert.equal(await find.inputValue(), '');
-  assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
-
-  await find.fill('nothing like it');
-  await page.getByText('No threads match', { exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Search messages' }).click();
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
   const search = page.getByRole('dialog', { name: 'Search', exact: true });
-  assert.equal(await search.getByRole('combobox').inputValue(), 'nothing like it');
+  await search.waitFor();
   await page.keyboard.press('Escape');
   await search.waitFor({ state: 'hidden' });
-  await find.press('Escape');
-  assert.equal(await find.inputValue(), '');
 });

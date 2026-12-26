@@ -12,7 +12,7 @@ export function GitNotice({ tone, title, body, detail, command, children }: {
   command?: string;
   children?: ReactNode;
 }) {
-  return <Notice tone={tone} role="status" className="m-3 shrink-0" title={title} detail={detail} actions={children}>
+  return <Notice tone={tone} role="status" className="shrink-0" title={title} detail={detail} actions={children}>
     {(body || command) && <>
       {body}
       {command && <span className="flex items-center gap-1 font-mono text-xs">{command}<CopyButton label="Copy command" onCopy={() => workbenchClient.agents.copyReplyCode(command)} /></span>}

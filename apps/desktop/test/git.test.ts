@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import type { GitAction } from '@yokai/workbench-contract';
 import { readWorkspaceChanges } from '../src/projects/workspace-changes';
-import { commitDiff, findRepository, pullRequestUrl, readBranches, readHistory, readRepositories, runGitAction } from '../src/projects/workspace-git';
+import { commitDiff, findRepository, pullRequestUrl, readBranches, readCommit, readHistory, readRepositories, runGitAction } from '../src/projects/workspace-git';
 
 const signal = new AbortController().signal;
 const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'init.defaultBranch=main'];
@@ -162,6 +162,36 @@ test('only the newest unpushed commit can be undone, and any commit reverted', a
   const [again] = await readHistory(root, signal);
   assert.deepEqual(await act(root, { type: 'revert', hash: again!.hash }), { outcome: 'done' });
   assert.equal(await readFile(file('one.txt'), 'utf8'), 'one\n');
+});
+
+test('a commit lists what it changed inside the workspace, with the text on each side', async (context) => {
+  const { root, write, file } = await repository(context);
+  const first = git(root, 'rev-parse', 'HEAD');
+  await mkdir(file('src'));
+  await Promise.all([write('one.txt', 'two\n'), write('src/added.txt', 'new\n'), writeFile(file('src/image.bin'), Buffer.from([0, 1, 2]))]);
+  git(root, 'add', '.');
+  git(root, 'commit', '--quiet', '-m', 'second');
+  const second = git(root, 'rev-parse', 'HEAD');
+  const read = async (folder: string, hash: string) => readCommit(await findRepository([folder], root, signal), hash, signal);
+  assert.deepEqual(await read(root, second), { limited: false, files: [
+    { path: file('one.txt'), status: 'M', before: 'one\n', after: 'two\n' },
+    { path: file('src/added.txt'), status: 'A', after: 'new\n' },
+    { path: file('src/image.bin'), status: 'A', skipped: 'binary' },
+  ] });
+  assert.deepEqual((await read(root, first)).files, [{ path: file('one.txt'), status: 'A', after: 'one\n' }]);
+  // A workspace that is one folder of the repository sees only that folder.
+  assert.deepEqual((await read(file('src'), second)).files.map(({ path: name }) => name), [file('src/added.txt'), file('src/image.bin')]);
+  assert.deepEqual((await read(file('src'), first)).files, []);
+  await assert.rejects(read(root, '0'.repeat(40)), /no longer in the repository/);
+
+  // A merge is compared with the branch it was made on.
+  git(root, 'switch', '--quiet', '--create', 'side', first);
+  await write('side.txt', 'side\n');
+  git(root, 'add', '.');
+  git(root, 'commit', '--quiet', '-m', 'side');
+  git(root, 'switch', '--quiet', 'main');
+  git(root, 'merge', '--quiet', '--no-edit', 'side');
+  assert.deepEqual((await read(root, git(root, 'rev-parse', 'HEAD'))).files, [{ path: file('side.txt'), status: 'A', after: 'side\n' }]);
 });
 
 test('a conflicting merge is listed, resolved and continued, or aborted', async (context) => {

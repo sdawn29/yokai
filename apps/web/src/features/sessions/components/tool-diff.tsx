@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useR
 import type { ReactNode } from 'react';
 import type { Actions, AgentToolCallView, DiffLine } from '@yokai/workbench-contract';
 import { activityDiffLineLimit, diffLines, textLines } from '@yokai/workbench-contract';
-import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, Button, SegmentedControl, SegmentedControlItem, FileTypeIcon, IconButton, Notice } from '@yokai/ui';
+import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, Button, Chevron, SegmentedControl, SegmentedControlItem, FileTypeIcon, IconButton, Notice } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import { workbenchClient } from '../../../platform/client';
 import { lineSyntax } from './file-syntax';
@@ -91,8 +91,9 @@ function DiffBody({ sections, expanded, toggle, columns, renderRows }: DiffConte
         <tr>
           <td colSpan={columns} className="p-0">
             <Button aria-expanded={open} aria-controls={groupId} onClick={() => toggle(key)}
-              className="min-h-6! w-full justify-start gap-3 rounded-none px-3 py-0 font-sans text-caption!
+              className="min-h-6! w-full justify-start gap-2 rounded-none px-3 py-0 font-sans text-caption!
                 text-subtle hover:bg-raised hover:text-ink">
+              <Chevron open={open} />
               <span>{open ? 'Hide' : <span className="sr-only">Show</span>} {lines.length} unchanged lines</span>
             </Button>
           </td>
@@ -127,11 +128,11 @@ function LineContent({ line, syntax, onOpen, offset }: { line: DiffLine; syntax?
 
 const currentChangeStyle = 'data-current-change:[&>td]:bg-raised';
 
-function SplitDiff({ activeChange, syntax, onOpen, offset, ...context }: DiffContext & {
-  activeChange: number; syntax?: DiffSyntax; onOpen?: OpenDiffLine; offset: number;
+function SplitDiff({ activeChange, syntax, onOpen, offset, wrap, ...context }: DiffContext & {
+  wrap: boolean; activeChange: number; syntax?: DiffSyntax; onOpen?: OpenDiffLine; offset: number;
 }) {
-  const cell = 'p-0 align-top whitespace-pre-wrap wrap-anywhere';
-  return <table className="diff-source w-full min-w-[28rem] table-fixed border-collapse font-mono text-xs leading-5 text-ink">
+  const cell = `p-0 align-top ${wrap ? 'whitespace-pre-wrap wrap-anywhere' : 'min-w-56 whitespace-pre'}`;
+  return <table className={`diff-source ${wrap ? 'w-full min-w-[28rem] table-fixed' : 'w-max min-w-full'} border-collapse font-mono text-xs leading-5 text-ink`}>
     <colgroup><col className="w-12" /><col /><col className="w-12" /><col /></colgroup>
     <thead className="sr-only">
       <tr><th scope="col">Old</th><th scope="col">Before</th><th scope="col">New</th><th scope="col">After</th></tr>
@@ -152,12 +153,14 @@ function SplitDiff({ activeChange, syntax, onOpen, offset, ...context }: DiffCon
 }
 
 /** The lines of one diff, side by side or in one column. Without `onOpen` they are only read. */
-export function DiffTable({ view, sections, expanded, toggle, activeChange, syntax, onOpen, startLine = 1 }: DiffContext & {
+export function DiffTable({ view, sections, expanded, toggle, activeChange, syntax, onOpen, startLine = 1, wrap = view === 'split' }: DiffContext & {
+  /** Folds long lines instead of letting them run past the edge. */
+  wrap?: boolean;
   view: DiffView; activeChange: number; syntax?: DiffSyntax; onOpen?: OpenDiffLine; startLine?: number;
 }) {
   const offset = startLine - 1;
-  if (view === 'split') return <SplitDiff sections={sections} expanded={expanded} toggle={toggle} activeChange={activeChange} syntax={syntax} onOpen={onOpen} offset={offset} />;
-  return <table className="diff-source w-max min-w-full border-collapse font-mono text-xs leading-5 whitespace-pre text-ink">
+  if (view === 'split') return <SplitDiff sections={sections} expanded={expanded} toggle={toggle} activeChange={activeChange} syntax={syntax} onOpen={onOpen} offset={offset} wrap={wrap} />;
+  return <table className={`diff-source min-w-full border-collapse font-mono text-xs leading-5 text-ink ${wrap ? 'w-full whitespace-pre-wrap wrap-anywhere' : 'w-max whitespace-pre'}`}>
     <thead className="sr-only">
       <tr><th scope="col">Line</th><th scope="col">Change</th></tr>
     </thead>

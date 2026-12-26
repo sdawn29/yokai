@@ -21,8 +21,9 @@ interface LayoutState {
   /** The tabs open beside a draft, a project overview or a sample. Threads save their own. */
   utilityTabs: WorkspacePaneTab[];
   diffView: 'unified' | 'split';
+  /** Long lines fold in the Changes tab. */
+  diffWrap: boolean;
   commandOpen: boolean;
-  commandQuery: string;
   openViews: string[];
   /** The thread open most recently, reopened on the next launch. */
   lastThread?: string;
@@ -47,8 +48,8 @@ interface LayoutState {
   setUtilityFile(file: LayoutState['utilityFile']): void;
   setUtilityTabs(tabs: LayoutState['utilityTabs']): void;
   setDiffView(view: LayoutState['diffView']): void;
+  setDiffWrap(wrap: boolean): void;
   setCommandOpen(open: boolean): void;
-  setCommandQuery(query: string): void;
   openView(id: string): void;
   closeView(id: string): void;
 }
@@ -63,6 +64,7 @@ const savedLayout = z.object({
     right: z.number().min(sidebarLayout.right.min).max(sidebarLayout.right.max).optional(),
   }),
   diffView: z.enum(['unified', 'split']).catch('unified').optional(),
+  diffWrap: z.boolean().optional().catch(undefined),
   lastThread: agentSessionId.optional().catch(undefined),
   lastAgent: agentProvider.optional().catch(undefined),
   lastProject: projectId.optional().catch(undefined),
@@ -86,8 +88,8 @@ export const useLayout = create<LayoutState>()(persist((set) => ({
   utilityFile: 'readme',
   utilityTabs: [],
   diffView: 'unified',
+  diffWrap: true,
   commandOpen: false,
-  commandQuery: '',
   openViews: [],
   setLastThread: (lastThread) => set({ lastThread }),
   setLastStart: (lastAgent, lastProject) => set({ lastAgent, lastProject }),
@@ -101,14 +103,14 @@ export const useLayout = create<LayoutState>()(persist((set) => ({
   setUtilityFile: (utilityFile) => set({ utilityFile }),
   setUtilityTabs: (utilityTabs) => set({ utilityTabs }),
   setDiffView: (diffView) => set({ diffView }),
+  setDiffWrap: (diffWrap) => set({ diffWrap }),
   setCommandOpen: (commandOpen) => set({ commandOpen }),
-  setCommandQuery: (commandQuery) => set({ commandQuery }),
   openView: (id) => set(({ openViews }) => openViews.includes(id) ? {} : { openViews: [...openViews, id] }),
   closeView: (id) => set(({ openViews }) => ({ openViews: openViews.filter((view) => view !== id) })),
 }), {
   name: layoutStorageKey,
-  partialize: ({ sidebarSort, peekTrigger, sidebarAlerts, doNotDisturb, leftOpen, homeRightOpen, summaryOpen, sidebarWidths, diffView, utilityTab, lastThread, lastAgent, lastProject }) =>
-    ({ sidebarSort, peekTrigger, sidebarAlerts, doNotDisturb, leftOpen, homeRightOpen, summaryOpen, sidebarWidths, diffView, utilityTab, lastThread, lastAgent, lastProject }),
+  partialize: ({ sidebarSort, peekTrigger, sidebarAlerts, doNotDisturb, leftOpen, homeRightOpen, summaryOpen, sidebarWidths, diffView, diffWrap, utilityTab, lastThread, lastAgent, lastProject }) =>
+    ({ sidebarSort, peekTrigger, sidebarAlerts, doNotDisturb, leftOpen, homeRightOpen, summaryOpen, sidebarWidths, diffView, diffWrap, utilityTab, lastThread, lastAgent, lastProject }),
   merge: (stored, current) => {
     const parsed = savedLayout.safeParse(stored);
     if (!parsed.success) return current;

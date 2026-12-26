@@ -14,7 +14,7 @@ import { fetchWebImage } from '../projects/web-image';
 import { listWorkspaceDirectory } from '../projects/workspace-directory';
 import { readWorkspaceChanges } from '../projects/workspace-changes';
 import {
-  blockedWhileRunning, commitDiff, findRepository, pullRequestUrl, readBranches, readHistory, readRepositories, runGitAction,
+  blockedWhileRunning, commitDiff, findRepository, pullRequestUrl, readBranches, readCommit, readHistory, readRepositories, runGitAction,
 } from '../projects/workspace-git';
 import { searchWorkspaceFiles } from '../projects/workspace-search';
 import { createWorktree, packWork, removeWorktree, sourceFolder, uncommittedFiles, unpackWork, worktreeRoots } from '../projects/worktree';
@@ -338,6 +338,8 @@ const own: IpcHandlers = {
     readBranches((await gitRepository(scope, folder, signal)).folder, signal)),
   readGitHistory: ({ scope, folder, requestId }) => run(requestId, async (signal) =>
     readHistory((await gitRepository(scope, folder, signal)).folder, signal)),
+  readGitCommit: ({ scope, folder, hash, requestId }) => run(requestId, async (signal) =>
+    readCommit(await gitRepository(scope, folder, signal), hash, signal)),
   runGitAction: ({ scope, folder, action, requestId }) => run(requestId, async (signal) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
     const roots = await workspaceRoots(scope);

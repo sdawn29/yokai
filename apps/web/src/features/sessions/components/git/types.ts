@@ -15,9 +15,11 @@ export type ChangedFile = {
   partlyStaged?: boolean;
   /** Set for a file an agent edited: the call that did it, which can read the file. */
   toolCallId?: string;
-  /** Stands for the diff, so a viewed mark lasts until the diff is a different one. */
+  /** Stands for the diff, so a read mark lasts until the diff is a different one. */
   mark: string;
 };
 
 export const statusName = { A: 'added', M: 'modified', D: 'deleted', U: 'conflicted' };
-export const statusStyle = { A: 'text-positive', M: 'text-subtle', D: 'text-danger', U: 'text-caution' };
+/** Beside a file's name. An edited file needs no word. */
+export const statusWord = { A: 'New', M: '', D: 'Deleted', U: 'Conflict' };
+export const filesLabel = (count: number) => `${count} ${count === 1 ? 'file' : 'files'}`;

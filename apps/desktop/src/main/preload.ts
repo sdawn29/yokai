@@ -91,6 +91,7 @@ const api: DesktopApi = {
   readRepositories: (args) => call('readRepositories', args),
   readGitBranches: (args) => call('readGitBranches', args),
   readGitHistory: (args) => call('readGitHistory', args),
+  readGitCommit: (args) => call('readGitCommit', args),
   runGitAction: (args) => call('runGitAction', args),
   writeCommitMessage: (args) => call('writeCommitMessage', args),
   searchWorkspaceFiles: (args) => call('searchWorkspaceFiles', args),

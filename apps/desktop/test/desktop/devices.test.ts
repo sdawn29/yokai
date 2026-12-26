@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import https from 'node:https';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -21,10 +22,18 @@ function request(url: string) {
 test('a phone is paired and removed from Settings, and Yokai stays while remote access is on', { timeout: 60_000 }, async (context) => {
   // A free port on this computer only, so that the test neither meets a running Yokai nor the network.
   Object.assign(process.env, { YOKAI_REMOTE_PORT: '0', YOKAI_REMOTE_BIND: '127.0.0.1' });
+  let root = '';
   // An empty home, so that walking folders from the phone meets none of the person's own.
   const launched = await launchWorkbench(context, false, false, { terminal: true, prepareProfile: async (profile) => {
     await mkdir(path.join(profile, 'my-app'));
     await filesProfile(randomUUID(), randomUUID(), randomUUID())(profile);
+    root = path.join(profile, 'source');
+    const git = (...args: string[]) => execFileSync('git', ['-C', root, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', ...args], { stdio: 'ignore' });
+    git('init', '--quiet', '--initial-branch=main');
+    git('add', '.');
+    git('commit', '--quiet', '-m', 'first');
+    await writeFile(path.join(root, 'notes', 'note.txt'), 'Another folder, changed');
+    await writeFile(path.join(root, 'src', 'added.ts'), 'export const added = true;\n');
   } });
   const { application } = launched;
   let page = launched.page;
@@ -204,9 +213,42 @@ test('a phone is paired and removed from Settings, and Yokai stays while remote 
   // Closing the one terminal leaves a view behind, and the options in the header can be reached.
   await phone.getByRole('button', { name: 'Close Terminal' }).click();
   await views.getByRole('button', { name: 'Changes', exact: true }).click();
-  await phone.getByRole('button', { name: 'View options' }).click();
-  await phone.getByRole('menuitem', { name: 'Expand all files' }).or(phone.getByRole('menuitem', { name: 'Collapse all files' })).waitFor();
+  await phone.getByRole('button', { name: 'More options' }).click();
+  await phone.getByRole('menuitem', { name: 'Refresh changes' }).waitFor();
   await phone.keyboard.press('Escape');
+  await phone.getByRole('menuitem', { name: 'Refresh changes' }).waitFor({ state: 'hidden' });
+  // The same layout as the desktop: the files open in place, under one heading.
+  await phone.getByText('2 unread').waitFor();
+  await phone.getByRole('button', { name: 'Commit 1 file', exact: true }).waitFor();
+  await shot('15-phone-changes', phone);
+  // Committing is a sheet over the files.
+  await phone.getByRole('button', { name: 'Commit 1 file', exact: true }).click();
+  const sheet = phone.getByRole('dialog', { name: 'Commit 1 file' });
+  await sheet.getByRole('textbox', { name: 'Commit message' }).waitFor();
+  await phone.waitForTimeout(700);
+  await shot('15b-phone-commit', phone);
+  await phone.keyboard.press('Escape');
+  await sheet.waitFor({ state: 'hidden' });
+  // The first file is open; opening the next one reads both.
+  const changed = phone.getByRole('region', { name: 'Files changed' });
+  await phone.getByRole('region', { name: 'Changes to notes/note.txt' }).getByText('Another folder, changed').waitFor();
+  await changed.getByRole('button', { name: /added\.ts, added/ }).click();
+  await phone.getByRole('region', { name: /^Changes to .*added\.ts$/ }).waitFor();
+  await phone.getByText('2 unread').waitFor({ state: 'detached' });
+  await shot('16-phone-changed-file', phone);
+  // The tree lies over the files until one is chosen.
+  await phone.getByRole('button', { name: 'Show file tree' }).click();
+  const changedTree = phone.getByRole('tree', { name: 'Changed files' });
+  await phone.waitForTimeout(700);
+  await shot('16b-phone-tree', phone);
+  await changedTree.getByRole('treeitem', { name: 'note.txt' }).click();
+  await changedTree.waitFor({ state: 'hidden' });
+  await phone.getByRole('radio', { name: 'Commits' }).click();
+  await phone.getByRole('navigation', { name: 'Commits' }).waitFor();
+  await phone.getByRole('radio', { name: 'Commits', checked: true }).waitFor();
+  await phone.getByText('Loading changes').waitFor({ state: 'detached' });
+  await phone.waitForTimeout(700);
+  await shot('16c-phone-commits', phone);
   await phone.getByRole('button', { name: 'Back to chat' }).click();
   await rested();
 

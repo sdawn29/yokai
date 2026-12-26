@@ -260,11 +260,10 @@ test('Codex shows only the latest turn patch and restores its line numbers after
   await restored.getByRole('button', { name: 'Send message' }).click();
   const view = restored.getByRole('log').getByRole('button', { name: 'View changes', exact: true });
   await view.nth(1).waitFor();
-  const shown = sidePane(restored).getByRole('tablist', { name: 'Changes shown', exact: true });
   await view.first().press('Enter');
-  await shown.getByRole('tab', { name: /^Earlier turn/ }).waitFor();
+  await sidePane(restored).getByRole('button', { name: 'Changes shown: Earlier turn' }).waitFor();
   await view.nth(1).press('Enter');
-  await shown.getByRole('tab', { name: /^Last turn/ }).waitFor();
+  await sidePane(restored).getByRole('button', { name: 'Changes shown: Last turn' }).waitFor();
 });
 
 test('Codex forks at the selected reply, keeps the original draft and resumes the fork', { timeout: 35_000 }, async (context) => {

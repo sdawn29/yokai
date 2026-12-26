@@ -70,6 +70,7 @@ export const workbenchChannels = {
   readRepositories: 'yokai:readRepositories',
   readGitBranches: 'yokai:readGitBranches',
   readGitHistory: 'yokai:readGitHistory',
+  readGitCommit: 'yokai:readGitCommit',
   runGitAction: 'yokai:runGitAction',
   writeCommitMessage: 'yokai:writeCommitMessage',
   searchWorkspaceFiles: 'yokai:searchWorkspaceFiles',

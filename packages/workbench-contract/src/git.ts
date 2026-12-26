@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { workspaceChange, workspaceChangeLimits } from './agents';
 import { projectId } from './projects';
 
 export const gitLimits = { folders: 16, branches: 500, commits: 50, paths: 500, message: 4000, branchName: 250, detail: 4000 } as const;
@@ -58,6 +59,13 @@ const commit = z.strictObject({
 });
 export type GitCommit = z.infer<typeof commit>;
 
+const commitChanges = z.strictObject({
+  limited: z.boolean(),
+  /** What the commit changed inside the workspace's folders, against its first parent. */
+  files: z.array(workspaceChange).max(workspaceChangeLimits.files),
+});
+export type GitCommitChanges = z.infer<typeof commitChanges>;
+
 const gitAction = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('init') }),
   z.strictObject({ type: z.literal('commit'), paths, message, push: z.boolean().optional(), newBranch: branchName.optional() }),
@@ -91,6 +99,7 @@ export const gitActions = {
   readRepositories: { args: z.strictObject({ scope, requestId }), result: z.array(repository).max(gitLimits.folders) },
   readGitBranches: { args: z.strictObject({ scope, folder, requestId }), result: z.array(branch).max(gitLimits.branches) },
   readGitHistory: { args: z.strictObject({ scope, folder, requestId }), result: z.array(commit).max(gitLimits.commits) },
+  readGitCommit: { args: z.strictObject({ scope, folder, hash: commitHash, requestId }), result: commitChanges },
   runGitAction: { args: z.strictObject({ scope, folder, action: gitAction, requestId }), result: gitResult },
   writeCommitMessage: { args: z.strictObject({ sessionId: z.uuid(), folder, paths, requestId }), result: message },
 };

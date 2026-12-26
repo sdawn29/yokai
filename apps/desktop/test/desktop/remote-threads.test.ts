@@ -106,8 +106,7 @@ exec /usr/bin/git "$@"
   const pane = page.locator('#home-utility');
   await pane.getByRole('button', { name: /^Changes/ }).click();
   await pane.getByRole('tab', { name: 'Changes', exact: true, selected: true }).waitFor();
-  await pane.getByRole('tablist', { name: 'Changes shown', exact: true }).getByRole('tab', { name: /^Uncommitted/ }).click();
-  await pane.getByText('changed', { exact: true }).waitFor({ timeout: 15_000 });
+  await pane.getByRole('region', { name: /^Changes to .*a\.txt$/ }).getByText('changed', { exact: true }).waitFor({ timeout: 15_000 });
   await shot('remote-4b-changes');
   await pane.getByRole('button', { name: 'Add to the side pane' }).click();
   await page.getByRole('menuitem', { name: /^Files/ }).click();

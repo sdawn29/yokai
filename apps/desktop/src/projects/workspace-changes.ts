@@ -84,12 +84,11 @@ export async function statuses(folder: string, signal: AbortSignal) {
   return found;
 }
 
-/** The file as last committed. */
-async function committedContents(folder: string, name: string, signal: AbortSignal): Promise<Pick<WorkspaceChange, 'before' | 'skipped'>> {
+/** A file as Git holds it, named as `<revision>:<path>`. */
+export async function committedText(folder: string, object: string, signal: AbortSignal): Promise<{ text?: string; skipped?: WorkspaceChange['skipped'] }> {
   try {
-    const bytes = await git(folder, ['cat-file', 'blob', `HEAD:./${name}`], signal, activityFileBytes);
-    const before = text(bytes);
-    return before === undefined ? { skipped: 'binary' } : { before };
+    const contents = text(await git(folder, ['cat-file', 'blob', object], signal, activityFileBytes));
+    return contents === undefined ? { skipped: 'binary' } : { text: contents };
   } catch (error) {
     signal.throwIfAborted();
     return { skipped: (error as NodeJS.ErrnoException).code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' ? 'large' : 'unreadable' };
@@ -130,13 +129,33 @@ async function flagsOf(folder: string, found: ReadonlyMap<string, WorkspaceChang
   return flags;
 }
 
-export async function readWorkspaceChanges(roots: readonly string[], signal: AbortSignal): Promise<WorkspaceChanges> {
+/** Adds files until the response is as large as it may be, and leaves out the contents of the rest. */
+export function boundedChanges() {
   const files: WorkspaceChange[] = [];
+  let bytes = 0;
+  return {
+    files,
+    limited: false,
+    add(file: WorkspaceChange) {
+      const size = file.skipped ? 0 : Buffer.byteLength(file.before ?? '') + Buffer.byteLength(file.after ?? '');
+      if (bytes + size > workspaceChangeLimits.bytes) {
+        this.limited = true;
+        file.skipped = 'large';
+      } else bytes += size;
+      if (file.skipped) {
+        delete file.before;
+        delete file.after;
+      }
+      files.push(file);
+    },
+  };
+}
+
+export async function readWorkspaceChanges(roots: readonly string[], signal: AbortSignal): Promise<WorkspaceChanges> {
+  const changes = boundedChanges();
   const seen = new Set<string>();
   let repository = false;
-  let limited = false;
   let scanned = 0;
-  let bytes = 0;
   const branches: WorkspaceChanges['branches'] = [];
   for (const root of roots) {
     signal.throwIfAborted();
@@ -150,27 +169,17 @@ export async function readWorkspaceChanges(roots: readonly string[], signal: Abo
       const filename = path.join(root, name);
       if (seen.has(filename) || filename.length > 4096) continue;
       seen.add(filename);
-      if (files.length >= workspaceChangeLimits.files || ++scanned > workspaceChangeLimits.scanned) {
-        limited = true;
+      if (changes.files.length >= workspaceChangeLimits.files || ++scanned > workspaceChangeLimits.scanned) {
+        changes.limited = true;
         break;
       }
-      const before = status === 'A' ? {} : await committedContents(root, name, signal);
-      const after = status === 'D' || before.skipped ? {} : await currentContents(root, filename, signal);
-      const file: WorkspaceChange = { path: filename, status, ...flags.get(name), ...before, ...after };
-      if (file.skipped) {
-        delete file.before;
-        delete file.after;
-      } else if (status === 'M' && file.before === file.after) continue;
-      const size = Buffer.byteLength(file.before ?? '') + Buffer.byteLength(file.after ?? '');
-      if (bytes + size > workspaceChangeLimits.bytes) {
-        limited = true;
-        delete file.before;
-        delete file.after;
-        file.skipped = 'large';
-      } else bytes += size;
-      files.push(file);
+      const { text: before, skipped } = status === 'A' ? {} : await committedText(root, `HEAD:./${name}`, signal);
+      const after = status === 'D' || skipped ? {} : await currentContents(root, filename, signal);
+      const file: WorkspaceChange = { path: filename, status, ...flags.get(name), ...(before !== undefined && { before }), ...(skipped && { skipped }), ...after };
+      if (!file.skipped && status === 'M' && file.before === file.after) continue;
+      changes.add(file);
     }
   }
   signal.throwIfAborted();
-  return { repository, limited, files, branches };
+  return { repository, limited: changes.limited, files: changes.files, branches };
 }

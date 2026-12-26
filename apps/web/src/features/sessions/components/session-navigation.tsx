@@ -1,20 +1,20 @@
 import { useThreadMotion } from './use-thread-motion';
-import { useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
+import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger, ActionMenu, BranchIcon, Button, ChevronDownIcon,
   ChevronRightIcon, CircleXIcon, ComposeIcon, EllipsisIcon, FolderIcon, FolderOpenIcon, HoverCard, HoverCardContent, HoverCardTrigger, PlusIcon,
-  GhostIcon, IconButton, LaptopIcon, MessageIcon, QuestionIcon, SearchField, Spinner } from '@yokai/ui';
+  GhostIcon, IconButton, LaptopIcon, MessageIcon, QuestionIcon, Spinner } from '@yokai/ui';
 import { plainMentions, agentProviderNames, changedFiles } from '@yokai/workbench-contract';
 import type { AgentSessionView, Project } from '@yokai/workbench-contract';
 import { useLayout } from '../../../app/layout-state';
-import { SidebarGroupHeading } from '../../../app/sidebar';
+import { SidebarAction, SidebarGroupHeading } from '../../../app/sidebar';
 import { paths } from '../../../config/constants';
 import { usePhone, workbenchClient } from '../../../platform/client';
 import { SearchLauncher } from '../../command-palette';
 import { ContributionNav } from '../../extension-views';
 import { NewProjectDialog, projectTitle, useProjects } from '../../projects';
-import { useHint, useShortcut } from '../../shortcuts';
+import { Keys, useHint, useShortcut } from '../../shortcuts';
 import { useAgentSnapshot } from '../data/agent-queries';
 import { useSessionPreview } from '../preview-state';
 import { sampleSessions, sessionThreads } from '../session-preview';
@@ -170,13 +170,13 @@ function ProjectDetails({ project, title, threadCount, current, onOpenOverview }
   </section>;
 }
 
-function ProjectThreadGroup({ project, title, threadCount, threads, open, finding, active, overview, sessionId, row, onNewThread, children }: {
+function ProjectThreadGroup({ project, title, threadCount, threads, open, active, overview, sessionId, row, onNewThread, children }: {
   /** Absent for the threads that belong to no project. */
   project?: Project;
   title: string; threadCount: number;
   /** The threads listed here, in order: Pinned already lists the others. */
   threads: AgentSessionView[];
-  open: boolean; finding: boolean; active: boolean; overview: boolean; sessionId?: HomeSessionId;
+  open: boolean; active: boolean; overview: boolean; sessionId?: HomeSessionId;
   row(session: AgentSessionView): ReactNode;
   onNewThread?(): void;
   children?: ReactNode;
@@ -209,9 +209,9 @@ function ProjectThreadGroup({ project, title, threadCount, threads, open, findin
       </span>}
     </div>
     <AccordionPanel className="pb-0">
-      {(threads.length > 0 || children) && <ul role="list" className="grid grid-cols-[minmax(0,1fr)] gap-0.5">{(all || finding ? threads : brief).map(row)}{children}</ul>}
+      {(threads.length > 0 || children) && <ul role="list" className="grid grid-cols-[minmax(0,1fr)] gap-0.5">{(all ? threads : brief).map(row)}{children}</ul>}
       {threadCount === 0 && !children && <p className="py-1 ps-8 text-xs text-subtle">No threads yet</p>}
-      {hidden > 0 && !finding && <button type="button" data-row="" className="section-link section-item w-full ps-8 text-xs" onClick={() => setAll(!all)}>
+      {hidden > 0 && <button type="button" data-row="" className="section-link section-item w-full ps-8 text-xs" onClick={() => setAll(!all)}>
         {all ? 'Show less' : `Show ${hidden} more`}
       </button>}
     </AccordionPanel>
@@ -240,10 +240,6 @@ function SidebarNavigation({ sessionId, sessions, projects, projectId, projectsE
   const projectExpansion = useSessionPreview((state) => state.projectExpansion);
   const setProjectExpansion = useSessionPreview((state) => state.setProjectExpansion);
   const [archiveOpen, setArchiveOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const field = useRef<HTMLInputElement>(null);
-  const needle = query.trim().toLowerCase();
-  const finding = needle !== '';
 
   const live = sessions.filter(({ archived }) => !archived);
   const archived = sessions.filter((session) => session.archived);
@@ -256,10 +252,9 @@ function SidebarNavigation({ sessionId, sessions, projects, projectId, projectsE
   const selected = sessions.find(({ id }) => id === sessionId);
   const activeProjectId = projectId ?? (selected?.projectId && knownProjects.has(selected.projectId) ? selected.projectId : undefined);
   const groupIds = [...projects.map(({ id }) => id), noProject];
-  const openGroups = groupIds.filter((id) => finding || (projectExpansion[id] ?? true));
+  const openGroups = groupIds.filter((id) => projectExpansion[id] ?? true);
 
-  const found = sorted(finding ? live.filter((session) => [session.title, projectName(session), session.worktree?.branch]
-    .some((text) => text?.toLowerCase().includes(needle))) : live);
+  const found = sorted(live);
   const pinned = found.filter((session) => session.pinned);
   const inProject = (id: string) => found.filter((session) => !session.pinned && session.projectId === id);
   const standalone = found.filter(({ pinned, projectId }) => !pinned && (!projectId || !knownProjects.has(projectId)));
@@ -276,7 +271,7 @@ function SidebarNavigation({ sessionId, sessions, projects, projectId, projectsE
     ]).map(({ id }) => id),
     ...(desktop ? [] : sessionThreads),
   ];
-  const threadList = useThreadMotion(finding ? undefined : JSON.stringify([sort, ordered, pinned.length, openGroups, archiveOpen]));
+  const threadList = useThreadMotion(JSON.stringify([sort, ordered, pinned.length, openGroups, archiveOpen]));
   const openThread = (id: HomeSessionId) => { void navigate({ to: paths.home, search: { session: id } }); };
   function step(by: 1 | -1) {
     const at = sessionId ? ordered.indexOf(sessionId) : -1;
@@ -306,36 +301,6 @@ function SidebarNavigation({ sessionId, sessions, projects, projectId, projectsE
   useShortcut('thread.archive', has ? () => onTarget('archive') : undefined);
   useShortcut('thread.delete', has ? () => onTarget('delete') : undefined);
 
-  // What was found is open now, so the whole list comes back.
-  useEffect(() => setQuery(''), [sessionId]);
-  useEffect(() => {
-    function focusField(event: KeyboardEvent) {
-      if (event.key !== '/' || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || !field.current?.checkVisibility()) return;
-      // Typed as text in a field, and a dialog or menu keeps the keys pressed over it.
-      if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.closest('input, textarea, select, [role="dialog"], [role="menu"]'))) return;
-      event.preventDefault();
-      field.current.focus();
-    }
-    window.addEventListener('keydown', focusField);
-    return () => window.removeEventListener('keydown', focusField);
-  }, []);
-  function fieldKeys(event: ReactKeyboardEvent<HTMLInputElement>) {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      if (query) setQuery(''); else event.currentTarget.blur();
-    }
-    if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      event.stopPropagation();
-      const rows = threadList.current;
-      (finding && rows?.querySelector<HTMLElement>('[data-thread] [data-row]') || rows?.querySelector<HTMLElement>('[data-row]'))?.focus();
-    }
-    if (event.key === 'Enter' && finding && ordered[0]) {
-      openThread(ordered[0]);
-      setQuery('');
-    }
-  }
-
   const row = (session: AgentSessionView) => <ThreadRow key={session.id} session={session} current={session.id === sessionId}
     project={projectName(session)} age={age(session)} thread={thread} />;
   const list = (items: AgentSessionView[], children?: ReactNode) =>
@@ -347,34 +312,32 @@ function SidebarNavigation({ sessionId, sessions, projects, projectId, projectsE
 
   return <>
     <div className="sidebar-fixed">
-      <SearchField ref={field} label="Find a thread" shortcut="/" className="flex-1" autoComplete="off" spellCheck={false} value={query}
-        onValueChange={setQuery} onKeyDown={fieldKeys} />
-      <IconButton label="New thread" shortcut={newHint.text} side="bottom" aria-keyshortcuts={newHint.aria} onClick={() => newThread()}><ComposeIcon size={16} /></IconButton>
+      <SidebarAction data-row="" icon={<ComposeIcon size={16} />} aria-label="New thread" aria-keyshortcuts={newHint.aria} onClick={() => newThread()}>
+        <span className="flex items-center justify-between gap-2">New thread<Keys id="thread.new" /></span>
+      </SidebarAction>
+      <SearchLauncher />
     </div>
     <div ref={threadList} className="context-sidebar-content relative">
-      {sort === 'recent' ? (!finding || recent.length > 0) && <Group label="Recent">{list(recent, finding ? undefined : samples)}</Group> : <>
+      {sort === 'recent' ? <Group label="Recent">{list(recent, samples)}</Group> : <>
         {pinned.length > 0 && <Group label="Pinned">{list(pinned)}</Group>}
-        {(!finding || found.length > pinned.length) && <Group label="Projects" action={desktop && !finding
+        <Group label="Projects" action={desktop
           && <NewProjectDialog onCreated={(project) => { void navigate({ to: paths.home, search: { project: project.id } }); }} />}>
           {projectsError && <p className="px-2 py-1 text-xs text-subtle">Not available</p>}
           <Accordion multiple value={openGroups} className="border-t-0" onValueChange={(value) => {
-            // While finding, every group with a match stays open.
-            if (!finding) setProjectExpansion(Object.fromEntries(groupIds.filter((id) => value.includes(id) !== openGroups.includes(id)).map((id) => [id, value.includes(id)])));
+            setProjectExpansion(Object.fromEntries(groupIds.filter((id) => value.includes(id) !== openGroups.includes(id)).map((id) => [id, value.includes(id)])));
           }}>
             {desktop && projects.map((project) => {
               const threads = inProject(project.id);
-              return (!finding || threads.length > 0) && <ProjectThreadGroup key={project.id} project={project} title={projectTitle(project, projects)}
-                threadCount={live.filter((item) => item.projectId === project.id).length} threads={threads} open={openGroups.includes(project.id)} finding={finding}
+              return <ProjectThreadGroup key={project.id} project={project} title={projectTitle(project, projects)}
+                threadCount={live.filter((item) => item.projectId === project.id).length} threads={threads} open={openGroups.includes(project.id)}
                 active={activeProjectId === project.id} overview={projectId === project.id && !sessionId} sessionId={sessionId}
                 row={row} onNewThread={() => newThread(project.id)} />;
             })}
-            {(!finding || standalone.length > 0) && <ProjectThreadGroup title="No project" threadCount={standalone.length} threads={standalone}
-              open={openGroups.includes(noProject)} finding={finding} active={false} overview={false} sessionId={sessionId} row={row}>{!finding && samples}</ProjectThreadGroup>}
+            <ProjectThreadGroup title="No project" threadCount={standalone.length} threads={standalone}
+              open={openGroups.includes(noProject)} active={false} overview={false} sessionId={sessionId} row={row}>{samples}</ProjectThreadGroup>
           </Accordion>
-        </Group>}
+        </Group>
       </>}
-      {finding && found.length === 0 && <p role="status" className="px-2 py-1 text-xs text-subtle">No threads match</p>}
-      {finding ? <SearchLauncher query={query.trim()} /> : <>
       <ContributionNav />
       {archived.length > 0 && <section aria-label="Archived threads" className="pt-3">
         <button type="button" data-row="" className="section-link section-item w-full" aria-expanded={archiveOpen} onClick={() => setArchiveOpen(!archiveOpen)}>
@@ -383,7 +346,6 @@ function SidebarNavigation({ sessionId, sessions, projects, projectId, projectsE
         </button>
         {archiveOpen && list(archived)}
       </section>}
-      </>}
     </div>
   </>;
 }

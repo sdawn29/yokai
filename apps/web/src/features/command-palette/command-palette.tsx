@@ -20,15 +20,13 @@ import { formatChord } from '../shortcuts/chords';
 import { useWorkbench } from '../workbench';
 import { useRunCommand } from './data/command-mutations';
 
-/** Takes what was typed in the sidebar on to Search, which also looks inside messages. */
-export function SearchLauncher({ query }: { query: string }) {
+export function SearchLauncher() {
   const setOpen = useLayout((state) => state.setCommandOpen);
-  const setQuery = useLayout((state) => state.setCommandQuery);
   const hint = useHint('app.search');
   return <SidebarAction data-row="" icon={<SearchIcon size={16} />}
-    aria-haspopup="dialog" aria-label="Search messages" aria-keyshortcuts={hint.aria}
-    onClick={() => { setQuery(query); setOpen(true); }}>
-    <span className="flex items-center justify-between gap-2">Search messages<Keys id="app.search" /></span>
+    aria-haspopup="dialog" aria-label="Search" aria-keyshortcuts={hint.aria}
+    onClick={() => setOpen(true)}>
+    <span className="flex items-center justify-between gap-2">Search<Keys id="app.search" /></span>
   </SidebarAction>;
 }
 
@@ -42,8 +40,7 @@ export function CommandPalette() {
   const navigate = useNavigate();
   const open = useLayout((state) => state.commandOpen);
   const setOpen = useLayout((state) => state.setCommandOpen);
-  const query = useLayout((state) => state.commandQuery);
-  const setQuery = useLayout((state) => state.setCommandQuery);
+  const [query, setQuery] = useState('');
   const handlers = useHandlers();
   const overrides = useShortcuts((state) => state.overrides);
   const needle = query.trim().slice(0, conversationSearchLimits.query);
