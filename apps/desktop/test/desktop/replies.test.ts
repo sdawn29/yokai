@@ -870,7 +870,7 @@ test('a running turn has one live status, with the mark, and no duration on a pl
   await live.getByText('Thinking', { exact: true }).waitFor();
   assert.equal(await eyes(), 'none');
   assert.equal(await log.locator('.conversation-message').last().evaluate((node) => getComputedStyle(node).transitionDuration), '0s');
-  assert.equal(await composer.locator('.stop-symbol').evaluate((node) => getComputedStyle(node).opacity), '1');
+  await composer.getByRole('button', { name: 'Stop response' }).waitFor();
 });
 
 test('the view glides to the end while a reply grows, and stays put once you scroll up', { timeout: 30_000 }, async (context) => {

@@ -83,6 +83,10 @@ export class WorkbenchDatabase {
     this.db.prepare('INSERT INTO projects (id, name, folders) VALUES (?, ?, ?)').run(id, name, JSON.stringify(folders));
   }
 
+  updateProject({ id, name, folders }: StoredProject) {
+    this.db.prepare('UPDATE projects SET name = ?, folders = ? WHERE id = ?').run(name, JSON.stringify(folders), id);
+  }
+
   removeProject(id: string) {
     this.transaction(() => {
       this.db.prepare(`

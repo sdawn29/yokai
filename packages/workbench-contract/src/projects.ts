@@ -38,6 +38,11 @@ export const projectActions = {
     args: z.strictObject({ name: projectName, folderIds: folderIds.refine((ids) => ids.length > 0) }),
     result: projectSummary,
   },
+  /** Folders it has, by ID, and ones just picked. The first is where new threads start. */
+  updateProject: {
+    args: z.strictObject({ id: projectId, folderIds: folderIds.refine((ids) => ids.length > 0) }),
+    result: projectSummary,
+  },
   removeProject: { args: z.strictObject({ id: projectId }), result: z.null() },
   listProjectSkills: {
     args: z.strictObject({ projectId, requestId: z.uuid() }),

@@ -17,7 +17,7 @@ export interface AccessChoice {
   onChange(level: AccessLevel): void;
 }
 
-/** One row per level, as the chip, the `+` menu and `/access` show it. */
+/** One row per level, as the control in the composer shows it. */
 export function accessOptions(asks: readonly AccessLevel[]) {
   return (Object.keys(levels) as AccessLevel[]).map((value) => {
     const { name, detail, tone, Icon } = levels[value];
@@ -34,8 +34,9 @@ export function catalogAsks(catalog: Actions['listAgentModels']['result'] | unde
   return catalog.modelsWithoutAuto.includes(modelId) ? [...others, 'auto'] : others;
 }
 
+/** Asking is the default, so only a level that loosens it is spelled out. */
 export function AccessSelect({ value, asks, disabled, onChange }: AccessChoice) {
   const items = accessOptions(asks);
-  return <Select label="Access" variant="outline" side="top" align="end" value={value} disabled={disabled}
+  return <Select label="Access" variant="chip" side="top" align="end" iconOnly={value === 'ask'} value={value} disabled={disabled}
     hint={{ text: `Access: ${items.find((item) => item.value === value)?.label}` }} items={items} onValueChange={(next) => onChange(next as AccessLevel)} />;
 }

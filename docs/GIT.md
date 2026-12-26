@@ -2,16 +2,16 @@
 
 Status: built on December 17, 2026, except [what is left](#what-is-left). Mocks: [mocks/changes-redesign.html](mocks/changes-redesign.html), [mocks/composer-branch.html](mocks/composer-branch.html).
 
-The **Changes** tab and the branch chip in the composer let a person review, commit, push, switch branches, undo and open a pull request without leaving Yokai.
+The **Changes** tab and the composer's **Where it runs** panel let a person review, commit, push, switch branches, undo and open a pull request without leaving Yokai.
 
 ## Where it lives
 
 Git is part of the **Changes** tab. The desktop has one layout at every width; a paired phone has a bar of actions over its dock and sheets for the tree and the commit message ([mocks/changes-mobile.html](mocks/changes-mobile.html)).
 
 - **No repository:** **Last turn** still shows the agent's reported edits and opens by default. **Uncommitted** and **Commits** show **Not a Git repository** with **Initialize Git**, which runs `git init` only when the person clicks it. The branch, **Commit** and **Discard changes** are hidden. Every file then shows as added until the first commit, and the actions that need a remote or a commit are disabled.
-- **Several folders:** with more than one repository, a folder dropdown in **Changes** sits before the branch, naming each folder's branch and change count. Diffs, commit, push and branch switching apply to the chosen one. There is no commit across repositories. Folders without Git are listed and offer **Initialize Git**. One repository needs no dropdown.
-- **Several folders, none in Git:** **Uncommitted** and **Commits** show **No Git repositories** and list each folder with its own **Initialize Git**. There is no button to initialize them all. The composer shows no branch chip, only its folder row.
-- **Composer:** with several repositories or folders, a row at the top of the message box replaces the branch chip. Each repository or non-Git folder has a chip with its name, branch and uncommitted count, opening that repository's branches, or **Initialize Git**. The first is where the agent starts. With **New worktree** chosen the chips read **Copied** or **In place** and a caution line says that only the first folder's repository is copied. Folders inside one repository share a chip. Mock: [mocks/composer-folders.html](mocks/composer-folders.html), option B.
+- **Several folders:** **Uncommitted** has one section for each folder: the files it includes, its branch, one button for its next step (**Commit**, **Push**, **Pull**, **Publish branch**, **Open pull request** or **Initialize Git**) and a menu of the rest. Each folder commits by itself; there is no commit across repositories. Folders with changes come first, then those with commits to push, and the order holds while the tab is open. A folder name used twice says where each is. **Last turn**, **Commits** and a paired phone show one folder at a time, chosen from a dropdown before the branch. One repository has neither sections nor a dropdown.
+- **Several folders, none in Git:** **Uncommitted** and **Commits** show **No Git repositories** and list each folder with its own **Initialize Git**. There is no button to initialize them all. The composer shows no branch, and its panel lists the folders.
+- **Composer:** the button for where a thread runs names the branch when every repository is on the same one, or the number of folders (**4 folders**) when they differ. Its panel lists the folders, each with its branch and changed count, leading to that repository's branches, or **Initialize Git**. While an agent runs the panel still opens but nothing is switched. With **New worktree** chosen, and in a thread that runs in one, a folder without a copy is marked **Edited in place**; before the first message the status line names those folders too. A worktree goes by its name. Folders inside one repository share a row. Mocks: [mocks/composer-one.html](mocks/composer-one.html), [mocks/project-folders.html](mocks/project-folders.html).
 - **Heading:** the branch and how far it is ahead or behind, and one button for the next step (**Commit**, **Push**, **Pull**, **Continue**, **Open pull request**). Every other action (fetch, pull, push, open pull request, stash, apply stash, commit to a new branch, commit and push) is an icon button beside it, shown when it applies. On a tree with uncommitted files, **Apply latest stash** is in the three-dot menu.
 - **Files:** an accordion, each row with a checkbox that includes the file in the commit. All files start included except new files nothing tracks yet.
 - **Commits:** an accordion too. Opening a commit shows the files it changed, for a merge against its first parent, and only those in the workspace's folders. Its menu copies the hash and undoes or reverts it.
@@ -39,7 +39,8 @@ Creating a pull request from inside Yokai belongs in the GitHub and GitLab exten
 
 ## What is left
 
-- Worktrees: starting a thread in its own worktree and branch.
+- Worktrees: merging one back into the branch it started from, and removing it from the app.
+- Moving a thread to another Mac carries the work of its first folder's repository only; other copies stay where they are.
 - Deleting a branch.
 - Asking the agent to resolve a conflict. **Resolve** opens the first conflicted file in **Files**.
 - A button that cancels a running fetch, pull or push. They stop after two minutes.
@@ -71,9 +72,9 @@ Creating a pull request from inside Yokai belongs in the GitHub and GitLab exten
 
 ## Branch selector in the composer
 
-- A branch chip follows **Project** under the message box. It is hidden with no project or outside a Git folder.
+- Branches are under each folder in the composer's **Where it runs** panel. A folder outside Git offers **Initialize Git** instead. On a phone the branch is in the Workspace header.
 - It opens a search list of local and remote branches. Typing a new name offers to create it from the current branch.
 - Switching with uncommitted changes asks: **Bring changes**, **Stash and switch** or **Cancel**.
 - It is disabled while an agent runs in the folder. A branch checked out in another worktree cannot be picked.
-- With several repositories the chip reads, for example, **2 repositories**. It lists the folders first, then the chosen folder's branches.
+- With several repositories on different branches the button counts the folders, and each folder in the panel leads to its own branches.
 - A detached HEAD shows the short hash and **detached**.

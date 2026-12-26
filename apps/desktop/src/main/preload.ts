@@ -104,6 +104,7 @@ const api: DesktopApi = {
   listProjects: () => call('listProjects', undefined),
   pickProjectFolders: (args) => call('pickProjectFolders', args),
   addProject: (args) => call('addProject', args),
+  updateProject: (args) => call('updateProject', args),
   removeProject: (args) => call('removeProject', args),
   listProjectSkills: (args) => call('listProjectSkills', args),
   readProjectSkill: (args) => call('readProjectSkill', args),

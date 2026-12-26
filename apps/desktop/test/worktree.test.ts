@@ -9,11 +9,13 @@ import type { TestContext } from 'node:test';
 import { parseStoredThreads, storedThread } from '../src/agents/history';
 import { AgentSessions } from '../src/agents/sessions';
 import type { AgentThread } from '../src/agents/adapter';
-import { createWorktree, packWork, removeWorktree, sourceFolder, uncommittedFiles, unpackWork, worktreeRoots } from '../src/projects/worktree';
+import { createWorktrees, packWork, removeWorktree, sourceFolder, taskName, uncommittedFiles, unpackWork, worktreeRoots } from '../src/projects/worktree';
 import { FolderTrust } from '../src/projects/folder-trust';
 
 const git = (folder: string, ...args: string[]) => execFileSync('git', ['-C', folder, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const exists = (filename: string) => access(filename).then(() => true, () => false);
+/** The one checkout of a folder in one repository. */
+const createWorktree = async (folder: string, base: string) => (await createWorktrees([folder], base))[0]!;
 
 async function setup(context: TestContext) {
   const folder = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-worktree-')));
@@ -40,7 +42,7 @@ test('a worktree is a checkout of the last commit on its own branch', async (con
   assert.match(worktree.branch, /^yokai\/[0-9a-f]{8}$/);
   // The uncommitted change stays in the original.
   assert.equal(await readFile(path.join(worktree.checkout, 'app', 'one.txt'), 'utf8'), 'one\n');
-  const [moved, other] = worktreeRoots([path.join(root, 'app'), '/elsewhere'], worktree);
+  const [moved, other] = worktreeRoots([path.join(root, 'app'), '/elsewhere'], [worktree]);
   assert.equal(moved, path.join(worktree.checkout, 'app'));
   assert.equal(other, '/elsewhere');
   assert.equal(sourceFolder(moved!, [worktree]), path.join(root, 'app'));
@@ -82,13 +84,13 @@ test('a checkout goes with the last thread that uses it, and survives a restart'
   const thread = () => ({ send: async () => {}, close: async () => {}, stop: () => {} }) as unknown as AgentThread;
   const sessions = new AgentSessions(thread, () => {});
   const projectId = randomUUID();
-  const id = sessions.create('mock', [worktree.checkout], projectId, undefined, undefined, worktree);
-  const shared = sessions.create('mock', [worktree.checkout], projectId, undefined, undefined, worktree);
+  const id = sessions.create('mock', [worktree.checkout], projectId, undefined, undefined, [worktree]);
+  const shared = sessions.create('mock', [worktree.checkout], projectId, undefined, undefined, [worktree]);
 
   const saved = parseStoredThreads(sessions.savedSessions().map((session) => JSON.parse(JSON.stringify(storedThread(session)))));
   const restored = new AgentSessions(thread, () => {});
   restored.restore(saved);
-  assert.deepEqual(restored.workspace(id).worktree, worktree);
+  assert.deepEqual(restored.workspace(id).worktrees, [worktree]);
   assert.deepEqual(restored.snapshot().sessions[0]!.worktree, { branch: worktree.branch });
 
   await restored.delete(id, () => {});
@@ -151,7 +153,7 @@ test('a moved thread stays to be read and takes no more messages', async () => {
   const sessions = new AgentSessions(() => assert.fail('Unexpected mock thread'), () => {});
   const worktree = { source: '/repo', checkout: '/checkout', branch: 'yokai/1' };
   const turns = [{ id: randomUUID(), prompt: 'hello', response: 'hi', status: 'completed' as const }];
-  const id = sessions.adopt({ title: 'T', provider: 'codex', projectId: randomUUID(), turns }, worktree);
+  const id = sessions.adopt({ title: 'T', provider: 'codex', projectId: randomUUID(), turns }, [worktree]);
   assert.deepEqual(sessions.movable(id).turns, turns);
   await assert.rejects(sessions.markMoved(id, 'mac-mini', 2), /changed while/);
   await sessions.markMoved(id, 'mac-mini', 1);
@@ -161,4 +163,71 @@ test('a moved thread stays to be read and takes no more messages', async () => {
   assert.throws(() => sessions.movable(id), /cannot be moved/);
   const [saved] = parseStoredThreads(sessions.savedSessions().map(storedThread));
   assert.equal(saved?.movedTo, 'mac-mini');
+});
+
+test('a thread keeps the folders it started with, across a restart', async () => {
+  const thread = () => ({ send: async () => {}, close: async () => {}, stop: () => {} }) as unknown as AgentThread;
+  const sessions = new AgentSessions(thread, () => {});
+  const projectId = randomUUID();
+  const started = sessions.create('mock', ['/one', '/two'], projectId);
+  // A thread saved before threads kept folders takes the project's when the project is first edited.
+  const older = sessions.create('mock', [], projectId);
+  assert.equal(sessions.workspace(older).folders, undefined);
+  sessions.keepFolders(projectId, ['/before']);
+  assert.deepEqual(sessions.workspace(started).folders, ['/one', '/two']);
+  assert.deepEqual(sessions.workspace(older).folders, ['/before']);
+
+  const saved = parseStoredThreads(sessions.savedSessions().map((session) => JSON.parse(JSON.stringify(storedThread(session)))));
+  const restored = new AgentSessions(thread, () => {});
+  restored.restore(saved);
+  assert.deepEqual(restored.workspace(started).folders, ['/one', '/two']);
+  assert.deepEqual(restored.workspace(older).folders, ['/before']);
+});
+
+test('a branch is named for the task, leaving out how it was asked and anything like a key', () => {
+  assert.equal(taskName('Please can you add discount codes to the checkout?'), 'discount-codes-checkout');
+  assert.equal(taskName('Fix tax rounding'), 'tax-rounding');
+  assert.equal(taskName('Don’t cache héllo ../..; rm -rf'), 'dont-cache-héllo-rm');
+  assert.equal(taskName('use sk0123456789abcdefghijklmnopqrstuvwxyz'), 'use');
+  assert.equal(taskName('fix it'), 'fix-it');
+  assert.equal(taskName('?!'), '');
+});
+
+test('every repository is copied on one branch named for the task, and other folders stay', async (context) => {
+  const { folder, root, base } = await setup(context);
+  const second = path.join(folder, 'second');
+  const plain = path.join(folder, 'plain');
+  await mkdir(plain);
+  git(folder, 'clone', '--quiet', root, second);
+  const folders = [path.join(root, 'app'), second, plain, path.join(root)];
+
+  const first = await createWorktrees(folders, base, 'Add discount codes');
+  assert.deepEqual(first.map(({ source }) => source), [root, second]);
+  assert.deepEqual(first.map(({ branch }) => branch), ['yokai/discount-codes', 'yokai/discount-codes']);
+  const [app, other, untouched, top] = worktreeRoots(folders, first);
+  assert.equal(app, path.join(first[0]!.checkout, 'app'));
+  assert.equal(other, first[1]!.checkout);
+  assert.equal(untouched, plain);
+  assert.equal(top, first[0]!.checkout);
+  assert.equal(sourceFolder(other!, first), second);
+
+  // A name one repository already has is passed over in all of them.
+  git(second, 'branch', 'yokai/discount-codes-2');
+  const next = await createWorktrees(folders, base, 'Add discount codes');
+  assert.deepEqual(next.map(({ branch }) => branch), ['yokai/discount-codes-3', 'yokai/discount-codes-3']);
+
+  // One that cannot be copied leaves none behind.
+  await mkdir(path.join(second, 'empty'));
+  await assert.rejects(createWorktrees([root, path.join(second, 'empty')], base, 'Broken'), /no committed files/);
+  assert.equal(git(root, 'branch', '--list', 'yokai/broken'), '');
+  assert.equal(git(second, 'branch', '--list', 'yokai/broken'), '');
+});
+
+test('a thread saved with one worktree folder still opens in it', () => {
+  const id = randomUUID();
+  const [saved] = parseStoredThreads([{ id, title: 'T', provider: 'codex', projectId: randomUUID(), turns: [],
+    worktree: { branch: 'yokai/1' }, worktreeFolders: { source: '/repo', checkout: '/checkout' } }]);
+  const sessions = new AgentSessions(() => assert.fail('Unexpected mock thread'), () => {});
+  sessions.restore([saved!]);
+  assert.deepEqual(sessions.workspace(id).worktrees, [{ source: '/repo', checkout: '/checkout', branch: 'yokai/1' }]);
 });

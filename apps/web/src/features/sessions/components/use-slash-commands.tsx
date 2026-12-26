@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import {
-  Button, CircleXIcon, ComposeIcon, FileTextIcon, FolderIcon, GlobeIcon, HandIcon, ListChecksIcon, SlidersIcon, TerminalIcon, WrenchIcon,
+  CircleXIcon, ComposeIcon, FileTextIcon, FolderIcon, GlobeIcon, HandIcon, ListChecksIcon, SlidersIcon, TerminalIcon, WrenchIcon,
 } from '@yokai/ui';
 import { SlashMenuChoices } from '@yokai/ui';
 import type { SlashMenuChoice, SlashMenuGroup, SlashMenuItem } from '@yokai/ui';
@@ -20,6 +20,7 @@ import { slashModels, slashSetting } from '../data/slash-models';
 import type { SlashSetting } from '../data/slash-models';
 import { useSessionPreview } from '../preview-state';
 import { accessOptions } from './access-select';
+import type { Fact } from './composer-status';
 import type { AccessChoice } from './access-select';
 import { SkillCard } from './slash-cards';
 
@@ -192,13 +193,10 @@ export function useSlashCommands({ projectId, agent, agentCommands: reported, de
     : skills.error ? skills.error.message : skills.data?.limited ? 'Showing a limited set of project skills.' : undefined);
   const status = [commandStatus, skillStatus].filter(Boolean).join(' ');
   const notice = problem ?? command.error?.message ?? command.data?.message;
-  const feedback = (notice || command.isPending) && <div role={problem || command.error ? 'alert' : 'status'}
-    className="flex items-center justify-between gap-2 px-2 pb-2 text-xs text-muted">
-    <span className="min-w-0 wrap-anywhere">{command.isPending ? 'Running command' : notice}</span>
-    {command.isPending
-      ? <Button variant="ghost" onClick={() => operation.current?.abort()}>Cancel</Button>
-      : <Button variant="ghost" onClick={() => { setProblem(undefined); command.reset(); }}>Dismiss</Button>}
-  </div>;
+  const feedback: Fact | undefined = command.isPending
+    ? { id: 'command', tone: 'busy', text: 'Running command', actions: [{ label: 'Cancel', run: () => operation.current?.abort() }] }
+    : notice ? { id: 'command', tone: problem || command.error ? 'danger' : 'info', text: notice,
+      remove: { label: 'Dismiss', run: () => { setProblem(undefined); command.reset(); } } } : undefined;
 
   return { open, groups, overview, status: status || undefined, feedback, onOpenChange: setOpen };
 }

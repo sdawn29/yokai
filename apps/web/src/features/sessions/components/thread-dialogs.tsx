@@ -31,8 +31,9 @@ function DeleteThread({ session, open }: { session: AgentSessionView; open: bool
   const setDeleteRequest = useSessionPreview((state) => state.setDeleteRequest);
   const { confirmDelete } = usePreferences();
   const running = session.turns.at(-1)?.status === 'running';
-  // The checkout comes first among the thread's folders. One with changes is not removed with the thread.
-  const uncommitted = useRepositories({ kind: 'thread', sessionId: session.id }, undefined, Boolean(session.worktree)).data?.[0]?.changes;
+  // A checkout with changes is not removed with the thread.
+  const uncommitted = useRepositories({ kind: 'thread', sessionId: session.id }, undefined, Boolean(session.worktree)).data
+    ?.reduce((total, { copied, changes }) => total + (copied ? changes : 0), 0);
 
   async function deleteThread() {
     try {

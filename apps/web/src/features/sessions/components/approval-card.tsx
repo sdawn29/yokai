@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { AgentProvider, AgentTurnView } from '@yokai/workbench-contract';
 import { agentProviderNames } from '@yokai/workbench-contract';
-import { Button, Card, ChevronRightIcon, CommandIcon, CornerDownLeftIcon, FileTypeIcon, TriangleAlertIcon, Keycaps, Notice } from '@yokai/ui';
+import { Button, Card, ChevronRightIcon, CommandIcon, CornerDownLeftIcon, FileTypeIcon, PencilIcon, TriangleAlertIcon, Keycaps, Notice } from '@yokai/ui';
 import { nativeTrafficLights, usePhone } from '../../../platform/client';
 import { MarkdownReply } from './markdown/markdown-reply';
 import { Spirit } from './live-status';
@@ -11,12 +11,14 @@ import { DetailsBlock } from './tool-row';
 type Approval = NonNullable<AgentTurnView['approval']>;
 type View = NonNullable<Approval['view']>;
 
-export function PendingApproval({ approval, provider, disabled, stop, onAnswer }: {
+export function PendingApproval({ approval, provider, disabled, stop, kept, onAnswer }: {
   approval: Approval;
   provider: AgentProvider;
   disabled: boolean;
   /** Stops the whole turn: the message box, which has that button, is out of the way. */
   stop?: ReactNode;
+  /** A message was being written and comes back after the answer. */
+  kept?: boolean;
   onAnswer(approve: boolean, acceptEdits?: true): void;
 }) {
   const plan = approval.kind === 'plan';
@@ -45,6 +47,7 @@ export function PendingApproval({ approval, provider, disabled, stop, onAnswer }
       if (!disabled && !event.repeat) onAnswer(allow);
     }}
     footer={<>
+      {kept && <DraftKept />}
       {view && details && <Button variant="ghost" aria-expanded={full} className="me-auto gap-1 text-xs font-normal text-muted" onClick={() => setFull(!full)}>
         <ChevronRightIcon size={12} className={`motion-safe:transition-transform ${full ? 'rotate-90' : ''}`} />Full request
       </Button>}
@@ -75,6 +78,11 @@ export function PendingApproval({ approval, provider, disabled, stop, onAnswer }
       {view.warnings.map((warning) => <li key={warning}><Notice form="line" tone="caution">{warning}</Notice></li>)}
     </ul>}
   </Card>;
+}
+
+/** Says the message being written is safe behind the card. */
+export function DraftKept() {
+  return <span className="me-auto flex min-w-0 items-center gap-2 px-1 text-xs text-subtle"><PencilIcon size={16} className="shrink-0" />Draft kept</span>;
 }
 
 function Details({ text }: { text: string }) {

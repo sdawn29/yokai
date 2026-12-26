@@ -17,7 +17,7 @@ import {
   blockedWhileRunning, commitDiff, findRepository, pullRequestUrl, readBranches, readCommit, readHistory, readRepositories, runGitAction,
 } from '../projects/workspace-git';
 import { searchWorkspaceFiles } from '../projects/workspace-search';
-import { createWorktree, packWork, removeWorktree, sourceFolder, uncommittedFiles, unpackWork, worktreeRoots } from '../projects/worktree';
+import { createWorktrees, packWork, removeWorktree, sourceFolder, uncommittedFiles, unpackWork, worktreeRoots } from '../projects/worktree';
 import { movedTurns } from '../agents/moved-turns';
 import { movedWorkBytes } from '@yokai/workbench-contract';
 import { hostname } from 'node:os';
@@ -35,6 +35,7 @@ import { requireHost, withDialog } from './host';
 import { machines, remote, sshSetup } from './remote-access';
 import { cursorAcp, setupConfig, downloadPages } from '../config/constants';
 import type { IpcHandlers } from './receive';
+import type { AgentProvider } from '@yokai/workbench-contract';
 import { launch } from './launch';
 import {
   dataFolder, ensureSettingsWritable, folderTrust, logFolder, preferences, projects, quitting, selectFolders, settings, storage, worktreeFolder, cloneFolder } from './runtime';
@@ -202,8 +203,8 @@ const own: IpcHandlers = {
     const { projectId } = project;
     const roots = await agentRoots(provider, projectId);
     if (!roots || !await trustFolders(roots, { provider })) return null;
-    const checkout = await unpackWork(roots[0]!, worktreeFolder, { commit, bundle });
-    return agents.adopt({ title, provider, projectId, turns }, checkout);
+    const checkout = await unpackWork(roots[0]!, worktreeFolder, { commit, bundle }, turns[0]?.prompt);
+    return agents.adopt({ title, provider, projectId, turns }, [checkout], roots);
   },
   settleMovedThread: async ({ sessionId, to, turns }) => {
     await agents.markMoved(sessionId, to, turns);
@@ -330,9 +331,13 @@ const own: IpcHandlers = {
     withWorkspace(scope, (roots) => readWorkspaceChanges(roots, signal))),
   readRepositories: ({ scope, requestId }) => run(requestId, async (signal) => {
     const found = await readRepositories(await workspaceRoots(scope), await runningRoots(), signal);
-    const worktree = scope.kind === 'thread' ? agents.workspace(scope.sessionId).worktree : undefined;
+    const worktrees = scope.kind === 'thread' ? agents.workspace(scope.sessionId).worktrees : undefined;
+    if (!worktrees) return found;
     // A checkout's folder has a random name, so it goes by the folder it stands for.
-    return worktree ? found.map((entry) => ({ ...entry, name: path.basename(sourceFolder(entry.folder, [worktree])) })) : found;
+    return found.map((entry) => {
+      const source = sourceFolder(entry.folder, worktrees);
+      return source === entry.folder ? entry : { ...entry, name: path.basename(source), copied: true as const };
+    });
   }),
   readGitBranches: ({ scope, folder, requestId }) => run(requestId, async (signal) =>
     readBranches((await gitRepository(scope, folder, signal)).folder, signal)),
@@ -442,6 +447,12 @@ const own: IpcHandlers = {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
     return projects.add(name, folderIds);
   },
+  updateProject: async ({ id, folderIds }) => {
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    const project = await projects.update(id, folderIds, (roots) => agents.keepFolders(id, roots));
+    for (const { models } of Object.values(catalogs)) models.delete(id);
+    return project;
+  },
   removeProject: async ({ id }) => {
     await projects.remove(id);
     for (const { models } of Object.values(catalogs)) models.delete(id);
@@ -463,12 +474,12 @@ const own: IpcHandlers = {
     const roots = await agentRoots(provider, projectId);
     if (!roots || quitting || external && !await trustFolders(roots, { provider })) return null;
     external?.controller.signal.throwIfAborted();
-    const checkout = worktree ? await createWorktree(roots[0]!, worktreeFolder, external?.controller.signal) : undefined;
+    const checkouts = worktree ? await createWorktrees(roots, worktreeFolder, firstPrompt, external?.controller.signal) : undefined;
     let sessionId: string;
     try {
-      sessionId = agents.create(provider, worktreeRoots(roots, checkout), projectId, model, modelSettings, checkout);
+      sessionId = agents.create(provider, worktreeRoots(roots, checkouts), projectId, model, modelSettings, checkouts, roots);
     } catch (error) {
-      if (checkout) await removeWorktree(checkout);
+      await Promise.all((checkouts ?? []).map(removeWorktree));
       throw error;
     }
     if (access) agents.setAccess({ sessionId, access });
@@ -479,7 +490,7 @@ const own: IpcHandlers = {
     const provider = agents.snapshot().sessions.find(({ id }) => id === sessionId)?.provider;
     if (!provider || !isExternalAgent(provider)) throw new YokaiError('FORBIDDEN', 'This reply cannot be forked.');
     return runExternal(requestId, provider, (_executable, signal) => agents.fork(sessionId, turnId, async (roots, projectId) => {
-      await validateAgentRoots(roots, projectId, agents.workspace(sessionId).worktree);
+      await validateThread(sessionId, roots, projectId);
       await requireTrustedRoots(roots, { provider });
     }, signal));
   },
@@ -490,7 +501,7 @@ const own: IpcHandlers = {
       if (quitting || signal.aborted) {
         throw new YokaiError('CANCELLED', 'Workbench is closing');
       }
-      await validateAgentRoots(roots, projectId, agents.workspace(sessionId).worktree);
+      await validateThread(sessionId, roots, projectId);
       await requireTrustedRoots(roots, { provider: agents.snapshot().sessions.find(({ id }) => id === sessionId)?.provider });
     });
     return null;
@@ -521,7 +532,7 @@ const own: IpcHandlers = {
       await agents.continueFromTranscript(args, async (provider, projectId, standaloneRoot) => {
         if (signal.aborted) throw new YokaiError('CANCELLED', 'Workbench is closing');
         const external = requireExternalProvider(provider);
-        const roots = await agentRoots(provider, projectId, standaloneRoot, agents.workspace(args.sessionId).worktree);
+        const roots = await threadRoots(args.sessionId, provider, projectId, standaloneRoot);
         external.controller.signal.throwIfAborted();
         if (quitting || signal.aborted) throw new YokaiError('CANCELLED', 'Workbench is closing');
         if (!roots) throw new YokaiError('CANCELLED', 'Workspace selection was cancelled.');
@@ -529,7 +540,7 @@ const own: IpcHandlers = {
         return roots;
       }, async (roots, projectId) => {
         if (quitting || signal.aborted) throw new YokaiError('CANCELLED', 'Workbench is closing');
-        await validateAgentRoots(roots, projectId, agents.workspace(args.sessionId).worktree);
+        await validateThread(args.sessionId, roots, projectId);
       });
     } else agents.send(args);
     return null;
@@ -549,7 +560,7 @@ const own: IpcHandlers = {
     await agents.switchAgent(args, async (projectId, standaloneRoot) => {
       const external = isExternalAgent(args.provider) ? requireExternalProvider(args.provider) : undefined;
       const model = requestedModel(args.provider, args.modelId, projectId);
-      const roots = args.provider === 'mock' ? [] : await agentRoots(args.provider, projectId, standaloneRoot, agents.workspace(args.sessionId).worktree);
+      const roots = args.provider === 'mock' ? [] : await threadRoots(args.sessionId, args.provider, projectId, standaloneRoot);
       if (external && roots && !await trustFolders(roots, { provider: args.provider })) return undefined;
       external?.controller.signal.throwIfAborted();
       return roots && !quitting && !signal.aborted ? { roots, model } : undefined;
@@ -592,12 +603,22 @@ async function machineStatus() {
   return { ...status, ...(setup && { setup, pairing: undefined }) };
 }
 
-/** Where a thread's work is: its own checkout, or its project's first folder. */
+const threadRoots = (sessionId: string, provider: AgentProvider, projectId?: string, standaloneRoot?: string) => {
+  const { worktrees, folders } = agents.workspace(sessionId);
+  return agentRoots(provider, projectId, standaloneRoot, worktrees, folders);
+};
+
+const validateThread = (sessionId: string, roots: readonly string[], projectId?: string) => {
+  const { worktrees, folders } = agents.workspace(sessionId);
+  return validateAgentRoots(roots, projectId, worktrees, folders);
+};
+
+/** Where a thread's work is: its own checkout, or its first folder. */
 async function movedFolder(sessionId: string) {
   const { projectId } = agents.movable(sessionId);
-  const root = await projects.withSourceFolders(projectId, async ([folder]) => folder?.root);
+  const root = agents.workspace(sessionId).folders?.[0] ?? await projects.withSourceFolders(projectId, async ([folder]) => folder?.root);
   if (!root) throw new YokaiError('NOT_FOUND', 'This thread has no folder to move.');
-  return worktreeRoots([root], agents.workspace(sessionId).worktree)[0]!;
+  return worktreeRoots([root], agents.workspace(sessionId).worktrees)[0]!;
 }
 
 export const handlers = relayed(own, relay, fromDevice);

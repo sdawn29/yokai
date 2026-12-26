@@ -82,7 +82,7 @@ function Conversation({ sessionId }: { sessionId: SampleSessionId }) {
     </div>
     <SessionComposer draft={draft} onDraft={(value) => write(sessionId, value)} onSend={submit}
       limit={inputLimits.sampleMessage} placeholder={sessionId === 'new' ? 'Describe a task' : 'Send a follow-up'}
-      context={<span className="px-2 text-xs text-muted">Messages stay in this preview.</span>} />
+      facts={[{ id: 'preview', tone: 'info', text: 'Messages stay in this preview.' }]} />
   </>;
 }
 

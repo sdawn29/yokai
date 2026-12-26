@@ -232,24 +232,3 @@ export function AgentWorkPanel({ sessionId, work }: { sessionId: string; work: A
     <Group sessionId={sessionId} title="Done" work={work.filter((entry) => !isActive(entry))} ui={ui} openTranscript={setTranscript} />
   </section>;
 }
-
-/** The thread's subagents and background commands as rows at the top of the message box. A row opens the Subagents tab. */
-export function AgentWorkLink({ work, onOpen }: { work: AgentWork[]; onOpen(): void }) {
-  return <ul aria-label="Subagents and background tasks" className="max-h-30 min-w-0 overflow-auto">
-    {work.map((item) => {
-      const calls = item.steps?.filter(isWorkTool).length ?? 0;
-      const Icon = item.kind === 'shell' ? TerminalIcon : SubagentsIcon;
-      return <li key={item.id} className="min-w-0">
-        <button type="button" onClick={onOpen} aria-label={`Open ${item.name}, ${states[item.status]}`}
-          className="flex min-h-7.5 w-full min-w-0 items-center gap-2 rounded-control px-2 text-start hover:bg-raised">
-          <Icon size={16} className={`shrink-0 ${item.status === 'failed' ? 'text-danger' : 'text-subtle'}`} />
-          <span className="min-w-0 truncate">{item.name}</span>
-          <span className="ms-auto flex shrink-0 items-center gap-2">
-            {calls > 0 && <span className="tabular-nums text-subtle">{plural(calls, 'call')}</span>}
-            <StatusLabel indicator={indicators[item.status]}>{states[item.status]}</StatusLabel>
-          </span>
-        </button>
-      </li>;
-    })}
-  </ul>;
-}

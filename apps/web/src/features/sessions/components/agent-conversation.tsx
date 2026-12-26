@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@tanstack/react-router';
 import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario, offeredNativeAgents, replyParts } from '@yokai/workbench-contract';
 import type { AccessLevel, AgentModelSettings, AgentSessionView, MockScenario, NativeModels, AgentAttachment } from '@yokai/workbench-contract';
-import { ArrowDownIcon, Button, ClockIcon, IconButton, Select, SlidersIcon, StopIcon, Tooltip, Notice, XIcon, FolderAddIcon, LaptopIcon, Loading, Widget } from '@yokai/ui';
+import { ArrowDownIcon, Button, IconButton, LaptopIcon, Loading, MoveIcon, Notice, Select, SlidersIcon, StopIcon, Widget, WorktreeIcon } from '@yokai/ui';
+import type { WhereView } from '@yokai/ui';
 import { useAgentSnapshot } from '../data/agent-queries';
-import { MachineStatus } from './machine-status';
 import { movesTo } from '../thread-moves';
 import { paths } from '../../../config/constants';
 import { usePhone, remote as fromDevice } from '../../../platform/client';
@@ -19,9 +19,9 @@ import { usePreferences } from '../../../app/preferences';
 import { ProposedPlan } from './plan-mode';
 import { catalogAsks } from './access-select';
 import { ModelPicker } from './model-picker';
-import { ModelCatalogFeedback } from './model-catalog-feedback';
-import { ComposerBranch } from './git/composer-branch';
-import { ComposerFolders } from './git/composer-folders';
+import { catalogFacts, machineFacts, planFact, workFact } from './composer-status';
+import type { Fact } from './composer-status';
+import { WhereControl } from './git/where-control';
 import { SessionComposer } from './session-composer';
 import { AgentReply, UserMessage } from './conversation-bubbles';
 import { ReplyContext } from './markdown/context';
@@ -36,8 +36,7 @@ import { TurnImages } from './turn-images';
 import { TurnVisual } from './turn-visuals';
 import { writingPage } from '../call-groups';
 import { LiveStatus, LiveStrip, TurnReaction } from './live-status';
-import { AgentWorkLink, isActive } from './agent-work';
-import { PlanDock } from './plan-dock';
+import { isActive } from './agent-work';
 import { TurnActivity } from './turn-activity';
 import { useFollowEnd } from './use-follow-end';
 import { useThreadFind } from './thread-find';
@@ -74,7 +73,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const planning = useSessionPreview((state) => state.planning[session.id]);
   const setPlanning = useSessionPreview((state) => state.setPlanning);
   const [configuringModel, setConfiguringModel] = useState(false);
-  const [connectionView, setConnectionView] = useState<'options' | 'transcript' | 'returning'>('options');
+  const [connectionView, setConnectionView] = useState<'options' | 'transcript'>('options');
   const [scenario, setScenario] = useState<MockScenario>('reply');
   const actions = useAgentAction();
   const steering = useAgentAction();
@@ -147,13 +146,14 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const providerName = agentProviderNames[session.provider];
   // A thread on a paired Mac has that Mac's agents, and can be asked nothing while it is away.
   const elsewhere = session.machine;
-  const there = useAgentSnapshot().data?.machines?.find(({ id }) => id === elsewhere?.id);
+  const machines = useAgentSnapshot().data?.machines;
+  const there = machines?.find(({ id }) => id === elsewhere?.id);
   const agentsThere = elsewhere ? there : { grokAvailable, codexAvailable, claudeAvailable, cursorAvailable };
   const available = { grok: Boolean(agentsThere?.grokAvailable), codex: Boolean(agentsThere?.codexAvailable), claude: Boolean(agentsThere?.claudeAvailable), cursor: Boolean(agentsThere?.cursorAvailable) };
   const gone = Boolean(elsewhere && elsewhere.state !== 'connected');
   const setMoveRequest = useSessionPreview((state) => state.setMoveRequest);
-  // A thread on a paired Mac can come back once it is at rest.
-  const movesBack = !phone && !fromDevice && elsewhere?.state === 'connected' && movesTo(session, undefined).length > 0 && session.turns.at(-1)?.status !== 'running';
+  // A thread at rest can carry on elsewhere.
+  const moves = phone || fromDevice ? [] : movesTo(session, machines);
   // A Mac that cannot be reached says nothing about its agents, and the line above the box says why.
   const providerUnavailable = !gone && isExternalAgent(session.provider) && !available[session.provider];
   const movedTo = session.movedTo;
@@ -184,7 +184,8 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const stopHint = useHint('composer.stop');
   const stopButton = <IconButton danger label="Stop response" shortcut={stopHint.text} aria-keyshortcuts={stopHint.aria} disabled={!stop}
     onClick={() => {
-      log.current?.focus();
+      // The button leaves with the turn. The field is not there while a request is.
+      (asked ? log : composerInput).current?.focus();
       stop?.();
     }}><StopIcon size={16} /></IconButton>;
 
@@ -289,6 +290,51 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       } });
     }
   }
+
+  const [where, setWhere] = useState<WhereView>();
+  const removeQueued = () => actions.mutate({ type: 'queue', args: { sessionId: session.id, prompt: null } });
+  const reconnect = () => {
+    composerInput.current?.focus();
+    mutate({ type: 'resume', args: { sessionId: session.id } });
+  };
+  const newThread = { label: 'Start a new thread', run: () => { void navigate({ to: paths.home, search: { session: 'new', project: session.projectId, agent: session.provider } }); } };
+  const openProviders = { label: 'Open providers', run: () => { void navigate({ to: paths.settings, search: { panel: 'providers' } }); } };
+  /** Why a saved thread has not reconnected, and the ways on. */
+  function connectionFact(): Fact {
+    if (providerUnavailable) return { id: 'connection', tone: 'caution', text: `${providerName} is unavailable. ${pickingContinuation ? 'Choose another model or check' : 'Check'} Settings → Providers.`, actions: [openProviders, newThread] };
+    const ways = [
+      ...(canUseTranscript && (!canReconnect || connectionError) ? [{ label: 'Continue from transcript', run: () => {
+        setConnectionView('transcript');
+        composerInput.current?.focus();
+      } }] : []),
+      ...(canReconnect && connectionError ? [{ label: 'Retry connection', run: reconnect }] : []),
+    ];
+    if (connectionError) return { id: 'connection', tone: 'danger', text: `Couldn’t reconnect. ${connectionError.message}`, actions: [...ways, newThread] };
+    return { id: 'connection', tone: 'info', text: isNativeAgent(session.provider) ? offeredNativeAgents.includes(session.provider)
+      ? 'To continue, enable this thread’s provider and configure its model in Settings → Local models.'
+      : 'Local models are turned off for now. You can still read this thread.' : 'This saved thread cannot be continued.', actions: [...ways, newThread] };
+  }
+  const facts: Fact[] = movedTo ? [{ id: 'moved', tone: 'info', text: `This thread moved to ${movedTo}. It is read-only here.` }] : [
+    ...machineFacts(elsewhere),
+    ...(showConnectionOptions ? [connectionFact()]
+      : providerUnavailable ? [{ id: 'provider', tone: 'caution' as const, text: `${providerName} is unavailable. Choose another model or check Settings → Providers.`, actions: [openProviders] }] : []),
+    ...(actions.isPending && actions.variables?.type === 'resume' ? [{ id: 'resuming', tone: 'busy' as const, text: `Reconnecting to ${providerName}` }] : []),
+    ...(steering.error && (steering.variables?.type === 'steer' || steering.variables?.type === 'queue') ? [{ id: 'steering', tone: 'danger' as const, text: steering.error.message }] : []),
+    ...((canSteer || queueing) && attachments?.length ? [{ id: 'files', tone: 'caution' as const, text: 'Remove files to send a message now, or send them after this response.' }] : []),
+    ...(session.queued ? [{ id: 'queued', tone: 'queued' as const, name: active ? 'Queued' : 'Queued, not sent', text: session.queued,
+      actions: [{ label: 'Edit', name: 'Edit queued message', run: () => {
+        editPrompt(session.queued!);
+        removeQueued();
+      } }], remove: { label: 'Remove queued message', run: removeQueued } }] : []),
+    ...(plan ? [planFact(plan)] : []),
+    ...(turnWork?.length ? [workFact(turnWork, openSubagents)] : []),
+    ...catalogFacts(catalogs),
+    ...(session.contextLimitReached && !active ? [{ id: 'context', tone: 'info' as const, text: `Your next message will start a fresh ${providerName} session with a shorter version of the saved context.` }] : []),
+    ...(usingTranscript ? [{ id: 'transcript', tone: 'info' as const, text: `Your next message will send recent saved prompts and replies to a fresh ${providerName} session.`,
+      ...(!noSavedSession && !busy && { actions: [{ label: 'Connection options', run: () => setConnectionView('options') }] }) }] : []),
+    ...(session.newAgentSession && !session.historyOnly ? [{ id: 'fresh', tone: 'info' as const, text: `${providerName} will answer the next message in a fresh agent session. Include any earlier context it needs.` }] : []),
+  ];
+  const kept = Boolean(draft.trim() || attachments?.length);
 
   return <>
     <div className="conversation-view relative flex min-h-0 flex-1 flex-col">
@@ -401,38 +447,11 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
         : latest?.status === 'completed' ? 'Response complete.'
         : latest?.status === 'stopped' ? 'Response stopped.' : latest?.error}
     </p>
-    {showConnectionOptions && <div className="rule-t conversation-column flex shrink-0 flex-wrap items-center justify-between gap-2 py-3">
-      <div className="min-w-0 text-xs text-muted">
-        {isNativeAgent(session.provider) && <p>{offeredNativeAgents.includes(session.provider)
-          ? 'To continue, enable this thread’s provider and configure its model in Settings → Local models.'
-          : 'Local models are turned off for now. You can still read this thread.'}</p>}
-        {providerUnavailable && <Notice form="line" tone="caution">{providerName} is unavailable. Check Settings → Providers.</Notice>}
-        {connectionError && !providerUnavailable && <Notice form="line">Couldn’t reconnect. {connectionError.message}</Notice>}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {canReconnect && connectionError && !providerUnavailable && <Button variant="secondary"
-          onClick={() => {
-            composerInput.current?.focus();
-            mutate({ type: 'resume', args: { sessionId: session.id } });
-          }}>
-          Retry connection
-        </Button>}
-        {canUseTranscript && !providerUnavailable && (!canReconnect || connectionError) && <Button variant="primary"
-          autoFocus={connectionView === 'returning'}
-          onClick={() => {
-            setConnectionView('transcript');
-            composerInput.current?.focus();
-          }}>
-          Continue from transcript
-        </Button>}
-        <Link to={paths.home} search={{ session: 'new', project: session.projectId, agent: session.provider }} className="action-link">Start a new thread</Link>
-      </div>
-    </div>}
     {/* Seen on the call it was for, so it is only said here. */}
     {decision && !asked && <p role="status" className="sr-only">{decision}</p>}
     <SessionComposer history={prompts}
       request={approval && active ? <PendingApproval key={approval.id} approval={approval} disabled={actions.isPending}
-        provider={active.provider ?? session.provider} stop={stopButton}
+        provider={active.provider ?? session.provider} stop={stopButton} kept={kept}
         onAnswer={(approve, acceptEdits) => {
           log.current?.focus();
           actions.mutate({ type: 'answer', args: {
@@ -440,30 +459,12 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
           } }, { onSuccess: () => setDecision(approve ? 'Request approved' : 'Request denied') });
         }} />
         : question && active ? <PendingQuestion key={question.id} request={question} disabled={actions.isPending}
-          provider={active.provider ?? session.provider} stop={stopButton}
+          provider={active.provider ?? session.provider} stop={stopButton} kept={kept}
           onAnswer={(answers) => {
             log.current?.focus();
             actions.mutate({ type: 'question', args: { sessionId: session.id, turnId: active.id, questionId: question.id, answers } });
           }} /> : undefined}
-      top={movedTo || gone || session.queued || plan || turnWork?.length || (phone && active) ? <>
-        {elsewhere && <MachineStatus machine={elsewhere} />}
-        {movedTo && <Notice form="line" tone="info" className="px-2">This thread moved to {movedTo}. It is read-only here.</Notice>}
-        {phone && active && <LiveStrip turn={active} onOpen={openSummary} />}
-        {plan && <PlanDock key={active?.id} plan={plan} />}
-        {turnWork?.length ? <AgentWorkLink work={turnWork} onOpen={openSubagents} /> : null}
-        {session.queued && <div className="flex min-h-7.5 min-w-0 items-center gap-2 ps-2">
-          <ClockIcon size={16} className="shrink-0 text-subtle" />
-          <p role="status" className="min-w-0 flex-1 truncate" title={session.queued}><span className="text-subtle">Queued{active ? '' : ', not sent'}: </span>{session.queued}</p>
-          <span className="flex shrink-0 items-center gap-1">
-            <Button variant="ghost" className="text-xs" onClick={() => {
-              editPrompt(session.queued!);
-              actions.mutate({ type: 'queue', args: { sessionId: session.id, prompt: null } });
-            }}>Edit</Button>
-            <IconButton label="Remove queued message" onClick={() => actions.mutate({ type: 'queue', args: { sessionId: session.id, prompt: null } })}><XIcon size={16} /></IconButton>
-          </span>
-        </div>}
-      </> : undefined}
-      folders={session.projectId && !phone && !elsewhere ? <ComposerFolders scope={{ kind: 'thread', sessionId: session.id }} stamp={`${active?.id ?? ''}:${busy}`} /> : undefined}
+      facts={facts} lead={phone && active ? <LiveStrip turn={active} onOpen={openSummary} /> : undefined} readOnly={Boolean(movedTo)}
       focusOnMount={Boolean(session.forkableTurnIds?.length && !session.historyOnly)} attachments={{
         items: attachments ?? [], onChange: (change) => setAttachments(session.id, change),
         ...(!isExternalAgent(session.provider) && { refusedBy: providerName }),
@@ -479,41 +480,29 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput} files={elsewhere && elsewhere.state !== 'connected' ? undefined : { kind: 'thread', sessionId: session.id }}
       limit={agentLimits.prompt} disabled={composerDisabled} followUp={queueing ? 'queue' : canSteer ? 'steer' : undefined}
       sending={steering.isPending}
-      placeholder={queueing ? 'Queue a message for after this response' : canSteer ? 'Guide the current response' : askSwitch?.active ? 'Ask about the code' : planSwitch?.active ? 'Describe what to plan or revise' : !isMock ? `Message ${providerName}` : 'Message the mock agent'}
-      feedback={<>
-        {steering.error && (steering.variables?.type === 'steer' || steering.variables?.type === 'queue') && <Notice form="line" className="px-2 pb-2">{steering.error.message}</Notice>}
-        {(canSteer || queueing) && Boolean(attachments?.length) && <p className="px-2 pb-2 text-xs text-muted">Remove files to send a message now, or send them after this response.</p>}
-        <ModelCatalogFeedback catalogs={catalogs} />
-        {session.contextLimitReached && !active && <p role="status" className="px-2 pb-2 text-xs text-muted">
-          Your next message will start a fresh {providerName} session with a shorter version of the saved context.
-        </p>}
-        {movesBack && <div className="flex justify-end px-2 pb-2">
-          <Button variant="ghost" onClick={() => setMoveRequest({ sessionId: session.id })}>Continue on Local</Button>
-        </div>}
-        {usingTranscript && <div className="flex flex-wrap items-center justify-between gap-1 px-2 pb-2 text-xs text-muted">
-          <p>Your next message will send recent saved prompts and replies to a fresh {providerName} session.</p>
-          {!noSavedSession && <Button variant="ghost" disabled={busy} onClick={() => setConnectionView('returning')}>Connection options</Button>}
-        </div>}
-        {providerUnavailable && !showConnectionOptions && <p role="status" className="px-2 pb-2 text-xs text-muted">
-          {providerName} is unavailable. Choose another model or check Settings → Providers.
-        </p>}
-        {session.newAgentSession && !session.historyOnly && <p role="status" className="px-2 pb-2 text-xs text-muted">
-          {providerName} will answer the next message in a fresh agent session. Include any earlier context it needs.
-        </p>}
+      placeholder={active ? canSteer || queueing ? 'Add to this while it works' : 'Write the next message' : askSwitch?.active ? 'Ask about the code' : planSwitch?.active ? 'Describe what to plan or revise' : session.turns.length ? 'Reply' : 'Describe a task'}
+      where={<>
+        {isMock && <Select label="Scenario" variant="chip" value={scenario} items={scenarios} disabled={busy}
+          icon={<SlidersIcon size={16} />} side="top" onValueChange={(value) => setScenario(mockScenario.parse(value))} />}
+        {(session.projectId || elsewhere) && <WhereControl scope={gone ? undefined : { kind: 'thread', sessionId: session.id }} stamp={`${active?.id ?? ''}:${busy}`}
+          worktree={session.worktree} machine={elsewhere?.name} view={where} onView={setWhere}
+          places={{ label: 'Runs in', items: [
+            elsewhere ? { value: 'here', label: elsewhere.name, detail: 'A thread stays on the machine it started on.', icon: <LaptopIcon size={16} />, disabled: true }
+              : session.worktree ? { value: 'here', label: 'Worktree', detail: 'A copy on its own branch. A thread stays where it started.', icon: <WorktreeIcon size={16} />, disabled: true }
+                : { value: 'here', label: 'Local', detail: 'Edits your files. A thread stays where it started.', icon: <LaptopIcon size={16} />, disabled: true },
+            ...moves.map(({ machineId, name }) => ({ value: `move:${machineId ?? ''}`, label: `Continue on ${name}`, icon: <MoveIcon size={16} />,
+              disabled: Boolean(active), ...(active && { detail: 'Once this reply is done' }) })),
+          ], onChoose: (value) => {
+            const machineId = value.slice(5);
+            setWhere(undefined);
+            setMoveRequest({ sessionId: session.id, ...(machineId && { machineId }) });
+          } }} />}
       </>}
-      context={(isMock || ((session.projectId || elsewhere) && !phone)) && <>{isMock && <Select label="Scenario" variant="outline" value={scenario} items={scenarios} disabled={busy}
-        icon={<SlidersIcon size={16} />} side="top" onValueChange={(value) => setScenario(mockScenario.parse(value))} />}
-        {elsewhere && <span className="ui-chip" title={`${elsewhere.name}. A thread stays on the machine it started on`}>
-          <LaptopIcon size={16} /><span className="ui-chip-words">{elsewhere.name}</span></span>}
-        {session.projectId && !phone && !elsewhere && <span className="ui-chip" title={`${session.worktree ? 'Worktree' : 'Local'}. A thread stays where it started`}>
-          {session.worktree ? <FolderAddIcon size={16} /> : <LaptopIcon size={16} />}<span className="ui-chip-words">{session.worktree ? 'Worktree' : 'Local'}</span></span>}
-        {session.projectId && !phone && (!elsewhere || elsewhere.state === 'connected') && <ComposerBranch scope={{ kind: 'thread', sessionId: session.id }} stamp={`${active?.id ?? ''}:${busy}`} />}</>}
       options={!isMock || groups.length > 1 ? <ModelPicker value={modelValue} machineId={elsewhere?.id} disabled={busy || pickerLocked}
         agents={groups} settings={session.modelSettings} scope={{ kind: 'thread', sessionId: session.id }}
         switchNotice={session.turns.length ? 'Switching agent starts a fresh session.' : undefined}
         onConfigureChange={setConfiguringModel} onValueChange={chooseModel} /> : undefined}
-      activeControl={active && <Tooltip text="Stop response" shortcut={stopHint.text}><Button type="button" variant="danger" className="size-main! shrink-0 p-0!" disabled={actions.isPending}
-        aria-label="Stop response" aria-keyshortcuts={stopHint.aria} onClick={stop} /></Tooltip>} />
+      stop={active && stopButton} />
     </div>
   </>;
 }

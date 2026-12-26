@@ -52,9 +52,12 @@ export {
   FoldAllIcon, PullIcon, PushIcon, UnfoldAllIcon, UnstashIcon, WrapIcon, WrenchIcon, XIcon,
   ArchiveIcon, ArrowLeftIcon, ArrowRightIcon, BranchIcon, ForkIcon, LayersIcon, LockIcon, PaletteIcon, ShieldKeyholeIcon, SubagentsIcon, LaptopIcon, SummaryIcon, FilesPanelIcon, ListIcon, TreeIcon,
   HandIcon, LightningIcon, ListChecksIcon, PencilIcon, PinIcon, QuestionIcon, ShieldWarningIcon,
-  BellIcon, BellOffIcon, ClockIcon, CodeIcon, EyeIcon, InfoIcon, MessageIcon, MoveIcon, PlugIcon, ZoomInIcon, ZoomOutIcon,
+  WorktreeIcon, BellIcon, BellOffIcon, ClockIcon, CodeIcon, EyeIcon, InfoIcon, MessageIcon, MoveIcon, PlugIcon, ZoomInIcon, ZoomOutIcon,
 } from './icons';
 export { FileTypeIcon, FolderTypeIcon } from './file-icons';
+export { WherePicker } from './where-picker/where-picker';
+export type { WherePlace, WhereView } from './where-picker/where-picker';
+export type { ProjectChoice } from './where-picker/project-list';
 export { BranchPicker } from './branch-picker/branch-picker';
-export type { BranchChoice, BranchFolder } from './branch-picker/branch-picker';
+export type { BranchChoice, BranchFolder } from './branch-picker/branch-list';
 export { Chevron } from './chevron/chevron';

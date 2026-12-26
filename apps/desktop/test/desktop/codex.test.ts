@@ -120,48 +120,44 @@ test('Codex applies the chosen access level and steers only the running turn', {
   await button('Send message').click();
   await log.getByText(/Active mode is workspace-write/).waitFor();
 
-  // The `+` menu keeps each row on one line and opens the levels to its side.
+  // The `+` menu keeps each row on one line. The access level has a control of its own.
   await button('Add').and(page.locator(':enabled')).click();
-  const accessRow = page.getByRole('menuitem', { name: /^Access/ });
-  for (const row of [accessRow, page.getByRole('menuitem', { name: 'Attach files' }), page.getByRole('menuitemcheckbox', { name: 'Plan mode' })]) {
+  assert.equal(await page.getByRole('menuitem', { name: /^Access/ }).count(), 0);
+  for (const row of [page.getByRole('menuitem', { name: 'Attach files' }), page.getByRole('menuitemcheckbox', { name: 'Plan mode' })]) {
     // Its layout height, which the opening animation does not scale.
     assert.equal(await row.evaluate((element) => (element as HTMLElement).offsetHeight), 28);
   }
-  await accessRow.press('ArrowRight');
-  const levels = page.getByRole('menuitemradio');
-  await levels.first().waitFor();
-  assert.deepEqual((await levels.allInnerTexts()).map((text) => text.trim()), ['Ask', 'Accept edits', 'Auto', 'Full access']);
-  await page.getByRole('menuitemradio', { name: 'Auto' }).click();
+  await page.keyboard.press('Escape');
+  await access.click();
+  await page.getByRole('option', { name: /^Auto/ }).click();
   await access.getByText('Auto', { exact: true }).waitFor();
-  await levels.first().waitFor({ state: 'detached' });
   await input.fill('stop');
   await button('Send message').click();
   await log.getByText(/Codex turn 2/).waitFor();
   assert.ok(await access.isDisabled());
-  const hint = page.getByText(/to steer$/);
-  await hint.waitFor();
-  assert.equal(await button('Steer').count(), 0);
+  const steer = button('Steer');
   const stop = button('Stop response');
-  const stopBox = await stop.boundingBox();
-  assert.ok(stopBox && stopBox.width === 32 && stopBox.height === 32);
-  for (const item of [input, hint, button('Add')]) {
-    const box = await item.boundingBox();
-    assert.ok(box && Math.abs(box.y + box.height / 2 - stopBox.y - 16) <= 1);
-  }
+  await stop.waitFor();
+  // Stop stands alone until there is something to send.
+  assert.equal(await steer.count(), 0);
+  assert.equal(await button('Send message').count(), 0);
   await input.fill('First line');
   await input.press('Shift+Enter');
   await input.pressSequentially('Second line');
   assert.equal(await input.innerText(), 'First line\nSecond line');
-  const multiline = await input.boundingBox();
-  const alignedStop = await stop.boundingBox();
-  assert.ok(multiline && alignedStop && multiline.height > 32 &&
-    Math.abs(multiline.y + multiline.height - alignedStop.y - alignedStop.height) <= 1);
-  await page.setViewportSize({ width: 460, height: 640 });
-  const narrowHint = await hint.boundingBox();
-  const narrowInput = await input.boundingBox();
-  const narrowStop = await stop.boundingBox();
-  assert.ok(narrowHint && narrowInput && narrowStop && narrowHint.y >= narrowInput.y + narrowInput.height &&
-    narrowStop.x + narrowStop.width <= 460 && narrowInput.width >= 120);
+  await steer.waitFor();
+  // The footer stays one line under the message, whatever the width.
+  for (const width of [1180, 460]) {
+    await page.setViewportSize({ width, height: 770 });
+    const field = (await input.boundingBox())!;
+    const centers = [];
+    for (const control of [button('Add'), page.getByRole('button', { name: /^Where it runs: / }), access, stop, steer]) {
+      const box = (await control.boundingBox())!;
+      assert.ok(box.y >= field.y + field.height && box.x + box.width <= width);
+      centers.push(box.y + box.height / 2);
+    }
+    assert.ok(Math.max(...centers) - Math.min(...centers) <= 1);
+  }
   await page.setViewportSize({ width: 1180, height: 770 });
   await input.fill('too late');
   await input.press('Enter');
@@ -176,7 +172,7 @@ test('Codex applies the chosen access level and steers only the running turn', {
   assert.equal(await input.innerText(), '');
   await input.fill('stop');
   await button('Send message').click();
-  await hint.waitFor();
+  await stop.waitFor();
   await input.fill('hold');
   await input.press('Enter');
   await button('Stop response').click();
@@ -390,7 +386,6 @@ test('Codex resumes a multi-folder project after restart and supports turn contr
   await log.getByText(/Codex turn 3\. Permission outcome: deny/).waitFor();
   await prompt('stop');
   await log.getByText('Codex turn 4.', { exact: true }).waitFor();
-  await page.getByText(/to steer$/).waitFor();
   await button('Stop response').click();
   await log.getByText('Response stopped.', { exact: true }).waitFor();
 

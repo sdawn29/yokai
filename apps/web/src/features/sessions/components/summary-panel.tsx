@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { agentProviderNames, changedFiles } from '@yokai/workbench-contract';
 import type { AgentSessionView, AgentTurnView, AgentUsage, WorkspaceEntry, WorkspaceScope } from '@yokai/workbench-contract';
 import { ArrowRightIcon, BranchIcon, Button, FileTypeIcon, FolderTypeIcon, GhostIcon, LaptopIcon, Progress, ProgressIndicator, ProgressTrack,
-  StatusLabel, SummaryIcon, IconButton } from '@yokai/ui';
+  StatusLabel, SummaryIcon, IconButton, WorktreeIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { AgentLogo } from './agent-logo';
 import { useHint } from '../../shortcuts';
@@ -160,7 +160,7 @@ export function SummaryPanel({ session, scope, onClose, onOpenActivity, onViewCh
       onClose();
     }}>
     <div className="grid min-h-0 gap-3 overflow-y-auto overscroll-contain">
-      <Section label="Environment" aside={<><LaptopIcon size={12} />Local</>}>
+      <Section label="Environment" aside={session.worktree ? <><WorktreeIcon size={12} />Worktree</> : <><LaptopIcon size={12} />Local</>}>
         <ul>
           <li data-row="" className={rowClass}>
             <RowIcon>{session.provider === 'mock' ? <GhostIcon size={16} /> : <AgentLogo provider={session.provider} />}</RowIcon>

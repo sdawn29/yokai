@@ -118,7 +118,7 @@ test('the slash menu inserts skills and agent commands and runs app and extensio
   assert.equal(await message.innerText(), '');
 
   await choose('/project', 'project');
-  await page.getByRole('option', { name: 'No project', exact: true }).waitFor();
+  await page.getByRole('option', { name: /^No project/ }).waitFor();
   await page.keyboard.press('Escape');
 
   await message.fill('Start the thread.');

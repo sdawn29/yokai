@@ -94,6 +94,34 @@ export class ProjectStore {
     return this.write(async () => { this.draft.clear(); });
   }
 
+  /** Replaces a project's folders with ones it already has or the picker just chose. */
+  update(id: string, folderIds: string[], before: (roots: readonly string[]) => void) {
+    return this.write(async () => {
+      const project = this.storage.listProjects().find((item) => item.id === id);
+      if (!project) throw new YokaiError('NOT_FOUND', 'This project is unavailable.');
+      const kept = new Map(project.folders.map((folder) => [folder.id, folder]));
+      const byPath = new Map<string, StoredFolder>();
+      for (const folderId of folderIds) {
+        const folder = kept.get(folderId) ?? this.selectedFolders([folderId])[0]!;
+        // A folder picked again is the one the project already has.
+        if (!kept.has(folderId)) await this.checkFolder(folder);
+        const same = project.folders.find(({ root }) => root === folder.root);
+        byPath.set(folder.root, same ?? folder);
+      }
+      if (!byPath.size) throw new YokaiError('INVALID_INPUT', 'A project needs a folder.');
+      const next = { ...project, folders: [...byPath.values()] };
+      before(project.folders.map(({ root }) => root));
+      this.storage.updateProject(next);
+      this.draft.clear();
+      return describeProject(next);
+    });
+  }
+
+  /** The folders a thread started with, each still where it was. */
+  check(roots: readonly string[]) {
+    return Promise.all(roots.map((root) => this.checkFolder({ id: '', root })));
+  }
+
   remove(id: string) {
     return this.write(async () => {
       this.storage.removeProject(id);

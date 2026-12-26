@@ -57,7 +57,7 @@ macOS lets a program read the Keychain entries it saved and asks before another 
 
 ## Worktrees
 
-Making a worktree runs the repository's `post-checkout` hook and filters, so it happens only after the project's folders are trusted. A checkout is covered by the trust given to the folder it was made from, and revoking that covers it too. When its last thread is deleted, Yokai runs `git worktree remove` and `git branch -d` without force: a checkout with changes stays on disk and an unmerged branch is kept. Ignored files in a removed checkout are deleted with it.
+Making a worktree runs each copied repository's `post-checkout` hook and filters, so it happens only after the project's folders are trusted. A checkout is covered by the trust given to the folder it was made from, and revoking that covers it too. When its last thread is deleted, Yokai runs `git worktree remove` and `git branch -d` without force: a checkout with changes stays on disk and an unmerged branch is kept. The branch name holds a few words of the first message, so pushing it shows them; runs of more than 24 characters, which may be keys, are left out. Ignored files in a removed checkout are deleted with it.
 
 ## Remote access
 
@@ -218,7 +218,7 @@ This grant controls access through the broker. A sandboxed extension has no othe
 
 ## Local project folders
 
-Project registration accepts only directory selections made through the native picker. The service holds a bounded draft of canonical paths and gives the renderer opaque IDs and display labels. Saving resolves the IDs against the current draft and checks the paths again. For a project thread, the renderer supplies only the project ID. The service resolves it and rechecks all canonical roots. Removing a project updates the registry and clears thread membership. Existing processes retain their original roots for the current launch. Registering a project enables the narrow project skill lookup below.
+Project registration accepts only directory selections made through the native picker. The service holds a bounded draft of canonical paths and gives the renderer opaque IDs and display labels. Saving resolves the IDs against the current draft and checks the paths again. For a project thread, the renderer supplies only the thread or project ID. The service resolves it to the folders the thread started with, or the project's, and rechecks all canonical roots. Editing a project takes only its own folder IDs and new picker selections, and does not take a folder away from a started thread: remove the project to do that. Removing a project updates the registry and clears thread membership. Existing processes retain their original roots for the current launch. Registering a project enables the narrow project skill lookup below.
 
 ## Uncommitted changes
 

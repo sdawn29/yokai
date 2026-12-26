@@ -47,7 +47,7 @@ test('an idle thread switches agents and keeps its workspace, transcript, and tu
   await page.getByText('Response complete.', { exact: true }).waitFor();
   await send('approve');
   await button('Allow once').waitFor();
-  assert.equal(await button('Model').isDisabled(), true);
+  assert.equal(await button('Model').count(), 0);
   await button('Deny').click();
   await log.getByText(/Permission outcome: deny/).waitFor();
   await page.getByText('Response complete.', { exact: true }).waitFor();
@@ -175,16 +175,21 @@ test('Home scopes threads to a whole project and supports the unified model pick
 
   await newThread.click();
   const composer = page.getByRole('region', { name: 'Message composer' });
-  // The visible box holds the message and Send; the chips sit under it inside the same region.
+  // One box holds the message and, under it, a footer with everything else.
   const composerBox = composer.locator('form');
-  const select = (label: string) => composer.getByRole(label === 'Model' ? 'button' : 'combobox', { name: label, exact: true });
+  const select = (label: string) => label === 'Project' ? composer.getByRole('button', { name: /^Where it runs: / })
+    : composer.getByRole(label === 'Model' ? 'button' : 'combobox', { name: label, exact: true });
   async function choose(label: string, value: string) {
     await select(label).click();
+    if (label === 'Project') await page.getByRole('option', { name: /Project$/ }).click();
     if (label === 'Model') {
       const tab = value === 'Mock agent' ? 'Mock' : 'Codex';
       await page.getByRole('tab', { name: tab, exact: true }).click();
     }
-    await page.getByRole('option', { name: value, exact: true }).click();
+    // A project's row also says how many folders it has.
+    await (label === 'Project' ? page.getByRole('option', { name: new RegExp(`^${value}`) }) : page.getByRole('option', { name: value, exact: true })).click();
+    // The panel stays for the rest of where it runs.
+    if (label === 'Project') await page.keyboard.press('Escape');
     if (label === 'Model' && value !== 'Mock agent') await button('Use model').and(page.locator(':enabled')).click();
   }
   const message = composer.getByRole('textbox', { name: 'Message' });
@@ -199,7 +204,7 @@ test('Home scopes threads to a whole project and supports the unified model pick
     const { backgroundColor, backgroundImage } = getComputedStyle(element);
     return { backgroundColor, backgroundImage };
   }), focusedBackground);
-  await select('Project').press('Shift+Tab');
+  await button('Add').press('Shift+Tab');
   await message.and(page.locator(':focus')).waitFor();
   assert.equal(await composerBox.evaluate((element) => getComputedStyle(element).outlineStyle), 'solid');
   await message.press('x');
@@ -212,15 +217,12 @@ test('Home scopes threads to a whole project and supports the unified model pick
   });
   assert.equal(await composerBox.evaluate((element) => getComputedStyle(element).outlineStyle), 'none');
   await message.press('Backspace');
-  // A project with two folders has a row for them above the message, which is one line while empty.
-  const folderRow = composerBox.getByRole('group', { name: 'Folders' });
-  await folderRow.waitFor();
   const emptyHeight = await composerBox.evaluate((element) => element.getBoundingClientRect().height);
-  assert.ok(emptyHeight - (await folderRow.boundingBox())!.height < 60);
+  assert.ok(emptyHeight < 100, `an empty composer is ${emptyHeight} px`);
   const send = button('Send message');
   assert.equal(await send.evaluate((element) => {
     const { width, height } = element.getBoundingClientRect();
-    return width === 32 && height === 32 && parseFloat(getComputedStyle(element).borderTopLeftRadius) === 10;
+    return width === 28 && height === 28 && parseFloat(getComputedStyle(element).borderTopLeftRadius) === 10;
   }), true);
   const background = (control: typeof send) => control.evaluate(async (element) => {
     await Promise.all(element.getAnimations().map((animation) => animation.finished));
@@ -229,10 +231,6 @@ test('Home scopes threads to a whole project and supports the unified model pick
   // The composer box uses the sidebar fill, a step above the canvas.
   assert.equal(await background(composerBox), 'rgb(22, 22, 22)');
   assert.equal(await send.isDisabled(), true);
-  assert.equal(await send.evaluate(async (element) => {
-    await Promise.all(element.getAnimations().map((animation) => animation.finished));
-    return getComputedStyle(element).color;
-  }), 'rgb(147, 147, 147)');
   const idleIcon = await send.locator('svg').innerHTML();
   await message.fill('One line\nTwo lines\nThree lines');
   // The box grows on the next frames, so wait for them.
@@ -241,21 +239,22 @@ test('Home scopes threads to a whole project and supports the unified model pick
     return element.getBoundingClientRect().height > before;
   }, emptyHeight));
   await send.and(page.locator(':enabled')).waitFor();
-  assert.equal(await background(send), 'rgb(253, 253, 253)');
+  assert.equal(await background(send), 'rgb(236, 236, 236)');
   assert.equal(await send.getAttribute('aria-keyshortcuts'), 'Enter');
   assert.equal(await send.locator('svg').innerHTML(), idleIcon);
   await message.clear();
   const projectSelect = select('Project');
-  assert.equal(await projectSelect.evaluate((element) => getComputedStyle(element, '::after').content), 'none');
   await projectSelect.press('Enter');
-  const projectChoices = page.getByRole('listbox');
+  await page.getByRole('option', { name: /Project$/ }).waitFor();
+  await page.keyboard.press('Enter');
+  const projectChoices = page.getByRole('listbox', { name: 'Projects' });
   await projectChoices.waitFor();
-  assert.equal(await projectChoices.getAttribute('data-side'), 'top');
-  assert.ok((await projectChoices.getByRole('option', { name: projectName }).boundingBox())!.height <= 30);
-  assert.equal(await projectChoices.getByRole('option', { name: projectName }).getAttribute('aria-selected'), 'true');
+  const chosenProject = projectChoices.getByRole('option', { name: new RegExp(`^${projectName}`) });
+  assert.ok((await chosenProject.boundingBox())!.height <= 30);
+  assert.ok((await projectChoices.boundingBox())!.y < (await projectSelect.boundingBox())!.y);
   await page.keyboard.press('Escape');
   await projectChoices.waitFor({ state: 'hidden' });
-  assert.equal(await projectSelect.evaluate((element) => element === document.activeElement), true);
+  await projectSelect.and(page.locator(':focus')).waitFor();
   await choose('Project', 'No project');
   await choose('Model', 'Mock agent');
   await select('Model').getByText('Mock agent').waitFor();
@@ -291,10 +290,9 @@ test('Home scopes threads to a whole project and supports the unified model pick
   const modelControl = await select('Model').boundingBox();
   const sendControl = await button('Send message').boundingBox();
   assert.ok(projectControl && modelControl && sendControl);
-  // Project and model sit as chips under the box: project at the start, model at the end under Send.
-  assert.ok(projectControl.x < modelControl.x);
-  assert.ok(projectControl.y >= sendControl.y + sendControl.height && modelControl.y >= sendControl.y + sendControl.height);
-  assert.ok(Math.abs(modelControl.x + modelControl.width - (sendControl.x + sendControl.width)) <= 12);
+  // One line under the message: where it runs at the start, then the model beside Send.
+  assert.ok(projectControl.x < modelControl.x && modelControl.x + modelControl.width <= sendControl.x);
+  assert.ok(projectControl.y === sendControl.y && modelControl.y === sendControl.y);
   await message.fill('workspace');
   await button('Send message').click();
   await heading('workspace').waitFor();
@@ -333,7 +331,7 @@ test('Home scopes threads to a whole project and supports the unified model pick
   await page.reload();
   await project.getByRole('link', { name: 'workspace' }).waitFor();
   await openProjectOverview();
-  await page.getByRole('main').getByText(/^notes · /).waitFor();
+  await page.getByRole('main').getByRole('list', { name: 'Folders' }).getByText('notes', { exact: true }).waitFor();
   const projectThreads = page.getByRole('region', { name: 'Project threads' });
   await projectThreads.getByRole('link', { name: 'workspace', exact: true }).click();
   await heading('workspace').waitFor();

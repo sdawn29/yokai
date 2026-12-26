@@ -311,13 +311,15 @@ test('desktop can pick a catalog model before the first Grok ACP thread', { time
   await message.fill('approve');
   await send.click();
   await page.getByRole('heading', { name: 'approve', exact: true }).waitFor();
-  await model.getByText('Catalog only').waitFor();
-  await logo.evaluate((image: HTMLImageElement) => image.decode());
   const approval = page.getByRole('region', { name: 'Approval required' });
   await approval.getByRole('group').filter({ hasText: 'sample.txt' }).first().waitFor();
   const plan = log.getByRole('region', { name: 'Agent plan' });
   assert.equal(await log.locator('[data-live]').count(), 0);
+  // The request has the box to itself. What the message needs comes back with it.
+  assert.equal(await model.count(), 0);
   await page.getByRole('button', { name: 'Allow once' }).click();
+  await model.getByText('Catalog only').waitFor();
+  await logo.evaluate((image: HTMLImageElement) => image.decode());
   const reply = log.getByText(/Permission outcome: allow-once/);
   await reply.waitFor();
   const activity = log.locator('[data-turn-summary]');

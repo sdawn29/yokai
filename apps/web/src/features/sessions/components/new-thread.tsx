@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Button, FolderAddIcon, FolderIcon, LaptopIcon, Loading, Modal, PlusIcon, Select, Notice } from '@yokai/ui';
+import { Button, LaptopIcon, Modal, PlusIcon, Notice, WorktreeIcon } from '@yokai/ui';
+import type { WhereView } from '@yokai/ui';
+import { NewProjectDialog } from '../../projects';
 import { agentLimits, isExternalAgent, agentProviderNames } from '@yokai/workbench-contract';
 import type { AccessLevel, AgentModelSettings, AgentProvider, NativeModels, Project } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
@@ -9,18 +11,16 @@ import { usePreferences } from '../../../app/preferences';
 import { remote as fromDevice, usePhone, workbenchClient } from '../../../platform/client';
 import { useAgentSnapshot } from '../data/agent-queries';
 import { useMachineProject } from '../data/machine-queries';
-import { MachineStatus } from './machine-status';
 import { WatchingYokaiMark } from '../../../app/yokai-mark';
 import { useCreateAgentSession } from '../data/agent-mutations';
 import { findModelChoice, useModelChoices } from '../data/model-choices';
 import { useSessionPreview } from '../preview-state';
 import { catalogAsks } from './access-select';
 import { ModelPicker } from './model-picker';
-import { useHint } from '../../shortcuts';
-import { ModelCatalogFeedback } from './model-catalog-feedback';
-import { ComposerBranch } from './git/composer-branch';
-import { ComposerFolders, WorktreeReach } from './git/composer-folders';
-import { useRepositories } from './git/use-git';
+import { catalogFacts, machineFacts } from './composer-status';
+import type { Fact } from './composer-status';
+import { copies, useRepositories } from './git/use-git';
+import { WhereControl } from './git/where-control';
 import { SessionComposer } from './session-composer';
 
 const noProject = 'standalone';
@@ -68,7 +68,8 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
       void navigate({ to: paths.home, search: { session: 'new', project: startProject, agent: draftAgent }, replace: true });
     }
   }, [takesProject, loading, projectId, projects, startProject, draftAgent, navigate]);
-  const projectHint = useHint('composer.project').text;
+  const [where, setWhere] = useState<WhereView>();
+  const [adding, setAdding] = useState(false);
   const [runIn, setRunIn] = useState<'local' | 'worktree'>('local');
   const project = projects.find(({ id }) => id === projectId);
   const machines = useAgentSnapshot().data?.machines ?? [];
@@ -105,8 +106,10 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
   const planMode = external === 'codex' && plans;
   // Only a repository with a commit can be checked out a second time.
   const repositories = useRepositories({ kind: 'project', projectId: projectId ?? '' }, undefined, Boolean(project)).data;
-  const repository = repositories?.[0];
-  const canBranchOff = Boolean(!machine && project && external && repository?.repository && repository.hasCommits);
+  const copied = repositories?.filter(copies) ?? [];
+  const loose = repositories?.filter((entry) => !copies(entry)) ?? [];
+  const uncommitted = copied.reduce((total, { changes }) => total + changes, 0);
+  const canBranchOff = Boolean(!machine && project && external && copied.length);
   const worktree = canBranchOff && runIn === 'worktree';
   const disabled = Boolean(planMode && !canPlan) || loading || create.isPending || !selection || Boolean(projectId && !project)
     || !ready || Boolean(failed);
@@ -115,6 +118,40 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
     ? { active: asking, onChange: (value: boolean) => { setAsking(value); if (value) setPlanning('new', false); } } : undefined;
   const accessChoice = external && !loading
     ? { value: access, asks: catalogAsks(catalog, selection?.modelId), disabled: create.isPending, onChange: setAccess } : undefined;
+
+  const facts: Fact[] = [
+    ...(create.isPending && worktree ? [{ id: 'worktree', tone: 'busy' as const, text: 'Creating worktree' }] : []),
+    ...(create.error ? [{ id: 'create', tone: 'danger' as const, text: create.error.message }] : []),
+    ...machineFacts(machine),
+    ...(machine && connected ? [
+      ...(project && found.data?.state === 'missing' ? [clone.isPending
+        ? { id: 'clone', tone: 'busy' as const, text: `Cloning ${project.name} to ${machine.name}` }
+        : { id: 'clone', tone: 'info' as const, text: `${project.name} is not on ${machine.name} yet.`,
+          actions: [{ label: 'Clone', name: `Clone to ${machine.name}`, run: () => { clone.reset(); setCloning(true); } }] }] : []),
+      ...(project && found.data?.state === 'unmatched' ? [{ id: 'unmatched', tone: 'caution' as const, text: `${project.name} has no Git remote, so ${machine.name} cannot be matched to it.` }] : []),
+      ...(found.error ? [{ id: 'found', tone: 'danger' as const, text: found.error.message }] : []),
+      ...(failed ? [{ id: 'failed', tone: 'caution' as const, text: `${machine.name}: ${failed}` }] : []),
+      ...(noAgent && ready ? [{ id: 'agents', tone: 'caution' as const, text: `No agent is ready on ${machine.name}. Install and sign in to one there.` }] : []),
+    ] : []),
+    ...(!loading && projectId && !project ? [{ id: 'project', tone: 'caution' as const, text: 'This project is no longer available.',
+      actions: [{ label: 'Choose project', run: () => setWhere('project') }] }] : []),
+    // Only the folders a worktree cannot protect are worth a line. The rest is in the Where panel.
+    ...(worktree && loose.length && !create.isPending ? [{ id: 'loose', tone: 'caution' as const,
+      text: `${loose.length > 2 ? `${loose.length} folders` : loose.map(({ name }) => name).join(' and ')} ${loose.length === 1 ? 'has' : 'have'} no ${loose.some(({ repository }) => repository) ? 'commits' : 'Git'}, so ${loose.length === 1 ? 'it is' : 'they are'} edited in place.` }] : []),
+    ...(planMode && !canPlan ? [{ id: 'plan', tone: 'caution' as const, text: 'Plan mode is unavailable. Turn it off to send a regular message.' }] : []),
+    ...(machine ? [] : catalogFacts(catalogs)),
+    ...(!selection && !machine && !loading ? [{ id: 'model', tone: 'info' as const, text: groups.length ? 'Choose an available model for this project.' : 'Set up an agent to start.',
+      ...(!groups.length && { actions: [{ label: 'Set up', run: () => { void navigate({ to: paths.settings, search: { panel: 'providers' } }); } }] }) }] : []),
+  ];
+
+  function choosePlace(value: string) {
+    if (value === 'add') return void navigate({ to: paths.settings, search: { panel: 'devices' } });
+    const other = machines.find(({ id }) => id === value);
+    // A model or mode of one machine means nothing on another.
+    if (other?.id !== machineId) { setSelectedModel(undefined); setPlanning('new', undefined); setAsking(false); }
+    setMachineId(other?.id);
+    setRunIn(value === 'worktree' ? 'worktree' : 'local');
+  }
 
   function setProject(project?: string) {
     setPlanning('new', undefined);
@@ -176,66 +213,24 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
       files={project && !machine ? { kind: 'project', projectId: project.id } : undefined}
       draft={draft} onDraft={(value) => setDraft('new', value)} onSend={send}
       disabled={disabled || configuringModel} limit={agentLimits.prompt} placeholder={askSwitch?.active ? "Ask about the code" : planSwitch?.active ? "Describe what to plan" : "Describe a task"} focusOnMount={!phone}
-      top={worktree ? create.isPending ? <div className="flex min-h-control items-center px-2"><Loading size="line">Creating worktree</Loading></div>
-        : <p role="status" className="flex min-h-control min-w-0 items-center px-2 text-muted">
-          Starts from the last commit{repository!.branch ? ` on ${repository!.branch}` : ''}.{repository!.changes ? ` ${repository!.changes} uncommitted ${repository!.changes === 1 ? 'file stays' : 'files stay'} in Local.` : ''}
-        </p> : undefined}
-      folders={project && !machine ? <>{worktree && !create.isPending && <WorktreeReach repositories={repositories ?? []} />}
-        <ComposerFolders key={project.id} scope={{ kind: 'project', projectId: project.id }} worktree={worktree} /></> : undefined}
-      feedback={<>
-        {machine && <MachineStatus machine={machine} className="pb-2" />}
-        {connected && project && found.data?.state === 'missing' && (clone.isPending
-          ? <div className="px-2 pb-2"><Loading size="line">{`Cloning ${project.name} to ${machine.name}`}</Loading></div>
-          : <div className="flex flex-wrap items-center gap-2 px-2 pb-2">
-            <Notice form="line" tone="info">{project.name} is not on {machine.name} yet.</Notice>
-            <Button variant="secondary" onClick={() => { clone.reset(); setCloning(true); }}>Clone to {machine.name}</Button>
-          </div>)}
-        {connected && project && found.data?.state === 'unmatched' && <Notice form="line" tone="info" className="px-2 pb-2">
-          {project.name} has no Git remote, so {machine.name} cannot be matched to it.
-        </Notice>}
-        {connected && found.error && <Notice form="line" className="px-2 pb-2">{found.error.message}</Notice>}
-        {failed && <Notice form="line" tone="caution" className="px-2 pb-2">{machine!.name}: {failed}</Notice>}
-        {noAgent && ready && <Notice form="line" tone="caution" className="px-2 pb-2">
-          No agent is ready on {machine!.name}. Install and sign in to one there.
-        </Notice>}
-        {planMode && !canPlan && <p role="status" className="px-2 pb-2 text-xs text-muted">
-          Plan mode is unavailable. Turn it off to send a regular message.
-        </p>}
-        {create.error && <Notice form="line" className="px-2 pb-2">{create.error.message}</Notice>}
-        {!machine && <ModelCatalogFeedback catalogs={catalogs} />}
-        {!selection && !machine && <p role="status" className="px-2 pb-2 text-xs text-muted">Choose an available model for this project.</p>}
-        {!loading && projectId && !project &&
-          <p role="status" className="px-2 pb-2 text-xs text-muted">Choose an available project or No project.</p>}
-      </>}
-      context={<><Select label="Project" hint={{ text: project ? `Project: ${project.name}` : 'Choose project', shortcut: projectHint }} variant="outline" value={projectId ?? noProject} disabled={loading || create.isPending}
-          icon={<FolderIcon size={16} />} side="top"
-          items={[
-            { value: noProject, label: 'No project' },
-            ...projects.map(({ id, name }) => ({ value: id, label: name })),
-            ...(projectId && !project ? [{ value: projectId, label: 'Unavailable project' }] : []),
-          ]}
-          onValueChange={(value) => setProject(value === noProject ? undefined : value)} />
-        {!fromDevice && <Select label="Run in" variant="outline" side="top" value={machine?.id ?? (canBranchOff ? runIn : 'local')} disabled={create.isPending}
-          hint={{ text: `Run in: ${machine?.name ?? (worktree ? 'New worktree' : 'Local')}` }}
-          items={[
-            { value: 'local', label: 'Local', detail: 'Edits your files directly', icon: <LaptopIcon size={16} /> },
-            ...(!machine && canBranchOff ? [{ value: 'worktree', label: 'New worktree', detail: 'A separate copy on its own branch', icon: <FolderAddIcon size={16} /> }] : []),
-            ...machines.map(({ id, name, state }) => ({ value: id, label: name, detail: state === 'connected' ? 'Connected' : state === 'offline' ? 'Offline' : 'Not connected', icon: <LaptopIcon size={16} /> })),
-            { value: 'add', label: 'Add machine', detail: 'Pair another Mac', icon: <PlusIcon size={16} /> },
-          ]}
-          onValueChange={(value) => {
-            if (value === 'add') return void navigate({ to: paths.settings, search: { panel: 'devices' } });
-            const other = machines.find(({ id }) => id === value);
-            // A model or mode of one machine means nothing on another.
-            if (other?.id !== machineId) { setSelectedModel(undefined); setPlanning('new', undefined); setAsking(false); }
-            setMachineId(other?.id);
-            setRunIn(value === 'worktree' ? 'worktree' : 'local');
-          }} />}
-        {project && !machine && <ComposerBranch key={project.id} scope={{ kind: 'project', projectId: project.id }} />}</>}
+      facts={facts} sending={create.isPending} openProject={() => setWhere('project')}
+      where={<WhereControl scope={project && !machine ? { kind: 'project', projectId: project.id } : undefined} view={where} onView={setWhere}
+        worktree={worktree ? 'planned' : undefined} machine={machine?.name} disabled={loading || create.isPending}
+        project={{ name: project?.name ?? (projectId ? 'Unavailable project' : 'No project'), projects, value: projectId, onChoose: setProject,
+          onCreate: fromDevice ? undefined : () => setAdding(true) }}
+        places={fromDevice ? undefined : { label: 'Run in', onChoose: choosePlace, items: [
+          { value: 'local', label: 'Local', detail: 'Edits your files', icon: <LaptopIcon size={16} />, current: !machine && !worktree },
+          ...(!machine && canBranchOff ? [{ value: 'worktree', label: 'New worktree', icon: <WorktreeIcon size={16} />, current: worktree,
+            detail: `A copy on its own branch${uncommitted ? `, without your ${uncommitted} uncommitted ${uncommitted === 1 ? 'file' : 'files'}` : ''}` }] : []),
+          ...machines.map(({ id, name, state }) => ({ value: id, label: name, detail: state === 'connected' ? 'Connected' : state === 'offline' ? 'Offline' : 'Not connected',
+            icon: <LaptopIcon size={16} />, current: id === machine?.id })),
+          { value: 'add', label: 'Add machine', icon: <PlusIcon size={16} /> },
+        ] }} />}
       options={<ModelPicker key={`${machine?.id ?? ''}:${projectId ?? noProject}`} scope={projectId && !machine ? { kind: 'project', projectId } : undefined} machineId={machine?.id} disabled={loading || create.isPending}
           value={choice} agents={groups} settings={chosenSettings} onConfigureChange={setConfiguringModel}
           onValueChange={chooseModel} />} />
     {!phone && <div aria-hidden="true" className="min-h-0 flex-1" />}
+    <NewProjectDialog control={{ open: adding, onClose: () => setAdding(false) }} onCreated={({ id }) => setProject(id)} />
     {machine && project && found.data?.state === 'missing' && <Modal title={`Clone to ${machine.name}`} open={cloning && !clone.isPending} onOpenChange={setCloning}>
       <div className="mt-3 grid gap-3">
         {clone.error ? <Notice title={`${machine.name} couldn’t clone ${project.name}`} detail={clone.error.message}>Sign in to Git on {machine.name}, then try again.</Notice>

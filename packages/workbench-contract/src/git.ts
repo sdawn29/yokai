@@ -34,6 +34,8 @@ const repository = z.strictObject({
   operation: z.enum(['merge', 'rebase']).optional(),
   conflicts: z.int().min(0),
   changes: z.int().min(0),
+  /** A thread's own checkout of the repository. */
+  copied: z.literal(true).optional(),
   /** An agent is running a turn in this repository. */
   busy: z.boolean(),
 });

@@ -100,6 +100,7 @@ function handler(tool: IpcHandlers['tool']): IpcHandlers {
     readProjectSkill: async () => 'Skill instructions',
     pickProjectFolders: async () => null,
     addProject: async () => assert.fail('Unexpected project creation'),
+    updateProject: async () => assert.fail('Unexpected project change'),
     removeProject: async () => null,
     createAgentSession: async () => randomUUID(),
     forkAgentSession: async () => assert.fail('Unexpected fork request'),

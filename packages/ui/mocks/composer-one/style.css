@@ -1,0 +1,21 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+@import "../../src/theme.css";
+@source "../../src";
+@source ".";
+
+@layer components {
+  body { @apply m-0 bg-canvas text-ui text-ink; font-family: var(--font-sans); }
+  * { scrollbar-width: none; }
+  p, h1, h2, h3, ul, ol, pre { @apply m-0; }
+  ul, ol { @apply list-none p-0; }
+  .message { field-sizing: content; resize: none; }
+  .message[data-below="true"] { mask-image: linear-gradient(to bottom, black calc(100% - 2rem), transparent); }
+  /* A control in the footer is words on nothing until it is pointed at. */
+  .quiet { @apply ui-press inline-flex h-control min-w-0 items-center gap-2 rounded-control border-0 bg-transparent px-2 text-xs font-medium text-muted hover:bg-raised hover:text-ink data-open:bg-selected data-open:text-ink disabled:opacity-50; }
+  .row { @apply flex min-h-control w-full min-w-0 items-center gap-2 rounded-control border-0 bg-transparent px-2 py-1 text-start text-ui text-ink hover:bg-raised data-highlighted:bg-raised disabled:cursor-default disabled:text-subtle disabled:hover:bg-transparent; }
+  .logo-light:is([data-theme="light"] *) { filter: invert(1); }
+  .logo-dark:not([data-theme="light"] *) { filter: invert(1); }
+  .state { @apply flex min-h-control w-full items-center rounded-control border-0 bg-transparent px-2 text-start text-xs text-muted hover:bg-raised aria-[current=true]:bg-selected aria-[current=true]:text-ink; }
+}

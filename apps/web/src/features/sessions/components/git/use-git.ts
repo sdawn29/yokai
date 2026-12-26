@@ -15,7 +15,9 @@ export function useRepositories(scope: WorkspaceScope, stamp?: string, enabled =
   return useQuery({
     queryKey: ['git', 'repositories', scope, stamp],
     queryFn: ({ signal }) => workbenchClient.agents.readRepositories({ scope }, { signal }),
-    enabled, retry: false, refetchOnWindowFocus: true, placeholderData: (previous) => previous,
+    enabled, retry: false, refetchOnWindowFocus: true,
+    // A newer reading of the same workspace replaces the last one in place. Another workspace starts empty.
+    placeholderData: (previous, query) => JSON.stringify(query?.queryKey[2]) === JSON.stringify(scope) ? previous : undefined,
   });
 }
 
@@ -61,6 +63,9 @@ export function useGitActions(scope: WorkspaceScope) {
 
   return { run, running, problem, setProblem };
 }
+
+/** Whether a new worktree gets its own checkout of it. */
+export const copies = (entry: GitRepository) => entry.repository && entry.hasCommits;
 
 export const branchLabel = ({ branch, head }: GitRepository) => branch ?? head ?? 'No branch';
 

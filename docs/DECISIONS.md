@@ -272,3 +272,9 @@ On December 24, 2026, at the project owner's request, **No project** stopped ask
 ## Extension sandbox (December 26, 2026)
 
 Extensions that name no `programs` run under a macOS Seatbelt profile. Node's [permission model](https://nodejs.org/api/permissions.html) was not used: its documentation says it does not protect against malicious code. Extensions that name programs stay unconfined, because `git` and `glab` need the person's files, accounts and network, and a profile wide enough for them would promise more than it holds. Checked on macOS 27 with Electron 45.6.1's helper and Node 26.15.1. Linux has no sandbox yet.
+
+## Project folders and worktrees (December 27, 2026)
+
+A started thread keeps the folders it started with. Following the project instead would move an agent's working directory and permissions in the middle of a conversation, and agent sessions cannot be resumed with other folders. Removing a project is still the way to take folders away from its threads.
+
+A worktree copies every repository, not only the first folder's, because copying one left the others edited in place by a thread that looked separate. Branches are named from the first message by a fixed word filter rather than by a model, so a name costs nothing, is known before the agent starts and sends the message nowhere new.

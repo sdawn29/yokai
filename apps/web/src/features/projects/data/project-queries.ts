@@ -24,6 +24,15 @@ export function useAddProject() {
   });
 }
 
+export function useUpdateProject() {
+  const cache = useQueryClient();
+  return useMutation({
+    mutationFn: workbenchClient.projects.update,
+    // What reads the project's folders reads them again.
+    onSuccess: () => Promise.all([projectKeys.list(), ['git'], ['workspace-roots'], ['workspace-changes']].map((queryKey) => cache.invalidateQueries({ queryKey }))),
+  });
+}
+
 export function useRemoveProject() {
   const cache = useQueryClient();
   return useMutation({

@@ -29,7 +29,7 @@ Local model and port changes apply when saved and persist across launches. Launc
 
 In **Home**, choose **Add project**, enter a project name and use **Add folders** to select one or more local source folders. You can use the picker again to add folders from different locations. Choose **Create project** to save it. Open the project from the sidebar and choose **New thread**, or pick a project directly in the new thread composer. External agents use the first source folder as their working directory. Grok Build gets the other folders with `--add-dir` and is told about them. Codex uses runtime workspace roots. Claude Code receives them as additional directories.
 
-Project names, source folders, and agent threads are remembered across launches. **Remove project** forgets the registration and moves its threads to **No project**. Project files stay on disk.
+Project names, source folders, and agent threads are remembered across launches. The project page adds and removes folders and sets which comes first; threads already started keep theirs. **Remove project** forgets the registration and moves its threads to **No project**. Project files stay on disk.
 
 Between turns, open **Model** in the conversation and choose a model from another available agent's tab. The transcript and draft stay in place. The new agent begins a fresh session when you send your next message.
 
@@ -102,7 +102,7 @@ Expand a file under a Codex reply to review the net changes for that turn in **U
 
 To explore a different direction, wait for Codex to finish and choose **Fork conversation** beside **Copy reply**. The new thread includes the selected reply and everything before it. It opens at **Ask** with an empty composer. Later messages and your draft stay in the original. Both threads use the same working files. Resume an older thread first. Forking is available only for replies Yokai can match to Codex history.
 
-When Codex delegates work or leaves a command running, expand the activity summary above the composer. Open a subagent to see its assignment, latest progress and reply. Open a background task to see recent command output. **Stop** beside a command targets that command alone. A command can continue after Codex finishes replying.
+When Codex delegates work or leaves a command running, choose **Open** on the composer's status line, or **Subagents** in the right sidebar. Open a subagent to see its assignment, latest progress and reply. Open a background task to see recent command output. **Stop** beside a command targets that command alone. A command can continue after Codex finishes replying.
 
 Upgrading from ACP? Yokai ignores saved paths named `codex-acp` and the old `YOKAI_CODEX_ACP` override. Check any custom executable path. Local transcripts stay in place. Yokai tries to resume the original provider thread by ID. If Codex no longer recognizes it, use transcript continuation. Yokai leaves authentication to the CLI and does not forward API-key environment variables.
 
@@ -118,7 +118,7 @@ Yokai drives your installed `claude` through the [Claude Agent SDK](https://code
 
 ### Access levels
 
-Claude Code, Codex and Grok Build offer the same four, from the chip under the composer, the **Access** row of its **+** menu or `/access`. Cursor shows them too, without Auto, and [decides for itself what to ask about](#connect-cursor).
+Claude Code, Codex and Grok Build offer the same four, from the access control beside the model in the composer, or `/access`. Cursor shows them too, without Auto, and [decides for itself what to ask about](#connect-cursor).
 
 | Level | Edit inside the project | Command, or anything else |
 |---|---|---|

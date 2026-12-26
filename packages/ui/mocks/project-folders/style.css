@@ -1,0 +1,26 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+@import "../../src/theme.css";
+@source "../../src";
+@source ".";
+
+@layer components {
+  body { @apply m-0 bg-canvas text-ui text-ink; font-family: var(--font-sans); }
+  * { corner-shape: squircle; scrollbar-width: none; }
+  .frame { @apply flex min-h-0 flex-col overflow-hidden rounded-surface bg-canvas; border: 1px solid var(--color-line); }
+  .changes { --head: 2.25rem; }
+  .folder-head { @apply sticky top-0 z-20 flex h-(--head) flex-wrap content-center items-center gap-x-2 bg-sidebar px-1; border-bottom: 1px solid var(--color-line); }
+  @container (width < 32rem) { .changes { --head: 4.5rem; } }
+  .file-head { @apply sticky top-(--head) z-10 flex min-h-9 items-center bg-canvas px-1; border-bottom: 1px solid var(--color-line); }
+  .file-head:hover { @apply bg-raised; }
+  .diff { @apply w-full border-collapse font-mono text-xs leading-5; }
+  .diff td { @apply p-0 align-top; }
+  .diff .n { @apply w-10 min-w-10 px-2 text-end text-subtle tabular-nums select-none; }
+  .diff .s { @apply w-4 min-w-4 select-none; }
+  .diff .c { @apply pe-3 whitespace-pre-wrap wrap-anywhere; }
+  .diff tr[data-sign='+'] { @apply bg-positive-soft; }
+  .diff tr[data-sign='-'] { @apply bg-danger-soft; }
+  .diff tr[data-sign='+'] .s { @apply text-positive; }
+  .diff tr[data-sign='-'] .s { @apply text-danger; }
+}

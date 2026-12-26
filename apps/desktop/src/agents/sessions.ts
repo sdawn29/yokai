@@ -75,7 +75,9 @@ export class AgentSessions {
   private readonly running = new Map<string, Run>();
   private readonly threads = new Map<string, AgentThread>();
   private readonly standaloneRoots = new Map<string, string>();
-  private readonly checkouts = new Map<string, Worktree>();
+  private readonly checkouts = new Map<string, Worktree[]>();
+  /** The folders each project thread started with. */
+  private readonly folders = new Map<string, readonly string[]>();
   private readonly resumable = new Map<string, AgentResumeRecord>();
   private readonly nativeSummaries = new Map<string, NativeContextSummary>();
   private readonly externalSummaries = new Map<string, ExternalContextSummary>();
@@ -316,13 +318,21 @@ export class AgentSessions {
 
   /** The checkouts of the threads that have their own. */
   worktrees() {
-    return [...this.checkouts.values()];
+    return [...this.checkouts.values()].flat();
   }
 
   workspace(sessionId: string) {
     const session = this.state.sessions.find(({ id }) => id === sessionId);
     if (!session) throw new YokaiError('NOT_FOUND', 'This thread is unavailable.');
-    return { projectId: session.projectId, worktree: this.checkouts.get(sessionId), standaloneRoot: this.standaloneRoots.get(sessionId) ?? this.resumable.get(sessionId)?.roots[0] };
+    return { projectId: session.projectId, folders: this.folders.get(sessionId), worktrees: this.checkouts.get(sessionId), standaloneRoot: this.standaloneRoots.get(sessionId) ?? this.resumable.get(sessionId)?.roots[0] };
+  }
+
+  /** Threads saved before they kept their own folders take the project's, before it changes. */
+  keepFolders(projectId: string, roots: readonly string[]) {
+    const loose = new Set(this.state.sessions.filter((session) => session.projectId === projectId && !this.folders.has(session.id)).map(({ id }) => id));
+    if (!loose.size) return;
+    for (const id of loose) this.folders.set(id, roots);
+    this.publish(this.state.sessions.map((session) => loose.has(session.id) ? { ...session } : session));
   }
 
   setWorkspaceFilesState({ sessionId, ...patch }: Actions['setWorkspaceFilesState']['args']) {
@@ -332,11 +342,14 @@ export class AgentSessions {
   restore(sessions: SavedAgentSession[], projectIds?: ReadonlySet<string>) {
     this.standaloneRoots.clear();
     this.checkouts.clear();
+    this.folders.clear();
     this.nativeSummaries.clear();
     this.externalSummaries.clear();
-    this.publish(sessions.map(({ resume, standaloneRoot, worktreeFolders, nativeSummary, externalSummary, ...session }) => {
-      if (session.worktree && worktreeFolders) this.checkouts.set(session.id, { ...worktreeFolders, branch: session.worktree.branch });
+    this.publish(sessions.map(({ resume, standaloneRoot, worktreeFolders, projectFolders, nativeSummary, externalSummary, ...session }) => {
+      const branch = session.worktree?.branch;
+      if (branch && worktreeFolders) this.checkouts.set(session.id, worktreeFolders.map((folders) => ({ ...folders, branch })));
       const projectMissing = Boolean(session.projectId && projectIds && !projectIds.has(session.projectId));
+      if (session.projectId && projectFolders && !projectMissing) this.folders.set(session.id, projectFolders);
       const restored = projectMissing ? { ...session, projectId: undefined, filesPane: clearWorkspacePaths(session.filesPane) } : session;
       if (!session.projectId && standaloneRoot) this.standaloneRoots.set(session.id, standaloneRoot);
       if (isNativeAgent(restored.provider)) {
@@ -362,11 +375,12 @@ export class AgentSessions {
       const nativeSummary = this.nativeSummaries.get(session.id);
       const externalSummary = this.externalSummaries.get(session.id);
       const checkout = this.checkouts.get(session.id);
+      const folders = this.folders.get(session.id);
       const last = this.saved.get(session);
       if (last && last.resume === resume && last.standaloneRoot === standaloneRoot &&
         last.nativeSummary === nativeSummary && last.externalSummary === externalSummary) return last;
-      const next = { ...session, resume, standaloneRoot, nativeSummary, externalSummary,
-        worktreeFolders: checkout && { source: checkout.source, checkout: checkout.checkout } };
+      const next = { ...session, resume, standaloneRoot, nativeSummary, externalSummary, projectFolders: folders && [...folders],
+        worktreeFolders: checkout?.map(({ source, checkout }) => ({ source, checkout })) };
       this.saved.set(session, next);
       return next;
     });
@@ -458,6 +472,8 @@ export class AgentSessions {
       // A fork carries on in the same files.
       const checkout = this.checkouts.get(sessionId);
       if (checkout) this.checkouts.set(id, checkout);
+      const folders = this.folders.get(sessionId);
+      if (folders) this.folders.set(id, folders);
       this.publish([...this.state.sessions, { id, title, provider: source.provider, projectId: source.projectId, worktree: source.worktree, turns,
         model, models: fork.models, forkableTurnIds: Object.keys(turnIds) }]);
       this.watchThread(id, thread);
@@ -472,10 +488,12 @@ export class AgentSessions {
     }
   }
 
-  create(provider: AgentProvider = 'mock', roots: string[] = [], projectId?: string, model?: AgentModel, modelSettings?: AgentModelSettings, worktree?: Worktree) {
+  create(provider: AgentProvider = 'mock', roots: string[] = [], projectId?: string, model?: AgentModel, modelSettings?: AgentModelSettings, worktrees?: Worktree[],
+    /** The project's own folders, where `roots` are those of a checkout. */
+    folders: readonly string[] = roots) {
     const id = randomUUID();
     // Known before the agent starts, so its folder is seen as the checkout it is.
-    if (worktree) this.checkouts.set(id, worktree);
+    if (worktrees?.length) this.checkouts.set(id, worktrees);
     try {
       if (isNativeAgent(provider)) model = this.requireNativeProvider(provider).model;
       else this.threads.set(id, this.makeThread(id, provider, roots, projectId, model, modelSettings));
@@ -484,12 +502,13 @@ export class AgentSessions {
       throw error;
     }
     if (!projectId && roots[0]) this.standaloneRoots.set(id, roots[0]);
+    if (projectId && folders.length) this.folders.set(id, folders);
     const titles = new Set(this.state.sessions.map((session) => session.title));
     const prefix = `${agentProviderNames[provider]} session `;
     let number = 1;
     while (titles.has(prefix + number)) number++;
     const title = prefix + number;
-    this.publish([...this.state.sessions, { id, title, provider, projectId, ...(worktree && { worktree: { branch: worktree.branch } }), model, turns: [] }]);
+    this.publish([...this.state.sessions, { id, title, provider, projectId, ...(worktrees?.length && { worktree: { branch: worktrees[0]!.branch } }), model, turns: [] }]);
     this.watchCommands(id, this.threads.get(id));
     this.watchThread(id, this.threads.get(id));
     return id;
@@ -560,10 +579,11 @@ export class AgentSessions {
   }
 
   /** A thread from another Mac. Its agent starts afresh from the conversation. */
-  adopt({ title, provider, projectId, turns }: Pick<AgentSession, 'title' | 'provider' | 'projectId' | 'turns'>, worktree: Worktree) {
+  adopt({ title, provider, projectId, turns }: Pick<AgentSession, 'title' | 'provider' | 'projectId' | 'turns'>, worktrees: Worktree[], folders: readonly string[] = []) {
     const id = randomUUID();
-    this.checkouts.set(id, worktree);
-    this.publish([...this.state.sessions, { id, title, provider, projectId, worktree: { branch: worktree.branch }, turns: turns.map(interruptTurn), historyOnly: true }]);
+    this.checkouts.set(id, worktrees);
+    if (folders.length) this.folders.set(id, folders);
+    this.publish([...this.state.sessions, { id, title, provider, projectId, worktree: { branch: worktrees[0]!.branch }, turns: turns.map(interruptTurn), historyOnly: true }]);
     return id;
   }
 
@@ -761,8 +781,9 @@ export class AgentSessions {
         if (folder) folders.push(folder);
         this.standaloneRoots.delete(sessionId);
         const checkout = this.checkouts.get(sessionId);
-        if (checkout) dropped.push(checkout);
+        if (checkout) dropped.push(...checkout);
         this.checkouts.delete(sessionId);
+        this.folders.delete(sessionId);
         this.resumable.delete(sessionId);
         this.nativeSummaries.delete(sessionId);
         this.externalSummaries.delete(sessionId);
@@ -788,6 +809,7 @@ export class AgentSessions {
     this.publish(this.state.sessions.map((session) => {
       if (session.projectId !== projectId) return session;
       this.resumable.delete(session.id);
+      this.folders.delete(session.id);
       return { ...session, projectId: undefined, canResume: undefined, forkableTurnIds: undefined, filesPane: clearWorkspacePaths(session.filesPane) };
     }));
   }

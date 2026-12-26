@@ -237,7 +237,7 @@ function Changes({ scene, onScene, agent }: { scene: Scene; onScene(scene: Scene
   const source_ = <ActionMenu label="Changes shown" align="start" onAction={(value) => choose(value as Source)}
     trigger={<span className="flex items-center gap-2 px-1 text-ui font-semibold text-ink">{sources[source].label}<Chevron /></span>}
     items={(Object.keys(sources) as Source[]).map((value) => ({ value, ...sources[value], checked: value === source,
-      detail: value === 'uncommitted' ? all.length ? files(all.length) : 'Nothing to commit' : value === 'turn' ? '3 files, 6m ago' : scene === 'push' ? '1 to push' : 'All pushed' }))} />;
+      detail: value === 'uncommitted' ? all.length ? files(all.length) : 'Nothing to commit' : value === 'turn' ? '3 files, 6m ago' : undefined }))} />;
   const view = <span className="flex shrink-0 items-center gap-1">
     <LayoutSwitch split={split} onChange={setSplit} />
     <IconButton label="Wrap long lines" side="bottom" aria-pressed={wrap} onClick={() => setWrap(!wrap)}><WrapIcon size={16} /></IconButton>
@@ -254,7 +254,7 @@ function Changes({ scene, onScene, agent }: { scene: Scene; onScene(scene: Scene
   const kinds = ([['M', 'edited'], ['A', 'new'], ['D', 'deleted']] as const).map(([status, word]) => [list.filter((file) => file.status === status).length, word] as const).filter(([count]) => count);
   const ahead = scene === 'push' ? 1 : 0;
   const facts = <span className="flex h-4 min-w-0 flex-1 basis-0 flex-wrap gap-x-3 overflow-hidden text-xs leading-4 whitespace-nowrap text-subtle">
-    {past ? <><span>{log.length} commits</span>{ahead > 0 && <span className="text-caution">{ahead} not pushed</span>}</> : <>
+    {past ? <span>{log.length} commits</span> : <>
       <Counts list={list} />
       {conflicts > 0 && <span className="text-caution">{conflicts} conflicts</span>}
       {unread > 0 && <span className="text-info">{unread} unread</span>}
@@ -266,7 +266,7 @@ function Changes({ scene, onScene, agent }: { scene: Scene; onScene(scene: Scene
   const where = <span className="flex h-control min-w-0 flex-1 flex-wrap items-center gap-x-3 overflow-hidden text-xs whitespace-nowrap text-subtle">
     <span className="flex h-control max-w-full min-w-0 items-center [&>button]:min-w-0 [&>button]:shrink [&>button]:grid-cols-[minmax(0,1fr)]">{branch}</span>
     {conflict ? <span className="text-caution">Merging main</span>
-      : ahead ? <span className="flex items-center gap-1 text-caution"><ArrowUpIcon size={12} />{ahead} to push</span>
+      : ahead ? source === 'uncommitted' && !past && <span className="flex items-center gap-1 text-caution"><ArrowUpIcon size={12} />{ahead} to push</span>
       : <span>Up to date</span>}
     {agent && scene === 'changes' && <span className="text-info"><StatusLabel indicator="running">Agent editing</StatusLabel></span>}
     <span>Last commit {scene === 'changes' ? '1d' : '4m'} ago</span>
@@ -324,20 +324,17 @@ function Changes({ scene, onScene, agent }: { scene: Scene; onScene(scene: Scene
   };
   const commitMenu = (entry: (typeof commits)[number]) => <ActionMenu label={`Actions for ${entry.hash}`} hint="Commit actions" trigger={<EllipsisIcon size={16} />} onAction={() => {}}
     items={[{ value: 'copy', label: 'Copy hash', icon: <CopyIcon size={16} /> }, { value: 'undo', label: scene === 'push' && !entry.pushed ? 'Undo commit' : 'Revert commit', icon: <UndoIcon size={16} /> }]} />;
-  const waiting = log.filter(({ pushed }) => scene === 'push' && !pushed);
   const history = <>
     {source === 'uncommitted' && <p role="status" className="flex h-9 items-center gap-2 px-3 text-xs text-muted"><CheckIcon size={16} className="shrink-0 text-positive" />Everything is committed</p>}
-    {([['Not pushed', waiting], ['Pushed', log.filter((entry) => !waiting.includes(entry))]] as const).map(([label, items]) => items.length > 0 && <section key={label} aria-label={label}>
-      <h3 className="px-3 pt-3 pb-1 text-caption text-subtle">{label}</h3>
-      {items.map((entry) => <section key={entry.hash} aria-label={entry.title} className="fold">
-        <div className="fold-head">
-          <BaseButton aria-expanded={entry === opened} onClick={() => setOpenCommit(entry === opened ? undefined : entry.hash)}>
-            <span className="text-subtle"><Chevron open={entry === opened} /></span><span title={entry.title} className={`min-w-0 truncate ${entry === opened ? 'font-semibold' : ''}`}>{entry.title}</span>
-            <span className="ms-auto flex shrink-0 items-center gap-3 ps-1 text-caption text-subtle tabular-nums"><span className="font-mono @max-md:hidden">{entry.hash}</span>{entry.age}</span>
-          </BaseButton>{commitMenu(entry)}
-        </div>
-        {entry === opened && <div className="ps-4">{files_.map(fold)}</div>}
-      </section>)}</section>)}
+    {log.map((entry) => <section key={entry.hash} aria-label={entry.title} className="fold">
+      <div className="fold-head">
+        <BaseButton aria-expanded={entry === opened} onClick={() => setOpenCommit(entry === opened ? undefined : entry.hash)}>
+          <span className="text-subtle"><Chevron open={entry === opened} /></span><span title={entry.title} className={`min-w-0 truncate ${entry === opened ? 'font-semibold' : ''}`}>{entry.title}</span>
+          <span className="ms-auto flex shrink-0 items-center gap-3 ps-1 text-caption text-subtle tabular-nums"><span className="font-mono @max-md:hidden">{entry.hash}</span>{entry.age}</span>
+        </BaseButton>{commitMenu(entry)}
+      </div>
+      {entry === opened && <div className="ps-4">{files_.map(fold)}</div>}
+    </section>)}
   </>;
 
   const panel = <FileTree key={opened?.hash ?? source} list={files_} current={current} read={past ? new Set(files_.map(({ path }) => path)) : read} onOpen={reveal} />;

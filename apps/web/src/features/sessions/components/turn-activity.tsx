@@ -7,7 +7,7 @@ import type { approvalAnswers } from '../data/approval-answers';
 import { callKind, summarizeCalls } from '../call-groups';
 import { CallOutcome, Timeline } from './activity-timeline';
 import { Clock, formatDuration, isWaiting, Spirit } from './live-status';
-import { PlanSteps } from './plan-dock';
+import { PlanSteps } from './plan-steps';
 import { Chevron, DetailsBlock, detailsBox, Disclosure, LineCounts, thread, toolIcons, ToolLabel, ToolRow } from './tool-row';
 import type { DisclosureTarget, OpenToolFile } from './tool-row';
 

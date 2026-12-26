@@ -16,7 +16,7 @@ import type { AgentTurnView, AgentWork, WorkspaceFilesState, WorkspaceFilesTab, 
 import { useHint } from '../../shortcuts';
 import { focusTerminal, TerminalView } from '../../terminal';
 import { AgentWorkPanel } from './agent-work';
-import { ComposerBranch } from './git/composer-branch';
+import { PhoneBranch } from './git/phone-branch';
 import { PhoneTabs, PhoneWorkspace } from './phone-workspace';
 import { WorkspaceChanges } from './workspace-changes';
 import { WorkspaceFiles } from './workspace-files';
@@ -222,7 +222,7 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
       return { value, icon, label: suffix ? `${label} ${suffix}` : label };
     }) : [];
     return <PhoneWorkspace optionsRef={setOptionsSlot} onClose={onClose}
-      branch={scope && <ComposerBranch scope={scope} stamp={`${turn?.id ?? ''}:${turn?.status ?? ''}`} header />}
+      branch={scope && <PhoneBranch scope={scope} stamp={`${turn?.id ?? ''}:${turn?.status ?? ''}`} />}
       places={[
         place('changes', 'Changes', DiffIcon, (value) => value === 'changes'),
         place('files', 'Files', FilesPanelIcon, isFilesTab),

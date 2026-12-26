@@ -1,11 +1,11 @@
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import {
   Select as SdkSelect, SelectContent, SelectGroup, SelectGroupLabel, SelectItem, SelectItemIndicator,
   SelectLabel, SelectTrigger, SelectValue,
 } from '@ui-sdk/react/select';
 import { Chevron } from '../chevron/chevron';
 import { CheckIcon } from '../icons';
-import { Hinted } from '../tooltip/tooltip';
+import { Hinted, Tooltip } from '../tooltip/tooltip';
 
 /** Text and selected-row classes for an item whose color says what state choosing it means. */
 const tones = {
@@ -17,7 +17,7 @@ const tones = {
 };
 export type SelectTone = keyof typeof tones;
 
-export function Select({ label, hint, value, items, onValueChange, disabled, icon, side = 'bottom', align = 'start', variant = 'quiet' }: {
+export function Select({ label, hint, value, items, onValueChange, disabled, icon, side = 'bottom', align = 'start', variant = 'quiet', iconOnly = false }: {
   label: string;
   /** Shown on hovering the trigger, with the key that opens it. */
   hint?: { text: string; shortcut?: string };
@@ -29,26 +29,30 @@ export function Select({ label, hint, value, items, onValueChange, disabled, ico
   icon?: ReactNode;
   side?: 'top' | 'bottom';
   align?: 'start' | 'end';
-  /** quiet: text only; filled: a choice in Settings, with a chevron; outline: the composer's outlined chip. */
-  variant?: 'quiet' | 'filled' | 'outline';
+  /** quiet: text only; filled: a choice in Settings, with a chevron; chip: a control in the composer's footer. */
+  variant?: 'quiet' | 'filled' | 'chip';
+  /** Shows only the chosen item's icon, with the words in `hint`. */
+  iconOnly?: boolean;
 }) {
   const chosen = items.find((item) => item.value === value);
   const tone = chosen?.tone && tones[chosen.tone].text;
   const triggerIcon = chosen?.icon ?? icon;
+  // An icon alone always says its name; words need a tooltip only to teach their key.
+  const wrap = (trigger: ReactElement) => variant === 'chip' && hint ? <Tooltip text={hint.text} shortcut={hint.shortcut}>{trigger}</Tooltip> : <Hinted hint={hint}>{trigger}</Hinted>;
   return <SdkSelect presentation="auto" items={items} value={value} disabled={disabled}
     onValueChange={(next) => { if (typeof next === 'string') onValueChange(next); }}>
     <SelectLabel className="sr-only">{label}</SelectLabel>
-    <Hinted hint={hint}><SelectTrigger
+    {wrap(<SelectTrigger
       data-tone={chosen?.tone}
       className={[
         'ui-press min-w-0 max-w-48 justify-start font-medium after:content-none enabled:hover:bg-raised enabled:hover:text-ink data-open:bg-selected data-open:text-ink disabled:opacity-60',
-        variant === 'outline' ? 'ui-chip data-[tone=info]:bg-info-soft data-[tone=caution]:bg-caution-soft data-[tone=violet]:bg-violet-soft data-[tone=danger]:bg-danger-soft'
+        variant === 'chip' ? 'ui-chip'
           : 'inline-flex h-control items-center gap-2 rounded-control border-0 px-3 text-xs ' + (variant === 'filled' ? 'min-w-24 bg-selected text-ink' : 'bg-transparent text-muted'),
       ].join(' ')}>
       {triggerIcon && <span key={value} className={'ui-feedback grid shrink-0 place-items-center ' + (tone ?? 'text-muted')} aria-hidden="true">{triggerIcon}</span>}
-      <SelectValue className={'min-w-0 truncate motion-safe:transition-colors ' + (variant === 'outline' ? 'ui-chip-words ' : '') + (tone ?? '')} />
+      <SelectValue className={'min-w-0 truncate motion-safe:transition-colors ' + (iconOnly ? 'sr-only ' : variant === 'chip' ? 'ui-chip-words ' : '') + (tone ?? '')} />
       {variant === 'filled' && <span className="ms-auto text-subtle"><Chevron /></span>}
-    </SelectTrigger></Hinted>
+    </SelectTrigger>)}
     <SelectContent side={side} align={align} sideOffset={5} collisionPadding={12}
       className={[
         'ui-overlay-surface ui-popup-motion ui-edge group/select z-50 h-auto max-h-[min(21rem,var(--available-height,21rem))] w-max max-w-[min(24rem,var(--available-width,100vw))] overflow-auto overscroll-contain rounded-field p-1 shadow-overlay',

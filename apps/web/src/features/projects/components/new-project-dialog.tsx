@@ -6,8 +6,13 @@ import { useAddProject, usePickProjectFolders } from '../data/project-queries';
 import { projectFolderLabel } from '../project-folder-label';
 import { useHint, useShortcut } from '../../shortcuts';
 
-export function NewProjectDialog({ onCreated }: { onCreated(project: Project): void }) {
-  const [open, setOpen] = useState(false);
+export function NewProjectDialog({ onCreated, control }: {
+  onCreated(project: Project): void;
+  /** Opened from elsewhere, with no button or shortcut of its own. */
+  control?: { open: boolean; onClose(): void };
+}) {
+  const [opened, setOpen] = useState(false);
+  const open = control?.open ?? opened;
   const [name, setName] = useState('');
   const [folders, setFolders] = useState<ProjectFolder[]>([]);
   const inputId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -19,11 +24,12 @@ export function NewProjectDialog({ onCreated }: { onCreated(project: Project): v
   const ready = Boolean(name.trim()) && folders.length > 0 && !pending;
   const error = add.error ?? pick.error;
 
-  useShortcut('project.new', () => setOpen(true));
+  useShortcut('project.new', control ? undefined : () => setOpen(true));
   const hint = useHint('project.new');
 
   function close() {
     setOpen(false);
+    control?.onClose();
     setName('');
     setFolders([]);
     pick.reset();
@@ -31,9 +37,9 @@ export function NewProjectDialog({ onCreated }: { onCreated(project: Project): v
   }
 
   return <>
-    <IconButton label="Add project" shortcut={hint.text} side="right" aria-haspopup="dialog" aria-keyshortcuts={hint.aria} onClick={() => setOpen(true)}>
+    {!control && <IconButton label="Add project" shortcut={hint.text} side="right" aria-haspopup="dialog" aria-keyshortcuts={hint.aria} onClick={() => setOpen(true)}>
       <FolderAddIcon size={16} />
-    </IconButton>
+    </IconButton>}
     <Modal title="New project" open={open} initialFocus={'#' + inputId} dismissible={!pending}
       onOpenChange={(next) => { if (!next) close(); }}>
       <form className="mt-4 grid gap-4 [&_label]:font-medium [&_label]:text-muted" onSubmit={(event) => {

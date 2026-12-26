@@ -114,6 +114,7 @@ test('a phone is paired and removed from Settings, and Yokai stays while remote 
   await phone.getByRole('combobox', { name: 'Scenario', exact: true }).click();
   await phone.getByRole('option', { name: /approval/i }).click();
   await message.fill('Change a file');
+  await shot('8b-phone-draft', phone);
   await send.click();
   const allow = phone.getByRole('button', { name: /^Allow once/ });
   await allow.waitFor({ timeout: 15_000 });

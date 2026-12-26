@@ -74,8 +74,9 @@ exec /usr/bin/git "$@"
   await page.getByText('Back to app', { exact: true }).click();
 
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Run in' }).click();
-  await page.getByRole('option', { name: /mac-mini/ }).click();
+  await page.getByRole('button', { name: /^Where it runs: / }).click();
+  await page.getByRole('option', { name: 'mac-mini' }).click();
+  await page.keyboard.press('Escape');
   await page.getByText('site is not on mac-mini yet.').waitFor({ timeout: 15_000 });
   await shot('remote-1-missing');
   await button('Clone to mac-mini').click();
@@ -139,7 +140,8 @@ exec /usr/bin/git "$@"
   await page.getByRole('dialog').or(page.getByRole('alertdialog')).getByRole('button', { name: 'Delete', exact: true }).click();
   await page.getByRole('heading', { name: /^Fork · / }).waitFor({ state: 'hidden', timeout: 20_000 });
   await page.getByRole('link', { name: /^hello/ }).click();
-  await button('Continue on Local').click();
+  await page.getByRole('button', { name: /^Where it runs: On mac-mini/ }).click();
+  await page.getByRole('option', { name: 'Continue on Local' }).click();
   const move = page.getByRole('dialog', { name: 'Continue on Local' });
   await move.getByText(/including 2 uncommitted files/).waitFor({ timeout: 15_000 });
   await shot('remote-5-move');
@@ -169,7 +171,7 @@ exec /usr/bin/git "$@"
   const back = page.getByRole('dialog', { name: 'Continue on mac-mini' });
   await back.getByRole('button', { name: 'Continue', exact: true }).click();
   await back.waitFor({ state: 'hidden', timeout: 30_000 });
-  await button('Continue on Local').waitFor();
+  await page.getByRole('button', { name: /^Where it runs: On mac-mini/ }).waitFor();
   await moved(other.profile);
   await shot('remote-7-back');
 

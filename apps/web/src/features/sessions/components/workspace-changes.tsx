@@ -19,11 +19,11 @@ import { Totals } from './git/counts';
 import { LayoutSwitch } from './git/diff-options';
 import { FileTree } from './git/file-tree';
 import { CommitFold, FileFold } from './git/folds';
-import { GitNotice } from './git/git-notice';
+import { FolderSection } from './git/folder-section';
+import { RepoNotices } from './git/repo-notices';
 import { filesLabel } from './git/types';
 import type { ChangedFile } from './git/types';
 import { age, branchLabel, useGitActions, useHistory, useRepositories } from './git/use-git';
-import type { GitProblem } from './git/use-git';
 
 /** From this many pixels the file tree stands beside the files. Narrower, it lies over them until a file is chosen. */
 const columnsFrom = 576;
@@ -36,21 +36,12 @@ const sources: Record<Source, { label: string; icon: ReactNode }> = {
 };
 
 const inside = (folder: string, path: string) => path.startsWith(folder.endsWith('/') ? folder : `${folder}/`);
+const lastPart = (folder: string) => folder.split(/[/\\]/).filter(Boolean).pop() ?? folder;
 const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 /** In the order folders and names are read, which the tree shares. */
 function byName(a: ChangedFile, b: ChangedFile) {
   const [one, two] = [splitName(a.name), splitName(b.name)];
   return one.folder.localeCompare(two.folder) || one.base.localeCompare(two.base);
-}
-
-function problemTitle({ action, outcome }: GitProblem) {
-  if (outcome === 'rejected') return 'Push rejected: the remote has new commits';
-  if (outcome === 'sign-in') return 'Sign-in needed';
-  if (outcome === 'dirty') return 'Uncommitted changes are in the way';
-  if (outcome === 'conflict') return 'Git stopped on a conflict';
-  const names: Partial<Record<GitAction['type'], string>> = { init: 'Initialize Git', commit: 'Commit', push: 'Push', pull: 'Pull', fetch: 'Fetch',
-    switch: 'Switch', createBranch: 'New branch', discard: 'Discard', stash: 'Stash', unstash: 'Apply stash', undo: 'Undo', revert: 'Revert', openPullRequest: 'Open pull request' };
-  return `${names[action] ?? 'The action'} did not finish`;
 }
 
 /** Whether the tree has room beside the files. */
@@ -116,6 +107,11 @@ export function WorkspaceChanges({ scope, elsewhere, optionsSlot, saved, turn, e
     return measure(element);
   }, [measure]);
   const git = useGitActions(scope);
+  /** Folder sections shut by hand, and the one whose commit is being written. */
+  const [shutFolders, setShutFolders] = useState<ReadonlySet<string>>(new Set());
+  const [writingFolder, setWritingFolder] = useState<string>();
+  /** The sections' order, held so that nothing moves after a commit. */
+  const [order, setOrder] = useState<readonly string[]>();
 
   const found = useRepositories(scope, `${turn?.id ?? ''}:${turn?.status ?? ''}`);
   const repositories = found.data;
@@ -140,22 +136,32 @@ export function WorkspaceChanges({ scope, elsewhere, optionsSlot, saved, turn, e
   const details = useTurnDetails({ sessionId: scope.kind === 'thread' ? scope.sessionId : '', turnId: turn?.id ?? '' },
     turnStamp(turn), source === 'turn' && scope.kind === 'thread' && edited);
 
+  // Several folders are each a section of the uncommitted changes. A phone keeps one folder at a time.
+  const sectioned = !phone && several && !noneHaveGit && source === 'uncommitted';
+  const repositoryOf = useCallback((path: string) => repositories?.filter((entry) => entry.folders.some((root) => inside(root, path)))
+    .sort((a, b) => b.folder.length - a.folder.length)[0], [repositories]);
+  if (sectioned && !order && uncommitted.data) {
+    const rank = (entry: GitRepository) => uncommitted.data.files.some(({ path }) => entry.folders.some((root) => inside(root, path))) ? 0
+      : entry.ahead ? 1 : entry.repository ? 2 : 3;
+    setOrder([...repositories!].sort((a, b) => rank(a) - rank(b)).map(({ folder }) => folder));
+  }
+
   const files = useMemo(() => {
     const list = source === 'turn' ? turnFiles(turn, details.data)
       : source === 'uncommitted' && repo?.repository !== false
-        ? gitFiles(uncommitted.data?.files.filter(({ path }) => !several || repo?.folders.some((root) => inside(root, path)))) : [];
-    return list.map((file): ChangedFile => ({ ...file, name: nameOf(file.path), mark: fingerprint(file) })).sort(byName);
-  }, [source, turn, details.data, uncommitted.data, several, repo?.folder, repo?.repository, nameOf]);
+        ? gitFiles(uncommitted.data?.files.filter(({ path }) => !several || (sectioned ? repositoryOf(path)?.repository : repo?.folders.some((root) => inside(root, path))))) : [];
+    const at = (path: string) => sectioned ? order?.indexOf(repositoryOf(path)?.folder ?? '') ?? 0 : 0;
+    return list.map((file): ChangedFile => ({ ...file, name: nameOf(file.path), mark: fingerprint(file) })).sort((a, b) => at(a.path) - at(b.path) || byName(a, b));
+  }, [source, turn, details.data, uncommitted.data, several, sectioned, order, repositoryOf, repo?.folder, repo?.repository, nameOf]);
 
   const failure = source === 'turn' ? edited && !details.data ? details.error : undefined : source === 'uncommitted' ? uncommitted.error : undefined;
   const loading = !failure && (source === 'turn' ? edited && !details.data
     : !repositories && !found.error || source === 'uncommitted' && Boolean(repo?.repository) && !uncommitted.data);
   const noGit = source !== 'turn' && repo && !repo.repository;
   // With no files to show, the commits take their place.
-  const past = Boolean(repo?.repository) && !failure && (source === 'history' || !loading && !files.length);
+  const past = !sectioned && Boolean(repo?.repository) && !failure && (source === 'history' || !loading && !files.length);
   const history = useHistory(scope, repo?.folder, Boolean(repo?.repository));
-  // Not pushed first, as they are listed.
-  const commits = useMemo(() => [...(history.data ?? [])].sort((a, b) => Number(a.pushed) - Number(b.pushed)), [history.data]);
+  const commits = useMemo(() => history.data ?? [], [history.data]);
   const openedHash = past ? chosenCommit === undefined ? commits[0]?.hash : chosenCommit ?? undefined : undefined;
   const commitChanges = useQuery({
     queryKey: ['git', 'commit', scope, repo?.folder, openedHash],
@@ -173,8 +179,9 @@ export function WorkspaceChanges({ scope, elsewhere, optionsSlot, saved, turn, e
   const allOpen = list.length > 0 && list.every(({ path }) => isOpen(path));
 
   const busy = Boolean(git.running) || Boolean(repo?.busy);
-  const writing = source === 'uncommitted' && Boolean(repo?.repository) && !repo?.operation && !repo?.conflicts && files.length > 0;
-  const included = (entry: ChangedFile) => includedChoice.get(entry.path) ?? onlyThese?.has(entry.path) ?? !(entry.untracked && repo?.hasCommits);
+  const writing = !sectioned && source === 'uncommitted' && Boolean(repo?.repository) && !repo?.operation && !repo?.conflicts && files.length > 0;
+  const includedIn = (entry: ChangedFile, hasCommits?: boolean) => includedChoice.get(entry.path) ?? onlyThese?.has(entry.path) ?? !(entry.untracked && hasCommits);
+  const included = (entry: ChangedFile) => includedIn(entry, repo?.hasCommits);
   const chosen = writing ? files.filter(included) : [];
   const commit = useCommit(scope, repo?.folder, git.run);
   const isRead = (entry: ChangedFile) => readMarks.get(entry.path) === entry.mark;
@@ -223,6 +230,8 @@ export function WorkspaceChanges({ scope, elsewhere, optionsSlot, saved, turn, e
     setSelected(path);
     mark([...seenFirst(), entry]);
     setOpen([entry], true);
+    const folder = repositoryOf(path)?.folder;
+    if (folder) setShutFolders((now) => new Set([...now].filter((item) => item !== folder)));
     // Over the files, the tree has done its job once a file is chosen.
     if (!roomy) setTree(undefined);
     requestAnimationFrame(() => {
@@ -236,6 +245,7 @@ export function WorkspaceChanges({ scope, elsewhere, optionsSlot, saved, turn, e
     setSelected(undefined);
     setChosenCommit(undefined);
     setCommitting(false);
+    setWritingFolder(undefined);
     void remember({ source: next });
   }
   function show(next: Source) {
@@ -274,8 +284,9 @@ export function WorkspaceChanges({ scope, elsewhere, optionsSlot, saved, turn, e
     if (next) reveal(next.path);
     else if (event.key === '/' && list.length) startFilter();
     else if (event.key === 't' && list.length) setTree(!tree);
-    else if (event.key === 'x' && writing && current) include([current], !included(current));
+    else if (event.key === 'x' && (writing || sectioned) && current) include([current], !includedIn(current, (sectioned ? repositoryOf(current.path) : repo)?.hasCommits));
     else if (event.key === 'c' && writing) setCommitting(true);
+    else if (event.key === 'c' && sectioned && current) setWritingFolder(repositoryOf(current.path)?.folder);
     else if (event.key === 'Escape' && writingMessage) closeForm();
     else if (event.key === 'Escape' && tree && !roomy) setTree(undefined);
     else return;
@@ -300,6 +311,7 @@ export function WorkspaceChanges({ scope, elsewhere, optionsSlot, saved, turn, e
         setIncludedChoice(new Map());
         choose('uncommitted');
         setCommitting(true);
+        setWritingFolder(repositoryOf(files[0]!.path)?.folder);
       } }
     : waiting && source !== 'uncommitted' ? { label: `Review ${filesLabel(waiting)}`, icon: <DiffIcon size={16} />, run: () => choose('uncommitted') }
     : repo.ahead && repo.behind ? undefined
@@ -331,37 +343,14 @@ export function WorkspaceChanges({ scope, elsewhere, optionsSlot, saved, turn, e
     trigger={<span className="flex min-w-0 items-center gap-2 px-1 text-xs text-ink"><FolderTypeIcon path={repo.name} open={false} /><span className="truncate">{repo.name}</span><Chevron /></span>}
     items={repositories!.map((entry) => ({ value: entry.folder, label: entry.name, detail: about(entry), checked: entry.folder === repo.folder }))} /></span>;
 
-  const problem = git.problem && repo && git.problem.folder === repo.folder ? git.problem : undefined;
-  const command = problem?.action === 'pull' ? 'git pull' : problem?.action === 'fetch' ? 'git fetch' : 'git push';
-  const notices = <>
-    {problem && problem.outcome !== 'conflict' && <GitNotice tone={problem.outcome === 'dirty' || problem.outcome === 'rejected' ? 'caution' : 'danger'} title={problemTitle(problem)}
-      detail={problem.detail} command={problem.outcome === 'sign-in' ? command : undefined}>
-      {problem.outcome === 'rejected' && <><Button variant="secondary" disabled={busy} onClick={() => run({ type: 'pull', mode: 'rebase' })}>Pull with rebase</Button>
-        <Button disabled={busy} onClick={() => run({ type: 'pull', mode: 'merge' })}>Merge</Button></>}
-      {problem.outcome === 'dirty' && <Button variant="secondary" disabled={busy} onClick={() => run({ type: 'stash' })}>Stash changes</Button>}
-      <Button onClick={() => git.setProblem(undefined)}>Dismiss</Button>
-    </GitNotice>}
-    {repo?.repository && !repo.operation && repo.ahead > 0 && repo.behind > 0 && !problem && <GitNotice tone="caution"
-      title={`${branchLabel(repo)} and ${repo.upstream} have both moved`} body={`${repo.ahead} to push and ${repo.behind} to pull.`}>
-      <Button variant="secondary" disabled={busy} onClick={() => run({ type: 'pull', mode: 'rebase' })}>Rebase my commits</Button>
-      <Button disabled={busy} onClick={() => run({ type: 'pull', mode: 'merge' })}>Merge</Button>
-    </GitNotice>}
-    {repo && (repo.operation || repo.conflicts > 0) && <GitNotice tone="caution"
-      title={repo.conflicts ? repo.conflicts === 1 ? '1 file has conflicts' : `${repo.conflicts} files have conflicts` : 'Conflicts are resolved'}
-      body={repo.conflicts ? 'Fix the conflict markers, then mark the files resolved.' : `Continue to finish the ${repo.operation}.`}>
-      {repo.conflicts > 0 && (source === 'uncommitted'
-        ? <Button variant="secondary" disabled={Boolean(git.running) || !files.some(({ status }) => status === 'U')}
-          onClick={() => run({ type: 'resolve', paths: files.filter(({ status }) => status === 'U').map(({ path }) => path) })}>Mark resolved</Button>
-        : <Button variant="secondary" onClick={() => choose('uncommitted')}>Review conflicts</Button>)}
-      {repo.operation && <Button disabled={busy} onClick={() => run({ type: 'abort' })}>Abort {repo.operation}</Button>}
-    </GitNotice>}
-  </>;
+  const notices = repo && <RepoNotices repo={repo} git={git} busy={busy} conflicted={files.filter(({ status }) => status === 'U').map(({ path }) => path)}
+    onReview={source === 'uncommitted' ? undefined : () => choose('uncommitted')} />;
 
   const turnCount = turn?.patches?.length ?? changedFiles(turn?.toolCalls ?? []).length;
   const sourceDetail: Record<Source, string | undefined> = {
     uncommitted: repo?.repository ? repo.changes ? filesLabel(repo.changes) : 'Nothing to commit' : undefined,
     turn: turnCount ? filesLabel(turnCount) : 'No files edited',
-    history: repo?.ahead ? `${repo.ahead} to push` : repo?.upstream ? 'All pushed' : undefined,
+    history: undefined,
   };
   const sourceLabel = source === 'turn' && earlierTurn ? 'Earlier turn' : sources[source].label;
   const sourceMenu = <ActionMenu label={`Changes shown: ${sourceLabel}`} hint="Changes shown" align="start" onAction={(value) => show(value as Source)}
@@ -373,32 +362,30 @@ export function WorkspaceChanges({ scope, elsewhere, optionsSlot, saved, turn, e
   const conflicts = files.filter(({ status }) => status === 'U').length;
   const kinds = ([['M', 'edited'], ['A', 'new'], ['D', 'deleted']] as const)
     .map(([status, word]) => [files.filter((file) => file.status === status).length, word] as const).filter(([count]) => count);
-  const notPushed = commits.filter(({ pushed }) => !pushed).length;
   const facts = <span className="flex h-4 min-w-0 flex-1 basis-0 flex-wrap gap-x-3 overflow-hidden text-xs leading-4 whitespace-nowrap text-subtle">
-    {past ? history.data && <>
-      <span>{counted(commits.length, 'commit')}</span>
-      {notPushed > 0 && <span className="text-caution">{notPushed} not pushed</span>}
-    </> : !loading && files.length > 0 && <>
+    {past ? history.data && <span>{counted(commits.length, 'commit')}</span> : !loading && files.length > 0 && <>
       <Totals files={files} />
       {conflicts > 0 && <span className="text-caution">{counted(conflicts, 'conflict')}</span>}
       {unread > 0 && <span className="text-info">{unread} unread</span>}
-      <span>{filesLabel(files.length)}</span>
+      <span>{filesLabel(files.length)}{sectioned && ` in ${counted(new Set(files.map(({ path }) => repositoryOf(path)?.folder)).size, 'folder')}`}</span>
       <span>{kinds.map(([count, word]) => `${count} ${word}`).join(', ')}</span>
       {source === 'turn' && turn?.startedAt !== undefined && <span>{age(turn.startedAt / 1000)}</span>}
     </>}
   </span>;
   const newest = history.data?.[0];
+  // What waits to be pushed is said with the files to commit, not beside a turn's edits or the commits.
+  const toPush = source === 'uncommitted' && !past ? repo?.ahead ?? 0 : 0;
   const where = <span className="flex h-control min-w-0 flex-1 flex-wrap items-center gap-x-3 overflow-hidden text-xs whitespace-nowrap text-subtle">
     {picker}
     {repo?.repository && <>
       <span className="flex h-control max-w-full min-w-0 items-center [&>button]:min-w-0 [&>button]:shrink">
-        <BranchControl key={repo.folder} scope={scope} repositories={[repo]} actions={git} variant="bar" side="bottom" />
+        <BranchControl key={repo.folder} scope={scope} repositories={[repo]} actions={git} side="bottom" />
       </span>
       {repo.operation ? <StatusLabel indicator="attention">{repo.operation === 'merge' ? 'Merging' : 'Rebasing'}</StatusLabel>
-        : repo.ahead || repo.behind ? <>
-          {repo.ahead > 0 && <span className="flex items-center gap-1 text-caution"><ArrowUpIcon size={12} />{repo.ahead} to push</span>}
+        : toPush || repo.behind ? <>
+          {toPush > 0 && <span className="flex items-center gap-1 text-caution"><ArrowUpIcon size={12} />{toPush} to push</span>}
           {repo.behind > 0 && <span className="flex items-center gap-1 text-caution"><ArrowDownIcon size={12} />{repo.behind} to pull</span>}
-        </> : repo.upstream ? <span>Up to date</span> : unpublished && <span>Not published</span>}
+        </> : repo.upstream ? !repo.ahead && <span>Up to date</span> : unpublished && <span>Not published</span>}
       {repo.busy && <StatusLabel indicator="running">Agent working</StatusLabel>}
       {newest && <span>Last commit {age(newest.time)}</span>}
       {repo.upstream && <span className="font-mono">{repo.upstream}</span>}
@@ -410,7 +397,7 @@ export function WorkspaceChanges({ scope, elsewhere, optionsSlot, saved, turn, e
     { value: 'read', label: 'Mark all read', icon: <CircleCheckIcon size={16} />, disabled: past || files.every(isRead) },
     { value: 'refresh', label: 'Refresh changes', icon: <RetryIcon size={16} />, disabled: refreshing },
     // On a clean tree it has its own button.
-    ...(repo?.repository && repo.hasCommits && repo.changes ? [{ value: 'unstash', label: 'Apply latest stash', icon: <UnstashIcon size={16} />, disabled: busy }] : []),
+    ...(!sectioned && repo?.repository && repo.hasCommits && repo.changes ? [{ value: 'unstash', label: 'Apply latest stash', icon: <UnstashIcon size={16} />, disabled: busy }] : []),
   ];
   const viewControls = <span className="flex shrink-0 items-center gap-1">
     <LayoutSwitch />
@@ -435,12 +422,12 @@ export function WorkspaceChanges({ scope, elsewhere, optionsSlot, saved, turn, e
         {sourceMenu}
       </span>
       {facts}
-      <span className="ms-auto flex items-center gap-1 @max-md:order-1">{viewControls}{!next && gitStep}</span>
-      {(repo?.repository || several) && <>
+      <span className="ms-auto flex items-center gap-1 @max-md:order-1">{viewControls}{!next && !sectioned && gitStep}</span>
+      {!sectioned && (repo?.repository || several) && <>
         <span className="-mt-1 h-0 basis-full" />
         <span className="flex min-w-20 flex-1 ps-1">{where}</span>
       </>}
-      {next && <span className="flex min-w-0 items-center justify-end @max-md:order-2 @max-sm:w-full @max-sm:[&>span]:flex-1">{gitStep}</span>}
+      {next && !sectioned && <span className="flex min-w-0 items-center justify-end @max-md:order-2 @max-sm:w-full @max-sm:[&>span]:flex-1">{gitStep}</span>}
     </div>
     {writingMessage && <form aria-label="Commit" className="grid gap-2 bg-sidebar p-2" onSubmit={(event) => { event.preventDefault(); void submit(); }}
       onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); closeForm(); } }}>
@@ -450,14 +437,14 @@ export function WorkspaceChanges({ scope, elsewhere, optionsSlot, saved, turn, e
         <Button type="submit" variant="primary" disabled={!canCommit}>Commit</Button>
       </div>
     </form>}
-    <div className="grid gap-2 px-2 pb-2 empty:hidden">{notices}</div>
+    {!sectioned && <div className="grid gap-2 px-2 pb-2 empty:hidden">{notices}</div>}
   </header>;
 
-  const fileMenu = (file: ChangedFile) => [
+  const fileMenu = (file: ChangedFile, waiting = busy) => [
     { value: 'open', label: 'Open in Files', icon: <FileTextIcon size={16} />, disabled: file.status === 'D' || Boolean(file.patch && !file.toolCallId) },
     { value: 'copy', label: 'Copy path', icon: <CopyIcon size={16} /> },
     ...(past ? [] : [{ value: 'unread', label: 'Mark unread', icon: <EyeIcon size={16} />, disabled: !isRead(file) }]),
-    ...(source === 'uncommitted' && !past ? [{ value: 'discard', label: 'Discard changes', icon: <TrashIcon size={16} />, danger: true, separated: true, disabled: busy }] : []),
+    ...(source === 'uncommitted' && !past ? [{ value: 'discard', label: 'Discard changes', icon: <TrashIcon size={16} />, danger: true, separated: true, disabled: waiting }] : []),
   ];
   function onFileMenu(file: ChangedFile, value: string) {
     if (value === 'discard') setDiscarding(file);
@@ -466,9 +453,24 @@ export function WorkspaceChanges({ scope, elsewhere, optionsSlot, saved, turn, e
     else if (file.toolCallId && turn) onOpenActivity(turn.id, file.toolCallId, file.path);
     else onOpenFile(file.path);
   }
-  const fold = (file: ChangedFile) => <FileFold key={`${listKey}:${file.path}`} stacked={phone} file={file} open={isOpen(file.path)} read={past ? undefined : isRead(file)}
-    current={tree && file === current} look={look} included={writing ? included(file) : undefined} menu={fileMenu(file)}
-    onToggle={() => toggle(file)} onInclude={() => include([file], !included(file))} onMenu={(value) => onFileMenu(file, value)} />;
+  const fold = (file: ChangedFile, section?: { included?: boolean; busy: boolean; onDiscard(): void }) => <FileFold key={`${listKey}:${file.path}`} stacked={phone} file={file}
+    open={isOpen(file.path)} read={past ? undefined : isRead(file)} current={tree && file === current} look={look}
+    included={section ? section.included : writing ? included(file) : undefined} menu={fileMenu(file, section?.busy)} onToggle={() => toggle(file)}
+    onInclude={() => include([file], !(section ? section.included : included(file)))}
+    onMenu={(value) => { if (value === 'discard' && section) section.onDiscard(); else onFileMenu(file, value); }} />;
+  /** Another folder with the same name, so each says where it is. */
+  const parentOf = (entry: GitRepository) => repositories?.some((other) => other !== entry && other.name === entry.name)
+    ? lastPart(entry.folder.slice(0, entry.folder.length - lastPart(entry.folder).length)) : undefined;
+  const sections = () => <div data-folders="" className="changes-folders">
+    {(order ?? []).map((folder) => repositories!.find((entry) => entry.folder === folder)).map((entry) => entry && <FolderSection key={entry.folder}
+      scope={scope} repo={entry} title={entry.name} parent={parentOf(entry)} primary={entry.folder === repositories![0]!.folder} elsewhere={elsewhere}
+      files={files.filter(({ path }) => repositoryOf(path) === entry)} open={!shutFolders.has(entry.folder)}
+      onToggle={() => setShutFolders((now) => new Set(now.has(entry.folder) ? [...now].filter((item) => item !== entry.folder) : [...now, entry.folder]))}
+      writing={writingFolder === entry.folder} onWriting={(open) => { setWritingFolder(open ? entry.folder : undefined); if (!open) section.current?.focus({ preventScroll: true }); }}
+      included={(file) => includedIn(file, entry.hasCommits)} onInclude={include} renderFile={fold}
+      onCommitted={() => { setOnlyThese(undefined); setSelected(undefined); setIncludedChoice(new Map()); }} />)}
+    {uncommitted.data?.limited && <p className="p-3 text-xs text-muted">Only some changes are shown.</p>}
+  </div>;
 
   const nothing = source === 'uncommitted' ? 'Everything is committed' : source === 'turn' ? turn ? 'The last turn edited no files' : 'No turn yet' : 'No commits yet';
   const content = noGit ? noneHaveGit && several ? <section aria-label="Set up Git" className="py-3">
@@ -483,25 +485,22 @@ export function WorkspaceChanges({ scope, elsewhere, optionsSlot, saved, turn, e
       action={<Button variant="primary" disabled={Boolean(git.running)} onClick={() => run({ type: 'init' })}>Initialize Git</Button>} /></section>
     : failure ?? found.error ? <Notice className="my-3" title="The changes could not be loaded">{(failure ?? found.error)!.message}</Notice>
     : loading ? <Loading className="p-3">Loading changes</Loading>
-    : !past && files.length ? <section aria-label="Files changed">{files.map(fold)}{source === 'uncommitted' && uncommitted.data?.limited && <p className="p-3 text-xs text-muted">Only some changes are shown.</p>}</section>
+    : sectioned ? sections()
+    : !past && files.length ? <section aria-label="Files changed">{files.map((file) => fold(file))}{source === 'uncommitted' && uncommitted.data?.limited && <p className="p-3 text-xs text-muted">Only some changes are shown.</p>}</section>
     : history.error && past ? <Notice className="my-3" title="The commits could not be loaded">{history.error.message}</Notice>
     : past && !history.data ? <Loading className="p-3">Loading commits</Loading>
     : past && commits.length ? <nav aria-label="Commits">
       {source !== 'history' && <p role="status" className="flex min-h-9 items-center gap-2 px-3 text-xs text-muted"><CheckIcon size={16} className="shrink-0 text-positive" />{nothing}</p>}
-      {([['Not pushed', commits.filter(({ pushed }) => !pushed)], ['Pushed', commits.filter(({ pushed }) => pushed)]] as const).map(([label, entries]) => entries.length > 0
-        && <section key={label} aria-label={label}>
-          <h3 className="px-3 pt-3 pb-1 text-caption text-subtle">{label}</h3>
-          {entries.map((entry) => <CommitFold key={entry.hash} stacked={phone} commit={entry} open={entry.hash === openedHash} busy={busy}
-            onToggle={() => { setSelected(undefined); setChosenCommit(entry.hash === openedHash ? null : entry.hash); }}
-            onCopy={() => void workbenchClient.agents.copyReplyCode(entry.hash)}
-            onAction={(type) => { setChosenCommit(undefined); run({ type, hash: entry.hash }); }}>
-            {commitChanges.error ? <Notice className="m-3" title="The commit could not be loaded">{commitChanges.error.message}</Notice>
-              : !commitChanges.data ? <Loading className="p-3">Loading changes</Loading>
-              : !committed.length ? <p className="px-3 py-2 text-xs text-muted">This commit changed no files in this workspace.</p>
-              : committed.map(fold)}
-            {commitChanges.data?.limited && <p className="p-3 text-xs text-muted">Only some changes are shown.</p>}
-          </CommitFold>)}
-        </section>)}
+      {commits.map((entry) => <CommitFold key={entry.hash} stacked={phone} commit={entry} open={entry.hash === openedHash} busy={busy}
+        onToggle={() => { setSelected(undefined); setChosenCommit(entry.hash === openedHash ? null : entry.hash); }}
+        onCopy={() => void workbenchClient.agents.copyReplyCode(entry.hash)}
+        onAction={(type) => { setChosenCommit(undefined); run({ type, hash: entry.hash }); }}>
+        {commitChanges.error ? <Notice className="m-3" title="The commit could not be loaded">{commitChanges.error.message}</Notice>
+          : !commitChanges.data ? <Loading className="p-3">Loading changes</Loading>
+          : !committed.length ? <p className="px-3 py-2 text-xs text-muted">This commit changed no files in this workspace.</p>
+          : committed.map((file) => fold(file))}
+        {commitChanges.data?.limited && <p className="p-3 text-xs text-muted">Only some changes are shown.</p>}
+      </CommitFold>)}
     </nav>
     : <EmptyState icon={<DiffIcon size={16} />} title={nothing} description={source === 'history' ? 'Your first commit appears here.' : undefined} />;
 
@@ -521,8 +520,8 @@ export function WorkspaceChanges({ scope, elsewhere, optionsSlot, saved, turn, e
   if (phone) {
     const state = !repo?.repository ? [] : [
       repo.operation ? repo.operation === 'merge' ? 'Merging' : 'Rebasing'
-        : repo.ahead || repo.behind ? [repo.ahead && `${repo.ahead} to push`, repo.behind && `${repo.behind} to pull`].filter(Boolean).join(', ')
-          : repo.upstream ? 'Up to date' : unpublished ? 'Not published' : '',
+        : toPush || repo.behind ? [toPush && `${toPush} to push`, repo.behind && `${repo.behind} to pull`].filter(Boolean).join(', ')
+          : repo.upstream ? repo.ahead ? '' : 'Up to date' : unpublished ? 'Not published' : '',
       repo.busy ? 'Agent working' : '',
       newest ? `last commit ${age(newest.time)}` : '',
     ].filter(Boolean);
@@ -544,10 +543,7 @@ export function WorkspaceChanges({ scope, elsewhere, optionsSlot, saved, turn, e
           </span>}
           <div className="grid min-w-0 flex-1 px-1 text-xs">
             <p className="flex min-w-0 flex-wrap gap-x-2">
-              {past ? history.data && <>
-                <span className="font-semibold">{counted(commits.length, 'commit')}</span>
-                {notPushed > 0 && <span className="text-caution">{notPushed} not pushed</span>}
-              </> : files.length > 0 && <>
+              {past ? history.data && <span className="font-semibold">{counted(commits.length, 'commit')}</span> : files.length > 0 && <>
                 <span className="font-semibold">{filesLabel(files.length)}</span><Totals files={files} />
                 {conflicts > 0 && <span className="text-caution">{counted(conflicts, 'conflict')}</span>}
                 {unread > 0 && <span className="text-info">{unread} unread</span>}

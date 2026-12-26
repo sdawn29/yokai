@@ -83,6 +83,7 @@ export const workbenchChannels = {
   listProjects: 'yokai:listProjects',
   pickProjectFolders: 'yokai:pickProjectFolders',
   addProject: 'yokai:addProject',
+  updateProject: 'yokai:updateProject',
   removeProject: 'yokai:removeProject',
   listProjectSkills: 'yokai:listProjectSkills',
   readProjectSkill: 'yokai:readProjectSkill',

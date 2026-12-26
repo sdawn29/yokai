@@ -47,7 +47,7 @@ export const browserClient: WorkbenchClient = {
     setExternalEnabled: desktopOnly, saveLocal: desktopOnly, getSetup: desktopOnly, installProvider: desktopOnly,
     signInProvider: desktopOnly, installModel: desktopOnly, updateProviders: desktopOnly, cancelSetup: desktopOnly,
     checkProviderUpdates: desktopOnly, getProviderUpdates: desktopOnly, copyInstallCommand: desktopOnly, openDownloadPage: desktopOnly },
-  projects: { list: async () => [], pickFolders: desktopOnly, add: desktopOnly, remove: desktopOnly, listSkills: desktopOnly, readSkill: desktopOnly },
+  projects: { list: async () => [], pickFolders: desktopOnly, add: desktopOnly, update: desktopOnly, remove: desktopOnly, listSkills: desktopOnly, readSkill: desktopOnly },
   terminals: {
     open: desktopOnly,
     write: desktopOnly,

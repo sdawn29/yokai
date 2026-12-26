@@ -85,6 +85,7 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       list: () => call('listProjects', undefined),
       pickFolders: (args) => call('pickProjectFolders', args),
       add: (args) => call('addProject', args),
+      update: (args) => call('updateProject', args),
       remove: (id) => call('removeProject', { id }),
       listSkills: (projectId, options) => run((requestId) => call('listProjectSkills', { projectId, requestId }), options),
       readSkill: (args, options) => run((requestId) => call('readProjectSkill', { ...args, requestId }), options),

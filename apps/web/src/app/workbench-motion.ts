@@ -38,20 +38,30 @@ export function useSelectionMotion(container: Container, selection: string | num
   }, [container, selection]);
 }
 
-/** Keep the editable surface at its natural size so the caret tracks typing immediately. */
-export function useComposerMotion(input: Container) {
+/** Lets the composer's box grow and shrink into what it holds next, however often it renders on the way. */
+export function useGrowth(container: Container, box: string) {
+  const last = useRef(0);
+  const running = useRef<{ element: HTMLElement; effect: Animation; target: number } | undefined>(undefined);
   useLayoutEffect(() => {
-    const field = input.current;
-    if (!field) return;
-    let height = field.offsetHeight;
-    const observer = new ResizeObserver(() => {
-      const next = field.offsetHeight;
-      if (height && next && next !== height && field.matches(':focus-within')) {
-        animateChange(field, [{ marginBlockStart: (height - next) + 'px' }, { marginBlockStart: '0px' }], 120);
-      }
-      height = next;
-    });
-    observer.observe(field);
-    return () => observer.disconnect();
-  }, [input]);
+    const element = container.current?.querySelector<HTMLElement>(box);
+    if (!element) return;
+    const current = running.current?.effect.playState === 'running' ? running.current : undefined;
+    const before = current ? current.element.isConnected && current.element.offsetHeight || last.current : last.current;
+    const at = current?.effect.currentTime ?? 0;
+    // Its natural height, which a running effect hides.
+    current?.effect.cancel();
+    const target = element.offsetHeight;
+    last.current = target;
+    running.current = undefined;
+    if (current?.element === element && Math.abs(current.target - target) < 1) {
+      current.effect.play();
+      current.effect.currentTime = at;
+      running.current = current;
+      return;
+    }
+    if (!before || Math.abs(before - target) < 8 || reducedMotion()) return;
+    const effect = element.animate([{ height: before + 'px', overflow: 'hidden' }, { height: target + 'px', overflow: 'hidden' }],
+      { duration: 220, easing: getComputedStyle(element).getPropertyValue('--ease-out').trim() || 'ease-out' });
+    running.current = { element, effect, target };
+  });
 }

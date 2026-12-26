@@ -1,4 +1,4 @@
-/** A thread's own checkout of its project's repository, so threads do not change each other's files. */
+/** A thread's own checkouts of its project's repositories, so threads do not change each other's files. */
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -33,40 +33,95 @@ const inside = (parent: string, child: string) => {
   return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
 };
 
-/** The same folders, with those of the worktree's repository moved into its checkout. */
-export const worktreeRoots = (roots: readonly string[], worktree?: Worktree) => worktree
-  ? roots.map((root) => inside(worktree.source, root) ? path.join(worktree.checkout, path.relative(worktree.source, root)) : root)
-  : [...roots];
+/** The checkout or source that holds a folder. Of two repositories one inside the other, the inner one. */
+const holding = (folder: string, worktrees: Iterable<Worktree>, end: 'source' | 'checkout') =>
+  [...worktrees].filter((worktree) => inside(worktree[end], folder)).sort((a, b) => b[end].length - a[end].length)[0];
+
+/** The same folders, with those of a copied repository moved into its checkout. */
+export const worktreeRoots = (roots: readonly string[], worktrees: readonly Worktree[] = []) => roots.map((root) => {
+  const found = holding(root, worktrees, 'source');
+  return found ? path.join(found.checkout, path.relative(found.source, root)) : root;
+});
 
 /** The folder a checkout's folder stands for, so that trust given to the original covers it. */
 export const sourceFolder = (folder: string, worktrees: Iterable<Worktree>) => {
-  for (const { source, checkout } of worktrees) {
-    if (inside(checkout, folder)) return path.join(source, path.relative(checkout, folder));
-  }
-  return folder;
+  const found = holding(folder, worktrees, 'checkout');
+  return found ? path.join(found.source, path.relative(found.checkout, folder)) : folder;
 };
 
-/** Checks out the current commit on a new branch. Uncommitted and ignored files stay behind. */
-export async function createWorktree(folder: string, base: string, signal?: AbortSignal): Promise<Worktree> {
-  const found = await git(folder, ['rev-parse', '--show-toplevel'], signal).catch(() => undefined);
-  if (!found) throw new YokaiError('INVALID_INPUT', 'A worktree needs a Git repository.');
-  const source = await realpath(found);
-  if (!await git(source, ['rev-parse', '--verify', '--quiet', 'HEAD'], signal).catch(() => undefined)) {
-    throw new YokaiError('INVALID_INPUT', 'A worktree needs a repository with a commit.');
+/** Words that say how something is asked for, not what it is about. */
+const fillers = new Set(('a an and are add be can change could create do fix for from hey i implement in into is it its let lets make me my need of on or our ' +
+  'please should some that the this to up update us want we with would you').split(' '));
+
+/** A few words of the task, as a branch name. Long runs are left out, as they are more likely keys than words. */
+export function taskName(task: string) {
+  const words = task.normalize('NFC').toLowerCase().replace(/['’]/g, '').split(/[^\p{L}\p{M}\p{N}]+/u)
+    .filter((word) => word && word.length <= 24);
+  const telling = words.filter((word) => !fillers.has(word));
+  let name = '';
+  for (const word of (telling.length ? telling : words).slice(0, 4)) {
+    const next = name ? `${name}-${word}` : word;
+    if (next.length > 40) break;
+    name = next;
   }
-  const id = randomBytes(4).toString('hex');
+  return name;
+}
+
+/** One branch name that none of the repositories has yet. */
+async function freeBranch(sources: readonly string[], task: string, signal?: AbortSignal) {
+  const name = taskName(task) || randomBytes(4).toString('hex');
+  for (let number = 1; ; number++) {
+    signal?.throwIfAborted();
+    const branch = `yokai/${name}${number > 1 ? `-${number}` : ''}`;
+    const taken = await Promise.all(sources.map((source) => git(source, ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`], signal)
+      .then(() => true, () => false)));
+    if (!taken.includes(true)) return branch;
+  }
+}
+
+/** A folder for a new checkout of the repository. */
+async function checkoutFolder(source: string, base: string) {
   const parent = path.join(base, path.basename(source));
   await mkdir(parent, { recursive: true, mode: 0o700 });
-  const checkout = path.join(await realpath(parent), id);
-  const branch = `yokai/${id}`;
-  await git(source, ['worktree', 'add', '-b', branch, checkout, 'HEAD'], signal);
-  const worktree = { source, checkout, branch };
-  // A folder of the project that was never committed would be missing from the checkout.
-  if (!await realpath(worktreeRoots([folder], worktree)[0]!).catch(() => undefined)) {
-    await removeWorktree(worktree);
-    throw new YokaiError('INVALID_INPUT', 'This project folder has no committed files to check out.');
+  return path.join(await realpath(parent), randomBytes(4).toString('hex'));
+}
+
+/** The top folder of the repository a folder is in, when it has a commit to check out. */
+async function repositoryOf(folder: string, signal?: AbortSignal) {
+  const found = await git(folder, ['rev-parse', '--show-toplevel'], signal).catch(() => undefined);
+  if (!found) return;
+  const source = await realpath(found);
+  return await git(source, ['rev-parse', '--verify', '--quiet', 'HEAD'], signal).catch(() => undefined) ? source : undefined;
+}
+
+/**
+ * Checks out the current commit of every repository the folders are in, on a new branch of one name.
+ * Uncommitted and ignored files stay behind, and folders without a commit are worked in where they are.
+ */
+export async function createWorktrees(folders: readonly string[], base: string, task = '', signal?: AbortSignal): Promise<Worktree[]> {
+  const found = await Promise.all(folders.map((folder) => repositoryOf(folder, signal)));
+  const sources = [...new Set(found.filter((source) => source !== undefined))];
+  if (!sources.length) throw new YokaiError('INVALID_INPUT', 'A worktree needs a Git repository with a commit.');
+  const branch = await freeBranch(sources, task, signal);
+  const worktrees: Worktree[] = [];
+  try {
+    for (const source of sources) {
+      const checkout = await checkoutFolder(source, base);
+      await git(source, ['worktree', 'add', '-b', branch, checkout, 'HEAD'], signal);
+      worktrees.push({ source, checkout, branch });
+    }
+    // A folder that was never committed would be missing from its checkout.
+    const moved = worktreeRoots(folders, worktrees);
+    for (const [index, folder] of moved.entries()) {
+      if (folder !== folders[index] && !await realpath(folder).catch(() => undefined)) {
+        throw new YokaiError('INVALID_INPUT', `${path.basename(folders[index]!)} has no committed files to check out.`);
+      }
+    }
+    return worktrees;
+  } catch (error) {
+    await Promise.all(worktrees.map(removeWorktree));
+    throw error;
   }
-  return worktree;
 }
 
 /**
@@ -127,7 +182,7 @@ export const packWork = (folder: string, maxBytes: number) => temporary(async (s
  * Puts packed work in a new worktree on a new branch, uncommitted again. What arrives is another Mac's,
  * so none of this repository's hooks run over it.
  */
-export const unpackWork = (folder: string, base: string, work: { commit: string; bundle: string }, signal?: AbortSignal) => temporary(async (scratch) => {
+export const unpackWork = (folder: string, base: string, work: { commit: string; bundle: string }, task = '', signal?: AbortSignal) => temporary(async (scratch) => {
   const found = await git(folder, ['rev-parse', '--show-toplevel'], signal).catch(() => undefined);
   if (!found) throw new YokaiError('INVALID_INPUT', 'Moving a thread needs a Git repository.');
   const source = await realpath(found);
@@ -138,11 +193,8 @@ export const unpackWork = (folder: string, base: string, work: { commit: string;
   await git(source, ['-c', 'transfer.fsckObjects=true', 'fetch', '--quiet', '--no-tags', bundle, moveRef(work.commit)], signal).catch(() => {
     throw new YokaiError('INVALID_INPUT', 'This repository lacks commits the work needs. Fetch origin here, then try again.');
   });
-  const id = randomBytes(4).toString('hex');
-  const parent = path.join(base, path.basename(source));
-  await mkdir(parent, { recursive: true, mode: 0o700 });
-  const checkout = path.join(await realpath(parent), id);
-  const branch = `yokai/${id}`;
+  const branch = await freeBranch([source], task, signal);
+  const checkout = await checkoutFolder(source, base);
   const quiet = ['-c', 'core.hooksPath=/dev/null'];
   await git(source, [...quiet, 'worktree', 'add', '-b', branch, checkout, work.commit], signal);
   await git(checkout, [...quiet, 'reset', '--quiet', '--mixed', 'HEAD~1'], signal);

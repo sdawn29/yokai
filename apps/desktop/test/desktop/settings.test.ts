@@ -303,7 +303,7 @@ test('shortcuts run actions, show as hints and can be changed in Settings', { ti
   await page.keyboard.press('Escape');
   await page.getByRole('combobox', { name: 'Search agents or models' }).waitFor({ state: 'hidden' });
   await press('Shift+o');
-  await page.getByRole('option', { name: 'No project', exact: true }).waitFor();
+  await page.getByRole('option', { name: /^No project/ }).waitFor();
   await page.keyboard.press('Escape');
   await press('Shift+BracketRight');
   await message.waitFor();
@@ -423,7 +423,7 @@ test('settings shape a new thread and a queued message, and clear trust and hist
   await button('Stop response').waitFor();
   await input.fill('show mode');
   await input.press('Enter');
-  await page.getByText('Queued: show mode').waitFor();
+  await page.getByText('Queued show mode').waitFor();
   await button('Remove queued message').waitFor();
   // The queued message is sent once the turn it waited for has completed.
   await log.getByText(/Active mode is workspace-write/).waitFor();

@@ -2,9 +2,10 @@ import { useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { agentProviderNames, questionLimits } from '@yokai/workbench-contract';
 import type { AgentAnswer, AgentProvider, AgentQuestion, AgentQuestionRequest } from '@yokai/workbench-contract';
-import { Button, Card, Checkbox, CheckboxGroup, CheckboxIndicator, ChevronLeftIcon, CommandIcon, CornerDownLeftIcon, Input, PlusIcon, QuestionIcon, Radio,
+import { Button, Card, Checkbox, CheckboxGroup, CheckboxIndicator, ChevronLeftIcon, CommandIcon, CornerDownLeftIcon, Input, PencilIcon, QuestionIcon, Radio,
   RadioGroup, RadioIndicator, Textarea, Keycaps } from '@yokai/ui';
 import { nativeTrafficLights, usePhone } from '../../../platform/client';
+import { DraftKept } from './approval-card';
 import { Spirit } from './live-status';
 
 const row = 'flex min-h-7.5 cursor-pointer items-start gap-2 rounded-control px-2 py-1 hover:bg-raised has-data-checked:bg-selected';
@@ -41,12 +42,14 @@ function Choices({ question, answer, onChange }: { question: AgentQuestion; answ
       onValueChange={(pick) => onChange({ picks: [String(pick)] })}>{items}</RadioGroup>;
 }
 
-export function PendingQuestion({ request, provider, disabled, stop, onAnswer }: {
+export function PendingQuestion({ request, provider, disabled, stop, kept, onAnswer }: {
   request: AgentQuestionRequest;
   provider: AgentProvider;
   disabled: boolean;
   /** Stops the whole turn: the message box, which has that button, is out of the way. */
   stop?: ReactNode;
+  /** A message was being written and comes back after the answer. */
+  kept?: boolean;
   /** `null` skips every question. */
   onAnswer(answers: AgentAnswer[] | null): void;
 }) {
@@ -90,6 +93,7 @@ export function PendingQuestion({ request, provider, disabled, stop, onAnswer }:
       <span className="sr-only">{agentProviderNames[provider]} has a question</span>
     </>}
     footer={<>
+      {kept && <DraftKept />}
       {step > 0 && <Button variant="ghost" className="me-auto" onClick={() => setStep(step - 1)}><ChevronLeftIcon size={12} aria-hidden="true" />Back</Button>}
       <Button variant="ghost" aria-keyshortcuts="Escape" disabled={disabled} onClick={() => onAnswer(null)}>Skip<Key>Esc</Key></Button>
       <Button variant="primary" aria-keyshortcuts="Meta+Enter Control+Enter" disabled={!ready} onClick={forward}>
@@ -104,7 +108,7 @@ export function PendingQuestion({ request, provider, disabled, stop, onAnswer }:
     <div key={question.key} className="rule-t max-h-60 min-h-10 overflow-auto p-1">
       {question.options && <Choices question={question} answer={answer} onChange={change} />}
       {question.options && question.otherKey && <div className="ui-focus-proxy flex min-h-7.5 items-center gap-2 rounded-control px-2 has-[input:focus]:bg-raised">
-        <Lead><PlusIcon size={16} aria-hidden="true" className="text-subtle" /></Lead>
+        <Lead><PencilIcon size={16} aria-hidden="true" className="text-subtle" /></Lead>
         <Input aria-label="Other" placeholder="Something else" value={answer.text ?? ''} maxLength={questionLimits.answer}
           className="ui-focus-delegate min-w-0 flex-1 border-0 bg-transparent px-0! py-1 text-ui placeholder:text-subtle"
           onChange={(event) => change({ picks: question.multiple ? answer.picks : [], text: event.currentTarget.value })} />

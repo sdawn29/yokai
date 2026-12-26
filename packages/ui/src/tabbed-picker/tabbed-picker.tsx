@@ -158,12 +158,11 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
           if (leaving && !item) return null;
           return <span key={choice} aria-hidden={leaving} className="picker-choice flex min-w-0 items-center gap-2">
             {group?.icon && <span aria-hidden="true" className="grid shrink-0 place-items-center text-muted">{group.icon}</span>}
-            {group && <span aria-hidden="true" className="hidden shrink-0 whitespace-nowrap @2xl:inline">{group.label} <span className="text-subtle">·</span></span>}
             <span className="min-w-0 truncate">{item?.label ?? label}</span>
           </span>;
         })}
       </span>
-      {triggerDetail && <span className="max-w-20 shrink-0 truncate text-muted">{triggerDetail}</span>}
+      {triggerDetail && <span className="max-w-20 shrink-0 truncate font-normal text-subtle @max-md:hidden">{triggerDetail}</span>}
     </PopoverTrigger></Hinted>
     <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12} initialFocus={pickerFocus('#' + inputId)}
       className={`ui-overlay-surface ui-popup-motion ui-edge z-50 flex gap-0 h-[min(18.75rem,var(--available-height,18.75rem))] ${settings ? 'w-[40rem]' : 'w-[25rem]'} max-w-[min(var(--available-width,100vw),calc(100vw-1.5rem))] flex-row max-[40rem]:flex-col overflow-hidden rounded-overlay p-0 shadow-overlay data-[presentation=sheet]:h-[70dvh]`}>

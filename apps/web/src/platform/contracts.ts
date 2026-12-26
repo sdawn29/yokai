@@ -62,6 +62,7 @@ export interface WorkbenchClient {
     list(): Promise<Project[]>;
     pickFolders(args: Actions['pickProjectFolders']['args']): Promise<Actions['pickProjectFolders']['result']>;
     add(args: Actions['addProject']['args']): Promise<Project>;
+    update(args: Actions['updateProject']['args']): Promise<Project>;
     remove(id: string): Promise<null>;
     listSkills(projectId: string, options?: RequestOptions): Promise<Actions['listProjectSkills']['result']>;
     readSkill(args: Omit<Actions['readProjectSkill']['args'], 'requestId'>, options?: RequestOptions): Promise<string>;
