@@ -44,7 +44,7 @@ export function ProvidersView({ settings, selected, busy, saved, error, onChange
     <SettingSections>
       <SettingSection label="Agents and models" id="settings-providers" hideLabel>
         <div className="grid min-w-0 @2xl:grid-cols-[12rem_minmax(0,1fr)]">
-          <nav aria-label="Providers" className="grid content-start gap-4 py-3 @2xl:pe-3">
+          <nav aria-label="Providers" className="grid content-start -mx-2 gap-4 py-3 @2xl:me-0 @2xl:pe-4">
             {offered.map(({ label, panel, ids }) => <div key={panel} className="grid gap-0.5">
               {offered.length > 1 && <h3 className="ui-group-label px-2 py-1">{label}</h3>}
               {ids.map((id) => {

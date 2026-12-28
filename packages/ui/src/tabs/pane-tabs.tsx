@@ -95,7 +95,7 @@ export function PaneTabs<Value extends string>({ label, tabs, value, onChange, o
       <EmptyState icon={<PanelRightOpenIcon size={16} />} title="Open a side tab" description="Work beside the conversation."
         action={<div className="grid w-full max-w-xs gap-0.5">
           {additions.map((item) => <Button key={item.value} data-choice onClick={() => onAdd(item.value)}
-            className="h-7 min-h-7! w-full justify-start gap-2 px-2 text-start text-ui font-normal">
+            className="h-auto min-h-7.5! w-full justify-start gap-2 px-2 text-start text-ui font-normal">
             <span aria-hidden="true" className="shrink-0 text-muted">{item.icon}</span>{item.label}
             {item.shortcut && <Keycaps keys={item.shortcut} className="ms-auto" />}
           </Button>)}

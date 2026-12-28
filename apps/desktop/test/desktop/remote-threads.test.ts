@@ -57,8 +57,8 @@ exec /usr/bin/git "$@"
   }, source);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('Add project').click();
-  await page.getByRole('textbox', { name: 'Project name' }).fill('site');
-  await button('Add folders').click();
+  await page.getByRole('button', { name: /^Choose folders/ }).click();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('site');
   await button('Create project').click();
   await page.getByRole('heading', { name: 'site', level: 1 }).waitFor();
 

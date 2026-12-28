@@ -72,8 +72,8 @@ test('project threads and interrupted approvals survive a desktop restart', { ti
   }, workspace);
   await page.getByRole('button', { name: 'Add project', exact: true }).click();
   const modal = page.getByRole('dialog', { name: 'New project' });
-  await modal.getByRole('textbox', { name: 'Project name' }).fill('Durable workspace');
-  await modal.getByRole('button', { name: 'Add folders' }).click();
+  await modal.getByRole('button', { name: /^Choose folders/ }).click();
+  await modal.getByRole('textbox', { name: 'Name', exact: true }).fill('Durable workspace');
   await modal.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('heading', { name: 'Durable workspace', level: 1 }).waitFor();
 

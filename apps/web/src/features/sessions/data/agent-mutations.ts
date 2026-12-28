@@ -17,7 +17,8 @@ type AgentAction =
   | { type: 'queue'; args: Actions['queueAgentPrompt']['args'] };
 
 export function useCreateAgentSession() {
-  return useMutation({ mutationFn: workbenchClient.agents.create });
+  return useMutation({ mutationFn: ({ signal, ...args }: Parameters<typeof workbenchClient.agents.create>[0] & { signal?: AbortSignal }) =>
+    workbenchClient.agents.create(args, { signal }) });
 }
 
 export function useForkAgentSession() {

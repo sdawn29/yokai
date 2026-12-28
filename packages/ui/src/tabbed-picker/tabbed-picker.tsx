@@ -172,8 +172,8 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
       <Command filter={false} query={query} onQueryChange={setQuery}
         className="group/picker flex min-h-28 w-full flex-1 flex-col border-0 bg-transparent" data-modality={pointer ? 'pointer' : 'keyboard'}
         onKeyDownCapture={() => setPointer(false)} onPointerDownCapture={() => setPointer(true)}>
-        <div className="rule-b ui-focus-proxy flex h-9 shrink-0 items-center gap-2 px-3">
-          <SearchIcon size={16} className="shrink-0 text-subtle" aria-hidden="true" />
+        <div className="rule-b ui-focus-proxy flex h-9 shrink-0 items-center ps-2 pe-3">
+          <span aria-hidden="true" className="grid size-control shrink-0 place-items-center text-subtle"><SearchIcon size={16} /></span>
           <CommandInput id={inputId} aria-label={searchLabel} placeholder={searchLabel} autoComplete="off"
             onKeyDown={(event) => { if (event.key === 'Enter' && results.length === 0) event.preventDefault(); }}
             className="ui-focus-delegate h-control min-w-0 flex-1 border-0 bg-transparent p-0 text-ui text-ink placeholder:text-subtle" />
@@ -200,7 +200,7 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
           </TabsList>
           {groups.map((group) => <TabsPanel key={group.id} value={group.id} className="m-0 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain bg-transparent p-2">
             {activeGroup?.id === group.id && <>
-              {!searching && <p aria-hidden="true" className="m-0 px-3 pt-0.5 pb-1 text-caption font-semibold text-subtle">{group.label}</p>}
+              {!searching && <p aria-hidden="true" className="m-0 px-2 py-1 text-caption font-semibold text-subtle">{group.label}</p>}
               {!searching && !group.items.length ? emptyGroup?.(group, close)
                 : <CommandEmpty className="hidden px-2 py-2 text-xs text-muted data-empty:block">
                   No matches. Try another search.
@@ -239,7 +239,7 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
       {/* Settings sit beside the list, so choosing a model never moves it. */}
       {settings && <div key={configuring} className="min-h-0 w-60 shrink-0 overflow-y-auto overscroll-contain border-0 border-s border-solid border-line bg-sidebar max-[40rem]:max-h-1/2 max-[40rem]:w-auto max-[40rem]:border-s-0 max-[40rem]:border-t">
         {showSettings && configuring ? settings.render(configuring, { close, selected: configuring === value })
-          : <p className="m-0 p-3 text-xs text-muted">Choose a model to see its settings.</p>}
+          : <p className="m-0 flex min-h-9 items-center px-3 py-2 text-xs text-muted">Choose a model to see its settings.</p>}
       </div>}
     </PopoverContent>
   </Popover>;

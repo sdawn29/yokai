@@ -38,7 +38,7 @@ function Facts({ items }: { items: readonly Fact[] }) {
     {items.map(({ text, icon, state }, index) => {
       const Icon = icon && icons[icon];
       return state ? <StatusLabel key={index} indicator={state}>{text}</StatusLabel>
-        : <span key={index} className="flex min-w-0 items-center gap-1 wrap-anywhere">{Icon && <Icon size={12} className="shrink-0" aria-hidden="true" />}{text}</span>;
+        : <span key={index} className="flex min-w-0 items-center gap-2 wrap-anywhere">{Icon && <Icon size={12} className="shrink-0" aria-hidden="true" />}{text}</span>;
     })}
   </span>;
 }
@@ -73,8 +73,8 @@ function RowText({ row, loading }: { row: Of<'list'>['rows'][number]; loading?: 
       {row.meta && <span className="text-xs text-subtle wrap-anywhere">{row.meta}</span>}
       {row.facts && <span className="pt-1"><Facts items={row.facts} /></span>}
     </span>
-    {loading ? <Spinner /> : row.lines && <span className="font-mono text-xs">
-      <span className="text-positive">+{row.lines.added}</span> <span className="text-danger">-{row.lines.removed}</span>
+    {loading ? <Spinner /> : row.lines && <span className="flex shrink-0 gap-1 text-xs tabular-nums">
+      <span className="text-positive">+{row.lines.added}</span><span className="text-danger">−{row.lines.removed}</span>
     </span>}
     {row.status && <StatusLabel indicator={row.status.state} tint>{row.status.text}</StatusLabel>}
   </>;
@@ -314,7 +314,7 @@ function Block({ block, screen }: { block: ViewBlock | Bones; screen: Screen }) 
       <CopyButton label="Copy branch name" onCopy={() => screen.copy(block.source)} />
     </div>;
     case 'comment': return <article className="grid min-w-0 justify-items-start gap-1">
-      <span className="flex items-center gap-1 text-xs text-subtle">
+      <span className="flex items-center gap-2 text-xs text-subtle">
         <MessageIcon size={12} aria-hidden="true" />
         <span><span className="font-semibold text-ink">{block.author}</span>, {block.time}</span>
       </span>

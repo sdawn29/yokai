@@ -7,6 +7,7 @@ import { NewProjectDialog, projectFolderLabel, useProjects, useRemoveProject } f
 import { useAgentSnapshot } from '../../sessions';
 import { useShortcut } from '../../shortcuts';
 import { accessOptions, agentOptions } from '../data/use-setting-groups';
+import { EnvironmentSetting } from './environment-setting';
 import { Choice, SettingEmpty, SettingRows, SettingSection } from './rows';
 
 const inherit = 'default';
@@ -61,6 +62,7 @@ function ProjectDetail({ project, onBack }: { project: Project; onBack(): void }
     <SettingSection label="Folders" id="settings-project-folders">
       <SettingRows rows={project.folders.map((folder) => ({ id: folder.id, label: projectFolderLabel(folder), icon: <FolderIcon size={16} /> }))} />
     </SettingSection>
+    <EnvironmentSetting key={project.id} project={project} />
     <SettingSection label="Overrides" id="settings-project-overrides">
       <SettingRows rows={[
         { id: 'agent', label: 'Agent', description: 'Overrides New threads.', reset: reset('agent'),

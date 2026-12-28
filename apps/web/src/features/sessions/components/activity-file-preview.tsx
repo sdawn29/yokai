@@ -20,7 +20,7 @@ export function FileHeader({ path, display, actions, leading }: {
 }) {
   const split = Math.max(display.lastIndexOf('/'), display.lastIndexOf('\\'));
 
-  return <div className={leading ? 'flex shrink-0 items-center gap-1 px-1 pb-2' : 'rule-b flex min-h-10 shrink-0 flex-wrap items-center gap-1 px-3 py-1'}>
+  return <div className={leading ? 'flex shrink-0 items-center gap-1 px-1 pb-2' : 'rule-b flex min-h-9 shrink-0 flex-wrap items-center gap-1 ps-3 pe-2 py-1'}>
     {leading}
     <Tooltip text={path} side="bottom">
       {/* The tooltip trigger brings a button's border and fill; a heading has neither. */}

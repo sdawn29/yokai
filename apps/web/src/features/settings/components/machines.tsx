@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Machine, MachineSetupStep, MachinesStatus } from '@yokai/workbench-contract';
-import { Button, FlatTabs, IconButton, LaptopIcon, Loading, Modal, Notice, StatusLabel, TextField, TrashIcon, ConfirmDialog, RetryIcon, PlusIcon } from '@yokai/ui';
+import { Button, IconButton, LaptopIcon, Loading, Modal, Notice, Segments, StatusLabel, TextField, TrashIcon, ConfirmDialog, RetryIcon, PlusIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { SettingEmpty, SettingRows, SettingSection } from './rows';
 
@@ -68,14 +68,14 @@ export function Machines() {
       }))} />}
 
     <Modal title="Add machine" open={adding} onOpenChange={setAdding} dismissible={!busy}>
-      <form className="mt-3 grid gap-3" onSubmit={(event) => {
+      <form className="mt-3 grid gap-4" onSubmit={(event) => {
         event.preventDefault();
         if (!given) return;
         const named = name.trim() ? { name: name.trim() } : {};
         if (way === 'ssh') setUp.mutate({ host: given, ...named });
         else pair.mutate({ link: given, ...named });
       }}>
-        <FlatTabs label="How to add it" value={way} tabs={ways} onChange={(next) => { pair.reset(); setUp.reset(); setWay(next); }} />
+        <Segments label="How to add it" value={way} options={ways} onChange={(next) => { pair.reset(); setUp.reset(); setWay(next); }} />
         {way === 'ssh' ? <>
           <p className="text-ui text-muted">Yokai copies this checkout to the other Mac, builds it, starts it in the background and pairs. It needs Remote Login, SSH key sign-in, Node.js and pnpm there.</p>
           <TextField autoFocus label="SSH address" placeholder="name@mac-mini.local" value={host} maxLength={200} spellCheck={false} autoCapitalize="off"
@@ -84,8 +84,10 @@ export function Machines() {
           <p className="text-ui text-muted">On the other Mac, run <code className="font-mono text-xs">pnpm yokai pair</code> and paste the link it prints for another Mac.</p>
           <TextField autoFocus label="Pairing link" value={link} maxLength={500} onChange={(event) => setLink(event.currentTarget.value)} error={pair.error?.message} />
         </>}
-        <TextField label="Name" value={name} maxLength={40} onChange={(event) => setName(event.currentTarget.value)} />
-        <p className="-mt-2 text-xs text-muted">Optional. Left empty, the Mac keeps its own name.</p>
+        <div className="grid gap-1">
+          <TextField label="Name" value={name} maxLength={40} onChange={(event) => setName(event.currentTarget.value)} />
+          <p className="text-xs text-muted">Optional. Left empty, the Mac keeps its own name.</p>
+        </div>
         <p className="text-xs text-subtle">Once paired, this Mac can do there whatever you can do at that Mac.{way === 'ssh' && ' Remote access is turned on there.'}</p>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" disabled={busy} onClick={() => setAdding(false)}>Cancel</Button>

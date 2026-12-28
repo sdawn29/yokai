@@ -213,7 +213,7 @@ function ProjectThreadGroup({ project, title, threadCount, threads, open, active
         <IconButton label={`New thread in ${title}`} onClick={onNewThread}><PlusIcon size={16} /></IconButton>
       </span>}
     </div>
-    <AccordionPanel className="pb-0">
+    <AccordionPanel className="pt-0.5 pb-0">
       {(threads.length > 0 || children) && <ul role="list" className="grid grid-cols-[minmax(0,1fr)] gap-0.5">{(all ? threads : brief).map(row)}{children}</ul>}
       {threadCount === 0 && !children && <p className="py-1 ps-8 text-xs text-subtle">No threads yet</p>}
       {hidden > 0 && <PlainButton data-row="" className="section-link section-item w-full ps-8 text-xs" onClick={() => setAll(!all)}>

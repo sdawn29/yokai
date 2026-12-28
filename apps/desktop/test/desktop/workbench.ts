@@ -250,8 +250,8 @@ export function filesProfile(projectId: string, sessionId: string, secondId: str
 export async function addProject(page: Page, name = 'Test project') {
   await page.getByRole('button', { name: 'Add project', exact: true }).click();
   const modal = page.getByRole('dialog', { name: 'New project' });
-  await modal.getByRole('textbox', { name: 'Project name' }).fill(name);
-  await modal.getByRole('button', { name: 'Add folders' }).click();
+  await modal.getByRole('button', { name: /^Choose folders/ }).click();
+  await modal.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
   await modal.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('heading', { name, level: 1 }).waitFor();
 }

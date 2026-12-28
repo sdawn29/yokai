@@ -75,11 +75,11 @@ test('Home scopes threads to a whole project and supports the unified model pick
   await application.evaluate(({ dialog }, folders) => {
     let picks = 0;
     dialog.showOpenDialog = async (_owner, options?: Electron.OpenDialogOptions) => {
-      if (options?.buttonLabel !== 'Add folders' || !options.properties?.includes('multiSelections')) {
-        throw new Error('Expected the multi-folder picker; Codex should use all project folders.');
+      if (options?.buttonLabel !== 'Add folders' || !options.properties?.includes('multiSelections') || !options.properties.includes('createDirectory')) {
+        throw new Error('Expected the multi-folder picker that can create one; Codex should use all project folders.');
       }
       picks++;
-      return { canceled: false, filePaths: picks === 1 ? folders.slice(0, 2) : [folders[0]!, folders[2]!] };
+      return { canceled: false, filePaths: picks < 3 ? folders.slice(0, 2) : [folders[0]!, folders[2]!] };
     };
   }, [workspace, notes, scratch]);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -103,28 +103,35 @@ test('Home scopes threads to a whole project and supports the unified model pick
   await addProject.focus();
   await page.keyboard.press('Enter');
   const modal = page.getByRole('dialog', { name: 'New project' });
-  const name = modal.getByRole('textbox', { name: 'Project name' });
+  const name = modal.getByRole('textbox', { name: 'Name', exact: true });
+  const chooseFolders = modal.getByRole('button', { name: /^Choose folders/ });
   const create = modal.getByRole('button', { name: 'Create project' });
   await modal.waitFor();
+  await chooseFolders.and(page.locator(':focus')).waitFor();
+  assert.equal(await create.count(), 0);
+  await chooseFolders.click();
+  // The name is the first folder's, ready to be typed over.
   await name.and(page.locator(':focus')).waitFor();
-  await modal.getByRole('status').getByText('0 of 16 selected').waitFor();
+  assert.equal(await name.inputValue(), 'workspace');
+  await name.fill('');
+  await modal.getByRole('status').getByText('Enter a name').waitFor();
   assert.equal(await create.isEnabled(), false);
   await name.fill('Cancelled project');
   await modal.getByRole('button', { name: 'Cancel' }).click();
   await modal.waitFor({ state: 'hidden' });
   await button('Add project').click();
   await modal.waitFor();
-  assert.equal(await name.inputValue(), '');
-  await name.fill(projectName);
-  assert.equal(await create.isEnabled(), false);
-  const folders = modal.getByRole('list', { name: 'Selected source folders' });
+  assert.equal(await name.count(), 0);
+  const folders = modal.getByRole('list', { name: 'Folders' });
   const addFolders = modal.getByRole('button', { name: 'Add folders' });
-  await addFolders.click();
+  await chooseFolders.click();
   await folders.getByText('notes', { exact: true }).waitFor();
-  await folders.getByRole('listitem').filter({ hasText: 'Working directory' }).getByText('workspace', { exact: true }).waitFor();
-  await modal.getByRole('status').getByText('2 of 16 selected').waitFor();
+  await folders.getByRole('listitem').filter({ hasText: 'Primary' }).getByText('workspace', { exact: true }).waitFor();
+  assert.equal(await folders.getByRole('listitem').count(), 2);
+  await name.fill(projectName);
   await addFolders.click();
-  await folders.getByRole('button', { name: /^Remove scratch · / }).click();
+  await folders.getByRole('button', { name: /^Actions for scratch · / }).click();
+  await page.getByRole('menuitem', { name: 'Remove' }).click();
   await addFolders.and(page.locator(':focus')).waitFor();
   assert.equal(await folders.getByRole('listitem').count(), 2);
   assert.equal(await create.evaluate(async (element) => {

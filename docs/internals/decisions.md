@@ -314,3 +314,14 @@ A window opened by a page becomes a tab and the opener gets nothing back, so sig
 ## Agents answer from the documentation (December 28, 2026)
 
 `docs/` is split by reader into `user/`, `internals/` and `operations/`, and agents search it with one built-in tool, `yokai_docs`. A tool, rather than text in the briefing, costs a thread nothing until someone asks about Yokai. It reads the files in the checkout, so an answer matches the version that is running and needs no network. Search is SQLite's own full-text index, which `node:sqlite` already provides; embeddings would add a model and a download for a few dozen pages. One tool with two optional inputs, rather than separate search and read tools, keeps the list every agent carries short. Grok Build and Cursor decide for themselves whether to ask before it runs, as for `show_html`.
+
+## Project environments (December 28, 2026)
+
+A worktree starts without ignored files and dependencies, so each one had to be readied by hand. Codex, Cursor and Conductor solve this with a setup script, and Yokai follows them.
+
+- **Files, not variables.** Yokai copies files such as `.env` instead of storing values, so it keeps no secrets of its own.
+- **In the app profile, not the repository.** A script that came with a repository would run code from whoever wrote it. The cost is that a team cannot share one yet.
+- **The agent waits.** It would otherwise start in a folder without its dependencies. The wait can be cancelled, and a failure removes the worktree, since nobody has worked in it.
+- **Actions run in a terminal**, where they can be watched, answered and stopped.
+
+The database gained a nullable column without a new version, as an earlier Yokai names the columns it reads and still opens the file. Projects are not sent between Macs, so the stricter contract there is unaffected.

@@ -8,10 +8,14 @@ Before the first message, choose **New worktree** where the thread runs. The pro
 
 - Every repository in the project is copied, on one branch named `yokai/` and a few words of your message.
 - Copies live in `~/.yokai/worktrees`.
-- They start from the current **commit**. Uncommitted and ignored files, such as `.env` and `node_modules`, stay behind.
+- They start from the current **commit**. Uncommitted and ignored files, such as `.env` and `node_modules`, stay behind, unless the project's environment brings them.
 - A folder outside Git is marked **Edited in place**: the agent works on the original.
 
 The agent, Files, Changes and the terminal all use the copy.
+
+## Install dependencies and copy .env
+
+Set up the project's [environment](projects.md#set-up-an-environment) once, and every new worktree gets the files you list and then runs your setup script. The agent starts when it is done. **Cancel** stops it. If it fails or is cancelled, the worktree is removed and your message stays in the box.
 
 ## Merge the work
 
@@ -27,7 +31,7 @@ You can also push the branch and open a pull request.
 
 **Remove worktree** is in the thread's menu. It first says which commits are not merged and which ignored files will be deleted. It is refused while files are uncommitted, commits are on no branch, or an agent is running there.
 
-The thread stays readable but takes no messages. **Restore worktree** makes the copy again.
+The thread stays readable but takes no messages. **Restore worktree** makes the copy again, copies the environment's files and runs its setup script. If that fails, the worktree stays removed. A thread moved from another Mac does not run the script when it arrives.
 
 Deleting a thread also removes its worktree, unless it has uncommitted changes. An unmerged branch is always kept. A fork shares its source's worktree.
 

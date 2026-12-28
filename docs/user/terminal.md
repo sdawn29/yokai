@@ -8,6 +8,7 @@ Press Cmd+J, or choose **Terminal** from the side pane's **+** menu. It runs you
 - Quitting Yokai or deleting the thread ends its shells. After a restart the tabs return with new shells.
 - Cmd+J inside the terminal goes back to the message box.
 - **Run in a new terminal** on a `bash` block in a reply runs it at once. Read it first.
+- The play button at the top of a thread runs one of the project's [actions](projects.md#set-up-an-environment), each in a new terminal.
 
 **Agents cannot read or type into your terminals.** They run commands with their own tools. To show an agent some output, copy it into a message.
 

@@ -28,7 +28,7 @@ function ThemeTiles({ mode, seed, onChange }: { mode: ThemeMode; seed: ThemeSeed
         </span>
         <span className="grid flex-1 place-items-center text-primary"><YokaiMark size={24} /></span>
       </span>
-      <span className="px-1">{name}</span>
+      <span>{name}</span>
     </Radio>)}
   </RadioGroup>;
 }

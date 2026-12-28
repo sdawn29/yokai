@@ -19,11 +19,11 @@ export function CommitPromptField() {
 
   return <SettingSection label="Commit messages" id="settings-commit" note="Used when the agent writes one. Sent with the changes you checked."
     action={commitPrompt && <Button variant="secondary" onClick={() => { setDraft(undefined); save.mutate({ commitPrompt: '' }); }}><UndoIcon size={16} />Use the default</Button>}>
-    <div className="grid gap-1 py-2">
+    <div className="grid py-2">
       <Textarea aria-label="Commit message prompt" rows={4} maxLength={preferenceLimits.commitPrompt} value={draft ?? saved} onValueChange={setDraft}
         onBlur={() => { if (draft !== undefined) store(draft); }} />
       {save.error ? <Notice form="line">{save.error.message}</Notice>
-        : <p role="status" className="min-h-4 text-xs text-subtle">{draft !== undefined && draft !== saved && 'Saved when you leave the field.'}</p>}
+        : <p role="status" className="text-xs not-empty:pt-1 text-subtle">{draft !== undefined && draft !== saved && 'Saved when you leave the field.'}</p>}
     </div>
   </SettingSection>;
 }

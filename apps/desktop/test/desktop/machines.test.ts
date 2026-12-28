@@ -65,10 +65,10 @@ esac
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await page.getByRole('navigation', { name: 'Settings pages' }).getByRole('link', { name: 'Devices' }).click();
   await button('Add machine').click();
-  await page.getByRole('tab', { name: 'Over SSH' }).click();
+  await page.getByRole('radio', { name: 'Over SSH' }).click();
   await page.getByRole('textbox', { name: 'SSH address' }).fill('me@mac-mini.local');
-  await page.getByRole('tab', { name: 'Over SSH', selected: true }).waitFor();
-  await page.getByRole('tab', { name: 'Pairing link', selected: false }).waitFor();
+  await page.getByRole('radio', { name: 'Over SSH', checked: true }).waitFor();
+  await page.getByRole('radio', { name: 'Pairing link', checked: false }).waitFor();
   // The tabs' fill fades across.
   await page.mouse.move(0, 0);
   await page.waitForTimeout(500);

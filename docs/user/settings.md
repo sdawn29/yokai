@@ -25,7 +25,7 @@ Open Settings with Cmd+comma. **Search settings** at the top (press `/`) finds a
 
 ## Workspace
 
-- **Projects**: overrides for one project, its folders, and removing it.
+- **Projects**: one project's folders, its [environment](projects.md#set-up-an-environment) (setup script, files to copy and actions), overrides, and removing it.
 - **Editor and terminal**: the editor files open in, line wrapping, and the terminal's font size, scrollback (5,000 to 50,000 lines) and cursor.
 
 ## System

@@ -793,6 +793,8 @@ export const agentActions = {
       /** A paired Mac to start it on. */
       machineId: z.uuid().optional(),
       worktree: z.literal(true).optional(),
+      /** Lets `cancel` stop it while its worktree is made and set up. */
+      requestId: z.uuid().optional(),
       planMode: z.literal(true).optional(), firstPrompt: message.optional(), attachments: agentAttachments.optional(),
       modelId: modelId.optional(), modelSettings: agentModelSettings.optional(), access: accessLevel.optional(),
     }).refine((args) => !args.planMode || args.provider === 'codex' && Boolean(args.firstPrompt || args.attachments))

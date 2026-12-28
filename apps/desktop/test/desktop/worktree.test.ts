@@ -18,8 +18,8 @@ test('a thread starts in its own worktree, and deleting it warns about work left
   }, workspace);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('Add project').click();
-  await page.getByRole('textbox', { name: 'Project name' }).fill('Checkouts');
-  await button('Add folders').click();
+  await page.getByRole('button', { name: /^Choose folders/ }).click();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Checkouts');
   await button('Create project').click();
   await page.getByRole('heading', { name: 'Checkouts', level: 1 }).waitFor();
   await button('New thread').click();
@@ -70,8 +70,8 @@ test('a worktree is merged, removed and restored from its thread', { timeout: 90
   }, workspace);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('Add project').click();
-  await page.getByRole('textbox', { name: 'Project name' }).fill('Finish');
-  await button('Add folders').click();
+  await page.getByRole('button', { name: /^Choose folders/ }).click();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Finish');
   await button('Create project').click();
   await page.getByRole('heading', { name: 'Finish', level: 1 }).waitFor();
   await button('New thread').click();
@@ -197,8 +197,8 @@ test('a project with several folders shows them in the composer, and a worktree 
   }, [workspace, notes, site]);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('Add project').click();
-  await page.getByRole('textbox', { name: 'Project name' }).fill('Several');
-  await button('Add folders').click();
+  await page.getByRole('button', { name: /^Choose folders/ }).click();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Several');
   await button('Create project').click();
   await page.getByRole('heading', { name: 'Several', level: 1 }).waitFor();
   await button('New thread').click();
@@ -308,8 +308,8 @@ test('editing a project changes its new threads, and leaves started ones their f
   await mkdir(first);
   await pick([first]);
   await button('Add project').click();
-  await page.getByRole('textbox', { name: 'Project name' }).fill('Editing');
-  await button('Add folders').click();
+  await page.getByRole('button', { name: /^Choose folders/ }).click();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Editing');
   await button('Create project').click();
   await page.getByRole('heading', { name: 'Editing', level: 1 }).waitFor();
   await button('New thread').click();
@@ -346,4 +346,100 @@ test('editing a project changes its new threads, and leaves started ones their f
   await where.click();
   await rows.first().waitFor();
   assert.equal(await rows.count(), 1);
+});
+
+test('a project’s environment readies its worktrees, offers its actions and is edited in Settings', { timeout: 90_000, skip: process.platform === 'win32' }, async (context) => {
+  const { application, page, workspace, profile } = await launchWorkbench(context, false, true, { settingsMode: true, terminal: true });
+  const git = (...args: string[]) => execFileSync('git', ['-C', workspace, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
+  git('init', '--quiet', '-b', 'main');
+  await writeFile(path.join(workspace, '.gitignore'), '.env\nready\n');
+  git('add', '.');
+  git('commit', '--quiet', '-m', 'first');
+  await writeFile(path.join(workspace, '.env'), 'NAME=test\n');
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const field = (name: string) => page.getByRole('textbox', { name, exact: true });
+  const focused = page.locator(':focus');
+  const gate = path.join(profile, 'gate');
+
+  await button('Add project').click();
+  await page.getByRole('button', { name: /^Choose folders/ }).click();
+  await field('Name').fill('Prepared');
+  await button('Add setup script').click();
+  await field('Setup script').and(focused).waitFor();
+  // Enter starts a line in the script and does not send the form.
+  await page.keyboard.type(`while [ ! -e '${gate}' ]; do sleep 0.1; done`);
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('cat .env > ready');
+  await button('Add files to copy').click();
+  await field('Files to copy').and(focused).waitFor();
+  await field('Files to copy').fill('../.env');
+  await page.getByText('Use files inside the project folder, such as .env').waitFor();
+  assert.equal(await button('Create project').isEnabled(), false);
+  await field('Files to copy').fill('.env');
+  await button('Add action').click();
+  await field('Action name').and(focused).waitFor();
+  await field('Action name').fill('Greet');
+  await page.getByText('Finish or remove the empty action').waitFor();
+  await field('Command').fill('echo "from $(basename "$(dirname "$PWD")") $((40 + 2))"');
+  await button('Create project').click();
+  await page.getByRole('heading', { name: 'Prepared', level: 1 }).waitFor();
+
+  const checkouts = path.join(profile, '.yokai', 'worktrees', path.basename(workspace));
+  const listed = () => readdir(checkouts).catch(() => []);
+  await button('New thread').click();
+  await button('Run in: Local').click();
+  await page.getByRole('option', { name: 'New worktree' }).click();
+  await field('Message').fill('hello');
+  await button('Send message').click();
+  // Cancelled, nothing is left and the message is still there.
+  await page.getByText('Setting up worktree').waitFor();
+  while (!(await listed()).length) await page.waitForTimeout(50);
+  if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.YOKAI_SCREENSHOTS, 'environment-setup.png') });
+  await button('Cancel new thread').click();
+  await page.getByText('Setting up worktree').waitFor({ state: 'detached' });
+  assert.deepEqual(await listed(), []);
+  assert.equal(git('branch', '--list', 'yokai/*'), '');
+  assert.equal(await field('Message').textContent(), 'hello');
+
+  await writeFile(gate, '');
+  await button('Send message').click();
+  await page.getByRole('log').getByText(/Codex turn 1\./).waitFor();
+  const [id] = await listed();
+  assert.equal(await readFile(path.join(checkouts, id!, 'ready'), 'utf8'), 'NAME=test\n');
+
+  // The action runs in a terminal of the thread's own checkout.
+  await button('Run an action').click();
+  await page.getByRole('menuitem', { name: /^Greet/ }).waitFor();
+  if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.YOKAI_SCREENSHOTS, 'environment-action.png') });
+  await page.getByRole('menuitem', { name: /^Greet/ }).click();
+  await sidePane(page).locator('.xterm-rows').filter({ hasText: `from ${path.basename(workspace)} 42` }).waitFor();
+
+  // Edited in Settings, where a part is kept as its field is left.
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Settings pages' }).getByRole('link', { name: 'Projects', exact: true }).click();
+  await page.getByRole('main').getByRole('button', { name: /^Prepared/ }).click();
+  assert.equal(await field('Files to copy').inputValue(), '.env');
+  await field('Setup script').fill('echo broken && exit 7');
+  await page.getByText('Saved when you leave the field.').waitFor();
+  await page.keyboard.press('Tab');
+  await page.getByText('Saved when you leave the field.').waitFor({ state: 'detached' });
+  await button('Remove Greet').click();
+  await button('Add action').and(focused).waitFor();
+  if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.YOKAI_SCREENSHOTS, 'environment-settings.png') });
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+
+  // With no actions there is no menu, and a script that fails says why.
+  await page.getByRole('link', { name: /^hello/ }).first().click();
+  await page.locator('#thread-actions').waitFor();
+  assert.equal(await button('Run an action').count(), 0);
+  await button('New thread').click();
+  await button('Run in: Local').click();
+  await page.getByRole('option', { name: 'New worktree' }).click();
+  await field('Message').fill('again');
+  await button('Send message').click();
+  await page.getByText('The setup script failed with exit code 7: broken').waitFor();
+  assert.deepEqual(await listed(), [id]);
 });

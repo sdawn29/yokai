@@ -1,4 +1,5 @@
 /** Every operation the window can ask for. */
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { mkdir, readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -18,6 +19,10 @@ import {
 } from '../projects/workspace-git';
 import { searchWorkspaceFiles } from '../projects/workspace-search';
 import { createWorktrees, packWork, removeWorktree, uncommittedFiles, unpackWork, worktreeRoots, worktreeState } from '../projects/worktree';
+import type { Worktree } from '../projects/worktree';
+import { prepareWorktrees } from '../projects/worktree-environment';
+import { shellEnv } from '../terminal/terminals';
+import { programPath } from './login-path';
 import { forkPoint, mergeWorktree, readBase } from '../projects/worktree-merge';
 import { movedTurns } from '../agents/moved-turns';
 import { movedWorkBytes } from '@yokai/workbench-contract';
@@ -418,11 +423,12 @@ const own: IpcHandlers = {
   }),
   restoreWorktree: ({ sessionId, requestId }) => run(requestId, async (signal) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
-    const { worktrees = [] } = agents.workspace(sessionId);
+    const { worktrees = [], folders = [], projectId } = agents.workspace(sessionId);
     if (!await trustFolders(worktrees.map(({ source }) => source), { action: { type: 'switch', branch: worktrees[0]?.branch ?? 'worktree' } })) {
       throw new YokaiError('FORBIDDEN', 'Yokai changes repositories only in folders you trust.');
     }
-    await exclusive(worktrees.flatMap(({ source, checkout }) => [source, checkout]), () => agents.restoreWorktree(sessionId, signal));
+    await exclusive(worktrees.flatMap(({ source, checkout }) => [source, checkout]), async () =>
+      agents.restoreWorktree(sessionId, signal, await environmentOf(projectId, folders, signal)));
     return null;
   }),
   writeCommitMessage: ({ sessionId, folder, paths, requestId }) => run(requestId, async (signal) => {
@@ -498,15 +504,17 @@ const own: IpcHandlers = {
   readProjectSkill: ({ projectId, folderId, name, requestId }) => run(requestId, (signal) =>
     projects.withSourceFolders(projectId, (folders) => readProjectSkill(folders, folderId, name, signal))),
   pickProjectFolders: async ({ retainedIds }) => {
-    const folders = await selectFolders('Select source folders', 'Add folders', true);
+    const folders = await selectFolders('Select source folders', 'Add folders', { multiple: true, create: true });
     return folders ? projects.stage(folders, retainedIds) : null;
   },
-  addProject: ({ name, folderIds }) => {
+  addProject: ({ name, folderIds, environment }) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
-    return projects.add(name, folderIds);
+    return projects.add(name, folderIds, environment);
   },
-  updateProject: async ({ id, folderIds }) => {
+  updateProject: async ({ id, folderIds, environment }) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    const saved = environment && await projects.setEnvironment(id, environment);
+    if (!folderIds) return saved!;
     const project = await projects.update(id, folderIds, (roots) => agents.keepFolders(id, roots));
     for (const { models } of Object.values(catalogs)) models.delete(id);
     return project;
@@ -525,14 +533,15 @@ const own: IpcHandlers = {
     }
     return null;
   },
-  createAgentSession: async ({ provider, projectId, worktree, firstPrompt, attachments, modelId, modelSettings, planMode, access }) => {
+  createAgentSession: ({ requestId = randomUUID(), provider, projectId, worktree, firstPrompt, attachments, modelId, modelSettings, planMode, access }) => run(requestId, async (stopped) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
     const external = isExternalAgent(provider) ? requireExternalProvider(provider) : undefined;
     const model = requestedModel(provider, modelId, projectId);
     const roots = await agentRoots(provider, projectId);
     if (!roots || quitting || external && !await trustFolders(roots, { provider })) return null;
     external?.controller.signal.throwIfAborted();
-    const checkouts = worktree ? await createWorktrees(roots, worktreeFolder, firstPrompt, external?.controller.signal) : undefined;
+    const signal = external ? AbortSignal.any([stopped, external.controller.signal]) : stopped;
+    const checkouts = worktree ? await createWorktrees(roots, worktreeFolder, firstPrompt, signal, await environmentOf(projectId, roots, signal)) : undefined;
     let sessionId: string;
     try {
       sessionId = agents.create(provider, worktreeRoots(roots, checkouts), projectId, model, modelSettings, checkouts, roots);
@@ -543,7 +552,7 @@ const own: IpcHandlers = {
     if (access) agents.setAccess({ sessionId, access });
     if (firstPrompt || attachments) agents.send({ sessionId, prompt: firstPrompt ?? '', scenario: 'reply', planMode, ...(attachments && { attachments }) });
     return sessionId;
-  },
+  }),
   forkAgentSession: ({ requestId, sessionId, turnId }) => {
     const provider = agents.snapshot().sessions.find(({ id }) => id === sessionId)?.provider;
     if (!provider || !isExternalAgent(provider)) throw new YokaiError('FORBIDDEN', 'This reply cannot be forked.');
@@ -670,6 +679,14 @@ const validateThread = (sessionId: string, roots: readonly string[], projectId?:
   const { worktrees, folders } = agents.workspace(sessionId);
   return validateAgentRoots(roots, projectId, worktrees, folders);
 };
+
+/** Readies a new or restored worktree as its project asks. Only for folders already trusted, as the script runs there. */
+async function environmentOf(projectId: string | undefined, roots: readonly string[], signal: AbortSignal) {
+  const environment = projectId && await projects.environment(projectId);
+  if (!environment) return;
+  return async (worktrees: readonly Worktree[]) =>
+    prepareWorktrees(environment, roots, worktrees, { ...shellEnv(process.env, process.platform), PATH: await programPath() }, signal);
+}
 
 /** Where a thread's work is: its own checkout, or its first folder. */
 async function movedFolder(sessionId: string) {

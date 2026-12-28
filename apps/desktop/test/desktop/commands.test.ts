@@ -80,8 +80,8 @@ test('the slash menu inserts skills and agent commands and runs app commands', {
 
   await page.getByRole('button', { name: 'Add project', exact: true }).click();
   const project = page.getByRole('dialog', { name: 'New project' });
-  await project.getByRole('textbox', { name: 'Project name' }).fill('Release project');
-  await project.getByRole('button', { name: 'Add folders' }).click();
+  await project.getByRole('button', { name: /^Choose folders/ }).click();
+  await project.getByRole('textbox', { name: 'Name', exact: true }).fill('Release project');
   await project.getByRole('button', { name: 'Create project' }).click();
   await page.getByRole('heading', { name: 'Release project', level: 1 }).waitFor();
   await page.getByRole('button', { name: 'New thread', exact: true }).click();

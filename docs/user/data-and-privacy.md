@@ -8,7 +8,7 @@ Yokai's data folder is `~/Library/Application Support/Yokai`. **Settings → Dat
 
 | What | Where |
 |---|---|
-| Projects, threads and search | `workbench/workbench.sqlite` |
+| Projects with their environments, threads and search | `workbench/workbench.sqlite` |
 | Provider settings | `workbench/settings.json` |
 | Preferences | `workbench/preferences.json` |
 | MCP servers, without secrets | `mcp-servers.json` |

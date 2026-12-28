@@ -1314,6 +1314,51 @@ async function codexFixture(context: TestContext) {
   return { adapter, executable, workspace };
 }
 
+for (const [prompt, task] of [['delegate', undefined], ['delegate by thread', 'Check the docs']] as const) {
+  test(`Codex lists a subagent and asks for its approval: ${prompt}`, async (context) => {
+    const { adapter } = await codexFixture(context);
+    let rows: AgentWork[] = [];
+    let asked = '';
+    adapter.watchWork!((next) => { rows = next; });
+    await adapter.run({ scenario: 'reply', prompt }, {
+      signal: new AbortController().signal, emitText() {},
+      requestApproval: async (description) => { asked = description; return 'denied'; },
+    });
+    assert.match(asked, /^Subagent Explorer · /);
+    const agents = rows.filter(({ kind }) => kind === 'subagent');
+    assert.deepEqual(agents.map(({ name, status, task: shown, output }) => ({ name, status, task: shown, output })),
+      [{ name: 'Explorer', status: 'completed', task, output: 'Reading notes\n\nChild result deny' }]);
+  });
+}
+
+test('Codex lists a reused subagent, and one that outlives the reply, but not one only sent a message', async (context) => {
+  const { adapter } = await codexFixture(context);
+  let rows: AgentWork[] = [];
+  let changed = () => {};
+  adapter.watchWork!((next) => { rows = next; changed(); });
+  const run = (prompt: string) => adapter.run({ scenario: 'reply', prompt },
+    { signal: new AbortController().signal, emitText() {}, requestApproval: async () => 'denied' });
+  const shown = () => rows.filter(({ kind }) => kind === 'subagent').map(({ name, status, output }) => [name, status, output]);
+  const done = ['Explorer', 'completed', 'Later result'];
+  await run('message child');
+  assert.deepEqual(shown(), []);
+  await run('reuse child');
+  assert.deepEqual(shown(), [done]);
+  await run('reuse child');
+  assert.deepEqual(shown(), [done, done]);
+  assert.equal(new Set(rows.map(({ id }) => id)).size, rows.length);
+
+  const { adapter: other } = await codexFixture(context);
+  const settled = new Promise<void>((resolve) => { changed = () => { if (rows[0]?.status === 'completed') resolve(); }; });
+  rows = [];
+  other.watchWork!((next) => { rows = next; changed(); });
+  await other.run({ scenario: 'reply', prompt: 'leave child' },
+    { signal: new AbortController().signal, emitText() {}, requestApproval: async () => 'denied' });
+  assert.deepEqual(shown(), [['Explorer', 'running', undefined]]);
+  await settled;
+  assert.deepEqual(shown(), [done]);
+});
+
 test('Codex loads project settings only for folders Yokai says are trusted', async (context) => {
   const { executable, workspace } = await codexFixture(context);
   await writeFile(path.join(workspace, '.trusted'), '');

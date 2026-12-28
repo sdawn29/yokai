@@ -386,7 +386,7 @@ export function WorkspaceFiles({ scope, elsewhere, tab, openTabs, activity, open
         <CopyButton label="Copy path" onCopy={() => navigator.clipboard.writeText(shown?.file?.path ?? previewPath)} />
         {!phone && treeToggle}
       </>} />
-      : !phone && <div className="rule-b flex h-10 shrink-0 items-center justify-end px-3">{treeToggle}</div>}
+      : !phone && <div className="rule-b flex h-9 shrink-0 items-center justify-end px-2">{treeToggle}</div>}
     {editorError && <Notice form="strip">{editorError}</Notice>}
     {treeError && <Notice form="strip">{treeError}</Notice>}
     {phone ? <>

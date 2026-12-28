@@ -195,13 +195,31 @@ for await (const line of createInterface({ input: process.stdin })) {
         notify('item/started', { ...scope, item: { id: 'edit', type: 'fileChange', status: 'inProgress',
           changes: [{ path: 'file', kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-before\n+after' }] } });
         send({ id: 'stale', method: 'item/commandExecution/requestApproval', params: { ...scope, turnId: 'stale', command: 'ls' } });
-      } else if (prompt === 'delegate') {
+      } else if (prompt === 'delegate' || prompt === 'delegate by thread') {
         delegated = true;
-        notify('thread/started', { thread: { id: child.threadId, parentThreadId: threadId, agentNickname: 'Explorer', preview: 'Check the docs' } });
+        if (prompt === 'delegate') {
+          // As codex-cli 0.180.0 sends it: no `thread/started` for the subagent.
+          const item = { type: 'subAgentActivity', id: 'spawn', kind: 'started', agentThreadId: child.threadId, agentPath: '/root/Explorer' };
+          notify('item/started', { ...scope, item });
+          notify('item/completed', { ...scope, item });
+        } else notify('thread/started', { thread: { id: child.threadId, parentThreadId: threadId, agentNickname: 'Explorer', preview: 'Check the docs' } });
         notify('turn/started', { threadId: child.threadId, turn: { id: child.turnId } });
         text('Reading notes', child);
         notify('item/commandExecution/outputDelta', { ...child, itemId: 'preview', delta: 'ready on localhost' });
         approval(child);
+      } else if (['message child', 'reuse child', 'leave child'].includes(prompt)) {
+        // A subagent made before this server started is only ever `interacted` with. A message alone starts no turn.
+        notify('item/started', { ...scope, item: { type: 'subAgentActivity', id: 'touch', kind: prompt === 'leave child' ? 'started' : 'interacted',
+          agentThreadId: child.threadId, agentPath: '/root/Explorer' } });
+        const work = () => {
+          notify('item/completed', { ...child, item: { type: 'agentMessage', id: 'later', text: 'Later result' } });
+          finish(child);
+        };
+        if (prompt !== 'message child') notify('turn/started', { threadId: child.threadId, turn: { id: child.turnId } });
+        if (prompt === 'reuse child') work();
+        text('Handed over');
+        finish();
+        if (prompt === 'leave child') void sleep(50).then(work);
       } else if (prompt === 'approve') approval(scope);
       else if (prompt === 'disconnect') process.exit(0);
       else {
@@ -226,7 +244,8 @@ for await (const line of createInterface({ input: process.stdin })) {
     } else if (id === 'permission') {
       const choice = result.decision === 'accept' ? 'allow' : 'deny';
       if (delegated) {
-        text('Child result ' + choice, child);
+        notify('item/completed', { ...child, item: { type: 'agentMessage', id: 'result', text: 'Child result ' + choice } });
+        notify('item/started', { ...scope, item: { type: 'subAgentActivity', id: 'done', kind: 'completed', agentThreadId: child.threadId, agentPath: '/root/Explorer' } });
         finish(child);
         text('Delegation done');
       } else text('Codex turn ' + count + '. Permission outcome: ' + choice);

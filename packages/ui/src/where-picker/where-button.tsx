@@ -42,7 +42,7 @@ export function WhereButton({ icon, title, aside, name, label, hint = label, ste
 
   return <Popover presentation="auto" open={Boolean(step)} onOpenChange={onOpen}>
     <Tooltip text={hint}><PopoverTrigger type="button" aria-label={`${label}: ${name}`} disabled={disabled}
-      className={`ui-chip ui-press enabled:hover:bg-raised enabled:hover:text-ink data-open:bg-selected data-open:text-ink disabled:opacity-50 ${outlined ? 'border! border-solid! border-line! ps-[calc(--spacing(4)-var(--ui-rule-width))]!' : ''}`}>
+      className={`ui-chip ui-press enabled:hover:bg-raised enabled:hover:text-ink data-open:bg-selected data-open:text-ink disabled:opacity-50 ${outlined ? 'border! border-solid! border-line! px-[calc(--spacing(4)-var(--ui-rule-width))]!' : ''}`}>
       <span aria-hidden="true" className="grid shrink-0 place-items-center">{icon}</span>
       <span className="min-w-0 max-w-40 truncate">{title}</span>
       {aside && <span className={`font-normal text-subtle ${aside.short ? 'shrink-0' : 'min-w-0 max-w-32 truncate @max-md:hidden'}`}>

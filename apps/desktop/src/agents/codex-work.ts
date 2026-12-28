@@ -13,6 +13,8 @@ interface Item {
   remote: string;
   tool?: string;
   assignment?: AbortController;
+  /** The message being written, so the next one starts a new paragraph. */
+  said?: string;
   row: AgentWork;
 }
 
@@ -28,6 +30,7 @@ export class CodexWork {
   private items: Item[] = [];
   private listener?: (rows: AgentWork[]) => void;
   private readonly output = new Map<string, string>();
+  private readonly names = new Map<string, string>();
 
   watch(listener: (rows: AgentWork[]) => void) {
     this.listener = listener;
@@ -43,7 +46,7 @@ export class CodexWork {
   }
 
   private child(id: string) {
-    return this.items.find((item) => item.row.kind === 'subagent' && item.remote === id);
+    return this.items.filter((item) => item.row.kind === 'subagent' && item.remote === id).at(-1);
   }
 
   activeChild(id: string) {
@@ -66,7 +69,7 @@ export class CodexWork {
     const child = this.child(remote);
     if (remote === parent || child && child.parent !== parent) return;
     const row: AgentWork = { id: child?.row.id ?? randomUUID(), kind: 'subagent',
-      name: name.trim().slice(0, label) || 'Subagent', task: task.slice(0, workText),
+      name: name.trim().slice(0, label) || 'Subagent', task: task.slice(0, workText) || undefined,
       status: 'running', canStop: false };
     if (child) {
       child.assignment?.abort();
@@ -74,6 +77,28 @@ export class CodexWork {
       child.row = row;
       this.publish();
     } else this.add({ parent, remote, row, assignment: new AbortController() });
+  }
+
+  /** Codex repeats the announcement of a new subagent, so one already listed is left as it is. */
+  announceChild(parent: string, remote: string, name: string) {
+    this.nameChild(remote, name);
+    if (!this.child(remote)) this.startChild(parent, remote, name, '');
+  }
+
+  /** Remembers a subagent that was sent something. It is listed only if it starts working, since a message may just wait for it. */
+  nameChild(remote: string, name: string) {
+    this.names.set(remote, name);
+  }
+
+  /** Each task given to an idle subagent is a row of its own. False for a thread that is not a known subagent. */
+  resumeChild(parent: string, remote: string) {
+    const child = this.child(remote);
+    if (child && live(child.row)) return true;
+    const name = this.names.get(remote) ?? child?.row.name;
+    if (!name) return false;
+    this.add({ parent, remote, assignment: new AbortController(), row: {
+      id: randomUUID(), kind: 'subagent', name: name.trim().slice(0, label) || 'Subagent', status: 'running', canStop: false } });
+    return true;
   }
 
   finishChild(remote: string, status: 'completed' | 'failed' | 'interrupted') {
@@ -102,9 +127,12 @@ export class CodexWork {
     }
   }
 
-  message(session: string, text: string) {
+  message(session: string, id: string, text: string) {
     const child = this.child(session);
-    if (child) this.change(child, { output: tail((child.row.output ?? '') + text) });
+    if (!child) return;
+    const before = child.row.output ? child.row.output + (child.said === id ? '' : '\n\n') : '';
+    child.said = id;
+    this.change(child, { output: tail(before + text) });
   }
 
   progress(session: string, text?: string) {

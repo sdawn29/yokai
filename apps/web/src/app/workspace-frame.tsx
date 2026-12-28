@@ -317,7 +317,7 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
             <Tooltip text="Home" shortcut={homeHint.text} side="top"><Link to={paths.home} search={lastHome} className="sidebar-home" aria-label="Home" aria-keyshortcuts={homeHint.aria}>
               <span role="img" aria-label="Yokai" className="sidebar-brand"><YokaiMark size={16} />yokai</span>
             </Link></Tooltip>
-            <nav aria-label="App sections" className="flex">
+            <nav aria-label="App sections" className="flex gap-1">
                 <Tooltip text="Tools" shortcut={extensionsHint.text} side="top"><Link to={paths.settings} search={{ panel: 'tools' }} className="section-nav-link" aria-label="Tools"
                   aria-keyshortcuts={extensionsHint.aria} activeProps={{ 'aria-current': 'page' }}><BlocksIcon size={16} /></Link></Tooltip>
               <SettingsLink current={section === 'Settings'} />

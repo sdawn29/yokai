@@ -44,7 +44,7 @@ export function SettingRows({ rows, tight }: { rows: SettingRow[]; tight?: boole
           </span>
           {description && <span className="-mt-1 pb-1 text-xs text-muted wrap-anywhere">{description}</span>}
         </span>
-        {control && <span className="ms-auto flex min-h-control min-w-0 items-center gap-2 has-[[role=radiogroup]]:h-control">{control}</span>}
+        {control && <span className="ms-auto flex min-h-control min-w-0 items-center gap-2">{control}</span>}
       </>;
       return <li key={id} className={`setting-row min-w-0 ${tight ? 'py-1' : 'py-2'}`}>
         {onOpen ? <PlainButton onClick={onOpen}
@@ -58,7 +58,7 @@ export function SettingRows({ rows, tight }: { rows: SettingRow[]; tight?: boole
 
 /** The sections of a page, one under the other. */
 export function SettingSections({ children }: { children: ReactNode }) {
-  return <div className="grid min-w-0 gap-3">{children}</div>;
+  return <div className="grid min-w-0 gap-2">{children}</div>;
 }
 
 /** A named part of a page. The name stands beside its content, and above it when narrow or `stacked`. */
@@ -69,7 +69,7 @@ export function SettingSection({ label, id, note, action, stacked = false, tight
   children: ReactNode;
 }) {
   const beside = !stacked && !hideLabel;
-  return <section aria-labelledby={id} className={`setting-section rule-t grid min-w-0 content-start ${beside ? 'gap-x-8 @2xl:grid-cols-[10rem_minmax(0,1fr)]' : ''}`}>
+  return <section aria-labelledby={id} className={`setting-section rule-t grid min-w-0 content-start ${hideLabel ? '' : 'pt-2'} ${beside ? 'gap-x-8 @2xl:grid-cols-[10rem_minmax(0,1fr)]' : ''}`}>
     <div className={hideLabel ? 'sr-only' : `setting-heading flex min-w-0 flex-wrap items-start justify-between gap-2 ${tight ? 'pt-1' : 'pt-2'} ${beside ? '@2xl:block @2xl:pb-3' : ''}`}>
       <div className="grid min-w-0 flex-1">
         <h2 id={id} className="flex min-h-control items-center text-ui font-semibold">{label}</h2>

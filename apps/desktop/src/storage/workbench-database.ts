@@ -43,7 +43,7 @@ export class WorkbenchDatabase {
     this.database = database;
     try {
       const version = database.prepare('PRAGMA user_version').get()?.user_version;
-      if (version === 2) return;
+      if (version === 2) return this.addEnvironments(database);
       if (version !== 0 && version !== 1) throw new YokaiError('INVALID_OUTPUT', 'The workbench database version is unsupported.');
       const legacy = version === 0 ? await Promise.all([
         readLegacyProjects(path.join(this.directory, projectStorage.legacyFilename)),
@@ -52,6 +52,7 @@ export class WorkbenchDatabase {
       this.transaction(() => {
         if (legacy) {
           database.exec(schema);
+          this.addEnvironments(database);
           for (const project of legacy[0]) this.addProject(project);
           this.writeThreads(legacy[1]);
         }
@@ -62,11 +63,18 @@ export class WorkbenchDatabase {
           ) STRICT;
           PRAGMA user_version = 2;
         `);
+        this.addEnvironments(database);
       });
     } catch (error) {
       this.close();
       throw error;
     }
+  }
+
+  /** An earlier Yokai reads its own columns by name, so it still opens a database with this one. */
+  private addEnvironments(database: DatabaseSync) {
+    if (database.prepare('PRAGMA table_info(projects)').all().some(({ name }) => name === 'environment')) return;
+    database.exec('ALTER TABLE projects ADD COLUMN environment TEXT');
   }
 
   close() {
@@ -75,16 +83,18 @@ export class WorkbenchDatabase {
   }
 
   listProjects(): StoredProject[] {
-    return this.db.prepare('SELECT id, name, folders FROM projects ORDER BY rowid').all().map((row) =>
-      storedProject.parse({ ...row, folders: JSON.parse(String(row.folders)) }));
+    return this.db.prepare('SELECT id, name, folders, environment FROM projects ORDER BY rowid').all().map(({ environment, ...row }) =>
+      storedProject.parse({ ...row, folders: JSON.parse(String(row.folders)), ...(environment !== null && { environment: JSON.parse(String(environment)) }) }));
   }
 
-  addProject({ id, name, folders }: StoredProject) {
-    this.db.prepare('INSERT INTO projects (id, name, folders) VALUES (?, ?, ?)').run(id, name, JSON.stringify(folders));
+  addProject({ id, name, folders, environment }: StoredProject) {
+    this.db.prepare('INSERT INTO projects (id, name, folders, environment) VALUES (?, ?, ?, ?)')
+      .run(id, name, JSON.stringify(folders), environment ? JSON.stringify(environment) : null);
   }
 
-  updateProject({ id, name, folders }: StoredProject) {
-    this.db.prepare('UPDATE projects SET name = ?, folders = ? WHERE id = ?').run(name, JSON.stringify(folders), id);
+  updateProject({ id, name, folders, environment }: StoredProject) {
+    this.db.prepare('UPDATE projects SET name = ?, folders = ?, environment = ? WHERE id = ?')
+      .run(name, JSON.stringify(folders), environment ? JSON.stringify(environment) : null, id);
   }
 
   removeProject(id: string) {

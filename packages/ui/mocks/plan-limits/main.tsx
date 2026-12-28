@@ -24,9 +24,9 @@ const claude = (messages: number): Pick<State, 'agent' | 'size' | 'parts' | 'res
   { name: 'Memory files', tokens: 7, color: 'var(--part-memory)' }, { name: 'Skills', tokens: 3, color: 'var(--part-skills)' }] });
 const weekly = (percent: number): Limit => ({ name: 'Weekly limit', percent, resets: 'Tue 12:30' });
 const states = {
-  normal: { label: 'Normal', ...claude(292), cost: '$0.42', note: 'Press the circle for what is left. Point at a color in the Context line, or at a row under it, to see which part it is.',
+  normal: { label: 'Normal', ...claude(292), cost: '$0.42', note: 'Press the circle for what is used. Point at a color in the Context line, or at a row under it, to see which part it is.',
     limits: [{ name: '5-hour limit', percent: 25, resets: '17:30' }, weekly(12)] },
-  filling: { label: 'Context filling', ...claude(822), cost: '$2.64', note: 'With 20% left the circle and the Context percentage turn amber, and with 5% left red. The line keeps its colors.',
+  filling: { label: 'Context filling', ...claude(822), cost: '$2.64', note: 'At 80% the circle and the Context percentage turn amber, and at 95% red. The line keeps its colors.',
     limits: [{ name: '5-hour limit', percent: 48, resets: '17:30' }, weekly(20)] },
   near: { label: 'Limit nearly used', ...claude(292), cost: '$2.18', note: 'From 80% the row turns amber and the status line says so once for each window. Dismissing it keeps it away until the limit resets.',
     limits: [{ name: '5-hour limit', percent: 87, resets: '17:30' }, weekly(41)] },
@@ -105,11 +105,11 @@ function Context({ state, open, onOpen }: { state: State; open: boolean; onOpen(
   </Collapsible>;
 }
 
-/** What is left, so it starts full and empties. */
-function Ring({ left }: { left: number }) {
-  return <svg aria-hidden="true" viewBox="0 0 16 16" className={`size-4 -rotate-90 ${tone(100 - left)?.text ?? 'text-muted'}`} fill="none" stroke="currentColor" strokeWidth="2">
+/** What is used, so it starts empty and fills. */
+function Ring({ used }: { used: number }) {
+  return <svg aria-hidden="true" viewBox="0 0 16 16" className={`size-4 -rotate-90 ${tone(used)?.text ?? 'text-muted'}`} fill="none" stroke="currentColor" strokeWidth="2">
     <circle cx="8" cy="8" r="6" className="opacity-25" />
-    <circle cx="8" cy="8" r="6" pathLength="100" strokeDasharray={`${left} 100`} />
+    {used > 0 && <circle cx="8" cy="8" r="6" pathLength="100" strokeDasharray={`${used} 100`} />}
   </svg>;
 }
 
@@ -161,25 +161,25 @@ function Status({ state, onDismiss }: { state: State; onDismiss(): void }) {
   </div>;
 }
 
-/** What is left of everything that runs out, opened from the circle. Its bars empty, as the circle does. */
-function Left({ state, circle, summary, onSummary }: { state: State; circle: 'context' | 'plan'; summary: boolean; onSummary(): void }) {
+/** What is used of everything that runs out, opened from the circle. Its bars fill, as the circle does. */
+function Usage({ state, circle, summary, onSummary }: { state: State; circle: 'context' | 'plan'; summary: boolean; onSummary(): void }) {
   const [open, setOpen] = useState(false);
-  const context = 100 - share(state);
+  const context = share(state);
   const tightest = state.limits.reduce<Limit | undefined>((a, b) => a && a.percent >= b.percent ? a : b, undefined);
-  const shown = circle === 'plan' && tightest ? { name: tightest.name, left: 100 - tightest.percent } : { name: 'Context', left: context };
-  const rows = [{ name: 'Context', left: context, detail: `${size(state.size - total(state))} of ${size(state.size)}` },
-    ...state.limits.map(({ name, percent, resets }) => ({ name, left: 100 - percent, detail: `Resets ${resets}` }))];
+  const shown = circle === 'plan' && tightest ? { name: tightest.name, used: tightest.percent } : { name: 'Context', used: context };
+  const rows = [{ name: 'Context', used: context, detail: `${size(total(state))} of ${size(state.size)}` },
+    ...state.limits.map(({ name, percent, resets }) => ({ name, used: percent, detail: `Resets ${resets}` }))];
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger render={<IconButton label={`Usage left: ${shown.name} ${shown.left}%`} hint={`${shown.name} ${shown.left}% left`} data-open={open || undefined}><Ring left={shown.left} /></IconButton>} />
+    <PopoverTrigger render={<IconButton label={`${shown.name} ${shown.used}% used`} data-open={open || undefined}><Ring used={shown.used} /></IconButton>} />
     <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12}
       className="ui-overlay-surface ui-popup-motion ui-edge z-50 grid w-72 max-w-[calc(100vw-1.5rem)] gap-2 rounded-overlay p-3 text-xs text-muted tabular-nums shadow-overlay">
-      <PopoverTitle className="m-0 text-ui font-semibold text-ink">Usage left</PopoverTitle>
-      {rows.map(({ name, left, detail }) => <div key={name} className="grid gap-1">
+      <PopoverTitle className="m-0 text-ui font-semibold text-ink">Usage</PopoverTitle>
+      {rows.map(({ name, used, detail }) => <div key={name} className="grid gap-1">
         <p className="flex flex-wrap items-baseline gap-x-2"><span className="text-ink">{name}</span><span className="text-subtle">{detail}</span>
-          <span className={`ms-auto font-medium ${tone(100 - left)?.text ?? 'text-ink'}`}>{left}% left</span></p>
-        <Progress aria-label={`${name} left`} value={left} className="block min-w-0">
+          <span className={`ms-auto font-medium ${tone(used)?.text ?? 'text-ink'}`}>{used}% used</span></p>
+        <Progress aria-label={`${name} used`} value={used} className="block min-w-0">
           <ProgressTrack className="block h-1 overflow-hidden rounded-sm bg-edge">
-            <ProgressIndicator className={`block h-full rounded-sm ${tone(100 - left)?.fill ?? 'bg-muted'}`} style={{ width: `${left}%` }} />
+            <ProgressIndicator className={`block h-full rounded-sm ${tone(used)?.fill ?? 'bg-muted'}`} style={{ width: `${used}%` }} />
           </ProgressTrack>
         </Progress>
       </div>)}
@@ -212,7 +212,7 @@ function Mock() {
     <header className="rule-b flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 text-xs text-muted">
       <Segments label="State" value={name} options={(Object.keys(states) as Name[]).map((value) => ({ value, label: states[value].label }))}
         onChange={(next) => { setName(next); setDismissed(false); }} />
-      <Segments<'context' | 'plan'> label="Circle shows" value={circle} options={[{ value: 'context', label: 'Context left' }, { value: 'plan', label: 'Plan left' }]} onChange={setCircle} />
+      <Segments<'context' | 'plan'> label="Circle shows" value={circle} options={[{ value: 'context', label: 'Context used' }, { value: 'plan', label: 'Plan used' }]} onChange={setCircle} />
       <Segments<keyof typeof widths> label="Width" value={width} options={[{ value: 'wide', label: 'Wide' }, { value: 'narrow', label: 'Narrow' }, { value: 'phone', label: 'Phone' }]}
         onChange={(next) => { setWidth(next); setBreakdown(next === 'wide'); }} />
       <Segments label="Theme" value={light ? 'light' : 'dark'} options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }]}
@@ -241,7 +241,7 @@ function Mock() {
             <IconButton label="Access: Ask"><HandIcon size={16} /></IconButton>
             <button type="button" className="ui-chip ui-press"><BranchIcon size={16} />main</button>
             <span className="flex-1" />
-            <Left state={state} circle={circle} summary={open} onSummary={() => { setOpen(true); setBreakdown(true); }} />
+            <Usage state={state} circle={circle} summary={open} onSummary={() => { setOpen(true); setBreakdown(true); }} />
             <button type="button" className="ui-chip ui-press">{models[state.agent]}</button>
           </div>
         </div>

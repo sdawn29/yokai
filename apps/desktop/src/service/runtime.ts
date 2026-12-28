@@ -37,6 +37,6 @@ export function ensureSettingsWritable() {
   if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing.');
 }
 
-export function selectFolders(title: string, buttonLabel: string, multiple = false) {
-  return withDialog((host) => host.chooseFolders({ title, buttonLabel, multiple }), 'A folder dialog is already open.');
+export function selectFolders(title: string, buttonLabel: string, options: { multiple?: boolean; create?: boolean } = {}) {
+  return withDialog((host) => host.chooseFolders({ title, buttonLabel, ...options }), 'A folder dialog is already open.');
 }

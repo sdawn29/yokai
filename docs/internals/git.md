@@ -49,7 +49,7 @@ Mock: [mocks/worktree-finish.html](../mocks/worktree-finish.html).
 - If the project folder has uncommitted edits that the merge would overwrite, nothing is written and the files are named, with **Open project changes**. What was typed in the form is kept.
 - With several folders each copy is merged by itself, into the branch it came from. The worktree is removed after the last one.
 - **Remove worktree** is also in the thread's menu and the Changes menu. It first says which commits are not in main, what happens to the branch and which ignored files are deleted. It is refused while files are uncommitted, commits are on no branch, or an agent runs there.
-- After removal the thread stays and can be read, but takes no messages. **Restore worktree** makes the checkout again, from its branch, or from main if the branch was merged and deleted.
+- After removal the thread stays and can be read, but takes no messages. **Restore worktree** makes the checkout again, from its branch, or from main if the branch was merged and deleted, and readies it with the project's environment.
 - Deleting a thread shows the same facts. A thread that has a worktree always asks, even with **Confirm before deleting a thread** off.
 
 ## What is left

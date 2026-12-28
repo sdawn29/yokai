@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link, useLinkProps, useNavigate } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { externalAgentProvider, nativeAgentProvider } from '@yokai/workbench-contract';
 import type { ExternalAgentProvider, NativeAgentProvider } from '@yokai/workbench-contract';
@@ -155,7 +155,7 @@ function SettingsNavigation({ page, selected, query, onQuery, onOpen }: {
       </nav>}
   </div>;
 
-  return <div className="context-sidebar-content grid content-start gap-0.5 pt-3">
+  return <div className="context-sidebar-content grid content-start gap-0.5 pt-2">
     <SidebarAction data-row="" icon={<ArrowRightIcon size={16} className="rotate-180" />} onClick={() => { void navigate({ to: paths.home, search: lastHome }); }}>Back to app</SidebarAction>
     <SearchField ref={search} className="mt-2 mb-1" label="Search settings" shortcut="/" value={query} onValueChange={onQuery} />
     <nav aria-label="Settings pages" className="grid gap-0.5">
@@ -164,17 +164,21 @@ function SettingsNavigation({ page, selected, query, onQuery, onOpen }: {
         {ids.map((id) => {
           const Icon = pages[id].icon;
           return <div key={id} className="relative flex min-w-0">
-            <Link to={paths.settings} search={{ panel: id }} onClick={() => onQuery('')} data-row=""
-              activeOptions={{ exact: true, includeSearch: true }} className="section-link section-item w-full"
-              aria-current={page !== id ? undefined : selected ? 'true' : 'page'}>
+            <PageLink id={id} current={page !== id ? undefined : selected ? 'true' : 'page'} onClick={() => onQuery('')}>
               <Icon size={16} className="shrink-0" />{pages[id].title}
-            </Link>
+            </PageLink>
             {id === 'providers' && updatesButton}
           </div>;
         })}
       </div>)}
     </nav>
   </div>;
+}
+
+/** `Link` marks the page in the address as current, even while search results cover it. */
+function PageLink({ id, current, onClick, children }: { id: PageId; current?: 'true' | 'page'; onClick(): void; children: ReactNode }) {
+  const link = useLinkProps({ to: paths.settings, search: { panel: id }, onClick, className: 'section-link section-item w-full' });
+  return <a {...link} data-row="" data-status={current && 'active'} aria-current={current}>{children}</a>;
 }
 
 function ProviderPanel({ title, selected }: { title: string; selected: Provider }) {

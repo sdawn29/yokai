@@ -476,7 +476,7 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
   const treeShare = width ? Math.min(50, Math.max(treeSize.min, treeWidth) / width * 100) : 0;
   const heading = <header className="rule-b shrink-0">
     {/* What changed above, where it goes below. Narrow, the view controls move beside the branch. */}
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 py-1">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1">
       <span className="flex min-w-0 items-center">
         {writing && <span className="grid size-control shrink-0 place-items-center">
           <Checkbox aria-label="Include all files in the commit" checked={picked === files.length ? true : picked ? 'indeterminate' : false}
@@ -598,12 +598,12 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
       <header className="rule-b shrink-0">
         <div className="phone-segments"><Segments label="Changes shown" value={source} onChange={show}
           options={offered.map((value) => ({ value, label: value === source ? sourceLabel : labelOf(value) }))} /></div>
-        {(files.length > 0 || past || state.length > 0) && <div className="flex min-h-12 items-center gap-1 px-1 pb-1">
+        {(files.length > 0 || past || state.length > 0) && <div className="flex min-h-12 items-center gap-1 px-2 pb-1">
           {writing && <span className="grid size-11 shrink-0 place-items-center">
             <Checkbox aria-label="Include all files in the commit" checked={chosen.length === files.length ? true : chosen.length ? 'indeterminate' : false}
               onCheckedChange={() => include(files, chosen.length < files.length)}><CheckboxIndicator /></Checkbox>
           </span>}
-          <div className="grid min-w-0 flex-1 px-1 text-xs">
+          <div className={`grid min-w-0 flex-1 text-xs ${writing ? 'px-1' : 'px-2'}`}>
             <p className="flex min-w-0 flex-wrap gap-x-2">
               {past ? history.data && <span className="font-semibold">{counted(commits.length, 'commit')}</span> : files.length > 0 && <>
                 <span className="font-semibold">{filesLabel(files.length)}</span><Totals files={files} />

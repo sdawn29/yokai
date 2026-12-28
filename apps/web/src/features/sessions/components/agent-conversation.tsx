@@ -25,7 +25,7 @@ import { useMcpSignIn } from '../data/use-mcp-sign-in';
 import { WhereControl } from './git/where-control';
 import { useRestoreWorktree } from './worktree-dialogs';
 import { SessionComposer } from './session-composer';
-import { UsageLeft } from './usage';
+import { UsageCircle } from './usage';
 import { usePlanLimits } from '../data/use-plan-limits';
 import { limitWarning } from '../usage-left';
 import { useLayout } from '../../../app/layout-state';
@@ -336,7 +336,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const facts: Fact[] = movedTo ? [{ id: 'moved', tone: 'info', text: `This thread moved to ${movedTo}. It is read-only here.` }] : removed ? [
     ...machineFacts(elsewhere),
     ...(restore.error ? [{ id: 'restore', tone: 'danger' as const, text: `The worktree was not restored. ${restore.error.message}` }] : []),
-    restore.isPending ? { id: 'restoring', tone: 'busy', text: 'Restoring worktree' }
+    restore.isPending ? { id: 'restoring', tone: 'busy', text: 'Restoring worktree', actions: [{ label: 'Cancel', name: 'Cancel restoring', run: restore.cancel }] }
       : { id: 'worktree', tone: 'worktree', text: `Worktree removed. Restore it to go on from ${removed.commits ? session.worktree!.branch : removed.base ?? 'the project’s branch'}.`,
         ...(!gone && { actions: [{ label: 'Restore', name: 'Restore worktree', run: () => restore.mutate() }] }) },
   ] : [
@@ -484,7 +484,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
     {/* Seen on the call it was for, so it is only said here. */}
     {decision && !asked && <p role="status" className="sr-only">{decision}</p>}
     <SessionComposer history={prompts} modelOpener={chooseAgent}
-      usage={session.usage && <UsageLeft usage={session.usage} limits={limits} now={now}
+      usage={session.usage && <UsageCircle usage={session.usage} limits={limits} now={now}
         onBreakdown={session.usage.parts && !elsewhere && (phone || !summaryOpen) ? () => { setBreakdownOpen(true); openSummary(); } : undefined} />}
       request={approval && active ? <PendingApproval key={approval.id} approval={approval} disabled={actions.isPending}
         provider={active.provider ?? session.provider} stop={stopButton} kept={kept}

@@ -12,10 +12,29 @@ export const projectFolderSummary = z.strictObject({
   name: z.string().min(1).max(projectNameLimit),
   parent: z.string().max(projectNameLimit),
 });
+export const environmentLimits = { setup: 8000, files: 32, file: 512, actions: 16, actionName: 60, command: 2000 } as const;
+/** A file inside a project folder, by its path from there. */
+const environmentFile = z.string().trim().min(1).max(environmentLimits.file).refine((file) => {
+  const parts = file.split(/[\\/]/);
+  return !/^[\\/~]|^[a-z]:|\p{Cc}/iu.test(file) && !parts.includes('..') && !parts.some((part) => part.toLowerCase() === '.git');
+}, 'Use files inside the project folder, such as .env');
+/** What a new worktree is given, and the commands offered in a project's threads. */
+export const projectEnvironment = z.strictObject({
+  /** Run in the primary folder of each new worktree, before its agent starts. */
+  setup: z.string().trim().min(1).max(environmentLimits.setup).optional(),
+  /** Copied from each folder that has them, as Git leaves ignored files behind. */
+  files: z.array(environmentFile).min(1).max(environmentLimits.files, `Copy up to ${environmentLimits.files} files`).optional(),
+  actions: z.array(z.strictObject({
+    name: z.string().trim().min(1).max(environmentLimits.actionName),
+    command: z.string().trim().min(1).max(environmentLimits.command),
+  })).min(1).max(environmentLimits.actions).optional(),
+});
+export type ProjectEnvironment = z.infer<typeof projectEnvironment>;
 const projectSummary = z.strictObject({
   id: projectId,
   name: projectName,
   folders: z.array(projectFolderSummary).min(1).max(projectFolderLimit),
+  environment: projectEnvironment.optional(),
 });
 
 export type Project = z.infer<typeof projectSummary>;
@@ -35,12 +54,13 @@ export const projectActions = {
     result: z.array(projectFolderSummary).max(projectFolderLimit).nullable(),
   },
   addProject: {
-    args: z.strictObject({ name: projectName, folderIds: folderIds.refine((ids) => ids.length > 0) }),
+    args: z.strictObject({ name: projectName, folderIds: folderIds.refine((ids) => ids.length > 0), environment: projectEnvironment.optional() }),
     result: projectSummary,
   },
-  /** Folders it has, by ID, and ones just picked. The first is where new threads start. */
+  /** Folders are ones it has, by ID, and ones just picked. The first is where new threads start. An empty environment clears it. */
   updateProject: {
-    args: z.strictObject({ id: projectId, folderIds: folderIds.refine((ids) => ids.length > 0) }),
+    args: z.strictObject({ id: projectId, folderIds: folderIds.refine((ids) => ids.length > 0).optional(), environment: projectEnvironment.optional() })
+      .refine(({ folderIds, environment }) => folderIds || environment),
     result: projectSummary,
   },
   removeProject: { args: z.strictObject({ id: projectId }), result: z.null() },

@@ -14,7 +14,7 @@ Changing agent in a thread starts a fresh session: see [Switch agent or model](t
 
 ## Context
 
-The small circle before the model shows how much context is left. It turns amber at 20% and red at 5%. It opens **Usage left**.
+The small circle before the model shows how much context is used. It starts empty and fills, turning amber at 80% and red at 95%. It opens **Usage**.
 
 **Usage** at the foot of the [Summary](side-pane.md#summary) card shows what fills the context. Claude Code names each part. Codex reports only what was cached, new or written. Other agents show a plain bar.
 
@@ -22,7 +22,7 @@ When the context runs out, your next message starts a fresh session with a summa
 
 ## Plan limits
 
-For a Claude or ChatGPT plan, **Usage left** also shows the 5-hour and weekly limits and when they reset. They belong to your account, so every thread of that agent shows the same numbers. An API key has none, and Grok Build and Cursor do not report them.
+For a Claude or ChatGPT plan, **Usage** also shows how much of the 5-hour and weekly limits is used and when they reset. They belong to your account, so every thread of that agent shows the same numbers. An API key has none, and Grok Build and Cursor do not report them.
 
 Yokai warns once from 80%. At 100% it says when the limit resets and offers **Switch agent**. Your draft stays.
 

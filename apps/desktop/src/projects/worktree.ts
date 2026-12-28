@@ -47,7 +47,7 @@ const refExists = (folder: string, ref: string) => git(folder, ['show-ref', '--v
 const currentBranch = (folder: string) => git(folder, ['symbolic-ref', '--quiet', '--short', 'HEAD']).catch(() => undefined);
 const commitOf = (folder: string, revision: string) => git(folder, ['rev-parse', '--verify', '--quiet', `${revision}^{commit}`]).catch(() => undefined);
 
-const inside = (parent: string, child: string) => {
+export const inside = (parent: string, child: string) => {
   const relative = path.relative(parent, child);
   return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
 };
@@ -141,8 +141,10 @@ async function repositoryOf(folder: string, signal?: AbortSignal) {
 /**
  * Checks out the current commit of every repository the folders are in, on a new branch of one name.
  * Uncommitted and ignored files stay behind, and folders without a commit are worked in where they are.
+ * `prepare` readies the checkouts. When it fails, none of them is kept.
  */
-export async function createWorktrees(folders: readonly string[], base: string, task = '', signal?: AbortSignal): Promise<Worktree[]> {
+export async function createWorktrees(folders: readonly string[], base: string, task = '', signal?: AbortSignal,
+  prepare?: (worktrees: readonly Worktree[]) => Promise<void>): Promise<Worktree[]> {
   const found = await Promise.all(folders.map((folder) => repositoryOf(folder, signal)));
   const sources = [...new Set(found.filter((source) => source !== undefined))];
   if (!sources.length) throw new YokaiError('INVALID_INPUT', 'A worktree needs a Git repository with a commit.');
@@ -167,6 +169,7 @@ export async function createWorktrees(folders: readonly string[], base: string, 
         throw new YokaiError('INVALID_INPUT', `${path.basename(folders[index]!)} has no committed files to check out.`);
       }
     }
+    await prepare?.(worktrees);
     return worktrees;
   } catch (error) {
     await Promise.all(worktrees.map(discardNew));
@@ -304,13 +307,19 @@ async function restoreOne(worktree: Worktree, signal?: AbortSignal): Promise<Wor
 }
 
 /** Checks a thread's worktrees out again where they were, as an agent finds its session by its folder. */
-export async function restoreWorktrees(worktrees: readonly Worktree[], signal?: AbortSignal) {
+export async function restoreWorktrees(worktrees: readonly Worktree[], signal?: AbortSignal, prepare?: (worktrees: readonly Worktree[]) => Promise<void>) {
   const restored: Worktree[] = [];
   try {
     for (const worktree of worktrees) restored.push(await restoreOne(worktree, signal));
+    await prepare?.(restored);
     return restored;
   } catch (error) {
-    for (const [index, worktree] of restored.entries()) if (worktrees[index]!.removed) await removeWorktree(worktree);
+    for (const [index, worktree] of restored.entries()) {
+      if (!worktrees[index]!.removed) continue;
+      // Only `prepare` has written there, which Git would take for work to keep.
+      await git(worktree.source, ['worktree', 'remove', '--force', worktree.checkout]).catch(() => undefined);
+      await removeWorktree(worktree);
+    }
     throw gitError(error, 'Git could not restore the worktree.', signal);
   }
 }

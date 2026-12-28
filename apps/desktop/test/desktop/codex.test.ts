@@ -44,8 +44,8 @@ test('Codex excludes hidden models and uses the account default before the first
   }, workspace);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('Add project').click();
-  await page.getByRole('textbox', { name: 'Project name' }).fill('Model workspace');
-  await button('Add folders').click();
+  await page.getByRole('button', { name: /^Choose folders/ }).click();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Model workspace');
   await button('Create project').click();
   await page.getByRole('heading', { name: 'Model workspace', level: 1 }).waitFor();
   await button('New thread').click();
@@ -78,7 +78,6 @@ test('Codex child approvals and background command controls stay scoped after th
   await childCard.getByLabel('Command', { exact: true }).filter({ hasText: 'cat notes' }).waitFor();
   const dock = page.getByRole('region', { name: 'Agent activity' });
   await dock.getByText('Explorer', { exact: true }).click();
-  await dock.getByText('Check the docs').waitFor();
   await dock.getByText('Reading notes').waitFor();
   await button('Deny').click();
   const log = page.getByRole('log', { name: 'Agent conversation' });
@@ -96,6 +95,21 @@ test('Codex child approvals and background command controls stay scoped after th
   assert.equal(await button('Stop response').count(), 0);
 });
 
+test('Codex opens the Subagents tab for a subagent it reuses', { timeout: 30_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, false, true);
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  await page.getByRole('button', { name: 'New thread', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Message' }).fill('leave child');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  const cards = page.getByRole('region', { name: 'Agent activity' }).getByText('Later result');
+  await cards.waitFor();
+  await page.getByRole('textbox', { name: 'Message' }).fill('reuse child');
+  await page.getByRole('button', { name: 'Send message', exact: true }).click();
+  await cards.nth(1).waitFor();
+});
+
 test('Codex applies the chosen access level and steers only the running turn', { timeout: 30_000 }, async (context) => {
   const { application, page, workspace } = await launchWorkbench(context, false, true);
   await application.evaluate(({ dialog }, folder) => {
@@ -106,8 +120,8 @@ test('Codex applies the chosen access level and steers only the running turn', {
   const input = page.getByRole('textbox', { name: 'Message' });
   const access = page.getByRole('combobox', { name: 'Access', exact: true });
   await button('Add project').click();
-  await page.getByRole('textbox', { name: 'Project name' }).fill('Steering workspace');
-  await button('Add folders').click();
+  await page.getByRole('button', { name: /^Choose folders/ }).click();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Steering workspace');
   await button('Create project').click();
   await page.getByRole('heading', { name: 'Steering workspace', level: 1 }).waitFor();
   await button('New thread').click();
@@ -330,8 +344,8 @@ test('Codex resumes a multi-folder project after restart and supports turn contr
   }
 
   await button('Add project').click();
-  await page.getByRole('textbox', { name: 'Project name' }).fill('Codex workspace');
-  await button('Add folders').click();
+  await page.getByRole('button', { name: /^Choose folders/ }).click();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Codex workspace');
   await button('Create project').click();
   await page.getByRole('heading', { name: 'Codex workspace', level: 1 }).waitFor();
   await button('New thread').click();
@@ -440,25 +454,25 @@ test('Codex tool calls read as short rows with their output and formatted reason
   await tools.getByLabel('Output', { exact: true }).getByText('src/a.ts:1:alpha').waitFor();
 });
 
-test('Codex shows what is left of its plan, and its context by how it was counted', { timeout: 40_000 }, async (context) => {
+test('Codex shows what is used of its plan, and its context by how it was counted', { timeout: 40_000 }, async (context) => {
   const { application, page, workspace } = await launchWorkbench(context, false, true);
   await application.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
   }, workspace);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('Add project').click();
-  await page.getByRole('textbox', { name: 'Project name' }).fill('Usage workspace');
-  await button('Add folders').click();
+  await page.getByRole('button', { name: /^Choose folders/ }).click();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Usage workspace');
   await button('Create project').click();
   await page.getByRole('heading', { name: 'Usage workspace', level: 1 }).waitFor();
   await button('New thread').click();
   await page.getByRole('textbox', { name: 'Message' }).fill('usage');
   await button('Send message').click();
-  await button('Context 60% left').click();
-  const left = page.getByRole('dialog', { name: 'Usage left' });
-  await left.getByRole('progressbar', { name: '5-hour limit left' }).waitFor();
-  assert.equal(await left.getByRole('progressbar', { name: '5-hour limit left' }).getAttribute('aria-valuenow'), '93');
-  assert.equal(await left.getByRole('progressbar', { name: 'Weekly limit left' }).getAttribute('aria-valuenow'), '78');
+  await button('Context 40% used').click();
+  const popover = page.getByRole('dialog', { name: 'Usage', exact: true });
+  await popover.getByRole('progressbar', { name: '5-hour limit used' }).waitFor();
+  assert.equal(await popover.getByRole('progressbar', { name: '5-hour limit used' }).getAttribute('aria-valuenow'), '7');
+  assert.equal(await popover.getByRole('progressbar', { name: 'Weekly limit used' }).getAttribute('aria-valuenow'), '22');
   await page.keyboard.press('Escape');
 
   // Over the chat the breakdown waits to be asked for. Once the side pane shuts the chat makes room, and it is there.

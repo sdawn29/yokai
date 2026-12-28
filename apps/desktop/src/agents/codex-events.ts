@@ -60,7 +60,7 @@ export function codexEvents(context: TurnContext, work: CodexWork, usage?: (usag
       if (method === 'item/agentMessage/delta') {
         messages.add(itemId);
         if (main) context.emitText(delta);
-        else work.message(thread, delta);
+        else work.message(thread, itemId, delta);
       }
       if (method === 'item/reasoning/summaryTextDelta' && main) context.emitThought?.(delta);
       if (method === 'item/commandExecution/outputDelta' && id.safeParse(itemId).success) {
@@ -95,7 +95,7 @@ export function codexEvents(context: TurnContext, work: CodexWork, usage?: (usag
     if (item.type === 'agentMessage') {
       if (done && !messages.has(item.id)) {
         if (main) context.emitText(item.text);
-        else work.message(thread, item.text);
+        else work.message(thread, item.id, item.text);
       }
       return;
     }

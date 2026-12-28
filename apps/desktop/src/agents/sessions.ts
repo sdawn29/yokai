@@ -396,9 +396,9 @@ export class AgentSessions {
     }, true);
   }
 
-  async restoreWorktree(sessionId: string, signal: AbortSignal) {
+  async restoreWorktree(sessionId: string, signal: AbortSignal, prepare?: (worktrees: readonly Worktree[]) => Promise<void>) {
     await this.changeWorktree(sessionId, async (current) => {
-      const worktrees = await restoreWorktrees(current, signal);
+      const worktrees = await restoreWorktrees(current, signal, prepare);
       return { worktrees, view: { branch: current[0]!.removed?.branch ?? worktrees[0]!.branch } };
     }, false);
     // An agent that never answered has no session to reconnect to, so it starts again.

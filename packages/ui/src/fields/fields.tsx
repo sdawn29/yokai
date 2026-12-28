@@ -58,7 +58,7 @@ export function SearchField({ label, className, shortcut, page = false, ...props
 }) {
   const framed = page || Boolean(shortcut);
   const input = <SdkInput {...props} type="search" aria-label={label} placeholder={label} aria-keyshortcuts={shortcut}
-    className={['ui-input w-full min-w-0', page ? 'min-h-8 text-ui' : 'h-7 min-h-7 rounded-control text-xs', framed ? 'peer px-8' : 'px-2', !framed && className].filter(Boolean).join(' ')} />;
+    className={['ui-input ui-search w-full min-w-0', page ? 'min-h-8 text-ui' : 'h-7 min-h-7 rounded-control text-xs', framed ? 'peer ps-[calc(--spacing(8)-1px)] pe-2' : 'px-2', !framed && className].filter(Boolean).join(' ')} />;
   if (!framed) return input;
   return <div className={['relative min-w-0', className].filter(Boolean).join(' ')}>
     {input}

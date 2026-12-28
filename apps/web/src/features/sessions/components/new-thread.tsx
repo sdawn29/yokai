@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Button, LaptopIcon, Modal, PlusIcon, Notice, WorktreeIcon } from '@yokai/ui';
 import type { WhereView } from '@yokai/ui';
 import { NewProjectDialog } from '../../projects';
-import { agentLimits, isExternalAgent, agentProviderNames } from '@yokai/workbench-contract';
+import { agentLimits, isExternalAgent, agentProviderNames, YokaiError } from '@yokai/workbench-contract';
 import type { AccessLevel, AgentModelSettings, AgentProvider, NativeModels, Project } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
 import { useLayout } from '../../../app/layout-state';
@@ -40,6 +40,7 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
   const phone = usePhone();
   const navigate = useNavigate();
   const create = useCreateAgentSession();
+  const creating = useRef<AbortController>(undefined);
   const draft = useSessionPreview((state) => state.drafts.new ?? '');
   const setDraft = useSessionPreview((state) => state.setDraft);
   const clearDraft = useSessionPreview((state) => state.clearSentDraft);
@@ -120,8 +121,9 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
     ? { value: access, asks: catalogAsks(catalog, selection?.modelId), disabled: create.isPending, onChange: setAccess } : undefined;
 
   const facts: Fact[] = [
-    ...(create.isPending && worktree ? [{ id: 'worktree', tone: 'busy' as const, text: 'Creating worktree' }] : []),
-    ...(create.error ? [{ id: 'create', tone: 'danger' as const, text: create.error.message }] : []),
+    ...(create.isPending && worktree ? [{ id: 'worktree', tone: 'busy' as const, text: project?.environment ? 'Setting up worktree' : 'Creating worktree',
+      actions: [{ label: 'Cancel', name: 'Cancel new thread', run: () => creating.current?.abort() }] }] : []),
+    ...(create.error && !(create.error instanceof YokaiError && create.error.code === 'CANCELLED') ? [{ id: 'create', tone: 'danger' as const, text: create.error.message }] : []),
     ...machineFacts(machine),
     ...(machine && connected ? [
       ...(project && found.data?.state === 'missing' ? [clone.isPending
@@ -178,8 +180,9 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
     const sessionPlans = Boolean(planSwitch?.active && external !== 'codex');
     const settings = { ...chosenSettings, ...(sessionPlans && { planMode: true }), ...(askSwitch?.active && { askMode: true }) };
     const files = attachments?.length ? attachments : undefined;
+    creating.current = new AbortController();
     create.mutate({
-      ...selection, ...(planMode && { planMode: true }), ...(external && access !== 'ask' && { access }), firstPrompt: firstPrompt || (files ? '' : undefined), ...(files && { attachments: files }), ...(Object.keys(settings).length && { modelSettings: settings }), ...(project ? { projectId: project.id } : {}), ...(worktree && { worktree: true as const }), ...(machine && { machineId: machine.id }),
+      signal: creating.current.signal, ...selection, ...(planMode && { planMode: true }), ...(external && access !== 'ask' && { access }), firstPrompt: firstPrompt || (files ? '' : undefined), ...(files && { attachments: files }), ...(Object.keys(settings).length && { modelSettings: settings }), ...(project ? { projectId: project.id } : {}), ...(worktree && { worktree: true as const }), ...(machine && { machineId: machine.id }),
     }, {
       onSuccess: (id) => {
         if (!id) return;
@@ -198,7 +201,7 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
   }
 
   return <>
-    <div className="welcome-mark flex min-h-28 flex-1 flex-col items-center justify-end gap-2 pb-5 px-5 text-center">
+    <div className="welcome-mark flex min-h-28 flex-1 flex-col items-center justify-end gap-2 px-4 pb-6 text-center">
       <WatchingYokaiMark size={phone ? 88 : 40} />
       <h2 className="ui-page-title">{phone ? 'What’s next?' : 'Start a conversation'}</h2>
     </div>

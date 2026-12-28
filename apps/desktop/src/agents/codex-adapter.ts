@@ -31,6 +31,8 @@ const historyPage = z.object({
   })) })),
 });
 const plainPrompt = z.tuple([z.object({ type: z.literal('text'), text: z.string() })]);
+// How current releases report a new or reused subagent on the parent's thread; `thread/started` is not sent for it.
+const childActivity = z.object({ type: z.literal('subAgentActivity'), kind: z.enum(['started', 'interacted']), agentThreadId: id, agentPath: z.string() });
 const childThread = z.object({ id, parentThreadId: id, agentNickname: z.string().nullish(), preview: z.string() });
 const textInput = (text: string) => ({ type: 'text', text, text_elements: [] });
 
@@ -77,6 +79,8 @@ export function codexAgent(executable: string, workspace: string, additionalDire
   let active: { id?: string; events: ReturnType<typeof codexEvents>; finish(error?: YokaiError): void;
     signal: AbortSignal; queue: Promise<void> } | undefined;
   const children = new Map<string, string>();
+  /** The last turn's events, which a subagent that outlives the turn still reports to. */
+  let latest: ReturnType<typeof codexEvents> | undefined;
 
   function disconnect(error: YokaiError) {
     rpc = undefined;
@@ -104,14 +108,18 @@ export function codexAgent(executable: string, workspace: string, additionalDire
     const { threadId, turnId } = params;
     const run = active;
     if (!run) {
-      if (typeof threadId === 'string' && work.activeChild(threadId) && method === 'turn/completed') {
+      if (typeof threadId !== 'string' || threadId === remote) return;
+      if (method === 'turn/started') {
+        const turn = z.object({ id }).parse(params.turn);
+        if (work.resumeChild(remote, threadId)) children.set(threadId, turn.id);
+      } else if (work.activeChild(threadId) && method === 'turn/completed') {
         const turn = completed.parse(params.turn);
         if (turn.id === children.get(threadId)) {
           children.delete(threadId);
           work.finishChild(threadId, turn.status);
           void terminals(threadId).catch(() => {});
         }
-      }
+      } else if (work.activeChild(threadId) && turnId === children.get(threadId)) latest?.notify(method, params, remote, threadId);
       return;
     }
     if (method === 'thread/started') {
@@ -123,12 +131,12 @@ export function codexAgent(executable: string, workspace: string, additionalDire
     }
     if (typeof threadId !== 'string') return;
     const main = threadId === remote;
-    if (!main && !work.activeChild(threadId)) return;
     if (method === 'turn/started') {
       const turn = z.object({ id }).parse(params.turn);
-      if (!main) children.set(threadId, turn.id);
+      if (!main && !run.signal.aborted && work.resumeChild(remote, threadId)) children.set(threadId, turn.id);
       return;
     }
+    if (!main && !work.activeChild(threadId)) return;
     const expected = main ? run.id : children.get(threadId);
     if (!expected) return;
     if (method === 'turn/completed') {
@@ -142,7 +150,14 @@ export function codexAgent(executable: string, workspace: string, additionalDire
       else if (turn.status === 'interrupted') run.finish(new YokaiError('CANCELLED', 'Codex stopped.'));
       else if (reportsContextOverflow(turn.error?.message) || reportsContextOverflow(turn.error?.codexErrorInfo)) run.finish(new ContextWindowError());
       else run.finish(new YokaiError('INTERNAL', 'Codex could not finish the turn. Check CLI sign-in and model access.'));
-    } else if (turnId === expected && !run.signal.aborted) run.events.notify(method, params, remote, threadId);
+    } else if (turnId === expected && !run.signal.aborted) {
+      const child = main && (method === 'item/started' || method === 'item/completed') && childActivity.safeParse(params.item).data;
+      if (child) {
+        const name = child.agentPath.split('/').at(-1)!;
+        if (child.kind === 'started') work.announceChild(remote, child.agentThreadId, name);
+        else work.nameChild(child.agentThreadId, name);
+      } else run.events.notify(method, params, remote, threadId);
+    }
   }
 
   async function request(method: string, data: unknown) {
@@ -306,7 +321,8 @@ export function codexAgent(executable: string, workspace: string, additionalDire
         };
         endTools = mcp?.beginTurn(turn);
         const done = new Promise<YokaiError | undefined>((finish) => {
-          active = { events: codexEvents(turn, work, usage), finish, signal, queue: Promise.resolve() };
+          latest = codexEvents(turn, work, usage);
+          active = { events: latest, finish, signal, queue: Promise.resolve() };
         });
         const run = active!;
         const result = await server.request('turn/start', { threadId: remote, input, model: selection.current,

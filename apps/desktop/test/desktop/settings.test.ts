@@ -381,7 +381,12 @@ test('settings shape a new thread and a queued message, and clear trust and hist
   await page.keyboard.press('/');
   assert.equal(await settingsSearch.evaluate((element) => element === document.activeElement), true);
   assert.equal(await settingsSearch.inputValue(), '');
+  const marked = page.getByRole('navigation', { name: 'Settings pages' }).locator('[aria-current]');
+  assert.equal(await marked.count(), 1);
   await settingsSearch.fill('theme');
+  // Results come from every page, so none is marked until the search is cleared.
+  await page.getByRole('heading', { name: 'Results for “theme”' }).waitFor();
+  assert.equal(await marked.count(), 0);
   await page.getByRole('radio', { name: 'Light' }).click();
   await page.locator('html[data-theme="light"]').waitFor();
   // A color theme tints the surfaces and fills the primary button, in either mode.
@@ -423,8 +428,8 @@ test('settings shape a new thread and a queued message, and clear trust and hist
 
   await page.getByRole('link', { name: 'Home', exact: true }).click();
   await button('Add project').click();
-  await page.getByRole('textbox', { name: 'Project name' }).fill('Settings workspace');
-  await button('Add folders').click();
+  await page.getByRole('button', { name: /^Choose folders/ }).click();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Settings workspace');
   await button('Create project').click();
   await page.getByRole('heading', { name: 'Settings workspace', level: 1 }).waitFor();
   await button('New thread').click();

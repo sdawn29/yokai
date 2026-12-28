@@ -14,6 +14,14 @@ Open **Settings → Providers**. It must be **Ready** and switched on. If it is 
 
 Check the thread's [access level](access-levels.md). A level marked **· asks** is not available for that agent or model. Cursor follows its own configuration, and every agent has allow rules of its own.
 
+## The setup script failed
+
+The message above the box ends with the script's last lines. Your message is still there and no worktree was kept.
+
+- Run the same commands in a terminal in the project folder. The script runs with `sh`, so aliases and functions from your shell profile do not work.
+- It starts from the last commit, so files that are ignored or not committed are missing. Add ignored ones under **Files to copy**.
+- Change the script in **Settings → Projects**, then send again.
+
 ## Everything waits
 
 An approval, a question or a plan may be open. Threads that need you are at the top of their project with a question mark. Stop the response if you no longer want it.

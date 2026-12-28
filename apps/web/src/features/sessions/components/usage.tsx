@@ -15,25 +15,23 @@ export function price({ amount, currency }: NonNullable<AgentUsage['cost']>) {
   return amount > 0 && amount < 0.01 ? `<${format.format(0.01)}` : format.format(amount);
 }
 
-/** One thing that runs out, by what is used or by what is left of it. Its tone follows what is used either way. */
-function Measure({ name, detail, used, left = false }: { name: string; detail?: string; used: number; left?: boolean }) {
-  const shown = left ? 100 - used : used;
-  const word = left ? 'left' : 'used';
+/** One thing that runs out, by what is used of it. */
+function Measure({ name, detail, used }: { name: string; detail?: string; used: number }) {
   const tone = usageTone(used);
   return <div className="grid gap-1">
     <p className="flex flex-wrap items-baseline gap-x-2"><span className="text-ink">{name}</span>{detail && <span className="text-subtle">{detail}</span>}
-      <span className={`ms-auto font-medium ${tone?.text ?? 'text-ink'}`}>{shown}% {word}</span></p>
-    <Progress aria-label={`${name} ${word}`} value={shown} className="block min-w-0">
+      <span className={`ms-auto font-medium ${tone?.text ?? 'text-ink'}`}>{used}% used</span></p>
+    <Progress aria-label={`${name} used`} value={used} className="block min-w-0">
       <ProgressTrack className="block h-1 overflow-hidden rounded-sm bg-edge">
-        <ProgressIndicator className={`block h-full rounded-sm ${tone?.fill ?? 'bg-muted'}`} style={{ width: `${shown}%` }} />
+        <ProgressIndicator className={`block h-full rounded-sm ${tone?.fill ?? 'bg-muted'}`} style={{ width: `${used}%` }} />
       </ProgressTrack>
     </Progress>
   </div>;
 }
 
-export function LimitRows({ limits, now, left }: { limits: readonly LimitReading[]; now: number; left?: boolean }) {
+export function LimitRows({ limits, now }: { limits: readonly LimitReading[]; now: number }) {
   return limits.map(({ id, name, percent, resetsAt }) =>
-    <Measure key={id} name={name} detail={resetsAt ? resetLabel(resetsAt, now) : undefined} used={percent} left={left} />);
+    <Measure key={id} name={name} detail={resetsAt ? resetLabel(resetsAt, now) : undefined} used={percent} />);
 }
 
 /**
@@ -91,8 +89,8 @@ export function ContextLine({ usage }: { usage: AgentUsage }) {
   </Collapsible>;
 }
 
-/** The composer's circle: the context that is left, so it starts full and empties. It opens what is left of everything else. */
-export function UsageLeft({ usage, limits, now, onBreakdown }: {
+/** The composer's circle: the context that is used, so it starts empty and fills. It opens what is used of everything else. */
+export function UsageCircle({ usage, limits, now, onBreakdown }: {
   usage: AgentUsage;
   limits: readonly LimitReading[];
   now: number;
@@ -101,19 +99,18 @@ export function UsageLeft({ usage, limits, now, onBreakdown }: {
 }) {
   const [open, setOpen] = useState(false);
   const used = contextPercent(usage);
-  const left = 100 - used;
   return <Popover presentation="auto" open={open} onOpenChange={setOpen}>
-    <PopoverTrigger render={<IconButton label={`Context ${left}% left`} data-open={open || undefined}>
+    <PopoverTrigger render={<IconButton label={`Context ${used}% used`} data-open={open || undefined}>
       <svg aria-hidden="true" viewBox="0 0 16 16" className={`size-4 -rotate-90 ${usageTone(used)?.text ?? 'text-muted'}`} fill="none" stroke="currentColor" strokeWidth="2">
         <circle cx="8" cy="8" r="6" className="opacity-25" />
-        {left > 0 && <circle cx="8" cy="8" r="6" pathLength="100" strokeDasharray={`${left} 100`} />}
+        {used > 0 && <circle cx="8" cy="8" r="6" pathLength="100" strokeDasharray={`${used} 100`} />}
       </svg>
     </IconButton>} />
     <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12}
       className="ui-overlay-surface ui-popup-motion ui-edge z-50 grid w-72 max-w-[calc(100vw-1.5rem)] gap-2 rounded-overlay p-3 text-xs text-muted tabular-nums shadow-overlay">
-      <PopoverTitle className="m-0 text-ui font-semibold text-ink">Usage left</PopoverTitle>
-      <Measure name="Context" detail={`${compact.format(Math.max(0, usage.size - usage.used))} of ${compact.format(usage.size)}`} used={used} left />
-      <LimitRows limits={limits} now={now} left />
+      <PopoverTitle className="m-0 text-ui font-semibold text-ink">Usage</PopoverTitle>
+      <Measure name="Context" detail={`${compact.format(usage.used)} of ${compact.format(usage.size)}`} used={used} />
+      <LimitRows limits={limits} now={now} />
       {onBreakdown && <Button className="-mx-2 -mb-1 justify-between! gap-2 px-2! text-xs hover:bg-selected" onClick={() => { setOpen(false); onBreakdown(); }}>
         Context breakdown<ArrowRightIcon size={12} /></Button>}
     </PopoverContent>

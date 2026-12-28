@@ -1,6 +1,7 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { YokaiError } from '@yokai/workbench-contract';
 import type { AgentSessionView, ThreadWorktree } from '@yokai/workbench-contract';
 import { BranchIcon, Button, CircleCheckIcon, EmptyState, Loading, Notice, RetryIcon, TrashIcon, WorktreeIcon, ConfirmDialog } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
@@ -64,9 +65,18 @@ export function RemoveWorktree({ session }: { session: AgentSessionView }) {
   </ConfirmDialog>;
 }
 
-export const useRestoreWorktree = (sessionId: string) => useMutation({
-  mutationKey: ['restore-worktree', sessionId], mutationFn: () => workbenchClient.agents.restoreWorktree(sessionId),
-});
+/** Restoring runs the project's setup script, which may take minutes, so it can be cancelled. */
+export function useRestoreWorktree(sessionId: string) {
+  const running = useRef<AbortController>(undefined);
+  const { mutate, isPending, error } = useMutation({
+    mutationKey: ['restore-worktree', sessionId],
+    mutationFn: () => {
+      running.current = new AbortController();
+      return workbenchClient.agents.restoreWorktree(sessionId, { signal: running.current.signal });
+    },
+  });
+  return { mutate, isPending, cancel: () => running.current?.abort(), error: error instanceof YokaiError && error.code === 'CANCELLED' ? null : error };
+}
 
 /** Takes the Changes tab's place while the thread has no checkout. */
 export function WorktreeRemoved({ sessionId, worktree }: { sessionId: string; worktree: { branch: string; removed: { base?: string; commits: number } } }) {
@@ -76,7 +86,8 @@ export function WorktreeRemoved({ sessionId, worktree }: { sessionId: string; wo
   return <section aria-label="Changes" className="grid h-full min-h-0 content-center overflow-auto">
     <EmptyState icon={<WorktreeIcon size={16} />} title="Worktree removed"
       description={removed.commits ? `Its ${removed.commits === 1 ? 'commit is' : `${removed.commits} commits are`} on ${branch}.` : `Its commits are in ${removed.base ?? 'the project’s branch'}.`}
-      action={<Button variant="secondary" disabled={restore.isPending} onClick={() => restore.mutate()}><RetryIcon size={16} />Restore worktree</Button>} />
+      action={restore.isPending ? <Button variant="secondary" onClick={restore.cancel}>Cancel</Button>
+        : <Button variant="secondary" onClick={() => restore.mutate()}><RetryIcon size={16} />Restore worktree</Button>} />
     {restore.isPending && <Loading size="line" className="justify-self-center">Restoring worktree</Loading>}
     {restore.error && <Notice className="m-3" title="The worktree was not restored">{restore.error.message}</Notice>}
   </section>;

@@ -23,8 +23,8 @@ test('Claude Code advertises its models, and receives every project root', { tim
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const log = page.getByRole('log', { name: 'Agent conversation' });
   await button('Add project').click();
-  await page.getByRole('textbox', { name: 'Project name' }).fill('Claude workspace');
-  await button('Add folders').click();
+  await page.getByRole('button', { name: /^Choose folders/ }).click();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Claude workspace');
   await button('Create project').click();
   await page.getByRole('heading', { name: 'Claude workspace', level: 1 }).waitFor();
 
@@ -72,8 +72,8 @@ test('Claude access levels, plan approval and the size notice work in a thread',
   };
 
   await button('Add project').click();
-  await page.getByRole('textbox', { name: 'Project name' }).fill('Mode workspace');
-  await button('Add folders').click();
+  await page.getByRole('button', { name: /^Choose folders/ }).click();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Mode workspace');
   await button('Create project').click();
   await page.getByRole('heading', { name: 'Mode workspace', level: 1 }).waitFor();
   await button('New thread').click();
@@ -150,8 +150,8 @@ test('images and text files go with a message, from the picker, a paste or a dro
   const pixel = await page.screenshot({ clip: { x: 60, y: 0, width: 220, height: 140 } });
 
   await button('Add project').click();
-  await page.getByRole('textbox', { name: 'Project name' }).fill('Attachment workspace');
-  await button('Add folders').click();
+  await page.getByRole('button', { name: /^Choose folders/ }).click();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Attachment workspace');
   await button('Create project').click();
   await page.getByRole('heading', { name: 'Attachment workspace', level: 1 }).waitFor();
   await button('New thread').click();
@@ -237,8 +237,8 @@ test('Summary shows the context and cost the agent reports', { timeout: 40_000 }
   const button = (name: string) => page.getByRole('button', { name, exact: true });
 
   await button('Add project').click();
-  await page.getByRole('textbox', { name: 'Project name' }).fill('Meter workspace');
-  await button('Add folders').click();
+  await page.getByRole('button', { name: /^Choose folders/ }).click();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Meter workspace');
   await button('Create project').click();
   await page.getByRole('heading', { name: 'Meter workspace', level: 1 }).waitFor();
   await button('New thread').click();
@@ -247,19 +247,19 @@ test('Summary shows the context and cost the agent reports', { timeout: 40_000 }
   await button('Send message').click();
   await page.getByRole('log', { name: 'Agent conversation' }).getByText(/Counted\./).waitFor();
 
-  // The circle under the composer says what is left, and opens the rest of what runs out.
-  await button('Context 65% left').click();
-  const left = page.getByRole('dialog', { name: 'Usage left' });
-  await left.getByText('130K of 200K', { exact: true }).waitFor();
-  assert.equal(await left.getByRole('progressbar', { name: 'Context left' }).getAttribute('aria-valuenow'), '65');
-  assert.equal(await left.getByRole('progressbar', { name: '5-hour limit left' }).getAttribute('aria-valuenow'), '75');
-  assert.equal(await left.getByRole('progressbar', { name: 'Weekly limit left' }).getAttribute('aria-valuenow'), '88');
-  await capture(page, 'usage-left.png');
+  // The circle under the composer says what is used, and opens the rest of what runs out.
+  await button('Context 35% used').click();
+  const popover = page.getByRole('dialog', { name: 'Usage', exact: true });
+  await popover.getByText('70K of 200K', { exact: true }).waitFor();
+  assert.equal(await popover.getByRole('progressbar', { name: 'Context used' }).getAttribute('aria-valuenow'), '35');
+  assert.equal(await popover.getByRole('progressbar', { name: '5-hour limit used' }).getAttribute('aria-valuenow'), '25');
+  assert.equal(await popover.getByRole('progressbar', { name: 'Weekly limit used' }).getAttribute('aria-valuenow'), '12');
+  await capture(page, 'usage-popover.png');
   await page.keyboard.press('Escape');
-  await left.waitFor({ state: 'hidden' });
-  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Context 65% left');
-  await button('Context 65% left').click();
-  await left.getByRole('button', { name: 'Context breakdown' }).click();
+  await popover.waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Context 35% used');
+  await button('Context 35% used').click();
+  await popover.getByRole('button', { name: 'Context breakdown' }).click();
   const usage = page.getByRole('region', { name: 'Usage', exact: true });
   await usage.getByRole('button', { name: 'Context 70K of 200K 35% used' }).waitFor();
   await usage.getByRole('img', { name: 'Context: Messages 55K, System tools 12K, System prompt 3K, Kept for compaction 20K, Free 110K' }).waitFor();
@@ -273,7 +273,7 @@ test('Summary shows the context and cost the agent reports', { timeout: 40_000 }
   // Nearly full is the circle's to say, and a plan limit the Summary button's while the card is shut.
   await page.getByRole('textbox', { name: 'Message' }).fill('fill context');
   await button('Send message').click();
-  await button('Context 12% left').waitFor();
+  await button('Context 88% used').waitFor();
   await button('Summary').click();
   await button('Summary').waitFor();
   await page.getByRole('textbox', { name: 'Message' }).fill('use limit');
@@ -311,8 +311,8 @@ test('Claude questions are answered or skipped from the card and kept in the rep
   };
 
   await button('Add project').click();
-  await page.getByRole('textbox', { name: 'Project name' }).fill('Question workspace');
-  await button('Add folders').click();
+  await page.getByRole('button', { name: /^Choose folders/ }).click();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Question workspace');
   await button('Create project').click();
   await page.getByRole('heading', { name: 'Question workspace', level: 1 }).waitFor();
   await button('New thread').click();

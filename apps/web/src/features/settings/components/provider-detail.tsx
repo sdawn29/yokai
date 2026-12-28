@@ -66,7 +66,7 @@ export function ProviderDetail({ provider, settings, setup, busy, saved, onChang
     }]),
   ];
 
-  return <section aria-label={name} className="provider-detail min-w-0 py-3 @2xl:ps-6">
+  return <section aria-label={name} className="provider-detail min-w-0 py-3 @2xl:ps-4">
     <div className="flex min-h-12 flex-wrap items-center gap-3">
       <span className="ui-emblem"><AgentLogo provider={provider} size={16} /></span>
       <div className="min-w-0 flex-1">

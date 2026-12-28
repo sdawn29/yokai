@@ -48,7 +48,7 @@ export function PendingApproval({ approval, provider, disabled, stop, kept, onAn
     }}
     footer={<>
       {kept && <DraftKept />}
-      {view && details && <Button variant="ghost" aria-expanded={full} className="me-auto gap-1 ps-1! text-xs font-normal text-muted" onClick={() => setFull(!full)}>
+      {view && details && <Button variant="ghost" aria-expanded={full} className="me-auto gap-1 ps-1! text-xs @max-lg:basis-full @max-lg:justify-start font-normal text-muted" onClick={() => setFull(!full)}>
         <ChevronRightIcon size={12} className={`motion-safe:transition-transform ${full ? 'rotate-90' : ''}`} />Full request
       </Button>}
       <Button variant="ghost" aria-keyshortcuts="Escape" disabled={disabled} onClick={() => onAnswer(false)}>
@@ -134,8 +134,8 @@ function FileChange({ path, movedTo, diff }: NonNullable<View['files']>[number])
     <div className="rule-b flex min-w-0 items-center gap-2 px-3 py-2">
       <FileTypeIcon path={movedTo ?? path} />
       <span className="min-w-0 wrap-anywhere">{path}{movedTo && <> → {movedTo}</>}</span>
-      <span className="ms-auto shrink-0 tabular-nums">
-        <span className="text-positive">+{count('+')}</span> <span className="text-danger">−{count('-')}</span>
+      <span className="ms-auto flex shrink-0 gap-1 tabular-nums">
+        <span className="text-positive">+{count('+')}</span><span className="text-danger">−{count('-')}</span>
       </span>
     </div>
     <div className="py-1">

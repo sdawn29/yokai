@@ -26,6 +26,7 @@ import { ProjectOverview } from './components/project-overview';
 import { useUpdateAgentSession } from './data/agent-mutations';
 import { useAgentSnapshot } from './data/agent-queries';
 import { HomeUtility } from './components/home-utility';
+import { ProjectActions } from './components/project-actions';
 import { SummaryButton, SummaryPanel } from './components/summary-panel';
 import type { ActivityFileRequest } from './components/activity-file-preview';
 import { useSessionPreview } from './preview-state';
@@ -393,6 +394,11 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     actions={!phone && workspaceSessionId && agent && <>
       {waiting ? <StatusLabel indicator="attention" tint>Needs you</StatusLabel>
         : latestAgentTurn?.status === 'running' && <StatusLabel indicator="running" tint>Working</StatusLabel>}
+      {desktop && !agent.worktree?.removed && <ProjectActions project={sessionProject} onRun={(command) => {
+        setPaneError(undefined);
+        void runInTerminal(agent.id, command).catch((error: unknown) =>
+          setPaneError({ sessionId: agent.id, message: error instanceof Error ? error.message : 'Could not run the action.' }));
+      }} />}
       <ThreadActions key={agent.id} session={agent} onShow={showTab}
         onError={(message) => setPaneError({ sessionId: agent.id, message })} />
       {!agent.machine && <SummaryButton session={agent} open={summaryOpen} waiting={waiting} onToggle={() => setSummaryOpen(!summaryOpen)} />}

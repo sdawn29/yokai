@@ -30,7 +30,7 @@ function Section({ label, aside, children }: { label: string; aside?: ReactNode;
 }
 
 function Counts({ added, removed }: { added: number; removed: number }) {
-  return <span className="flex shrink-0 gap-2 tabular-nums">
+  return <span className="flex shrink-0 gap-1 tabular-nums">
     <span className="text-positive">+{added}</span>{removed > 0 && <span className="text-danger">−{removed}</span>}
   </span>;
 }
@@ -74,7 +74,7 @@ function Usage({ session, provider }: { session: AgentSessionView; provider: str
   const { usage } = session;
   if (!usage && !readings.length) return null;
   return <Section label="Usage">
-    <div className="grid gap-2 px-2 py-1 text-xs text-muted tabular-nums">
+    <div className="grid gap-2 px-2 pb-1 text-xs text-muted tabular-nums">
       {usage && <ContextLine usage={usage} />}
       <LimitRows limits={readings} now={now} />
       {usage?.cost && <p className="flex flex-wrap justify-between gap-x-3" title={`By ${provider}’s count`}>
@@ -145,7 +145,7 @@ export function SummaryPanel({ session, scope, leaving, onClose, onOpenActivity,
       <Section label="Environment" aside={session.worktree ? <><WorktreeIcon size={12} />Worktree</> : <><LaptopIcon size={12} />Local</>}>
         <ul>
           <li data-row="" className={rowClass}>
-            <RowIcon>{session.provider === 'mock' ? <GhostIcon size={16} /> : <AgentLogo provider={session.provider} />}</RowIcon>
+            <RowIcon>{session.provider === 'mock' ? <GhostIcon size={16} /> : <AgentLogo provider={session.provider} size={16} />}</RowIcon>
             <span data-row-text="" className="min-w-0 flex-1 font-medium wrap-anywhere">{agentProviderNames[session.provider]}</span>
             {session.model && <span className="shrink-0 text-xs text-subtle">{session.model.name}</span>}
           </li>

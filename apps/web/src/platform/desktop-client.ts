@@ -138,7 +138,7 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
         const parsed = agentUpdateSchema.safeParse(value);
         if (parsed.success) listener(parsed.data);
       }),
-      create: (args) => call('createAgentSession', args),
+      create: (args, options) => args.worktree ? run((requestId) => call('createAgentSession', { ...args, requestId }), options) : call('createAgentSession', args),
       fork: (args, options) => run((requestId) => call('forkAgentSession', { ...args, requestId }), options),
       resume: (args) => call('resumeAgentSession', args),
       send: (args) => call('sendAgentPrompt', args),

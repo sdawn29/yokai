@@ -107,7 +107,8 @@ export interface WorkbenchClient {
     listAgentModels(provider: Actions['listAgentModels']['args']['provider'], projectId?: string, options?: RequestOptions, machineId?: string): Promise<Actions['listAgentModels']['result']>;
     previewModel(args: Omit<Actions['previewAgentModel']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['previewAgentModel']['result']>;
     subscribe(listener: (update: AgentUpdate) => void): () => void;
-    create(args: Actions['createAgentSession']['args']): Promise<string | null>;
+    /** Only one with a worktree can be cancelled, as nothing else takes long. */
+    create(args: Omit<Actions['createAgentSession']['args'], 'requestId'>, options?: RequestOptions): Promise<string | null>;
     fork(args: Omit<Actions['forkAgentSession']['args'], 'requestId'>, options?: RequestOptions): Promise<string>;
     resume(args: Actions['resumeAgentSession']['args']): Promise<null>;
     previewMove(sessionId: string): Promise<Actions['previewThreadMove']['result']>;

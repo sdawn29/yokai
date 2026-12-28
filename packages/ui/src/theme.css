@@ -405,6 +405,12 @@
     @apply appearance-none rounded-field ui-squircle border border-solid border-transparent bg-inset text-ui text-ink caret-ink placeholder:text-muted motion-safe:transition-colors;
   }
 
+  /* The browser's own clear button, drawn with the app's cross. */
+  .ui-search::-webkit-search-cancel-button {
+    @apply size-4 cursor-pointer appearance-none bg-subtle hover:bg-ink;
+    mask: url("./glyphs/x.svg?no-inline") center / contain no-repeat;
+  }
+
   /* A field is a fill with no resting edge; only an error draws a hairline. */
   .ui-input[data-invalid] {
     border-color: var(--color-danger);
@@ -634,6 +640,7 @@
   opacity: 1;
   &:not([data-slot="popover-content"]) { padding-inline: 0.75rem; }
   &[data-slot="dialog-content"] { padding-inline: 1.25rem; }
+  &.ui-dialog-sections { padding-inline: 0; }
   /* Search keeps its height, so that it does not jump with every letter. */
   &.ui-command {
     inset: auto 0 0;

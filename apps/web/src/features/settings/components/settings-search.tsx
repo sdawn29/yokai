@@ -39,7 +39,7 @@ export function SettingsSearch({ query, onOpen }: { query: string; onOpen(page: 
     {results.length === 0 && elsewhere.length === 0 && <EmptyState icon={<SearchIcon size={16} />} title="No setting matches" description="Try a shorter word." />}
     {results.map(({ page, groups: found }) => <div key={page} className="grid min-w-0 gap-3">
       <div className="setting-heading flex items-center justify-between gap-2">
-        <h2 className="text-heading font-semibold">{pages[page].title}</h2>
+        <h2 className="text-sm font-semibold">{pages[page].title}</h2>
         <IconButton label={`Open ${pages[page].title}`} onClick={() => onOpen(page)}><ChevronRightIcon size={16} /></IconButton>
       </div>
       <SettingSections><SettingGroups groups={found} prefix={'result-' + page} /></SettingSections>

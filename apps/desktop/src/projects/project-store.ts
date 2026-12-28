@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { open, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { projectFolderId, projectFolderLimit, projectId, projectLimit, projectName, projectNameLimit, YokaiError } from '@yokai/workbench-contract';
-import type { Project, ProjectFolder } from '@yokai/workbench-contract';
+import { projectEnvironment, projectFolderId, projectFolderLimit, projectId, projectLimit, projectName, projectNameLimit, YokaiError } from '@yokai/workbench-contract';
+import type { Project, ProjectEnvironment, ProjectFolder } from '@yokai/workbench-contract';
 import { z } from 'zod';
 import { projectStorage } from '../config/constants';
 import type { WorkbenchDatabase } from '../storage/workbench-database';
@@ -12,6 +12,7 @@ const storedFolder = z.strictObject({ id: projectFolderId, root: storedRoot });
 export const storedProject = z.strictObject({
   id: projectId, name: projectName,
   folders: z.array(storedFolder).min(1).max(projectFolderLimit),
+  environment: projectEnvironment.optional(),
 });
 const projectFile = z.discriminatedUnion('version', [
   z.strictObject({
@@ -31,9 +32,12 @@ export function describeFolder({ id, root }: StoredFolder): ProjectFolder {
   };
 }
 
-function describeProject({ id, name, folders }: StoredProject): Project {
-  return { id, name, folders: folders.map(describeFolder) };
+function describeProject({ folders, ...project }: StoredProject): Project {
+  return { ...project, folders: folders.map(describeFolder) };
 }
+
+/** Nothing to keep is kept as nothing. */
+const kept = (environment?: ProjectEnvironment) => environment && Object.values(environment).some((part) => part !== undefined) ? environment : undefined;
 
 async function directory(folder: string) {
   try {
@@ -77,12 +81,12 @@ export class ProjectStore {
     });
   }
 
-  add(name: string, folderIds: string[]) {
+  add(name: string, folderIds: string[], environment?: ProjectEnvironment) {
     return this.write(async () => {
       const folders = this.selectedFolders(folderIds);
       await Promise.all(folders.map((folder) => this.checkFolder(folder)));
       if (this.storage.listProjects().length >= projectLimit) throw new YokaiError('BUSY', 'The project limit has been reached.');
-      const project = { id: randomUUID(), name, folders };
+      const project = { id: randomUUID(), name, folders, ...(kept(environment) && { environment }) };
       this.storage.addProject(project);
       this.draft.clear();
       return describeProject(project);
@@ -97,14 +101,13 @@ export class ProjectStore {
   /** Replaces a project's folders with ones it already has or the picker just chose. */
   update(id: string, folderIds: string[], before: (roots: readonly string[]) => void) {
     return this.write(async () => {
-      const project = this.storage.listProjects().find((item) => item.id === id);
-      if (!project) throw new YokaiError('NOT_FOUND', 'This project is unavailable.');
-      const kept = new Map(project.folders.map((folder) => [folder.id, folder]));
+      const project = this.find(id);
+      const current = new Map(project.folders.map((folder) => [folder.id, folder]));
       const byPath = new Map<string, StoredFolder>();
       for (const folderId of folderIds) {
-        const folder = kept.get(folderId) ?? this.selectedFolders([folderId])[0]!;
+        const folder = current.get(folderId) ?? this.selectedFolders([folderId])[0]!;
         // A folder picked again is the one the project already has.
-        if (!kept.has(folderId)) await this.checkFolder(folder);
+        if (!current.has(folderId)) await this.checkFolder(folder);
         const same = project.folders.find(({ root }) => root === folder.root);
         byPath.set(folder.root, same ?? folder);
       }
@@ -115,6 +118,19 @@ export class ProjectStore {
       this.draft.clear();
       return describeProject(next);
     });
+  }
+
+  /** Replaces what new worktrees get and the actions of the project's threads. */
+  setEnvironment(id: string, environment: ProjectEnvironment) {
+    return this.write(async () => {
+      const next = { ...this.find(id), environment: kept(environment) };
+      this.storage.updateProject(next);
+      return describeProject(next);
+    });
+  }
+
+  environment(id: string) {
+    return this.write(async () => this.find(id).environment);
   }
 
   /** The folders a thread started with, each still where it was. */
@@ -134,10 +150,15 @@ export class ProjectStore {
 
   withSourceFolders<T>(id: string, inspect: (folders: readonly StoredFolder[]) => Promise<T>) {
     return this.write(async () => {
-      const project = this.storage.listProjects().find((item) => item.id === id);
-      if (!project) throw new YokaiError('NOT_FOUND', 'This project is unavailable.');
+      const project = this.find(id);
       return inspect(project.folders);
     });
+  }
+
+  private find(id: string) {
+    const project = this.storage.listProjects().find((item) => item.id === id);
+    if (!project) throw new YokaiError('NOT_FOUND', 'This project is unavailable.');
+    return project;
   }
 
   private selectedFolders(ids: string[]) {
