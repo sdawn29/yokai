@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { yokaiContext } from './yokai-context';
 import { YokaiError } from '@yokai/workbench-contract';
-import type { AccessLevel, AgentModels, AgentModelSettings, AgentUsage } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentModels, AgentModelSettings, AgentUsage, PlanLimits } from '@yokai/workbench-contract';
 import { acpLimits } from '../config/constants';
 import type { AgentThread, TurnContext } from './adapter';
 import type { ToolRegistry } from './agent-tools';
@@ -10,6 +10,7 @@ import { codexRpc } from './codex-rpc';
 import type { CodexRpc } from './codex-rpc';
 import { codexModels } from './codex-models';
 import { codexEvents } from './codex-events';
+import { codexLimits } from './codex-usage';
 import { CodexWork, terminal } from './codex-work';
 import { ContextWindowError, reportsContextOverflow } from './context-window';
 
@@ -66,6 +67,8 @@ export function codexAgent(executable: string, workspace: string, additionalDire
   const roots = [workspace, ...additionalDirectories];
   const work = new CodexWork();
   let usage: ((usage: AgentUsage) => void) | undefined;
+  let reportLimits: ((limits: PlanLimits) => void) | undefined;
+  const limits = codexLimits();
   let mcp: Awaited<ReturnType<typeof startAgentMcp>>;
   let catalog: Awaited<ReturnType<typeof codexModels>>;
   let selection: AgentModels;
@@ -91,6 +94,11 @@ export function codexAgent(executable: string, workspace: string, additionalDire
   }
 
   function notify(method: string, data: unknown) {
+    if (method === 'account/rateLimits/updated') {
+      const report = limits(data);
+      if (report) reportLimits?.(report);
+      return;
+    }
     if (!remote || !data) return;
     const params = record.parse(data);
     const { threadId, turnId } = params;
@@ -189,6 +197,11 @@ export function codexAgent(executable: string, workspace: string, additionalDire
       if (selection.current !== response.model) throw new YokaiError('INVALID_OUTPUT', 'Codex did not confirm the selected model.');
       remote = response.thread.id;
       modelsChanged(selection);
+      // An account without a plan refuses this.
+      if (reportLimits) void server.request('account/rateLimits/read', undefined, record).then((answer) => {
+        const report = limits(answer, true);
+        if (report && server === rpc) reportLimits?.(report);
+      }).catch(() => {});
       return server;
     } catch (error) {
       server.close();
@@ -198,6 +211,7 @@ export function codexAgent(executable: string, workspace: string, additionalDire
 
   return {
     watchUsage(listener) { usage = listener; },
+    watchLimits(listener) { reportLimits = listener; },
     watchWork(listener) { work.watch(listener); },
     async stopWork(id) {
       if (!rpc || !remote) throw new YokaiError('NOT_FOUND', 'No connected task.');

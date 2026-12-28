@@ -376,13 +376,35 @@ export type AgentCommand = z.infer<typeof agentCommand>;
 export const agentCommandSchema = agentCommand;
 
 const tokenCount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+/** What can fill a context window. Claude Code names the first seven, and Codex only says how its last request was counted. */
+export const contextParts = ['messages', 'system_tools', 'mcp_tools', 'system_prompt', 'memory_files', 'skills', 'other',
+  'cached_input', 'new_input', 'output'] as const;
+export type ContextPart = typeof contextParts[number];
 /** What the agent last said it holds in context and has cost. Yokai estimates neither. */
 export const agentUsageSchema = z.strictObject({
   used: tokenCount,
   size: tokenCount.positive(),
+  /** What `used` is made of. The parts add up to it. */
+  parts: z.array(z.strictObject({ part: z.enum(contextParts), tokens: tokenCount.positive() })).min(1).max(contextParts.length).optional(),
+  /** Kept free by the agent to compact into. */
+  reserved: tokenCount.positive().optional(),
   cost: z.strictObject({ amount: z.number().nonnegative().max(1e9), currency: z.string().regex(/^[A-Za-z]{1,16}$/) }).optional(),
 });
 export type AgentUsage = z.infer<typeof agentUsageSchema>;
+
+/** One window of a subscription's allowance. */
+const planLimit = z.strictObject({
+  /** The percentage used. 100 is reached. */
+  used: z.number().min(0).max(100),
+  /** In milliseconds. The reading says nothing after this. */
+  resetsAt: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+});
+/** What an agent said its account has used of its plan: over 5 hours, and over a week. */
+export const planLimitsSchema = z.strictObject({ session: planLimit.optional(), week: planLimit.optional() });
+export type PlanLimits = z.infer<typeof planLimitsSchema>;
+/** One reading for each agent, as every thread of an agent shares its account. Not saved. */
+const agentPlanLimits = z.strictObject({ claude: planLimitsSchema.optional(), codex: planLimitsSchema.optional() });
+export type AgentPlanLimits = z.infer<typeof agentPlanLimits>;
 
 /** One thing a subagent did, as its agent reported it: a tool call, a thought or something it said. */
 const workStep = z.discriminatedUnion('kind', [
@@ -451,6 +473,7 @@ export const agentSnapshotSchema = z.strictObject({
   claudeAvailable: z.boolean(),
   cursorAvailable: z.boolean(),
   nativeModels: nativeModels.optional(),
+  limits: agentPlanLimits.optional(),
   sessions: z.array(agentSessionSchema),
   historyError: z.string().max(256).optional(),
 });
@@ -489,6 +512,7 @@ const sessionView = agentSessionSchema.extend({
 const viewMachine = z.strictObject({
   id: z.uuid(), name: z.string().max(40), state: machineState,
   grokAvailable: z.boolean(), codexAvailable: z.boolean(), claudeAvailable: z.boolean(), cursorAvailable: z.boolean(),
+  limits: agentPlanLimits.optional(),
 });
 export type ViewMachine = z.infer<typeof viewMachine>;
 export const agentViewSchema = agentSnapshotSchema.extend({ sessions: z.array(sessionView), machines: z.array(viewMachine).max(20).optional() });

@@ -23,6 +23,10 @@ import { catalogFacts, machineFacts, planFact, workFact } from './composer-statu
 import type { Fact } from './composer-status';
 import { WhereControl } from './git/where-control';
 import { SessionComposer } from './session-composer';
+import { UsageLeft } from './usage';
+import { usePlanLimits } from '../data/use-plan-limits';
+import { limitWarning } from '../usage-left';
+import { useLayout } from '../../../app/layout-state';
 import { AgentReply, UserMessage } from './conversation-bubbles';
 import { ReplyContext } from './markdown/context';
 import { MarkdownReply } from './markdown/markdown-reply';
@@ -48,7 +52,7 @@ const scenarios = [
   { value: 'failure', label: 'Simulate failure' },
 ];
 
-export function AgentConversation({ session, grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, openFile, viewChanges, openPath, openSubagents, openSummary, runCommand }: {
+export function AgentConversation({ session, grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, openFile, viewChanges, openPath, openSubagents, openSummary, summaryOpen, runCommand }: {
   session: AgentSessionView;
   grokAvailable: boolean;
   codexAvailable: boolean;
@@ -60,6 +64,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   /** Opens a file a reply links to. */
   openPath(path: string, line?: number): void;
   openSummary(): void;
+  summaryOpen: boolean;
   /** Shows the Subagents tab. */
   openSubagents(): void;
   /** Absent where there is no terminal. */
@@ -182,7 +187,8 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
     ? () => actions.mutate({ type: 'stop', args: { sessionId: session.id, turnId: active.id } }) : undefined;
   useShortcut('composer.stop', stop);
   const stopHint = useHint('composer.stop');
-  const stopButton = <IconButton danger label="Stop response" shortcut={stopHint.text} aria-keyshortcuts={stopHint.aria} disabled={!stop}
+  // Its tooltip opens downwards, clear of the status line right above it.
+  const stopButton = <IconButton danger side="bottom" label="Stop response" shortcut={stopHint.text} aria-keyshortcuts={stopHint.aria} disabled={!stop}
     onClick={() => {
       // The button leaves with the turn. The field is not there while a request is.
       (asked ? log : composerInput).current?.focus();
@@ -292,6 +298,12 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   }
 
   const [where, setWhere] = useState<WhereView>();
+  const chooseAgent = useRef<() => void>(null);
+  const { readings: limits, now } = usePlanLimits(session);
+  const dismissedLimits = useSessionPreview((state) => state.dismissedLimits);
+  const dismissLimit = useSessionPreview((state) => state.dismissLimit);
+  const setBreakdownOpen = useLayout((state) => state.setBreakdownOpen);
+  const canChooseModel = !busy && !pickerLocked && (!isMock || groups.length > 1);
   const removeQueued = () => actions.mutate({ type: 'queue', args: { sessionId: session.id, prompt: null } });
   const reconnect = () => {
     composerInput.current?.focus();
@@ -321,6 +333,14 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
     ...(actions.isPending && actions.variables?.type === 'resume' ? [{ id: 'resuming', tone: 'busy' as const, text: `Reconnecting to ${providerName}` }] : []),
     ...(steering.error && (steering.variables?.type === 'steer' || steering.variables?.type === 'queue') ? [{ id: 'steering', tone: 'danger' as const, text: steering.error.message }] : []),
     ...((canSteer || queueing) && attachments?.length ? [{ id: 'files', tone: 'caution' as const, text: 'Remove files to send a message now, or send them after this response.' }] : []),
+    ...limits.flatMap((limit): Fact[] => {
+      const warning = limitWarning(limit, providerName, now);
+      const id = `limit:${elsewhere?.id ?? ''}:${session.provider}:${limit.id}`;
+      if (!warning || (!warning.reached && (dismissedLimits[id] ?? 0) > now)) return [];
+      return [{ id, text: warning.text, ...(warning.reached
+        ? { tone: 'danger', ...(canChooseModel && { actions: [{ label: 'Switch agent', run: () => chooseAgent.current?.() }] }) }
+        : { tone: 'caution', remove: { label: 'Dismiss', run: () => dismissLimit(id, limit.resetsAt ?? Infinity) } }) }];
+    }),
     ...(session.queued ? [{ id: 'queued', tone: 'queued' as const, name: active ? 'Queued' : 'Queued, not sent', text: session.queued,
       actions: [{ label: 'Edit', name: 'Edit queued message', run: () => {
         editPrompt(session.queued!);
@@ -449,7 +469,9 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
     </p>
     {/* Seen on the call it was for, so it is only said here. */}
     {decision && !asked && <p role="status" className="sr-only">{decision}</p>}
-    <SessionComposer history={prompts}
+    <SessionComposer history={prompts} modelOpener={chooseAgent}
+      usage={session.usage && <UsageLeft usage={session.usage} limits={limits} now={now}
+        onBreakdown={session.usage.parts && !elsewhere && (phone || !summaryOpen) ? () => { setBreakdownOpen(true); openSummary(); } : undefined} />}
       request={approval && active ? <PendingApproval key={approval.id} approval={approval} disabled={actions.isPending}
         provider={active.provider ?? session.provider} stop={stopButton} kept={kept}
         onAnswer={(approve, acceptEdits) => {
@@ -471,7 +493,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       }} slash={{
         projectId: elsewhere ? undefined : session.projectId, agent: providerUnavailable || elsewhere ? undefined : session.provider, agentCommands: session.commands,
         deletableSessionId: active ? undefined : session.id,
-        canChooseModel: !busy && !pickerLocked && (!isMock || groups.length > 1),
+        canChooseModel,
         models: { groups, value: modelValue, settings: session.modelSettings, onChoose: chooseModel },
       }}
       access={accessChoice}

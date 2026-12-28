@@ -17,6 +17,16 @@
 :root[data-theme-changing] * { transition: none !important; }
 :root:not([data-theme="light"]) .logo-dark, :root[data-theme="light"] .logo-light { filter: invert(1); }
 
+/* What fills a context window. The order is fixed, and neighbors stay apart for color-blind readers in both modes. Codex uses the first three. */
+:root {
+  --part-messages: #338ced; --part-system-tools: #00a888; --part-mcp-tools: #e76624; --part-system-prompt: #9887ef; --part-memory-files: #e24d8b;
+  --part-skills: #0aac23; --part-other: var(--color-muted);
+  --part-cached-input: var(--part-messages); --part-new-input: var(--part-system-tools); --part-output: var(--part-mcp-tools);
+}
+:root[data-theme="light"] {
+  --part-messages: #257de0; --part-system-tools: #00b894; --part-mcp-tools: #f47230; --part-system-prompt: #6a4ce2; --part-memory-files: #ee7fac; --part-skills: #008a17;
+}
+
 /* Scroll bars float over the content and take no room: the native ones are off and overlayScrollbars draws a pill while an area scrolls. */
 * { scrollbar-width: none; }
 .scroll-layer {
@@ -253,7 +263,7 @@
 
   .workspace-shell :is(.workspace-main, #workbench-sidebar, .utility-pane) { @apply min-h-0; }
   .conversation-column { @apply mx-auto w-full max-w-208 px-4 sm:px-5 md:px-8; }
-  /* Beside Stop and Queue there is no room for how far the agent may go, whose icon has its color. */
+  /* Beside where it runs and the model there is no room for how far the agent may go, whose icon has its color. */
   @container (max-width: 24rem) {
     .session-composer .ui-chip-words { @apply sr-only; }
   }
@@ -281,7 +291,7 @@
   }
   /* With the right sidebar shut and room to spare, the chat moves over so the card covers nothing. */
   @container (min-width: 46rem) {
-    .workspace-shell[data-has-utility="false"] .workspace-body:has(> .summary-card) { padding-inline-end: 20.5rem; }
+    .workspace-shell[data-has-utility="false"] .workspace-body:has(> .summary-card) { --summary-beside: 1; padding-inline-end: 20.5rem; }
   }
 
   /* Too narrow to dock: the pane keeps to the right, over the workspace, as the left sidebar does. */
@@ -687,7 +697,11 @@
     backdrop-filter: blur(24px) saturate(1.5);
     box-shadow: var(--glass-shadow);
   }
-  .composer-box { border: 0; background: transparent; outline: none; }
+  /* The glass holds all of it here. */
+  .composer-form { padding: 0.25rem; }
+  .composer-setup { padding: 0.25rem 0.25rem 0.5rem; }
+  .composer-status { margin: 0; border: 0; }
+  .composer-box { border-radius: var(--radius-overlay); background: color-mix(in oklab, var(--color-ink) 6%, transparent); outline: none; }
   .composer-island:has([data-dock]) { border-color: var(--color-caution-edge); }
   .composer-send { border-radius: var(--radius-field); }
 

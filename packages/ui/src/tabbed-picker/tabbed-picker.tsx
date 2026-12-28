@@ -146,7 +146,8 @@ export function TabbedPicker({ hint, label, groupLabel, searchLabel, groups, val
   const close = () => changeOpen(false);
 
   return <Popover presentation="auto" open={open} onOpenChange={changeOpen}>
-    <Hinted hint={hint}><PopoverTrigger type="button" aria-label={label}
+    {/* Beside the button, clear of Send right above it. */}
+    <Hinted hint={hint} side="left"><PopoverTrigger type="button" aria-label={label}
       // The highlight ring is for keyboard use, so it follows how the picker was opened.
       onPointerDown={() => setPointer(true)} onKeyDown={() => setPointer(false)} aria-description={description} disabled={disabled || !activeGroup}
       className="ui-press ui-chip max-w-full text-ink enabled:hover:bg-raised data-open:bg-selected disabled:opacity-60">

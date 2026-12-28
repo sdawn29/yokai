@@ -1,0 +1,13 @@
+/* The app's own stylesheet, so the Summary card and its tokens are the real ones. */
+@import "../../../../apps/web/src/app/style.css";
+@source ".";
+
+body { margin: 0; }
+
+/* What fills the context. The order is fixed, and neighbours stay apart for color-blind readers in both themes. */
+:root {
+  --part-messages: #338ced; --part-tools: #00a888; --part-mcp: #e76624; --part-prompt: #9887ef; --part-memory: #e24d8b; --part-skills: #0aac23;
+}
+:root[data-theme="light"] {
+  --part-messages: #257de0; --part-tools: #00b894; --part-mcp: #f47230; --part-prompt: #6a4ce2; --part-memory: #ee7fac; --part-skills: #008a17;
+}

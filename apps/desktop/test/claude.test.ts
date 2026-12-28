@@ -14,7 +14,7 @@ import { claudeAgent } from '../src/agents/claude-adapter';
 import { ContextWindowError } from '../src/agents/context-window';
 import { acpLimits } from '../src/config/constants';
 import { agentActivityLimits, agentLimits, agentSnapshotSchema } from '@yokai/workbench-contract';
-import type { AccessLevel, AgentCommand, AgentModels, AgentPlanStep, AgentQuestion, AgentToolCall, AgentUsage, AgentWork } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentCommand, AgentModels, AgentPlanStep, AgentQuestion, AgentToolCall, AgentUsage, AgentWork, PlanLimits } from '@yokai/workbench-contract';
 import { claudeCatalog } from '../src/agents/claude-models';
 import { mockAgent } from '../src/agents/mock-adapter';
 import { AgentSessions } from '../src/agents/sessions';
@@ -599,6 +599,57 @@ test('Claude SDK reports context use and cost after a turn', async (context) => 
   await until(() => reports.length);
   assert.ok(query.calls.includes('usage:summary'));
   assert.deepEqual(reports, [{ used: 1200, size: 200_000, cost: { amount: 0.25, currency: 'USD' } }]);
+});
+
+test('Claude SDK reports what fills the context, with parts that add up to it', async (context) => {
+  const report = async (categories: object[]) => {
+    const thread = configured(context, { fake: { ...account, usage: { totalTokens: 1_000, maxTokens: 200_000, categories } } });
+    const reports: AgentUsage[] = [];
+    thread.thread.watchUsage!((usage) => { reports.push(usage); });
+    await complete(thread);
+    await until(() => reports.length);
+    return reports[0]!;
+  };
+  const row = (id: string | undefined, tokens: number, kind = 'used') => ({ id, name: 'Any name', tokens, kind });
+  const { parts, reserved } = await report([row('system_prompt', 100), row('messages', 600), row('custom_agents', 50), row(undefined, 25),
+    row('mcp_tools_deferred', 9_000, 'deferred'), row('autocompact_buffer', 33_000, 'buffer'), row('free_space', 166_000, 'free')]);
+  // What has no name of its own and what the rows leave out are both Other.
+  assert.deepEqual(parts, [{ part: 'messages', tokens: 600 }, { part: 'system_prompt', tokens: 100 }, { part: 'other', tokens: 300 }]);
+  assert.equal(reserved, 33_000);
+  assert.equal((await report([row('messages', 5_000)])).parts, undefined);
+});
+
+test('Claude SDK reports plan limits from the account, then from replies, and has none for an API key', async (context) => {
+  const watch = (limits?: object) => {
+    const thread = configured(context, { fake: { ...account, limits } });
+    const reports: PlanLimits[] = [];
+    thread.thread.watchLimits!((report) => { reports.push(report); });
+    return { thread, reports };
+  };
+  const resets_at = '2030-01-01T12:00:00.000Z';
+  const resetsAt = Date.parse(resets_at);
+  const plan = watch({ rate_limits_available: true, rate_limits: { five_hour: { utilization: 25, resets_at }, seven_day: { utilization: null, resets_at } } });
+  await complete(plan.thread);
+  await until(() => plan.reports.length === 2);
+  assert.deepEqual(plan.reports[0], { session: { used: 25, resetsAt }, week: undefined });
+
+  const key = watch({ rate_limits_available: false, rate_limits: null });
+  await complete(key.thread);
+  await until(() => key.reports.length);
+  assert.deepEqual(key.reports[0], { session: undefined, week: undefined });
+
+  // A reply counts in fractions and seconds, and names one window.
+  const replies = watch();
+  const run = turn(replies.thread.thread);
+  const query = await sent(replies.thread.queries);
+  const event = (rate_limit_info: object) => query.emit({ type: 'rate_limit_event', rate_limit_info });
+  event({ status: 'allowed_warning', rateLimitType: 'five_hour', utilization: 0.87, resetsAt: resetsAt / 1000 });
+  event({ status: 'allowed', rateLimitType: 'seven_day' });
+  event({ status: 'rejected', rateLimitType: 'seven_day', resetsAt: resetsAt / 1000 });
+  event({ status: 'rejected', rateLimitType: 'seven_day_opus' });
+  query.emit(result());
+  await run.done;
+  assert.deepEqual(replies.reports, [{ session: { used: 87, resetsAt } }, { week: { used: 100, resetsAt } }]);
 });
 
 test('Claude SDK sends images and text files as content blocks', async (context) => {

@@ -37,6 +37,6 @@ export function catalogAsks(catalog: Actions['listAgentModels']['result'] | unde
 /** Asking is the default, so only a level that loosens it is spelled out. */
 export function AccessSelect({ value, asks, disabled, onChange }: AccessChoice) {
   const items = accessOptions(asks);
-  return <Select label="Access" variant="chip" side="top" align="end" iconOnly={value === 'ask'} value={value} disabled={disabled}
+  return <Select label="Access" variant="chip" side="top" align="start" iconOnly={value === 'ask'} value={value} disabled={disabled}
     hint={{ text: `Access: ${items.find((item) => item.value === value)?.label}` }} items={items} onValueChange={(next) => onChange(next as AccessLevel)} />;
 }

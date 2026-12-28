@@ -1,7 +1,8 @@
 import path from 'node:path';
 import { z } from 'zod';
-import { agentActivityLimits as limits, agentLimits, agentQuestionsSchema, agentUsageSchema } from '@yokai/workbench-contract';
+import { agentActivityLimits as limits, agentLimits, agentQuestionsSchema } from '@yokai/workbench-contract';
 import type { AgentUsage } from '@yokai/workbench-contract';
+import { codexContext } from './codex-usage';
 import { toolPreview } from './adapter';
 import type { TurnContext } from './adapter';
 import type { CodexWork } from './codex-work';
@@ -71,11 +72,8 @@ export function codexEvents(context: TurnContext, work: CodexWork, usage?: (usag
       }
     }
     if (method === 'thread/tokenUsage/updated' && main) {
-      const data = z.object({ last: z.object({ totalTokens: z.number() }), modelContextWindow: z.number() }).safeParse(params.tokenUsage);
-      if (data.success) {
-        const value = agentUsageSchema.safeParse({ used: data.data.last.totalTokens, size: data.data.modelContextWindow });
-        if (value.success) usage?.(value.data);
-      }
+      const value = codexContext(params.tokenUsage);
+      if (value) usage?.(value);
     }
     if (method === 'turn/diff/updated' && main && typeof params.diff === 'string') {
       context.emitTurnDiff?.(params.diff.length <= limits.turnDiff ? params.diff : null);

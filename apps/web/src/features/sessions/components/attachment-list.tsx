@@ -39,13 +39,13 @@ export function AttachmentList({ items, onRemove, className = '' }: { items: Att
           <XIcon size={12} />
         </button>}
       </li>;
-      return <li key={`${index} ${item.name}`} title={title} className="attachment-chip flex h-8 min-w-0 max-w-64 items-center rounded-control bg-raised pe-0.5 text-xs">
+      return <li key={`${index} ${item.name}`} title={title} className={`attachment-chip flex h-8 min-w-0 max-w-64 items-center rounded-control pe-0.5 text-xs ${onRemove ? 'bg-selected' : 'bg-raised'}`}>
         <span className="flex min-w-0 items-center gap-2 px-2">
           <FileTypeIcon path={item.name} />
           <span className="truncate">{item.name}</span>
           <span className="shrink-0 text-subtle">{size(item.size)}</span>
         </span>
-        {onRemove && <IconButton label={`Remove ${item.name}`} className="hover:bg-selected!" onClick={remove}><XIcon size={12} /></IconButton>}
+        {onRemove && <IconButton label={`Remove ${item.name}`} className="hover:bg-raised!" onClick={remove}><XIcon size={12} /></IconButton>}
       </li>;
     })}
   </ul>;

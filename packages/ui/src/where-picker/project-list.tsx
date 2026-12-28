@@ -10,13 +10,12 @@ export interface ProjectChoice {
 }
 
 /** The project a thread starts in, found by its name or by one of its folders. */
-export function ProjectList({ inputId, projects, value, onChoose, onCreate, onBack }: {
+export function ProjectList({ inputId, projects, value, onChoose, onCreate }: {
   inputId: string;
   projects: readonly ProjectChoice[];
   value?: string;
   onChoose(id?: string): void;
   onCreate?(): void;
-  onBack(): void;
 }) {
   const [query, setQuery] = useState('');
   const wanted = query.trim().toLowerCase();
@@ -25,7 +24,7 @@ export function ProjectList({ inputId, projects, value, onChoose, onCreate, onBa
   /** Where a project is, only when another has its name. */
   const where = ({ id, name, folders }: ProjectChoice) => projects.some((other) => other.id !== id && other.name === name) ? folders[0]?.parent : undefined;
   return <Command filter={false} query={query} onQueryChange={setQuery} className="flex w-full flex-col border-0 bg-transparent">
-    <PickerSearch id={inputId} label="Find a project or folder" back={{ label: 'Back to where it runs', onBack }} />
+    <PickerSearch id={inputId} label="Find a project or folder" />
     <CommandList aria-label="Projects" className="max-h-none overflow-visible p-0">
       <div role="presentation" className="max-h-56 overflow-y-auto overscroll-contain p-2">
         {found.map((project) => {

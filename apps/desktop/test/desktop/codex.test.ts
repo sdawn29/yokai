@@ -146,17 +146,22 @@ test('Codex applies the chosen access level and steers only the running turn', {
   await input.pressSequentially('Second line');
   assert.equal(await input.innerText(), 'First line\nSecond line');
   await steer.waitFor();
-  // The footer stays one line under the message, whatever the width.
+  // Whatever the width, the controls stay one line under the message, and Stop and Steer one line beside it.
   for (const width of [1180, 460]) {
     await page.setViewportSize({ width, height: 770 });
     const field = (await input.boundingBox())!;
-    const centers = [];
-    for (const control of [button('Add'), page.getByRole('button', { name: /^Where it runs: / }), access, stop, steer]) {
-      const box = (await control.boundingBox())!;
-      assert.ok(box.y >= field.y + field.height && box.x + box.width <= width);
-      centers.push(box.y + box.height / 2);
-    }
-    assert.ok(Math.max(...centers) - Math.min(...centers) <= 1);
+    const line = async (controls: (typeof stop)[], placed: (box: { x: number; y: number; width: number; height: number }) => boolean) => {
+      const centers = [];
+      for (const control of controls) {
+        const box = (await control.boundingBox())!;
+        assert.ok(placed(box) && box.x + box.width <= width);
+        centers.push(box.y + box.height / 2);
+      }
+      assert.ok(Math.max(...centers) - Math.min(...centers) <= 1);
+    };
+    await line([access, page.getByRole('button', { name: /^Where it runs: / })], (box) => box.y >= field.y + field.height);
+    await line([button('Add')], (box) => box.x + box.width <= field.x && box.y < field.y + field.height);
+    await line([stop, steer], (box) => box.x >= field.x + field.width && box.y < field.y + field.height);
   }
   await page.setViewportSize({ width: 1180, height: 770 });
   await input.fill('too late');
@@ -433,4 +438,34 @@ test('Codex tool calls read as short rows with their output and formatted reason
     'line 1 of pnpm test\nline 2 of pnpm test');
   await tools.getByRole('button', { name: /^Search for 'alpha'/ }).press('Enter');
   await tools.getByLabel('Output', { exact: true }).getByText('src/a.ts:1:alpha').waitFor();
+});
+
+test('Codex shows what is left of its plan, and its context by how it was counted', { timeout: 40_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, false, true);
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Add project').click();
+  await page.getByRole('textbox', { name: 'Project name' }).fill('Usage workspace');
+  await button('Add folders').click();
+  await button('Create project').click();
+  await page.getByRole('heading', { name: 'Usage workspace', level: 1 }).waitFor();
+  await button('New thread').click();
+  await page.getByRole('textbox', { name: 'Message' }).fill('usage');
+  await button('Send message').click();
+  await button('Context 60% left').click();
+  const left = page.getByRole('dialog', { name: 'Usage left' });
+  await left.getByRole('progressbar', { name: '5-hour limit left' }).waitFor();
+  assert.equal(await left.getByRole('progressbar', { name: '5-hour limit left' }).getAttribute('aria-valuenow'), '93');
+  assert.equal(await left.getByRole('progressbar', { name: 'Weekly limit left' }).getAttribute('aria-valuenow'), '78');
+  await page.keyboard.press('Escape');
+
+  // Over the chat the breakdown waits to be asked for. Once the side pane shuts the chat makes room, and it is there.
+  await button('Summary').click();
+  const breakdown = page.getByRole('region', { name: 'Usage', exact: true });
+  await breakdown.getByRole('button', { name: /^Context/, expanded: false }).waitFor();
+  await page.keyboard.press('Meta+Alt+B');
+  await breakdown.getByRole('button', { name: /^Context/, expanded: true }).waitFor();
+  for (const part of ['Cached input', 'New input', 'Output', 'Free']) await breakdown.getByRole('term').getByText(part, { exact: true }).waitFor();
 });

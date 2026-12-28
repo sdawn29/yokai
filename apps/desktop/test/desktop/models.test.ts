@@ -175,21 +175,19 @@ test('Home scopes threads to a whole project and supports the unified model pick
 
   await newThread.click();
   const composer = page.getByRole('region', { name: 'Message composer' });
-  // One box holds the message and, under it, a footer with everything else.
-  const composerBox = composer.locator('form');
-  const select = (label: string) => label === 'Project' ? composer.getByRole('button', { name: /^Where it runs: / })
+  // The box holds only the message, with what can be added to it and Send.
+  const composerBox = composer.locator('.composer-box');
+  assert.equal(await composerBox.getByRole('button').count(), 2);
+  const select = (label: string) => label === 'Project' ? composer.getByRole('button', { name: /^Project: / })
     : composer.getByRole(label === 'Model' ? 'button' : 'combobox', { name: label, exact: true });
   async function choose(label: string, value: string) {
     await select(label).click();
-    if (label === 'Project') await page.getByRole('option', { name: /Project$/ }).click();
     if (label === 'Model') {
       const tab = value === 'Mock agent' ? 'Mock' : 'Codex';
       await page.getByRole('tab', { name: tab, exact: true }).click();
     }
     // A project's row also says how many folders it has.
     await (label === 'Project' ? page.getByRole('option', { name: new RegExp(`^${value}`) }) : page.getByRole('option', { name: value, exact: true })).click();
-    // The panel stays for the rest of where it runs.
-    if (label === 'Project') await page.keyboard.press('Escape');
     if (label === 'Model' && value !== 'Mock agent') await button('Use model').and(page.locator(':enabled')).click();
   }
   const message = composer.getByRole('textbox', { name: 'Message' });
@@ -204,7 +202,7 @@ test('Home scopes threads to a whole project and supports the unified model pick
     const { backgroundColor, backgroundImage } = getComputedStyle(element);
     return { backgroundColor, backgroundImage };
   }), focusedBackground);
-  await button('Add').press('Shift+Tab');
+  await button('Add').press('Tab');
   await message.and(page.locator(':focus')).waitFor();
   assert.equal(await composerBox.evaluate((element) => getComputedStyle(element).outlineStyle), 'solid');
   await message.press('x');
@@ -218,7 +216,7 @@ test('Home scopes threads to a whole project and supports the unified model pick
   assert.equal(await composerBox.evaluate((element) => getComputedStyle(element).outlineStyle), 'none');
   await message.press('Backspace');
   const emptyHeight = await composerBox.evaluate((element) => element.getBoundingClientRect().height);
-  assert.ok(emptyHeight < 100, `an empty composer is ${emptyHeight} px`);
+  assert.equal(emptyHeight, 44);
   const send = button('Send message');
   assert.equal(await send.evaluate((element) => {
     const { width, height } = element.getBoundingClientRect();
@@ -228,8 +226,8 @@ test('Home scopes threads to a whole project and supports the unified model pick
     await Promise.all(element.getAnimations().map((animation) => animation.finished));
     return getComputedStyle(element).backgroundColor;
   });
-  // The composer box uses the sidebar fill, a step above the canvas.
-  assert.equal(await background(composerBox), 'rgb(22, 22, 22)');
+  // The box is a fill with no edge.
+  assert.equal(await background(composerBox), 'rgb(37, 37, 37)');
   assert.equal(await send.isDisabled(), true);
   const idleIcon = await send.locator('svg').innerHTML();
   await message.fill('One line\nTwo lines\nThree lines');
@@ -245,8 +243,6 @@ test('Home scopes threads to a whole project and supports the unified model pick
   await message.clear();
   const projectSelect = select('Project');
   await projectSelect.press('Enter');
-  await page.getByRole('option', { name: /Project$/ }).waitFor();
-  await page.keyboard.press('Enter');
   const projectChoices = page.getByRole('listbox', { name: 'Projects' });
   await projectChoices.waitFor();
   const chosenProject = projectChoices.getByRole('option', { name: new RegExp(`^${projectName}`) });
@@ -290,9 +286,9 @@ test('Home scopes threads to a whole project and supports the unified model pick
   const modelControl = await select('Model').boundingBox();
   const sendControl = await button('Send message').boundingBox();
   assert.ok(projectControl && modelControl && sendControl);
-  // One line under the message: where it runs at the start, then the model beside Send.
-  assert.ok(projectControl.x < modelControl.x && modelControl.x + modelControl.width <= sendControl.x);
-  assert.ok(projectControl.y === sendControl.y && modelControl.y === sendControl.y);
+  // Where a new thread runs is chosen above the message box, and how it runs below.
+  assert.ok(projectControl.y + projectControl.height < sendControl.y);
+  assert.ok(modelControl.y > sendControl.y + sendControl.height);
   await message.fill('workspace');
   await button('Send message').click();
   await heading('workspace').waitFor();

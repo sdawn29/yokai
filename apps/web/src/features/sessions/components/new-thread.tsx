@@ -20,7 +20,7 @@ import { ModelPicker } from './model-picker';
 import { catalogFacts, machineFacts } from './composer-status';
 import type { Fact } from './composer-status';
 import { copies, useRepositories } from './git/use-git';
-import { WhereControl } from './git/where-control';
+import { WhereSetup } from './git/where-control';
 import { SessionComposer } from './session-composer';
 
 const noProject = 'standalone';
@@ -135,7 +135,7 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
     ] : []),
     ...(!loading && projectId && !project ? [{ id: 'project', tone: 'caution' as const, text: 'This project is no longer available.',
       actions: [{ label: 'Choose project', run: () => setWhere('project') }] }] : []),
-    // Only the folders a worktree cannot protect are worth a line. The rest is in the Where panel.
+    // Only the folders a worktree cannot protect are worth a line. The rest is in the list of folders.
     ...(worktree && loose.length && !create.isPending ? [{ id: 'loose', tone: 'caution' as const,
       text: `${loose.length > 2 ? `${loose.length} folders` : loose.map(({ name }) => name).join(' and ')} ${loose.length === 1 ? 'has' : 'have'} no ${loose.some(({ repository }) => repository) ? 'commits' : 'Git'}, so ${loose.length === 1 ? 'it is' : 'they are'} edited in place.` }] : []),
     ...(planMode && !canPlan ? [{ id: 'plan', tone: 'caution' as const, text: 'Plan mode is unavailable. Turn it off to send a regular message.' }] : []),
@@ -214,11 +214,11 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
       draft={draft} onDraft={(value) => setDraft('new', value)} onSend={send}
       disabled={disabled || configuringModel} limit={agentLimits.prompt} placeholder={askSwitch?.active ? "Ask about the code" : planSwitch?.active ? "Describe what to plan" : "Describe a task"} focusOnMount={!phone}
       facts={facts} sending={create.isPending} openProject={() => setWhere('project')}
-      where={<WhereControl scope={project && !machine ? { kind: 'project', projectId: project.id } : undefined} view={where} onView={setWhere}
-        worktree={worktree ? 'planned' : undefined} machine={machine?.name} disabled={loading || create.isPending}
+      setup={<WhereSetup scope={project && !machine ? { kind: 'project', projectId: project.id } : undefined} view={where} onView={setWhere}
+        worktree={worktree} machine={machine?.name} disabled={loading || create.isPending}
         project={{ name: project?.name ?? (projectId ? 'Unavailable project' : 'No project'), projects, value: projectId, onChoose: setProject,
           onCreate: fromDevice ? undefined : () => setAdding(true) }}
-        places={fromDevice ? undefined : { label: 'Run in', onChoose: choosePlace, items: [
+        places={fromDevice || !project && !machines.length ? undefined : { onChoose: choosePlace, items: [
           { value: 'local', label: 'Local', detail: 'Edits your files', icon: <LaptopIcon size={16} />, current: !machine && !worktree },
           ...(!machine && canBranchOff ? [{ value: 'worktree', label: 'New worktree', icon: <WorktreeIcon size={16} />, current: worktree,
             detail: `A copy on its own branch${uncommitted ? `, without your ${uncommitted} uncommitted ${uncommitted === 1 ? 'file' : 'files'}` : ''}` }] : []),

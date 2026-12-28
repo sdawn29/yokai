@@ -22,6 +22,6 @@ export function Tooltip({ text, shortcut, side = 'top', disabled = false, classN
 }
 
 /** A trigger with its tooltip, or the trigger alone when there is nothing to add. */
-export function Hinted({ hint, children }: { hint?: { text: string; shortcut?: string }; children: ReactElement }) {
-  return hint?.shortcut ? <Tooltip text={hint.text} shortcut={hint.shortcut}>{children}</Tooltip> : children;
+export function Hinted({ hint, side, children }: { hint?: { text: string; shortcut?: string }; side?: ComponentProps<typeof TooltipContent>['side']; children: ReactElement }) {
+  return hint?.shortcut ? <Tooltip text={hint.text} shortcut={hint.shortcut} side={side}>{children}</Tooltip> : children;
 }

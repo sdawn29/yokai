@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { ActionMenu, ArrowUpIcon, BaseButton, Button, CornerDownLeftIcon, ListChecksIcon, PaperclipIcon, PlusIcon, QuestionIcon,
   SlashMenu, SlashMenuInput, Spinner, Tooltip, XIcon } from '@yokai/ui';
@@ -22,24 +22,30 @@ import { useGrowth } from '../../../app/workbench-motion';
 import { reducedMotion } from '../../../app/motion';
 
 /**
- * One box with three parts: a status line when there is something to say, the message, and a footer that never wraps.
+ * The box holds only the message, with + and Send. Above it are what there is to say and where a new thread will run, and under it one row of what the thread is set to.
  * A request to answer takes the box over, and the draft waits behind it.
  */
-export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, where, openProject, access, options, plan, ask, facts: given, lead, request, stop, readOnly, followUp, sending, focusOnMount, inputRef, slash, attachments, files, history }: {
+export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, setup, where, openProject, access, usage, options, modelOpener, plan, ask, facts: given, lead, request, stop, readOnly, followUp, sending, focusOnMount, inputRef, slash, attachments, files, history }: {
   draft: string;
   onDraft(value: string): void;
   onSend(): void;
   disabled?: boolean;
   limit: number;
   placeholder: string;
-  /** Where the thread runs, at the start of the footer. */
+  /** Where a new thread will run, above the box. */
+  setup?: ReactNode;
+  /** Where a started thread runs, in the row under the box. */
   where?: ReactNode;
   /** Opens the list of projects, for `/project` and its shortcut. */
   openProject?(): void;
   /** What the agent may do without asking. */
   access?: AccessChoice;
+  /** What is left of the context, beside the model. */
+  usage?: ReactNode;
   /** The model, whose button `/model` presses. */
   options?: ReactNode;
+  /** Given what opens the model picker, for a fact whose way on is another agent. */
+  modelOpener?: RefObject<(() => void) | null>;
   /** Plan mode, for an agent that can plan first. */
   plan?: { active: boolean; disabled?: boolean; onChange(active: boolean): void };
   /** A mode that answers without editing files or running commands. It and Plan are never on together. */
@@ -76,11 +82,12 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   const input = inputRef ?? localInput;
   const island = useRef<HTMLElement>(null);
   useGrowth(island, request ? '[data-dock]' : 'form');
-  const [surface, setSurface] = useState<HTMLFormElement | null>(null);
+  const [surface, setSurface] = useState<HTMLDivElement | null>(null);
   const optionsSlot = useRef<HTMLDivElement>(null);
   const accessSlot = useRef<HTMLDivElement>(null);
   // `/model` presses the same button the pointer would, once the menu has given focus back.
   const press = (slot: RefObject<HTMLDivElement | null>) => { requestAnimationFrame(() => slot.current?.querySelector('button')?.click()); };
+  useImperativeHandle(modelOpener, () => () => press(optionsSlot), []);
   const commands = useSlashCommands({ ...slash, plan: plan?.disabled ? undefined : plan, access: access?.disabled ? undefined : access,
     draft, limit, onDraft, openModel: () => press(optionsSlot), openProject: () => { requestAnimationFrame(() => openProject?.()); }, openAccess: () => press(accessSlot) });
   const picker = useRef<HTMLInputElement>(null);
@@ -155,17 +162,19 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
     ...(history && recalled >= 0 && draft === history[recalled] ? [{ id: 'history', tone: 'history' as const, name: 'History', text: `${recalled + 1} of ${history.length}` }] : []),
     ...given,
   ];
+  const counted = remaining <= limit * 0.1;
   // A mode sits in a menu, so an active one stays in view.
   const mode = plan?.active ? { label: 'Plan', name: 'Turn off Plan mode', ...plan } : ask?.active ? { label: 'Q&A', name: 'Turn off Q&A mode', ...ask } : undefined;
+  const controls = Boolean(access || mode || where || usage || options || counted);
   return <div className={`session-composer conversation-column pb-3 ${request ? 'flex min-h-0 flex-col' : 'shrink-0'}`}>
     <section ref={island} aria-label="Message composer" className="composer-island @container flex min-h-0 min-w-0 flex-col">
       {request}
       <SlashMenu field={{ value: draft, onChange: onDraft, codec: mentionCodec, limit }} files={mentions} groups={commands.groups} overview={commands.overview} status={commands.status} anchor={surface} onOpenChange={commands.onOpenChange}>
-      {/* Laid from the bottom, so that while it grows the footer keeps its place and the top is what appears. */}
-      <form ref={setSurface} className={`composer-box ui-squircle ui-focus-proxy relative ${request ? 'hidden' : 'flex'} min-w-0 flex-col justify-end *:shrink-0 rounded-surface border border-solid border-line bg-sidebar`}
-        // The empty parts of the box are the field. An open panel is inside it too, so only these count.
+      {/* Laid from the bottom, so that while it grows the row keeps its place and the top is what appears. */}
+      <form className={`composer-form ${request ? 'hidden' : 'flex'} min-w-0 flex-col justify-end *:shrink-0`}
+        // The empty parts of the box and its row are the field. An open panel is inside it too, so only these count.
         onClick={(event) => {
-          if (event.target === event.currentTarget || (event.target as Element).matches('.composer-footer, .composer-footer > [data-space]')) input.current?.focus();
+          if ((event.target as Element).matches('.composer-box, .composer-line, .composer-row, .composer-row > [data-space]')) input.current?.focus();
         }} onSubmit={(event) => {
         event.preventDefault();
         if (!canSend) return;
@@ -185,85 +194,93 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
           event.preventDefault();
           void attach(Array.from(event.dataTransfer.files));
         }}>
-        {lead && <div className="rule-b p-1">{lead}</div>}
-        {facts.length > 0 && <ComposerStatus facts={facts} open={statusOpen} onOpen={setStatusOpen} alone={readOnly} />}
+        {lead && <div className="p-1">{lead}</div>}
+        {facts.length > 0 && <ComposerStatus facts={facts} open={statusOpen} onOpen={setStatusOpen} />}
         {!readOnly && <>
-        {items.length > 0 && <div className="px-4 pt-3">
-          <AttachmentList items={items.map((item) => ({ kind: item.kind, name: item.name, size: attachmentBytes(item), ...(item.kind === 'image' && { thumbnail: item.thumbnail }) }))}
-            onRemove={(index) => {
-              setProblem(undefined);
-              attachments!.onChange((current) => current.filter((_, at) => at !== index));
-              input.current?.focus();
-            }} />
-        </div>}
-        <SlashMenuInput ref={input} aria-label="Message" placeholder={placeholder}
-          aria-keyshortcuts={canSend ? sendHint.aria : undefined} data-below={below} onScroll={measure}
-          onPasteCapture={(event) => {
-            const files = Array.from(event.clipboardData.files);
-            const words = event.clipboardData.getData('text/plain');
-            // Some apps put a picture of the copied text beside it. A copied file only brings its own name.
-            if (!attachments || !files.length || (words && !files.some(({ name }) => words.includes(name)))) return;
-            event.preventDefault();
-            event.stopPropagation();
-            void attach(files);
-          }}
-          onKeyDownCapture={(event) => {
-            if (event.defaultPrevented || event.nativeEvent.isComposing || (commands.open && event.key === 'Enter')) return;
-            if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && history?.length && !commands.open
-              && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
-              const step = stepHistory(history, draft, recalled, event.key);
-              if (step) {
-                event.preventDefault();
-                event.stopPropagation();
-                setRecalled(step.at);
-                onDraft(step.draft);
-              }
-              return;
-            }
-            // A phone's keyboard has no Shift and Return together, so Return starts a line there and the button sends.
-            if (phone && event.key === 'Enter') return;
-            if (isShortcut('composer.send', event.nativeEvent)) {
-              event.preventDefault();
-              event.stopPropagation();
-              if (canSend && !event.repeat) event.currentTarget.closest('form')?.requestSubmit();
-            }
-          }} className="composer-field max-h-48 min-h-10 min-w-0 px-4! pt-3! pb-1! text-chat" />
-        <div className="composer-footer flex min-w-0 items-center gap-1 p-2">
-          {additions.length > 0 && <ActionMenu label="Add" hint={plan || ask ? 'Files and modes' : 'Attach files'} trigger={<PlusIcon size={16} />}
-            side="top" align="start" items={additions}
-            onAction={(value) => {
-              if (value === 'attach') picker.current?.click();
-              else if (value === 'plan') plan?.onChange(!plan.active);
-              else if (value === 'ask') ask?.onChange(!ask.active);
+          {setup && <div className="composer-setup pb-2">{setup}</div>}
+          <div ref={setSurface} className="composer-box ui-squircle ui-focus-proxy relative rounded-surface bg-raised">
+            {items.length > 0 && <div className="px-4 pt-3">
+              <AttachmentList items={items.map((item) => ({ kind: item.kind, name: item.name, size: attachmentBytes(item), ...(item.kind === 'image' && { thumbnail: item.thumbnail }) }))}
+                onRemove={(index) => {
+                  setProblem(undefined);
+                  attachments!.onChange((current) => current.filter((_, at) => at !== index));
+                  input.current?.focus();
+                }} />
+            </div>}
+            {/* One line is centred beside Send. As the message grows, Send stays at the bottom. */}
+            <div className="composer-line flex min-w-0 items-end gap-1 p-2">
+              {/* What it adds goes into the message, so it sits with it. */}
+              {additions.length > 0 && <span className="contents [&>button]:enabled:hover:bg-selected!"><ActionMenu label="Add" hint={plan || ask ? 'Files and modes' : 'Attach files'} trigger={<PlusIcon size={16} />}
+              side="top" align="start" items={additions}
+              onAction={(value) => {
+                if (value === 'attach') picker.current?.click();
+                else if (value === 'plan') plan?.onChange(!plan.active);
+                else if (value === 'ask') ask?.onChange(!ask.active);
+              }} /></span>}
+              {attachable && <input ref={picker} type="file" multiple hidden onChange={(event) => {
+              void attach(Array.from(event.currentTarget.files ?? []));
+              event.currentTarget.value = '';
             }} />}
-          {attachable && <input ref={picker} type="file" multiple hidden onChange={(event) => {
-            void attach(Array.from(event.currentTarget.files ?? []));
-            event.currentTarget.value = '';
-          }} />}
-          {mode && <Tooltip text={mode.name}><BaseButton type="button" aria-label={mode.name} disabled={mode.disabled}
-            className="ui-chip ui-press shrink-0 bg-info-soft! text-info! disabled:opacity-60" onClick={() => { input.current?.focus(); mode.onChange(false); }}>
-            {mode.label}<XIcon size={12} />
-          </BaseButton></Tooltip>}
-          {where}
-          <span data-space="" className="min-w-0 flex-1 self-stretch" />
-          {remaining <= limit * 0.1 && <span aria-label={`${draft.length} of ${limit} characters`}
-            className={`shrink-0 px-1 text-xs tabular-nums ${remaining < 0 ? 'text-danger' : 'text-caution'}`}>{remaining < 0 ? `${-remaining} over` : `${remaining} left`}</span>}
-          <div ref={accessSlot} className="contents">{access && <AccessSelect {...access} />}</div>
-          <div ref={optionsSlot} className="contents">{options}</div>
-          {stop}
-          {/* While a reply runs the button says what sending does to it, once there is something to send. */}
-          {stop ? followUp && (canSend || pending) && <Button type="submit" variant="primary" disabled={!canSend} aria-keyshortcuts={sendHint.aria} className="composer-send ui-feedback shrink-0 text-xs">
-            {pending ? <><Spinner /><span role="status">{followUp === 'queue' ? 'Queueing' : 'Steering'}</span></>
-              : <>{verb}{sendHint.aria === 'Enter' && <CornerDownLeftIcon size={12} className="key-hint opacity-60" />}</>}
-          </Button> : <Tooltip text="Send" shortcut={sendHint.text}><Button type="submit" aria-label="Send message" aria-keyshortcuts={sendHint.aria}
-            variant={canSend ? 'primary' : 'secondary'} disabled={!canSend} className="composer-send size-control shrink-0 p-0!">
-            {pending ? <Spinner /> : <ArrowUpIcon size={16} />}
-          </Button></Tooltip>}
-        </div>
+              <SlashMenuInput ref={input} aria-label="Message" placeholder={placeholder}
+                aria-keyshortcuts={canSend ? sendHint.aria : undefined} data-below={below} onScroll={measure}
+                onPasteCapture={(event) => {
+                  const files = Array.from(event.clipboardData.files);
+                  const words = event.clipboardData.getData('text/plain');
+                  // Some apps put a picture of the copied text beside it. A copied file only brings its own name.
+                  if (!attachments || !files.length || (words && !files.some(({ name }) => words.includes(name)))) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  void attach(files);
+                }}
+                onKeyDownCapture={(event) => {
+                  if (event.defaultPrevented || event.nativeEvent.isComposing || (commands.open && event.key === 'Enter')) return;
+                  if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && history?.length && !commands.open
+                    && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+                    const step = stepHistory(history, draft, recalled, event.key);
+                    if (step) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setRecalled(step.at);
+                      onDraft(step.draft);
+                    }
+                    return;
+                  }
+                  // A phone's keyboard has no Shift and Return together, so Return starts a line there and the button sends.
+                  if (phone && event.key === 'Enter') return;
+                  if (isShortcut('composer.send', event.nativeEvent)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (canSend && !event.repeat) event.currentTarget.closest('form')?.requestSubmit();
+                  }
+                }} className={`composer-field max-h-48 min-h-6 min-w-0 flex-1 self-center py-0! text-chat ${additions.length ? 'px-1!' : 'px-2!'}`} />
+              {stop}
+              {/* While a reply runs the button says what sending does to it, once there is something to send. */}
+              {stop ? followUp && (canSend || pending) && <Button type="submit" variant="primary" disabled={!canSend} aria-keyshortcuts={sendHint.aria} className="composer-send ui-feedback shrink-0 text-xs">
+                {pending ? <><Spinner /><span role="status">{followUp === 'queue' ? 'Queueing' : 'Steering'}</span></>
+                  : <>{verb}{sendHint.aria === 'Enter' && <CornerDownLeftIcon size={12} className="key-hint opacity-60" />}</>}
+              </Button> : <Tooltip text="Send" shortcut={sendHint.text}><Button type="submit" aria-label="Send message" aria-keyshortcuts={sendHint.aria}
+                variant={canSend ? 'primary' : 'secondary'} disabled={!canSend} className="composer-send size-control shrink-0 p-0!">
+                {pending ? <Spinner /> : <ArrowUpIcon size={16} />}
+              </Button></Tooltip>}
+            </div>
+            {attachable && <div aria-hidden={!over} data-over={over} className="drop-target pointer-events-none absolute inset-0 flex items-center justify-center gap-2 rounded-[inherit] border border-dashed border-ink bg-raised/95 text-ui font-medium">
+              <PaperclipIcon size={16} /> Drop to attach
+            </div>}
+          </div>
+          {controls && <div className="composer-row flex min-w-0 items-center gap-1 px-2 pt-1">
+            <div ref={accessSlot} className="contents">{access && <AccessSelect {...access} />}</div>
+            {mode && <Tooltip text={mode.name}><BaseButton type="button" aria-label={mode.name} disabled={mode.disabled}
+              className="ui-chip ui-press shrink-0 bg-info-soft! text-info! disabled:opacity-60" onClick={() => { input.current?.focus(); mode.onChange(false); }}>
+              {mode.label}<XIcon size={12} />
+            </BaseButton></Tooltip>}
+            {where}
+            <span data-space="" className="min-w-0 flex-1 self-stretch" />
+            {counted && <span aria-label={`${draft.length} of ${limit} characters`}
+              className={`shrink-0 px-1 text-xs tabular-nums ${remaining < 0 ? 'text-danger' : 'text-caution'}`}>{remaining < 0 ? `${-remaining} over` : `${remaining} left`}</span>}
+            {usage}
+            <div ref={optionsSlot} className="contents">{options}</div>
+          </div>}
         </>}
-        {attachable && !readOnly && <div aria-hidden={!over} data-over={over} className="drop-target pointer-events-none absolute inset-0 flex items-center justify-center gap-2 rounded-[inherit] border border-dashed border-ink bg-sidebar/95 text-ui font-medium">
-          <PaperclipIcon size={16} /> Drop to attach
-        </div>}
       </form>
       </SlashMenu>
     </section>

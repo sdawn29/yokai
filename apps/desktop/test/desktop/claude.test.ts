@@ -2,7 +2,15 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
+import type { Page } from 'playwright-core';
 import { launchWorkbench, chooseEffort, togglePlan } from './workbench';
+
+/** Saves a picture for review when YOKAI_SCREENSHOTS names a folder. */
+async function capture(page: Page, name: string) {
+  if (!process.env.YOKAI_SCREENSHOTS) return;
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(process.env.YOKAI_SCREENSHOTS, name) });
+}
 
 test('Claude Code advertises its models, and receives every project root', { timeout: 40_000 }, async (context) => {
   const { application, page, workspace } = await launchWorkbench(context, false, false, { claude: true });
@@ -152,6 +160,7 @@ test('images and text files go with a message, from the picker, a paste or a dro
   const clip = (await button('Add').locator('svg').boundingBox())!;
   const sendButton = (await button('Send message').boundingBox())!;
   assert.equal(clip.width, 16);
+  // Both ends of the message's own line.
   assert.equal(clip.y + clip.height / 2, sendButton.y + sendButton.height / 2);
 
   // The menu's Attach files row opens the system picker.
@@ -181,6 +190,11 @@ test('images and text files go with a message, from the picker, a paste or a dro
   await offer('drop', 'notes.md', 'text/markdown', '# Notes');
   await waiting.getByText('notes.md', { exact: true }).waitFor();
   // A file's remove button is inside its chip, at the size of any other.
+  if (process.env.YOKAI_SCREENSHOTS) {
+    // Past the box's own growth.
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${process.env.YOKAI_SCREENSHOTS}/composer-attachments.png` });
+  }
   assert.equal((await button('Remove notes.md').boundingBox())!.width, 28);
   await offer('paste', 'clip.mov', 'video/quicktime', 'x');
   await composer.getByRole('alert').getByText('clip.mov not attached', { exact: true }).waitFor();
@@ -233,22 +247,54 @@ test('Summary shows the context and cost the agent reports', { timeout: 40_000 }
   await button('Send message').click();
   await page.getByRole('log', { name: 'Agent conversation' }).getByText(/Counted\./).waitFor();
 
-  // The reading lives in the Summary card, not under the composer.
-  assert.equal(await page.getByRole('button', { name: /Context \d+% used/ }).count(), 0);
-  await button('Summary').click();
+  // The circle under the composer says what is left, and opens the rest of what runs out.
+  await button('Context 65% left').click();
+  const left = page.getByRole('dialog', { name: 'Usage left' });
+  await left.getByText('130K of 200K', { exact: true }).waitFor();
+  assert.equal(await left.getByRole('progressbar', { name: 'Context left' }).getAttribute('aria-valuenow'), '65');
+  assert.equal(await left.getByRole('progressbar', { name: '5-hour limit left' }).getAttribute('aria-valuenow'), '75');
+  assert.equal(await left.getByRole('progressbar', { name: 'Weekly limit left' }).getAttribute('aria-valuenow'), '88');
+  await capture(page, 'usage-left.png');
+  await page.keyboard.press('Escape');
+  await left.waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Context 65% left');
+  await button('Context 65% left').click();
+  await left.getByRole('button', { name: 'Context breakdown' }).click();
   const usage = page.getByRole('region', { name: 'Usage', exact: true });
-  await usage.getByRole('heading').getByText('35%', { exact: true }).waitFor();
-  assert.equal(await usage.getByRole('progressbar', { name: 'Context window used' }).getAttribute('aria-valuenow'), '35');
-  await usage.getByText('70K of 200K tokens', { exact: true }).waitFor();
+  await usage.getByRole('button', { name: 'Context 70K of 200K 35% used' }).waitFor();
+  await usage.getByRole('img', { name: 'Context: Messages 55K, System tools 12K, System prompt 3K, Kept for compaction 20K, Free 110K' }).waitFor();
+  await usage.getByRole('definition').getByText('55K', { exact: true }).hover();
+  await usage.getByRole('button', { name: 'Context Messages 55K 35% used' }).waitFor();
+  await page.mouse.move(0, 0);
+  assert.equal(await usage.getByRole('progressbar', { name: '5-hour limit used' }).getAttribute('aria-valuenow'), '25');
+  await capture(page, 'usage-breakdown.png');
   await usage.getByTitle('By Claude Code’s count').getByText('$0.42, by Claude Code’s count', { exact: true }).waitFor();
 
-  // Nearly full is said on the button only while the card is shut.
+  // Nearly full is the circle's to say, and a plan limit the Summary button's while the card is shut.
   await page.getByRole('textbox', { name: 'Message' }).fill('fill context');
   await button('Send message').click();
-  await usage.getByRole('heading').getByText('88%', { exact: true }).waitFor();
+  await button('Context 12% left').waitFor();
   await button('Summary').click();
-  await button('Summary, context 88% full').click();
   await button('Summary').waitFor();
+  await page.getByRole('textbox', { name: 'Message' }).fill('use limit');
+  await button('Send message').click();
+  const warning = page.getByText(/^87% of Claude Code’s 5-hour limit is used\. It resets .+\.$/);
+  await warning.waitFor();
+  await button('Summary, 5-hour limit 87% used').waitFor();
+  await capture(page, 'usage-limit-near.png');
+  await button('Dismiss').click();
+  await warning.waitFor({ state: 'hidden' });
+
+  // Reached is said even after that, and offers another agent. The draft stays.
+  await page.getByRole('textbox', { name: 'Message' }).fill('reach limit');
+  await button('Send message').click();
+  await page.getByRole('alert').getByText(/^You have reached Claude Code’s 5-hour limit\./).waitFor();
+  await page.getByRole('textbox', { name: 'Message' }).fill('Kept');
+  await capture(page, 'usage-limit-reached.png');
+  await button('Switch agent').click();
+  await page.getByRole('dialog', { name: 'Model' }).waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.getByRole('textbox', { name: 'Message' }).textContent(), 'Kept');
 });
 
 test('Claude questions are answered or skipped from the card and kept in the reply', { timeout: 40_000 }, async (context) => {

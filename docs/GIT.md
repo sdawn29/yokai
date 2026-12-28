@@ -72,7 +72,7 @@ Creating a pull request from inside Yokai belongs in the GitHub and GitLab exten
 
 ## Branch selector in the composer
 
-- Branches are under each folder in the composer's **Where it runs** panel. A folder outside Git offers **Initialize Git** instead. On a phone the branch is in the Workspace header.
+- In a new thread the button above the message box lists the branches, or the folders first when there are several. In a started thread they are under each folder in the composer's **Where it runs** panel. A folder outside Git offers **Initialize Git** instead. On a phone the branch is in the Workspace header.
 - It opens a search list of local and remote branches. Typing a new name offers to create it from the current branch.
 - Switching with uncommitted changes asks: **Bring changes**, **Stash and switch** or **Cancel**.
 - It is disabled while an agent runs in the folder. A branch checked out in another worktree cannot be picked.

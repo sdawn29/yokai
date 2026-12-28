@@ -1,5 +1,6 @@
 export { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger } from '@ui-sdk/react/accordion';
 export { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible';
+export { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover';
 export { Progress, ProgressIndicator, ProgressTrack } from '@ui-sdk/react/progress';
 export { Button as BaseButton } from '@ui-sdk/react/button';
 export { createToaster, Toast, ToastClose, ToastRegion, ToastTitle } from '@ui-sdk/react/toast';
@@ -55,8 +56,9 @@ export {
   WorktreeIcon, BellIcon, BellOffIcon, ClockIcon, CodeIcon, EyeIcon, InfoIcon, MessageIcon, MoveIcon, PlugIcon, ZoomInIcon, ZoomOutIcon,
 } from './icons';
 export { FileTypeIcon, FolderTypeIcon } from './file-icons';
-export { WherePicker } from './where-picker/where-picker';
-export type { WherePlace, WhereView } from './where-picker/where-picker';
+export { WhereChoices, WherePicker } from './where-picker/where-picker';
+export type { WhereView } from './where-picker/where-picker';
+export type { WherePlace } from './where-picker/where-lists';
 export type { ProjectChoice } from './where-picker/project-list';
 export { BranchPicker } from './branch-picker/branch-picker';
 export type { BranchChoice, BranchFolder } from './branch-picker/branch-list';

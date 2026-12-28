@@ -16,6 +16,8 @@ let mode = flag('permission-mode') ?? 'default';
 const sessionId = flag('resume') ?? randomUUID();
 let turns = 0;
 let usage = 70_000;
+/** The share of the 5-hour limit used. */
+let limit = 25;
 
 const models = [
   { value: 'default', displayName: 'Default', description: 'The configured model', supportsEffort: false },
@@ -111,6 +113,9 @@ async function reply(text) {
   } else if (lowered === 'fill context') {
     usage = 176_000;
     outcome = 'Filled.';
+  } else if (lowered === 'use limit' || lowered === 'reach limit') {
+    limit = lowered === 'use limit' ? 87 : 100;
+    outcome = 'Used.';
   } else if (lowered === 'workspace') {
     const folders = [process.cwd(), ...directories].map((folder) => path.basename(folder)).join(', ');
     outcome = `Claude Code turn ${turns}. Workspace: ${folders}. Model: ${model}${effort ? `. Effort: ${effort}` : ''}`;
@@ -134,8 +139,16 @@ input.on('line', async (line) => {
         available_output_styles: ['default'], models, account: {}, pid: process.pid, current_permission_mode: mode, capabilities: [],
         mcp_servers_applied: true, claude_code_version: '2.1.349' });
     } else if (subtype === 'get_context_usage') {
-      respond(message, { categories: [], totalTokens: usage, maxTokens: 200_000, rawMaxTokens: 200_000, percentage: usage / 2000,
+      respond(message, { categories: [
+        { id: 'system_prompt', name: 'System prompt', tokens: 3_000, kind: 'used' }, { id: 'system_tools', name: 'System tools', tokens: 12_000, kind: 'used' },
+        { id: 'messages', name: 'Messages', tokens: usage - 15_000, kind: 'used' },
+        { id: 'autocompact_buffer', name: 'Autocompact buffer', tokens: 20_000, kind: 'buffer' },
+        { id: 'free_space', name: 'Free space', tokens: 180_000 - usage, kind: 'free' }], totalTokens: usage, maxTokens: 200_000, rawMaxTokens: 200_000, percentage: usage / 2000,
         gridRows: [], model, memoryFiles: [], mcpTools: [], agents: [], slashCommands: 0, skills: {} });
+    } else if (subtype === 'get_usage') {
+      const hours = (count) => new Date(Date.now() + count * 3_600_000).toISOString();
+      respond(message, { session: {}, subscription_type: 'pro', rate_limits_available: true,
+        rate_limits: { five_hour: { utilization: limit, resets_at: hours(3) }, seven_day: { utilization: 12, resets_at: hours(50) } } });
     } else if (subtype === 'set_permission_mode') {
       mode = message.request.mode;
       respond(message, { mode });

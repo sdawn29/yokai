@@ -18,7 +18,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { startAgentMcp } from '../src/agents/agent-mcp';
 import type { ExtensionManifest } from '@yokai/sdk';
-import type { AccessLevel, AgentWork, AgentAttachment, AgentQuestion, AgentUsage } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentWork, AgentAttachment, AgentQuestion, AgentUsage, PlanLimits } from '@yokai/workbench-contract';
 import type { AgentUpdate, ViewActionRequest } from '@yokai/workbench-contract';
 import type { AgentTurn } from '@yokai/workbench-contract';
 import { defaultCommitPrompt, actionSchemas, viewContent, agentActivityLimits, agentLimits, agentSessionSchema, agentUpdateSchema, agentViewSchema, applyAgentUpdate, defaultPreferences, diffAgentSnapshot, openPaneTabs, retainTabFiles, agentSnapshotSchema, changedFiles, modelSettingsFromCatalog, projectSkillLimits, YokaiError } from '@yokai/workbench-contract';
@@ -1486,8 +1486,10 @@ test('Codex validates native model pages, scopes approvals and streams usage, pl
   let text = '';
   let approvals = 0;
   let usage, plan, edits;
+  let limits: PlanLimits | undefined;
   const snapshots: (string | null)[] = [];
   adapter.watchUsage?.((report) => { usage = report; });
+  adapter.watchLimits?.((report) => { limits = { ...limits, ...report }; });
   await adapter.run({ scenario: 'reply', prompt: 'inspect', attachments: [
     { kind: 'text', name: 'example.txt', text: 'hello' },
     { kind: 'image', name: 'example.png', mimeType: 'image/png', data: 'YQ==' },
@@ -1504,7 +1506,10 @@ test('Codex validates native model pages, scopes approvals and streams usage, pl
   });
   assert.equal(approvals, 1);
   assert.equal(text, 'Codex turn 1. Permission outcome: allow');
-  assert.deepEqual(usage, { used: 80, size: 200 });
+  assert.deepEqual(usage, { used: 80, size: 200,
+    parts: [{ part: 'cached_input', tokens: 50 }, { part: 'new_input', tokens: 20 }, { part: 'output', tokens: 10 }] });
+  // The turn's update left the window's length, its reset and the other window out.
+  assert.deepEqual(limits, { session: { used: 7, resetsAt: 1_900_000_000_000 }, week: { used: 22, resetsAt: 1_900_500_000_000 } });
   assert.deepEqual(plan, [{ content: 'Look around', status: 'in_progress' }]);
   assert.equal(snapshots.length, 4);
   assert.equal(snapshots[0], null);
@@ -1771,6 +1776,28 @@ test('a thread keeps its last usage and cost, saves them, and drops them with it
   await waitFor(() => sessions.snapshot().sessions[0]!.turns[0]!.status === 'completed');
   await sessions.switchAgent({ sessionId, provider: 'codex' }, async () => ({ roots: [tmpdir()] }));
   assert.equal(usage(), undefined);
+});
+
+test('threads of one agent share its plan limits, which merge by window and are not saved', async (context) => {
+  const reports: ((limits: PlanLimits) => void)[] = [];
+  const fake = () => ({ watchLimits(listener: (limits: PlanLimits) => void) { reports.push(listener); }, async run() {}, close() {} });
+  let pushes = 0;
+  const sessions = new AgentSessions(fake, (snapshot) => { pushes++; agentSnapshotSchema.parse(snapshot); }, { claude: fake, codex: fake });
+  context.after(() => sessions.stopAll());
+  const first = sessions.create('claude', [tmpdir()]);
+  sessions.create('claude', [tmpdir()]);
+  sessions.create('codex', [tmpdir()]);
+  reports[0]!({ session: { used: 20 }, week: { used: 5 } });
+  reports[1]!({ session: { used: 30 } });
+  reports[2]!({ week: { used: 9 } });
+  assert.deepEqual(sessions.snapshot().limits, { claude: { session: { used: 30 }, week: { used: 5 } }, codex: { week: { used: 9 } } });
+  const before = pushes;
+  reports[0]!({ session: { used: 30 } });
+  assert.equal(pushes, before);
+  // An API key has none.
+  reports[0]!({ session: undefined, week: undefined });
+  assert.deepEqual(sessions.snapshot().limits?.claude, { session: undefined, week: undefined });
+  assert.ok(!('limits' in storedThread(sessions.snapshot().sessions.find(({ id }) => id === first)!)));
 });
 
 const pixel = { kind: 'image', name: 'shot.png', mimeType: 'image/png', data: 'aGVsbG8=' } as const;

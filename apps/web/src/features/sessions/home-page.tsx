@@ -375,7 +375,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
         : latestAgentTurn?.status === 'running' && <StatusLabel indicator="running" tint>Working</StatusLabel>}
       <ThreadActions key={agent.id} session={agent} onShow={showTab}
         onError={(message) => setPaneError({ sessionId: agent.id, message })} />
-      {!agent.machine && <SummaryButton open={summaryOpen} waiting={waiting} usage={agent.usage} onToggle={() => setSummaryOpen(!summaryOpen)} />}
+      {!agent.machine && <SummaryButton session={agent} open={summaryOpen} waiting={waiting} onToggle={() => setSummaryOpen(!summaryOpen)} />}
     </>}
     ownScroll={!overview && Boolean(draft || sample || agent)}
     sidebar={<SessionNavigation sessionId={overview ? undefined : sessionId} sessions={agents.data?.sessions ?? []}
@@ -422,7 +422,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       : agent ? <AgentConversation key={agent.id} session={agent} grokAvailable={grokAvailable} cursorAvailable={cursorAvailable}
         codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}
         openFile={openActivityFile} viewChanges={viewChanges} openPath={openLinkedFile}
-        openSubagents={() => addTab('subagents')} openSummary={() => setSummaryOpen(true)}
+        openSubagents={() => addTab('subagents')} openSummary={() => setSummaryOpen(true)} summaryOpen={summaryOpen}
         runCommand={desktop ? (command) => runInTerminal(agent.id, command) : undefined} />
       : <div className="page-content">
           {agents.isPending ? <PageLoading>Opening your threads</PageLoading>

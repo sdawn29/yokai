@@ -74,9 +74,9 @@ exec /usr/bin/git "$@"
   await page.getByText('Back to app', { exact: true }).click();
 
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
-  await page.getByRole('button', { name: /^Where it runs: / }).click();
+  await button('Run in: Local').click();
   await page.getByRole('option', { name: 'mac-mini' }).click();
-  await page.keyboard.press('Escape');
+  await button('Run in: mac-mini').waitFor();
   await page.getByText('site is not on mac-mini yet.').waitFor({ timeout: 15_000 });
   await shot('remote-1-missing');
   await button('Clone to mac-mini').click();

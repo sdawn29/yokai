@@ -2,8 +2,8 @@ import type { EffortLevel, ModelInfo, Options, PermissionMode, Query, SDKControl
 import { yokaiContext } from './yokai-context';
 import { randomUUID } from 'node:crypto';
 import type { UUID } from 'node:crypto';
-import { agentProviderNames, agentUsageSchema, YokaiError } from '@yokai/workbench-contract';
-import type { AccessLevel, AgentAttachment, AgentCommand, AgentModels, AgentModelSettings, AgentUsage } from '@yokai/workbench-contract';
+import { agentProviderNames, YokaiError } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentAttachment, AgentCommand, AgentModels, AgentModelSettings, AgentUsage, PlanLimits } from '@yokai/workbench-contract';
 import { acpLimits } from '../config/constants';
 import type { AgentThread, TurnContext } from './adapter';
 import { agentCommands } from './agent-commands';
@@ -16,6 +16,7 @@ import type { ClaudeChoice, ClaudePolicy } from './claude-models';
 import { claudePermissions } from './claude-permissions';
 import { claudeOptions, loadClaudeSdk } from './claude-sdk';
 import { claudePlan } from './claude-tools';
+import { claudeContext, claudeLimitEvent, claudeLimits } from './claude-usage';
 import { claudeWork } from './claude-work';
 import type { LoadClaudeSdk } from './claude-sdk';
 
@@ -119,6 +120,7 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
   let commands: AgentCommand[] | undefined;
   let commandsChanged: ((commands: AgentCommand[]) => void) | undefined;
   let reportUsage: ((usage: AgentUsage) => void) | undefined;
+  let reportLimits: ((limits: PlanLimits) => void) | undefined;
 
   const selection = () => claudeSelection(models, chosen, policy);
 
@@ -186,11 +188,21 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
 
   async function usage(current: Connection, cost: number) {
     try {
-      const { totalTokens, maxTokens } = await current.query.getContextUsage({ detail: 'summary' });
-      const report = agentUsageSchema.safeParse({ used: totalTokens, size: maxTokens, cost: { amount: cost, currency: 'USD' } });
-      if (report.success) reportUsage?.(report.data);
+      const report = claudeContext(await current.query.getContextUsage({ detail: 'summary' }), cost);
+      if (report) reportUsage?.(report);
     } catch {
       // The meter keeps its last value.
+    }
+  }
+
+  /** Asks no model. The call is marked experimental, so without it the limits come from what replies report. */
+  async function limits(current: Connection) {
+    if (!reportLimits) return;
+    try {
+      const report = claudeLimits(await current.query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }));
+      if (report && connection === current) reportLimits(report);
+    } catch {
+      // The last reading stands until its window resets.
     }
   }
 
@@ -255,7 +267,12 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
           if (connection !== opened) return;
           session(message);
           work.message(message);
-          if (message.type === 'result') void usage(opened, message.total_cost_usd);
+          if (message.type === 'result') {
+            void usage(opened, message.total_cost_usd);
+            void limits(opened);
+          }
+          const reported = message.type === 'rate_limit_event' && claudeLimitEvent(message.rate_limit_info);
+          if (reported) reportLimits?.(reported);
           if (active) settle(active, message, active.events.message(message));
         }
       } catch {
@@ -283,6 +300,7 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
       check(chosen);
       publishCommands(initial.commands);
       modelsChanged(selection());
+      void limits(opened);
     } catch (error) {
       disconnect(opened);
       // A Claude Code older than the SDK cannot be given a tool server. The thread works without one.
@@ -340,6 +358,7 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
       await work.stop(workId, (taskId) => answered(query.stopTask(taskId)));
     },
     watchUsage(listener) { reportUsage = listener; },
+    watchLimits(listener) { reportLimits = listener; },
     watchCommands(listener) {
       commandsChanged = listener;
       if (commands) listener(commands);

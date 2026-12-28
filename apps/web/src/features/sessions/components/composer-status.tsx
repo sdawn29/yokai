@@ -32,18 +32,16 @@ const bars = { pending: 'bg-selected', in_progress: 'bg-ink', completed: 'bg-mut
 const cut: FactTone[] = ['queued', 'plan', 'agents'];
 
 /** The composer's one status line. The rest, and a plan's steps, are one press behind it. */
-export function ComposerStatus({ facts, open, onOpen, alone }: {
+export function ComposerStatus({ facts, open, onOpen }: {
   facts: readonly Fact[];
   open: boolean;
   onOpen(open: boolean): void;
-  /** Nothing can be written, so this is all the box holds. */
-  alone?: boolean;
 }) {
   const sorted = [...facts].sort((a, b) => order.indexOf(a.tone) - order.indexOf(b.tone));
   const more = sorted.length - 1;
   const folds = more > 0 || Boolean(sorted[0]?.steps);
   const shown = open && folds ? sorted : sorted.slice(0, 1);
-  return <div className={`composer-status max-h-64 overflow-y-auto p-1 text-xs ${alone ? '' : 'rule-b'}`}>
+  return <div className="composer-status ui-squircle mb-2 max-h-64 overflow-y-auto rounded-field border border-solid border-line p-1 text-xs">
     {shown.map(({ id, tone, name, text, actions, remove, steps }, index) => {
       const line = <>
         <div role={tone === 'danger' ? 'alert' : 'status'} className="flex min-h-control min-w-0 flex-wrap items-center gap-x-2 ps-3 pe-1">

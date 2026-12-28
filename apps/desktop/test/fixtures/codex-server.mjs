@@ -36,6 +36,15 @@ function tools() {
     { type: 'unknown' }, ['line 1 of ' + name + '\n', 'line 2 of ' + name + '\n']);
 }
 
+/** What a turn says of its context and the account's plan. */
+function usage() {
+  notify('thread/tokenUsage/updated', { ...scope, tokenUsage: { last: { totalTokens: 80, inputTokens: 70, cachedInputTokens: 50,
+    cacheWriteInputTokens: 0, outputTokens: 10, reasoningOutputTokens: 4 }, modelContextWindow: 200 } });
+  // Another allowance of the account, then a sparse update of the plan's.
+  notify('account/rateLimits/updated', { rateLimits: { limitId: 'other', primary: { usedPercent: 99, windowDurationMins: 300, resetsAt: 1 } } });
+  notify('account/rateLimits/updated', { rateLimits: { limitId: null, primary: { usedPercent: 7, windowDurationMins: null, resetsAt: null }, secondary: null } });
+}
+
 for await (const line of createInterface({ input: process.stdin })) {
   const { id, method, params, result } = JSON.parse(line);
   const reply = (result) => send({ id, result });
@@ -61,6 +70,10 @@ for await (const line of createInterface({ input: process.stdin })) {
       reply({ requirements: marker('restricted') ? { allowedApprovalPolicies: ['on-request'] } : null });
     } else if (method === 'permissionProfile/list') {
       reply({ data: [{ id: 'docs', allowed: true }, { id: 'denied', allowed: false }] });
+    } else if (method === 'account/rateLimits/read') {
+      reply({ ordinaryUsageAllowed: true, rateLimitsByLimitId: null, rateLimits: { limitId: 'codex', planType: 'plus',
+        primary: { usedPercent: 6, windowDurationMins: 300, resetsAt: 1_900_000_000 },
+        secondary: { usedPercent: 22, windowDurationMins: 10_080, resetsAt: 1_900_500_000 } } });
     } else if (method === 'config/read') {
       reply({ config: { mcp_servers: { mine: { command: 'x' }, other: { url: 'y' } } } });
     } else if (method === 'thread/start' || method === 'thread/resume' || method === 'thread/fork') {
@@ -177,7 +190,7 @@ for await (const line of createInterface({ input: process.stdin })) {
         assert.match(params.input[1].text, /example.txt.*\nhello/);
         assert.equal(params.input[2].url, 'data:image/png;base64,YQ==');
         text('foreign', { ...scope, turnId: 'stale' });
-        notify('thread/tokenUsage/updated', { ...scope, tokenUsage: { last: { totalTokens: 80 }, modelContextWindow: 200 } });
+        usage();
         notify('turn/plan/updated', { ...scope, plan: [{ step: 'Look around', status: 'inProgress' }] });
         notify('item/started', { ...scope, item: { id: 'edit', type: 'fileChange', status: 'inProgress',
           changes: [{ path: 'file', kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-before\n+after' }] } });
@@ -199,6 +212,7 @@ for await (const line of createInterface({ input: process.stdin })) {
           resumed ? 'Resumed: true. Roots: ' + folders.slice(1).join(', ') : '';
         // A title request gets no reply, so a thread keeps the title from its first message.
         if (!path.basename(process.cwd()).startsWith('yokai-acp-title-')) text('Codex turn ' + count + '.' + (body ? ' ' + body : ''));
+        if (prompt === 'usage') usage();
         if (prompt === 'pause') void sleep(3000).then(finish);
         else if (prompt !== 'stop') finish();
       }

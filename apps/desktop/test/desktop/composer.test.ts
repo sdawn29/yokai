@@ -28,7 +28,9 @@ test('the composer finds a project from its shortcut, switches branch and follow
   const message = page.getByRole('textbox', { name: 'Message' });
   await addProject(page, 'Storefront');
   await button('New thread').click();
-  await button('Where it runs: Storefront, main').waitFor();
+  await button('Project: Storefront').waitFor();
+  await button('Run in: Local').waitFor();
+  await button('Branch: main').waitFor();
   await message.fill('Add discount codes');
   await shot(page, 'new');
 
@@ -37,17 +39,16 @@ test('the composer finds a project from its shortcut, switches branch and follow
   await page.getByRole('combobox', { name: 'Find a project or folder' }).and(page.locator(':focus')).waitFor();
   await shot(page, 'projects');
   await page.getByRole('option', { name: 'No project' }).click();
-  await button('Where it runs: No project').click();
-  // Reached from the panel, the choice goes back to it, for the rest of where it runs.
-  await page.getByRole('option', { name: /Project$/ }).click();
+  await button('Project: No project').click();
   await page.getByRole('combobox', { name: 'Find a project or folder' }).fill('store');
   await page.keyboard.press('Enter');
-  const panel = page.getByRole('listbox', { name: 'Where it runs' });
-  await panel.getByRole('option', { name: /^workspace/ }).click();
+  // One folder has nothing to choose before its branches, so there is no way back either.
+  await button('Branch: main').click();
   await page.getByRole('combobox', { name: 'Find or create a branch' }).and(page.locator(':focus')).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Back to folders' }).count(), 0);
   await shot(page, 'branches');
   await page.getByRole('option', { name: /^tax-rounding/ }).click();
-  await button('Where it runs: Storefront, tax-rounding').waitFor();
+  await button('Branch: tax-rounding').waitFor();
   assert.equal(await message.innerText(), 'Add discount codes');
 
   await message.fill('stop');

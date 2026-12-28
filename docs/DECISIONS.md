@@ -278,3 +278,13 @@ Extensions that name no `programs` run under a macOS Seatbelt profile. Node's [p
 A started thread keeps the folders it started with. Following the project instead would move an agent's working directory and permissions in the middle of a conversation, and agent sessions cannot be resumed with other folders. Removing a project is still the way to take folders away from its threads.
 
 A worktree copies every repository, not only the first folder's, because copying one left the others edited in place by a thread that looked separate. Branches are named from the first message by a fixed word filter rather than by a model, so a name costs nothing, is known before the agent starts and sends the message nowhere new.
+
+## Context breakdown and plan limits (December 28, 2026)
+
+Both come from the agents and neither is estimated. Checked against Claude Agent SDK 0.3.346 with Claude Code 2.1.358, and codex-cli 0.180.0.
+
+- **Claude context.** `getContextUsage({ detail: 'summary' })` answers from the last response without asking a model. Its rows are matched by `id` and `kind`, never by name. Unknown rows, and what the rows leave out of the total, are **Other**; rows that pass the total are not drawn.
+- **Claude limits.** The SDK's only full reading is `usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`, called with `skipBehaviors` so it does not scan saved sessions. Its answer is validated, and a failure is ignored. The supported `rate_limit_event` in replies covers for it, one window at a time and sometimes without a percentage. The call counts from 0 to 100 with ISO times; the event counts from 0 to 1 with seconds.
+- **Codex.** `account/rateLimits/read` when a thread connects, then `account/rateLimits/updated`, which is sparse: a null keeps the earlier value. Only the plan's own allowance (`codex`) is read, and windows are told apart by length. Codex does not say what fills its context, so Yokai shows how its last request was counted.
+
+A limit is one reading for each agent on a Mac, not one for each thread, since threads share the account. It is not saved: a reading from yesterday would be wrong more often than useful. A paired Mac sends its own. The new fields are part of the strict contract between Macs, so a Mac on an older Yokai cannot read one that sends them until both are updated.

@@ -225,6 +225,7 @@ export class Relay {
       return {
         id, name, state: link.state, grokAvailable: Boolean(link.view?.grokAvailable), codexAvailable: Boolean(link.view?.codexAvailable),
         claudeAvailable: Boolean(link.view?.claudeAvailable), cursorAvailable: Boolean(link.view?.cursorAvailable),
+        ...(link.view?.limits && { limits: link.view.limits }),
       };
     });
     return { ...view, revision: view.revision + this.#version, sessions, machines };

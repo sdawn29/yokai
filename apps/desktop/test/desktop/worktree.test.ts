@@ -23,10 +23,12 @@ test('a thread starts in its own worktree, and deleting it warns about work left
   await button('Create project').click();
   await page.getByRole('heading', { name: 'Checkouts', level: 1 }).waitFor();
   await button('New thread').click();
-  await page.getByRole('button', { name: 'Where it runs: Checkouts, main' }).click();
+  await button('Branch: main').waitFor();
+  await button('Run in: Local').click();
   await page.getByRole('option', { name: 'New worktree' }).click();
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Where it runs: Checkouts, New worktree' }).waitFor();
+  await button('Run in: New worktree').waitFor();
+  // It gets a branch of its own.
+  assert.equal(await button('Branch: main').count(), 0);
   await page.getByRole('textbox', { name: 'Message' }).fill('hello');
   await button('Send message').click();
   await page.getByRole('log').getByText(/Codex turn 1\./).waitFor();
@@ -73,15 +75,29 @@ test('a project with several folders shows them in the composer, and a worktree 
   await page.getByRole('heading', { name: 'Several', level: 1 }).waitFor();
   await button('New thread').click();
   const where = page.getByRole('button', { name: /^Where it runs: / });
-  await page.getByRole('button', { name: 'Where it runs: Several, main' }).click();
+  await button('Folders: main, 3 folders').click();
+  const folders = page.getByRole('listbox', { name: 'Folders' });
   const list = page.getByRole('listbox', { name: 'Where it runs' });
-  await list.getByRole('option', { name: path.basename(workspace) }).getByText('main').waitFor();
-  await list.getByRole('option', { name: 'design-notes' }).getByText('Initialize Git').waitFor();
+  await folders.getByRole('option', { name: path.basename(workspace) }).getByText('main').waitFor();
+  await folders.getByRole('option', { name: 'design-notes' }).getByText('Initialize Git').waitFor();
   assert.equal(await page.getByRole('button', { name: /repositories/ }).count(), 0);
-  if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.YOKAI_SCREENSHOTS, 'composer-folders.png') });
-  await list.getByRole('option', { name: 'New worktree' }).click();
+  if (process.env.YOKAI_SCREENSHOTS) {
+    // Past the list's own fade.
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(process.env.YOKAI_SCREENSHOTS, 'composer-folders.png') });
+  }
+  // Switching one folder goes back to the list, for the next one.
+  await folders.getByRole('option', { name: 'site' }).click();
+  await page.getByRole('combobox', { name: 'Find or create a branch' }).fill('redesign');
+  await page.getByRole('option', { name: 'redesign' }).click();
+  await folders.getByRole('option', { name: 'site' }).getByText('redesign').waitFor();
+  await page.keyboard.press('Escape');
+  await button('Folders: 3 folders').waitFor();
+  await button('Run in: Local').click();
+  await page.getByRole('option', { name: 'New worktree' }).click();
   await page.getByText('design-notes has no Git, so it is edited in place.').waitFor();
-  await list.getByText('Edited in place').waitFor();
+  await button('Folders: 3 folders').click();
+  await folders.getByText('Edited in place').waitFor();
   if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.YOKAI_SCREENSHOTS, 'composer-folders-worktree.png') });
   await page.keyboard.press('Escape');
 
@@ -162,9 +178,10 @@ test('editing a project changes its new threads, and leaves started ones their f
   const where = page.getByRole('button', { name: /^Where it runs: / });
   const rows = page.getByRole('listbox', { name: 'Where it runs' }).getByRole('option', { name: /^(design-notes|shop)/ });
   await button('New thread').click();
-  await where.click();
-  await rows.nth(1).waitFor();
-  assert.match(await rows.first().innerText(), /design-notes/);
+  await page.getByRole('button', { name: /^Folders: / }).click();
+  const started = page.getByRole('listbox', { name: 'Folders' }).getByRole('option');
+  await started.nth(1).waitFor();
+  assert.match(await started.first().innerText(), /design-notes/);
   await page.keyboard.press('Escape');
   // The thread from before has its one folder, and still answers there.
   await page.getByRole('group', { name: 'Editing', exact: true }).getByText('hello', { exact: true }).click();

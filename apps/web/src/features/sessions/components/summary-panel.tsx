@@ -1,12 +1,15 @@
 import type { ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { agentProviderNames, changedFiles } from '@yokai/workbench-contract';
-import type { AgentSessionView, AgentTurnView, AgentUsage, WorkspaceEntry, WorkspaceScope } from '@yokai/workbench-contract';
-import { ArrowRightIcon, BranchIcon, Button, FileTypeIcon, FolderTypeIcon, GhostIcon, LaptopIcon, Progress, ProgressIndicator, ProgressTrack,
+import type { AgentSessionView, AgentTurnView, WorkspaceEntry, WorkspaceScope } from '@yokai/workbench-contract';
+import { ArrowRightIcon, BranchIcon, Button, FileTypeIcon, FolderTypeIcon, GhostIcon, LaptopIcon,
   StatusLabel, SummaryIcon, IconButton, WorktreeIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { AgentLogo } from './agent-logo';
 import { useHint } from '../../shortcuts';
+import { usePlanLimits } from '../data/use-plan-limits';
+import { usageTone } from '../usage-left';
+import { ContextLine, LimitRows, price } from './usage';
 import { nameIn, splitName } from './workspace-names';
 
 /** Rows past this many are counted, not listed, so the card stays short. */
@@ -65,40 +68,17 @@ function More({ count }: { count: number }) {
   return count > 0 ? <p className="px-2 py-1 ps-8 text-xs text-subtle">{count} more</p> : null;
 }
 
-const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
-
-function price({ amount, currency }: NonNullable<AgentUsage['cost']>) {
-  // An agent may count in something other than money, such as credits.
-  if (!/^[A-Za-z]{3}$/.test(currency)) return `${compact.format(amount)} ${currency}`;
-  const format = new Intl.NumberFormat('en-US', { style: 'currency', currency });
-  return amount > 0 && amount < 0.01 ? `<${format.format(0.01)}` : format.format(amount);
-}
-
-const contextPercent = ({ used, size }: AgentUsage) => Math.min(100, Math.round(used / size * 100));
-
-/** The context window is amber from 80% in use and red from 95%. Below that it has no tone of its own. */
-function contextTone(percent: number) {
-  if (percent >= 95) return { text: 'text-danger', fill: 'bg-danger', dot: 'danger' } as const;
-  if (percent >= 80) return { text: 'text-caution', fill: 'bg-caution', dot: 'caution' } as const;
-  return undefined;
-}
-
-/** The share of the context window in use, and what the agent says its session has cost. */
-function Usage({ usage, provider }: { usage: AgentUsage; provider: string }) {
-  const { used, size, cost } = usage;
-  const percent = contextPercent(usage);
-  const tone = contextTone(percent);
-  const row = 'flex flex-wrap justify-between gap-x-3';
-  return <Section label="Usage" aside={<span className={tone?.text}>{percent}%</span>}>
-    <div className="grid gap-1 px-2 pt-0.5 text-xs text-muted tabular-nums">
-      <Progress aria-label="Context window used" value={percent} className="block min-w-0">
-        <ProgressTrack className="block h-1 overflow-hidden rounded-sm bg-edge">
-          <ProgressIndicator className={`block h-full rounded-sm ${tone?.fill ?? 'bg-muted'}`} style={{ width: `${percent}%` }} />
-        </ProgressTrack>
-      </Progress>
-      <p className={row}><span>Context</span><span>{compact.format(used)} of {compact.format(size)} tokens</span></p>
-      {cost && <p className={row} title={`By ${provider}’s count`}>
-        <span>Cost, this agent session</span><span>{price(cost)}<span className="sr-only">, by {provider}’s count</span></span>
+/** What fills the context window, what is used of the plan, and what the agent says its session has cost. */
+function Usage({ session, provider }: { session: AgentSessionView; provider: string }) {
+  const { readings, now } = usePlanLimits(session);
+  const { usage } = session;
+  if (!usage && !readings.length) return null;
+  return <Section label="Usage">
+    <div className="grid gap-2 px-2 py-1 text-xs text-muted tabular-nums">
+      {usage && <ContextLine usage={usage} />}
+      <LimitRows limits={readings} now={now} />
+      {usage?.cost && <p className="flex flex-wrap justify-between gap-x-3" title={`By ${provider}’s count`}>
+        <span>Agent session cost</span><span>{price(usage.cost)}<span className="sr-only">, by {provider}’s count</span></span>
       </p>}
     </div>
   </Section>;
@@ -241,24 +221,25 @@ export function SummaryPanel({ session, scope, onClose, onOpenActivity, onViewCh
         <More count={sources.length - shownRows} />
       </Section>}
 
-      {session.usage && <Usage usage={session.usage} provider={agentProviderNames[session.provider]} />}
+      <Usage session={session} provider={agentProviderNames[session.provider]} />
     </div>
   </section>;
 }
 
 /**
  * Opens and closes the Summary card. A dot says the agent is waiting on an answer in the chat or, while the card
- * is shut, that the context window is nearly full.
+ * is shut, that a plan limit is nearly used. The composer's circle speaks for the context window.
  */
-export function SummaryButton({ open, waiting, usage, onToggle }: { open: boolean; waiting: boolean; usage?: AgentUsage; onToggle(): void }) {
+export function SummaryButton({ session, open, waiting, onToggle }: { session: AgentSessionView; open: boolean; waiting: boolean; onToggle(): void }) {
   const hint = useHint('view.summary');
+  const { readings } = usePlanLimits(session);
   // The open card says it itself.
-  const percent = !open && usage ? contextPercent(usage) : 0;
-  const tone = contextTone(percent);
-  const full = tone && `context ${percent}% full`;
+  const tightest = open ? undefined : [...readings].sort((a, b) => b.percent - a.percent)[0];
+  const tone = tightest && usageTone(tightest.percent);
+  const nearly = tone && `${tightest.name.toLowerCase()} ${tightest.percent}% used`;
   // An answer the agent waits for comes first, so it keeps its own color.
-  return <IconButton id="thread-summary-toggle" label={['Summary', waiting && 'waiting for you', full].filter(Boolean).join(', ')}
-    hint={full ? `Summary · ${full}` : 'Summary'} shortcut={hint.text} side="bottom" dot={waiting ? 'caution' : tone?.dot}
+  return <IconButton id="thread-summary-toggle" label={['Summary', waiting && 'waiting for you', nearly].filter(Boolean).join(', ')}
+    hint={nearly ? `Summary · ${nearly}` : 'Summary'} shortcut={hint.text} side="bottom" dot={waiting ? 'caution' : tone?.dot}
     aria-keyshortcuts={hint.aria} aria-expanded={open} aria-controls="thread-summary" data-open={open || undefined} onClick={onToggle}>
     <SummaryIcon size={16} />
   </IconButton>;

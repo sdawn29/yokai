@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { plainMentions, defaultPreferences, visualLimits, agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, problem, YokaiError, attachmentBytes } from '@yokai/workbench-contract';
 import type { AccessLevel, AgentAnswer, AgentAttachment, AgentQuestion, AgentQuestionRequest, ApprovalView, Actions, AgentModel, AgentModelSettings, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels, Preferences } from '@yokai/workbench-contract';
@@ -976,6 +977,15 @@ export class AgentSessions {
       if (this.threads.get(sessionId) !== thread) return;
       // Reports sent while a reply streams carry no cost.
       this.update(sessionId, (session) => ({ ...session, usage: { ...usage, cost: usage.cost ?? session.usage?.cost } }));
+    });
+    thread?.watchLimits?.((reported) => {
+      const provider = this.threads.get(sessionId) === thread && this.state.sessions.find(({ id }) => id === sessionId)?.provider;
+      if (provider !== 'claude' && provider !== 'codex') return;
+      const known = this.state.limits?.[provider];
+      const next = { ...known, ...reported };
+      if (isDeepStrictEqual(known, next)) return;
+      this.state = { ...this.state, limits: { ...this.state.limits, [provider]: next } };
+      this.publish(this.state.sessions);
     });
   }
 

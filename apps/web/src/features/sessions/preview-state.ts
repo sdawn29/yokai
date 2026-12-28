@@ -15,6 +15,9 @@ interface SessionPreviewState {
   attachments: Partial<Record<HomeSessionId, AgentAttachment[]>>;
   messages: Partial<Record<SampleSessionId, string[]>>;
   projectExpansion: Partial<Record<string, boolean>>;
+  /** Limit warnings put away, each until the time its window resets. */
+  dismissedLimits: Partial<Record<string, number>>;
+  dismissLimit(id: string, until: number): void;
   /** The thread whose deletion was asked for outside its header menu. */
   deleteRequest?: string;
   setDeleteRequest(id?: string): void;
@@ -48,6 +51,8 @@ export const useSessionPreview = create<SessionPreviewState>()((set) => ({
   attachments: {},
   messages: {},
   projectExpansion: {},
+  dismissedLimits: {},
+  dismissLimit: (id, until) => set(({ dismissedLimits }) => ({ dismissedLimits: { ...dismissedLimits, [id]: until } })),
   setDeleteRequest: (deleteRequest) => set({ deleteRequest }),
   setRenameRequest: (renameRequest) => set({ renameRequest }),
   noteArchived: (archived) => set({ archived }),

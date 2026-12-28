@@ -28,6 +28,8 @@ export type Config = {
   started?: boolean; running?: 'steer' | 'queue'; sending?: boolean; blocked?: boolean; readOnly?: boolean;
   draft?: string; placeholder?: string; files?: File[]; facts?: Fact[]; request?: Request; mode?: 'plan' | 'ask'; access?: Access; place?: Place;
   project?: string; drop?: boolean; count?: string; noAgent?: boolean;
+  /** Folders on a branch of their own. */
+  branches?: Record<string, string>;
 };
 
 /* A panel that opens from the footer */
@@ -61,15 +63,15 @@ function Row({ icon, tone, label, detail, end, on, more, onClick, disabled }: {
 
 /** A searchable list one step inside a panel. */
 function Inside({ title, find, items, value, onChoose, onBack, foot }: {
-  title: string; find: string; items: { value: string; end?: string; disabled?: boolean }[]; value?: string; onChoose(value: string): void; onBack(): void; foot?: { value: string; icon: ReactNode; end?: string }[];
+  title: string; find: string; items: { value: string; end?: string; disabled?: boolean }[]; value?: string; onChoose(value: string): void; onBack?(): void; foot?: { value: string; icon: ReactNode; end?: string }[];
 }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   const [query, setQuery] = useState('');
   useEffect(() => { document.getElementById(id)?.focus(); }, [id]);
   const found = items.filter((item) => item.value.toLowerCase().includes(query.trim().toLowerCase()));
   return <Command filter={false} query={query} onQueryChange={setQuery} className="flex w-full flex-col border-0 bg-transparent">
-    <div className="rule-b flex h-9 items-center gap-1 pe-3 ps-1">
-      <IconButton label={`Back from ${title}`} hint="Back" onClick={onBack}><ArrowLeftIcon size={16} /></IconButton>
+    <div className={`rule-b flex h-9 items-center gap-1 pe-3 ${onBack ? 'ps-1' : 'ps-4'}`}>
+      {onBack && <IconButton label={`Back from ${title}`} hint="Back" onClick={onBack}><ArrowLeftIcon size={16} /></IconButton>}
       <CommandInput id={id} aria-label={find} placeholder={find} autoComplete="off" className="ui-focus-delegate h-control min-w-0 flex-1 border-0 bg-transparent p-0 text-ui text-ink placeholder:text-subtle" />
       <SearchIcon size={16} className="text-subtle" aria-hidden="true" />
     </div>
@@ -95,45 +97,51 @@ export const projects: Record<string, Folder[]> = {
 };
 const worktreeName = 'discount-codes';
 
-function Where({ config, place, project, onPlace, onProject }: { config: Config; place: Place; project?: string; onPlace(place: Place): void; onProject(project?: string): void }) {
-  const [view, setView] = useState('home');
-  const [branches, setBranches] = useState<Record<string, string>>({});
+/** `part` is a button for one choice alone, which opens straight to it. */
+export function Where({ config, place, project, part, onPlace, onProject }: { config: Config; part?: 'project' | 'place' | 'branch'; place: Place; project?: string; onPlace(place: Place): void; onProject(project?: string): void }) {
+  const [view, setView] = useState(part === 'project' ? 'project' : part === 'branch' && projects[project!]!.length === 1 ? projects[project!]![0]!.name : 'home');
+  const [branches, setBranches] = useState<Record<string, string>>(config.branches ?? {});
   const folders = (project ? projects[project] : undefined) ?? [];
   const copied = config.started && place === 'worktree';
   const branchOf = (folder: Folder) => folder.branch && (branches[folder.name] ?? (copied ? `yokai/${worktreeName}` : folder.branch));
   const first = folders[0];
-  const branch = first && branchOf(first);
-  const icon = place === 'worktree' ? <WorktreeIcon size={16} /> : place === 'mac-mini' ? <LaptopIcon size={16} /> : config.started && branch ? <BranchIcon size={16} /> : <FolderIcon size={16} />;
+  // One name when every folder is on it, and otherwise how many there are.
+  const names = new Set(folders.map(branchOf).filter(Boolean));
+  const several = folders.length > 1;
+  const count = `${folders.length} folders`;
+  const copying = !config.started && place === 'worktree';
+  const branch = names.size > 1 ? count : first && branchOf(first);
+  const icon = part === 'project' ? <FolderIcon size={16} /> : part === 'branch' ? several && copying ? <FolderIcon size={16} /> : <BranchIcon size={16} /> : part && place === 'local' ? <LaptopIcon size={16} /> : place === 'worktree' ? <WorktreeIcon size={16} /> : place === 'mac-mini' ? <LaptopIcon size={16} /> : config.started && branch ? <BranchIcon size={16} /> : <FolderIcon size={16} />;
   // In a thread the header names the project, so the footer does not.
-  const [main, aside] = config.started
+  const [main, aside] = part === 'project' ? [project ?? 'No project'] : part === 'branch' ? several && (names.size > 1 || copying) ? [count] : [branch ?? 'No Git', several ? count : undefined] : part ? [{ local: 'Local', worktree: 'New worktree', 'mac-mini': 'mac-mini' }[place]] : config.started
     ? place === 'worktree' ? [worktreeName] : place === 'mac-mini' ? ['mac-mini', branch] : [branch ?? 'No Git']
     : [project ?? 'No project', project && (place === 'worktree' ? 'New worktree' : place === 'mac-mini' ? 'mac-mini' : branch)];
   const says = config.started ? place === 'worktree' ? `Worktree ${worktreeName}` : place === 'mac-mini' ? 'On mac-mini' : `Local, on ${branch}` : `${main}${aside ? `, ${aside}` : ''}`;
   const uncommitted = folders.reduce((total, { changes = 0 }) => total + changes, 0);
 
-  return <Panel label={`Where it runs: ${says}`} hint="Where it runs" face={<>
+  return <Panel label={part ? `${{ project: 'Project', place: 'Run in', branch: several ? 'Folders' : 'Branch' }[part]}: ${main}${part === 'branch' && several && main !== count ? `, ${count}` : ''}` : `Where it runs: ${says}`} hint={part ? { project: 'Project', place: 'Run in', branch: several ? 'Folders and branches' : 'Branch' }[part] : 'Where it runs'} face={<>
     <span className="grid shrink-0 place-items-center" aria-hidden="true">{icon}</span>
     <span className="min-w-0 max-w-40 truncate">{main}</span>{aside && <span className={`font-normal text-subtle ${!config.started && place !== 'local' ? 'shrink-0' : 'min-w-0 max-w-32 truncate @max-md:hidden'}`}>
       {aside === 'New worktree' ? <><span className="@max-md:hidden">New worktree</span><span className="@md:hidden">Worktree</span></> : aside}</span>}
   </>}>{(close) => view === 'project'
-    ? <Inside title="Projects" find="Find a project" value={project} onBack={() => setView('home')} items={Object.entries(projects).map(([value, list]) => ({ value, ...(list.length > 1 && { end: `${list.length} folders` }) }))}
+    ? <Inside title="Projects" find="Find a project" value={project} onBack={part ? undefined : () => setView('home')} items={Object.entries(projects).map(([value, list]) => ({ value, ...(list.length > 1 && { end: `${list.length} folders` }) }))}
       foot={[{ value: 'No project', icon: <FolderIcon size={16} />, end: 'Starts in an empty folder' }, { value: 'New project', icon: <FolderAddIcon size={16} /> }]}
-      onChoose={(value) => { setView('home'); if (value !== 'New project') onProject(value === 'No project' ? undefined : value); }} />
-    : view !== 'home' ? <Inside title={`Branches of ${view}`} find="Find or create a branch" value={branchOf(folders.find(({ name }) => name === view)!)} onBack={() => setView('home')}
+      onChoose={(value) => { if (part) close(); else setView('home'); if (value !== 'New project') onProject(value === 'No project' ? undefined : value); }} />
+    : view !== 'home' ? <Inside title={`Branches of ${view}`} find="Find or create a branch" value={branchOf(folders.find(({ name }) => name === view)!)} onBack={part && !several ? undefined : () => setView('home')}
       items={[...(copied ? [{ value: `yokai/${worktreeName}` }] : []), { value: 'main', ...(copied && { end: 'In use', disabled: true }) }, { value: 'fix/tax-rounding', end: '2 days' }, { value: 'release/4.2', end: '6 days' }]}
-      onChoose={(value) => { setBranches({ ...branches, [view]: value }); setView('home'); }} />
+      onChoose={(value) => { setBranches({ ...branches, [view]: value }); if (part && !several) close(); else setView('home'); }} />
     : <div className="max-h-[60dvh] overflow-auto">
-      {!config.started && <div className="rule-b p-2"><Row icon={<FolderIcon size={16} />} label={project ?? 'No project'} end="Project" more onClick={() => setView('project')} /></div>}
+      {!config.started && !part && <div className="rule-b p-2"><Row icon={<FolderIcon size={16} />} label={project ?? 'No project'} end="Project" more onClick={() => setView('project')} /></div>}
       {config.started ? <div className="p-2"><Label>Runs in</Label>
         <Row disabled icon={icon} label={place === 'worktree' ? `Worktree ${worktreeName}` : place === 'mac-mini' ? 'mac-mini' : 'Local'} detail={place === 'worktree' ? 'A copy on its own branch. A thread stays where it started.' : place === 'mac-mini' ? 'Connected. A thread stays where it started.' : 'Edits your files. A thread stays where it started.'} />
         <Row icon={<MoveIcon size={16} />} label={place === 'mac-mini' ? 'Continue on Local' : 'Continue on mac-mini'} disabled={Boolean(config.running)} end={config.running && 'After this reply'} onClick={close} /></div>
-      : project && <div className="p-2"><Label>Run in</Label>
+      : project && part !== 'branch' && <div className="p-2"><Label>Run in</Label>
         <Row icon={<LaptopIcon size={16} />} label="Local" detail="Edits your files" on={place === 'local'} onClick={() => onPlace('local')} />
         <Row icon={<WorktreeIcon size={16} />} label="New worktree" detail={uncommitted ? `A copy on its own branch, without your ${uncommitted} uncommitted files` : 'A copy on its own branch'} on={place === 'worktree'} onClick={() => onPlace('worktree')} />
         <Row icon={<LaptopIcon size={16} />} label="mac-mini" detail="Connected" on={place === 'mac-mini'} onClick={() => onPlace('mac-mini')} />
         <Row icon={<PlusIcon size={16} />} label="Add machine" /></div>}
-      {folders.length > 0 && <div className="rule-t p-2"><Label>{folders.length > 1 ? 'Folders' : 'Branch'}</Label>{folders.map((folder, index) => <Row key={folder.name}
-        icon={index ? <FolderIcon size={16} /> : <FolderOpenIcon size={16} />} label={folder.name} more={Boolean(folder.branch)} disabled={!folder.branch || Boolean(config.running)} onClick={() => setView(folder.name)}
+      {folders.length > 0 && (!part || part === 'branch') && <div className={part ? 'p-2' : 'rule-t p-2'}><Label>{folders.length > 1 ? 'Folders' : 'Branch'}</Label>{folders.map((folder, index) => <Row key={folder.name}
+        icon={index ? <FolderIcon size={16} /> : <FolderOpenIcon size={16} />} label={folder.name} more={Boolean(folder.branch) && !copying} disabled={!folder.branch || copying || Boolean(config.running)} onClick={() => setView(folder.name)}
         end={folder.branch ? <span className="flex min-w-0 items-center gap-1"><BranchIcon size={12} className="shrink-0" /><span className="truncate font-mono text-caption">{branchOf(folder)}</span></span>
           : <span className={place === 'worktree' ? 'text-caution' : ''}>{place === 'worktree' ? 'Edited in place' : 'No Git'}</span>} />)}</div>}
     </div>}</Panel>;
@@ -148,7 +156,7 @@ const levels: Record<Access, { name: string; detail: string; tone: string; Icon:
   auto: { name: 'Auto', detail: 'The agent decides what to ask', tone: 'text-caution', Icon: LightningIcon },
   full: { name: 'Full access', detail: 'Edits and runs anything without asking', tone: 'text-danger', Icon: ShieldWarningIcon },
 };
-function AccessPanel({ value, onChange }: { value: Access; onChange(value: Access): void }) {
+export function AccessPanel({ value, onChange }: { value: Access; onChange(value: Access): void }) {
   const { name, tone, Icon } = levels[value];
   return <Panel label={`Access: ${name}`} hint={`Access: ${name}`} align="end" width="w-72" face={<><Icon size={16} className={`shrink-0 ${tone}`} />
     {/* Asking is the default, so only a level that loosens it is spelled out. */}
@@ -162,7 +170,7 @@ function AccessPanel({ value, onChange }: { value: Access; onChange(value: Acces
 const agents = { Claude: { logo: claude, tone: '', models: ['Opus', 'Sonnet', 'Haiku'] }, Codex: { logo: codex, tone: 'logo-dark', models: ['GPT Codex', 'GPT Codex Mini'] }, 'Grok Build': { logo: grok, tone: 'logo-light', models: ['Grok Build'] } } as const;
 type AgentName = keyof typeof agents;
 const Logo = ({ agent }: { agent: AgentName }) => <img src={agents[agent].logo} alt="" className={`size-4 shrink-0 object-contain ${agents[agent].tone}`} />;
-function WhoPanel({ started, none, running }: { started?: boolean; none?: boolean; running?: boolean }) {
+export function WhoPanel({ started, none, running }: { started?: boolean; none?: boolean; running?: boolean }) {
   const [agent, setAgent] = useState<AgentName>('Claude');
   const [model, setModel] = useState('Opus');
   const [effort, setEffort] = useState('High');
@@ -184,7 +192,7 @@ const glyph: Record<Tone, ReactNode> = {
   plan: <ListChecksIcon size={16} className="text-subtle" />, queued: <ClockIcon size={16} className="text-subtle" />, agents: <SubagentsIcon size={16} className="text-subtle" />, history: <MessageIcon size={16} className="text-subtle" />,
 };
 
-function Shelf({ facts, onAction, alone }: { facts: Fact[]; onAction(action: string, fact: Fact): void; alone?: boolean }) {
+export function Shelf({ facts, onAction, alone }: { facts: Fact[]; onAction(action: string, fact: Fact): void; alone?: boolean }) {
   const [open, setOpen] = useState(false);
   const sorted = [...facts].sort((a, b) => order.indexOf(a.tone) - order.indexOf(b.tone));
   const more = sorted.length - 1;
@@ -211,7 +219,7 @@ function Shelf({ facts, onAction, alone }: { facts: Fact[]; onAction(action: str
 /* Something to answer first */
 
 const Hint = ({ keys }: { keys: string }) => <Keycaps keys={keys} className="opacity-60 @max-md:hidden" />;
-function Answer({ request, kept, onAnswer }: { request: Request; kept: boolean; onAnswer(yes: boolean): void }) {
+export function Answer({ request, kept, onAnswer }: { request: Request; kept: boolean; onAnswer(yes: boolean): void }) {
   const [pick, setPick] = useState('');
   const [other, setOther] = useState('');
   const box = useRef<HTMLDivElement>(null);
@@ -255,11 +263,12 @@ function Answer({ request, kept, onAnswer }: { request: Request; kept: boolean; 
 /* The box */
 
 /** Grows and shrinks into what it holds next. */
-function useGrowth() {
+export function useGrowth() {
   const box = useRef<HTMLDivElement>(null);
   const last = useRef(0);
   useLayoutEffect(() => {
-    const element = box.current!;
+    const element = box.current;
+    if (!element) return;
     const next = element.offsetHeight;
     const before = last.current;
     last.current = next;

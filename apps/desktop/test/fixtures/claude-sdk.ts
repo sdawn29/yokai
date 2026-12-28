@@ -21,7 +21,9 @@ export interface FakeAccount {
   refusesTools?: boolean;
   /** What the saved session holds. Empty when the session is gone. */
   transcript?: object[];
-  usage?: { totalTokens: number; maxTokens: number };
+  usage?: { totalTokens: number; maxTokens: number; categories?: object[] };
+  /** What the plan usage call answers. Without it the call fails, as on a Claude Code that lacks it. */
+  limits?: object;
 }
 
 /** Stands in for the Agent SDK. No process is started and nothing is sent. */
@@ -64,6 +66,11 @@ export function fakeClaudeSdk(account: FakeAccount = {}) {
       async getContextUsage(options: { detail?: string }) {
         record.calls.push(`usage:${options.detail}`);
         return account.usage ?? { totalTokens: 0, maxTokens: 200_000 };
+      },
+      async usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET(options: { skipBehaviors?: boolean }) {
+        if (!account.limits) throw new Error('unsupported');
+        if (!options.skipBehaviors) throw new Error('This would scan the saved sessions.');
+        return account.limits;
       },
       close() { record.calls.push('close'); end(); },
     };

@@ -1,5 +1,5 @@
 import { agentActivityLimits } from '@yokai/workbench-contract';
-import type { AccessLevel, AgentTurn, AgentAnswer, AgentAttachment, AgentCommand, AgentQuestion, AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, AgentUsage, AgentWork, MockScenario, ApprovalView } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentTurn, AgentAnswer, AgentAttachment, AgentCommand, AgentQuestion, AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, AgentUsage, AgentWork, MockScenario, PlanLimits, ApprovalView } from '@yokai/workbench-contract';
 
 import type { ApprovalSubject } from './access';
 
@@ -48,6 +48,8 @@ export interface AgentThread {
   stopWork?(workId: string): Promise<void>;
   /** Reports context use and cost whenever the agent does, in or out of a turn. */
   watchUsage?(listener: (usage: AgentUsage) => void): void;
+  /** Reports what the account has used of its plan. A window left out keeps its last reading, and an undefined one has none. */
+  watchLimits?(listener: (limits: PlanLimits) => void): void;
   recoverForkPoints?(turns: readonly AgentTurn[]): Promise<Record<string, string>>;
   fork?(sessionId: string, lastTurnId: string): Promise<{ sessionId: string; models: AgentModels }>;
   resume?(sessionId: string): Promise<void>;
