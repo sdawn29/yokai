@@ -3,15 +3,19 @@ import { guardedFetch, oauth } from '../src/service/mcp-auth';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { mcpConfig, mcpVariables, resolveMcpValue } from '@yokai/workbench-contract';
 import { startAgentMcp } from '../src/agents/agent-mcp';
 import { agentToolLimits } from '../src/config/constants';
 import { callAgentTool, toolOptions } from '../src/agents/agent-tools';
-import { sessionRegistry, revoke } from '../src/service/mcp-client';
+import { health, sessionRegistry, revoke } from '../src/service/mcp-client';
 import { selection } from '../src/service/mcp';
 import { candidates } from '../src/service/mcp-discovery';
+import { loginPath, useLoginShell } from '../src/service/login-path';
 
 const fixture = `
 require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
@@ -33,6 +37,51 @@ test('MCP configuration rejects plaintext headers and imported arguments', () =>
     [{ name: 'example', transport: { command: 'fixture' } }]);
   assert.deepEqual(candidates('[mcp_servers.sample]\nurl = "https://example.invalid"', true),
     [{ name: 'sample', transport: { url: 'https://example.invalid' } }]);
+});
+
+test('MCP local programs are found on the login shell PATH', { skip: process.platform === 'win32' }, async t => {
+  const folder = await mkdtemp(path.join(tmpdir(), 'yokai-path-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  await symlink(process.execPath, path.join(folder, 'fixture-server'));
+  // Stands in for a shell whose profile adds a folder, prints a greeting and leaves something running.
+  const shell = async (name: string, body: string) => {
+    const file = path.join(folder, name);
+    await writeFile(file, '#!/bin/sh\n' + body + '\n');
+    await chmod(file, 0o755);
+    return { SHELL: file, PATH: '/usr/bin:/bin' };
+  };
+  const env = await shell('shell', `echo welcome; sleep 30 & PATH="${folder}:relative:$PATH"; export PATH; eval "$2"`);
+  assert.equal(await loginPath(env), folder + ':/usr/bin:/bin');
+  assert.equal(await loginPath(await shell('broken', 'exit 1')), '/usr/bin:/bin');
+  assert.equal(await loginPath(await shell('slow', 'sleep 30'), 100), '/usr/bin:/bin');
+  assert.equal(await loginPath({ SHELL: path.join(folder, 'missing'), PATH: '/bin' }), '/bin');
+
+  useLoginShell(env);
+  t.after(() => useLoginShell(undefined));
+  const record = { ...sample(), transport: { command: 'fixture-server', args: ['-e', fixture] } };
+  const registry = sessionRegistry(() => [record], {});
+  const lifetime = new AbortController();
+  t.after(() => lifetime.abort());
+  await registry.prepare?.(lifetime.signal);
+  assert.equal(registry.list().length, 100);
+});
+
+test('MCP servers that refuse a browser sign-in are reported, and ones set up with headers are not', async t => {
+  const { createServer } = await import('node:http');
+  const server = createServer((_, response) => { response.writeHead(401).end(); });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/mcp`;
+  const open = { ...sample(), transport: { url } };
+  const keyed = { ...sample(), transport: { url, headers: { 'X-Plain': 'value' } } };
+  const lifetime = new AbortController();
+  t.after(() => lifetime.abort());
+  await sessionRegistry(() => [open, keyed], {}).prepare?.(lifetime.signal);
+  assert.equal(health.get(open.id)?.signIn, true);
+  assert.equal(health.get(keyed.id)?.signIn, undefined);
+  revoke(open.id);
+  assert.equal(health.get(open.id), undefined);
 });
 
 test('MCP project replacement and thread switches never bypass a machine disable', () => {
@@ -350,4 +399,38 @@ test('configuration from a server\'s own documentation is accepted, and credenti
   // A plain value in an agent's own file may be private, so only references are offered for import.
   assert.deepEqual(candidates('{"mcpServers":{"example":{"command":"fixture","env":{"A":"value","B":"${B:-b}","C_TOKEN":"${C_TOKEN:-secret}"}}}}', false),
     [{ name: 'example', transport: { command: 'fixture', env: { B: '${B:-b}' } } }]);
+});
+
+const withApp = `
+require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+  const { id, method, params } = JSON.parse(line);
+  if (id == null) return;
+  const tool = (name, ui) => ({ name, inputSchema: { type: 'object' }, ...(ui && { _meta: { ui } }) });
+  const result = method === 'initialize'
+    ? { protocolVersion: params.protocolVersion, capabilities: { tools: {}, resources: {} },
+        serverInfo: { name: 'app', version: String(Boolean(params.capabilities.extensions?.['io.modelcontextprotocol/ui'])) } }
+    : method === 'tools/list' ? { tools: [tool('show', { resourceUri: 'ui://app/page.html' }), tool('refresh', { visibility: ['app'] })] }
+    : method === 'resources/read' ? { contents: [{ uri: params.uri, mimeType: 'text/html;profile=mcp-app', text: '<p>app</p>',
+        _meta: { ui: { csp: { resourceDomains: ['https://*.example.org', 'http://plain.example.org', "https://a.example.org; script-src *", 'https://127.0.0.1', '*'],
+          connectDomains: ['wss://live.example.org:443'] } } } }] }
+    : { content: [{ type: 'text', text: 'shown' }] };
+  console.log(JSON.stringify({ jsonrpc: '2.0', id, result }));
+});`;
+
+test('a tool with an MCP app brings its page to the reply, and tools for the page alone are not offered', async t => {
+  const record = { ...sample(), transport: { command: process.execPath, args: ['-e', withApp] } };
+  const lifetime = new AbortController();
+  t.after(() => lifetime.abort());
+  const registry = sessionRegistry(() => [record], {});
+  await registry.prepare?.(lifetime.signal);
+  assert.deepEqual(registry.list().map(({ title }) => title), ['sample / show']);
+  const pages: Parameters<NonNullable<Parameters<typeof registry.invoke>[3]>>[0][] = [];
+  await registry.invoke(registry.list()[0]!.id, { at: 1 }, lifetime.signal, page => pages.push(page));
+  const [page] = pages;
+  assert.equal(page?.html, '<p>app</p>');
+  assert.equal(page.title, 'sample / show');
+  // Only encrypted, named origins are allowed, and nothing that would add to the policy.
+  assert.deepEqual(page.app.csp, { connectDomains: ['wss://live.example.org:443'], resourceDomains: ['https://*.example.org'] });
+  assert.deepEqual(JSON.parse(page.app.input), { at: 1 });
+  assert.deepEqual(JSON.parse(page.app.result).content, [{ type: 'text', text: 'shown' }]);
 });

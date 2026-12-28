@@ -1,5 +1,5 @@
 /** Starts and stops the whole backend. Loading this opens its stores, so entry.ts does it only with the profile locked. */
-import { loadMcp, stopMcp } from './mcp';
+import { loadMcp, onMcpChange, stopMcp } from './mcp';
 import path from 'node:path';
 import { removeLeftoverReviews } from '../projects/review-checkout';
 import { agents, createAgents, desktopState, history, savedHistoryError, relay } from './agents';
@@ -7,6 +7,7 @@ import { credentialPrompts, credentialWrite, manager, restoreExtensions, reviews
 import { attachHost } from './host';
 import type { DesktopState, Host } from './host';
 import { launch } from './launch';
+import { useLoginShell } from './login-path';
 import { handlers } from './handlers';
 import { createRemoteApp } from './remote/app';
 import { remote } from './remote-access';
@@ -20,6 +21,7 @@ export { cancelOperations };
 
 export async function start(): Promise<DesktopState> {
   remote.app = createRemoteApp({ directory: path.resolve(launch().appFolder, '../web/dist'), handlers });
+  useLoginShell(process.env);
   // Copies a quit or a crash left behind.
   void removeLeftoverReviews().catch(() => {});
   const [, providers] = await Promise.all([
@@ -30,6 +32,7 @@ export async function start(): Promise<DesktopState> {
   const savedThreads = history.load();
   const savedProjects = await projects.list().catch(() => undefined);
   createAgents(providers);
+  onMcpChange(() => agents.reloadTools());
   void relay.sync().catch(() => log('Paired machines could not be reached.'));
   if (savedHistoryError) agents.setHistoryError(savedHistoryError);
   agents.restore(savedThreads, savedProjects && new Set(savedProjects.map(({ id }) => id)));

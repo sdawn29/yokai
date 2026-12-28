@@ -20,17 +20,17 @@ export function FileHeader({ path, display, actions, leading }: {
 }) {
   const split = Math.max(display.lastIndexOf('/'), display.lastIndexOf('\\'));
 
-  return <div className={leading ? 'flex shrink-0 items-center gap-1 px-1 pb-2' : 'rule-b flex h-10 shrink-0 items-center gap-1 px-3'}>
+  return <div className={leading ? 'flex shrink-0 items-center gap-1 px-1 pb-2' : 'rule-b flex min-h-10 shrink-0 flex-wrap items-center gap-1 px-3 py-1'}>
     {leading}
     <Tooltip text={path} side="bottom">
       {/* The tooltip trigger brings a button's border and fill; a heading has neither. */}
-      <h2 className={`min-w-0 flex-1 border-0! bg-transparent! p-0! shadow-none! ${leading ? 'grid justify-start! justify-items-start text-start text-ui [&>span]:max-w-full [&>span:last-child]:text-caption' : 'flex items-center gap-2 text-xs'}`}>
+      <h2 className={`min-w-0 flex-1 border-0! bg-transparent! p-0! shadow-none! ${leading ? 'grid justify-start! justify-items-start text-start text-ui [&>span]:max-w-full [&>span:last-child]:text-caption' : 'flex basis-32 items-center justify-start! gap-2 overflow-hidden text-xs'}`}>
         {!leading && <FileTypeIcon path={display} />}
         <span className="min-w-0 shrink truncate font-semibold">{display.slice(split + 1)}</span>
         <span className="min-w-0 flex-1 truncate text-subtle">{display.slice(0, Math.max(0, split))}</span>
       </h2>
     </Tooltip>
-    {actions}
+    <span className={leading ? 'flex shrink-0 items-center gap-1' : 'ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1'}>{actions}</span>
   </div>;
 }
 

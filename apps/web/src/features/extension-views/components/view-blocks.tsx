@@ -95,7 +95,7 @@ function RowNote({ note, list, open, screen }: { note: NonNullable<Row['notes']>
         {note.facts && <Facts items={note.facts} />}
         {!field && note.text && <p className="m-0 whitespace-pre-wrap text-ui text-muted wrap-anywhere">{note.text}</p>}
       </div>
-      {!field && <Actions actions={note.actions} screen={screen} row={{ list, id: note.id }} />}
+      {!field && <span className="-my-1 flex"><Actions actions={note.actions} screen={screen} row={{ list, id: note.id }} /></span>}
     </div>
     {field && <div className="grid justify-items-end gap-2 px-3 pb-3 [&>:first-child]:w-full">
       <TextareaField label={field.label} rows={3} value={String(screen.values[field.id] ?? field.value)} onChange={(event) => screen.setValue(field.id, event.target.value)} />
@@ -277,8 +277,9 @@ export function Heading({ block, screen }: { block: Of<'heading'>; screen: Scree
 
 export function Footer({ block, screen }: { block: Of<'footer'>; screen: Screen }) {
   return <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-    {block.text && <span className="min-w-0 flex-1 text-xs text-subtle">{block.text}</span>}
-    <Actions actions={block.actions} screen={screen} />
+    {block.text && <span className="min-w-0 grow-[999] basis-24 text-xs text-subtle">{block.text}</span>}
+    {/* Beside the words the buttons keep their size. On a line of their own they fill it, so both lines start together. */}
+    <div className="flex grow justify-end [&>div]:grow [&_button]:grow"><Actions actions={block.actions} screen={screen} /></div>
   </div>;
 }
 

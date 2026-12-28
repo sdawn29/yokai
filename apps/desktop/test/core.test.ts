@@ -2573,6 +2573,36 @@ test('idle agent sessions past the limit are closed and reconnect on demand', as
   assert.equal(closed[2], 'remote-3');
 });
 
+test('reading tools again closes idle agent sessions now and a busy one when its turn ends', async (context) => {
+  let created = 0;
+  let finish = () => {};
+  const closed: string[] = [];
+  const sessions = new AgentSessions(() => assert.fail('Unexpected mock thread'), () => {}, {
+    grok: () => {
+      const remote = `remote-${++created}`;
+      const thread = replyingThread();
+      return { ...thread, resume: async () => {}, resumableSession: () => remote, close: async () => { closed.push(remote); },
+        run: remote === 'remote-2' ? async (...args: Parameters<typeof thread.run>) => {
+          await new Promise<void>((resolve) => { finish = resolve; });
+          return thread.run(...args);
+        } : thread.run };
+    },
+  }, {}, () => ({ ...defaultPreferences, threadTitles: 'prompt' }));
+  context.after(() => sessions.stopAll());
+  const idle = sessions.create('grok', [tmpdir()]);
+  sessions.send({ sessionId: idle, prompt: 'Hello', scenario: 'reply' });
+  await waitFor(() => sessions.snapshot().sessions[0]?.turns[0]?.status === 'completed');
+  const busy = sessions.create('grok', [tmpdir()]);
+  sessions.send({ sessionId: busy, prompt: 'Hello', scenario: 'reply' });
+  sessions.reloadTools();
+  await waitFor(() => closed.length === 1);
+  assert.deepEqual(closed, ['remote-1']);
+  assert.equal(sessions.snapshot().sessions.find(({ id }) => id === idle)?.canResume, true);
+  finish();
+  await waitFor(() => closed.length === 2);
+  assert.equal(sessions.snapshot().sessions.find(({ id }) => id === busy)?.historyOnly, true);
+});
+
 test('a thread with a running response or a failed disk delete is kept', async () => {
   let finish = () => {};
   const agents = new AgentSessions(() => ({

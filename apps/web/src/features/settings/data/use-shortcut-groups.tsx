@@ -55,7 +55,7 @@ export function useShortcutGroups(): SettingGroup[] {
       id, label, words: `${keys ?? ''} ${chord ?? ''}`,
       reset: overrides[id] === undefined ? undefined : () => { setNotice(undefined); reset(id); },
       resetLabel: 'Reset shortcut for ' + label,
-      control: <Button variant="ghost" className="-me-1 min-w-16 justify-end px-1!" data-shortcut={id}
+      control: <Button variant="ghost" className="-me-1 min-w-16 justify-end px-1! py-0!" data-shortcut={id}
         aria-label={`Change shortcut for ${label}, ${keys ?? 'not set'}`}
         onClick={() => { setNotice(undefined); setRecording(id); }} onBlur={() => setRecording((current) => current === id ? undefined : current)}
         onKeyDown={recording === id ? (event) => record(id, event) : undefined}>

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import Ajv from 'ajv';
 import { agentLimits, json } from '@yokai/workbench-contract';
-import type { Json, Workbench } from '@yokai/workbench-contract';
+import type { Json, McpApp, Workbench } from '@yokai/workbench-contract';
 import { agentToolLimits } from '../config/constants';
 import { fitsJsonBudget } from '../shared/validation';
 import { outputPreview } from './adapter';
@@ -13,12 +13,15 @@ export type ToolDefinition = { name: string; description: string; schema: Workbe
 /** A failure whose message the agent may read, such as the server's own reason. */
 export class ToolError extends Error {}
 
+export type AppPage = { title: string; html: string; app: McpApp };
+
 export interface ToolRegistry {
   prepare?(lifetime: AbortSignal): Promise<void>;
   managedMcp?: boolean;
   cancellation?(id: string): AbortSignal | undefined;
   list(): Workbench['tools'];
-  invoke(id: string, input: Json, signal: AbortSignal): Promise<unknown>;
+  /** `show` takes the page a tool brings with its result, to be drawn in the reply. */
+  invoke(id: string, input: Json, signal: AbortSignal, show?: (page: AppPage) => void): Promise<unknown>;
   /** Whether there is a window to browse in. */
   browser?(): boolean;
 }
@@ -101,7 +104,7 @@ export async function callAgentTool(target: ToolOption | undefined, args: unknow
   const id = randomUUID();
   context.emitTool?.({ id, name: target.tool.id, title: target.tool.title, status: 'in_progress' });
   try {
-    const result = await registry.invoke(target.tool.id, input.data, signal);
+    const result = await registry.invoke(target.tool.id, input.data, signal, (page) => context.emitVisual?.(page));
     signal.throwIfAborted();
     const text = resultText(result, resultBytes);
     context.emitTool?.({ id, status: 'completed', output: outputPreview(text) });

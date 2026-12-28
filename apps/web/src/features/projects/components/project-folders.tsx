@@ -21,7 +21,7 @@ export function ProjectFolders({ project, facts }: { project: Project; facts?(fo
   return <PageGroup label="Folders" id="project-folders" action={<IconButton label="Add folders" disabled={pending || ids.length >= projectFolderLimit} onClick={add}><FolderAddIcon size={16} /></IconButton>}>
     <ul role="list" aria-label="Folders" className="ui-list">
       {project.folders.map((folder, index) => <li key={folder.id} className="ui-row gap-3 py-1">
-        {index === 0 ? <FolderOpenIcon size={16} className="shrink-0 text-muted" aria-hidden="true" /> : <FolderIcon size={16} className="shrink-0 text-muted" aria-hidden="true" />}
+        {index === 0 ? <FolderOpenIcon size={16} className="mt-0.5 shrink-0 self-start text-muted" aria-hidden="true" /> : <FolderIcon size={16} className="mt-0.5 shrink-0 self-start text-muted" aria-hidden="true" />}
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4"><span className="grid min-w-0 flex-1 basis-40">
           <span className="flex min-w-0 items-center gap-2"><span className="min-w-0 text-ui font-medium wrap-break-word">{folder.name}</span>
             {index === 0 && <span className="shrink-0 text-xs text-subtle">Primary</span>}</span>

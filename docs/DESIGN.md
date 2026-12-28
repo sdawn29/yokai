@@ -19,7 +19,7 @@ The window is a row of three regions on the canvas color:
 
 | Region | Width | Fill | Contents |
 |---|---|---|---|
-| Left sidebar | 264 px default, resizable (208 to 400) | sidebar | **New thread** and **Search** rows held at the top, each with its keys; the threads scroll below; a bottom bar with the Yokai mark (Home), Extensions and Settings. **Sidebar options** sits on the heading of the list it changes (**Projects**, or **Recent**). |
+| Left sidebar | 264 px default, resizable (208 to 400) | sidebar | **New thread** and **Search** rows held at the top, each with its keys; the threads scroll below; a bottom bar with the Yokai mark (Home, 16 px on the icon column above it), Extensions and Settings. **Sidebar options** sits on the heading of the list it changes (**Projects**, or **Recent**). |
 | Workspace | Remaining | canvas | 44 px header with the breadcrumb, the page status and page actions; then the page. |
 | Utility pane (Home only) | 288 px default, resizable | canvas | Browser and Files tabs; in Files, the file header, then the preview and the tree. |
 
@@ -119,7 +119,7 @@ The system font stack throughout, with the system monospace stack for code, path
 | Title | 20 / 28 | 600 | ink | One per page: the page or entity name |
 | Heading | 15 / 22 | 600 | ink | Sections inside a page |
 | Message | 14 / 24 | 400 | ink | Your messages and agent replies |
-| Body | 14 / 20 | 400 | ink or muted | Rows, controls, descriptions |
+| Body | 14 / 20 | 400 | ink or muted | Rows, controls, descriptions; 600 for the section names beside settings rows |
 | Meta | 13 / 18 | 400 | muted or subtle | Row descriptions, counts, versions, timestamps |
 | Label | 12 / 16 | 600 | subtle | Group labels in sidebars and pages, in sentence case |
 | Code | 13 / 20 | 400 mono | ink or muted | Paths, IDs, commands, logs, JSON, the terminal; 13 / 22 in a thread |
@@ -284,7 +284,7 @@ Agent replies are Markdown laid out as a document, with 16 px between blocks, 32
 ### Composer
 
 - **Above, box, row.** The message box is a `raised` fill with an 18 px radius and no hairline. It holds only **+**, the message with its attachments, and **Send**. Above it, 8 px apart, sit the status line when there is something to say and, before the first message, where the thread will run. These have a `line` hairline and no fill, so they read as set apart from the message. Under the box is one row of quiet controls that never wraps. An empty box is one 44 px line; it grows upward with its text to a height limit, **+** and Send stay at its bottom, and the text fades at the lower edge while more follows. On a phone one glass panel holds all of it, and the status line loses its hairline. Mock: `docs/mocks/composer-input.html` (Choices).
-- **Status line.** Everything the composer has to say is one `Fact`, and only the most pressing shows, in this order: failure, caution, connecting, prompt history, queued message, plan, subagents, information. The rest are one press behind **N more**. Failures and cautions are read whole; your own words and the agent's are cut to one line. A fact has a 16 px glyph, its text and at most a few 24 px actions. New messages to the person above the box are facts, never another strip.
+- **Status line.** Everything the composer has to say is one `Fact`, and only the most pressing shows, in this order: failure, caution, connecting, prompt history, queued message, plan, subagents, information. An MCP server waiting for a sign in is a caution with **Sign in** (mock `docs/mocks/mcp-sign-in.html`, design A). The rest are one press behind **N more**. Failures and cautions are read whole; your own words and the agent's are cut to one line. A fact has a 16 px glyph, its text and at most a few 24 px actions. New messages to the person above the box are facts, never another strip.
 - **Control row.** From the start: access, an info-toned **Plan** or **Q&A** chip while that mode is on, and where a started thread runs. **+** in the box has **Attach files** and **Plan mode**. At the end: the context circle once the agent has reported any, then the model with its effort. They are quiet 28 px controls (`ui-chip`) with no outline. Only what differs from the default takes words: access is a glyph at **Ask** and named at every other level. From 90% of the length limit the row counts what is left, or over, beside the model. The row hides with the box while a request waits.
 - **What is left and what is used.** The circle is a 28 px `IconButton` with a 16 px ring that shows the context left and empties. Its popover, **Usage left**, counts everything down. The Summary card counts everything up. So every percentage says **left** or **used**. Tones follow what is used either way: amber from 80%, red from 95%. Mock: `docs/mocks/plan-limits.html`.
 - **Context line.** An 8 px line of the whole window with 2 px gaps and a 3 px least width for each part. Parts keep one fixed order and color (`--part-*` in the app's stylesheet), chosen so neighbors stay apart for color-blind readers in both modes; three of the light ones are under 3:1 against the card, so the named rows under the line are part of it. **Other**, what is kept for compaction and what is free are grays. Do not use these colors anywhere else.
@@ -395,7 +395,7 @@ The audit's changes are all in the code as of December 2026:
     - Each settings page and each pane tab has its own icon: bell, plug, terminal, info. `TerminalIcon` is a prompt window and `CodeIcon` is for tools, so no two meanings share a glyph.
     - Destructive settings buttons (Delete, Revoke, Reset) use the danger variant, and About's Copy buttons are `CopyButton`. A switch, not an Off and On segment, turns Plan mode on.
     - Search (Command K) is a fixed 420 px panel, shows the highlighted row with the keyboard-focus fill, uses a message icon for threads, a 28 px Close icon and tabs, shows the running ring in place of the search icon while it works, and lists Pin, Navigate and Open as the same keycap and label.
-    - Pane tabs always show their full names. The tab strip scrolls sideways instead of shrinking or cutting a name; the selected tab scrolls into view.
+    - Pane tabs always show their full names. The tab strip scrolls sideways instead of shrinking or cutting a name; the selected tab scrolls into view. An end with more tabs beyond it fades, so a tab partly out of view does not look cut off.
     - A struck name means a deleted file; a file left out of a commit is only dimmed. An empty Files preview uses `EmptyState`.
     - A failed turn is the danger notice, never bare red text. The plan in the composer's status line and Summary both say "Step N of M" while running. Plan progress marks are 4 px squircles and the update dot is a squircle.
     - Pages an agent draws start from a base stylesheet that gives plain buttons the Yokai look and squircle corners.

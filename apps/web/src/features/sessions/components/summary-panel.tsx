@@ -171,7 +171,7 @@ export function SummaryPanel({ session, scope, leaving, onClose, onOpenActivity,
 
       {state && <section aria-label="Progress" className="grid gap-2 px-2">
         <div className="flex items-center gap-2">
-          <StatusLabel indicator={state.indicator} tint>{state.text}</StatusLabel>
+          <span className="-ms-2"><StatusLabel indicator={state.indicator} tint>{state.text}</StatusLabel></span>
           {plan.length > 0 && <span className="ms-auto text-xs text-subtle tabular-nums">{done === plan.length ? `${done} of ${plan.length} done` : `Step ${done + 1} of ${plan.length}`}</span>}
         </div>
         {plan.length > 0 && <>

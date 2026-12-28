@@ -121,7 +121,7 @@
   .sidebar-fixed { @apply grid shrink-0 gap-0.5 px-2 pt-2 pb-1; }
   .context-sidebar-content { @apply min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-2 pb-3; }
   .sidebar-footer { @apply rule-t flex min-h-toolbar shrink-0 items-center justify-between gap-1 px-2; }
-  .sidebar-home { @apply rounded-control border-0 bg-transparent px-1 py-1 text-ink no-underline; }
+  .sidebar-home { @apply rounded-control border-0 bg-transparent px-2 py-1 text-ink no-underline; }
   /* A thread or project row with its actions laid over the end. */
   .thread-row { @apply relative flex min-w-0; }
   .thread-row > .section-link { @apply min-w-0; }

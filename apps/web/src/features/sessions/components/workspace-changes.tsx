@@ -405,7 +405,7 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
   const offered = (Object.keys(sources) as Source[]).filter((value) => value !== 'base' || bases.length > 0 || value === source);
   const sourceLabel = source === 'turn' && earlierTurn ? 'Earlier turn' : labelOf(source);
   const sourceMenu = <ActionMenu label={`Changes shown: ${sourceLabel}`} hint="Changes shown" align="start" onAction={(value) => show(value as Source)}
-    trigger={<span className="flex items-center gap-2 px-1 text-ui font-semibold text-ink">{sourceLabel}<Chevron /></span>}
+    trigger={<span className="flex items-center gap-2 text-ui font-semibold text-ink">{sourceLabel}<Chevron /></span>}
     items={offered.map((value) => ({ value, icon: sources[value].icon, label: labelOf(value), checked: value === source, detail: sourceDetail[value] }))} />;
 
   // What changed, in words and counts. A fact that does not fit drops out whole, the least telling first.
@@ -475,7 +475,7 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
   const heading = <header className="rule-b shrink-0">
     {/* What changed above, where it goes below. Narrow, the view controls move beside the branch. */}
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 py-1">
-      <span className="flex min-w-0 items-center gap-1">
+      <span className="flex min-w-0 items-center">
         {writing && <span className="grid size-control shrink-0 place-items-center">
           <Checkbox aria-label="Include all files in the commit" checked={picked === files.length ? true : picked ? 'indeterminate' : false}
             onCheckedChange={() => include(files, picked < files.length)}><CheckboxIndicator /></Checkbox>
@@ -487,7 +487,7 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
       {!sectioned && (repo?.repository || several) && <>
         <span className="-mt-1 h-0 basis-full" />
         {/* A worktree's branch has a long name, so it takes a line of its own sooner. */}
-        <span className={`flex flex-1 ps-1 ${repo?.base ? 'min-w-48' : 'min-w-20'}`}>{where}</span>
+        <span className={`flex flex-1 ${repo?.base ? 'min-w-48' : 'min-w-20'}`}>{where}</span>
       </>}
       {(next || steps.length > 0) && !sectioned && <span className="ms-auto flex min-w-0 items-center justify-end">{gitStep}</span>}
     </div>
@@ -596,7 +596,7 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
       <header className="rule-b shrink-0">
         <div className="phone-segments"><Segments label="Changes shown" value={source} onChange={show}
           options={offered.map((value) => ({ value, label: value === source ? sourceLabel : labelOf(value) }))} /></div>
-        {(files.length > 0 || past || state.length > 0) && <div className="flex min-h-12 items-center gap-1 px-2 pb-1">
+        {(files.length > 0 || past || state.length > 0) && <div className="flex min-h-12 items-center gap-1 px-1 pb-1">
           {writing && <span className="grid size-11 shrink-0 place-items-center">
             <Checkbox aria-label="Include all files in the commit" checked={chosen.length === files.length ? true : chosen.length ? 'indeterminate' : false}
               onCheckedChange={() => include(files, chosen.length < files.length)}><CheckboxIndicator /></Checkbox>

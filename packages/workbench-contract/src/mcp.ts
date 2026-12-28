@@ -75,9 +75,10 @@ export const mcpActions = {
     ]),
     result: z.strictObject({
       servers: z.array(mcpRecord.extend({ effective: z.boolean(), overridden: z.boolean(), tools: z.array(z.string().max(128)).max(512),
-        status: z.string().max(200) })).max(64),
+        status: z.string().max(200), signIn: z.boolean().optional() })).max(64),
       found: z.array(mcpConfig).max(64),
-      summaries: z.array(z.strictObject({ id, name: key, effective: z.boolean(), status: z.string().max(200) })).max(64).optional(),
+      summaries: z.array(z.strictObject({ id, name: key, effective: z.boolean(), status: z.string().max(200),
+        signIn: z.boolean().optional() })).max(64).optional(),
     }),
   },
 };

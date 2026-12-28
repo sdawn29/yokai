@@ -1,0 +1,20 @@
+/* The app's own stylesheet, so tokens, rows and cards are the real ones. */
+@import "../../../../apps/web/src/app/style.css";
+@source ".";
+
+body { margin: 0; }
+
+/* Each option is only token values and a curve, so it can be set on the page or on one column. */
+[data-corners="a"], [data-corners="b"] {
+  --radius-md: 0.5rem;
+  --radius-control: 0.75rem;
+  --radius-field: 1rem;
+  --radius-surface: 1.375rem;
+  --radius-overlay: 1.75rem;
+  --ui-radius: var(--radius-control);
+}
+/* Small buttons that sit at 4 px today would follow the 8 px chip radius. */
+[data-corners="a"] [data-close], [data-corners="b"] [data-close] { border-radius: var(--radius-md); }
+[data-corners="a"] :not(.ui-round, .ui-switch, .ui-switch-thumb, .ui-spinner), [data-corners="c"] :not(.ui-round, .ui-switch, .ui-switch-thumb, .ui-spinner),
+[data-corners="a"] :not(.ui-round, .ui-switch, .ui-switch-thumb, .ui-spinner)::before, [data-corners="c"] :not(.ui-round, .ui-switch, .ui-switch-thumb, .ui-spinner)::before,
+[data-corners="a"] :not(.ui-round, .ui-switch, .ui-switch-thumb, .ui-spinner)::after, [data-corners="c"] :not(.ui-round, .ui-switch, .ui-switch-thumb, .ui-spinner)::after { corner-shape: superellipse(1.5); }

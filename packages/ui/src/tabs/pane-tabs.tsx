@@ -68,7 +68,7 @@ export function PaneTabs<Value extends string>({ label, tabs, value, onChange, o
     if (tab) onChange(tab.value);
   }} className="flex h-full min-w-0 flex-col">
     <div data-slot="pane-header" className="rule-b flex h-toolbar shrink-0 items-center gap-1 px-2">
-      <div className="flex min-w-0 items-center gap-1 overflow-x-auto" data-no-scrollbar>
+      <div className="ui-scroll-fade flex min-w-0 items-center gap-1 overflow-x-auto" data-no-scrollbar>
         {tabs.length > 0 && <TabsList aria-label={label} className="relative isolate flex min-w-0 gap-1 border-0 p-0">
           <TabsIndicator className="pane-selection" />
           {tabs.map((tab) => <TabsTab key={tab.value} value={tab.value} aria-keyshortcuts="Delete Backspace"

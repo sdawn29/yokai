@@ -21,6 +21,7 @@ import { catalogAsks } from './access-select';
 import { ModelPicker } from './model-picker';
 import { catalogFacts, machineFacts, planFact, workFact } from './composer-status';
 import type { Fact } from './composer-status';
+import { useMcpSignIn } from '../data/use-mcp-sign-in';
 import { WhereControl } from './git/where-control';
 import { useRestoreWorktree } from './worktree-dialogs';
 import { SessionComposer } from './session-composer';
@@ -331,6 +332,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       ? 'To continue, enable this thread’s provider and configure its model in Settings → Local models.'
       : 'Local models are turned off for now. You can still read this thread.' : 'This saved thread cannot be continued.', actions: [...ways, newThread] };
   }
+  const signIns = useMcpSignIn({ project: session.projectId, thread: session.id, turn: latest?.id, elsewhere: Boolean(elsewhere) });
   const facts: Fact[] = movedTo ? [{ id: 'moved', tone: 'info', text: `This thread moved to ${movedTo}. It is read-only here.` }] : removed ? [
     ...machineFacts(elsewhere),
     ...(restore.error ? [{ id: 'restore', tone: 'danger' as const, text: `The worktree was not restored. ${restore.error.message}` }] : []),
@@ -360,6 +362,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
     ...(plan ? [planFact(plan)] : []),
     ...(turnWork?.length ? [workFact(turnWork, openSubagents)] : []),
     ...catalogFacts(catalogs),
+    ...signIns,
     ...(session.contextLimitReached && !active ? [{ id: 'context', tone: 'info' as const, text: `Your next message will start a fresh ${providerName} session with a shorter version of the saved context.` }] : []),
     ...(usingTranscript ? [{ id: 'transcript', tone: 'info' as const, text: `Your next message will send recent saved prompts and replies to a fresh ${providerName} session.`,
       ...(!noSavedSession && !busy && { actions: [{ label: 'Connection options', run: () => setConnectionView('options') }] }) }] : []),

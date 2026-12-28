@@ -5,6 +5,8 @@ import { codeBox } from './markdown/code-block';
 import { KeepTurnContext } from './turn-list';
 import { rememberedSize, rememberSize } from './remembered-sizes';
 import { ViewToggle } from './view-toggle';
+import { answerApp, appPolicy } from './mcp-app-bridge';
+import type { McpApp } from '@yokai/workbench-contract';
 import { useViewerZoom, ViewerHeader } from './viewer-zoom';
 import { useQuery } from '@tanstack/react-query';
 import { workbenchClient } from '../../../platform/client';
@@ -76,8 +78,8 @@ function ExpandedPage({ title, frame, close }: { title: string; frame: React.Ref
   </>;
 }
 
-function VisualFrame({ id, title, html, style, trigger, open, setOpen, onError, onLink, onPrompt, onUse }: {
-  id: string; title: string; html: string; style: string; trigger: string; open: boolean; setOpen(open: boolean): void;
+function VisualFrame({ id, title, html, app, style, trigger, open, setOpen, onError, onLink, onPrompt, onUse }: {
+  id: string; title: string; html: string; app?: McpApp; style: string; trigger: string; open: boolean; setOpen(open: boolean): void;
   onError(message: string): void; onLink(href: string): void; onPrompt(text: string): void; onUse(): void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -108,6 +110,12 @@ function VisualFrame({ id, title, html, style, trigger, open, setOpen, onError, 
       if (typeof data?.link === 'string') return onLink(data.link);
       if (typeof data?.prompt === 'string') return onPrompt(data.prompt);
       if (data?.used === true) return onUse();
+      if (app) return answerApp(data, app, {
+        // The app's origin is its own, so it can only be addressed as any.
+        send: (message) => frame.current?.contentWindow?.postMessage(message, '*'),
+        width: () => box.current?.clientWidth ?? 0, maxHeight: tallest, openLink: onLink, message: onPrompt,
+        resize: (next) => { if (!open) { setHeight(Math.max(next, 24)); setMeasured(true); } },
+      });
       if (open || typeof data?.height !== 'number' || !Number.isFinite(data.height)) return;
       const next = Math.max(data.height, 24);
       setHeight(next);
@@ -116,12 +124,16 @@ function VisualFrame({ id, title, html, style, trigger, open, setOpen, onError, 
     }
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [id, open, setOpen, onError, onLink, onPrompt, onUse]);
+  }, [id, open, setOpen, app, onError, onLink, onPrompt, onUse]);
   // A new theme is sent to the page, which swaps it in place.
   const loaded = useRef(false);
   const latest = useRef(style);
   latest.current = style;
-  useEffect(() => { if (loaded.current) frame.current?.contentWindow?.postMessage({ style }, '*'); }, [style]);
+  useEffect(() => {
+    if (!loaded.current) return;
+    frame.current?.contentWindow?.postMessage(app ? { jsonrpc: '2.0', method: 'ui/notifications/host-context-changed',
+      params: { theme: getComputedStyle(document.documentElement).colorScheme.includes('dark') ? 'dark' : 'light' } } : { style }, '*');
+  }, [app, style]);
   const shown = measured ? height * scale : before ?? height;
   useEffect(() => { if (measured && !open) rememberSize(`page:${id}`, [Math.round(height * scale)]); }, [id, measured, open, height, scale]);
   const long = !open && shown > tallest;
@@ -134,11 +146,17 @@ function VisualFrame({ id, title, html, style, trigger, open, setOpen, onError, 
   }
   return <>
     <div ref={box} className="relative overflow-hidden" style={{ height: open ? height : full ? shown : Math.min(shown, tallest) }}>
-    <iframe ref={frame} title={title} sandbox="allow-scripts" src={new URL('visual.html', document.baseURI).href}
+    <iframe ref={frame} title={title} {...(app && location.protocol === 'yokai:'
+        // An origin of its server's own, apart from the workbench, so it still reaches nothing here.
+        ? { sandbox: 'allow-scripts allow-same-origin', src: `yokai://${app.server}.app/app.html` }
+        : { sandbox: 'allow-scripts', src: new URL(app ? 'app.html' : 'visual.html', document.baseURI).href })}
       className="block size-full origin-top-left border-0"
       style={open ? undefined : scale < 1 ? { width: room / scale, height, transform: `scale(${scale})` } : { height }}
       // Its origin is its own, so it can only be addressed as any.
-      onLoad={() => { loaded.current = true; frame.current?.contentWindow?.postMessage({ html, style: latest.current }, '*'); }} />
+      onLoad={() => {
+        loaded.current = true;
+        frame.current?.contentWindow?.postMessage(app ? { html, csp: appPolicy(app.csp) } : { html, style: latest.current }, '*');
+      }} />
     {createPortal(<Modal title={title} layout="expanded" open={open} onOpenChange={setOpen}
       initialFocus="[data-expanded-page]" finalFocus={`#${CSS.escape(trigger)}`}>
       <ExpandedPage title={title} frame={frame} close={() => setOpen(false)} />
@@ -192,8 +210,11 @@ export function TurnVisual({ sessionId, turnId, visual, onPrompt }: {
   return <figure aria-label={visual.title} className="m-0 flex min-w-0 flex-col gap-2">
     <Widget title={visual.title} actions={page.data && <>
       {error && <IconButton label="Reload page" onClick={() => { setError(undefined); setReloads(reloads + 1); }}><RetryIcon size={16} /></IconButton>}
-      <ViewToggle label="Page view" preview={!source} onChange={(preview) => setSource(!preview)} />
-      <CopyButton label="Copy source" onCopy={() => navigator.clipboard.writeText(page.data.html)} />
+      {/* A server's app is its built bundle, which there is nothing to read in. */}
+      {!page.data.app && <>
+        <ViewToggle label="Page view" preview={!source} onChange={(preview) => setSource(!preview)} />
+        <CopyButton label="Copy source" onCopy={() => navigator.clipboard.writeText(page.data.html)} />
+      </>}
       {!source && <IconButton id={trigger} label="Expand page" aria-haspopup="dialog" onClick={() => setOpen(true)}><ExpandIcon size={16} /></IconButton>}
     </>}>
       {!page.data ? (page.error ? <Notice role="status" form="line">Couldn’t show this page. {page.error.message}</Notice>
@@ -204,7 +225,7 @@ export function TurnVisual({ sessionId, turnId, visual, onPrompt }: {
           <div className={source ? 'invisible h-0 overflow-hidden' : 'pt-1'}>
             {/* A reload is a new frame: the page is written into it once. */}
             <VisualFrame key={reloads} open={open} setOpen={setOpen} trigger={trigger} id={visual.id} title={visual.title}
-              html={page.data.html} style={style} onError={fail} onLink={ask} onPrompt={fill} onUse={used} />
+              html={page.data.html} app={page.data.app} style={style} onError={fail} onLink={ask} onPrompt={fill} onUse={used} />
           </div>
         </>}
     </Widget>

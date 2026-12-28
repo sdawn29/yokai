@@ -33,7 +33,7 @@ export function PlaceRows({ label, items, onChoose }: { label: string; items: re
       <span className="grid h-5 place-items-center"><Mark className="text-muted">{place.icon}</Mark></span>
       <span className="grid min-w-0 flex-1">
         <span className="truncate">{place.label}</span>
-        {place.detail && <span className="text-caption text-subtle wrap-anywhere">{place.detail}</span>}
+        {place.detail && <span className="text-xs text-subtle wrap-anywhere">{place.detail}</span>}
       </span>
       <span className="grid h-5 place-items-center"><Mark>{place.current && <CheckIcon size={16} />}</Mark></span>
     </CommandItem>)}

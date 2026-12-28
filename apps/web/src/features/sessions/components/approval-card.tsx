@@ -37,7 +37,7 @@ export function PendingApproval({ approval, provider, disabled, stop, kept, onAn
     meta={<>
       <span className={phone ? '' : 'sr-only'}><span className="sr-only">Asked by </span>{agentProviderNames[provider]}</span>
       {/* A long path is cut at its start, which keeps the folder's own name. */}
-      {view?.folder && <span dir="rtl" className="block truncate" title={view.folder}><span className="sr-only">in </span><bdi dir="ltr">{view.folder}</bdi></span>}
+      {view?.folder && <span dir="rtl" className="block truncate text-left" title={view.folder}><span className="sr-only">in </span><bdi dir="ltr">{view.folder}</bdi></span>}
     </>}
     onKeyDown={(event) => {
       const allow = event.key === 'Enter' && (event.metaKey || event.ctrlKey);
@@ -48,7 +48,7 @@ export function PendingApproval({ approval, provider, disabled, stop, kept, onAn
     }}
     footer={<>
       {kept && <DraftKept />}
-      {view && details && <Button variant="ghost" aria-expanded={full} className="me-auto gap-1 text-xs font-normal text-muted" onClick={() => setFull(!full)}>
+      {view && details && <Button variant="ghost" aria-expanded={full} className="me-auto gap-1 ps-1! text-xs font-normal text-muted" onClick={() => setFull(!full)}>
         <ChevronRightIcon size={12} className={`motion-safe:transition-transform ${full ? 'rotate-90' : ''}`} />Full request
       </Button>}
       <Button variant="ghost" aria-keyshortcuts="Escape" disabled={disabled} onClick={() => onAnswer(false)}>

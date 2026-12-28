@@ -94,6 +94,8 @@ export class AgentSessions {
   private readonly saved = new WeakMap<AgentSession, SavedAgentSession>();
   private readonly bindings = new WeakMap<AgentThread, { roots: string[]; projectId?: string }>();
   private readonly configuring = new Set<string>();
+  /** Busy threads whose agent session is to be closed once it is free, to read its tools again. */
+  private readonly outdated = new Set<string>();
   private readonly titleRequests = new Map<AbortController, Promise<void>>();
   /** The instructions each agent session was last given, so they are not repeated on every message. */
   private readonly instructed = new WeakMap<AgentThread, string>();
@@ -190,7 +192,7 @@ export class AgentSessions {
     const turn = this.state.sessions.find(({ id }) => id === sessionId)?.turns.find(({ id }) => id === turnId);
     const visual = turn?.visuals?.find(({ id }) => id === visualId);
     if (!visual) throw new YokaiError('NOT_FOUND', 'This page is no longer in the reply.');
-    return { html: visual.html };
+    return { html: visual.html, ...(visual.app && { app: visual.app }) };
   }
 
   turnImage({ sessionId, turnId, path }: Actions['readTurnImage']['args']) {
@@ -987,20 +989,34 @@ export class AgentSessions {
    */
   private closeIdle(keep: string) {
     let excess = this.threads.size - liveThreadLimit;
-    for (const [sessionId, thread] of this.threads) {
+    for (const sessionId of [...this.threads.keys()]) {
       if (excess <= 0) return;
-      const session = this.state.sessions.find(({ id }) => id === sessionId);
-      if (sessionId === keep || !session || !isExternalAgent(session.provider) || !this.external[session.provider] ||
-        !this.resumable.has(sessionId) || this.running.has(sessionId) || this.configuring.has(sessionId) ||
-        // Reconnecting would leave Plan or Q&A mode, and start a full history over.
-        session.models?.planMode || session.models?.askMode || session.contextLimitReached ||
-        session.work?.some(({ status }) => status === 'running' || status === 'paused' || status === 'stopping')) continue;
-      excess--;
-      this.threads.delete(sessionId);
-      this.update(sessionId, (current) => ({ ...current, historyOnly: true, canResume: true,
-        forkableTurnIds: undefined, models: undefined, work: settleWork(current.work), commands: undefined }));
-      void Promise.resolve().then(() => thread.close()).catch(() => {});
+      if (sessionId !== keep && this.retire(sessionId)) excess--;
     }
+  }
+
+  /**
+   * Agents read their tools as they start, so their sessions are closed for the next ones to read them again.
+   * The open thread reconnects at once. A busy one is closed when its turn ends.
+   */
+  reloadTools() {
+    for (const sessionId of [...this.threads.keys()]) if (!this.retire(sessionId)) this.outdated.add(sessionId);
+  }
+
+  private retire(sessionId: string) {
+    const thread = this.threads.get(sessionId);
+    const session = this.state.sessions.find(({ id }) => id === sessionId);
+    if (!thread || !session || !isExternalAgent(session.provider) || !this.external[session.provider] ||
+      !this.resumable.has(sessionId) || this.running.has(sessionId) || this.configuring.has(sessionId) ||
+      // Reconnecting would leave Plan or Q&A mode, and start a full history over.
+      session.models?.planMode || session.models?.askMode || session.contextLimitReached ||
+      session.work?.some(({ status }) => status === 'running' || status === 'paused' || status === 'stopping')) return false;
+    this.threads.delete(sessionId);
+    this.outdated.delete(sessionId);
+    this.update(sessionId, (current) => ({ ...current, historyOnly: true, canResume: true,
+      forkableTurnIds: undefined, models: undefined, work: settleWork(current.work), commands: undefined }));
+    void Promise.resolve().then(() => thread.close()).catch(() => {});
+    return true;
   }
 
   private publish(sessions: AgentSession[]) {
@@ -1282,6 +1298,7 @@ export class AgentSessions {
       this.running.delete(sessionId);
       if (native && this.threads.get(sessionId) === thread) this.threads.delete(sessionId);
       this.sendQueued(sessionId);
+      if (this.outdated.has(sessionId)) this.retire(sessionId);
       this.closeIdle(sessionId);
     }
   }

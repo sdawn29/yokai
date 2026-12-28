@@ -9,6 +9,7 @@ import type { DesktopState } from '../service/host';
 import { createLog } from '../service/log';
 import { eventChannels } from '../shared/service-messages';
 import { framePolicies, loadWorkbenchAssets } from './assets';
+import { appPageUrl } from '../config/pages';
 import { browserPages } from './browser';
 import type { BrowserPages } from './browser';
 import { confirmOver } from './confirmation-view';
@@ -156,7 +157,10 @@ async function createWindow() {
   contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   // The only frames the workbench holds draw diagrams and agents' pages, and neither may go anywhere else.
   contents.on('will-frame-navigate', (event) => {
-    if (event.isMainFrame || !Object.hasOwn(framePolicies, event.url.slice(workbenchOrigin.length)) || !event.url.startsWith(workbenchOrigin)) {
+    const own = event.url.startsWith(workbenchOrigin) && Object.hasOwn(framePolicies, event.url.slice(workbenchOrigin.length));
+    // An app stays where it was put: another server's origin would hand it that server's storage.
+    const moved = appPageUrl.test(event.frame?.url ?? '') && event.url !== event.frame?.url;
+    if (event.isMainFrame || moved || !(own || appPageUrl.test(event.url))) {
       event.preventDefault();
     }
   });
@@ -207,7 +211,15 @@ void app.whenReady().then(async () => {
     ipcMain.handle(browserChannels[action], (event, args: unknown) => relay(senderOf(event), () => pages!.call(action, args)));
   }
   session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
-    callback({ cancel: !details.url.startsWith(workbenchOrigin + '/') });
+    // An MCP server's app loads what its own policy allows: its maps, scripts and pictures. Nothing else leaves.
+    const fromApp = appPageUrl.test(details.frame?.url ?? '') && /^(https|wss):/.test(details.url);
+    callback({ cancel: !fromApp && !appPageUrl.test(details.url) && !details.url.startsWith(workbenchOrigin + '/') });
+  });
+  // What an app loads says who is asking, as OpenStreetMap and others require of a program that is not a browser.
+  session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
+    const requestHeaders = appPageUrl.test(details.frame?.url ?? '')
+      ? { ...details.requestHeaders, 'User-Agent': `Yokai/${app.getVersion()}` } : details.requestHeaders;
+    callback({ requestHeaders });
   });
   await createWindow();
   app.on('activate', () => {

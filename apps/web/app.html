@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>App from a server</title>
+</head>
+<body>
+  <!--
+    The frame an MCP server's app is drawn in. It is sandboxed to an origin of its own, and reaches only the domains its
+    server declared: the policy written before the app's page holds for as long as the frame does. It reaches nothing
+    of Yokai's but the messages the workbench answers. Not a module: its origin could not fetch one.
+  -->
+  <script>
+    // Connections the policy does not cover.
+    delete window.RTCPeerConnection;
+    delete window.webkitRTCPeerConnection;
+    addEventListener('message', function draw(event) {
+      if (event.source !== parent || typeof event.data?.html !== 'string' || typeof event.data.csp !== 'string') return;
+      removeEventListener('message', draw);
+      document.open();
+      document.write('<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'
+        + event.data.csp.replace(/"/g, '') + '">'
+        + '<script>addEventListener("keydown", function (e) { if (e.key === "Escape" && !e.defaultPrevented) parent.postMessage({ action: "close-expanded-page" }, "*"); });'
+        // A page the person has used is kept mounted, so it does not lose what they did.
+        + 'var used; function use() { if (!used) { used = true; parent.postMessage({ used: true }, "*"); } }'
+        + 'addEventListener("pointerdown", use, true); addEventListener("keydown", use, true);<\/script>'
+        + event.data.html);
+      document.close();
+    });
+  </script>
+</body>
+</html>

@@ -47,7 +47,7 @@ export function Disclosure({ label, summary, children, open, onOpenChange }: {
   return <Collapsible className="min-w-0" open={open} onOpenChange={onOpenChange}>
     <CollapsibleTrigger className={`group ${row} hover:bg-raised hover:text-ink after:hidden`}>
       {label}
-      {summary && <span className="max-w-[45%] shrink-0 text-subtle wrap-anywhere">{summary}</span>}
+      {summary && <span className="max-w-[45%] shrink-0 text-subtle wrap-anywhere has-[>.sr-only:only-child]:sr-only">{summary}</span>}
       <Chevron />
     </CollapsibleTrigger>
     <CollapsiblePanel>{children}</CollapsiblePanel>
@@ -103,6 +103,8 @@ export function ToolLabel({ call, bare = false, within = false }: { call: AgentT
 
 function ToolMeta({ call, answer }: { call: AgentToolCallView; answer?: string }) {
   const changes = call.status === 'completed' && !call.diffs?.some(({ truncated }) => truncated) && call.diffs;
+  const silent = call.status === 'completed' || call.status === 'in_progress';
+  if (silent && !answer && !changes) return <span className="sr-only">{toolLabels[call.status]}</span>;
   return <span className="flex items-center gap-2">
     {answer && <span className="text-caption">{answer}</span>}
     {changes && <LineCounts files={changes} />}

@@ -70,7 +70,7 @@ export function ProviderDetail({ provider, settings, setup, busy, saved, onChang
     <div className="flex min-h-12 flex-wrap items-center gap-3">
       <span className="ui-emblem"><AgentLogo provider={provider} size={16} /></span>
       <div className="min-w-0 flex-1">
-        <h2 className="text-heading font-semibold wrap-break-word">{name}</h2>
+        <h2 className="text-sm font-semibold wrap-break-word">{name}</h2>
         <p className="text-xs text-muted">{about[provider]}</p>
       </div>
       {(!external || state?.installed || !enabled) && <Switch aria-label={'Enable ' + name} checked={enabled} readOnly={busy}

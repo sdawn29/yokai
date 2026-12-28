@@ -95,16 +95,16 @@ export function CommandMenu({ open, onOpenChange, groups, onSelect, filters, que
         </div>
         {filters && <ToggleGroup aria-label="Search in" data-slot="command-filters" deselectable={false} value={[scope]}
           onValueChange={([name]) => { if (name) filters.onChange(name); }} onClick={() => input.current?.focus()}
-          className="ui-command-filters rule-b grid shrink-0 grid-cols-3 gap-1 px-3 py-2 min-[520px]:flex">
+          className="ui-command-filters rule-b grid shrink-0 grid-cols-3 gap-1 px-2 py-2 min-[520px]:flex">
           {filters.names.map(name => <Toggle key={name} value={name} data-slot="command-filter"
-            className="h-control rounded-control border-0 bg-transparent px-3 text-xs font-medium text-muted hover:bg-raised aria-pressed:bg-selected aria-pressed:text-ink">{name}</Toggle>)}
+            className="h-control rounded-control border-0 bg-transparent px-2 text-xs font-medium text-muted hover:bg-raised aria-pressed:bg-selected aria-pressed:text-ink">{name}</Toggle>)}
         </ToggleGroup>}
-        <CommandList onPointerMove={() => setPointer(true)} ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 empty:hidden">
+        <CommandList onPointerMove={() => setPointer(true)} ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2 empty:hidden">
           {[...groups].map(([group, items]) => <CommandGroup key={group} className="mb-2 last:mb-0">
-            <CommandGroupLabel className="block px-3 py-1 text-caption font-semibold text-subtle">{group}</CommandGroupLabel>
+            <CommandGroupLabel className="block px-2 py-1 text-caption font-semibold text-subtle">{group}</CommandGroupLabel>
             {items.map(item => (
               <CommandItem key={item.id} value={item.id} label={item.title} onSelect={() => { changeOpen(false); onSelect(item.id); }}
-                className="flex min-h-10 cursor-pointer items-center gap-3 rounded-control px-3 py-2 text-ui text-ink data-highlighted:bg-selected group-data-[modality=keyboard]/command:data-highlighted:ui-focus-ring">
+                className="flex min-h-10 cursor-pointer items-center gap-3 rounded-control px-2 py-2 text-ui text-ink data-highlighted:bg-selected group-data-[modality=keyboard]/command:data-highlighted:ui-focus-ring">
                 <span className="shrink-0 text-muted">{item.icon ?? <CommandIcon size={16}/>}</span>
                 <span className="min-w-0 flex-1 wrap-anywhere">{item.title}
                   {item.snippet && <span className="block text-xs text-muted">{item.snippet}</span>}</span>

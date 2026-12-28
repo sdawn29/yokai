@@ -507,6 +507,24 @@
   backdrop-filter: blur(12px);
 }
 
+/* A strip that scrolls fades at an end with more beyond it, so a tab partly out of view does not look cut off.
+   A strip that fits has no scroll range, so nothing fades. */
+@property --fade-start { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fade-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.ui-scroll-fade {
+  mask-image: linear-gradient(to right, transparent, black var(--fade-start), black calc(100% - var(--fade-end)), transparent);
+  animation: ui-scroll-fade linear;
+  animation-timeline: scroll(self inline);
+}
+.ui-scroll-fade:dir(rtl) {
+  mask-image: linear-gradient(to left, transparent, black var(--fade-start), black calc(100% - var(--fade-end)), transparent);
+}
+@keyframes ui-scroll-fade {
+  from { --fade-start: 0px; --fade-end: 1.5rem; }
+  8%, 92% { --fade-start: 1.5rem; --fade-end: 1.5rem; }
+  to { --fade-start: 1.5rem; --fade-end: 0px; }
+}
+
 .ui-slash-list {
   max-height: min(17rem, 50dvh);
   overflow-y: auto;
@@ -514,6 +532,8 @@
 
 .ui-slash-row {
   min-height: 2rem;
+  font-size: var(--text-ui);
+  line-height: var(--text-ui--line-height);
 }
 
 /* The files `@` offers sit in a drawer joined to the top of the composer. */

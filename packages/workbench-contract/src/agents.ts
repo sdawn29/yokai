@@ -9,6 +9,20 @@ export const agentLimits = { steers: 16, prompt: 8192, response: 4_000_000,propo
 export const agentActivityLimits = { turnDiff: 131072, work: 32, workText: 4096, tools: 200, approvals: 8, planSteps: 12, label: 256, toolDetails: 1024, toolOutput: 32768, files: 4, thoughts: 64, thought: 2048, steps: 64, step: 1024, notices: 4, notice: 512, questions: 4, images: 4 } as const;
 /** Pages an agent draws in its reply with `show_html`. */
 export const visualLimits = { perTurn: 4, html: 200_000, title: 120 } as const;
+/** An MCP app is a server's own page, with its libraries built in. */
+export const appLimits = { html: 1_000_000, data: 100_000, domains: 20 } as const;
+/** Only encrypted origins on the network, never this computer's or its own network's by address. */
+const appOrigin = z.string().max(200).regex(/^(https|wss):\/\/(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(:\d{1,5})?$/i);
+const appDomains = z.array(appOrigin).max(appLimits.domains).optional();
+export const mcpApp = z.strictObject({
+  /** Names the server, so that its app gets an origin of its own and no other server's storage. */
+  server: z.string().regex(/^[a-f0-9]{16}$/),
+  csp: z.strictObject({ connectDomains: appDomains, resourceDomains: appDomains }),
+  /** The arguments and result of the call that opened it, as JSON. */
+  input: z.string().max(appLimits.data),
+  result: z.string().max(appLimits.data),
+});
+export type McpApp = z.infer<typeof mcpApp>;
 /** The largest picture an agent made that Yokai will show. */
 export const turnImageBytes = 8 * 1024 * 1024;
 /** A form past any of these is declined: a question is never shown in part. */
@@ -237,7 +251,8 @@ const turn = z.strictObject({
   turnDiff: z.string().max(agentActivityLimits.turnDiff).nullable().optional(),
   /** Pages the agent drew in this reply. Its scripts run only in a sandboxed frame. */
   visuals: z.array(z.strictObject({
-    responseOffset, id: z.uuid(), title: z.string().min(1).max(visualLimits.title), html: z.string().min(1).max(visualLimits.html),
+    responseOffset, id: z.uuid(), title: z.string().min(1).max(visualLimits.title), html: z.string().min(1).max(appLimits.html),
+    app: mcpApp.optional(),
   })).max(visualLimits.perTurn).optional(),
   /** Pictures the agent made for this reply, by the path it saved each one to. */
   images: z.array(toolPath).max(agentActivityLimits.images).optional(),
@@ -668,7 +683,7 @@ export const agentActions = {
   },
   readTurnVisual: {
     args: z.strictObject({ ...turnTarget, visualId: z.uuid(), requestId: z.uuid() }),
-    result: z.strictObject({ html: z.string().max(visualLimits.html) }),
+    result: z.strictObject({ html: z.string().max(appLimits.html), app: mcpApp.optional() }),
   },
   /** A picture a reply names in the thread's own folders. */
   readReplyImage: {

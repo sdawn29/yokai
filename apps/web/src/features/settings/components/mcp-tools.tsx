@@ -17,7 +17,7 @@ import { SettingEmpty, SettingRows, SettingSection } from './rows';
 
 type Command = Actions['mcp']['args'];
 type Server = Actions['mcp']['result']['servers'][number];
-const note = 'New agent sessions pick up additions.';
+const note = 'Idle threads reconnect to pick up changes.';
 
 /** Whose servers the page shows. It lives in the address, where `/tools` sets it too. */
 export function ToolScope() {

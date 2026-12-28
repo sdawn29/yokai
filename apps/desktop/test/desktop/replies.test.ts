@@ -44,6 +44,40 @@ const reachedEnd = (log: Locator) => log.evaluate((element) => new Promise<void>
   check();
 }));
 
+test('an MCP app is told its call, and reaches neither Yokai nor a domain its server did not declare', { timeout: 60_000 }, async (context) => {
+  const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
+  const html = `<p id="said">waiting</p><p id="held">waiting</p><script>
+const send = (message) => parent.postMessage({ jsonrpc: '2.0', ...message }, '*');
+const got = {};
+addEventListener('message', ({ data }) => {
+  if (data.id === 1) send({ method: 'ui/notifications/initialized' });
+  if (data.method === 'ui/notifications/tool-input') got.input = data.params.arguments.place;
+  if (data.method === 'ui/notifications/tool-result') document.getElementById('said').textContent = got.input + ', ' + data.params.content[0].text;
+});
+send({ id: 1, method: 'ui/initialize', params: { protocolVersion: '2026-01-26', appCapabilities: {} } });
+let reach = 'app reached';
+try { parent.document.title; } catch { reach = 'app hidden'; }
+// The request is refused by the app's own policy, before anything outside the frame sees it.
+addEventListener('securitypolicyviolation', (event) => {
+  document.getElementById('held').textContent = [event.effectiveDirective, reach, window.workbench ? 'bridge' : 'no bridge'].join(', ');
+});
+fetch('https://undeclared.example.org/').catch(() => {});
+</script>`;
+  const { page } = await launchWorkbench(context, false, false, { prepareProfile: async (profile) => {
+    await filesProfile(projectId, sessionId, secondId)(profile);
+    const file = path.join(profile, 'workbench', 'threads.json');
+    const saved = JSON.parse(await readFile(file, 'utf8')) as { sessions: { turns: unknown[] }[] };
+    saved.sessions[0]!.turns = [{ id: randomUUID(), prompt: 'Show the place', response: 'Here it is.', status: 'completed',
+      visuals: [{ id: randomUUID(), title: 'places / show', html, app: { server: '0123456789abcdef', csp: {},
+        input: JSON.stringify({ place: 'Harbour' }), result: JSON.stringify({ content: [{ type: 'text', text: 'found' }] }) } }] }];
+    await writeFile(file, JSON.stringify(saved));
+  } });
+  await openThread(page, 'Files conversation', 'Show the place');
+  const drawn = page.getByRole('figure', { name: 'places / show' }).frameLocator('iframe');
+  await drawn.getByText('Harbour, found').waitFor();
+  await drawn.getByText('connect-src, app hidden, no bridge').waitFor();
+});
+
 test('a page from an agent runs its scripts but reaches neither the app nor the network', { timeout: 60_000 }, async (context) => {
   const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
   let requests = 0;

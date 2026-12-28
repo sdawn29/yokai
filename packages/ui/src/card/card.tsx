@@ -28,7 +28,7 @@ export function Card({ label, icon, title, meta, actions, footer, dock = false, 
     <div className="flex min-h-9 shrink-0 items-center gap-2 py-1 ps-3 pe-1">
       {icon}
       <Title className={`min-w-0 font-semibold wrap-anywhere ${dock ? 'text-ui' : 'text-xs'}`}>{title}</Title>
-      {meta && <span className="min-w-0 truncate text-subtle">{meta}</span>}
+      {meta && <span className="min-w-0 flex-1 basis-0 truncate text-subtle">{meta}</span>}
       {actions && <span className="ms-auto flex shrink-0 items-center gap-1">{actions}</span>}
     </div>
     {children}

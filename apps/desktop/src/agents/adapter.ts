@@ -1,3 +1,4 @@
+import type { McpApp } from '@yokai/workbench-contract';
 import { agentActivityLimits } from '@yokai/workbench-contract';
 import type { AccessLevel, AgentTurn, AgentAnswer, AgentAttachment, AgentCommand, AgentQuestion, AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, AgentUsage, AgentWork, MockScenario, PlanLimits, ApprovalView } from '@yokai/workbench-contract';
 
@@ -35,7 +36,7 @@ export interface TurnContext {
   emitProposedPlan?(plan: NonNullable<AgentTurn['proposedPlan']>): void;
   emitTurnDiff?(diff: string | null): void;
   /** A page to draw in the reply. False when the reply has as many as it takes. */
-  emitVisual?(visual: { title: string; html: string }): boolean;
+  emitVisual?(visual: { title: string; html: string; app?: McpApp }): boolean;
   /** A picture the agent saved, by its absolute path. */
   emitImage?(path: string): void;
   emitPlan?(steps: AgentPlanStep[]): void;

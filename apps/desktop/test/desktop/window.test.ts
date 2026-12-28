@@ -16,7 +16,7 @@ test('Yokai mark and Outfit wordmark sit in the sidebar footer', { timeout: 30_0
   assert.deepEqual(await brand.locator('svg').evaluate((mark) => {
     const { width, height } = mark.getBoundingClientRect();
     return { width, height, fill: getComputedStyle(mark).fill === getComputedStyle(mark.parentElement!).color };
-  }), { width: 20, height: 20, fill: true });
+  }), { width: 16, height: 16, fill: true });
   assert.equal(await brand.evaluate(async (wordmark) => {
     const { fontFamily, fontWeight, fontSize } = getComputedStyle(wordmark);
     const faces = await document.fonts.load(`${fontWeight} ${fontSize} ${fontFamily}`, 'yokai');

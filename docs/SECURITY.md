@@ -4,6 +4,10 @@
 
 Only the host configures [MCP servers](MCP.md). A stdio server is trusted executable code with user permissions and may act during startup or discovery. Tool approval governs requests through the registry. It does not sandbox a program, prevent an upstream from returning sensitive data, or cover an agent's independent connections. The profile must be protected from untrusted writes. OAuth and referenced values live in macOS Keychain. Agents receive the per-session Yokai endpoint. Existing extension security notes below concern the GitLab host and legacy tests.
 
+A server's [MCP App](MCP.md#mcp-apps) is that server's code, drawn in a sandboxed frame. It has no preload bridge and cannot read the workbench. It may load from and send to the domains its server declares, including the arguments and result of its call, and Yokai does not ask about them separately: enabling the server is the trust decision. Only `https` and `wss` domain names are accepted. The app's page starts with a policy naming those domains, under a wider header policy, and the desktop app lets network requests out of that frame alone. The frame cannot move to another server's origin. Those requests are sent as `Yokai/<version>`.
+
+To find local programs, the service runs the person's login shell once, interactively, which runs their shell profile as opening a terminal does. It keeps only `PATH`, gives up after five seconds and ends what the shell started.
+
 Threats: malicious extensions, prompt injection in external content, leaked credentials, unsafe shell commands, unauthorized writes and compromised dependencies.
 
 Electron: contextIsolation enabled, nodeIntegration disabled, sandbox enabled for untrusted rendering, narrow preload API, validate IPC sender and payload, deny unexpected navigation and windows, restrict CSP. No arbitrary remote code in trusted renderer.

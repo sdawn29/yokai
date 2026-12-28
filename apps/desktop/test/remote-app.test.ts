@@ -62,7 +62,7 @@ test('only a paired device gets the app, its operations and its events', async (
   context.after(() => rm(dir, { recursive: true, force: true }));
   const dist = path.join(dir, 'dist');
   await mkdir(path.join(dist, 'assets'), { recursive: true });
-  for (const name of ['diagram.html', 'visual.html', 'assets/app.js', ...installFiles]) await writeFile(path.join(dist, name), name);
+  for (const name of ['diagram.html', 'visual.html', 'app.html', 'assets/app.js', ...installFiles]) await writeFile(path.join(dist, name), name);
   await writeFile(path.join(dist, 'index.html'), '<head></head>');
   await writeFile(path.join(dir, 'secret.txt'), 'not served');
 

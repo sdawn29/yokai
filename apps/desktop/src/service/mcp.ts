@@ -30,6 +30,9 @@ export async function loadMcp() {
     broken = false;
   } catch (error) { broken = (error as NodeJS.ErrnoException).code !== 'ENOENT'; }
 }
+let changed = () => {};
+/** Told when the tools on offer may differ, however the change was made, an agent's own proposal included. */
+export function onMcpChange(listener: () => void) { changed = listener; }
 export function stopMcp() { for (const record of settings.servers) revoke(record.id); }
 
 export function selection(state: Settings, { project, thread }: Scope) {
@@ -39,7 +42,8 @@ export function selection(state: Settings, { project, thread }: Scope) {
     const turn = thread ? state.overrides['thread:' + thread + ':' + server.id] : undefined;
     return { ...server, effective: server.enabled && (turn ?? local ?? true),
       overridden: (thread ? turn : local) !== undefined,
-      tools: health.get(server.id)?.tools ?? [], status: health.get(server.id)?.status ?? '' };
+      tools: health.get(server.id)?.tools ?? [], status: health.get(server.id)?.status ?? '',
+      ...(health.get(server.id)?.signIn && { signIn: true }) };
   });
 }
 
@@ -56,8 +60,8 @@ export function toolsFor(scope: Scope, enabled: () => boolean) {
   return {
     ...registry,
     list: () => canPropose() ? [...registry.list(), proposal] : registry.list(),
-    async invoke(id: string, input: Parameters<typeof registry.invoke>[1], signal: AbortSignal) {
-      if (id !== proposal.id) return registry.invoke(id, input, signal);
+    async invoke(id: string, input: Parameters<typeof registry.invoke>[1], signal: AbortSignal, show?: Parameters<typeof registry.invoke>[3]) {
+      if (id !== proposal.id) return registry.invoke(id, input, signal, show);
       if (!canPropose()) throw new Error('Unavailable');
       signal.throwIfAborted();
       const config = mcpConfig.omit({ project: true }).parse(input);
@@ -101,6 +105,8 @@ async function change(args: Exclude<Command, { action: 'list' | 'discover' }>, s
       const lifetime = new AbortController();
       try { await sessionRegistry(() => [record], { project: record.project }, true).prepare?.(lifetime.signal); }
       finally { lifetime.abort(); }
+      // A session that started while the server was unreachable has none of its tools.
+      changed();
       return;
     }
     if (args.action === 'remove') {
@@ -155,14 +161,15 @@ async function change(args: Exclude<Command, { action: 'list' | 'discover' }>, s
     if (shadowed) revoke(shadowed.id, { project: args.config.project });
   }
   if (removeSecrets && record) await clearSecrets(record);
+  changed();
 }
 
 let busy = false;
 export async function manageMcp(args: Command, signal?: AbortSignal): Promise<Actions['mcp']['result']> {
   if (fromDevice()) {
     if (args.action !== 'list') throw new YokaiError('FORBIDDEN', 'Manage servers on this Mac.');
-    return { servers: [], found: [], summaries: selection(settings, args).map(({ id, name, effective, status }) =>
-      ({ id, name, effective, status })) };
+    return { servers: [], found: [], summaries: selection(settings, args).map(({ id, name, effective, status, signIn }) =>
+      ({ id, name, effective, status, signIn })) };
   }
   if (broken) throw new YokaiError('INTERNAL', 'Could not read mcp-servers.json. Repair the profile and restart.');
   if (args.action === 'list') return { servers: selection(settings, args), found: [] };
@@ -190,6 +197,7 @@ export function mcpTokenTarget(id: string) {
       if (!settings.servers.includes(record)) throw new YokaiError('NOT_FOUND', 'Server changed.');
       await vault().save(account(record) + ':var:' + variable, token);
       revoke(record.id);
+      changed();
     },
   };
 }

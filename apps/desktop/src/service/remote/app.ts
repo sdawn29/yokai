@@ -128,7 +128,7 @@ export function createRemoteApp({ directory, handlers }: {
 
   async function load() {
     const assets = await readdir(path.join(directory, 'assets'), { withFileTypes: true });
-    const names = ['index.html', 'diagram.html', 'visual.html', ...installFiles, ...assets.filter((file) => file.isFile()).map((file) => `assets/${file.name}`)];
+    const names = ['index.html', 'diagram.html', 'visual.html', 'app.html', ...installFiles, ...assets.filter((file) => file.isFile()).map((file) => `assets/${file.name}`)];
     const loaded = new Map<string, { body: Buffer; packed: Buffer; type: string }>();
     await Promise.all(names.map(async (name) => {
       const type = pageTypes[path.extname(name)];
