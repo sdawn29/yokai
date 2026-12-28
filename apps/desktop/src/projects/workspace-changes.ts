@@ -53,7 +53,7 @@ export async function filtersOff(folder: string, signal: AbortSignal): Promise<N
 }
 
 /** Relative paths and their status in one folder of a repository, or nothing outside one. */
-export async function statuses(folder: string, signal: AbortSignal) {
+export async function statuses(folder: string, signal: AbortSignal, revision = 'HEAD') {
   try {
     await git(folder, ['rev-parse', '--is-inside-work-tree'], signal);
   } catch (error) {
@@ -67,7 +67,7 @@ export async function statuses(folder: string, signal: AbortSignal) {
   if (committed) {
     // Submodules are left out: looking inside one runs Git under that repository's own config.
     const output = names(await git(folder, ['diff-index', '--name-status', '--no-renames', '--ignore-submodules=all',
-      '--relative', '-z', 'HEAD'], signal, 4 * 1024 * 1024, await filtersOff(folder, signal)));
+      '--relative', '-z', revision], signal, 4 * 1024 * 1024, await filtersOff(folder, signal)));
     for (let index = 0; index + 1 < output.length; index += 2) {
       const status = output[index]!;
       found.set(output[index + 1]!, status === 'A' ? 'A' : status === 'D' ? 'D' : 'M');
@@ -151,7 +151,8 @@ export function boundedChanges() {
   };
 }
 
-export async function readWorkspaceChanges(roots: readonly string[], signal: AbortSignal): Promise<WorkspaceChanges> {
+/** Compares with the last commit, or with the commit `since` names for a folder. */
+export async function readWorkspaceChanges(roots: readonly string[], signal: AbortSignal, since: ReadonlyMap<string, string> = new Map()): Promise<WorkspaceChanges> {
   const changes = boundedChanges();
   const seen = new Set<string>();
   let repository = false;
@@ -159,7 +160,8 @@ export async function readWorkspaceChanges(roots: readonly string[], signal: Abo
   const branches: WorkspaceChanges['branches'] = [];
   for (const root of roots) {
     signal.throwIfAborted();
-    const found = await statuses(root, signal);
+    const revision = since.get(root) ?? 'HEAD';
+    const found = await statuses(root, signal, revision);
     if (!found) continue;
     repository = true;
     const flags = await flagsOf(root, found, signal);
@@ -173,7 +175,7 @@ export async function readWorkspaceChanges(roots: readonly string[], signal: Abo
         changes.limited = true;
         break;
       }
-      const { text: before, skipped } = status === 'A' ? {} : await committedText(root, `HEAD:./${name}`, signal);
+      const { text: before, skipped } = status === 'A' ? {} : await committedText(root, `${revision}:./${name}`, signal);
       const after = status === 'D' || skipped ? {} : await currentContents(root, filename, signal);
       const file: WorkspaceChange = { path: filename, status, ...flags.get(name), ...(before !== undefined && { before }), ...(skipped && { skipped }), ...after };
       if (!file.skipped && status === 'M' && file.before === file.after) continue;

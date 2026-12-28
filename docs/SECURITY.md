@@ -57,7 +57,7 @@ macOS lets a program read the Keychain entries it saved and asks before another 
 
 ## Worktrees
 
-Making a worktree runs each copied repository's `post-checkout` hook and filters, so it happens only after the project's folders are trusted. A checkout is covered by the trust given to the folder it was made from, and revoking that covers it too. When its last thread is deleted, Yokai runs `git worktree remove` and `git branch -d` without force: a checkout with changes stays on disk and an unmerged branch is kept. The branch name holds a few words of the first message, so pushing it shows them; runs of more than 24 characters, which may be keys, are left out. Ignored files in a removed checkout are deleted with it.
+Making a worktree runs each copied repository's `post-checkout` hook and filters, so it happens only after the project's folders are trusted. A checkout is covered by the trust given to the folder it was made from, and revoking that covers it too. When its last thread is deleted, Yokai runs `git worktree remove` and `git branch -d` without force: a checkout with changes stays on disk and an unmerged branch is kept. The branch name holds a few words of the first message, so pushing it shows them; runs of more than 24 characters, which may be keys, are left out. Ignored files in a removed checkout are deleted with it, and are named in the question first. A person can also remove a thread's worktree, or merge it, without deleting the thread. Merging writes to the project's own folder: it runs that repository's hooks and filters, so it needs the same trust, and it only fast-forwards. The window sends a session or repository and a message, never a path to delete or a Git argument.
 
 ## Remote access
 

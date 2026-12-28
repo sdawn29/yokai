@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { GitAction, GitRepository, WorkspaceScope } from '@yokai/workbench-contract';
 import { ActionMenu, ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, BaseButton, Button, CheckIcon, Checkbox, CheckboxIndicator, Chevron, EllipsisIcon,
-  FolderIcon, FolderOpenIcon, ForkIcon, GlobeIcon, LayersIcon, Modal, PullIcon, StatusLabel, UnstashIcon } from '@yokai/ui';
+  DiffIcon, FolderIcon, FolderOpenIcon, ForkIcon, GlobeIcon, LayersIcon, MergeIcon, Modal, PullIcon, StatusLabel, UnstashIcon } from '@yokai/ui';
 import type { ActionMenuItem } from '@yokai/ui';
 import { BranchControl } from './branch-control';
 import { CommitBox, NewBranchDialog, useCommit } from './commit-box';
 import type { CommitOptions } from './commit-box';
 import { Totals } from './counts';
+import { BaseState, FinishProgress, MergeBox, useMerge } from './merge-box';
+import type { useRemoveAfterMerge } from './merge-box';
 import { RepoNotices } from './repo-notices';
 import { filesLabel } from './types';
 import type { ChangedFile } from './types';
@@ -15,8 +17,8 @@ import { useGitActions } from './use-git';
 
 const commits = (count: number) => `${count} ${count === 1 ? 'commit' : 'commits'}`;
 
-/** One folder of several in the uncommitted changes: its files, and everything Git can do with them. */
-export function FolderSection({ scope, repo, title, parent, primary, files, open, onToggle, writing, onWriting, included, onInclude, onCommitted, onShowing, elsewhere, renderFile }: {
+/** One folder of several: its files, uncommitted or compared with its base, and everything Git can do with them. */
+export function FolderSection({ scope, repo, title, parent, primary, files, open, onToggle, writing, onWriting, included, onInclude, onCommitted, onShowing, elsewhere, compared, after, last, onReview, onOpenProject, renderFile }: {
   scope: WorkspaceScope;
   repo: GitRepository;
   title: string;
@@ -35,17 +37,26 @@ export function FolderSection({ scope, repo, title, parent, primary, files, open
   /** A phone shows no pull request for a paired Mac. */
   elsewhere?: boolean;
   onShowing?(): void;
+  /** The files are all of the thread's work, not what is uncommitted. */
+  compared: boolean;
+  after: ReturnType<typeof useRemoveAfterMerge>;
+  /** No other folder's copy still waits to be merged. */
+  last: boolean;
+  /** Shows what is uncommitted. */
+  onReview(): void;
+  onOpenProject?(): void;
   renderFile(file: ChangedFile, options: { included?: boolean; busy: boolean; onDiscard(): void }): ReactNode;
 }) {
   const git = useGitActions(scope);
   const commit = useCommit(scope, repo.folder, git.run);
+  const merge = useMerge(scope, repo, git, after, last);
   const [namingBranch, setNamingBranch] = useState(false);
   const [discarding, setDiscarding] = useState<ChangedFile>();
-  const busy = Boolean(git.running) || repo.busy;
+  const busy = Boolean(git.running) || repo.busy || after.removing;
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => { if (writing) form.current?.querySelector('textarea')?.focus(); }, [writing]);
   const named = parent ? `${title} in ${parent}` : title;
-  const committable = repo.repository && !repo.operation && !repo.conflicts && files.length > 0;
+  const committable = !compared && repo.repository && !repo.operation && !repo.conflicts && files.length > 0;
   const chosen = committable ? files.filter(included) : [];
   const paths = () => chosen.map(({ path }) => path);
   const canCommit = chosen.length > 0 && !commit.pending && !git.running && (commit.canWrite || Boolean(commit.message.trim()));
@@ -63,8 +74,12 @@ export function FolderSection({ scope, repo, title, parent, primary, files, open
     : committable ? { id: 'commit', // The count gives way to the branch's name where there is little room.
       label: chosen.length ? <>Commit<span className="@max-xs:sr-only"> {filesLabel(chosen.length)}</span></> : 'Commit', icon: <CheckIcon size={16} />,
       disabled: !chosen.length || Boolean(git.running), run: () => onWriting(!writing) }
+    : compared && !repo.copied ? undefined
+    : compared && repo.changes ? { id: 'review', label: `Review ${filesLabel(repo.changes)}`, icon: <DiffIcon size={16} />, disabled: false, run: onReview }
+    : repo.base?.merged ? undefined
     : repo.ahead && repo.behind ? undefined
     : repo.behind ? { id: 'pull', label: `Pull ${commits(repo.behind)}`, icon: <PullIcon size={16} />, disabled: busy, run: () => run({ type: 'pull', mode: 'ff' }) }
+    : repo.base?.ahead ? { id: 'merge', label: <>Merge<span className="@max-xs:sr-only"> into {repo.base.branch}</span></>, icon: <MergeIcon size={16} />, disabled: busy, run: () => merge.setOpen(!merge.open) }
     : repo.ahead || unpublished ? { id: 'push', label: repo.ahead ? `Push ${commits(repo.ahead)}` : 'Publish branch', icon: <ArrowUpIcon size={16} />,
       disabled: Boolean(git.running), run: () => run({ type: 'push' }) }
     : pullRequest ? { id: 'request', label: 'Open pull request', icon: <GlobeIcon size={16} />, disabled: Boolean(git.running), run: () => run({ type: 'openPullRequest' }) }
@@ -107,8 +122,10 @@ export function FolderSection({ scope, repo, title, parent, primary, files, open
           <BranchControl scope={scope} repositories={[repo]} actions={git} side="bottom" />
         </span>}
         <span className="flex-1" />
-        {!repo.repository ? <Button variant="secondary" aria-label={`Initialize Git in ${named}`} disabled={Boolean(git.running)} onClick={() => { onShowing?.(); run({ type: 'init' }); }}>Initialize Git</Button>
-          : next ? <Button variant="secondary" aria-expanded={next.id === 'commit' ? writing : undefined} disabled={next.disabled} onClick={next.run}>{next.icon}{next.label}<span className="sr-only"> in {named}</span></Button>
+        {repo.base && !repo.base.merged && next?.id === 'merge' && <span className="px-1 text-xs whitespace-nowrap text-subtle @max-sm:hidden"><BaseState base={repo.base} /></span>}
+        {!repo.repository ? compared ? <span className="px-2 text-xs text-subtle">Edited in place</span> : <Button variant="secondary" aria-label={`Initialize Git in ${named}`} disabled={Boolean(git.running)} onClick={() => { onShowing?.(); run({ type: 'init' }); }}>Initialize Git</Button>
+          : next ? <Button variant="secondary" aria-expanded={next.id === 'commit' ? writing : next.id === 'merge' ? merge.open : undefined} disabled={next.disabled} onClick={next.run}>{next.icon}{next.label}<span className="sr-only"> in {named}</span></Button>
+          : repo.base?.merged ? <BaseState base={repo.base} /> : compared && !repo.copied ? <span className="px-2 text-xs text-subtle">Edited in place</span>
           : !repo.conflicts && !repo.behind && <span className="px-2 text-xs text-subtle">{repo.upstream ? 'Up to date' : 'Nothing to commit'}</span>}
         {actions.length > 0 ? <ActionMenu label={`Git actions for ${named}`} hint="Git actions" trigger={<EllipsisIcon size={16} />} items={actions}
           onAction={(value) => actions.find((item) => item.value === value)?.run()} /> : <span className="size-control shrink-0" />}
@@ -122,8 +139,10 @@ export function FolderSection({ scope, repo, title, parent, primary, files, open
         <Button type="submit" variant="primary" disabled={!canCommit}>Commit</Button>
       </div>
     </form>}
+    {merge.open && <MergeBox merge={merge} folder={named} onCancel={() => merge.setOpen(false)} />}
     <div className="grid gap-2 p-2 empty:hidden">
-      <RepoNotices repo={repo} git={git} busy={busy} conflicted={files.filter(({ status }) => status === 'U').map(({ path }) => path)} />
+      {git.running === 'merge' && <FinishProgress merging={repo.base?.branch} after={after} />}
+      <RepoNotices repo={repo} git={git} busy={busy} onOpenProject={onOpenProject} onReview={compared ? onReview : undefined} conflicted={files.filter(({ status }) => status === 'U').map(({ path }) => path)} />
     </div>
     {shown && files.map((file) => renderFile(file, { included: committable ? included(file) : undefined, busy, onDiscard: () => setDiscarding(file) }))}
     <NewBranchDialog open={namingBranch} onClose={() => setNamingBranch(false)} onCommit={(name) => { setNamingBranch(false); void submit({ newBranch: name }); }} />

@@ -150,6 +150,10 @@
     outline: none;
   }
 
+  /* A large scroll area is too big to fill. It takes the line fields have, and only when Tab reached it. */
+  .ui-focus-area:focus-visible { background-color: transparent; }
+
+  .ui-focus-area[data-tab-focus]:focus,
   .ui-input:not(.ui-focus-delegate)[data-tab-focus]:focus,
   .ui-focus-proxy:has(.ui-focus-delegate[data-tab-focus]:focus) {
     --ui-input-focus-width: 1px;

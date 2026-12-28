@@ -9,6 +9,8 @@ export interface GitProblem {
   action: GitAction['type'];
   outcome: Exclude<GitResult['outcome'], 'done'>;
   detail: string;
+  /** The project's files a merge would overwrite. */
+  blocked?: string[];
 }
 
 export function useRepositories(scope: WorkspaceScope, stamp?: string, enabled = true) {
@@ -50,7 +52,7 @@ export function useGitActions(scope: WorkspaceScope) {
       // The bridge refuses a field that is present but undefined.
       const sent = Object.fromEntries(Object.entries(action).filter(([, value]) => value !== undefined)) as GitAction;
       const result = await workbenchClient.agents.runGit({ scope, folder, action: sent });
-      if (result.outcome !== 'done') setProblem({ folder, action: action.type, outcome: result.outcome, detail: result.detail ?? '' });
+      if (result.outcome !== 'done') setProblem({ folder, action: action.type, outcome: result.outcome, detail: result.detail ?? '', blocked: result.blocked });
       return result.outcome === 'done';
     } catch (error) {
       setProblem({ folder, action: action.type, outcome: 'failed', detail: error instanceof Error ? error.message : 'The action did not finish.' });

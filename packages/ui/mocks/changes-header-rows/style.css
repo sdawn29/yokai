@@ -1,0 +1,36 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+@import "../../src/theme.css";
+@source "../../src";
+@source ".";
+
+:root { --s-key: #cba6f7; --s-str: #a6e3a1; --s-num: #fab387; --s-com: #9399b2; --s-name: #89b4fa; }
+:root[data-theme="light"] { --s-key: #7a35c9; --s-str: #2f7320; --s-num: #a84a08; --s-com: #6c6f85; --s-name: #1e5bd0; }
+
+@layer components {
+  body { @apply m-0 bg-canvas text-ui text-ink; font-family: var(--font-sans); }
+  * { corner-shape: squircle; scrollbar-width: none; }
+  .frame { @apply flex min-h-0 flex-col overflow-hidden rounded-surface bg-canvas; border: 1px solid var(--color-line); }
+  /* A file is a flat row under a hairline; only hover, the open file and the current one take a fill. */
+  .fold-head { @apply sticky top-0 z-10 flex min-h-control items-center bg-canvas px-1; border-bottom: 1px solid var(--color-line); }
+  .fold-head[data-open] { @apply bg-sidebar; }
+  .fold-head:hover { @apply bg-raised; }
+  .fold-head[data-current] { @apply bg-selected; }
+  .fold-head > button:first-of-type { @apply flex min-h-control min-w-0 flex-1 items-center justify-start gap-2 rounded-control border-0 bg-transparent px-2 py-0 text-start text-xs font-normal text-ink; font-family: inherit; }
+  .row-menu { @apply flex shrink-0 opacity-0; }
+  .fold-head:is(:hover, :focus-within) .row-menu, .row-menu:has([aria-expanded='true']) { @apply opacity-100; }
+  @media (hover: none) { .row-menu { @apply opacity-100; } }
+  .tree-row { @apply flex min-h-control min-w-0 cursor-default items-center gap-2 rounded-control px-2 py-1 text-xs text-ink hover:bg-selected/65 data-selected:bg-selected; }
+  .diff { @apply w-full border-collapse font-mono text-xs leading-5; }
+  .diff td { @apply p-0 align-top; }
+  .diff .n { @apply w-10 min-w-10 ps-2 pe-2 text-end text-subtle tabular-nums select-none; }
+  .diff .s { @apply w-4 min-w-4 select-none; }
+  .diff .c { @apply pe-3 whitespace-pre-wrap wrap-anywhere; }
+  [data-nowrap] .diff .c { @apply whitespace-pre; }
+  .diff tr[data-sign='+'] { @apply bg-positive-soft; }
+  .diff tr[data-sign='-'] { @apply bg-danger-soft; }
+  .diff tr[data-sign='+'] .s { @apply text-positive; }
+  .diff tr[data-sign='-'] .s { @apply text-danger; }
+  .t-key { color: var(--s-key); } .t-str { color: var(--s-str); } .t-num { color: var(--s-num); } .t-com { color: var(--s-com); font-style: italic; } .t-name { color: var(--s-name); }
+}

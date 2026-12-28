@@ -13,7 +13,7 @@ const base = (folder: string) => folder.split(/[/\\]/).filter(Boolean).pop() ?? 
 /** The folder a repository is in, for two with one name. */
 const parentOf = (folder: string) => base(folder.slice(0, folder.length - base(folder).length));
 /** A worktree goes by its branch, without the prefix they all share. */
-const worktreeName = (branch: string) => branch.replace(/^yokai\//, '');
+const worktreeName = (branch: string) => branch.replace(/^yokai[/-]/, '');
 
 /** The one branch every repository is on, or how many folders there are when they differ. */
 function branchOf(repositories: readonly GitRepository[]) {

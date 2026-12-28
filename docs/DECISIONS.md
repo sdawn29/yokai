@@ -279,6 +279,14 @@ A started thread keeps the folders it started with. Following the project instea
 
 A worktree copies every repository, not only the first folder's, because copying one left the others edited in place by a thread that looked separate. Branches are named from the first message by a fixed word filter rather than by a model, so a name costs nothing, is known before the agent starts and sends the message nowhere new.
 
+## Finishing a worktree (December 28, 2026)
+
+A merge brings the base into the worktree first and then only fast-forwards the base. Merging in the project's folder instead would leave conflict markers in files the person may be working on, and a failed merge there would need undoing. The cost is a merge commit from the base when both have moved, unless the work is squashed.
+
+Removing a worktree keeps its thread. The conversation is worth reading after the work is merged, and tying the two together meant deleting one to clean up the other. A restored checkout goes back to the same path, since agents find a session by its folder.
+
+A thread with a worktree always asks before it is deleted, even with that question turned off in Settings, because ignored files such as `.env` have no other copy.
+
 ## Context breakdown and plan limits (December 28, 2026)
 
 Both come from the agents and neither is estimated. Checked against Claude Agent SDK 0.3.346 with Claude Code 2.1.358, and codex-cli 0.180.0.

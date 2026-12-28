@@ -12,20 +12,21 @@ const networkTimeout = 120_000;
 const writeTimeout = 600_000;
 
 /** Reads with the same hardening as the Changes tab: the repository has nothing to run. */
-const read = async (folder: string, args: string[], signal: AbortSignal) => (await git(folder, args, signal, 4 * 1024 * 1024)).toString('utf8').trim();
-const maybe = async (folder: string, args: string[], signal: AbortSignal) => read(folder, args, signal).catch(() => { signal.throwIfAborted(); return undefined; });
+export const read = async (folder: string, args: string[], signal: AbortSignal) => (await git(folder, args, signal, 4 * 1024 * 1024)).toString('utf8').trim();
+export const maybe = async (folder: string, args: string[], signal: AbortSignal) => read(folder, args, signal).catch(() => { signal.throwIfAborted(); return undefined; });
 const lines = (text: string) => text ? text.split('\n') : [];
 
 /**
  * Runs Git for something the person asked for, with their hooks, filters and credential helper. It never
  * prompts, so a missing sign-in fails instead of waiting.
  */
-async function write(folder: string, args: string[], signal: AbortSignal, timeout = writeTimeout) {
+export async function write(folder: string, args: string[], signal: AbortSignal, timeout = writeTimeout) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_') || /^GIT_(SSH|SSH_COMMAND|ASKPASS)$/.test(name)));
-  await run('git', ['-C', folder, '--literal-pathspecs', ...args], {
+  const { stdout } = await run('git', ['-C', folder, '--literal-pathspecs', ...args], {
     signal, timeout, maxBuffer: 8 * 1024 * 1024,
     env: { ...env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true', LC_ALL: 'C' },
   });
+  return stdout.trim();
 }
 
 /** The workspace folders grouped by the repository each is in. */
@@ -42,7 +43,7 @@ async function group(roots: readonly string[], signal: AbortSignal) {
   return [...found.values()].slice(0, gitLimits.folders);
 }
 
-async function operationOf(folder: string, signal: AbortSignal) {
+export async function operationOf(folder: string, signal: AbortSignal) {
   const directory = await read(folder, ['rev-parse', '--absolute-git-dir'], signal);
   const exists = (name: string) => lstat(path.join(directory, name)).then(() => true, () => false);
   if (await exists('MERGE_HEAD')) return 'merge' as const;
@@ -84,7 +85,7 @@ export async function readRepositories(roots: readonly string[], running: readon
   return found;
 }
 
-const within = (parent: string, child: string) => {
+export const within = (parent: string, child: string) => {
   const relative = path.relative(parent, child);
   return !relative || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative));
 };
@@ -203,7 +204,7 @@ export async function pullRequestUrl(folder: string, signal: AbortSignal) {
     : `https://${host}/${repository}/compare/${name}?expand=1`;
 }
 
-function failure(error: unknown, signal: AbortSignal): GitResult {
+export function failure(error: unknown, signal: AbortSignal): GitResult {
   signal.throwIfAborted();
   if (error instanceof YokaiError) throw error;
   const { stderr = '', stdout = '', message = '' } = error as { stderr?: string; stdout?: string; message?: string };
@@ -216,17 +217,32 @@ function failure(error: unknown, signal: AbortSignal): GitResult {
 }
 
 const writing = new Set<string>();
-/** These change files under an agent, so they wait for its turn to end. */
-export const blockedWhileRunning: ReadonlySet<GitAction['type']> = new Set(['pull', 'switch', 'createBranch', 'discard', 'stash', 'unstash', 'undo', 'revert', 'abort', 'continue']);
+/** One write at a time in each of these repositories. */
+export async function exclusive<T>(folders: readonly string[], run: () => Promise<T>) {
+  if (folders.some((folder) => writing.has(folder))) throw new YokaiError('BUSY', 'Another Git action is running in this repository.');
+  for (const folder of folders) writing.add(folder);
+  try {
+    return await run();
+  } finally {
+    for (const folder of folders) writing.delete(folder);
+  }
+}
 
-export async function runGitAction(
+/** These change files under an agent, so they wait for its turn to end. */
+export const blockedWhileRunning: ReadonlySet<GitAction['type']> = new Set(['pull', 'switch', 'createBranch', 'discard', 'stash', 'unstash', 'undo', 'revert', 'abort', 'continue', 'merge']);
+
+/** Merging has a function of its own, as it writes in two folders. */
+type RunnableAction = Exclude<GitAction, { type: 'openPullRequest' | 'merge' }>;
+
+export const runGitAction = (repository: { folder: string; folders: readonly string[] }, action: RunnableAction,
+  trash: (filename: string) => Promise<void>, signal: AbortSignal) => exclusive([repository.folder], () => perform(repository, action, trash, signal));
+
+async function perform(
   { folder, folders }: { folder: string; folders: readonly string[] },
-  action: Exclude<GitAction, { type: 'openPullRequest' }>,
+  action: RunnableAction,
   trash: (filename: string) => Promise<void>,
   signal: AbortSignal,
 ): Promise<GitResult> {
-  if (writing.has(folder)) throw new YokaiError('BUSY', 'Another Git action is running in this repository.');
-  writing.add(folder);
   try {
     switch (action.type) {
       case 'init':
@@ -318,9 +334,15 @@ export async function runGitAction(
     return { outcome: 'done' };
   } catch (error) {
     return failure(error, signal);
-  } finally {
-    writing.delete(folder);
   }
+}
+
+/** All that was committed since a commit, for an agent to name. */
+export async function workDiff(folder: string, since: string, signal: AbortSignal) {
+  const files = await read(folder, ['diff', '--name-only', '--ignore-submodules=all', since, 'HEAD'], signal);
+  const diff = await git(folder, ['diff', '--no-ext-diff', '--no-textconv', '--ignore-submodules=all', since, 'HEAD'], signal, 4 * 1024 * 1024)
+    .then((output) => output.toString('utf8'), () => { signal.throwIfAborted(); return ''; });
+  return `Files:\n${files}\n\n${diff}`.slice(0, 12_000);
 }
 
 /** The changes to these files, for an agent to name. New files are listed by name only. */

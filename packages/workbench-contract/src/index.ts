@@ -1,7 +1,7 @@
 import { settingsActions } from './settings';
 import { gitActions } from './git';
-export { gitLimits } from './git';
-export type { GitAction, GitBranch, GitCommit, GitCommitChanges, GitRepository, GitResult } from './git';
+export { gitLimits, worktreeLimits } from './git';
+export type { GitAction, GitBranch, GitCommit, GitCommitChanges, GitRepository, GitResult, ThreadWorktree } from './git';
 import { preferenceActions } from './preferences';
 import { remoteSchemas } from './remote';
 export type { Machine, MachineSetup, MachineSetupStep, MachineProject, MachinesStatus, ProjectRemote, PairingCode, RemoteAccessStatus, RemoteDevice } from './remote';

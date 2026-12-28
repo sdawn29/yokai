@@ -13,12 +13,13 @@ export function useCommit(scope: WorkspaceScope, folder: string | undefined, run
   /** An agent can write the message when it is left empty. */
   const canWrite = scope.kind === 'thread';
 
-  async function write(paths: string[]) {
+  /** Without files, for all the thread's work. */
+  async function write(paths?: string[]) {
     if (!folder || scope.kind !== 'thread') return undefined;
     setError(undefined);
     setPending('The agent is writing the message');
     try {
-      const written = await workbenchClient.agents.writeCommitMessage({ sessionId: scope.sessionId, folder, paths });
+      const written = await workbenchClient.agents.writeCommitMessage({ sessionId: scope.sessionId, folder, ...(paths && { paths }) });
       setMessage(written);
       return written;
     } catch (failure) {

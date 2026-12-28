@@ -10,7 +10,7 @@ import { useRemote } from '../../../platform/remote-bridge';
 import { ContributionNav } from '../../extension-views';
 import { NewProjectDialog, projectFolderLabel, projectTitle } from '../../projects';
 import { useShortcut } from '../../shortcuts';
-import { useThreadCommands } from '../thread-commands';
+import { threadCommands, useThreadCommands } from '../thread-commands';
 import type { ThreadCommand } from '../thread-commands';
 import { lastLine, threadActivity, threadDay, threadStates, threadStatus } from '../thread-status';
 import type { ThreadState } from '../thread-status';
@@ -133,7 +133,6 @@ export function PhoneThreads({ sessionId, sessions, projects, projectsError }: {
   </>;
 }
 
-const commands: ThreadCommand[] = ['reply', 'rename', 'pin', 'unread', 'archive', 'delete'];
 
 function ThreadRow({ session, current, now, thread }: { session: AgentSessionView; current: boolean; now: number; thread: ReturnType<typeof useThreadCommands> }) {
   const status = threadStatus(session);
@@ -151,6 +150,6 @@ function ThreadRow({ session, current, now, thread }: { session: AgentSessionVie
       </span>
     </Link>
     <ActionMenu label={`Actions for ${session.title}`} hint="Thread actions" trigger={<EllipsisIcon size={16} />}
-      items={commands.map((command) => threadMenuItem(session, command, thread))} onAction={(value) => thread.run(session, value as ThreadCommand)} />
+      items={threadCommands(session).map((command) => threadMenuItem(session, command, thread))} onAction={(value) => thread.run(session, value as ThreadCommand)} />
   </li>;
 }

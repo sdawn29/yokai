@@ -22,6 +22,7 @@ import { ModelPicker } from './model-picker';
 import { catalogFacts, machineFacts, planFact, workFact } from './composer-status';
 import type { Fact } from './composer-status';
 import { WhereControl } from './git/where-control';
+import { useRestoreWorktree } from './worktree-dialogs';
 import { SessionComposer } from './session-composer';
 import { UsageLeft } from './usage';
 import { usePlanLimits } from '../data/use-plan-limits';
@@ -162,11 +163,13 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   // A Mac that cannot be reached says nothing about its agents, and the line above the box says why.
   const providerUnavailable = !gone && isExternalAgent(session.provider) && !available[session.provider];
   const movedTo = session.movedTo;
-  const canUseTranscript = !movedTo && session.historyOnly && isExternalAgent(session.provider) && session.turns.length > 0;
+  const removed = movedTo ? undefined : session.worktree?.removed;
+  const restore = useRestoreWorktree(session.id);
+  const canUseTranscript = !movedTo && !removed && session.historyOnly && isExternalAgent(session.provider) && session.turns.length > 0;
   // With no saved session to reconnect to, the transcript is the only way on, so there is nothing to ask.
   const noSavedSession = Boolean(canUseTranscript && !session.canResume && !providerUnavailable);
   const usingTranscript = noSavedSession || Boolean(canUseTranscript && connectionView === 'transcript');
-  const showConnectionOptions = !movedTo && session.historyOnly && !usingTranscript &&
+  const showConnectionOptions = !movedTo && !removed && session.historyOnly && !usingTranscript &&
     (providerUnavailable || (!actions.isPending && (!canReconnect || connectionError)));
   const busy = Boolean(active) || actions.isPending || fork.isPending;
   // While continuing from the transcript, any external agent can be the one that picks it up.
@@ -204,7 +207,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const { followUp } = usePreferences();
   // Queueing works for every agent and at any point of a turn. Steering needs one that takes instructions.
   const queueing = Boolean(active) && followUp === 'queue';
-  const composerDisabled = Boolean(movedTo) || gone || fork.isPending || steering.isPending || actions.isPending || providerUnavailable ||
+  const composerDisabled = Boolean(movedTo) || Boolean(removed) || gone || fork.isPending || steering.isPending || actions.isPending || providerUnavailable ||
     Boolean(active && ((!canSteer && !queueing) || attachments?.length)) || Boolean(session.historyOnly && !usingTranscript);
 
   const canPlan = session.provider === 'codex' && !session.historyOnly && !providerUnavailable &&
@@ -326,7 +329,13 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       ? 'To continue, enable this thread’s provider and configure its model in Settings → Local models.'
       : 'Local models are turned off for now. You can still read this thread.' : 'This saved thread cannot be continued.', actions: [...ways, newThread] };
   }
-  const facts: Fact[] = movedTo ? [{ id: 'moved', tone: 'info', text: `This thread moved to ${movedTo}. It is read-only here.` }] : [
+  const facts: Fact[] = movedTo ? [{ id: 'moved', tone: 'info', text: `This thread moved to ${movedTo}. It is read-only here.` }] : removed ? [
+    ...machineFacts(elsewhere),
+    ...(restore.error ? [{ id: 'restore', tone: 'danger' as const, text: `The worktree was not restored. ${restore.error.message}` }] : []),
+    restore.isPending ? { id: 'restoring', tone: 'busy', text: 'Restoring worktree' }
+      : { id: 'worktree', tone: 'worktree', text: `Worktree removed. Restore it to go on from ${removed.commits ? session.worktree!.branch : removed.base ?? 'the project’s branch'}.`,
+        ...(!gone && { actions: [{ label: 'Restore', name: 'Restore worktree', run: () => restore.mutate() }] }) },
+  ] : [
     ...machineFacts(elsewhere),
     ...(showConnectionOptions ? [connectionFact()]
       : providerUnavailable ? [{ id: 'provider', tone: 'caution' as const, text: `${providerName} is unavailable. Choose another model or check Settings → Providers.`, actions: [openProviders] }] : []),
@@ -359,7 +368,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   return <>
     <div className="conversation-view relative flex min-h-0 flex-1 flex-col">
     {find.bar}
-    <div ref={log} className="motion-change conversation-scroll flex flex-1 flex-col"
+    <div ref={log} className="motion-change conversation-scroll ui-focus-area flex flex-1 flex-col"
       role="log" aria-label="Agent conversation" aria-live="off" tabIndex={0}
       onScroll={onScroll} onClickCapture={onClickCapture}>
       <div className="conversation-column flex min-h-40 shrink-0 grow flex-col gap-8 py-6">
@@ -499,14 +508,14 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       access={accessChoice}
       plan={planSwitch && { ...planSwitch, disabled: busy || (canPlan && configuringModel) }}
       ask={askSwitch && { ...askSwitch, disabled: busy }}
-      draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput} files={elsewhere && elsewhere.state !== 'connected' ? undefined : { kind: 'thread', sessionId: session.id }}
+      draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput} files={removed || elsewhere && elsewhere.state !== 'connected' ? undefined : { kind: 'thread', sessionId: session.id }}
       limit={agentLimits.prompt} disabled={composerDisabled} followUp={queueing ? 'queue' : canSteer ? 'steer' : undefined}
       sending={steering.isPending}
       placeholder={active ? canSteer || queueing ? 'Add to this while it works' : 'Write the next message' : askSwitch?.active ? 'Ask about the code' : planSwitch?.active ? 'Describe what to plan or revise' : session.turns.length ? 'Reply' : 'Describe a task'}
       where={<>
         {isMock && <Select label="Scenario" variant="chip" value={scenario} items={scenarios} disabled={busy}
           icon={<SlidersIcon size={16} />} side="top" onValueChange={(value) => setScenario(mockScenario.parse(value))} />}
-        {(session.projectId || elsewhere) && <WhereControl scope={gone ? undefined : { kind: 'thread', sessionId: session.id }} stamp={`${active?.id ?? ''}:${busy}`}
+        {(session.projectId || elsewhere) && !removed && <WhereControl scope={gone ? undefined : { kind: 'thread', sessionId: session.id }} stamp={`${active?.id ?? ''}:${busy}`}
           worktree={session.worktree} machine={elsewhere?.name} view={where} onView={setWhere}
           places={{ label: 'Runs in', items: [
             elsewhere ? { value: 'here', label: elsewhere.name, detail: 'A thread stays on the machine it started on.', icon: <LaptopIcon size={16} />, disabled: true }

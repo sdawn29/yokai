@@ -1,9 +1,27 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { launchWorkbench, addProject, openSearch } from './workbench';
+import { launchWorkbench, addProject, openSearch, filesProfile, openThread } from './workbench';
+
+test('a thread opened from Search has no focus fill, and a line once Tab reaches it', { timeout: 45_000 }, async (context) => {
+  const { page } = await launchWorkbench(context, false, false, { prepareProfile: filesProfile(randomUUID(), randomUUID(), randomUUID()) });
+  await openThread(page, 'Files conversation', 'Files conversation');
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  await log.getByText('Here is the draft.').waitFor();
+  const look = () => log.evaluate((element) => {
+    const { backgroundColor, outlineStyle } = getComputedStyle(element);
+    return { focused: element.matches(':focus-visible'), backgroundColor, outlineStyle };
+  });
+  await log.and(page.locator(':focus-visible')).waitFor();
+  assert.deepEqual(await look(), { focused: true, backgroundColor: 'rgba(0, 0, 0, 0)', outlineStyle: 'none' });
+  await page.keyboard.press('Tab');
+  assert.equal((await look()).focused, false);
+  await page.keyboard.press('Shift+Tab');
+  assert.deepEqual(await look(), { focused: true, backgroundColor: 'rgba(0, 0, 0, 0)', outlineStyle: 'solid' });
+});
 
 test('Yokai reopens the thread that was last open', { timeout: 45_000 }, async (context) => {
   const { page, relaunch } = await launchWorkbench(context);

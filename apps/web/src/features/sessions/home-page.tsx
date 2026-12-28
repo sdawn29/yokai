@@ -53,7 +53,7 @@ function Conversation({ sessionId }: { sessionId: SampleSessionId }) {
   }
 
   return <>
-    <div ref={log} className="conversation-scroll flex flex-1 flex-col" role="log" aria-label="Sample conversation" tabIndex={0}>
+    <div ref={log} className="conversation-scroll ui-focus-area flex flex-1 flex-col" role="log" aria-label="Sample conversation" tabIndex={0}>
       <div className="conversation-column flex min-h-40 shrink-0 grow flex-col gap-3 pt-3 pb-6">
         {session.prompt && <>
           <UserMessage>{session.prompt}</UserMessage>
@@ -388,6 +388,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       content: (view) => (sidebarOpen || view.peeking) && <HomeUtility view={view} key={workspaceProjectId ?? (workspaceSessionId && `${workspaceSessionId}:${agent?.projectId ?? agent?.provider}`)}
         elsewhere={agent?.machine?.state} scope={scope} savedFilesPane={savedPane} turn={earlierTurn ?? latestTurn}
         earlierTurn={Boolean(earlierTurn)} onLatestTurn={() => setViewedTurn(undefined)} onOpenActivity={openActivityFile} tabs={utilityTabs} tab={utilityTab} onPaneChange={(patch) => void updateUtility(patch)} onCloseTab={(closed) => void closeTab(closed)} work={agent?.work}
+        projectId={agent?.projectId} worktree={workspaceSessionId ? agent?.worktree : undefined}
         onActivityHandled={onActivityHandled} onLinkedHandled={onLinkedHandled}
         linkedFile={scope && linkedFile?.scope === scope ? linkedFile : undefined} activityFile={agent && activityFile?.request.sessionId === agent.id ? activityFile : undefined}
         onClose={async () => {

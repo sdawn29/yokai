@@ -12,13 +12,14 @@ import { useNavigate } from '@tanstack/react-router';
 import { paths as routes } from '../../../config/constants';
 import { ViewScreen } from '../../extension-views';
 import { useWorkbench } from '../../workbench';
-import type { AgentTurnView, AgentWork, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope, ViewMachine } from '@yokai/workbench-contract';
+import type { AgentSessionView, AgentTurnView, AgentWork, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope, ViewMachine } from '@yokai/workbench-contract';
 import { useHint } from '../../shortcuts';
 import { focusTerminal, TerminalView } from '../../terminal';
 import { AgentWorkPanel } from './agent-work';
 import { PhoneBranch } from './git/phone-branch';
 import { PhoneTabs, PhoneWorkspace } from './phone-workspace';
 import { WorkspaceChanges } from './workspace-changes';
+import { WorktreeRemoved } from './worktree-dialogs';
 import { WorkspaceFiles } from './workspace-files';
 import type { ActivitySelection, OpenedFile } from './workspace-files';
 import { useSessionPreview } from '../preview-state';
@@ -77,7 +78,7 @@ const viewIcon = (icon?: keyof typeof viewIcons) => {
   return <Icon size={16} />;
 };
 
-export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile, scope, savedFilesPane, turn, earlierTurn, onLatestTurn, onOpenActivity, onActivityHandled, tabs, tab, onPaneChange, onCloseTab, work, elsewhere, view: { full, setFull } }: {
+export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile, scope, savedFilesPane, turn, earlierTurn, onLatestTurn, onOpenActivity, onActivityHandled, tabs, tab, onPaneChange, onCloseTab, work, elsewhere, projectId, worktree, view: { full, setFull } }: {
   view: PaneView;
   onClose(): void;
   activityFile?: ActivitySelection;
@@ -98,6 +99,9 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   onCloseTab(tab: WorkspacePaneTab): void;
   /** The connection to the paired Mac the thread runs on. Its extension views are not shown here. */
   elsewhere?: ViewMachine['state'];
+  /** The thread's project, and its own checkout when it has one. */
+  projectId?: string;
+  worktree?: AgentSessionView['worktree'];
   /** What the thread's agent started, shown in the Subagents tab. */
   work?: AgentWork[];
 }) {
@@ -157,8 +161,9 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
     setOpened((current) => ({ path, revision: (current?.revision ?? 0) + 1 }));
     show(filesTab);
   }
-  const changes = scope
-    ? <WorkspaceChanges scope={scope} elsewhere={Boolean(elsewhere)} optionsSlot={optionsSlot} saved={savedFilesPane?.changes} turn={turn} earlierTurn={earlierTurn} onLatestTurn={onLatestTurn} onOpenFile={openWorkspaceFile} onOpenActivity={onOpenActivity} />
+  const changes = scope?.kind === 'thread' && worktree?.removed
+    ? <WorktreeRemoved sessionId={scope.sessionId} worktree={{ ...worktree, removed: worktree.removed }} />
+    : scope ? <WorkspaceChanges scope={scope} projectId={projectId} elsewhere={Boolean(elsewhere)} optionsSlot={optionsSlot} saved={savedFilesPane?.changes} turn={turn} earlierTurn={earlierTurn} onLatestTurn={onLatestTurn} onOpenFile={openWorkspaceFile} onOpenActivity={onOpenActivity} />
     : <p className="px-3 py-2 text-xs text-muted">Choose a project to review its changes.</p>;
 
   /** Adds a tab to the saved ones, which may hold hidden extension tabs. */
@@ -222,7 +227,7 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
       return { value, icon, label: suffix ? `${label} ${suffix}` : label };
     }) : [];
     return <PhoneWorkspace optionsRef={setOptionsSlot} onClose={onClose}
-      branch={scope && <PhoneBranch scope={scope} stamp={`${turn?.id ?? ''}:${turn?.status ?? ''}`} />}
+      branch={scope && !worktree?.removed && <PhoneBranch scope={scope} stamp={`${turn?.id ?? ''}:${turn?.status ?? ''}`} />}
       places={[
         place('changes', 'Changes', DiffIcon, (value) => value === 'changes'),
         place('files', 'Files', FilesPanelIcon, isFilesTab),

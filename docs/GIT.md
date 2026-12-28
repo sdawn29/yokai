@@ -14,6 +14,7 @@ Git is part of the **Changes** tab. The desktop has one layout at every width; a
 - **Composer:** the button for where a thread runs names the branch when every repository is on the same one, or the number of folders (**4 folders**) when they differ. Its panel lists the folders, each with its branch and changed count, leading to that repository's branches, or **Initialize Git**. While an agent runs the panel still opens but nothing is switched. With **New worktree** chosen, and in a thread that runs in one, a folder without a copy is marked **Edited in place**; before the first message the status line names those folders too. A worktree goes by its name. Folders inside one repository share a row. Mocks: [mocks/composer-one.html](mocks/composer-one.html), [mocks/project-folders.html](mocks/project-folders.html).
 - **Heading:** the branch and how far it is ahead or behind, and one button for the next step (**Commit**, **Push**, **Pull**, **Continue**, **Open pull request**). Every other action (fetch, pull, push, open pull request, stash, apply stash, commit to a new branch, commit and push) is an icon button beside it, shown when it applies. On a tree with uncommitted files, **Apply latest stash** is in the three-dot menu.
 - **Files:** an accordion, each row with a checkbox that includes the file in the commit. All files start included except new files nothing tracks yet.
+- **Compared with main:** only in a thread that runs in a worktree. It shows all the thread's work since it left the branch it started from, and opens by default once everything is committed. See [Finishing a worktree](#finishing-a-worktree).
 - **Commits:** an accordion too. Opening a commit shows the files it changed, for a merge against its first parent, and only those in the workspace's folders. Its menu copies the hash and undoes or reverts it.
 - **File tree:** on the right, beside the files or over them in a narrow pane. Folders nest and collapse, and a folder holding only one folder shares its row. A filter box matches anywhere in the path; / focuses it, Enter opens the first match and Escape clears it.
 - **Read marks:** opening a file marks it read until its diff changes.
@@ -32,14 +33,29 @@ There is no staging area. Each changed file has a checkbox, and **Commit** recor
 | Sync | `fetch --all --prune`, `pull` with `--ff-only`, `--rebase` or `--no-rebase`, `push` |
 | Branches | `switch`, `stash push`, `stash pop` |
 | Undo and history | `restore`, `rm --cached`, `reset --soft`, `log`, `diff-tree`, `revert` |
+| Merge a worktree | `merge` in the worktree, then `merge --ff-only` in the project folder or `update-ref`; `commit-tree` to squash |
+| Remove or restore a worktree | `worktree remove`, `branch -d`, `worktree add` |
 | Conflicts | `add`, `commit --no-edit`, `rebase --continue`, `merge --abort`, `rebase --abort` |
 | Pull request | none: the host's compare page opens in the browser |
 
 Creating a pull request from inside Yokai belongs in the GitHub and GitLab extensions, and needs a write capability in the SDK that does not exist yet.
 
+## Finishing a worktree
+
+Mock: [mocks/worktree-finish.html](mocks/worktree-finish.html).
+
+- **Merge into main** is the next step once a worktree's files are committed. It opens a form under the heading (a sheet on a phone): **Keep commits** or **Squash**, a message when squashing, and **Remove worktree after merging**, which starts on. With the message empty, the thread's agent writes it from all of the thread's work.
+- If main has moved, it is merged into the worktree first. A conflict is therefore resolved in the worktree, and main does not change until the result is ready. Main then only moves forward; nothing is forced.
+- If the project folder has uncommitted edits that the merge would overwrite, nothing is written and the files are named, with **Open project changes**. What was typed in the form is kept.
+- With several folders each copy is merged by itself, into the branch it came from. The worktree is removed after the last one.
+- **Remove worktree** is also in the thread's menu and the Changes menu. It first says which commits are not in main, what happens to the branch and which ignored files are deleted. It is refused while files are uncommitted, commits are on no branch, or an agent runs there.
+- After removal the thread stays and can be read, but takes no messages. **Restore worktree** makes the checkout again, from its branch, or from main if the branch was merged and deleted.
+- Deleting a thread shows the same facts. A thread that has a worktree always asks, even with **Confirm before deleting a thread** off.
+
 ## What is left
 
-- Worktrees: merging one back into the branch it started from, and removing it from the app.
+- A worktree branch that was squash-merged on a host such as GitHub is not seen as merged, so it stays when its worktree is removed.
+- Restoring a worktree puts it back in the same folder, because agents find their sessions by folder. This was tested with stand-ins, not with each real agent.
 - Moving a thread to another Mac carries the work of its first folder's repository only; other copies stay where they are.
 - Deleting a branch.
 - Asking the agent to resolve a conflict. **Resolve** opens the first conflicted file in **Files**.
@@ -56,6 +72,7 @@ Creating a pull request from inside Yokai belongs in the GitHub and GitLab exten
 **Running turns.** Commit is allowed, with a warning that the agent may still be editing. Switch, pull, discard, stash and undo are blocked until turns in that folder end.
 
 **Losing work.**
+- Removing a worktree never deletes uncommitted files or a branch with unmerged commits. Ignored files are deleted, and are named first.
 - Discard asks first and names the file. A file Git has no copy of goes to the Trash first, and only then does Git forget it.
 - Undo is offered only for a commit that has not been pushed, and keeps the changes.
 - Force push and `reset --hard` are not offered.
@@ -67,7 +84,7 @@ Creating a pull request from inside Yokai belongs in the GitHub and GitLab exten
 - Paths must sit inside the repository and one of the workspace's folders, follow `--` and are read literally. Branch names pass `git check-ref-format`.
 - One write runs per repository at a time.
 - A finished action answers `done`, `rejected`, `sign-in`, `conflict`, `dirty` or `failed`, with what Git or a hook printed. Diverged branches are read from the repository, and the person picks rebase or merge each time.
-- An agent-written commit message sends the diff of the checked files to the thread's provider, only when you commit with the message empty.
+- An agent-written commit message sends the diff of the checked files to the thread's provider, only when you commit with the message empty or choose **Write message**. For a squash it sends the diff of all the thread's commits.
 - Tests use temporary repositories and a local bare remote. No network.
 
 ## Branch selector in the composer

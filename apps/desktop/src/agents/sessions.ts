@@ -17,7 +17,7 @@ import type { ExternalContextSummary } from './transcript-context';
 import { ContextWindowError } from './context-window';
 import type { nativeThread, NativeContextSummary, NativeModel } from './native-thread';
 import { removeThreadFolder } from '../projects/thread-folders';
-import { removeWorktree } from '../projects/worktree';
+import { baseBranch, dropWorktrees, removeWorktree, restoreWorktrees, worktreeRoots } from '../projects/worktree';
 import type { Worktree } from '../projects/worktree';
 
 type ApprovalDecision = 'approved' | 'denied' | 'expired' | 'cancelled';
@@ -119,7 +119,7 @@ export class AgentSessions {
     const canResume = available ? true : undefined;
     const sessions = this.state.sessions;
     const affected = (session: AgentSession) => session.provider === provider && session.historyOnly &&
-      this.resumable.has(session.id) && session.canResume !== canResume;
+      this.resumable.has(session.id) && !session.worktree?.removed && session.canResume !== canResume;
     this.publish(sessions.some(affected) ? sessions.map((session) => affected(session) ? { ...session, canResume } : session) : sessions);
   }
 
@@ -328,6 +328,82 @@ export class AgentSessions {
     return { projectId: session.projectId, folders: this.folders.get(sessionId), worktrees: this.checkouts.get(sessionId), standaloneRoot: this.standaloneRoots.get(sessionId) ?? this.resumable.get(sessionId)?.roots[0] };
   }
 
+  /** The threads that work in the same checkout: a thread and its forks. */
+  sharingWorktree(sessionId: string) {
+    const checkout = this.checkouts.get(sessionId)?.[0]?.checkout;
+    return checkout ? this.state.sessions.filter(({ id }) => this.checkouts.get(id)?.[0]?.checkout === checkout).map(({ id }) => id) : [];
+  }
+
+  /** The branch checked out now, which a thread or the person may have switched. */
+  noteBranch(sessionId: string, branch: string) {
+    const { worktree } = this.state.sessions.find(({ id }) => id === sessionId) ?? {};
+    if (!worktree || worktree.removed || worktree.branch === branch) return;
+    for (const id of this.sharingWorktree(sessionId)) this.update(id, (session) => ({ ...session, worktree: { branch } }));
+  }
+
+  /** Closes the agents in a checkout, then replaces its record with what `change` makes of it. Nothing starts there meanwhile. */
+  private async changeWorktree(sessionId: string, change: (worktrees: Worktree[]) => Promise<{ worktrees: Worktree[]; view: NonNullable<AgentSession['worktree']> }>,
+    removed: boolean) {
+    const session = this.state.sessions.find(({ id }) => id === sessionId);
+    const worktrees = this.checkouts.get(sessionId);
+    if (!session?.worktree || !worktrees) throw new YokaiError('NOT_FOUND', 'This thread has no worktree.');
+    if (Boolean(session.worktree.removed) === removed) throw new YokaiError('INVALID_INPUT', removed ? 'The worktree is already removed.' : 'The worktree is still there.');
+    const threads = this.sharingWorktree(sessionId);
+    if (threads.some((id) => this.running.has(id) || this.configuring.has(id))) throw new YokaiError('BUSY', 'Stop the agent working in this worktree first.');
+    for (const id of threads) this.configuring.add(id);
+    try {
+      const next = await change(worktrees);
+      const closing: AgentThread[] = [];
+      for (const id of threads) {
+        this.checkouts.set(id, next.worktrees);
+        const thread = this.threads.get(id);
+        this.update(id, (current) => {
+          const external = isExternalAgent(current.provider);
+          if (removed && external && thread) {
+            closing.push(thread);
+            this.threads.delete(id);
+          }
+          const resumes = !removed && external && !current.movedTo && this.resumable.has(id) && this.external[current.provider as ExternalAgentProvider];
+          return { ...current, worktree: next.view, ...(external && !current.contextLimitReached && { canResume: resumes ? true : undefined,
+            ...(removed && { historyOnly: true, forkableTurnIds: undefined, models: undefined, commands: undefined, work: settleWork(current.work) }) }) };
+        });
+      }
+      await Promise.allSettled(closing.map(async (thread) => thread.close()));
+    } finally {
+      for (const id of threads) this.configuring.delete(id);
+    }
+  }
+
+  /** `ready` runs once nothing stands in the way, before anything is deleted. */
+  async removeWorktree(sessionId: string, ready: () => void = () => {}) {
+    await this.changeWorktree(sessionId, async (current) => {
+      const { worktrees, commits, branch } = await dropWorktrees(current, ready);
+      const name = branch ?? worktrees[0]!.removed?.branch ?? worktrees[0]!.branch;
+      const base = await baseBranch(worktrees[0]!);
+      return { worktrees, view: { branch: name, removed: { commits, ...(base && { base }) } } };
+    }, true);
+  }
+
+  async restoreWorktree(sessionId: string, signal: AbortSignal) {
+    await this.changeWorktree(sessionId, async (current) => {
+      const worktrees = await restoreWorktrees(current, signal);
+      return { worktrees, view: { branch: current[0]!.removed?.branch ?? worktrees[0]!.branch } };
+    }, false);
+    // An agent that never answered has no session to reconnect to, so it starts again.
+    for (const id of this.sharingWorktree(sessionId)) {
+      const session = this.state.sessions.find((item) => item.id === id)!;
+      const { provider, projectId, turns } = session;
+      if (!isExternalAgent(provider) || session.movedTo || turns.length || this.resumable.has(id) || !this.external[provider]) continue;
+      const roots = worktreeRoots(this.folders.get(id) ?? [], this.checkouts.get(id));
+      if (!roots.length) continue;
+      const thread = this.makeThread(id, provider, roots, projectId, session.model, session.modelSettings);
+      this.threads.set(id, thread);
+      this.update(id, (item) => ({ ...item, historyOnly: undefined, canResume: undefined }));
+      this.watchCommands(id, thread);
+      this.watchThread(id, thread);
+    }
+  }
+
   /** Threads saved before they kept their own folders take the project's, before it changes. */
   keepFolders(projectId: string, roots: readonly string[]) {
     const loose = new Set(this.state.sessions.filter((session) => session.projectId === projectId && !this.folders.has(session.id)).map(({ id }) => id));
@@ -348,7 +424,7 @@ export class AgentSessions {
     this.externalSummaries.clear();
     this.publish(sessions.map(({ resume, standaloneRoot, worktreeFolders, projectFolders, nativeSummary, externalSummary, ...session }) => {
       const branch = session.worktree?.branch;
-      if (branch && worktreeFolders) this.checkouts.set(session.id, worktreeFolders.map((folders) => ({ ...folders, branch })));
+      if (branch && worktreeFolders) this.checkouts.set(session.id, worktreeFolders.map((folders) => ({ ...folders, branch: folders.branch ?? branch })));
       const projectMissing = Boolean(session.projectId && projectIds && !projectIds.has(session.projectId));
       if (session.projectId && projectFolders && !projectMissing) this.folders.set(session.id, projectFolders);
       const restored = projectMissing ? { ...session, projectId: undefined, filesPane: clearWorkspacePaths(session.filesPane) } : session;
@@ -364,7 +440,7 @@ export class AgentSessions {
       if (isExternalAgent(restored.provider) && restored.contextLimitReached) return { ...restored, historyOnly: undefined };
       if (projectMissing || !resume || !isExternalAgent(restored.provider)) return restored;
       this.resumable.set(restored.id, resume);
-      return { ...restored, canResume: this.external[restored.provider] ? true : undefined };
+      return { ...restored, canResume: this.external[restored.provider] && !restored.worktree?.removed ? true : undefined };
     }));
   }
 
@@ -381,7 +457,7 @@ export class AgentSessions {
       if (last && last.resume === resume && last.standaloneRoot === standaloneRoot &&
         last.nativeSummary === nativeSummary && last.externalSummary === externalSummary) return last;
       const next = { ...session, resume, standaloneRoot, nativeSummary, externalSummary, projectFolders: folders && [...folders],
-        worktreeFolders: checkout?.map(({ source, checkout }) => ({ source, checkout })) };
+        worktreeFolders: checkout };
       this.saved.set(session, next);
       return next;
     });
@@ -559,7 +635,7 @@ export class AgentSessions {
     const session = this.state.sessions.find(({ id }) => id === sessionId);
     if (!session) throw new YokaiError('NOT_FOUND', 'This thread is unavailable.');
     const { provider, projectId } = session;
-    if (!projectId || !isExternalAgent(provider) || !session.turns.length || session.movedTo) {
+    if (!projectId || !isExternalAgent(provider) || !session.turns.length || session.movedTo || session.worktree?.removed) {
       throw new YokaiError('FORBIDDEN', 'This thread cannot be moved.');
     }
     if (this.running.has(sessionId) || this.configuring.has(sessionId)) throw new YokaiError('BUSY', 'Stop or finish the current turn before moving this thread.');
@@ -639,6 +715,7 @@ export class AgentSessions {
   send({ sessionId, prompt, scenario, attachments, planMode }: Actions['sendAgentPrompt']['args']) {
     const session = this.state.sessions.find(({ id }) => id === sessionId);
     if (!session) throw new YokaiError('NOT_FOUND', 'Session is unavailable.');
+    if (session.worktree?.removed) throw new YokaiError('FORBIDDEN', 'Restore this thread’s worktree to go on.');
     if (session.historyOnly) throw new YokaiError('FORBIDDEN', 'Start a new thread to send a message.');
     this.requireExternalProvider(session.provider);
     if (attachments && !isExternalAgent(session.provider)) {

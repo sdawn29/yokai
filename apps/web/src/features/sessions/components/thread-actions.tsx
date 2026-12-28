@@ -76,7 +76,7 @@ export function ThreadActions({ session, title, onShow, onSummary, onError }: {
         { value: 'copy-reply', shortcut: shortcuts['copy-reply'], label: 'Copy last reply', icon: <CopyIcon size={16} />, separated: true, disabled: !reply,
           detail: reply ? undefined : 'No reply yet' },
         { value: 'copy-title', shortcut: shortcuts['copy-title'], label: 'Copy title', icon: <TitleIcon size={16} /> },
-        command('archive'), command('delete'),
+        command('archive'), ...(session.worktree && !session.worktree.removed ? [command('remove-worktree')] : []), command('delete'),
       ]}
       onAction={act} />
     <span role="status" className="sr-only">{copied ? 'Copied' : ''}</span>

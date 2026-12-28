@@ -5,7 +5,7 @@ import { workbenchClient } from '../../../../platform/client';
 export function GitNotice({ tone, title, body, detail, command, children }: {
   tone: 'caution' | 'danger';
   title: string;
-  body?: string;
+  body?: ReactNode;
   /** What Git or a hook printed. */
   detail?: string;
   /** One to run in the Terminal tab. */

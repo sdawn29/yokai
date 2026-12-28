@@ -19,7 +19,7 @@ import { useAgentSnapshot } from '../data/agent-queries';
 import { useSessionPreview } from '../preview-state';
 import { sampleSessions, sessionThreads } from '../session-preview';
 import type { HomeSessionId } from '../session-preview';
-import { useThreadCommands } from '../thread-commands';
+import { threadCommands, useThreadCommands } from '../thread-commands';
 import type { ThreadCommand } from '../thread-commands';
 import { useNow } from '../use-now';
 import { isAsking, lastLine, threadActivity, threadAge, threadStatus } from '../thread-status';
@@ -85,7 +85,6 @@ function ThreadRow({ session, current, project, age, thread }: RowProps) {
   const status = threadStatus(session);
   const turn = session.turns.at(-1);
   const last = turn?.response || (turn?.prompt && plainMentions(turn.prompt));
-  const commands: ThreadCommand[] = ['reply', 'rename', 'pin', 'unread', 'archive', 'delete'];
   const line = threadLine(session, status?.state);
   const step = turn?.status === 'running' ? (turn.plan?.findIndex((item) => item.status === 'in_progress') ?? -1) : -1;
   const files = turn?.patches?.length ? turn.patches : changedFiles(turn?.toolCalls ?? []);
@@ -125,7 +124,7 @@ function ThreadRow({ session, current, project, age, thread }: RowProps) {
     </HoverCard>
     <span className="thread-row-actions">
       <ActionMenu label={`Actions for ${session.title}`} hint="Thread actions" trigger={<EllipsisIcon size={16} />}
-        items={commands.map((command) => threadMenuItem(session, command, thread))}
+        items={threadCommands(session).map((command) => threadMenuItem(session, command, thread))}
         onAction={(value) => thread.run(session, value as ThreadCommand)} />
     </span>
   </li>;

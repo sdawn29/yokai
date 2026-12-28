@@ -512,6 +512,7 @@ test('Changes reviews what the last turn edited and what is not committed', { ti
   await pane.getByRole('button', { name: 'Actions for notes/new.txt' }).click();
   await page.getByRole('menuitem', { name: 'Mark unread', exact: true }).click();
   await pane.getByText('1 unread').waitFor();
+  await page.getByRole('menu').waitFor({ state: 'detached' });
   await shoot(page, 'changes-1-wide');
 
   await pane.getByRole('button', { name: 'Actions for notes/note.txt' }).click();
@@ -571,7 +572,9 @@ test('Changes reviews what the last turn edited and what is not committed', { ti
   await restored.getByRole('button', { name: 'Branch feature/note' }).first().waitFor();
   assert.equal(read('symbolic-ref', '--short', 'HEAD'), 'feature/note');
 
-  // With nothing left to commit the commits take the files' place, the newest one open.
+  // The commits are listed only under Commits, the newest one open.
+  assert.equal(await after.getByRole('navigation', { name: 'Commits' }).count(), 0);
+  await show(after, restored, 'Commits');
   const commits = after.getByRole('navigation', { name: 'Commits' });
   const opened = (title: RegExp) => commits.locator('.fold-head > button[aria-expanded="true"]').filter({ hasText: title });
   await opened(/Add a note/).waitFor();
@@ -582,8 +585,13 @@ test('Changes reviews what the last turn edited and what is not committed', { ti
   await after.getByRole('button', { name: 'Full view', exact: true }).click();
   // A tree closed for want of room comes back with it.
   await after.getByRole('tree', { name: 'Changed files' }).waitFor();
+  // The tree's width follows its divider.
+  const divider = after.getByRole('separator', { name: 'Resize file tree' });
+  const treeColumn = after.getByRole('complementary', { name: 'File tree' });
+  const before = (await treeColumn.boundingBox())!.width;
+  await divider.press('ArrowLeft');
+  await restored.waitForFunction((width) => document.querySelector('aside[aria-label="File tree"]')!.getBoundingClientRect().width > width, before);
   await shoot(restored, 'changes-6-wide-commit');
-  await show(after, restored, 'Commits');
   await commits.getByRole('button', { name: /first/ }).click();
   await opened(/first/).waitFor();
   assert.equal(await opened(/Add a note/).count(), 0);

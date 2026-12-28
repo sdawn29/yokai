@@ -340,7 +340,7 @@ export const paneViewLimit = 8;
 /** The view a pane tab shows, or nothing for a built-in tab. */
 export const viewOfTab = (tab: string) => tab.startsWith('view:') ? tab.slice(5) : undefined;
 export type WorkspacePaneTab = z.infer<typeof workspacePaneTab>;
-const changesSource = z.enum(['turn', 'uncommitted', 'history']).optional();
+const changesSource = z.enum(['turn', 'uncommitted', 'base', 'history']).optional();
 /** `mark` stands for the file's diff as it was when read, so a further edit makes it unread again. */
 const viewedChange = { path: workspacePath, mark: z.string().min(1).max(32) };
 /** Not strict: threads saved by earlier versions also hold how the old file list was laid out. */
@@ -440,7 +440,11 @@ export const agentSessionSchema = z.strictObject({
   provider: agentProvider,
   projectId: projectId.optional(),
   /** The thread works in its own checkout, on this branch. */
-  worktree: z.strictObject({ branch: z.string().min(1).max(256) }).optional(),
+  worktree: z.strictObject({
+    branch: z.string().min(1).max(256),
+    /** The checkout is gone and can be restored. `commits` are those the base lacks, which its branch keeps. */
+    removed: z.strictObject({ base: z.string().min(1).max(256).optional(), commits: z.int().min(0) }).optional(),
+  }).optional(),
   model: agentModel.optional(),
   models: agentModelsSchema.optional(),
   commands: z.array(agentCommand).max(agentCommandLimits.commands).optional(),
@@ -718,7 +722,8 @@ export const agentActions = {
     result: z.strictObject({ entries: z.array(workspaceEntry).max(workspaceSearchLimits.results), limited: z.boolean() }),
   },
   readWorkspaceChanges: {
-    args: z.strictObject({ scope: workspaceScope, requestId: z.uuid() }),
+    /** `base` compares each of the thread's own checkouts with the branch it was made from. */
+    args: z.strictObject({ scope: workspaceScope, base: z.literal(true).optional(), requestId: z.uuid() }),
     result: workspaceChanges,
   },
   setWorkspaceFilesState: {

@@ -47,6 +47,7 @@ export const ArrowDownIcon = solarIcon('arrow-down');
 export const ArrowLeftIcon = solarIcon('arrow-left');
 export const ArrowUpIcon = solarIcon('arrow-up');
 export const ArrowRightIcon = solarIcon('arrow-right');
+export const MergeIcon = solarIcon('git-merge');
 export const BranchIcon = solarIcon('git-branch');
 /** A thread's own checkout: a folder on a branch of its own. */
 export const WorktreeIcon = solarIcon('folder-git');

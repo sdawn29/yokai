@@ -6,7 +6,11 @@ import { useUpdateAgentSession } from './data/agent-mutations';
 import { useSessionPreview } from './preview-state';
 import { isAsking } from './thread-status';
 
-export type ThreadCommand = 'reply' | 'rename' | 'pin' | 'unread' | 'archive' | 'delete';
+export type ThreadCommand = 'reply' | 'rename' | 'pin' | 'unread' | 'archive' | 'remove-worktree' | 'delete';
+
+/** What a thread's row can do to it, in order. */
+export const threadCommands = (session: AgentSessionView): ThreadCommand[] => ['reply', 'rename', 'pin', 'unread', 'archive',
+  ...(session.worktree && !session.worktree.removed ? ['remove-worktree' as const] : []), 'delete'];
 
 /** Why a command cannot act on this thread now. */
 export function threadCommandBlock(session: AgentSessionView, command: ThreadCommand): string | undefined {
@@ -14,7 +18,7 @@ export function threadCommandBlock(session: AgentSessionView, command: ThreadCom
   const running = turn?.status === 'running';
   if (command === 'reply' && isAsking(turn)) return 'Answer the request first';
   if (command === 'archive' && running && !session.archived) return 'Stop the response first';
-  if (command === 'delete' && running) return 'Stop the response first';
+  if ((command === 'delete' || command === 'remove-worktree') && running) return 'Stop the response first';
   return undefined;
 }
 
@@ -22,7 +26,7 @@ export function threadCommandBlock(session: AgentSessionView, command: ThreadCom
 export function useThreadCommands() {
   const navigate = useNavigate();
   const update = useUpdateAgentSession();
-  const shortcuts = {
+  const shortcuts: Partial<Record<ThreadCommand, string>> = {
     reply: useHint('thread.reply').text, rename: useHint('thread.rename').text, pin: useHint('thread.pin').text,
     unread: useHint('thread.unread').text, archive: useHint('thread.archive').text, delete: useHint('thread.delete').text,
   };
@@ -33,6 +37,7 @@ export function useThreadCommands() {
     const sessionId = session.id;
     if (command === 'rename') setRenameRequest(sessionId);
     else if (command === 'delete') setDeleteRequest(sessionId);
+    else if (command === 'remove-worktree') useSessionPreview.getState().setRemoveRequest(sessionId);
     else if (command === 'pin') update.mutate({ sessionId, pinned: !session.pinned });
     else if (command === 'unread') {
       useSessionPreview.getState().setKeptUnread(sessionId);

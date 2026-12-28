@@ -163,7 +163,7 @@ function Changes({ scene, onScene, agent }: { scene: Scene; onScene(scene: Scene
   const root = useRef<HTMLElement>(null);
 
   const list = source === 'turn' ? changes.filter(({ turn }) => turn) : source === 'uncommitted' ? all : [];
-  const past = source === 'commits' || !list.length;
+  const past = source === 'commits';
   const log = commits.filter(({ pushed }) => pushed || scene === 'push' || scene === 'clean');
   const opened = past ? log.find(({ hash }) => hash === openCommit) : undefined;
   const files_ = past ? opened?.files.map((index) => changes[index]!) ?? [] : list;
@@ -325,7 +325,6 @@ function Changes({ scene, onScene, agent }: { scene: Scene; onScene(scene: Scene
   const commitMenu = (entry: (typeof commits)[number]) => <ActionMenu label={`Actions for ${entry.hash}`} hint="Commit actions" trigger={<EllipsisIcon size={16} />} onAction={() => {}}
     items={[{ value: 'copy', label: 'Copy hash', icon: <CopyIcon size={16} /> }, { value: 'undo', label: scene === 'push' && !entry.pushed ? 'Undo commit' : 'Revert commit', icon: <UndoIcon size={16} /> }]} />;
   const history = <>
-    {source === 'uncommitted' && <p role="status" className="flex h-9 items-center gap-2 px-3 text-xs text-muted"><CheckIcon size={16} className="shrink-0 text-positive" />Everything is committed</p>}
     {log.map((entry) => <section key={entry.hash} aria-label={entry.title} className="fold">
       <div className="fold-head">
         <BaseButton aria-expanded={entry === opened} onClick={() => setOpenCommit(entry === opened ? undefined : entry.hash)}>
@@ -341,7 +340,7 @@ function Changes({ scene, onScene, agent }: { scene: Scene; onScene(scene: Scene
   return <section ref={root} aria-label="Changes" onKeyDown={keys} className="@container flex min-h-0 flex-1 flex-col">
     {heading}
     <div className="relative flex min-h-0 flex-1">
-      <div className="@container min-h-0 min-w-0 flex-1 overflow-auto pb-3">{past ? history : list.map(fold)}</div>
+      <div className="@container min-h-0 min-w-0 flex-1 overflow-auto pb-3">{past ? history : list.length ? list.map(fold) : <p role="status" className="p-3 text-xs text-muted">{source === 'turn' ? 'The last turn edited no files' : 'Everything is committed'}</p>}</div>
       {/* The same column on the right; with no room beside the files it lies over them. */}
       {tree && <div className="absolute inset-y-0 end-0 z-20 flex w-[min(18rem,85%)] flex-col border-s border-line bg-canvas shadow-overlay @xl:static @xl:w-72 @xl:shrink-0 @xl:shadow-none">{panel}</div>}
     </div>

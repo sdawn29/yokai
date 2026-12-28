@@ -14,10 +14,11 @@ import { fetchWebImage } from '../projects/web-image';
 import { listWorkspaceDirectory } from '../projects/workspace-directory';
 import { readWorkspaceChanges } from '../projects/workspace-changes';
 import {
-  blockedWhileRunning, commitDiff, findRepository, pullRequestUrl, readBranches, readCommit, readHistory, readRepositories, runGitAction,
+  blockedWhileRunning, commitDiff, exclusive, findRepository, pullRequestUrl, readBranches, readCommit, readHistory, readRepositories, runGitAction, within, workDiff,
 } from '../projects/workspace-git';
 import { searchWorkspaceFiles } from '../projects/workspace-search';
-import { createWorktrees, packWork, removeWorktree, sourceFolder, uncommittedFiles, unpackWork, worktreeRoots } from '../projects/worktree';
+import { createWorktrees, packWork, removeWorktree, uncommittedFiles, unpackWork, worktreeRoots, worktreeState } from '../projects/worktree';
+import { forkPoint, mergeWorktree, readBase } from '../projects/worktree-merge';
 import { movedTurns } from '../agents/moved-turns';
 import { movedWorkBytes } from '@yokai/workbench-contract';
 import { hostname } from 'node:os';
@@ -327,17 +328,29 @@ const own: IpcHandlers = {
       const file = await readActivityFile(roots, path, signal);
       return { ...file, ancestors: workspaceAncestors(roots, file.path) };
     })),
-  readWorkspaceChanges: ({ scope, requestId }) => run(requestId, (signal) =>
-    withWorkspace(scope, (roots) => readWorkspaceChanges(roots, signal))),
+  readWorkspaceChanges: ({ scope, base, requestId }) => run(requestId, (signal) =>
+    withWorkspace(scope, async (roots) => {
+      const since = new Map<string, string>();
+      const worktrees = base && scope.kind === 'thread' ? agents.workspace(scope.sessionId).worktrees : undefined;
+      for (const worktree of worktrees ?? []) {
+        const commit = await forkPoint(worktree, signal);
+        if (commit) for (const root of roots) if (within(worktree.checkout, root)) since.set(root, commit);
+      }
+      return readWorkspaceChanges(roots, signal, since);
+    })),
   readRepositories: ({ scope, requestId }) => run(requestId, async (signal) => {
     const found = await readRepositories(await workspaceRoots(scope), await runningRoots(), signal);
     const worktrees = scope.kind === 'thread' ? agents.workspace(scope.sessionId).worktrees : undefined;
     if (!worktrees) return found;
-    // A checkout's folder has a random name, so it goes by the folder it stands for.
-    return found.map((entry) => {
-      const source = sourceFolder(entry.folder, worktrees);
-      return source === entry.folder ? entry : { ...entry, name: path.basename(source), copied: true as const };
-    });
+    const first = found.find(({ folder }) => folder === worktrees[0]?.checkout)?.branch;
+    if (first && scope.kind === 'thread') agents.noteBranch(scope.sessionId, first);
+    return Promise.all(found.map(async (entry) => {
+      const worktree = worktrees.find(({ checkout }) => checkout === entry.folder);
+      if (!worktree) return entry;
+      const base = await readBase(worktree, signal);
+      // A checkout's folder has a random name, so it goes by the folder it stands for.
+      return { ...entry, name: path.basename(worktree.source), copied: true as const, ...(base && { base }) };
+    }));
   }),
   readGitBranches: ({ scope, folder, requestId }) => run(requestId, async (signal) =>
     readBranches((await gitRepository(scope, folder, signal)).folder, signal)),
@@ -361,6 +374,12 @@ const own: IpcHandlers = {
       const state = await readRepositories(roots, await runningRoots(), signal);
       if (state.find((entry) => entry.folder === folder)?.busy) throw new YokaiError('BUSY', 'Stop the agent working in this folder first.');
     }
+    if (action.type === 'merge') {
+      const worktree = scope.kind === 'thread' && agents.workspace(scope.sessionId).worktrees?.find(({ checkout }) => checkout === repository.folder);
+      if (!worktree) throw new YokaiError('INVALID_INPUT', 'Only a thread’s own worktree can be merged.');
+      return mergeWorktree(worktree, action.squash, async (source) =>
+        (await runningRoots()).some((root) => within(source, root) || within(root, source)), signal);
+    }
     return runGitAction(repository, action, async (filename) => {
       try {
         await requireHost().host.trash(filename);
@@ -371,9 +390,41 @@ const own: IpcHandlers = {
       }
     }, signal);
   }),
+  readThreadWorktree: ({ sessionId, requestId }) => run(requestId, async () => {
+    const worktrees = agents.workspace(sessionId).worktrees ?? [];
+    return {
+      repositories: await Promise.all(worktrees.filter(({ removed }) => !removed).map(async (worktree) =>
+        ({ name: path.basename(worktree.source), ...await worktreeState(worktree) }))),
+      others: Math.max(0, agents.sharingWorktree(sessionId).length - 1),
+    };
+  }),
+  // Neither can be stopped half way, so quitting is all that is checked.
+  removeWorktree: ({ sessionId, requestId }) => run(requestId, async () => {
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    const { worktrees = [] } = agents.workspace(sessionId);
+    const threads = agents.sharingWorktree(sessionId);
+    await exclusive(worktrees.flatMap(({ source, checkout }) => [source, checkout]), async () => {
+      // A dev server left running would write into the folder as it goes.
+      await agents.removeWorktree(sessionId, () => { for (const id of threads) terminals.closeSession(id); });
+    });
+    return null;
+  }),
+  restoreWorktree: ({ sessionId, requestId }) => run(requestId, async (signal) => {
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    const { worktrees = [] } = agents.workspace(sessionId);
+    if (!await trustFolders(worktrees.map(({ source }) => source), { action: { type: 'switch', branch: worktrees[0]?.branch ?? 'worktree' } })) {
+      throw new YokaiError('FORBIDDEN', 'Yokai changes repositories only in folders you trust.');
+    }
+    await exclusive(worktrees.flatMap(({ source, checkout }) => [source, checkout]), () => agents.restoreWorktree(sessionId, signal));
+    return null;
+  }),
   writeCommitMessage: ({ sessionId, folder, paths, requestId }) => run(requestId, async (signal) => {
     const repository = await gitRepository({ kind: 'thread', sessionId }, folder, signal);
-    return agents.writeCommitMessage(sessionId, await commitDiff(repository, paths, signal), signal);
+    if (paths) return agents.writeCommitMessage(sessionId, await commitDiff(repository, paths, signal), signal);
+    const worktree = agents.workspace(sessionId).worktrees?.find(({ checkout }) => checkout === repository.folder);
+    const since = worktree && await forkPoint(worktree, signal);
+    if (!since) throw new YokaiError('INVALID_INPUT', 'Choose the files the message is for.');
+    return agents.writeCommitMessage(sessionId, await workDiff(repository.folder, since, signal), signal);
   }),
   searchWorkspaceFiles: ({ scope, query, requestId }) => run(requestId, (signal) =>
     withWorkspace(scope, (roots) => searchWorkspaceFiles(roots, query, signal))),
@@ -521,8 +572,11 @@ const own: IpcHandlers = {
   closeTerminal: async (args) => terminals.close(args),
   deleteAgentSession: async ({ sessionId }) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
-    await agents.delete(sessionId, () => history.remove(sessionId));
-    terminals.closeSession(sessionId);
+    await agents.delete(sessionId, () => {
+      history.remove(sessionId);
+      // A shell in the worktree would be left in a folder that is gone.
+      terminals.closeSession(sessionId);
+    });
     return null;
   },
   sendAgentPrompt: async (args) => {

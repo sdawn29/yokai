@@ -1,3 +1,4 @@
+/** Marks a field or a `ui-focus-area` that Tab reached, so only then it shows a line. */
 export function trackInputTabFocus(document: Document) {
   const controller = new AbortController();
   const { signal } = controller;
@@ -17,7 +18,7 @@ export function trackInputTabFocus(document: Document) {
   }, { capture: true, signal });
 
   document.addEventListener('focusin', ({ target }) => {
-    if (tabPending && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable))) {
+    if (tabPending && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && (target.isContentEditable || target.classList.contains('ui-focus-area'))))) {
       target.setAttribute('data-tab-focus', '');
     }
     clearTab();

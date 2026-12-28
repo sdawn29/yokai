@@ -46,7 +46,7 @@ async function withRemote(context: TestContext) {
   return { ...local, remote, other };
 }
 
-const act = async (folder: string, action: Exclude<GitAction, { type: 'openPullRequest' }>) =>
+const act = async (folder: string, action: Exclude<GitAction, { type: 'openPullRequest' | 'merge' }>) =>
   runGitAction(await findRepository([folder], folder, signal), action, trash, signal);
 const state = async (folder: string) => (await readRepositories([folder], [], signal))[0]!;
 

@@ -304,15 +304,16 @@ On the desktop it is one layout at every width; it reflows with the pane's own w
 - **Heading.** Two tiers in one. Above, what changed: include all (when committing), expand or collapse all, the source dropdown (**Uncommitted**, **Last turn**, **Commits**) and facts: line totals, conflicts, unread, file count and how many are edited, new or deleted, or how many commits. Below, where it goes: folder (with several repositories), branch, behind or **Up to date** (with **to push** only in **Uncommitted**; **Last turn** and **Commits** do not mark unpushed work), **Agent working**, the last commit's age and the upstream. A fact with no room drops out whole, the least telling first; none is cut mid-word. With several folders, **Uncommitted** keeps only the top tier, and each folder's row below it carries its own checkbox, name, line counts, branch, next step and Git menu, stacked in two lines when narrow and staying above its files while they scroll.
 - **Controls.** The diff layout switch, wrap, the three-dot menu (**Mark all read**, **Refresh changes**) and the file tree toggle. Every other Git action is an icon button left of the next step, which is the one primary button (**Commit 3 files**, **Push**, **Pull**, **Open pull request**, **Continue**). There is no Git dropdown.
 - **Commit.** The button opens the message field under the heading, with **Cancel** and **Commit**.
-- **Files.** An accordion. Each row is a sticky 36 px header: include checkbox, chevron, icon, name, folder, **Unread**, **New** or **Deleted**, line counts and a menu, opening to the diff. Narrow rows drop the folder and the words. The first file starts open, and opening a file reads it. Commits are an accordion of the same kind, holding their files.
-- **File tree.** A 288 px column on the right, shown by default from 576 px of pane width. Narrower, it lies over the files and closes once one is chosen. It has its own filter.
+- **Merge.** In a worktree, **Compared with main** joins the source dropdown and **Merge into main** is the next step (`MergeIcon`, used for nothing else). It opens a form where the commit message does: `Segments` for **Keep commits** or **Squash**, the message when squashing, a `SwitchRow` for removing the worktree, **Cancel** and **Merge**. The branch line reads **3 ahead of main**, then **Merged into main**. A removed worktree leaves an `EmptyState` with **Restore worktree**. Its questions list facts in a hairline group, one icon each. Mock: `docs/mocks/worktree-finish.html`.
+- **Files.** An accordion. Each row is a sticky 36 px header: include checkbox, chevron, icon, name, folder, **Unread**, **New** or **Deleted**, line counts and a menu, opening to the diff. Narrow rows drop the folder and the words. The first file starts open, and opening a file reads it. Commits are an accordion of the same kind, holding their files, listed only under **Commits**; the other sources show an empty state when they have no files.
+- **File tree.** A column on the right, shown by default from 576 px of pane width, 288 px wide until its divider is dragged (200 px to half the pane); dragging past the narrowest hides it. Narrower, it lies over the files and closes once one is chosen. It has its own filter.
 
 On a phone (below 640 px, served to a paired device):
 
 - **Header.** The island keeps the branch; the right button is the three-dot menu (**Expand all** or **Collapse all**, **Mark all read**, **Refresh changes**). **Uncommitted**, **Last turn** and **Commits** are segments across the whole width. Under them: include all, the file count, totals, unread, the state of the branch, and the file tree button.
 - **Rows.** Two lines: the name over the folder, the line counts over **Unread** and **New** or **Deleted**. Diffs are unified and wrapped; there is no layout switch.
 - **Actions.** A bar floats over the dock with the Git icon buttons and the next step, in thumb's reach.
-- **Sheets.** The file tree and the commit message open as sheets, the latter with **Commit** and **Commit and push**.
+- **Sheets.** The file tree, the merge form and the commit message open as sheets, the latter with **Commit** and **Commit and push**.
 
 ### Extensions
 
@@ -350,7 +351,7 @@ Command results stack at the bottom right and stay until dismissed. The stack mo
 ## Accessibility and interaction
 
 - Text meets 4.5:1 against its background, including 12 px labels and text on soft tints.
-- Keyboard focus is a flat fill one step past selected (`--color-edge`) with no ring or outline, so a focused row that is also selected still reads. Primary and danger buttons and checked switches take their hover fill. With increased contrast it adds a 2 px ink inset outline, and in forced colors the system highlight. See `docs/mocks/keyboard-focus.html`.
+- Keyboard focus is a flat fill one step past selected (`--color-edge`) with no ring or outline, so a focused row that is also selected still reads. Primary and danger buttons and checked switches take their hover fill. With increased contrast it adds a 2 px ink inset outline, and in forced colors the system highlight. The conversation is too big to fill: it has `ui-focus-area`, which shows the 1 px line fields have, and only when Tab reached it. See `docs/mocks/keyboard-focus.html`.
 - Every icon-only control has an accessible name. Status is never conveyed by color alone.
 - Real buttons, links and inputs only; no click handlers on generic elements.
 - Streaming text fades in word by word over 320 ms at an even pace, and the view glides after it instead of jumping a line.

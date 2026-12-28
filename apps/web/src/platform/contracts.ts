@@ -95,6 +95,9 @@ export interface WorkbenchClient {
     readHistory(args: Omit<Actions['readGitHistory']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readGitHistory']['result']>;
     readCommit(args: Omit<Actions['readGitCommit']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readGitCommit']['result']>;
     runGit(args: Omit<Actions['runGitAction']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['runGitAction']['result']>;
+    readWorktree(sessionId: string, options?: RequestOptions): Promise<Actions['readThreadWorktree']['result']>;
+    removeWorktree(sessionId: string, options?: RequestOptions): Promise<null>;
+    restoreWorktree(sessionId: string, options?: RequestOptions): Promise<null>;
     writeCommitMessage(args: Omit<Actions['writeCommitMessage']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['writeCommitMessage']['result']>;
     searchWorkspaceFiles(args: Omit<Actions['searchWorkspaceFiles']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['searchWorkspaceFiles']['result']>;
     setWorkspaceFilesState(args: Actions['setWorkspaceFilesState']['args']): Promise<null>;

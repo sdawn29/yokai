@@ -20,6 +20,7 @@ import { agents } from './agents';
 /** A project's folders as one thread sees them. A checkout that was removed is reported, not replaced. */
 async function inWorktree(roots: string[], worktrees?: Worktree[]) {
   if (!worktrees) return roots;
+  if (worktrees.some(({ removed }) => removed)) throw new YokaiError('NOT_FOUND', 'This thread’s worktree was removed. Restore it to go on.');
   const moved = worktreeRoots(roots, worktrees);
   for (const folder of moved) {
     if (!await stat(folder).then((entry) => entry.isDirectory(), () => false)) throw new YokaiError('NOT_FOUND', 'This thread\'s worktree is no longer there.');

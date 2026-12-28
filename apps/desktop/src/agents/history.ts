@@ -11,6 +11,7 @@ import type { ExternalContextSummary } from './transcript-context';
 import type { Worktree } from '../projects/worktree';
 
 const storedSession = agentSessionSchema.omit({ queued: true, forkableTurnIds: true, models: true, commands: true, newAgentSession: true, historyOnly: true, canResume: true });
+const checkedOut = z.strictObject({ branch: z.string().min(1).max(256).optional(), commit: z.string().regex(/^[0-9a-f]{40,64}$/) });
 const resumeRecord = z.strictObject({
   sessionId: z.string().min(1).max(256),
   turnIds: z.record(z.uuid(), z.string().min(1).max(256)).optional(),
@@ -21,7 +22,7 @@ export type SavedAgentSession = AgentSession & {
   resume?: AgentResumeRecord;
   standaloneRoot?: string;
   /** Where `worktree` is checked out, a repository at a time. The window is told only its branch. */
-  worktreeFolders?: Omit<Worktree, 'branch'>[];
+  worktreeFolders?: (Omit<Worktree, 'branch'> & { branch?: string })[];
   /** The project's folders as they were when the thread started. Editing the project leaves them as they are. */
   projectFolders?: string[];
   nativeSummary?: NativeContextSummary;
@@ -33,7 +34,9 @@ const historyFile = z.discriminatedUnion('version', [
     resume: resumeRecord.optional(), newAgentSession: z.literal(true).optional(), standaloneRoot: z.string().min(1).max(4096).optional(),
     // Threads saved while a worktree held one repository name it without the list.
     worktreeFolders: z.preprocess((value) => value && !Array.isArray(value) ? [value] : value,
-      z.array(z.strictObject({ source: z.string().min(1).max(4096), checkout: z.string().min(1).max(4096) })).min(1).max(projectFolderLimit).optional()),
+      z.array(z.strictObject({ source: z.string().min(1).max(4096), checkout: z.string().min(1).max(4096),
+        // Threads saved before a worktree could be finished have none of these.
+        branch: z.string().min(1).max(256).optional(), base: checkedOut.optional(), removed: checkedOut.optional() })).min(1).max(projectFolderLimit).optional()),
     projectFolders: z.array(z.string().min(1).max(4096)).min(1).max(projectFolderLimit).optional(),
     nativeSummary: z.strictObject({ through: z.uuid(), text: z.string().min(1).max(nativeSummaryChars) }).optional(),
     externalSummary: z.strictObject({ through: z.uuid(), text: z.string().min(1).max(externalSummaryChars) }).optional(),

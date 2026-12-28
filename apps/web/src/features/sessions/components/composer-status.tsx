@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
-import { Button, ChevronDownIcon, CircleXIcon, ClockIcon, IconButton, InfoIcon, ListChecksIcon, MessageIcon, Spinner, SubagentsIcon, TriangleAlertIcon, XIcon } from '@yokai/ui';
+import { Button, ChevronDownIcon, CircleXIcon, ClockIcon, IconButton, InfoIcon, ListChecksIcon, MessageIcon, Spinner, SubagentsIcon, TriangleAlertIcon, WorktreeIcon, XIcon } from '@yokai/ui';
 import type { AgentTurnView, AgentWork, ViewMachine } from '@yokai/workbench-contract';
 import type { useModelChoices } from '../data/model-choices';
 import { isActive } from './agent-work';
 import { PlanSteps } from './plan-steps';
 
 type Plan = NonNullable<AgentTurnView['plan']>;
-type FactTone = 'danger' | 'caution' | 'busy' | 'history' | 'queued' | 'plan' | 'agents' | 'info';
+type FactTone = 'danger' | 'caution' | 'busy' | 'history' | 'queued' | 'plan' | 'agents' | 'info' | 'worktree';
 
 /** One thing the composer has to say. Everything it can say is one of these, so that only the most pressing shows. */
 export interface Fact {
@@ -21,11 +21,11 @@ export interface Fact {
   steps?: Plan;
 }
 
-const order: FactTone[] = ['danger', 'caution', 'busy', 'history', 'queued', 'plan', 'agents', 'info'];
+const order: FactTone[] = ['danger', 'caution', 'busy', 'worktree', 'history', 'queued', 'plan', 'agents', 'info'];
 const glyphs: Record<FactTone, ReactNode> = {
   danger: <CircleXIcon size={16} className="text-danger" />, caution: <TriangleAlertIcon size={16} className="text-caution" />, busy: <Spinner />,
   history: <MessageIcon size={16} className="text-subtle" />, queued: <ClockIcon size={16} className="text-subtle" />, plan: <ListChecksIcon size={16} className="text-subtle" />,
-  agents: <SubagentsIcon size={16} className="text-subtle" />, info: <InfoIcon size={16} className="text-info" />,
+  agents: <SubagentsIcon size={16} className="text-subtle" />, worktree: <WorktreeIcon size={16} className="text-subtle" />, info: <InfoIcon size={16} className="text-info" />,
 };
 const bars = { pending: 'bg-selected', in_progress: 'bg-ink', completed: 'bg-muted' };
 /** Your own words and the agent's are cut to one line. What went wrong is always read whole. */

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdir, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { launchWorkbench, sidePane } from './workbench';
@@ -41,11 +41,139 @@ test('a thread starts in its own worktree, and deleting it warns about work left
   await page.locator('#thread-actions').click();
   await page.getByRole('menuitem', { name: 'Delete thread' }).click();
   const confirm = page.getByRole('dialog', { name: 'Delete thread?' });
-  await confirm.getByText('Its worktree has 1 uncommitted file').waitFor();
+  await confirm.getByText('1 file is not committed').waitFor();
   if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.YOKAI_SCREENSHOTS, 'worktree-delete.png') });
   await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
   await confirm.waitFor({ state: 'hidden' });
   assert.deepEqual(await readdir(checkouts), [id]);
+});
+
+test('a worktree is merged, removed and restored from its thread', { timeout: 90_000 }, async (context) => {
+  const { application, page, workspace, profile } = await launchWorkbench(context, false, true, { settingsMode: true });
+  const git = (...args: string[]) => execFileSync('git', ['-C', workspace, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const shoot = async (name: string) => {
+    if (!process.env.YOKAI_SCREENSHOTS) return;
+    // Past any fade.
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(process.env.YOKAI_SCREENSHOTS, `finish-${name}.png`) });
+  };
+  git('init', '--quiet', '-b', 'main');
+  git('config', 'user.name', 'Test');
+  git('config', 'user.email', 'test@example.invalid');
+  git('config', 'commit.gpgsign', 'false');
+  await writeFile(path.join(workspace, 'one.txt'), 'one\n');
+  await writeFile(path.join(workspace, '.gitignore'), '.env\n');
+  git('add', '.');
+  git('commit', '--quiet', '-m', 'first');
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Add project').click();
+  await page.getByRole('textbox', { name: 'Project name' }).fill('Finish');
+  await button('Add folders').click();
+  await button('Create project').click();
+  await page.getByRole('heading', { name: 'Finish', level: 1 }).waitFor();
+  await button('New thread').click();
+  await button('Run in: Local').click();
+  await page.getByRole('option', { name: 'New worktree' }).click();
+  await page.getByRole('textbox', { name: 'Message' }).fill('Add tax');
+  await button('Send message').click();
+  await page.getByRole('log').getByText(/Codex turn 1\./).waitFor();
+  await page.getByRole('button', { name: 'Where it runs: Worktree tax' }).waitFor();
+
+  const checkouts = path.join(profile, '.yokai', 'worktrees', path.basename(workspace));
+  const checkout = path.join(checkouts, (await readdir(checkouts))[0]!);
+  const commit = async (folder: string, file: string, text: string) => {
+    await writeFile(path.join(folder, file), text);
+    execFileSync('git', ['-C', folder, 'add', '.']);
+    execFileSync('git', ['-C', folder, 'commit', '--quiet', '-m', `Change ${file}`]);
+  };
+  await writeFile(path.join(checkout, '.env'), 'A=1\n');
+  await commit(checkout, 'one.txt', 'worktree\n');
+  await commit(checkout, 'tax.txt', 'tax\n');
+  await commit(workspace, 'one.txt', 'main\n');
+
+  const pane = sidePane(page);
+  await pane.getByRole('button', { name: 'Changes', exact: true }).click();
+  const changes = pane.getByRole('region', { name: 'Changes', exact: true });
+  // With everything committed, all of the thread's work is what shows.
+  await changes.getByRole('button', { name: 'Changes shown: Compared with main' }).waitFor();
+  await changes.getByText('2 ahead of main').waitFor();
+  await changes.getByText('tax.txt').first().waitFor();
+  const start = changes.getByRole('button', { name: 'Merge into main', exact: true });
+  await start.click();
+  const form = changes.getByRole('form', { name: 'Merge 2 commits into main' });
+  await form.getByText('main has 1 new commit.').waitFor();
+  await shoot('merge');
+  // Nothing runs past the pane, however narrow.
+  assert.ok(await form.evaluate((element) => element.scrollWidth <= element.clientWidth));
+  await page.keyboard.press('Escape');
+  await form.waitFor({ state: 'detached' });
+
+  // Both changed one.txt, so the conflict is in the worktree and main is as it was.
+  const main = git('rev-parse', 'main');
+  await start.click();
+  await form.getByRole('button', { name: 'Merge', exact: true }).click();
+  await changes.getByText('1 file has conflicts').waitFor();
+  await changes.getByText('main is unchanged.').waitFor();
+  assert.equal(git('rev-parse', 'main'), main);
+  assert.equal(git('status', '--porcelain'), '');
+  await shoot('conflict');
+  await writeFile(path.join(checkout, 'one.txt'), 'both\n');
+  await changes.getByRole('button', { name: 'Mark resolved' }).click();
+  await changes.getByRole('button', { name: 'Continue', exact: true }).click();
+  await changes.getByText('3 ahead of main').waitFor();
+
+  // An edit in the project folder that would be overwritten stops it.
+  await writeFile(path.join(workspace, 'one.txt'), 'mine\n');
+  await start.click();
+  const again = changes.getByRole('form', { name: 'Merge 3 commits into main' });
+  await again.getByRole('radio', { name: 'Squash' }).click();
+  await again.getByRole('textbox', { name: 'Commit message' }).fill('Add tax');
+  await shoot('squash');
+  await again.getByRole('button', { name: 'Merge', exact: true }).click();
+  await changes.getByText('main has uncommitted changes in the way').waitFor();
+  assert.equal(git('rev-parse', 'main'), main);
+  await shoot('blocked');
+  git('restore', 'one.txt');
+
+  // What was typed is still there. The worktree goes with the merge, and the thread stays.
+  await start.click();
+  assert.equal(await again.getByRole('textbox', { name: 'Commit message' }).inputValue(), 'Add tax');
+  await again.getByRole('button', { name: 'Merge', exact: true }).click();
+  await changes.getByText('Worktree removed').waitFor();
+  await changes.getByText('Its commits are in main.').waitFor();
+  assert.equal(git('log', '--format=%s'), 'Add tax\nChange one.txt\nfirst');
+  assert.equal(await readFile(path.join(workspace, 'one.txt'), 'utf8'), 'both\n');
+  assert.deepEqual(await readdir(checkouts), []);
+  assert.equal(git('branch', '--list', 'yokai/*'), '');
+  await page.getByText('Worktree removed. Restore it to go on from main.').waitFor();
+  assert.equal(await page.getByRole('button', { name: /^Where it runs/ }).count(), 0);
+  await shoot('removed');
+
+  // Restored in the same folder, where its agent finds its session.
+  await button('Restore worktree').first().click();
+  await page.getByRole('button', { name: 'Where it runs: Worktree tax' }).waitFor();
+  assert.equal(await readFile(path.join(checkout, 'one.txt'), 'utf8'), 'both\n');
+  await page.getByRole('textbox', { name: 'Message' }).fill('check resumed context');
+  await button('Send message').click();
+  await page.getByRole('log').getByText(/Resumed: true/).waitFor();
+
+  // Removed by hand with a commit main lacks: the branch keeps it.
+  await commit(checkout, 'rate.txt', 'rate\n');
+  await writeFile(path.join(checkout, '.env'), 'A=1\n');
+  await page.locator('#thread-actions').click();
+  await page.getByRole('menuitem', { name: 'Remove worktree' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Remove worktree?' });
+  await confirm.getByText('1 commit is not in main. yokai/tax stays in the repository with it.').waitFor();
+  await confirm.getByText('Files Git ignores are deleted: .env').waitFor();
+  await shoot('remove');
+  await confirm.getByRole('button', { name: 'Remove', exact: true }).click();
+  await confirm.waitFor({ state: 'hidden' });
+  await page.getByText('Worktree removed. Restore it to go on from yokai/tax.').waitFor();
+  assert.deepEqual(await readdir(checkouts), []);
+  assert.equal(git('log', '-1', '--format=%s', 'yokai/tax'), 'Change rate.txt');
 });
 
 test('a project with several folders shows them in the composer, and a worktree copies every repository', { timeout: 60_000 }, async (context) => {
@@ -120,6 +248,11 @@ test('a project with several folders shows them in the composer, and a worktree 
   const [id] = await readdir(checkouts);
   await writeFile(path.join(checkouts, id!, 'two.txt'), 'two\n');
   await writeFile(path.join(notes, 'idea.txt'), 'idea\n');
+  const siteCheckouts = path.join(profile, '.yokai', 'worktrees', 'site');
+  const siteCheckout = path.join(siteCheckouts, (await readdir(siteCheckouts))[0]!);
+  await writeFile(path.join(siteCheckout, 'about.html'), 'about\n');
+  execFileSync('git', ['-C', siteCheckout, 'add', '.']);
+  execFileSync('git', ['-C', siteCheckout, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'about']);
   git('config', 'user.name', 'Test');
   git('config', 'user.email', 'test@example.invalid');
   git('config', 'commit.gpgsign', 'false');
@@ -139,6 +272,28 @@ test('a project with several folders shows them in the composer, and a worktree 
   await first.getByRole('form').getByRole('button', { name: 'Commit', exact: true }).click();
   await first.getByRole('checkbox', { name: /two\.txt/ }).waitFor({ state: 'detached' });
   await second.getByRole('checkbox', { name: /idea\.txt/ }).waitFor();
+
+  // Each copy goes back to its own branch, and the worktree goes with the last of them.
+  await pane.getByRole('button', { name: /^Changes shown/ }).click();
+  await page.getByRole('menuitemcheckbox', { name: /^Compared with base/ }).click();
+  const third = pane.getByRole('region', { name: 'site', exact: true });
+  await second.getByText('Edited in place').waitFor();
+  await first.getByRole('button', { name: /^Merge into main/ }).click();
+  await first.getByText('Remove worktree once every folder is merged').waitFor();
+  if (process.env.YOKAI_SCREENSHOTS) {
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(process.env.YOKAI_SCREENSHOTS, 'finish-folders.png') });
+  }
+  await first.getByRole('button', { name: 'Merge', exact: true }).click();
+  await first.getByText('Merged into main').waitFor();
+  assert.equal((await readdir(checkouts)).length, 1);
+  await third.getByRole('button', { name: /^Merge into redesign/ }).click();
+  await third.getByText('Remove worktree after merging').waitFor();
+  await third.getByRole('button', { name: 'Merge', exact: true }).click();
+  await pane.getByText('Worktree removed').waitFor();
+  assert.deepEqual([await readdir(checkouts), await readdir(siteCheckouts)], [[], []]);
+  assert.equal(git('log', '-1', '--format=%s', 'main').toString().trim(), 'second');
+  assert.equal(inSite('log', '-1', '--format=%s', 'redesign').toString().trim(), 'about');
 });
 
 test('editing a project changes its new threads, and leaves started ones their folders', { timeout: 60_000 }, async (context) => {

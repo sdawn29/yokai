@@ -21,6 +21,9 @@ interface SessionPreviewState {
   /** The thread whose deletion was asked for outside its header menu. */
   deleteRequest?: string;
   setDeleteRequest(id?: string): void;
+  /** The thread whose worktree is to be removed. */
+  removeRequest?: string;
+  setRemoveRequest(id?: string): void;
   renameRequest?: string;
   /** The thread being moved, and the paired Mac it goes to. Without one it comes to this Mac. */
   moveRequest?: { sessionId: string; machineId?: string };
@@ -54,6 +57,7 @@ export const useSessionPreview = create<SessionPreviewState>()((set) => ({
   dismissedLimits: {},
   dismissLimit: (id, until) => set(({ dismissedLimits }) => ({ dismissedLimits: { ...dismissedLimits, [id]: until } })),
   setDeleteRequest: (deleteRequest) => set({ deleteRequest }),
+  setRemoveRequest: (removeRequest) => set({ removeRequest }),
   setRenameRequest: (renameRequest) => set({ renameRequest }),
   noteArchived: (archived) => set({ archived }),
   setMoveRequest: (moveRequest) => set({ moveRequest }),
