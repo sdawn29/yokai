@@ -111,7 +111,7 @@ export function codexEvents(context: TurnContext, work: CodexWork, usage?: (usag
       const target = action?.path && path.basename(action.path);
       const read = action?.type === 'read' && target;
       const title = read ? 'Read ' + target : action?.type === 'listFiles' ? 'List files in ' + (target || '.')
-        : action?.type === 'search' ? "Search for '" + action.query + "'" : item.command;
+        : action?.type === 'search' && action.query ? "Search for '" + action.query + "'" : item.command;
       if (item.aggregatedOutput) work.commandOutput(thread, item.id, item.aggregatedOutput, true);
       if (!main) return work.progress(thread, title);
       const command = title === item.command;

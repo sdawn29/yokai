@@ -53,10 +53,7 @@ export class CursorWork extends WorkRows {
     }
     const child = this.children.get(session);
     if (!child) return;
-    child.done = true;
-    clearTimeout(child.timer);
-    child.steps = child.steps.map((step) => step.kind === 'thought' ? { kind: 'thought', text: step.text }
-      : step.kind === 'tool' && step.status === 'running' ? { ...step, status: update.state === 'completed' ? 'completed' : 'failed' } : step);
+    this.finish(child, update.state === 'completed' ? 'completed' : 'failed');
     this.change(session, {
       steps: child.steps,
       status: update.state === 'completed' ? 'completed' : update.state === 'cancelled' ? 'stopped'
@@ -93,6 +90,14 @@ export class CursorWork extends WorkRows {
     }
   }
 
+  /** Nothing more comes from this subagent, so none of its steps stays live. */
+  private finish(child: Child, status: 'completed' | 'failed') {
+    child.done = true;
+    clearTimeout(child.timer);
+    child.steps = child.steps.map((step) => step.kind === 'thought' ? { kind: 'thought', text: step.text }
+      : step.kind === 'tool' && step.status === 'running' ? { ...step, status } : step);
+  }
+
   /** Whatever came before a new step is over: a thought stops being live. */
   private settle(child: Child) {
     const last = child.steps.at(-1);
@@ -127,9 +132,10 @@ export class CursorWork extends WorkRows {
   }
 
   override disconnect() {
-    for (const child of this.children.values()) {
-      child.done = true;
-      clearTimeout(child.timer);
+    for (const [session, child] of this.children) {
+      if (child.done) continue;
+      this.finish(child, 'failed');
+      this.change(session, { steps: child.steps });
     }
     super.disconnect();
   }

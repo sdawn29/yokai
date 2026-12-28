@@ -5,6 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import https from 'node:https';
 import path from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { Page } from 'playwright-core';
 import { filesProfile, launchWorkbench } from './workbench';
 
@@ -206,11 +207,18 @@ test('a phone is paired and removed from Settings, and Yokai stays while remote 
   const shell = phone.getByRole('textbox', { name: 'Terminal input' });
   const screen = phone.locator('.xterm-rows');
   await screen.getByText('$', { exact: false }).first().waitFor({ timeout: 15_000 });
+  // On a phone's connection a request can be overtaken by the next, and the keys must still arrive in order.
+  let requests = 0;
+  await phone.route('**/rpc?*', async (route) => {
+    if (route.request().postData()?.includes('writeTerminal') && requests++ % 2 === 0) await delay(80);
+    await route.continue();
+  });
   await shell.pressSequentially('cat && echo ended-by-key');
   await shell.press('Enter');
   await phone.getByRole('button', { name: 'Control' }).click();
   await shell.pressSequentially('d');
   await screen.getByText(/^ended-by-key/).waitFor();
+  await phone.unroute('**/rpc?*');
   // Closing the one terminal leaves a view behind, and the options in the header can be reached.
   await phone.getByRole('button', { name: 'Close Terminal' }).click();
   await views.getByRole('button', { name: 'Changes', exact: true }).click();

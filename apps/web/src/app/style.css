@@ -292,6 +292,15 @@
       backdrop-filter: none;
     }
   }
+  /* A part that arrives while the card is open grows into place, rather than pushing the rest down at once. */
+  .summary-part { display: grid; grid-template-rows: 1fr; > * { min-height: 0; overflow: clip; } }
+  @media (prefers-reduced-motion: no-preference) {
+    .summary-card[data-settled] .summary-part {
+      transition: grid-template-rows var(--motion-moderate) var(--ease-out), opacity var(--motion-normal) var(--ease-out);
+      @starting-style { grid-template-rows: 0fr; opacity: 0; }
+    }
+    .summary-swap { transition: opacity var(--motion-normal) var(--ease-out), translate var(--motion-normal) var(--ease-out); @starting-style { opacity: 0; translate: 0 4px; } }
+  }
   /* With the right sidebar shut and room to spare, the chat moves over so the card covers nothing. */
   @container (min-width: 46rem) {
     .workspace-shell[data-has-utility="false"] .workspace-body:has(> .summary-card:not([hidden])) { --summary-beside: 1; padding-inline-end: 20.5rem; }
@@ -509,26 +518,6 @@
   0% { opacity: 0; transform: scale(0.9); }
   14%, 86% { opacity: 1; transform: none; }
   100% { opacity: 0; }
-}
-
-@layer components {
-  .command-notices {
-    height: calc(var(--toast-stack-height) + (var(--toast-count) - 1) * 8px);
-    pointer-events: none;
-  }
-  .command-notice {
-    @apply pointer-events-auto absolute inset-x-0 bottom-0;
-    --stack-y: calc(-1 * (var(--toast-offset) + var(--toast-index) * 8px));
-    translate: var(--toast-swipe-x, 0px) calc(var(--stack-y) + var(--toast-swipe-y, 0px));
-    z-index: calc(10 - var(--toast-index));
-    @media (prefers-reduced-motion: no-preference) {
-      &:not([data-swiping]) { transition: translate 220ms var(--ease-out), opacity 160ms var(--ease-out); }
-      &:is([data-starting-style], [data-ending-style]) {
-        opacity: 0;
-        translate: 0 calc(var(--stack-y) + 12px);
-      }
-    }
-  }
 }
 
 @keyframes file-emphasis {

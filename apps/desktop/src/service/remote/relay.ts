@@ -262,11 +262,22 @@ export class Relay {
     return moved;
   }
 
+  /** Runs a request on another Mac, where cancelling it reaches it until it is over. */
+  async #cancellable<T>(link: MachineLink, requestId: string | undefined, ask: () => Promise<T>) {
+    if (!requestId) return ask();
+    this.#requests.set(requestId, link);
+    try {
+      return await ask();
+    } finally {
+      this.#requests.delete(requestId);
+    }
+  }
+
   /** How to run an operation that belongs to another Mac. Undefined for one of this Mac's. */
   route<K extends keyof Actions>(action: K, args: Actions[K]['args']): (() => Promise<Actions[K]['result']>) | undefined {
     // Moving is this Mac's to arrange, wherever the thread is.
     if (action === 'moveThread') return undefined;
-    const given = (args ?? {}) as { machineId?: string; sessionId?: string; projectId?: string; scope?: { sessionId?: string } };
+    const given = (args ?? {}) as { machineId?: string; sessionId?: string; requestId?: string; projectId?: string; scope?: { sessionId?: string } };
     if (given.machineId && byMachine.has(action)) {
       return async () => {
         const entry = this.#entry(given.machineId!);
@@ -277,7 +288,8 @@ export class Relay {
           theirs = entry.projects.get(projectId);
           if (!theirs) throw new YokaiError('NOT_FOUND', `This project is not on ${entry.name}.`);
         }
-        const result = await entry.link.call(action, { ...given, machineId: undefined, projectId: theirs } as Actions[K]['args']);
+        const result = await this.#cancellable(entry.link, given.requestId,
+          () => entry.link.call(action, { ...given, machineId: undefined, projectId: theirs } as Actions[K]['args']));
         // The thread has to be in the view before the window goes to it.
         if (action === 'createAgentSession') await entry.link.refresh().catch(() => {});
         return result;
@@ -310,16 +322,10 @@ export class Relay {
       if ((args as { action?: { type: string } }).action?.type === 'openPullRequest') {
         throw new YokaiError('FORBIDDEN', `Open the pull request on ${owner.name}.`);
       }
-      const { requestId } = args as { requestId?: string };
-      if (requestId) this.#requests.set(requestId, owner.link);
-      try {
-        const result = await owner.link.call(action, args);
-        // The new thread has to be in the view before the window goes to it.
-        if (action === 'forkAgentSession') await owner.link.refresh().catch(() => {});
-        return result;
-      } finally {
-        if (requestId) this.#requests.delete(requestId);
-      }
+      const result = await this.#cancellable(owner.link, given.requestId, () => owner.link.call(action, args));
+      // The new thread has to be in the view before the window goes to it.
+      if (action === 'forkAgentSession') await owner.link.refresh().catch(() => {});
+      return result;
     };
   }
 }

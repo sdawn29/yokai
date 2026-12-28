@@ -4,6 +4,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { gitLimits, workspaceChangeLimits, YokaiError } from '@yokai/workbench-contract';
 import type { GitAction, GitBranch, GitCommit, GitCommitChanges, GitRepository, GitResult } from '@yokai/workbench-contract';
+import { gitEnvironment } from './git-environment';
 import { boundedChanges, branchOf, committedText, filtersOff, git, statuses } from './workspace-changes';
 
 const run = promisify(execFile);
@@ -21,10 +22,9 @@ const lines = (text: string) => text ? text.split('\n') : [];
  * prompts, so a missing sign-in fails instead of waiting.
  */
 export async function write(folder: string, args: string[], signal: AbortSignal, timeout = writeTimeout) {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_') || /^GIT_(SSH|SSH_COMMAND|ASKPASS)$/.test(name)));
   const { stdout } = await run('git', ['-C', folder, '--literal-pathspecs', ...args], {
     signal, timeout, maxBuffer: 8 * 1024 * 1024,
-    env: { ...env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true', LC_ALL: 'C' },
+    env: { ...gitEnvironment(), GIT_EDITOR: 'true' },
   });
   return stdout.trim();
 }

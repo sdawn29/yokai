@@ -4,7 +4,7 @@ export { gitLimits, worktreeLimits } from './git';
 export type { GitAction, GitBranch, GitCommit, GitCommitChanges, GitRepository, GitResult, ThreadWorktree } from './git';
 import { preferenceActions } from './preferences';
 import { remoteSchemas } from './remote';
-export type { Machine, MachineSetup, MachineSetupStep, MachineProject, MachinesStatus, ProjectRemote, PairingCode, RemoteAccessStatus, RemoteDevice } from './remote';
+export type { Machine, MachineSetup, MachineSetupStep, MachinesStatus, ProjectRemote, PairingCode, RemoteAccessStatus, RemoteDevice } from './remote';
 export { defaultAccessLevel, defaultCommitPrompt, defaultPreferences, preferenceLimits, preferencesSchema, readPreferences } from './preferences';
 export type { DefaultAccessLevel, Preferences, PreferencesPatch, ProjectOverride } from './preferences';
 export { contrastRatio, createTheme, formatTheme, parseTheme, readableOn, sameTheme, themePresets, toHex, toLch } from './theme';
@@ -19,7 +19,7 @@ import { workspaceScope } from './agents';
 export { contributionId, json, message, title } from './basics';
 export type { Json } from './basics';
 export { flatBlocks, viewActionInput, viewActionRef, viewActionRequest, viewActionResult, viewContent, viewFields, viewLimits, viewOutcome, viewShown, viewTicks } from './views';
-export type { ViewOutcome, ViewShown, ViewAction, ViewActionInput, ViewActionRef, ViewActionRequest, ViewActionResult, ViewBlock, ViewContent } from './views';
+export type { ViewOutcome, ViewAction, ViewActionInput, ViewActionRef, ViewActionRequest, ViewActionResult, ViewBlock, ViewContent } from './views';
 import { agentActions } from './agents';
 import type { AgentUpdate } from './agents';
 export { diffLines, textLines } from './diff';
@@ -113,7 +113,6 @@ export const toolSummary = commandContribution.extend({
   resultText: z.strictObject({ field: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,31}$/), title }).optional(),
 });
 export const extensionIcon = z.enum(['github', 'gitlab', 'jira', 'yokai']);
-export type ExtensionIconName = z.infer<typeof extensionIcon>;
 export const extensionDescription = z.string().min(1).max(200);
 const contributionCounts = z.strictObject({
   commands: z.int().nonnegative(), views: z.int().nonnegative(), tools: z.int().nonnegative(),
@@ -217,4 +216,3 @@ export type { Activity } from './reply-parts';
 export { groupWorkSteps, isCurrentStep, isWorkTool, summarizeWorkSteps } from './work-steps';
 export type { WorkStepGroup } from './work-steps';
 export { movedWorkBytes } from './agents';
-export type { ThreadPackage } from './agents';

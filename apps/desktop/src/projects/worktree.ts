@@ -7,6 +7,8 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { worktreeLimits, YokaiError } from '@yokai/workbench-contract';
 import type { ThreadWorktree } from '@yokai/workbench-contract';
+import { gitEnvironment } from './git-environment';
+import { within } from './workspace-git';
 
 const run = promisify(execFile);
 const createTimeout = 600_000;
@@ -26,10 +28,9 @@ export type Worktree = {
 
 /** Runs with the person's hooks and filters, as `git worktree` in a terminal would. It never prompts. */
 async function git(folder: string, args: string[], signal?: AbortSignal, extra?: NodeJS.ProcessEnv) {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_') || /^GIT_(SSH|SSH_COMMAND|ASKPASS)$/.test(name)));
   const { stdout } = await run('git', ['-C', folder, ...args], {
     signal, timeout: createTimeout, maxBuffer: 4 * 1024 * 1024,
-    env: { ...env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', ...extra },
+    env: { ...gitEnvironment(), ...extra },
   });
   return stdout.trim();
 }
@@ -47,14 +48,9 @@ const refExists = (folder: string, ref: string) => git(folder, ['show-ref', '--v
 const currentBranch = (folder: string) => git(folder, ['symbolic-ref', '--quiet', '--short', 'HEAD']).catch(() => undefined);
 const commitOf = (folder: string, revision: string) => git(folder, ['rev-parse', '--verify', '--quiet', `${revision}^{commit}`]).catch(() => undefined);
 
-export const inside = (parent: string, child: string) => {
-  const relative = path.relative(parent, child);
-  return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
-};
-
 /** The checkout or source that holds a folder. Of two repositories one inside the other, the inner one. */
 const holding = (folder: string, worktrees: Iterable<Worktree>, end: 'source' | 'checkout') =>
-  [...worktrees].filter((worktree) => inside(worktree[end], folder)).sort((a, b) => b[end].length - a[end].length)[0];
+  [...worktrees].filter((worktree) => within(worktree[end], folder)).sort((a, b) => b[end].length - a[end].length)[0];
 
 /** The same folders, with those of a copied repository moved into its checkout. */
 export const worktreeRoots = (roots: readonly string[], worktrees: readonly Worktree[] = []) => roots.map((root) => {

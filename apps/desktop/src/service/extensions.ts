@@ -116,7 +116,7 @@ export async function restoreExtensions() {
     // A folder that is gone or unreadable is kept, so it returns with its folder.
     const candidate = await discover(saved.root).catch(() => undefined);
     if (!candidate || candidate.root !== gitlabRoot || candidate.manifest.id !== saved.id || quitting) continue;
-    if (candidate.manifest.id !== saved.id || candidate.hash !== saved.hash) {
+    if (candidate.hash !== saved.hash) {
       changed.push({ saved, candidate });
       continue;
     }
@@ -131,7 +131,7 @@ export async function restoreExtensions() {
       const agreed = await install(host, signal, candidate, saved);
       // Saying no forgets it. Closing Yokai while asked is not an answer.
       if (quitting || signal.aborted) return;
-      if (!agreed || candidate.manifest.id !== saved.id) await trust.remove(saved.id);
+      if (!agreed) await trust.remove(saved.id);
     });
   }
 }

@@ -111,7 +111,6 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
   const view = useLayout((state) => state.diffView);
   const wrap = useLayout((state) => state.diffWrap);
   const setWrap = useLayout((state) => state.setDiffWrap);
-  const diffView = useLayout((state) => state.diffView);
   const setDiffView = useLayout((state) => state.setDiffView);
   const treeWidth = useLayout((state) => state.diffTreeWidth) ?? treeSize.initial;
   const setTreeWidth = useLayout((state) => state.setDiffTreeWidth);
@@ -456,13 +455,13 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
       disabled: busy, ...(repo?.busy && { detail: 'Stop the agent first' }) }] : []),
   ];
   const viewItems = [
-    { value: 'split', label: 'Side by side', icon: <SplitViewIcon size={16} />, checked: diffView === 'split' },
+    { value: 'split', label: 'Side by side', icon: <SplitViewIcon size={16} />, checked: view === 'split' },
     { value: 'wrap', label: 'Wrap long lines', icon: <WrapIcon size={16} />, checked: wrap },
     ...(list.length ? [{ value: 'fold', label: allOpen ? 'Collapse all' : 'Expand all', icon: allOpen ? <FoldAllIcon size={16} /> : <UnfoldAllIcon size={16} /> }] : []),
     ...menuItems.map((item, at) => at ? item : { ...item, separated: true }),
   ];
   const onViewOption = (value: string) => {
-    if (value === 'split') setDiffView(diffView === 'split' ? 'unified' : 'split');
+    if (value === 'split') setDiffView(view === 'split' ? 'unified' : 'split');
     else if (value === 'wrap') setWrap(!wrap);
     else if (value === 'fold') setOpen(list, !allOpen);
     else onOption(value);

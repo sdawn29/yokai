@@ -1,6 +1,7 @@
 /** The desktop bridge for a paired device: operations are sent to the Mac over HTTPS, and its events come back as a stream. */
 import { create } from 'zustand';
 import type { DesktopApi } from '@yokai/workbench-contract';
+import { inTerminalOrder } from './terminal-order';
 import { agentChanged, terminalOutput, viewChanged, workbenchChanged } from '@yokai/workbench-contract/channels';
 
 export type RemoteAsk = { id: string } & (
@@ -92,7 +93,8 @@ export function createRemoteBridge(): DesktopApi {
     copyReplyCode: ({ code }: { code: string }) => navigator.clipboard.writeText(code).then(done, () => unreachable),
     openReplyLink: ({ url }: { url: string }) => { window.open(url, '_blank', 'noopener,noreferrer'); return done(); },
   };
+  const send = inTerminalOrder((action, args) => post('/rpc', { action, args }));
   return new Proxy(here, {
-    get: (known, action: string) => known[action] ?? ((args: unknown) => post('/rpc', { action, args })),
+    get: (known, action: string) => known[action] ?? ((args: unknown) => send(action, args)),
   }) as unknown as DesktopApi;
 }

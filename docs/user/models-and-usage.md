@@ -16,7 +16,7 @@ Changing agent in a thread starts a fresh session: see [Switch agent or model](t
 
 The small circle before the model shows how much context is used. It starts empty and fills, turning amber at 80% and red at 95%. It opens **Usage**.
 
-**Usage** at the foot of the [Summary](side-pane.md#summary) card shows what fills the context. Claude Code names each part. Codex reports only what was cached, new or written. Other agents show a plain bar.
+**Usage** at the foot of the [Summary](side-pane.md#summary) card is one line until you open it, or until something reaches 80%. Open, it shows what fills the context. Claude Code names each part. Codex reports only what was cached, new or written. Other agents show a plain bar.
 
 When the context runs out, your next message starts a fresh session with a summary. The transcript is kept.
 

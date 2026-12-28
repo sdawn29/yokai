@@ -226,14 +226,21 @@ const own: IpcHandlers = {
   },
   moveThread: (args) => relay.move(args, { ...own, name: hostname().replace(/\.local$/, '').slice(0, 80) || 'another Mac' }),
   openInEditor: (args) => withWorkspace(args.scope, async (roots) => {
-    const { filename } = workspacePath(roots, args.path);
-    if (await realpath(filename).catch(() => undefined) !== filename || !(await stat(filename)).isFile()) {
-      throw new YokaiError('NOT_FOUND', 'This file is unavailable.');
+    const targets = args.path === undefined ? roots : [workspacePath(roots, args.path).filename];
+    if (!targets.length) throw new YokaiError('NOT_FOUND', 'There is no folder to open.');
+    for (const target of targets) {
+      const found = await realpath(target).catch(() => undefined) === target ? await stat(target) : undefined;
+      if (!(args.path === undefined ? found?.isDirectory() : found?.isFile())) {
+        throw new YokaiError('NOT_FOUND', args.path === undefined ? 'This folder is unavailable.' : 'This file is unavailable.');
+      }
     }
-    const editor = args.editor ?? preferences.get().editor;
     const { host } = requireHost();
-    if (editor === 'folder') await host.showInFolder(filename);
-    else await openInEditor(editor, filename, (target) => host.showInFolder(target));
+    const show = async () => { for (const target of targets) await host.showInFolder(target); };
+    const chosen = args.editor ?? preferences.get().editor;
+    // The system's text editor cannot open a folder.
+    const editor = args.path === undefined && chosen === 'system' ? 'folder' : chosen;
+    if (editor === 'folder') await show();
+    else await openInEditor(editor, targets, show);
     return null;
   }),
   listEditors: async () => Promise.all((await installedEditors()).map(async ({ id, path: location }) =>

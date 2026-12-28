@@ -130,13 +130,15 @@ test('Grok Build subagents and background commands are listed and can be stopped
   const { create } = await setup(context);
   const thread = create();
   let rows: AgentWork[] = [];
-  thread.watchWork?.((next) => { rows = next; });
+  const progress: unknown[] = [];
+  thread.watchWork?.((next) => { rows = next; progress.push(next[0]?.progress); });
   await run(thread, 'delegate');
   assert.deepEqual(rows.map(({ kind, name, status, canStop }) => [kind, name, status, canStop]), [
     ['subagent', 'Count the files', 'running', true], ['subagent', 'Read the notes', 'completed', false],
     ['shell', 'npm start', 'running', true], ['shell', 'npm test', 'failed', false],
   ]);
   assert.equal(rows[0]!.progress, '2 tool calls');
+  assert.ok(progress.includes('1 tool call'));
   assert.equal(rows[3]!.output, 'One failed.');
   await thread.stopWork!(rows[0]!.id);
   await thread.stopWork!(rows[2]!.id);

@@ -3,7 +3,7 @@ import { agentActivityLimits } from '@yokai/workbench-contract';
 import type { AgentWork } from '@yokai/workbench-contract';
 
 export const workTail = (text: string) => text.length > agentActivityLimits.workText ? '…' + text.slice(1 - agentActivityLimits.workText) : text;
-export const liveWork = (row: AgentWork) => row.status === 'running' || row.status === 'stopping';
+export const liveWork = (row: AgentWork) => row.status === 'running' || row.status === 'paused' || row.status === 'stopping';
 
 interface Item { remote: string; row: AgentWork }
 

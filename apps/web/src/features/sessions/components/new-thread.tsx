@@ -21,12 +21,15 @@ import { catalogFacts, machineFacts } from './composer-status';
 import type { Fact } from './composer-status';
 import { copies, useRepositories } from './git/use-git';
 import { WhereSetup } from './git/where-control';
+import type { SummaryStart } from './summary-panel';
 import { SessionComposer } from './session-composer';
 
 const noProject = 'standalone';
 
-export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, loading }: {
+export function NewThread({ onCreated, onStart, projects, projectId, draftAgent, grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, loading }: {
   onCreated(id: string): void;
+  /** What the thread would start with, for the Summary card. */
+  onStart(start: SummaryStart): void;
   projects: Project[];
   projectId?: string;
   draftAgent?: AgentProvider;
@@ -97,6 +100,14 @@ export function NewThread({ onCreated, projects, projectId, draftAgent, grokAvai
   const chosenSettings = selectedModel ? selectedModel.settings
     : preferredApplies && preferred.effort ? { effort: preferred.effort } : undefined;
   const selection = findModelChoice(groups, choice);
+  const startProvider = loading ? undefined : selection?.provider;
+  const startModel = groups.find(({ provider }) => provider === selection?.provider)?.items.find(({ value }) => value === choice);
+  const model = startModel?.modelId && startModel.label;
+  const machineState = machine?.state;
+  const machineName = machine?.name;
+  useEffect(() => onStart({
+    provider: startProvider, model, ...(machineId && machineName !== undefined && machineState && { machine: { id: machineId, name: machineName, state: machineState } }),
+  }), [onStart, startProvider, model, machineId, machineName, machineState]);
   const external = selection && isExternalAgent(selection.provider) ? selection.provider : undefined;
   const catalog = external && agentCatalogs[external];
   // An agent that cannot list its models there is most often signed out.

@@ -7,6 +7,7 @@ import type { TestContext } from 'node:test';
 import type { AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, AgentWork } from '@yokai/workbench-contract';
 import type { AgentThread, TurnContext } from '../src/agents/adapter';
 import { cursorAgent, previewCursor } from '../src/agents/cursor-adapter';
+import { CursorWork } from '../src/agents/cursor-work';
 import { lineChanges } from '../src/agents/line-diff';
 import { readImageFile } from '../src/projects/activity-file';
 
@@ -256,6 +257,18 @@ test('a Cursor subagent is listed while it works, and can ask for approval', asy
   ]);
   // What the subagent changed is part of the reply's changes.
   assert.match(diff, /\+\+\+ "b\/sub\.txt"\n@@ -0,0 \+1,1 @@\n\+from the subagent/);
+});
+
+test('losing Cursor leaves no step of a subagent running', () => {
+  const work = new CursorWork();
+  let rows: AgentWork[] = [];
+  work.watch((next) => { rows = next; });
+  work.apply({ sessionId: 'main', update: { sessionUpdate: 'subagent_spawned', subagentSessionId: 'sub', name: 'explore', task: 'Look' } }, () => undefined);
+  work.observe('sub', { sessionUpdate: 'tool_call', toolCallId: 'a', title: 'Read File' });
+  work.observe('sub', { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Hm' } });
+  work.disconnect();
+  assert.equal(rows[0]!.status, 'disconnected');
+  assert.deepEqual(rows[0]!.steps, [{ kind: 'tool', title: 'Read File', status: 'failed' }, { kind: 'thought', text: 'Hm' }]);
 });
 
 test('a Cursor reply carries one diff of the files it changed, from before the turn to after it', async (context) => {

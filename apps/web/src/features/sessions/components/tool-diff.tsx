@@ -175,7 +175,7 @@ export function DiffTable({ view, sections, expanded, toggle, activeChange, synt
   </table>;
 }
 
-export function DiffViewSwitch() {
+function DiffViewSwitch() {
   const view = useLayout((state) => state.diffView);
   const setView = useLayout((state) => state.setDiffView);
   return <SegmentedControl aria-label="Diff view" value={view}

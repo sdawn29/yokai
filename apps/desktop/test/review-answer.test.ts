@@ -27,6 +27,8 @@ test('the list is bounded, sorted and kept inside the repository', () => {
   const long = readFindings(JSON.stringify([{ ...finding('low'), comment: 'c'.repeat(5000) }]));
   assert.equal(long[0]?.comment.length, 2000);
   assert.equal(readFindings(JSON.stringify([{ ...finding('medium'), line: null }]))[0]?.line, undefined);
+  // A line that is not one is left out, and the findings stay.
+  for (const line of [0, -1, 1.5, '10-12']) assert.deepEqual(readFindings(JSON.stringify([{ ...finding('low'), line }, finding('low')])).map((item) => item.line), [undefined, 3]);
 });
 
 test('the prompt carries the request and says what can be read', () => {

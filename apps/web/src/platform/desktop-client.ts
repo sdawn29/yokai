@@ -178,6 +178,5 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       }),
     },
     commands: { run: (id, options) => run((requestId) => call('command', { id, requestId }), options) },
-    tools: { run: (args, options) => run((requestId) => call('tool', { ...args, requestId }), options) },
   };
 }

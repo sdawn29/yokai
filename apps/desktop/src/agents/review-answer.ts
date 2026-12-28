@@ -10,7 +10,8 @@ const inside = (file: string) => !/^([/\\]|[a-z]:)/i.test(file) && !file.split(/
 const finding = z.object({
   level: z.enum(levels),
   file: z.string().min(1).max(1000),
-  line: z.number().int().positive().nullish(),
+  // Agents give 0 or a range for a whole file. The finding still counts without its line.
+  line: z.number().int().positive().nullish().catch(undefined),
   title: z.string().min(1).transform((text) => text.slice(0, 200)),
   comment: z.string().min(1).transform((text) => text.slice(0, 2000)),
 });

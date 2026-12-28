@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { agentActivityLimits, YokaiError } from '@yokai/workbench-contract';
 import type { AgentWork } from '@yokai/workbench-contract';
+import { liveWork, workTail } from './work-rows';
 const { label, workText } = agentActivityLimits;
 
 export const terminal = z.object({
@@ -16,14 +17,6 @@ interface Item {
   /** The message being written, so the next one starts a new paragraph. */
   said?: string;
   row: AgentWork;
-}
-
-function tail(text: string) {
-  return text.length > workText ? '…' + text.slice(1 - workText) : text;
-}
-
-function live(row: AgentWork) {
-  return row.status === 'running' || row.status === 'paused' || row.status === 'stopping';
 }
 
 export class CodexWork {
@@ -51,13 +44,13 @@ export class CodexWork {
 
   activeChild(id: string) {
     const child = this.child(id);
-    if (!child?.assignment || !live(child.row)) return;
+    if (!child?.assignment || !liveWork(child.row)) return;
     return { name: child.row.name, signal: child.assignment.signal };
   }
 
   private add(item: Item) {
     if (this.items.length >= agentActivityLimits.work) {
-      const index = this.items.findIndex(({ row }) => !live(row));
+      const index = this.items.findIndex(({ row }) => !liveWork(row));
       if (index < 0) return;
       this.items.splice(index, 1);
     }
@@ -93,7 +86,7 @@ export class CodexWork {
   /** Each task given to an idle subagent is a row of its own. False for a thread that is not a known subagent. */
   resumeChild(parent: string, remote: string) {
     const child = this.child(remote);
-    if (child && live(child.row)) return true;
+    if (child && liveWork(child.row)) return true;
     const name = this.names.get(remote) ?? child?.row.name;
     if (!name) return false;
     this.add({ parent, remote, assignment: new AbortController(), row: {
@@ -132,7 +125,7 @@ export class CodexWork {
     if (!child) return;
     const before = child.row.output ? child.row.output + (child.said === id ? '' : '\n\n') : '';
     child.said = id;
-    this.change(child, { output: tail(before + text) });
+    this.change(child, { output: workTail(before + text) });
   }
 
   progress(session: string, text?: string) {
@@ -143,7 +136,7 @@ export class CodexWork {
   commandOutput(session: string, tool: string, text: string, replace = false) {
     const key = JSON.stringify([session, tool]);
     const shell = this.items.find((item) => item.parent === session && item.tool === tool);
-    const output = tail(replace ? text : (shell?.row.output ?? this.output.get(key) ?? '') + text);
+    const output = workTail(replace ? text : (shell?.row.output ?? this.output.get(key) ?? '') + text);
     this.output.set(key, output);
     if (this.output.size > agentActivityLimits.work) this.output.delete(this.output.keys().next().value!);
     if (shell) this.change(shell, { output });
@@ -151,7 +144,7 @@ export class CodexWork {
 
   async stop(id: string, request: (sessionId: string, processId: string) => Promise<unknown>) {
     const item = this.items.find(({ row }) => row.id === id);
-    if (!item || item.row.kind !== 'shell' || !item.row.canStop || !live(item.row)) {
+    if (!item || item.row.kind !== 'shell' || !item.row.canStop || !liveWork(item.row)) {
       throw new YokaiError('NOT_FOUND', 'This command cannot be stopped.');
     }
     const previous = item.row.status;
@@ -172,7 +165,7 @@ export class CodexWork {
     if (!this.items.length) return;
     for (const item of this.items) {
       item.assignment?.abort();
-      if (live(item.row)) item.row = { ...item.row, status: 'disconnected', canStop: false };
+      if (liveWork(item.row)) item.row = { ...item.row, status: 'disconnected', canStop: false };
     }
     this.publish();
   }

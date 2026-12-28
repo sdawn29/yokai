@@ -1,10 +1,8 @@
-import { changedFiles, turnPatches } from '@yokai/workbench-contract';
-import { useMemo, useState } from 'react';
+import { changedFiles } from '@yokai/workbench-contract';
 import type { AgentTurnView, TurnPatch } from '@yokai/workbench-contract';
-import { Button, Card, ChevronRightIcon, FileTypeIcon, Notice, Loading, Collapsible, CollapsiblePanel, CollapsibleTrigger, DiffIcon } from '@yokai/ui';
+import { Button, Card, FileTypeIcon, DiffIcon } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
-import { turnStamp, useTurnDetails } from '../data/turn-details';
-import { DiffTable, DiffViewSwitch } from './tool-diff';
+import { DiffTable } from './tool-diff';
 
 function Counts({ added, removed }: { added: number; removed: number }) {
   return <span className="shrink-0 tabular-nums">
@@ -22,36 +20,6 @@ export function PatchView({ patch, view: forced, wrap }: { patch: TurnPatch; vie
       <DiffTable view={view} wrap={wrap} sections={[{ key, lines }]} expanded={new Set()} toggle={() => undefined} activeChange={-1} />
     </div>)}
   </>;
-}
-
-type PatchSummary = NonNullable<AgentTurnView['patches']>[number];
-
-function PatchLines({ sessionId, turn, path }: { sessionId: string; turn: AgentTurnView; path: string }) {
-  const details = useTurnDetails({ sessionId, turnId: turn.id }, turnStamp(turn), true);
-  const patch = useMemo(() => turnPatches(details.data?.turnDiff)?.find((entry) => entry.path === path), [details.data, path]);
-  if (!patch) return details.error ? <Notice role="status" form="line" className="px-3 py-1">Couldn’t load these changes. {details.error.message}</Notice>
-    : <Loading size="line" className="px-3 py-1">Loading changes</Loading>;
-  return <div tabIndex={0} role="region" aria-label={`Turn diff for ${path}`} className="max-h-80 overflow-auto">
-    <PatchView patch={patch} />
-  </div>;
-}
-
-export function PatchRow({ sessionId, turn, patch }: { sessionId: string; turn: AgentTurnView; patch: PatchSummary }) {
-  const [open, setOpen] = useState(false);
-  return <Collapsible open={open} onOpenChange={setOpen} render={<li />} className="min-w-0">
-    <CollapsibleTrigger render={<Button title={patch.path} aria-label={`Changes in ${patch.path}`} />}
-      className="w-full min-w-0 justify-start gap-2 px-2 text-start text-xs font-normal">
-      <ChevronRightIcon size={12} className={`motion-safe:transition-transform ${open ? 'rotate-90' : ''}`} />
-      <FileTypeIcon path={patch.path} />
-      <code className="min-w-0 truncate bg-transparent p-0 font-mono">{patch.path}</code>
-      {patch.status !== 'M' && <span className="text-subtle">{patch.status === 'A' ? 'New' : 'Deleted'}</span>}
-      <span className="ms-auto"><Counts added={patch.added} removed={patch.removed} /></span>
-    </CollapsibleTrigger>
-    <CollapsiblePanel className="min-w-0">
-      <div className="px-2 py-1"><DiffViewSwitch /></div>
-      <PatchLines sessionId={sessionId} turn={turn} path={patch.path} />
-    </CollapsiblePanel>
-  </Collapsible>;
 }
 
 /** Splits a path at its file name, whichever separator it uses. */

@@ -1,4 +1,4 @@
-import type { Actions, AgentView, AgentUpdate, Json, Preferences, PreferencesPatch, Project, TerminalOutput, Workbench } from '@yokai/workbench-contract';
+import type { Actions, AgentView, AgentUpdate, Preferences, PreferencesPatch, Project, TerminalOutput, Workbench } from '@yokai/workbench-contract';
 
 export interface RequestOptions {
   signal?: AbortSignal;
@@ -144,5 +144,4 @@ export interface WorkbenchClient {
     subscribe(listener: (viewId: string) => void): () => void;
   };
   commands: { run(id: string, options?: RequestOptions): Promise<Actions['command']['result']> };
-  tools: { run(args: { id: string; input: Json }, options?: RequestOptions): Promise<Json> };
 }

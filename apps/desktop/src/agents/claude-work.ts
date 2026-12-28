@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk' with { 'resolution-mode': 'import' };
 import { agentActivityLimits, YokaiError } from '@yokai/workbench-contract';
 import type { AgentWork } from '@yokai/workbench-contract';
+import { liveWork } from './work-rows';
 
 const { label, workText, work } = agentActivityLimits;
 const statuses = { running: 'running', paused: 'paused', completed: 'completed', failed: 'failed', killed: 'stopped' } as const;
@@ -10,10 +11,6 @@ interface Task {
   row: AgentWork;
   /** Only work in the background is shown. A foreground command is part of the turn. */
   listed: boolean;
-}
-
-function live(row: AgentWork) {
-  return row.status === 'running' || row.status === 'paused' || row.status === 'stopping';
 }
 
 /** Claude's background shells and subagents, which outlive the turn that started them. */
@@ -34,7 +31,7 @@ export function claudeWork() {
     if (task.listed) return;
     const rows = listed();
     if (rows.length >= work) {
-      const finished = [...tasks].find(([, other]) => other.listed && !live(other.row));
+      const finished = [...tasks].find(([, other]) => other.listed && !liveWork(other.row));
       if (!finished) return;
       tasks.delete(finished[0]);
     }
@@ -82,7 +79,7 @@ export function claudeWork() {
       } else if (message.subtype === 'task_progress') {
         const task = tasks.get(message.task_id);
         const progress = (message.summary || message.last_tool_name)?.slice(0, label);
-        if (task && progress && live(task.row)) change(task, { progress });
+        if (task && progress && liveWork(task.row)) change(task, { progress });
       } else if (message.subtype === 'task_notification') {
         const task = tasks.get(message.task_id);
         if (!task) return;
@@ -93,7 +90,7 @@ export function claudeWork() {
         // The whole set of live background tasks, so anything listed and missing has ended.
         const running = new Set(message.tasks.map(({ task_id: id }) => id));
         for (const [id, task] of tasks) {
-          if (task.listed && live(task.row) && !running.has(id)) {
+          if (task.listed && liveWork(task.row) && !running.has(id)) {
             change(task, { status: task.row.status === 'stopping' ? 'stopped' : 'completed', progress: undefined });
           }
         }
@@ -122,7 +119,7 @@ export function claudeWork() {
       let changed = false;
       for (const [id, task] of tasks) {
         if (!task.listed) tasks.delete(id);
-        else if (live(task.row)) {
+        else if (liveWork(task.row)) {
           task.row = { ...task.row, status: 'disconnected', canStop: false };
           changed = true;
         }

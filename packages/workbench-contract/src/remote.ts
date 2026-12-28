@@ -46,7 +46,6 @@ const machineProject = z.discriminatedUnion('state', [
   z.strictObject({ state: z.literal('unmatched') }),
 ]);
 export type ProjectRemote = z.infer<typeof projectRemote>;
-export type MachineProject = z.infer<typeof machineProject>;
 
 export type Machine = z.infer<typeof machine>;
 export type MachinesStatus = z.infer<typeof machines>;

@@ -89,6 +89,10 @@ test('only a paired device gets the app, its operations and its events', async (
     assert.equal((await request(address + route)).status, status, route);
   }
   assert.equal((await request(address + '/rpc', { method: 'POST' }, '{}')).status, 401);
+  // The files may be missing for a moment while a build replaces them. That is not remembered.
+  await rm(path.join(dist, 'index.html'));
+  await assert.rejects(request(`${address}/${installFiles[0]}`));
+  await writeFile(path.join(dist, 'index.html'), '<head></head>');
   // A phone reads these without its cookie, and nothing else of the app.
   for (const name of installFiles) assert.equal((await request(`${address}/${name}`)).body, name);
 

@@ -16,9 +16,9 @@ import { receive } from '../receive';
 import type { IpcHandlers } from '../receive';
 import { agentChanged, terminalOutput, viewChanged, workbenchChanged } from '@yokai/workbench-contract/channels';
 
-/** What a device may not ask: it would let the network let itself in, take a secret or act on the Mac's screen. */
 import { deviceEvent } from './device-view';
 
+/** What a device may not ask: it would let the network let itself in, take a secret or act on the Mac's screen. */
 const atTheMac = new Set<keyof Actions>(['enableGitLab', 'setRemoteAccess', 'startPairing', 'cancelPairing',
   'listMachines', 'pairMachine', 'setUpMachine', 'cancelMachineSetup', 'cancelMachinePairing', 'removeMachine', 'machineProject', 'cloneToMachine', 'moveThread', 'updateExtensionCredential', 'signInProvider', 'openInEditor', 'showFolder']);
 /** Forgetting a token takes no secret and asks the device first, so it is not only for the Mac. */
@@ -143,7 +143,12 @@ export function createRemoteApp({ directory, handlers }: {
     return loaded;
   }
 
-  function listen(request: IncomingMessage, response: ServerResponse, key: string, token: string) {
+  /** Read once. A failed read is not kept, since a build may be replacing the files just then. */
+  function built() {
+    return (files ??= load().catch((error: unknown) => { files = undefined; throw error; }));
+  }
+
+  function listen(response: ServerResponse, key: string, token: string) {
     clients.get(key)?.stream.destroy();
     const gone = new AbortController();
     const client: Client = { token, stream: response, gone, asks: new Map(), host: deviceHost(() => client) };
@@ -171,13 +176,13 @@ export function createRemoteApp({ directory, handlers }: {
       const key = `${token} ${url.searchParams.get('client')}`;
 
       if (request.method === 'GET') {
-        if (url.pathname === '/events') return listen(request, response, key, token);
+        if (url.pathname === '/events') return listen(response, key, token);
         if (url.pathname === '/folders') {
           return void await folder(url.searchParams.get('path'), url.searchParams.has('files'))
             .then((value) => json({ ok: true, value }), (error: unknown) => json({ ok: false, error: problem(error, { code: 'INTERNAL', message: 'This folder cannot be read.' }) }));
         }
         const name = url.pathname === '/' ? '/index.html' : url.pathname;
-        const file = (await (files ??= load())).get(name);
+        const file = (await built()).get(name);
         if (!file) return void response.writeHead(404).end();
         const packed = /\bgzip\b/.test(String(request.headers['accept-encoding']));
         return void response.writeHead(200, {

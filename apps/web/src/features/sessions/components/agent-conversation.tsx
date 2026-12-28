@@ -309,6 +309,8 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const dismissedLimits = useSessionPreview((state) => state.dismissedLimits);
   const dismissLimit = useSessionPreview((state) => state.dismissLimit);
   const setBreakdownOpen = useLayout((state) => state.setBreakdownOpen);
+  const usageOpen = useLayout((state) => state.usageOpen);
+  const setUsageOpen = useLayout((state) => state.setUsageOpen);
   const canChooseModel = !busy && !pickerLocked && (!isMock || groups.length > 1);
   const removeQueued = () => actions.mutate({ type: 'queue', args: { sessionId: session.id, prompt: null } });
   const reconnect = () => {
@@ -485,7 +487,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
     {decision && !asked && <p role="status" className="sr-only">{decision}</p>}
     <SessionComposer history={prompts} modelOpener={chooseAgent}
       usage={session.usage && <UsageCircle usage={session.usage} limits={limits} now={now}
-        onBreakdown={session.usage.parts && !elsewhere && (phone || !summaryOpen) ? () => { setBreakdownOpen(true); openSummary(); } : undefined} />}
+        onBreakdown={session.usage.parts && !elsewhere && (phone || !summaryOpen || !usageOpen) ? () => { setBreakdownOpen(true); setUsageOpen(true); openSummary(); } : undefined} />}
       request={approval && active ? <PendingApproval key={approval.id} approval={approval} disabled={actions.isPending}
         provider={active.provider ?? session.provider} stop={stopButton} kept={kept}
         onAnswer={(approve, acceptEdits) => {

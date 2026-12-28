@@ -4,12 +4,13 @@ import { access, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { YokaiError } from '@yokai/workbench-contract';
+import { gitEnvironment } from './git-environment';
 
 const run = promisify(execFile);
 const cloneTimeout = 600_000;
 
 const git = async (args: string[], timeout = 10_000) =>
-  (await run('git', args, { timeout, maxBuffer: 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' } })).stdout.trim();
+  (await run('git', args, { timeout, maxBuffer: 1024 * 1024, env: gitEnvironment() })).stdout.trim();
 
 /** The origin of a folder's repository, without any password or token written into it. */
 export async function originUrl(folder: string) {

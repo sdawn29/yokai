@@ -7,7 +7,8 @@ import { stripVTControlCharacters } from 'node:util';
 import { YokaiError } from '@yokai/workbench-contract';
 import type { ProjectEnvironment } from '@yokai/workbench-contract';
 import { acpLimits } from '../config/constants';
-import { inside, worktreeRoots } from './worktree';
+import { within } from './workspace-git';
+import { worktreeRoots } from './worktree';
 import type { Worktree } from './worktree';
 
 const setupMs = 15 * 60_000;
@@ -20,13 +21,13 @@ async function copyInto(from: string, to: string, file: string, { source, checko
   const original = await realpath(path.join(from, file)).catch(() => undefined);
   if (!original) return;
   // A link in the repository could otherwise bring in, or write to, a file elsewhere on this Mac.
-  if (!inside(source, original)) throw new YokaiError('FORBIDDEN', `${file} was not copied, as it links to a file outside the project.`);
+  if (!within(source, original)) throw new YokaiError('FORBIDDEN', `${file} was not copied, as it links to a file outside the project.`);
   if (!(await stat(original)).isFile()) throw new YokaiError('INVALID_INPUT', `${file} is not a file. List the files to copy one by one.`);
   const target = path.join(to, file);
   let parent = path.dirname(target);
   let existing: string | undefined;
   while (!(existing = await realpath(parent).catch(() => undefined))) parent = path.dirname(parent);
-  if (!inside(checkout, existing)) throw new YokaiError('FORBIDDEN', `${file} was not copied, as its folder is outside the worktree.`);
+  if (!within(checkout, existing)) throw new YokaiError('FORBIDDEN', `${file} was not copied, as its folder is outside the worktree.`);
   await mkdir(path.dirname(target), { recursive: true });
   await copyFile(original, target, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE).catch((error: { code?: unknown }) => {
     if (error.code !== 'EEXIST') throw new YokaiError('INTERNAL', `${file} could not be copied to the worktree.`);
@@ -86,7 +87,7 @@ export async function prepareWorktrees({ files = [], setup }: ProjectEnvironment
   const moved = worktreeRoots(roots, worktrees);
   const copies = moved.flatMap((to, index) => to === roots[index] ? [] : [{ from: roots[index]!, to }]);
   for (const { from, to } of copies) {
-    const worktree = worktrees.filter(({ checkout }) => inside(checkout, to)).sort((a, b) => b.checkout.length - a.checkout.length)[0]!;
+    const worktree = worktrees.filter(({ checkout }) => within(checkout, to)).sort((a, b) => b.checkout.length - a.checkout.length)[0]!;
     for (const file of files) {
       signal.throwIfAborted();
       await copyInto(from, to, file, worktree);

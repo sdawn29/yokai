@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { z } from 'zod';
 import { agentActivityLimits } from '@yokai/workbench-contract';
-import { lineChanges } from './line-diff';
+import { lineChanges, textLines } from './line-diff';
 
 const diffContent = z.object({
   type: z.literal('diff'), path: z.string().min(1).max(1024), oldText: z.string().nullish(), newText: z.string(),
@@ -14,17 +14,11 @@ const context = 3;
 /** The most file text kept for one turn. */
 const keptLimit = 4 * 1024 * 1024;
 
-function lines(text: string | null) {
-  if (!text) return [];
-  const all = text.split('\n');
-  return text.endsWith('\n') ? all.slice(0, -1) : all;
-}
-
 function render(file: string, { before, after }: File) {
   if (before === after) return;
   const quoted = (side: string) => JSON.stringify(`${side}/${file}`);
   const header = `diff --git ${quoted('a')} b/${file}`;
-  const a = lines(before), b = lines(after);
+  const a = textLines(before), b = textLines(after);
   const changes = lineChanges(a, b);
   if (!changes.length) {
     // An empty file was made or removed. Any other difference is only in line endings.

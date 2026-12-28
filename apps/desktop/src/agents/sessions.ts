@@ -623,8 +623,7 @@ export class AgentSessions {
       }
       const previous = this.threads.get(sessionId);
       const model = isNativeAgent(provider) ? this.requireNativeProvider(provider).model : setup.model;
-      if (isNativeAgent(provider)) this.threads.delete(sessionId);
-      else if (fromTranscript) this.threads.delete(sessionId);
+      if (isNativeAgent(provider) || fromTranscript) this.threads.delete(sessionId);
       else this.threads.set(sessionId, this.makeThread(sessionId, provider, setup.roots, session.projectId, model, modelSettings));
       this.resumable.delete(sessionId);
       this.nativeSummaries.delete(sessionId);

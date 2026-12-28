@@ -57,3 +57,10 @@ export function lineChanges(a: readonly string[], b: readonly string[]): LineCha
   return edits(a.slice(start, endA), b.slice(start, endB))
     .map((change) => ({ ...change, before: change.before + start, after: change.after + start }));
 }
+
+/** The lines of a file's text. A newline at the end does not start another. */
+export function textLines(text: string | null) {
+  if (!text) return [];
+  const all = text.split('\n');
+  return text.endsWith('\n') ? all.slice(0, -1) : all;
+}

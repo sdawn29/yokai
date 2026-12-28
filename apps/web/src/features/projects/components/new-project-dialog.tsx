@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   ActionMenu, Button, EllipsisIcon, FolderAddIcon, FolderIcon, FolderOpenIcon, IconButton, Modal, Notice, PlainButton, Spinner, TextField, XIcon,
@@ -46,6 +46,13 @@ export function NewProjectDialog({ onCreated, control }: {
   const read = readDraft(draft);
   const missing = !name.trim() ? 'Enter a name' : read.problem;
 
+  // The field is drawn with the first folder, so it is ready to be typed over once it is there.
+  useEffect(() => {
+    if (!started) return;
+    nameField.current?.focus();
+    nameField.current?.select();
+  }, [started]);
+
   useShortcut('project.new', control ? undefined : () => setOpen(true));
   const hint = useHint('project.new');
 
@@ -62,9 +69,7 @@ export function NewProjectDialog({ onCreated, control }: {
   function addFolders() {
     add.reset();
     pick.mutate({ retainedIds: folders.map(({ id }) => id) }, { onSuccess: (selected) => {
-      if (!selected) return;
-      setFolders(selected);
-      if (!started) requestAnimationFrame(() => { nameField.current?.focus(); nameField.current?.select(); });
+      if (selected) setFolders(selected);
     } });
   }
 

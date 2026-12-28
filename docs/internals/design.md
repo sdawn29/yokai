@@ -5,7 +5,7 @@ This is the design system for Yokai's renderer (`apps/web`) and shared UI packag
 ## Principles
 
 - **Flat.** Structure comes from steps of gray, not from borders and shadows. A group is either a fill step or a hairline list, never both, except for `Card`: something in a thread to answer or act on (approvals, questions, subagents and changed files) has a 1 px `line` border and a `sidebar` fill, or `inset` for changed files. A card never holds another box. Everything else in a reply is a `Widget`, with no edge and no fill (`docs/mocks/chat-page.html`). Only floating overlays cast a shadow.
-- **Translucency only for floating cards.** A card that floats over the chat, such as Summary (no header, 320 px wide, mock `docs/mocks/summary-redesign.html`), may use a blurred see-through background. It turns solid when the system asks for less transparency.
+- **Translucency only for floating cards.** A card that floats over the chat, such as Summary (no header, 320 px wide, mock `docs/mocks/summary-live.html`), may use a blurred see-through background. It turns solid when the system asks for less transparency.
 - **Color means state.** The interface is grayscale. Color appears only to say something: a link in a reply, a status, a warning, a failure, an addition or removal in a diff, an agent's access level, a provider's own mark, or a file's type: files and folders use the Catppuccin icons (`FileTypeIcon`, `FolderTypeIcon`), in the tree, tabs, diffs, changed files and tool rows. The one graph that uses color for identity is the context line in Summary, below.
 - **One clear hierarchy.** One page title, then headings, then body text, then metadata. Each level differs in size or weight, never both at once without reason.
 - **Shared pieces.** Every surface is built from components in `@yokai/ui`, which wrap UI SDK behaviors. A feature does not restyle a shared component or draw its own copy of one. Every copy action is `CopyButton`: a copy icon with an accessible name, which shows a check, or a warning if copying failed, for two seconds.
@@ -166,7 +166,7 @@ Things that stack share a column:
 
 | Level | Treatment | Use |
 |---|---|---|
-| 0 · flat | A fill step, no border | Pages, docked panes, the tool runner's input and result panels |
+| 0 · flat | A fill step, no border | Pages, docked panes |
 | 1 · grouped | A 1 px `line` hairline around the group and between its rows | Contribution lists, setup steps, recent runs |
 | 2 · floating | `panel` fill, `edge` hairline, `shadow-overlay`, backdrop blur | Menus, popovers, dialogs, tooltips, toasts, the model picker |
 
@@ -366,7 +366,7 @@ The spirit scans on reads, and moves in short steps on edits. A running command 
 
 A draft starts near the middle of the workspace. On successful creation the composer moves to the bottom over 280 ms. Opening history skips that movement. The spirit blinks while waiting for input and briefly reacts to completion or failure. The status text carries the meaning.
 
-Panels move for a pointer and change at once from the keyboard. The right sidebar slides 24 px and fades over 220 ms, both ways, while the chat glides to its new width; opening another thread or leaving full view never slides it. What floats over the chat leaves as it came, and quicker: Summary and **Jump to latest** fade out in 120 ms. Mock: `docs/mocks/motion.html`.
+Panels move for a pointer and change at once from the keyboard. The right sidebar slides 24 px and fades over 220 ms, both ways, while the chat glides to its new width; opening another thread or leaving full view never slides it. What floats over the chat leaves as it came, and quicker: Summary and **Jump to latest** fade out in 120 ms. A part of the Summary that arrives while it is open grows into place, and its state word fades to the next. Mock: `docs/mocks/motion.html`.
 
 A project folds over 180 ms and the rows below travel with it. The highlight in `Segments` slides to the choice over 160 ms, as in the side pane's tabs, except while the theme changes. A thread's status mark scales in from 85% over 150 ms when it starts to need you, fails or has a new reply, and never when a list opens. The Send and Stop icons do the same as they trade places.
 
@@ -393,7 +393,7 @@ The audit's changes are all in the code as of December 2026:
 3. **Buttons.** Every variant except `action` is a flat fill with no border, `danger` uses the danger tint with danger text, and a disabled button keeps its fill at half opacity.
 4. **Status.** `StatusLabel` has a `running` indicator and a `tint` option. Extensions, tools and providers use tinted labels; turn activity and tool call rows use bare ones.
 5. **Flatness.** `.ui-surface` is a fill with no border and `ui-list` is a hairline group with no fill. Preview headers use a hairline instead of a second fill.
-6. **Spacing.** Pages use a 32 px inset (16 px when narrow), 24 px from the header and 760 px of content; the tool runner allows 960 px.
+6. **Spacing.** Pages use a 32 px inset (16 px when narrow), 24 px from the header and 760 px of content.
 7. **Settings.** The sidebar holds a settings search and pages grouped App, Agents, Workspace and System. Provider pages open under **Settings / Providers**. The boxed groups of this pass were later replaced by flat sections, described under Settings. A light theme swaps the same tokens under `data-theme="light"`.
 8. **Composer.** The box holds **+**, the message and Send, with a row of quiet controls (`ui-chip`) under it and outlined buttons for where a new thread runs above. `/` opens a short command menu (`SlashMenu`, 17rem) at the start of the draft or after any space, so it works in the middle of a message: up to three skills, then Model, Effort, Context, Access and Plan mode (each only when the agent offers it, with the current value at the row's end and its levels in the card, applied on click), Project, New thread and extension commands with their shortcuts, then All commands. A row with a chevron opens a rounded card on its right while highlighted: a skill's description (read from its file when pointed at), for Model, the models of every agent (the agent in use first, the current one checked) that switch the thread when clicked; Enter on Model still opens the full picker; or, for All skills and All commands, the full list with the description of the one in focus in a second rounded card beside it. Typing replaces the menu with matching commands in one grouped list. From the keyboard, Right enters the card of the highlighted row, Up and Down move inside it (the active choice is announced), Enter or Tab picks, and Left or Escape returns to the list. The cards hide below 44rem.
 9. **Empty and preview states.** `EmptyState` is flat with an icon tile; preview-only commands say why they are unavailable.
@@ -408,7 +408,7 @@ The audit's changes are all in the code as of December 2026:
     - Search (Command K) is a fixed 420 px panel, shows the highlighted row with the keyboard-focus fill, uses a message icon for threads, a 28 px Close icon and tabs, shows the running ring in place of the search icon while it works, and lists Pin, Navigate and Open as the same keycap and label.
     - Pane tabs always show their full names. The tab strip scrolls sideways instead of shrinking or cutting a name; the selected tab scrolls into view. An end with more tabs beyond it fades, so a tab partly out of view does not look cut off.
     - A struck name means a deleted file; a file left out of a commit is only dimmed. An empty Files preview uses `EmptyState`.
-    - A failed turn is the danger notice, never bare red text. The plan in the composer's status line and Summary both say "Step N of M" while running. Plan progress marks are 4 px squircles and the update dot is a squircle.
+    - A failed turn is the danger notice, never bare red text. The plan in the composer's status line says "Step N of M" while running. Plan progress marks are 4 px squircles and the update dot is a squircle.
     - Pages an agent draws start from a base stylesheet that gives plain buttons the Yokai look and squircle corners.
     - The terminal falls back to an installed Nerd Font for prompt symbols. Bundling a symbols font is not done yet.
 

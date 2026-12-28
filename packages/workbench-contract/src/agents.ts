@@ -640,7 +640,6 @@ const threadPackage = z.strictObject({
   bundle: z.string().min(1).max(Math.ceil(movedWorkBytes / 3) * 4).regex(/^[A-Za-z0-9+/]+={0,2}$/),
   turns: agentSessionSchema.shape.turns,
 });
-export type ThreadPackage = z.infer<typeof threadPackage>;
 
 export const agentActions = {
   previewThreadMove: { args: z.strictObject({ sessionId: agentSessionId }), result: z.strictObject({ files: z.int().nonnegative() }) },

@@ -8,6 +8,9 @@ import { agentChanged } from '@yokai/workbench-contract/channels';
 import { cloneRepository, originUrl, repositoryKey, repositoryName } from '../src/projects/project-remote';
 import type { IpcHandlers } from '../src/service/receive';
 import { deviceEvent, relayed } from '../src/service/remote/device-view';
+import { MachineLink } from '../src/service/remote/link';
+import type { Machines } from '../src/service/remote/machines';
+import { Relay } from '../src/service/remote/relay';
 
 test('one repository matches however its address is spelled', () => {
   const same = ['git@github.com:acme/site.git', 'https://github.com/acme/site', 'ssh://git@GitHub.com/acme/site.git/'];
@@ -27,6 +30,12 @@ test('an origin is read without its secret, and cloned into a new folder only', 
   git('-C', source, 'commit', '--quiet', '-m', 'first');
   git('-C', source, 'remote', 'add', 'origin', 'https://someone:secret@example.invalid/acme/site.git');
   assert.equal(await originUrl(source), 'https://example.invalid/acme/site.git');
+  // What Yokai was started from may name another repository, which is not this folder's.
+  git('init', '--quiet', path.join(folder, 'other'));
+  process.env.GIT_DIR = path.join(folder, 'other', '.git');
+  context.after(() => { delete process.env.GIT_DIR; });
+  assert.equal(await originUrl(source), 'https://example.invalid/acme/site.git');
+  delete process.env.GIT_DIR;
 
   const parent = path.join(folder, 'Developer');
   assert.equal(await cloneRepository(source, parent), path.join(parent, 'site'));
@@ -60,4 +69,29 @@ test('a paired device neither sees nor drives a thread on another Mac', async ()
   const update = { revision: 3, base: 2, removed: [], machines: view.machines, changed: sessions.map((session) => ({ session })) };
   const event = deviceEvent(agentChanged, update) as typeof update;
   assert.deepEqual([event.changed.map(({ session }) => session.id), event.machines], [['here'], undefined]);
+});
+
+test('cancelling a new thread on another Mac reaches that Mac until the request is over', async (context) => {
+  const calls: string[] = [];
+  let created!: (sessionId: string) => void;
+  context.mock.method(MachineLink.prototype, 'call', async (action: string, args: { requestId?: string }) => {
+    calls.push(`${action} ${args.requestId}`);
+    return action === 'createAgentSession' ? new Promise((resolve) => { created = resolve; }) : null;
+  });
+  context.mock.method(MachineLink.prototype, 'refresh', async () => {});
+  const machines = {
+    changed: () => {}, list: () => [{ id: 'm', name: 'Studio', host: '127.0.0.1', port: 1, fingerprint: 'A'.repeat(64) }], token: async () => 'token',
+  } as unknown as Machines;
+  const relay = new Relay({ machines, localProjects: async () => [], confirm: async () => false, changed: () => {}, retryMs: 60_000 });
+  context.after(() => relay.close());
+  await relay.sync();
+
+  const cancel = () => relay.route('cancel', { requestId: 'r' });
+  assert.equal(cancel(), undefined);
+  const creating = relay.route('createAgentSession', { machineId: 'm', provider: 'codex', requestId: 'r' } as never)!();
+  await cancel()!();
+  created('thread');
+  assert.equal(await creating, 'thread');
+  assert.equal(cancel(), undefined, 'nothing is left to cancel');
+  assert.deepEqual(calls, ['createAgentSession r', 'cancel r']);
 });

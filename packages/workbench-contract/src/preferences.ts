@@ -120,8 +120,8 @@ export const preferenceActions = {
   deleteAllThreads: { args: z.undefined(), result: count },
   copyDiagnostics: { args: z.undefined(), result: z.null() },
   testNotification: { args: z.undefined(), result: z.null() },
-  /** `editor` defaults to the saved one; `folder` shows the file in the system's file manager. */
-  openInEditor: { args: z.strictObject({ scope, path: z.string().min(1).max(preferenceLimits.folderPath), editor: z.union([editorId, z.literal('folder')]).optional() }), result: z.null() },
+  /** With no `path`, every folder of the scope. `editor` defaults to the saved one; `folder` shows it in the system's file manager. */
+  openInEditor: { args: z.strictObject({ scope, path: z.string().min(1).max(preferenceLimits.folderPath).optional(), editor: z.union([editorId, z.literal('folder')]).optional() }), result: z.null() },
   /** The editors found on this computer, besides the system's own. */
   listEditors: { args: z.undefined(), result: z.array(z.strictObject({ id: editorId, /** The app's own icon as a PNG, when the system can give it. */ icon: z.string().startsWith('data:image/png;base64,').max(200_000).optional() })) },
 };

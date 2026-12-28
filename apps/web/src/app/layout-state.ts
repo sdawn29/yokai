@@ -18,6 +18,9 @@ interface LayoutState {
   /** What fills the context, in the Summary card. Unset until chosen, so the card decides by its room. */
   breakdownOpen?: boolean;
   setBreakdownOpen(open: boolean): void;
+  /** Usage in the Summary card. Unset until chosen, so it opens by itself near a limit. */
+  usageOpen?: boolean;
+  setUsageOpen(open?: boolean): void;
   sidebarWidths: Partial<Record<SidebarSide, number>>;
   utilityTab: WorkspacePaneTab;
   utilityFile: 'readme' | 'manifest';
@@ -104,6 +107,7 @@ export const useLayout = create<LayoutState>()(persist((set) => ({
   setHomeRightOpen: (homeRightOpen) => set({ homeRightOpen }),
   setSummaryOpen: (summaryOpen) => set({ summaryOpen }),
   setBreakdownOpen: (breakdownOpen) => set({ breakdownOpen }),
+  setUsageOpen: (usageOpen) => set({ usageOpen }),
   setSidebarWidth: (side, width) => set(({ sidebarWidths }) =>
     sidebarWidths[side] === width ? {} : { sidebarWidths: { ...sidebarWidths, [side]: width } }),
   resetSidebarWidths: () => set({ sidebarWidths: {} }),

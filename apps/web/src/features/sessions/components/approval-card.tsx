@@ -32,7 +32,7 @@ export function PendingApproval({ approval, provider, disabled, stop, kept, onAn
   // Without a layout of its own a request is named by what the agent called it.
   const said = view ? [view.requester, view.reason, ...view.notes ?? []].filter(Boolean).join(' · ') : plan ? '' : description;
 
-  return <Card dock label="Approval required" className="reveal-detail min-h-0" icon={phone ? <Spirit mood="needs" size={40} /> : <TriangleAlertIcon size={16} className="shrink-0 text-caution" />}
+  return <Card dock label="Approval required" tabIndex={-1} className="reveal-detail ui-focus-delegate min-h-0" icon={phone ? <Spirit mood="needs" size={40} /> : <TriangleAlertIcon size={16} className="shrink-0 text-caution" />}
     title={title} actions={stop}
     meta={<>
       <span className={phone ? '' : 'sr-only'}><span className="sr-only">Asked by </span>{agentProviderNames[provider]}</span>

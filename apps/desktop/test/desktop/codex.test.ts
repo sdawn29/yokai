@@ -478,6 +478,7 @@ test('Codex shows what is used of its plan, and its context by how it was counte
   // Over the chat the breakdown waits to be asked for. Once the side pane shuts the chat makes room, and it is there.
   await button('Summary').click();
   const breakdown = page.getByRole('region', { name: 'Usage', exact: true });
+  await breakdown.getByRole('button', { name: 'Usage: Context 40% used', expanded: false }).click();
   await breakdown.getByRole('button', { name: /^Context/, expanded: false }).waitFor();
   await page.keyboard.press('Meta+Alt+B');
   await breakdown.getByRole('button', { name: /^Context/, expanded: true }).waitFor();

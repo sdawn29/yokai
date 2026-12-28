@@ -28,7 +28,7 @@ export class GrokWork extends WorkRows {
         owner: event.subagent_type.slice(0, label), task: event.description.slice(0, workText), canStop: true,
       });
     } else if (event.sessionUpdate === 'subagent_progress') {
-      this.change(event.subagent_id, { progress: `${event.tool_call_count} tool calls` });
+      this.change(event.subagent_id, { progress: event.tool_call_count === 1 ? '1 tool call' : `${event.tool_call_count} tool calls` });
     } else if (event.sessionUpdate === 'subagent_finished') {
       this.change(event.subagent_id, {
         status: event.status === 'completed' ? 'completed' : event.status === 'cancelled' ? 'stopped' : 'failed',

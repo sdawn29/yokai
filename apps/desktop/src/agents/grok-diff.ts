@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { z } from 'zod';
 import { agentActivityLimits } from '@yokai/workbench-contract';
+import { textLines } from './line-diff';
 
 const line = z.number().int().positive().optional().catch(undefined);
 const diffContent = z.object({
@@ -18,12 +19,6 @@ const diffContent = z.object({
 });
 
 interface Hunk { before: string[]; after: string[]; oldLine: number; newLine: number }
-
-function lines(text: string) {
-  if (!text) return [];
-  const all = text.split('\n');
-  return text.endsWith('\n') ? all.slice(0, -1) : all;
-}
 
 /**
  * The edits of one turn as a unified diff, one hunk per edit in the order they were made. Grok Build sends the
@@ -44,11 +39,11 @@ export class GrokTurnDiff {
       const meta = diff._meta;
       const hunks: Hunk[] = meta?.details?.length
         ? meta.details.map((edit) => ({
-          before: lines(edit.old_string && (edit.line_prefix ?? '') + edit.old_string),
-          after: lines(edit.new_string && (edit.line_prefix ?? '') + edit.new_string),
+          before: textLines(edit.old_string && (edit.line_prefix ?? '') + edit.old_string),
+          after: textLines(edit.new_string && (edit.line_prefix ?? '') + edit.new_string),
           oldLine: edit.old_line ?? 1, newLine: edit.new_line ?? 1,
         }))
-        : [{ before: lines(diff.oldText ?? ''), after: lines(diff.newText), oldLine: meta?.old_line ?? 1, newLine: meta?.new_line ?? 1 }];
+        : [{ before: textLines(diff.oldText ?? ''), after: textLines(diff.newText), oldLine: meta?.old_line ?? 1, newLine: meta?.new_line ?? 1 }];
       const relative = path.relative(this.workspace, path.resolve(this.workspace, diff.path));
       const file = relative.startsWith('..') || path.isAbsolute(relative) ? diff.path : relative;
       return [{ file: file.split(path.sep).join('/'), hunks: hunks.filter(({ before, after }) => before.length || after.length) }];

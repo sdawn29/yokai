@@ -35,13 +35,21 @@ export function Spirit({ working, mood, size = 16 }: { working?: 'read' | 'edit'
   </svg>;
 }
 
+const runningCall = (turn: AgentTurnView) => [...turn.toolCalls ?? []].reverse().find(({ status }) => status === 'in_progress');
+
+/** What a running turn is doing, in a few words. */
+export function Doing({ turn }: { turn: AgentTurnView }) {
+  const writing = useWriting(turn);
+  const call = runningCall(turn);
+  return call ? <ToolLabel bare call={call} /> : writing ? 'Writing' : 'Thinking';
+}
+
 /** What is happening now, at the top of a phone's message box, where it stays in view however far up the thread is read. */
 export function LiveStrip({ turn, onOpen }: { turn: AgentTurnView; onOpen(): void }) {
-  const writing = useWriting(turn);
-  const call = [...turn.toolCalls ?? []].reverse().find(({ status }) => status === 'in_progress');
+  const call = runningCall(turn);
   return <PlainButton onClick={onOpen} className="flex min-h-control w-full min-w-0 items-center gap-3 px-2 text-start text-xs">
     <Spirit size={26} working={call && (call.kind ?? 'other')} />
-    <span className="min-w-0 truncate">{call ? <ToolLabel bare call={call} /> : writing ? 'Writing' : 'Thinking'}</span>
+    <span className="min-w-0 truncate"><Doing turn={turn} /></span>
     <Clock since={turn.startedAt} />
   </PlainButton>;
 }
@@ -65,14 +73,20 @@ export function isWaiting({ approval, questions }: AgentTurnView) {
   return approval?.status === 'pending' || Boolean(questions?.some(({ status }) => status === 'pending'));
 }
 
-/** How long the turn has run, once that is worth knowing. */
-export function Clock({ since }: { since?: number }) {
+/** The time since a turn began, by the second. */
+export function useElapsed(since: number | undefined, running = true) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
+    if (!running) return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, []);
-  const elapsed = since === undefined ? 0 : now - since;
+  }, [running]);
+  return since === undefined ? 0 : now - since;
+}
+
+/** How long the turn has run, once that is worth knowing. */
+export function Clock({ since }: { since?: number }) {
+  const elapsed = useElapsed(since);
   return elapsed >= clockAfterMs && <span className="ms-auto shrink-0 text-caption tabular-nums text-subtle">{formatDuration(elapsed)}</span>;
 }
 

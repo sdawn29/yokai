@@ -303,7 +303,7 @@ Pages in a Browser tab are untrusted. Each runs sandboxed and context isolated, 
 
 The service owns preferences in `workbench/preferences.json` and validates every change against a strict schema. Full access cannot be saved as a default.
 
-The renderer can list trusted folders and revoke trust, which stops that folder's runs. It cannot grant trust. Export, delete all, reset and token removal ask through a confirmation or a native folder chooser. Opening a file in an editor takes a thread or project and a path inside its folders, and never hands the file to the system's default handler for execution.
+The renderer can list trusted folders and revoke trust, which stops that folder's runs. It cannot grant trust. Export, delete all, reset and token removal ask through a confirmation or a native folder chooser. Opening in an editor takes a thread or project and a path to a file inside its folders, or no path for the folders themselves, and never hands the file to the system's default handler for execution.
 
 Saved instructions are added to prompts sent to the chosen provider. Notifications carry thread titles. Diagnostics hold versions and provider status, without paths, prompts or tokens. `logs/main.log` records starts and failures and rotates at 512 KB.
 

@@ -99,5 +99,4 @@ export const browserClient: WorkbenchClient = {
     return { ...viewContent.parse(data), revision: 0 };
   }, act: desktopOnly, subscribe: () => () => {} },
   commands: { run: desktopOnly },
-  tools: { run: desktopOnly },
 };

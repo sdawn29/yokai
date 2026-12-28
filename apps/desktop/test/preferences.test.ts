@@ -152,9 +152,11 @@ test('threads export to new files without replacing any', async (context) => {
 });
 
 test('a file opens in an editor, never however the system would open it', () => {
-  assert.deepEqual(editorCommand('system', '/p/run.command', 'darwin'), { file: '/usr/bin/open', args: ['-t', '/p/run.command'] });
-  assert.deepEqual(editorCommand('zed', '/p/a.ts', 'darwin'), { file: '/usr/bin/open', args: ['-a', 'Zed', '/p/a.ts'] });
-  assert.deepEqual(editorCommand('sublime', '/p/a.ts', 'darwin'), { file: '/usr/bin/open', args: ['-a', 'Sublime Text', '/p/a.ts'] });
-  assert.equal(editorCommand('system', '/p/run.sh', 'linux'), undefined);
-  assert.deepEqual(editorCommand('vscode', '/p/a.ts', 'linux'), { file: 'code', args: ['/p/a.ts'] });
+  assert.deepEqual(editorCommand('system', ['/p/run.command'], 'darwin'), { file: '/usr/bin/open', args: ['-t', '/p/run.command'] });
+  assert.deepEqual(editorCommand('zed', ['/p/a.ts'], 'darwin'), { file: '/usr/bin/open', args: ['-a', 'Zed', '/p/a.ts'] });
+  assert.deepEqual(editorCommand('sublime', ['/p/a.ts'], 'darwin'), { file: '/usr/bin/open', args: ['-a', 'Sublime Text', '/p/a.ts'] });
+  assert.equal(editorCommand('system', ['/p/run.sh'], 'linux'), undefined);
+  assert.deepEqual(editorCommand('vscode', ['/p/a.ts'], 'linux'), { file: 'code', args: ['/p/a.ts'] });
+  // Folders of one project open together.
+  assert.deepEqual(editorCommand('zed', ['/p', '/q'], 'darwin'), { file: '/usr/bin/open', args: ['-a', 'Zed', '/p', '/q'] });
 });

@@ -24,6 +24,8 @@ import type { AgentTurn } from '@yokai/workbench-contract';
 import { defaultCommitPrompt, actionSchemas, viewContent, agentActivityLimits, agentLimits, agentSessionSchema, agentUpdateSchema, agentViewSchema, applyAgentUpdate, defaultPreferences, diffAgentSnapshot, openPaneTabs, retainTabFiles, agentSnapshotSchema, changedFiles, modelSettingsFromCatalog, projectSkillLimits, YokaiError } from '@yokai/workbench-contract';
 import { codexAgent } from '../src/agents/codex-adapter';
 import { previewCodex } from '../src/agents/codex-models';
+import type { TurnContext } from '../src/agents/adapter';
+import { codexEvents } from '../src/agents/codex-events';
 import { CodexWork, terminal } from '../src/agents/codex-work';
 import { acpThread } from '../src/agents/acp-thread';
 import { grokAgent, previewGrok } from '../src/agents/grok-adapter';
@@ -1263,6 +1265,17 @@ test('an agent lists every command it offers before any prompt', async (context)
   const names = (await adapter.discoverCommands!()).map(({ name }) => name);
   assert.equal(names.length, 203);
   assert.deepEqual(names.slice(0, 3), ['compact', 'review', 'plugin:' + 'long-skill-name-'.repeat(6)]);
+});
+
+test('a Codex search without its words shows the command it ran', () => {
+  const titles: string[] = [];
+  const events = codexEvents({ signal: new AbortController().signal, requestApproval: async () => 'denied', emitText: () => {},
+    emitTool: ({ title }) => { titles.push(title ?? ''); } } satisfies TurnContext, new CodexWork());
+  for (const query of ['alpha', null]) {
+    events.notify('item/started', { item: { type: 'commandExecution', id: String(query), command: 'rg --files', status: 'inProgress',
+      commandActions: [{ type: 'search', path: null, query }] } }, 'main', 'main');
+  }
+  assert.deepEqual(titles, ["Search for 'alpha'", 'rg --files']);
 });
 
 test('Codex scopes background output and stop requests to known sessions and live commands', async () => {

@@ -307,7 +307,7 @@ lines.on('line', (line) => {
       if (text === 'delegate') {
         session({ sessionUpdate: 'subagent_spawned', subagent_id: 'other', subagent_type: 'explore', description: 'Elsewhere' }, undefined, 'another-session');
         session({ sessionUpdate: 'subagent_spawned', subagent_id: 'sub-1', subagent_type: 'explore', description: 'Count the files' });
-        session({ sessionUpdate: 'subagent_progress', subagent_id: 'sub-1', tool_call_count: 2 });
+        for (const count of [1, 2]) session({ sessionUpdate: 'subagent_progress', subagent_id: 'sub-1', tool_call_count: count });
         session({ sessionUpdate: 'subagent_spawned', subagent_id: 'sub-2', subagent_type: 'explore', description: 'Read the notes' });
         session({ sessionUpdate: 'subagent_finished', subagent_id: 'sub-2', status: 'completed', output: 'Read them.' });
         session({ sessionUpdate: 'task_backgrounded', task_id: 'task-1', command: 'npm start' }, '_x.ai/task_backgrounded');

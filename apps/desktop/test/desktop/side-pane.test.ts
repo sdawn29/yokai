@@ -634,7 +634,20 @@ test('Summary shows where the thread works and what its last turn did', { timeou
   await folders.getByText('summary-work', { exact: true }).waitFor();
   assert.equal(await folders.getByRole('listitem').count(), 1);
   await card.getByText('Mock', { exact: true }).waitFor();
-  await card.getByText('1 file not committed').waitFor();
+  await card.getByRole('button', { name: 'Review 1 uncommitted file' }).waitFor();
+  // The project's folders open together, here in the file manager. An editor is never started by a test.
+  await application.evaluate(({ shell }) => {
+    shell.showItemInFolder = (shown) => { (globalThis as { shown?: string }).shown = shown; };
+  });
+  await card.getByRole('button', { name: 'Choose editor' }).click();
+  await page.getByRole('menuitem', { name: 'Editor settings' }).waitFor();
+  await page.getByRole('menuitem', { name: /^Show in/ }).click();
+  let shown: string | undefined;
+  for (let tries = 0; !shown && tries < 50; tries++) {
+    await delay(100);
+    shown = await application.evaluate(() => (globalThis as { shown?: string }).shown);
+  }
+  assert.equal(path.basename(shown ?? ''), 'source');
   // With the right sidebar shut there is room, so the chat moves over and the card covers none of it.
   const [composer, bounds] = [await page.getByRole('textbox', { name: 'Message' }).boundingBox(), await card.boundingBox()];
   assert.ok(composer && bounds && composer.x + composer.width <= bounds.x);
@@ -646,10 +659,11 @@ test('Summary shows where the thread works and what its last turn did', { timeou
   // Waiting on an answer puts a dot on the button; the answer itself stays in the chat.
   await page.getByRole('button', { name: 'Summary, waiting for you', exact: true }).waitFor();
   assert.equal(await card.getByRole('button', { name: 'Allow once' }).count(), 0);
-  await page.getByRole('button', { name: 'Allow once' }).click();
   const progress = card.getByRole('region', { name: 'Progress' });
-  await progress.getByText('All steps done').waitFor();
-  await progress.getByText('2 of 2 done').waitFor();
+  await progress.getByText('Needs you').waitFor();
+  await progress.getByRole('button', { name: /Answer$/ }).click();
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Approval required');
+  await page.getByRole('button', { name: 'Allow once' }).click();
   await progress.getByText('Finished').waitFor();
   // Every row hangs on one grid: its icon in one column and its text in the next.
   const columns = await card.locator('[data-row]').evaluateAll((rows) => rows.map((row) => {
@@ -679,6 +693,27 @@ test('Summary shows where the thread works and what its last turn did', { timeou
   await page.keyboard.press('Escape');
   await card.waitFor({ state: 'detached' });
   await page.waitForFunction(() => document.activeElement?.id === 'thread-summary-toggle');
+});
+
+test('Summary on a new thread shows where the agent would work', { timeout: 60_000 }, async (context) => {
+  const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
+  const { application, page } = await launchWorkbench(context, false, false, { prepareProfile: filesProfile(projectId, sessionId, secondId) });
+  await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800));
+  await page.locator('#workbench-sidebar').getByRole('button', { name: 'New thread', exact: true }).click();
+  await page.getByRole('heading', { name: 'Start a conversation' }).waitFor();
+  await page.getByRole('button', { name: 'Summary', exact: true }).click();
+  const card = page.getByRole('region', { name: 'Summary', exact: true });
+  await card.getByText('Mock', { exact: true }).waitFor();
+  assert.equal(await card.getByRole('region', { name: 'Progress' }).count(), 0);
+  // Without a project there is no folder to show or open.
+  assert.equal(await card.getByRole('list', { name: 'Folders' }).count(), 0);
+  assert.equal(await card.getByRole('button', { name: 'Choose editor' }).count(), 0);
+  await page.getByRole('button', { name: 'New thread in File project' }).click();
+  await card.getByRole('list', { name: 'Folders' }).getByText('source', { exact: true }).waitFor();
+  await card.getByRole('button', { name: 'Choose editor' }).waitFor();
+  await page.getByRole('textbox', { name: 'Message' }).fill('Hello');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await card.getByRole('region', { name: 'Progress' }).getByText('Finished').waitFor();
 });
 
 test('the side pane fills the window up to the left sidebar and comes back', { timeout: 40_000 }, async (context) => {

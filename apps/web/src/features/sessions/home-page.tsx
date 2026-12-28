@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useMutation } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { isBrowserTab, isFilesTab, isTerminalTab, openPaneTabs, viewOfTab, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
-import type { AgentProvider, WorkspaceFilesState, WorkspacePaneTab, WorkspaceScope, WorkspaceTerminalTab } from '@yokai/workbench-contract';
+import type { AgentProvider, AgentSessionView, WorkspaceFilesState, WorkspacePaneTab, WorkspaceScope, WorkspaceTerminalTab } from '@yokai/workbench-contract';
 import { Button, CheckIcon, ChevronDownIcon, ChevronRightIcon, Modal, StatusLabel, TerminalIcon, Disclosure, Notice, ConfirmDialog } from '@yokai/ui';
 import { useLayout } from '../../app/layout-state';
 import { PageLoading, PageUnavailable } from '../../app/page-state';
@@ -28,6 +28,7 @@ import { useAgentSnapshot } from './data/agent-queries';
 import { HomeUtility } from './components/home-utility';
 import { ProjectActions } from './components/project-actions';
 import { SummaryButton, SummaryPanel } from './components/summary-panel';
+import type { SummaryStart } from './components/summary-panel';
 import type { ActivityFileRequest } from './components/activity-file-preview';
 import { useSessionPreview } from './preview-state';
 import { sampleSessionSchema, sampleSessions } from './session-preview';
@@ -213,22 +214,24 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     }
   }
 
+  /** A file opens in the Files tab being read, else the first one. */
+  function showFilesTab() {
+    addTab(isFilesTab(utilityTab) && utilityTabs.includes(utilityTab) ? utilityTab : utilityTabs.find(isFilesTab) ?? 'files');
+  }
+
   function openActivityFile(turnId: string, toolCallId: string, path: string, diffLine?: number) {
     if (!agent) return;
     setActivityFile({
       request: { sessionId: agent.id, turnId, toolCallId, path, ...(diffLine === undefined ? {} : { diffLine }) },
       revision: ++activityRevision.current,
     });
-    // The file opens in the Files tab being read, else the first one.
-    const target = isFilesTab(utilityTab) && utilityTabs.includes(utilityTab) ? utilityTab : utilityTabs.find(isFilesTab) ?? 'files';
-    void updateUtility({ open: true, tab: target, tabs: utilityTabs.includes(target) ? utilityTabs : [...utilityTabs, target] });
+    showFilesTab();
   }
 
   function openLinkedFile(path: string, line?: number) {
     if (!scope) return;
     setLinkedFile({ scope, path, ...(line !== undefined && { line }) });
-    const target = isFilesTab(utilityTab) && utilityTabs.includes(utilityTab) ? utilityTab : utilityTabs.find(isFilesTab) ?? 'files';
-    void updateUtility({ open: true, tab: target, tabs: utilityTabs.includes(target) ? utilityTabs : [...utilityTabs, target] });
+    showFilesTab();
   }
 
   const openFile = useRef(openLinkedFile);
@@ -286,12 +289,24 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     setSummaryOpen(false);
     requestAnimationFrame(() => document.getElementById('thread-summary-toggle')?.focus());
   }
-  const summary = workspaceSessionId && agent && scope && !agent.machine ? agent : undefined;
+  /** Brings what the agent asks, or how the turn ended, into view in the chat. */
+  function showInChat() {
+    const asked = document.querySelector<HTMLElement>('.session-composer [data-dock]');
+    if (asked) return asked.focus();
+    const chat = document.querySelector<HTMLElement>('.conversation-scroll');
+    chat?.scrollTo({ top: chat.scrollHeight, behavior: reducedMotion() ? 'auto' : 'smooth' });
+    chat?.focus({ preventScroll: true });
+  }
+  const [draftStart, setDraftStart] = useState<SummaryStart>({});
+  const summary: (SummaryStart & { id: string; session?: AgentSessionView }) | undefined = workspaceSessionId && agent && scope && !agent.machine
+    ? { id: agent.id, session: agent, provider: agent.provider, model: agent.model?.name, scope }
+    : draft && desktop && !phone ? { id: 'new', ...draftStart, scope: draftStart.machine ? undefined : scope } : undefined;
   const summaryLeaving = useLeaving(Boolean(summary) && summaryOpen && !phone, summary?.id, 120);
-  const summaryPanel = summary && (summaryOpen || summaryLeaving) && scope && <SummaryPanel key={`summary:${summary.id}`} session={summary} scope={scope} leaving={summaryLeaving}
+  const summaryPanel = summary && (summaryOpen || summaryLeaving) && <SummaryPanel key={`summary:${summary.id}`} session={summary.session} start={summary} leaving={summaryLeaving}
     onClose={closeSummary} onOpenActivity={(...at) => { if (phone) setSummaryOpen(false); openActivityFile(...at); }}
     onViewChanges={(turnId) => { if (phone) setSummaryOpen(false); viewChanges(turnId); }}
-    onReview={() => { if (phone) setSummaryOpen(false); void reviewUncommitted(); }} />;
+    onReview={() => { if (phone) setSummaryOpen(false); if (workspaceSessionId) void reviewUncommitted(); else showTab('changes'); }}
+    onShow={() => { if (phone) setSummaryOpen(false); requestAnimationFrame(showInChat); }} />;
 
   async function closeUtility() {
     // Focus moves to the button that reopens the pane only when it would otherwise be lost with it.
@@ -391,7 +406,8 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
         <span className="flex max-w-full items-center gap-1 text-xs leading-4 font-semibold"><span className="truncate">{title}</span><ChevronDownIcon size={12} className="shrink-0" /></span>
         {parent && <span className="max-w-full truncate text-caption leading-4 text-subtle">{parent}</span>}
       </span>} /> : undefined}
-    actions={!phone && workspaceSessionId && agent && <>
+    actions={!phone && draft && summary ? <SummaryButton agent={draftStart.provider && { provider: draftStart.provider, machine: draftStart.machine }} open={summaryOpen} waiting={false} onToggle={() => setSummaryOpen(!summaryOpen)} />
+      : !phone && workspaceSessionId && agent && <>
       {waiting ? <StatusLabel indicator="attention" tint>Needs you</StatusLabel>
         : latestAgentTurn?.status === 'running' && <StatusLabel indicator="running" tint>Working</StatusLabel>}
       {desktop && !agent.worktree?.removed && <ProjectActions project={sessionProject} onRun={(command) => {
@@ -401,7 +417,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       }} />}
       <ThreadActions key={agent.id} session={agent} onShow={showTab}
         onError={(message) => setPaneError({ sessionId: agent.id, message })} />
-      {!agent.machine && <SummaryButton session={agent} open={summaryOpen} waiting={waiting} onToggle={() => setSummaryOpen(!summaryOpen)} />}
+      {!agent.machine && <SummaryButton agent={agent} open={summaryOpen} waiting={waiting} onToggle={() => setSummaryOpen(!summaryOpen)} />}
     </>}
     ownScroll={!overview && Boolean(draft || sample || agent)}
     sidebar={<SessionNavigation sessionId={overview ? undefined : sessionId} sessions={agents.data?.sessions ?? []}
@@ -431,7 +447,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     {(agents.data?.historyError ?? projects.error) && <Notice form="strip" actions={desktop && <Button disabled={dataFolder.isPending} onClick={() => dataFolder.mutate()}>Show folder</Button>}>
       {agents.data?.historyError ?? projects.error?.message}{dataFolder.error && ` ${dataFolder.error.message}`}
     </Notice>}
-    {draft && desktop ? <NewThread onCreated={rememberComposer} projects={projects.data ?? []} projectId={projectId}
+    {draft && desktop ? <NewThread onCreated={rememberComposer} onStart={setDraftStart} projects={projects.data ?? []} projectId={projectId}
       draftAgent={draftAgent} grokAvailable={grokAvailable} cursorAvailable={cursorAvailable} codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}
       loading={agents.isPending || projects.isPending} />
       : overview ? project
