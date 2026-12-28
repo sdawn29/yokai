@@ -9,8 +9,8 @@ Use `scripts/shot.mjs`. Do not write another launch script: this one uses the de
 
 ```bash
 pnpm build
-node .Codex/skills/yokai-screenshot/scripts/shot.mjs app --out <scratchpad>/shots
-node .Codex/skills/yokai-screenshot/scripts/shot.mjs mock composer-input --out <scratchpad>/shots --themes dark,light
+node .agents/skills/yokai-screenshot/scripts/shot.mjs app --out <scratchpad>/shots
+node .agents/skills/yokai-screenshot/scripts/shot.mjs mock composer-input --out <scratchpad>/shots --themes dark,light
 ```
 
 - With no `--steps`, `app` takes Home and a finished thread; `mock` takes the page as it opens.

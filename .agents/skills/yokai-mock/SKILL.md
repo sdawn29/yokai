@@ -16,12 +16,12 @@ The user reviews designs as working pages and picks by letter. Until they say to
 
 ## Make the mock
 
-1. Load the `ui-sdk` skill. Read the parts of `docs/DESIGN.md` and `docs/WORKBENCH.md` about this surface (search by heading, not the whole files), and the real component in `apps/web/src`. A redesign starts from what the app shows now.
+1. Load the `ui-sdk` skill. Read the parts of `docs/internals/design.md` and `docs/internals/workbench.md` about this surface (search by heading, not the whole files), and the real component in `apps/web/src`. A redesign starts from what the app shows now.
 2. Look for an earlier mock in `packages/ui/mocks`. Extend it when it is the same surface; do not make a second folder for each round.
 3. For a new one, copy the starter from the repository root and replace every `MOCK_NAME`:
 
    ```bash
-   cp -R .Codex/skills/yokai-mock/assets/template packages/ui/mocks/<name>
+   cp -R .agents/skills/yokai-mock/assets/template packages/ui/mocks/<name>
    ```
 
 4. Build with the components and icons from `packages/ui/src`. If something is missing, compose it from ui-sdk behaviors; do not redraw a shared control.
@@ -54,6 +54,6 @@ These are the corrections the user has had to make most often:
 
 1. Build that design in the app from the same components. Port the behavior, not the mock's sample data or its stage.
 2. Compare the app with the mock using `yokai-screenshot` at the same sizes and themes.
-3. Update `docs/DESIGN.md` if the system changed and `docs/WORKBENCH.md` if behavior changed, and link the mock there.
+3. Update `docs/internals/design.md` if the system changed and `docs/internals/workbench.md` if behavior changed, and link the mock there.
 4. Run `yokai-verify` with the matching desktop areas.
 5. Leave committing to the user unless they ask.

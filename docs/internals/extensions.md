@@ -1,6 +1,6 @@
 # Internal GitLab host
 
-This is a reference for the private GitLab worker and legacy test fixtures. The application no longer supports installing extensions. Use [MCP](MCP.md) for third-party tools. Only the bundled GitLab manifest at its fixed path is eligible for consent or restoration.
+This is a reference for the private GitLab worker and legacy test fixtures. The application no longer supports installing extensions. Use [MCP](mcp.md) for third-party tools. Only the bundled GitLab manifest at its fixed path is eligible for consent or restoration.
 
 ## Runtime contract
 
@@ -57,7 +57,7 @@ A row's `notes` are what is said about it, drawn under it: `id`, `title`, `facts
 
 `context.views.refresh(id)` asks Yokai to render an open view again. Typed text and ticks stay unless the extension sends a different value.
 
-A button with `confirm` asks the person before the extension is called. It does not restrain the extension; see [Security](SECURITY.md).
+A button with `confirm` asks the person before the extension is called. It does not restrain the extension; see [Security](security.md).
 
 A property set to `undefined` makes the whole result invalid; leave it out instead. Input a view receives is limited to what fits one message.
 
@@ -70,13 +70,13 @@ An extension with `"reviews": true` in its manifest may ask the person's connect
 - `context.agents.list()` returns `{ id, label, models?, model? }` for each agent that can review. `models` holds up to 64 of `{ id, label }`, and `model` is the one used when none is named. Both are left out when the agent names no models.
 - `context.agents.review({ folder, commit, agent, model?, instructions, changed }, signal)` resolves to `{ findings, readCheckout }`. A finding is `{ level: 'high' | 'medium' | 'low', file, line?, title, comment }`.
 
-A review ends after 10 minutes. `folder` must be a project folder one of the extension's views was given, and `commit` a full commit id the repository already holds. Yokai asks the person before every run, naming the agent and the model, checks out a clean copy, locks the agent down (see [SECURITY.md](SECURITY.md)) and allows one review at a time. A run takes longer than a view action may, so start it without awaiting and call `views.refresh` when it ends. `instructions` is at most 80,000 characters, and the whole request at most 126 KiB.
+A review ends after 10 minutes. `folder` must be a project folder one of the extension's views was given, and `commit` a full commit id the repository already holds. Yokai asks the person before every run, naming the agent and the model, checks out a clean copy, locks the agent down (see [security.md](security.md)) and allows one review at a time. A run takes longer than a view action may, so start it without awaiting and call `views.refresh` when it ends. `instructions` is at most 80,000 characters, and the whole request at most 126 KiB.
 
 ## Agent text
 
 An extension with `"writes": true` in its manifest may call `context.agents.write({ instructions }, signal)` and get text back. The trust question says so, and Yokai does not ask again for each call.
 
-Yokai uses the person's helper model if one is chosen, otherwise the agent they last used. The agent is held back as for a review, has an empty folder, every approval is refused, and only `instructions` (at most 80,000 characters) reaches it. A call ends after 60 seconds, one runs at a time, and the answer is at most 8,000 characters. It can take longer than a view action may, so start it without awaiting and call `views.refresh` when it ends. See [SECURITY.md](SECURITY.md#agent-text).
+Yokai uses the person's helper model if one is chosen, otherwise the agent they last used. The agent is held back as for a review, has an empty folder, every approval is refused, and only `instructions` (at most 80,000 characters) reaches it. A call ends after 60 seconds, one runs at a time, and the answer is at most 8,000 characters. It can take longer than a view action may, so start it without awaiting and call `views.refresh` when it ends. See [security.md](security.md#agent-text).
 
 ## Authenticated reads on macOS
 
@@ -105,11 +105,11 @@ context.commands.register('publisher.sample.identity', async ({ getAuthenticated
 
 After trusting the folder, open its extension page and choose **Set token**. The native dialog shows the exact approved endpoint. Enter a read-only bearer token issued for that service. The command is available from the command palette. Use **Remove token** on the extension page to revoke local access. Credential entries are bound to the Electron profile, canonical folder, extension ID, command ID, and endpoint. Trust the same folder after restarting to reuse its token. If you move the folder or change its command or endpoint, remove the old token before the change or use Keychain Access to remove the old entry.
 
-The service sends a single GET, requires an `application/json` response of at most 16 KiB, and rejects redirects. Use an endpoint that returns data intended for your extension. Callers should validate the response fields before displaying or storing them. [Security](SECURITY.md#extension-credentials)
+The service sends a single GET, requires an `application/json` response of at most 16 KiB, and rejects redirects. Use an endpoint that returns data intended for your extension. Callers should validate the response fields before displaying or storing them. [Security](security.md#extension-credentials)
 
 ## Authenticated read tools
 
-To authorize one tool instead of a command, declare its ID in `credential.tool` and set its `sideEffects` to `read`. Use a fixed HTTPS origin and a path template whose placeholders occupy entire segments. Names such as `{owner}` refer to top-level fields in the original tool input. The service allows only bounded unreserved strings or positive safe integers as substitutions. An optional literal query in the manifest stays fixed for every invocation. Keep credentials out of the endpoint and query. Declare a JSON media type in `credential.accept.json` and add `credential.accept.text` if the tool also needs text. See the [GitHub manifest](../extensions/github/yokai.json) and [Jira manifest](../extensions/jira/yokai.json).
+To authorize one tool instead of a command, declare its ID in `credential.tool` and set its `sideEffects` to `read`. Use a fixed HTTPS origin and a path template whose placeholders occupy entire segments. Names such as `{owner}` refer to top-level fields in the original tool input. The service allows only bounded unreserved strings or positive safe integers as substitutions. An optional literal query in the manifest stays fixed for every invocation. Keep credentials out of the endpoint and query. Declare a JSON media type in `credential.accept.json` and add `credential.accept.text` if the tool also needs text. See the [GitHub manifest](../../test-fixtures/github/yokai.json) and [Jira manifest](../../test-fixtures/jira/yokai.json).
 
 The user configures the credential from the extension page and runs the tool from the extension's **Tools** tab. The handler may call `getAuthenticatedJson()` and `getAuthenticatedText()` up to three times in sequence against the resolved endpoint. JSON and text are limited to 96 KiB and 60 KiB respectively. The optional tool `resultText` declaration names a string field and display title for text such as a diff. Other result fields remain visible as JSON. A handler can use `ExtensionError` from the SDK to surface an actionable `INVALID_INPUT`, `INVALID_OUTPUT`, or `BUSY` error.
 
@@ -121,10 +121,10 @@ On macOS, an extension that names no `programs` can read only its own folder and
 - Reach a service with a `credential` and `getAuthenticatedJson()`, not `fetch`.
 - The `folder` a view is given names the project; reading it is refused.
 
-An extension that names a program runs with the person's full access. [SECURITY.md](SECURITY.md#extension-sandbox) lists what the sandbox does not cover.
+An extension that names a program runs with the person's full access. [security.md](security.md#extension-sandbox) lists what the sandbox does not cover.
 
 ## Local trust
 
-A folder added in Extensions is scanned one level deep for `yokai.json`; listing runs nothing. Folder discovery reads only the manifest and checks the entry path. The trust question lists the manifest's `programs`, `reviews`, `writes` and `credential` in words; when a changed extension asks again, what it did not ask for before comes first. The folder is loaded after trust confirmation and lazy activation. Trust covers mutable local code in the selected folder and its dependencies for the life of the application. Disabling removes contributions and enabling recreates state on the next invocation. A crash or timeout removes contributions and leaves an error in the Extensions page. See [Security](SECURITY.md) for the boundary.
+A folder added in Extensions is scanned one level deep for `yokai.json`; listing runs nothing. Folder discovery reads only the manifest and checks the entry path. The trust question lists the manifest's `programs`, `reviews`, `writes` and `credential` in words; when a changed extension asks again, what it did not ask for before comes first. The folder is loaded after trust confirmation and lazy activation. Trust covers mutable local code in the selected folder and its dependencies for the life of the application. Disabling removes contributions and enabling recreates state on the next invocation. A crash or timeout removes contributions and leaves an error in the Extensions page. See [Security](security.md) for the boundary.
 
 Packaged extensions, signatures, auto-updates, development reload and a marketplace remain future work.

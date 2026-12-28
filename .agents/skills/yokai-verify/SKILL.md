@@ -8,10 +8,10 @@ description: Run Yokai's lint, typecheck, build and tests, choosing the desktop 
 Lint, typecheck, build and unit tests are quick. The full Electron suite takes 2 to 5 minutes, so run only the areas you changed while working, and the full suite at most once, at the end.
 
 ```bash
-node .Codex/skills/yokai-verify/scripts/check.mjs                                # lint, typecheck, build, unit tests
-node .Codex/skills/yokai-verify/scripts/check.mjs --desktop side-pane,window     # and these Electron test files
-node .Codex/skills/yokai-verify/scripts/check.mjs --desktop-only --desktop side-pane --name "Changes reviews"
-node .Codex/skills/yokai-verify/scripts/check.mjs --desktop all --storybook      # everything
+node .agents/skills/yokai-verify/scripts/check.mjs                                # lint, typecheck, build, unit tests
+node .agents/skills/yokai-verify/scripts/check.mjs --desktop side-pane,window     # and these Electron test files
+node .agents/skills/yokai-verify/scripts/check.mjs --desktop-only --desktop side-pane --name "Changes reviews"
+node .agents/skills/yokai-verify/scripts/check.mjs --desktop all --storybook      # everything
 ```
 
 It always builds first, prints one line per check, and on failure prints the failing tests and the path of the full log. Do not pipe it through `grep` or `tail`. For the full suite, use a 10-minute timeout or run it in the background.
@@ -28,7 +28,7 @@ Start with `git diff --name-only`, then pick by what changed:
 | Replies, tool calls, approvals, attachments | `replies` |
 | Sidebar, window, navigation | `window,history` |
 | Settings, provider setup | `settings` |
-| Codex, Codex, or Grok and Cursor adapters | `codex`, `Codex` or `acp` |
+| Codex, Claude, or Grok and Cursor adapters | `codex`, `claude` or `acp` |
 | Ollama or LM Studio | `local-models` |
 | Worktrees | `worktree` |
 | Phone, pairing, paired Macs | `devices,machines,remote-threads` |
@@ -53,4 +53,5 @@ A new unit test file must be added to the `test` script in its `package.json`, o
 - Tests use fakes. Never install agents, use real credentials or post anything.
 - Do not close a Yokai the user has open. A build replaces the files it loads, so tell the user to restart it to see the change.
 - Two sessions building in this folder at once can break each other. If a build fails in files you did not touch, check `git status` first.
+- If a feature was added, changed or removed, follow the `yokai-docs` skill before saying the work is done.
 - Report what ran, what passed, and what you skipped. For a visible change, also look at it with `yokai-screenshot`.

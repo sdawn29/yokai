@@ -1,0 +1,60 @@
+# Troubleshooting
+
+## An agent is not in the Model menu
+
+Open **Settings → Providers**. It must be **Ready** and switched on. If it is installed but shows **Not installed**, choose its program under **Executable**.
+
+## An agent will not start or answer
+
+- Check that it works by itself in a terminal, with the same account.
+- **Sign in** again in Settings.
+- If a thread cannot reconnect, choose **Retry connection** or **Continue from transcript**.
+
+## The agent asks too often, or not at all
+
+Check the thread's [access level](access-levels.md). A level marked **· asks** is not available for that agent or model. Cursor follows its own configuration, and every agent has allow rules of its own.
+
+## Everything waits
+
+An approval, a question or a plan may be open. Threads that need you are at the top of their project with a question mark. Stop the response if you no longer want it.
+
+## Changed files are missing from a reply
+
+Grok Build and Cursor do not report files changed by shell commands. Look at **Uncommitted** in [Changes](changes-and-git.md).
+
+## An MCP server has no tools
+
+Choose **Test connection** in its menu. Then check:
+
+- its secret is set, or that you are signed in
+- its program is on your login shell's `PATH`, or use a full path
+- it is on for this project and thread
+- **Offer MCP tools to agents** is on
+
+Then start a new thread if the tools still do not appear.
+
+## No notifications
+
+Use **Send test** in **Settings → General**. If nothing appears, allow Yokai in macOS System Settings. Check **Do not disturb** in the sidebar options too.
+
+## A phone cannot connect
+
+- Both must be on the same network, and it must allow devices to reach each other. Guest networks often do not.
+- Yokai must be running and the Mac awake.
+- Make a new code: each works once, for 5 minutes.
+
+## Git cannot push or pull
+
+Yokai never asks for a Git password. Run the command it shows in the terminal to sign in, then try again.
+
+## Yokai says it is already running
+
+The desktop app and the [background service](cli.md) cannot run together. Quit one, or run `pnpm yokai uninstall`.
+
+## Yokai does not start after an update
+
+Install and build again, as in [Update Yokai](install.md#update-yokai).
+
+## Report a problem
+
+In **Settings → Data and support**, use **Copy diagnostics** and open the **Logs** folder.

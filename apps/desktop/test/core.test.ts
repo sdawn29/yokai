@@ -334,7 +334,7 @@ test('the native loop excludes write tools, rejects invalid calls and bounds rep
     supportsTools: async () => true,
     async reply(messages, tools) {
       rounds++;
-      if (rounds <= 2) assert.deepEqual(tools.map(({ name }) => name), ['yokai_tool_1', 'show_html']);
+      if (rounds <= 2) assert.deepEqual(tools.map(({ name }) => name), ['yokai_tool_1', 'show_html', 'yokai_docs']);
       if (rounds === 2) {
         assert.deepEqual(messages.slice(-3).map(({ text }) => text), ['Invalid tool arguments.', 'Tool unavailable.', '{"ok":true}']);
       }
@@ -396,8 +396,8 @@ test('ACP MCP scopes catalog and calls to the authenticated session and active t
   context.after(() => client.close());
   await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: requestHeaders } }));
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(({ title }) => title), ['Show HTML', 'Echo']);
-  const call = (text: string | number) => client.callTool({ name: tools[1]!.name, arguments: { text } });
+  assert.deepEqual(tools.map(({ title }) => title), ['Show HTML', 'Yokai docs', 'Echo']);
+  const call = (text: string | number) => client.callTool({ name: tools[2]!.name, arguments: { text } });
   assert.equal((await call('idle')).isError, true);
 
   const approvals: unknown[] = [];
@@ -413,7 +413,7 @@ test('ACP MCP scopes catalog and calls to the authenticated session and active t
   assert.equal((await call('first')).isError, undefined);
   assert.equal((await call('second')).isError, undefined);
   enabled = false;
-  assert.deepEqual((await client.listTools()).tools.map(({ name }) => name), ['show_html']);
+  assert.deepEqual((await client.listTools()).tools.map(({ name }) => name), ['show_html', 'yokai_docs']);
   assert.equal((await call('disabled')).isError, true);
   enabled = true;
   for (let used = 4; used < agentToolLimits.toolCalls; used++) await call(3);

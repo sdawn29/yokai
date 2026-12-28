@@ -107,9 +107,9 @@ test('browser tools are offered only with a window, take turns and return pictur
   context.after(() => client.close());
   await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: Object.fromEntries(headers.map(({ name, value }) => [name, value])) } }));
   const names = async () => (await client.listTools()).tools.map(({ name }) => name);
-  assert.deepEqual(await names(), ['show_html', ...browserTools.map(({ name }) => name)]);
+  assert.deepEqual(await names(), ['show_html', 'yokai_docs', ...browserTools.map(({ name }) => name)]);
   window = false;
-  assert.deepEqual(await names(), ['show_html']);
+  assert.deepEqual(await names(), ['show_html', 'yokai_docs']);
 
   let running = 0;
   const end = mcp.beginTurn({ ...turn([]).context, signal: lifetime.signal, browser: { refused: new Set(), allow: () => {}, async act() {

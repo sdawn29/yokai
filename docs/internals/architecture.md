@@ -96,7 +96,7 @@ A thread moves in either direction with `moveThread`, which the desktop arranges
 
 A new project thread of an external agent may ask for its own checkouts (`createAgentSession` with `worktree`). The service runs `git worktree add` from the current commit of every repository with a commit that holds one of the project's folders, under `~/.yokai/worktrees/<repository>/<id>`. All of them are on one branch, `yokai/<name>`, named from a few words of the first message, with a number when any of the repositories has that branch already (`projects/worktree.ts`). Other folders are worked in where they are. If one checkout fails, those already made are removed. The thread keeps its project; wherever its folders are read, those in a copied repository are swapped for the same folders in its checkout, so the agent, Files, Changes, Git and Terminal all work there. Uncommitted and ignored files stay in the original. A fork shares its source's checkouts. The window is told only the branch, and `readRepositories` marks the copied ones. A new thread's **Run in** button offers **Local** or **New worktree** for a project with a committed repository. If making them fails or is cancelled, the checkouts and branches already made are removed.
 
-Each worktree records the branch and commit it was made from. `readRepositories` adds how far a copied repository is ahead of and behind that branch, `readWorkspaceChanges` with `base` compares with the commit where they parted, and the `merge` action (`projects/worktree-merge.ts`) brings the work back: the base is merged into the checkout, then the base is fast-forwarded. `readThreadWorktree` reports what removing would delete or keep, `removeWorktree` removes the checkouts and records their commits, and `restoreWorktree` makes them again at the same path. All three name only the session. Removal is checked again in the service, whatever the window showed, and closes the thread's terminals first. A thread whose worktree is removed cannot take a turn, and one shared with a fork is removed for both. See [GIT.md](GIT.md#finishing-a-worktree).
+Each worktree records the branch and commit it was made from. `readRepositories` adds how far a copied repository is ahead of and behind that branch, `readWorkspaceChanges` with `base` compares with the commit where they parted, and the `merge` action (`projects/worktree-merge.ts`) brings the work back: the base is merged into the checkout, then the base is fast-forwarded. `readThreadWorktree` reports what removing would delete or keep, `removeWorktree` removes the checkouts and records their commits, and `restoreWorktree` makes them again at the same path. All three name only the session. Removal is checked again in the service, whatever the window showed, and closes the thread's terminals first. A thread whose worktree is removed cannot take a turn, and one shared with a fork is removed for both. See [git.md](git.md#finishing-a-worktree).
 
 ## A thread's folders
 
@@ -108,13 +108,13 @@ Off by default. When on, the service holds an HTTPS listener on port 47821 (`ser
 
 The page has no preload, so `apps/web/src/platform/remote-bridge.ts` implements the same `DesktopApi`: each operation is a `POST /rpc`, and events arrive on `GET /events` as a server-sent stream. Each stream has a host of its own, carried through its requests by `AsyncLocalStorage`: confirmations, folder and file choices, copy and open-link are sent to that device and drawn by `features/remote`, so they work with the desktop window closed or with no desktop at all. On a device below 640 px the sidebar, page and right pane are three screens in a scroll-snap strip (`app/rooms.ts`). The setting, certificate and paired devices are in `remote/` in the profile. The window manages it through named operations like any other, and Electron main draws the approval question. While it listens, closing the window leaves Yokai running.
 
-`service/headless.ts` runs the same backend with no desktop app and no host, started by a login item that `pnpm yokai install` writes. The `yokai` command talks to it over a Unix socket in the profile's `control/` folder and never opens the data itself; `yokai token` sends a typed token this way, after the service has named where it goes. Both use one profile, so the lock lets only one run. See the designs for [pairing](superpowers/specs/2026-12-23-headless-pairing-design.md) and the [phone client](superpowers/specs/2026-12-24-phone-client-design.md).
+`service/headless.ts` runs the same backend with no desktop app and no host, started by a login item that `pnpm yokai install` writes. The `yokai` command talks to it over a Unix socket in the profile's `control/` folder and never opens the data itself; `yokai token` sends a typed token this way, after the service has named where it goes. Both use one profile, so the lock lets only one run.
 
 ## Private GitLab runtime
 
 Only the bundled GitLab integration can use this host. The other manifests are test fixtures.
 
-The manager validates the manifest before asking for trust, exposes contributions after consent, and coalesces concurrent activation requests. Each active extension runs in a Node process that the service forks from Electron's helper program, not from Yokai's own ([why](SECURITY.md#processes)). It ends itself within about a second if the service dies. The worker receives a validated versioned manifest and binds SDK handlers to the declared IDs. It validates tool inputs and results using synchronous draft-07 JSON Schema and forwards bounded SDK logs.
+The manager validates the manifest before asking for trust, exposes contributions after consent, and coalesces concurrent activation requests. Each active extension runs in a Node process that the service forks from Electron's helper program, not from Yokai's own ([why](security.md#processes)). It ends itself within about a second if the service dies. The worker receives a validated versioned manifest and binds SDK handlers to the declared IDs. It validates tool inputs and results using synchronous draft-07 JSON Schema and forwards bounded SDK logs.
 
 The supervisor uses a five-second deadline for activation and operations. Cancellation rejects the caller and sends an abort signal to the worker. Disabling withdraws contributions immediately and allows up to 750 ms for cleanup before stopping the process. Worker exits, invalid messages and timeouts retire contributions and surface failures. Enabling a failed extension permits a new lazy activation.
 
@@ -150,7 +150,11 @@ The same turn controller drives native model threads. The service connects direc
 
 ## Shared agent tools
 
-Native adapters invoke the [session MCP registry](MCP.md) directly. Codex receives the loopback MCP configuration in the thread request, and Claude Code in the SDK's `mcpServers` option. The ACP adapter supplies a loopback MCP endpoint during session creation or reconnection when the provider advertises HTTP MCP and eligible tools are available. The endpoint starts with a session catalog of up to 16 enabled tools declared side-effect-free with bounded object input schemas. It checks the registry again when listing tools and dispatching calls. Each active ACP prompt allows up to four call attempts and one call in flight. Pending work is cancelled when the prompt ends or the connection closes. Browser tools have limits of their own: 100 calls in a turn, run one after another. The renderer uses the existing conversation and approval contract.
+Native adapters invoke the [session MCP registry](mcp.md) directly. Codex receives the loopback MCP configuration in the thread request, and Claude Code in the SDK's `mcpServers` option. The ACP adapter supplies a loopback MCP endpoint during session creation or reconnection when the provider advertises HTTP MCP and eligible tools are available. Without managed MCP servers the endpoint offers up to 16 enabled tools declared side-effect-free, with bounded object input schemas; [MCP servers](mcp.md) have limits of their own. It checks the registry again when listing tools and dispatching calls. Each response allows up to 64 calls, or 12 for a local model. Calls made together ask one at a time and then run together. Pending work is cancelled when the prompt ends or the connection closes. Browser tools have limits of their own: 100 calls in a turn, run one after another. The renderer uses the existing conversation and approval contract.
+
+Yokai adds two tools of its own that ask for no approval: `show_html`, which draws a page in the reply, and `yokai_docs`.
+
+`yokai_docs` (`apps/desktop/src/agents/yokai-docs.ts`) answers questions about Yokai from the Markdown files in `docs/`. It takes a `query`, a `page` such as `user/worktrees.md#merge-the-work`, or neither for the list. The files are read once, on first use, split at their headings and indexed in an in-memory SQLite FTS5 table. User pages rank above the rest, and the decision log and roadmap below. A long section returns the paragraphs that match, and a long page its list of sections, within the caller's result limit. It finds the folder relative to its own compiled file, since Yokai runs from its source folder; a packaged build would have to include `docs/`.
 
 ## Extension credentials
 
@@ -162,7 +166,7 @@ The service owns the project registry. It resolves directories from the native p
 
 ## Third-party integrations
 
-Use [MCP servers](MCP.md) for GitHub, Jira and other external services. The former pages have been retired.
+Use [MCP servers](mcp.md) for GitHub, Jira and other external services. The former pages have been retired.
 
 ## Project skills
 
@@ -174,7 +178,7 @@ The composer lists direct `.agents/skills/<name>/SKILL.md` entries from the sele
 
 ## Later milestones
 
-The Browser tab of the web preview shows fixture content. In the desktop app it is [a live page](#browser). The service owns upstream MCP clients. Phone and web clients are later steps of the [service](superpowers/specs/2026-12-23-yokai-service-design.md#later-steps).
+The Browser tab of the web preview shows fixture content. In the desktop app it is [a live page](#browser). The service owns upstream MCP clients.
 
 ## Browser
 

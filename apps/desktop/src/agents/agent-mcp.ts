@@ -14,6 +14,7 @@ import { callAgentTool, exposed, toolOptions } from './agent-tools';
 import type { ToolRegistry } from './agent-tools';
 import { browserTools, callBrowserTool, isBrowserTool } from './browser-tools';
 import { callShowHtml, showHtml } from './show-html';
+import { callYokaiDocs, yokaiDocs } from './yokai-docs';
 
 const host = '127.0.0.1';
 const path = '/mcp';
@@ -90,6 +91,8 @@ export async function startAgentMcp(registry: ToolRegistry, lifetime: AbortSigna
         name, title: tool.title, description: definition.description, inputSchema: definition.schema,
       }));
       return { tools: [{ name: showHtml.name, title: 'Show HTML', description: showHtml.description, inputSchema: showHtml.schema,
+        annotations: { readOnlyHint: true, openWorldHint: false } },
+      { name: yokaiDocs.name, title: 'Yokai docs', description: yokaiDocs.description, inputSchema: yokaiDocs.schema,
         annotations: { readOnlyHint: true, openWorldHint: false } }, ...(registry.browser?.() ? browserTools : []), ...tools] };
     });
     mcp.setRequestHandler(CallToolRequestSchema, async ({ params }, { signal: requestSignal }) => {
@@ -117,6 +120,7 @@ export async function startAgentMcp(registry: ToolRegistry, lifetime: AbortSigna
       active.remaining--;
       try {
         const result = params.name === showHtml.name ? callShowHtml(params.arguments, active.context)
+          : params.name === yokaiDocs.name ? callYokaiDocs(params.arguments, agentToolLimits.toolResultBytes)
           : await callAgentTool(options.get(params.name), params.arguments ?? {}, registry, active.context, signal);
         return result.error ? toolError(result.error) : { content: [{ type: 'text', text: result.text }] };
       } catch {

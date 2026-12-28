@@ -1,6 +1,6 @@
 # Frontend design
 
-This is the design system for Yokai's renderer (`apps/web`) and shared UI package (`packages/ui`). It describes the target design that came out of the December 2026 audit and mock review. [WORKBENCH.md](WORKBENCH.md) describes how each workbench feature behaves; this file describes how every surface looks. Where the current code differs, **Changes from today** lists the work.
+This is the design system for Yokai's renderer (`apps/web`) and shared UI package (`packages/ui`). It describes the target design that came out of the December 2026 audit and mock review. [workbench.md](workbench.md) describes how each workbench feature behaves; this file describes how every surface looks. Where the current code differs, **Changes from today** lists the work.
 
 ## Principles
 
@@ -189,9 +189,9 @@ Icons are 16 px. Only chevrons and small status shapes are 12 px. One glyph has 
 - `TextField`, `TextareaField` and `Textarea` use the `inset` fill, 14 px radius and 32 px height. The label sits above in 13 px muted text; a requirement such as *required* or *whole number* follows the label in subtle text.
 - An error draws a danger hairline around the field and a danger message under it.
 - `SegmentedControl` (and `PickerChoices` in the model picker) chooses between two to four options: an `inset` track with the selected segment in `selected` and semibold.
-- `PickerSlider` chooses along an ordered scale, such as effort, as one segment per level: the chosen one `ink`, lower ones `subtle`, higher ones `edge`. It sits in the model picker's settings pane beside the list ([mock](mocks/model-picker.html#J)).
+- `PickerSlider` chooses along an ordered scale, such as effort, as one segment per level: the chosen one `ink`, lower ones `subtle`, higher ones `edge`. It sits in the model picker's settings pane beside the list ([mock](../mocks/model-picker.html#J)).
 - `RangeSlider` sets a number on a continuous scale, such as Contrast, with the number beside it.
-- `ColorField` is a color as a 28 px swatch and as hex text. The swatch opens a picker with a square for shade and a bar for hue ([mock](mocks/color-fields.html), design A). Its handles show their color, so keyboard focus there is an `ink` line instead of a fill. The browser's own color, range and other controls are not used.
+- `ColorField` is a color as a 28 px swatch and as hex text. The swatch opens a picker with a square for shade and a bar for hue ([mock](../mocks/color-fields.html), design A). Its handles show their color, so keyboard focus there is an `ink` line instead of a fill. The browser's own color, range and other controls are not used.
 - `Switch` and `SwitchRow` change settings that apply at once.
 - `Select` and `ActionMenu` open floating lists; a control in the composer's row has no chevron. A choice on a filled control, as in Settings, and the dropdowns that sit among plain text in **Changes** show a 12 px `Chevron`.
 - `Segments` is the ready-made segmented control for short text choices. `SearchField` is 28 px in a sidebar or pane and 32 px on a page (`page`).
@@ -293,7 +293,7 @@ Agent replies are Markdown laid out as a document, with 16 px between blocks, 32
 - **Narrow.** The control row stays on one line. Under 28 rem the model's effort goes and names are cut; under 24 rem access and other chips keep only their glyphs, and full names stay in the tooltips and accessible names. On a phone the branch is in the Workspace header.
 - **Paired Macs.** A thread on a paired Mac has a laptop glyph in its row (**Offline** in place of its age while away) and no summary or extension views. Its Terminal tabs are shells on the other Mac, and its Files and Changes tabs read it, with no **Open in editor** and no **Open pull request**. The status line says why nothing can be sent: connecting or reconnecting, offline, no longer allowed, or signed out. A project missing there offers **Clone to (name)**, which opens a dialog naming the folder and address. A thread at rest moves from its menu (**Continue on (name)**), and a remote one also from **Continue on Local** in the status line; the dialog says how many uncommitted files go and that the original becomes read-only. The original reads **Moved** in its row, and its composer is only the line that says where it went. **Add machine** has `FlatTabs` for **Pairing link** and **Over SSH**; an SSH setup has a dialog of its own with one `Loading` line per step, and on failure a `Notice` with what the other Mac said, **Close** and **Try again**. Mock: `docs/mocks/machines.html`.
 - **Project folders.** The project page lists them as one hairline group under **Folders**, with **Add folders** as an icon button beside the label. A row has the folder's glyph (open for the primary one), its name, **Primary**, where it is, its Git facts and a menu.
-- The model button opens the model picker described in [WORKBENCH.md](WORKBENCH.md).
+- The model button opens the model picker described in [workbench.md](workbench.md).
 - **Shortcut hints.** Every shortcut shown beside an option, in a menu, tooltip, search field, the `/` menu, Search or the send hint, is `Keycaps` from `@yokai/ui`: one 20 px cap per key on the `raised` fill with a 6 px radius, decorative and hidden from assistive technology (the control keeps `aria-keyshortcuts`). macOS shows one cap per modifier symbol and key; other platforms one per word, with no plus signs. Settings / Shortcuts uses the 24 px size, a search field, a selected-fill row while recording, and the same caps for fixed shortcuts. Mock: `docs/mocks/shortcuts-page.html`.
 - **Action menus.** Every `ActionMenu` row has the same columns: 16 px icon, label, a muted current value on a row with choices, keycaps, then a 16 px slot for a tick or chevron, which plain rows keep empty so keycaps end in one place. Rows are 28 px with 8 px padding and gap. Mock: `docs/mocks/sidebar-options.html`.
 - **Prompt history.** Up in an empty field recalls the thread's last prompt, and each further Up goes one older; Down goes back, and past the newest it empties the field. Once the recalled text is edited, Up and Down act normally again. The status line reads `History 2 of 8`. Mock: `docs/mocks/prompt-history.html` (option A).
@@ -302,7 +302,7 @@ Agent replies are Markdown laid out as a document, with 16 px between blocks, 32
 
 The utility pane's tab row holds **Browser** and **Files** as a segmented choice. The tree uses 28 px rows with 4 px of padding around the tree, indented 8 px per level, with a changed file's marker at the end (M and A in positive, D in danger, U and ? in caution; the letter is decorative and hidden from assistive technology, so a file's accessible name stays its name). Mock: `docs/mocks/file-tree.html`. The preview below has its own header (file name, then folder in subtle text) and monospace lines with numbers; a highlighted line uses the positive tint.
 
-A web page ([mock](mocks/browser.html), design A) has a 40 px row with Back, Forward, Reload and the address, whose icon says where the page is (`LaptopIcon` this Mac, `LockIcon` https, `GlobeIcon` the rest). While an agent has the page, a 36 px strip under it holds its logo, its step and **Take over**. A tab is named for its page, with a spinner while it loads or an agent works. The agent's pointer is a dark rounded arrow with a light edge and the bare logo at its lower right. While a page is open, menus and dialogs are solid instead of translucent, as a page's own colors would show through.
+A web page ([mock](../mocks/browser.html), design A) has a 40 px row with Back, Forward, Reload and the address, whose icon says where the page is (`LaptopIcon` this Mac, `LockIcon` https, `GlobeIcon` the rest). While an agent has the page, a 36 px strip under it holds its logo, its step and **Take over**. A tab is named for its page, with a spinner while it loads or an agent works. The agent's pointer is a dark rounded arrow with a light edge and the bare logo at its lower right. While a page is open, menus and dialogs are solid instead of translucent, as a page's own colors would show through.
 
 ### Changes
 
@@ -324,7 +324,7 @@ On a phone (below 640 px, served to a paired device):
 
 ### MCP servers
 
-[Mock](mocks/mcp-tools.html), design A. Settings → Tools uses compact rows with scope selectors and an inline server editor. Keep server names, status, action buttons and switches visible at narrow widths.
+[Mock](../mocks/mcp-tools.html), design A. Settings → Tools uses compact rows with scope selectors and an inline server editor. Keep server names, status, action buttons and switches visible at narrow widths.
 
 ### Settings
 

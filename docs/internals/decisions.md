@@ -2,7 +2,7 @@
 
 ## Use MCP for third-party tools
 
-Keep one service-owned invocation and approval path across the native loop and external agent bridge. Third-party servers use [MCP](MCP.md). GitLab retains the private host for its review UI. The example, GitHub and Jira workers are test fixtures. This supersedes earlier plans for a public extension SDK.
+Keep one service-owned invocation and approval path across the native loop and external agent bridge. Third-party servers use [MCP](mcp.md). GitLab retains the private host for its review UI. The example, GitHub and Jira workers are test fixtures. This supersedes earlier plans for a public extension SDK.
 
 ## Confirmed scope
 
@@ -245,7 +245,7 @@ At the project owner's request, color themes work like Linear's: three values ma
 
 ## The Yokai service (December 23, 2026)
 
-At the project owner's request the backend moved out of Electron main into a process of its own, so that a phone, a browser or a Mac without a screen can use the same backend later. Serving those clients from Electron main would still need the desktop app, and a hidden desktop app would keep Electron on a server. The [design](superpowers/specs/2026-12-23-yokai-service-design.md) records the alternatives and the later steps.
+At the project owner's request the backend moved out of Electron main into a process of its own, so that a phone, a browser or a Mac without a screen can use the same backend later. Serving those clients from Electron main would still need the desktop app, and a hidden desktop app would keep Electron on a server.
 
 - **One runtime.** The service and extensions run on Electron's own Node through `child_process.fork` and `ELECTRON_RUN_AS_NODE`. `utilityProcess` was dropped because only Electron main can start one. This depends on the [`runAsNode` fuse](https://www.electronjs.org/docs/latest/tutorial/fuses), which packaging must leave on.
 - **Which binary.** `fork` in Electron main starts Electron Helper. To the Keychain that is another program, and with throwaway entries macOS asked before it could read what main had saved. With `execPath: process.execPath` the service read and rewrote the entry without a prompt and showed no Dock icon. The alternative, passing secrets through main, would send them over the channel and leave a service without a desktop with nobody to ask. Extensions stay on the helper, so they do not gain that access. Main passes its path, `process.helperExecPath`, which Electron 45.6.1 sets in main but leaves out of its types.
@@ -265,7 +265,7 @@ The owner wants every desktop feature on a phone, looking like the desktop. A se
 
 ## Pairing on the local network only (December 23, 2026)
 
-At the project owner's request, devices connect over the local network and nothing else. Tailscale was designed first and removed. The connection is HTTPS with a self-signed certificate, which costs a browser warning once, rather than plain HTTP, which would let anyone on the network read the token. The certificate is made with the system's OpenSSL, and `uqr` 0.1.3 (MIT, no dependencies) draws the QR code. The control socket is opened only by the headless service, because a socket in the desktop app would let any local program approve a device without a window. The [design](superpowers/specs/2026-12-23-headless-pairing-design.md) records the alternatives and open risks.
+At the project owner's request, devices connect over the local network and nothing else. Tailscale was designed first and removed. The connection is HTTPS with a self-signed certificate, which costs a browser warning once, rather than plain HTTP, which would let anyone on the network read the token. The certificate is made with the system's OpenSSL, and `uqr` 0.1.3 (MIT, no dependencies) draws the QR code. The control socket is opened only by the headless service, because a socket in the desktop app would let any local program approve a device without a window.
 
 The first real phone could not connect: a managed work Mac did not resolve its own `.local` name. Yokai now falls back to the network address in that case. The name stays first because an address changes with the network.
 
@@ -310,3 +310,7 @@ Agents get Yokai's own tools instead of a separate browser MCP server, so the pe
 Codex 0.180.0 asks through `mcpServer/elicitation/request` before a tool that is not read-only. Yokai accepts that for its own server only, which never elicits anything itself, and sets `tool_timeout_sec` so a question can wait for the person. This was read from the generated schema and not yet tried with a signed-in Codex.
 
 A window opened by a page becomes a tab and the opener gets nothing back, so sign-ins that report through a popup may not finish. A tool call of the kind `browse` and an approval of the kind `site` are new in the contract between Macs, so an older Yokai cannot read a thread that has them until it is updated.
+
+## Agents answer from the documentation (December 28, 2026)
+
+`docs/` is split by reader into `user/`, `internals/` and `operations/`, and agents search it with one built-in tool, `yokai_docs`. A tool, rather than text in the briefing, costs a thread nothing until someone asks about Yokai. It reads the files in the checkout, so an answer matches the version that is running and needs no network. Search is SQLite's own full-text index, which `node:sqlite` already provides; embeddings would add a model and a download for a few dozen pages. One tool with two optional inputs, rather than separate search and read tools, keeps the list every agent carries short. Grok Build and Cursor decide for themselves whether to ask before it runs, as for `show_html`.

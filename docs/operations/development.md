@@ -1,0 +1,54 @@
+# Development
+
+## Set up
+
+Use Node.js 24.14.1 or newer and pnpm 12.9.1, in a desktop session.
+
+```bash
+pnpm install --frozen-lockfile
+```
+
+```bash
+pnpm build
+```
+
+```bash
+pnpm start
+```
+
+Electron downloads its platform binary on first launch. Fetch it ahead of time with `pnpm --filter @yokai/desktop exec install-electron`.
+
+There is no watch mode for the app: build, then restart it to see a change.
+
+## Where things are
+
+| Folder | Holds |
+|---|---|
+| `apps/desktop` | Electron main process, preload, the Node service, agent adapters and the `yokai` command |
+| `apps/web` | The React interface, drawn by the desktop app and served to paired devices |
+| `packages/workbench-contract` | The types and validation shared by the service and the interface |
+| `packages/ui` | Shared components and the theme |
+| `packages/sdk` | The private SDK for the GitLab worker |
+| `extensions/gitlab` | The bundled GitLab integration |
+| `test-fixtures` | Extensions used only by tests |
+| `docs` | This documentation and the design mocks |
+
+[Architecture](../internals/architecture.md) explains how they fit together. [AGENTS.md](../../AGENTS.md) has the rules for changes.
+
+## Work on the interface
+
+Review the interface in the Electron app, never in a browser on its own: the web package depends on the desktop bridge. Shared components have Storybook:
+
+```bash
+pnpm storybook
+```
+
+New or changed screens start as a mock under `docs/mocks`. See [Design system](../internals/design.md), the [web package guide](../../apps/web/README.md) and the [UI package guide](../../packages/ui/README.md).
+
+## Without a real agent
+
+Choose **Mock agent** in the **Model** menu. It streams fixed replies, and its **Scenario** menu simulates an approval or a failure, with no account or network.
+
+## Local models
+
+Ollama and LM Studio are off. To work on them, set `offeredNativeAgents` in `packages/workbench-contract/src/agents.ts` to `nativeAgentProvider.options` and rebuild. [Local models](../user/providers-local-models.md) describes how they behave.

@@ -1,17 +1,17 @@
 # Git workflow
 
-Status: built on December 17, 2026, except [what is left](#what-is-left). Mocks: [mocks/changes-redesign.html](mocks/changes-redesign.html), [mocks/composer-branch.html](mocks/composer-branch.html).
+Status: built on December 17, 2026, except [what is left](#what-is-left). What a person does with it is in [Changes and Git](../user/changes-and-git.md) and [Worktrees](../user/worktrees.md). Mocks: [mocks/changes-redesign.html](../mocks/changes-redesign.html), [mocks/composer-branch.html](../mocks/composer-branch.html).
 
 The **Changes** tab and the composer's **Where it runs** panel let a person review, commit, push, switch branches, undo and open a pull request without leaving Yokai.
 
 ## Where it lives
 
-Git is part of the **Changes** tab. The desktop has one layout at every width; a paired phone has a bar of actions over its dock and sheets for the tree and the commit message ([mocks/changes-mobile.html](mocks/changes-mobile.html)).
+Git is part of the **Changes** tab. The desktop has one layout at every width; a paired phone has a bar of actions over its dock and sheets for the tree and the commit message ([mocks/changes-mobile.html](../mocks/changes-mobile.html)).
 
 - **No repository:** **Last turn** still shows the agent's reported edits and opens by default. **Uncommitted** and **Commits** show **Not a Git repository** with **Initialize Git**, which runs `git init` only when the person clicks it. The branch, **Commit** and **Discard changes** are hidden. Every file then shows as added until the first commit, and the actions that need a remote or a commit are disabled.
 - **Several folders:** **Uncommitted** has one section for each folder: the files it includes, its branch, one button for its next step (**Commit**, **Push**, **Pull**, **Publish branch**, **Open pull request** or **Initialize Git**) and a menu of the rest. Each folder commits by itself; there is no commit across repositories. Folders with changes come first, then those with commits to push, and the order holds while the tab is open. A folder name used twice says where each is. **Last turn**, **Commits** and a paired phone show one folder at a time, chosen from a dropdown before the branch. One repository has neither sections nor a dropdown.
 - **Several folders, none in Git:** **Uncommitted** and **Commits** show **No Git repositories** and list each folder with its own **Initialize Git**. There is no button to initialize them all. The composer shows no branch, and its panel lists the folders.
-- **Composer:** the button for where a thread runs names the branch when every repository is on the same one, or the number of folders (**4 folders**) when they differ. Its panel lists the folders, each with its branch and changed count, leading to that repository's branches, or **Initialize Git**. While an agent runs the panel still opens but nothing is switched. With **New worktree** chosen, and in a thread that runs in one, a folder without a copy is marked **Edited in place**; before the first message the status line names those folders too. A worktree goes by its name. Folders inside one repository share a row. Mocks: [mocks/composer-one.html](mocks/composer-one.html), [mocks/project-folders.html](mocks/project-folders.html).
+- **Composer:** the button for where a thread runs names the branch when every repository is on the same one, or the number of folders (**4 folders**) when they differ. Its panel lists the folders, each with its branch and changed count, leading to that repository's branches, or **Initialize Git**. While an agent runs the panel still opens but nothing is switched. With **New worktree** chosen, and in a thread that runs in one, a folder without a copy is marked **Edited in place**; before the first message the status line names those folders too. A worktree goes by its name. Folders inside one repository share a row. Mocks: [mocks/composer-one.html](../mocks/composer-one.html), [mocks/project-folders.html](../mocks/project-folders.html).
 - **Heading:** the branch and how far it is ahead or behind, and one button for the next step (**Commit**, **Push**, **Pull**, **Continue**, **Open pull request**). Every other action (fetch, pull, push, open pull request, stash, apply stash, commit to a new branch, commit and push) is an icon button beside it, shown when it applies. On a tree with uncommitted files, **Apply latest stash** is in the three-dot menu.
 - **Files:** an accordion, each row with a checkbox that includes the file in the commit. All files start included except new files nothing tracks yet.
 - **Compared with main:** only in a thread that runs in a worktree. It shows all the thread's work since it left the branch it started from, and opens by default once everything is committed. See [Finishing a worktree](#finishing-a-worktree).
@@ -21,7 +21,7 @@ Git is part of the **Changes** tab. The desktop has one layout at every width; a
 - **Commit:** the button opens the message under the heading, with **Cancel** and **Commit**.
 - **Keys**, only while the tab has focus and never while typing: J and K move between files, X includes or excludes, C writes the message, T shows the tree.
 
-An empty message asks the thread's agent to write one, and **Write message** puts it in the box to read or change first. What the agent is asked can be changed in **Settings → Instructions → Commit message prompt**. With no thread, the message is required.
+An empty message asks the thread's agent to write one, and **Write the message now** puts it in the box to read or change first. What the agent is asked can be changed in **Settings → Instructions → Commit message prompt**. With no thread, the message is required.
 
 There is no staging area. Each changed file has a checkbox, and **Commit** records the checked files as they are on disk. A file that was partly staged elsewhere is marked, because committing it includes all of it.
 
@@ -42,7 +42,7 @@ Creating a pull request from inside Yokai belongs in the GitHub and GitLab exten
 
 ## Finishing a worktree
 
-Mock: [mocks/worktree-finish.html](mocks/worktree-finish.html).
+Mock: [mocks/worktree-finish.html](../mocks/worktree-finish.html).
 
 - **Merge into main** is the next step once a worktree's files are committed. It opens a form under the heading (a sheet on a phone): **Keep commits** or **Squash**, a message when squashing, and **Remove worktree after merging**, which starts on. With the message empty, the thread's agent writes it from all of the thread's work.
 - If main has moved, it is merged into the worktree first. A conflict is therefore resolved in the worktree, and main does not change until the result is ready. Main then only moves forward; nothing is forced.
@@ -84,7 +84,7 @@ Mock: [mocks/worktree-finish.html](mocks/worktree-finish.html).
 - Paths must sit inside the repository and one of the workspace's folders, follow `--` and are read literally. Branch names pass `git check-ref-format`.
 - One write runs per repository at a time.
 - A finished action answers `done`, `rejected`, `sign-in`, `conflict`, `dirty` or `failed`, with what Git or a hook printed. Diverged branches are read from the repository, and the person picks rebase or merge each time.
-- An agent-written commit message sends the diff of the checked files to the thread's provider, only when you commit with the message empty or choose **Write message**. For a squash it sends the diff of all the thread's commits.
+- An agent-written commit message sends the diff of the checked files to the thread's provider, only when you commit with the message empty or choose **Write the message now**. For a squash it sends the diff of all the thread's commits.
 - Tests use temporary repositories and a local bare remote. No network.
 
 ## Branch selector in the composer

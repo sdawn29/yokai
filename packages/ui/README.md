@@ -25,7 +25,7 @@ This workspace package provides styled UI SDK controls, Solar icons and the gray
 
 Each component's stories sit beside its implementation. The preview imports the same Tailwind theme as the web app.
 
-Compact grayscale is the default. Use `min-h-control` for 28 px controls, `min-h-toolbar` for 44 px toolbars, `ui-row` for compact lists and metadata, and `ui-section-title` for section headings. Rows can grow for long labels. The [workbench design direction](../../docs/WORKBENCH.md#design-direction) covers page layout and responsive behavior.
+Compact grayscale is the default. Use `min-h-control` for 28 px controls, `min-h-toolbar` for 44 px toolbars, `ui-row` for compact lists and metadata, and `ui-section-title` for section headings. Rows can grow for long labels. The [workbench design direction](../../docs/internals/workbench.md#design-direction) covers page layout and responsive behavior.
 
 The theme uses separate colors for pane backgrounds, inset fields, raised actions and selection. Keyboard focus is a 2 px ring; use `ui-focus-ring` to draw it inside a row. Use `ui-surface` for a content panel, `ui-list` for grouped rows, and `ui-inset` for recessed content. Separate regions with their fills first. Use `rule-b`, `rule-t` or `ui-dividers` when regions need a seam and `ui-edge` for floating panels. These strokes use a half CSS pixel on high-density displays and one CSS pixel elsewhere. Keep the field boundary and focus treatment visible on interactive controls.
 

@@ -2,7 +2,7 @@
 
 ## Current integration direction
 
-[Third-party MCP servers](MCP.md) replace the original extension distribution plan. Only GitLab retains a private worker. The milestones below record the earlier design and delivery history.
+[Third-party MCP servers](mcp.md) replace the original extension distribution plan. Only GitLab retains a private worker. The milestones below record the earlier design and delivery history.
 
 ## Milestone 1 — desktop + extension vertical slice (start here)
 - Initialize pnpm workspace with Electron, React, Vite, strict TS and tests. Keep package count small.
@@ -29,11 +29,11 @@ Skills, manual workflows, packaged extensions, dev tooling and documentation. La
 
 ## Milestone 1 delivery
 
-The Electron workbench, public SDK v1, local extension lifecycle and Hello Yokai are implemented. The sample runs through the same consent and SDK path as a third-party folder. Setup and verification commands are in the [README](../README.md).
+The Electron workbench, public SDK v1, local extension lifecycle and Hello Yokai are implemented. The sample runs through the same consent and SDK path as a third-party folder. Setup and verification commands are in the [README](../../README.md).
 
 Home runs mock sessions and connects Codex through App Server, Grok Build and Cursor through ACP v1, and Claude Code through the Claude Agent SDK. Cursor was checked against release 2026.12.15. Before the Codex migration, signed-in Cursor and Codex smoke tests verified model discovery, a plain-text turn from a disposable project, and transcript restoration after an Electron restart. Automated checks use fake ACP processes, a fake Codex server and a fake Agent SDK. Yokai can resume completed external-agent sessions after a restart when the provider retains the session and the original workspace roots still match. Signed-in Claude Code, Codex and Cursor smoke tests verified recall from the original provider session. Cursor has since become Grok Build, checked in part against a signed-in CLI. The first Milestone 3 slice adds an opt-in Ollama provider and a bounded native model loop. Hello Yokai Echo runs through the existing registry after explicit approval. LM Studio is the second provider under the same contract. The shared tool registry is available to external ACP agents that advertise HTTP MCP support through a per-session bridge. Calls use one-time approval and the same registry path as native calls. The first credential broker slice stores a token in macOS Keychain and supplies one scoped read-only HTTPS request to a declared extension command. Automated tests use an in-memory credential store and a simulated service.
 
-The side pane has a live browser that the person and external agents share, with one question for each site in a thread ([architecture](ARCHITECTURE.md#browser)). It is desktop only. Local models, paired devices and file uploads are not covered yet.
+The side pane has a live browser that the person and external agents share, with one question for each site in a thread ([architecture](architecture.md#browser)). It is desktop only. Local models, paired devices and file uploads are not covered yet.
 
 ## Milestone 4 delivery
 
@@ -47,8 +47,8 @@ The first slice adds project-local skill discovery and explicit draft insertion 
 
 ## Yokai service
 
-Step 1 is done on macOS: the backend runs in its own process, which the desktop app starts, restarts after a crash and stops ([architecture](ARCHITECTURE.md#service)). The desktop app is its only workbench client.
+Step 1 is done on macOS: the backend runs in its own process, which the desktop app starts, restarts after a crash and stops ([architecture](architecture.md#service)). The desktop app is its only workbench client.
 
-Step 2 is built on macOS: remote access on the local network with QR pairing, in the desktop app or headless ([architecture](ARCHITECTURE.md#remote-access)). A real iPhone or Android phone has paired with it.
+Step 2 is built on macOS: remote access on the local network with QR pairing, in the desktop app or headless ([architecture](architecture.md#remote-access)). A real iPhone or Android phone has paired with it.
 
-Phone and web client ([design](superpowers/specs/2026-12-24-phone-client-design.md)): part 1 is built. A paired device runs the desktop app, with threads, projects, prompts, approvals and questions shaped for a phone; the owner has tried it on their phone. Part 2 is built: files, Changes, Git and the terminal on a phone, not yet tried on a real one. Part 3 is built: settings and extensions on a phone, Mac-only buttons left out, and `yokai token` for a Mac with no screen. The owner has tried it on their phone; sign-in and tokens have not been tried on a headless Mac. The native-style phone layout is being built one room at a time: the three rooms, the chat, the threads, the workspace and Settings are built, not yet all tried on a real phone. Linux follows.
+Phone and web client: part 1 is built. A paired device runs the desktop app, with threads, projects, prompts, approvals and questions shaped for a phone; the owner has tried it on their phone. Part 2 is built: files, Changes, Git and the terminal on a phone, not yet tried on a real one. Part 3 is built: settings and extensions on a phone, Mac-only buttons left out, and `yokai token` for a Mac with no screen. The owner has tried it on their phone; sign-in and tokens have not been tried on a headless Mac. The native-style phone layout is being built one room at a time: the three rooms, the chat, the threads, the workspace and Settings are built, not yet all tried on a real phone. Linux follows.

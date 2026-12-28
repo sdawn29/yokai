@@ -1,39 +1,18 @@
 # Third-party tools
 
-Open **Settings → Tools** on the Mac running Yokai. Use **This Mac** for a shared server, or select a project before adding one. In a conversation, type `/tools` to open the controls for that thread.
+How Yokai connects MCP servers to agents. For adding, signing in to and using servers, see [MCP servers](../user/mcp-servers.md).
 
-## Connect a server
+## Configuration rules
 
-Choose **Add server**. Enter a **URL** or a **Command**, with any headers or environment variables. The name is suggested from it. **JSON** takes pasted configuration for one server, with or without the `mcpServers` object, and **Your agents** lists what your agents already use. Both fill in the form, so you can check it first. A variable or header whose name looks like a credential is saved as a reference, such as `${DATABASE_PASSWORD}`, even if the pasted value was the secret itself. A command line is split on spaces and quotation marks, and nothing in it is expanded. Use only a program or service you trust. Review the destination, executable, arguments and variable names before you agree. Saving enables the server. Testing a command launches it.
-
-A local example for an already installed program follows, as pasted under **JSON**. Replace the path with the actual executable. Yokai looks for it on your login shell's PATH, read once when the first local server starts, so Homebrew, npm and version manager programs are found. Use an absolute path if it is still missing, and restart Yokai after changing your PATH.
-
-```json
-{
-  "command": "/opt/tools/issue-server",
-  "args": ["--stdio"],
-  "env": { "ISSUE_TOKEN": "${TOKEN}" }
-}
-```
-
-A remote server can use Streamable HTTP over HTTPS. For a development server, HTTP is also allowed on localhost, 127.0.0.1 and [::1]. A URL may have a query, but not a user name, a password, a fragment or a query field named like a credential, such as `apiKey`. A `type` of `stdio`, `http` or `streamable-http` is accepted. `sse` is not.
-
-```json
-{
-  "mcpServers": {
-    "github": {
-      "url": "https://api.githubcopilot.com/mcp/",
-      "headers": { "Authorization": "Bearer ${TOKEN}" }
-    }
-  }
-}
-```
-
-- For a static credential, use **Set TOKEN** after saving. References such as `${TOKEN}` and `${env:TOKEN}` identify private values in the server's macOS Keychain namespace. Variables exported by your shell profile are not used for these references. Only its PATH is. A reference can sit inside a longer value and can have a default, as in `${REGION:-eu}`. Other environment and header values can be plain, such as `"LOG_LEVEL": "info"`. A name ending in a word such as TOKEN, KEY, SECRET, PASSWORD or AUTHORIZATION must use a reference without a default, optionally after a scheme such as `Bearer`. This check goes by name, so it cannot recognize a secret saved under another one. The working directory of a local program is the home folder. Never put secrets in a URL, executable, arguments or conversation. These fields can be saved in plain text.
-- For OAuth, supply a URL without headers and choose **Sign in**. Complete sign-in in the browser and return to Yokai. The provider must support a loopback callback. For a pre-registered client, include `"oauth": {"clientId":"your-id","issuer":"https://auth.example.org","clientSecret":"${CLIENT_SECRET}"}` beside the URL. Omit clientSecret for a public client. Otherwise the provider must support dynamic registration. **Sign out** clears local credentials. To revoke the remote grant, use the provider's account controls.
-- On a headless Mac with a configured server, use `pnpm yokai token github:TOKEN` to provision the value through the local control socket. The name and variable must identify one server. The desktop app and headless service share a profile.
-- Choose **Test connection** in a server's menu to refresh the catalog. Expand the count to see tool names. Open threads reconnect to read a server you add, edit, sign in to or enable. An agent can also propose a server for review. Saving a proposal requires the desktop host's confirmation.
-- **Edit** opens the same form, with **JSON** for settings it has no field for, such as an OAuth client. Editing creates a new server identity and clears the previous credentials and overrides. Removing a server leaves the underlying executable and any provider configuration in place.
+- `type` may be `stdio`, `http` or `streamable-http`. `sse` is refused.
+- A remote URL uses HTTPS, or HTTP on localhost, 127.0.0.1 and [::1]. It may have a query, but no user name, password, fragment or query field named like a credential, such as `apiKey`.
+- A command line is split on spaces and quotation marks, and nothing in it is expanded. A program is looked up on the login shell's PATH, read once when the first local server starts. Its working directory is the home folder.
+- `${TOKEN}` and `${env:TOKEN}` name private values in the server's macOS Keychain namespace. Exported shell variables are not used for them. A reference can sit inside a longer value and can have a default, as in `${REGION:-eu}`.
+- A variable or header whose name ends in a word such as TOKEN, KEY, SECRET, PASSWORD or AUTHORIZATION must use a reference without a default, optionally after a scheme such as `Bearer`. The form saves such a value as a reference even if the secret itself was pasted. The check goes by name, so it cannot recognize a secret saved under another one.
+- OAuth needs a loopback callback, and dynamic registration unless a client is given under `oauth`. Omit `clientSecret` for a public client.
+- `pnpm yokai token github:TOKEN` saves a value through the local control socket. The name and variable must identify one server.
+- Editing creates a new server identity and clears its credentials and overrides. Removing one leaves the executable and any agent configuration in place.
+- Saving a server that an agent proposed requires the desktop host's confirmation.
 
 ## Scopes and discovery
 

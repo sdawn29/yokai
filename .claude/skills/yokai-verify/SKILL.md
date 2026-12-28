@@ -53,4 +53,5 @@ A new unit test file must be added to the `test` script in its `package.json`, o
 - Tests use fakes. Never install agents, use real credentials or post anything.
 - Do not close a Yokai the user has open. A build replaces the files it loads, so tell the user to restart it to see the change.
 - Two sessions building in this folder at once can break each other. If a build fails in files you did not touch, check `git status` first.
+- If a feature was added, changed or removed, follow the `yokai-docs` skill before saying the work is done.
 - Report what ran, what passed, and what you skipped. For a visible change, also look at it with `yokai-screenshot`.

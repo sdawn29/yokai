@@ -1,6 +1,7 @@
 import { agentProviderNames, YokaiError } from '@yokai/workbench-contract';
 import { yokaiContext } from './yokai-context';
 import { callShowHtml, showHtml } from './show-html';
+import { callYokaiDocs, yokaiDocs } from './yokai-docs';
 import type { AgentTurn, NativeAgentProvider } from '@yokai/workbench-contract';
 import type { Json } from '@yokai/sdk';
 import { nativeLimits } from '../config/constants';
@@ -126,13 +127,13 @@ export function nativeThread(model: NativeModel, registry: ToolRegistry, previou
         messages.push({ role: 'user', text: prompt });
         await registry.prepare?.(lifetime.signal);
         const available = toolOptions(registry);
-        // With no extension tools there is only `show_html`, which is not worth failing a reply over.
+        // With no extension tools there are only Yokai's own, which are not worth failing a reply over.
         const capable = await model.supportsTools(signal).catch((error: unknown) => {
           if (available.length || signal.aborted) throw error;
           return false;
         });
         const options = capable ? available : [];
-        const definitions = capable ? [...options.map(({ definition }) => definition), showHtml] : [];
+        const definitions = capable ? [...options.map(({ definition }) => definition), showHtml, yokaiDocs] : [];
         let remaining: number = nativeLimits.toolCalls;
         for (let round = 0; round < nativeLimits.rounds; round++) {
           signal.throwIfAborted();
@@ -155,6 +156,7 @@ export function nativeThread(model: NativeModel, registry: ToolRegistry, previou
           messages.push(response);
           for (const call of response.calls) {
             const result = call.name === showHtml.name ? callShowHtml(call.args, context)
+              : call.name === yokaiDocs.name ? callYokaiDocs(call.args, nativeLimits.toolResultBytes)
               : await callAgentTool(options.find(({ definition }) => definition.name === call.name), call.args, registry, context, signal, nativeLimits.toolResultBytes);
             messages.push({ role: 'tool', call, text: result.text ?? result.error });
           }

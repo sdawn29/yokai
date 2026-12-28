@@ -1,0 +1,40 @@
+# Data and privacy
+
+Yokai has no account and no server of its own. Your threads and settings stay on your Mac.
+
+## Where things are
+
+Yokai's data folder is `~/Library/Application Support/Yokai`. **Settings → Data and support → Show folder** opens it.
+
+| What | Where |
+|---|---|
+| Projects, threads and search | `workbench/workbench.sqlite` |
+| Provider settings | `workbench/settings.json` |
+| Preferences | `workbench/preferences.json` |
+| MCP servers, without secrets | `mcp-servers.json` |
+| Trusted folders | `trusted-folders.json` |
+| Logs | `logs/main.log` |
+| Secrets and sign-ins for MCP servers, keys for paired Macs | macOS Keychain |
+| Folders for threads with no project | `~/.yokai/threads` |
+| Worktrees | `~/.yokai/worktrees` |
+
+Threads are saved as **readable text**: messages, replies, commands, file paths, diffs and tool activity. Avoid putting secrets in them. The database is readable only by your account.
+
+## What leaves your Mac
+
+- Messages, attachments and whatever an agent reads go to **that agent's provider**, under your account and its policies.
+- Thread titles, summaries and commit messages written by an agent are extra requests to the same provider.
+- MCP servers receive the arguments of calls you approve.
+- Web pages you or an agent open, and pictures you choose to load.
+- Checks for agent updates, from each vendor. Turn them off with **Notify me about updates**.
+- GitLab, through `glab`, when its pane is on.
+
+**Copy diagnostics** holds versions and provider status, with no paths, messages or tokens.
+
+## Export or delete
+
+**Export threads** writes a Markdown file for each thread. **Delete all threads** cannot be undone. Deleting in Yokai does not remove an agent's own history, or `threads.json` and `projects.json` backups from an early version.
+
+## Is an agent contained?
+
+No. Agents run with your account. [Access levels](access-levels.md) decide what they ask about; they are not a sandbox. The full account of protections and limits is in [Security](../internals/security.md).
