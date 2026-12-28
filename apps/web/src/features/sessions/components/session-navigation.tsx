@@ -6,6 +6,7 @@ import {
   Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger, ActionMenu, BranchIcon, Button, ChevronDownIcon, ChevronRightIcon,
   CircleXIcon, ComposeIcon, EllipsisIcon, FolderIcon, FolderOpenIcon, HoverCard, HoverCardContent, HoverCardTrigger, PlusIcon, GhostIcon,
   IconButton, LaptopIcon, MessageIcon, QuestionIcon, Spinner, Collapsible, CollapsiblePanel, CollapsibleTrigger, PlainButton,
+  CornerDownLeftIcon,
 } from '@yokai/ui';
 import { plainMentions, agentProviderNames, changedFiles } from '@yokai/workbench-contract';
 import type { AgentSessionView, Project } from '@yokai/workbench-contract';
@@ -123,7 +124,7 @@ function ThreadRow({ session, current, project, age, thread }: RowProps) {
             </p>}
           </div>
           {session.queued && <p className="rule-t line-clamp-2 pt-2 text-subtle wrap-anywhere">Queued: {plainMentions(session.queued)}</p>}
-          {!isAsking(turn) && <Button variant="secondary" className="justify-self-start" onClick={() => thread.run(session, 'reply')}>Follow up</Button>}
+          {!isAsking(turn) && <Button variant="secondary" className="justify-self-start" onClick={() => thread.run(session, 'reply')}><CornerDownLeftIcon size={16} />Follow up</Button>}
         </div>
       </HoverCardContent>
     </HoverCard>

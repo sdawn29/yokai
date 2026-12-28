@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Button, StatusLabel, TextareaField, TextField, Disclosure, CopyButton, Notice, Segments } from '@yokai/ui';
+import { Button, StatusLabel, TextareaField, TextField, Disclosure, CopyButton, Notice, Segments, PlayIcon } from '@yokai/ui';
 import { effectLabels } from '../model/effect-labels';
 import type { Workbench } from '@yokai/workbench-contract';
 import { inputLimits } from '../../../config/constants';
@@ -150,7 +150,7 @@ export function ToolRunner({ tool, tabs }: { tool: Workbench['tools'][number]; t
         {isPending && <Button type="button" variant="secondary" onClick={() => operation.current?.abort()}>Cancel</Button>}
         {example && <Button type="button" variant="secondary" disabled={(!showFields && input === example) || isPending}
           onClick={useExample}>Use example</Button>}
-        <Button type="submit" variant="primary" disabled={!canRun || isPending}>{isPending ? 'Running' : 'Run tool'}</Button>
+        <Button type="submit" variant="primary" disabled={!canRun || isPending}>{!isPending && <PlayIcon size={16} />}{isPending ? 'Running' : 'Run tool'}</Button>
       </div>
     </form>
     <Disclosure summary="Input schema" className="-mt-4 text-xs" triggerClassName="px-3 text-muted hover:text-ink">

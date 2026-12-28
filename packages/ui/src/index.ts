@@ -56,7 +56,8 @@ export {
   FolderAddIcon, FolderIcon, FolderOpenIcon, GhostIcon, GitlabIcon, GithubIcon, JiraIcon, GlobeIcon, UserIcon, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon,
   PanelRightOpenIcon, PlusIcon, RetryIcon, SearchIcon, SettingsIcon, SlidersIcon, StopIcon, TerminalIcon, TitleIcon, TrashIcon, UndoIcon, TreeViewIcon, TriangleAlertIcon,
   FoldAllIcon, PullIcon, PushIcon, UnfoldAllIcon, UnstashIcon, WrapIcon, WrenchIcon, XIcon,
-  ArchiveIcon, ArrowLeftIcon, ArrowRightIcon, BranchIcon, ForkIcon, LayersIcon, LockIcon, PaletteIcon, ShieldKeyholeIcon, SubagentsIcon, LaptopIcon, SummaryIcon, FilesPanelIcon, ListIcon, TreeIcon,
+  ExportIcon, MonitorIcon, MoonIcon, PlayIcon, SplitViewIcon, SunIcon, UnifiedViewIcon,
+  ArchiveIcon, ArrowLeftIcon, ArrowRightIcon, BranchIcon, ForkIcon, LayersIcon, LockIcon, PaletteIcon, ShieldIcon, SubagentsIcon, LaptopIcon, SummaryIcon, FilesPanelIcon, ListIcon, TreeIcon,
   HandIcon, LightningIcon, ListChecksIcon, PencilIcon, PinIcon, QuestionIcon, ShieldWarningIcon,
   WorktreeIcon, MergeIcon, BellIcon, BellOffIcon, ClockIcon, CodeIcon, EyeIcon, InfoIcon, MessageIcon, MoveIcon, PlugIcon, ZoomInIcon, ZoomOutIcon,
 } from './icons';

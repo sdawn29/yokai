@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { agentProviderNames, externalAgentProvider } from '@yokai/workbench-contract';
 import type { ExternalAgentProvider, NativeAgentProvider, ProviderId, ProviderSetupState, SettingsSnapshot, SetupSnapshot } from '@yokai/workbench-contract';
-import { Button, CopyButton, Switch, Notice } from '@yokai/ui';
+import { Button, CopyButton, Switch, Notice, RetryIcon } from '@yokai/ui';
 import { remote } from '../../../platform/client';
 import { AgentLogo } from '../../sessions';
 import { useSetupAction } from '../data/settings-queries';
@@ -102,7 +102,7 @@ function NextStep({ settings, setup, state }: { settings: SettingsSnapshot; setu
   let text: string;
   let button: ReactNode = null;
   const primary = (label: string, accessible: string, run: () => void) =>
-    <Button variant="primary" disabled={busy} aria-label={accessible} onClick={run}>{retry ? 'Try again' : label}</Button>;
+    <Button variant="primary" disabled={busy} aria-label={accessible} onClick={run}>{retry && <RetryIcon size={16} />}{retry ? 'Try again' : label}</Button>;
 
   if (job) {
     text = job.kind === 'signIn' ? 'Finish signing in in your browser. This page updates when you are done.' : `${jobLabel(job)} ${name}`;

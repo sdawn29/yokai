@@ -310,18 +310,6 @@ importers:
         specifier: 8.4.1
         version: 8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)
 
-  test-fixtures/example:
-    devDependencies:
-      '@yokai/sdk':
-        specifier: workspace:*
-        version: link:../../packages/sdk
-
-  test-fixtures/github:
-    dependencies:
-      '@yokai/sdk':
-        specifier: workspace:*
-        version: link:../../packages/sdk
-
   extensions/gitlab:
     dependencies:
       '@yokai/sdk':
@@ -332,12 +320,6 @@ importers:
         specifier: ^24.0.0
         version: 24.19.4
 
-  test-fixtures/jira:
-    dependencies:
-      '@yokai/sdk':
-        specifier: workspace:*
-        version: link:../../packages/sdk
-
   packages/sdk: {}
 
   packages/ui:
@@ -345,15 +327,15 @@ importers:
       '@iconify-json/catppuccin':
         specifier: 1.2.17
         version: 1.2.17
-      '@iconify-json/solar':
-        specifier: 1.2.18
-        version: 1.2.18
       '@ui-sdk/core':
         specifier: 0.1.0-beta.26
         version: 0.1.0-beta.26
       '@ui-sdk/react':
         specifier: 0.1.0-beta.26
         version: 0.1.0-beta.26(@types/react@19.3.3)(@ui-sdk/core@0.1.0-beta.26)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      lucide-react:
+        specifier: 1.90.0
+        version: 1.90.0(@types/react@19.3.3)(react@19.3.1)
     devDependencies:
       '@storybook/addon-a11y':
         specifier: 11.0.2
@@ -403,6 +385,24 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+
+  test-fixtures/example:
+    devDependencies:
+      '@yokai/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+
+  test-fixtures/github:
+    dependencies:
+      '@yokai/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+
+  test-fixtures/jira:
+    dependencies:
+      '@yokai/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
 
 packages:
 
@@ -682,9 +682,6 @@ packages:
 
   '@iconify-json/catppuccin@1.2.17':
     resolution: {integrity: sha512-l1pFOADEUlw+j7V+yfFzBowdE4deeMuI4amqfKaN+7uTI9B0Ho24C86DitQk5zb62NkEM9poOyfuG7WS2bw6jg==}
-
-  '@iconify-json/solar@1.2.18':
-    resolution: {integrity: sha512-eF1s/laFsO8l/5a//vrfaCUfiDsuKPpZ1/rWhO0th2EOu9UvxOlRyMw4Ivik6EJgguz6+/NJuepSbPVOm666rg==}
 
   '@iconify/types@2.0.0':
     resolution: {integrity: sha512-+wluvCrRhXrhyOmRDJ3q8mux9JkKy5SJ/v8ol2tu4FVjyYvtEzkc/3pK15ET6RKg4b4w4BmTk1+gsCUhf21Ykg==}
@@ -2383,6 +2380,15 @@ packages:
   lowlight@3.3.0:
     resolution: {integrity: sha512-0JNhgFoPvP6U6lE/UdVsSq99tn6DhjjpAj5MxG49ewd2mOBVtwWYIT8ClyABhq198aXXODMU6Ox8DrGy/CpTZQ==}
 
+  lucide-react@1.90.0:
+    resolution: {integrity: sha512-XI8n7p0/a/mayznuOyYTGudRESzIJcjJfQkZw7/leue3gAjr7wQYcSNnrI1ZY05avg9c1mbyOm+JobTKmfq5nw==}
+    peerDependencies:
+      '@types/react': '*'
+      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
   magic-string@1.4.5:
     resolution: {integrity: sha512-oLLC2+YvQUfAa+vxoufE/yc1icb87M9iXIRqAoR/2EhE/8cb3SF/+Gi0c2By1B+5Vz2e2vQtUvHiu1+63Znh+w==}
 
@@ -3168,10 +3174,6 @@ snapshots:
   '@humanwhocodes/retry@0.4.3': {}
 
   '@iconify-json/catppuccin@1.2.17':
-    dependencies:
-      '@iconify/types': 2.0.0
-
-  '@iconify-json/solar@1.2.18':
     dependencies:
       '@iconify/types': 2.0.0
 
@@ -4644,6 +4646,12 @@ snapshots:
       '@types/hast': 3.0.5
       devlop: 1.1.0
       highlight.js: 11.11.2
+
+  lucide-react@1.90.0(@types/react@19.3.3)(react@19.3.1):
+    dependencies:
+      react: 19.3.1
+    optionalDependencies:
+      '@types/react': 19.3.3
 
   magic-string@1.4.5:
     dependencies:

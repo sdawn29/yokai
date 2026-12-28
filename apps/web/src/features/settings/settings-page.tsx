@@ -6,6 +6,7 @@ import type { ExternalAgentProvider, NativeAgentProvider } from '@yokai/workbenc
 import {
   ArrowUpIcon, Button, ArrowRightIcon, ChevronRightIcon, EmptyState, IconButton, XIcon, PageHeading, SearchField, TerminalIcon, Tooltip, Notice,
   Loading, PlainButton,
+  RetryIcon, UndoIcon,
 } from '@yokai/ui';
 import { WorkspaceFrame } from '../../app/workspace-frame';
 import { SidebarAction, SidebarGroupHeading } from '../../app/sidebar';
@@ -76,7 +77,7 @@ function Page({ page, projectId, project, onProject }: { page: PageId; projectId
   const { groups, message, error } = useSettingGroups(page);
   const { overrides, resetAll } = useShortcuts();
   const shown = groups[page] ?? [];
-  const actions = page === 'shortcuts' ? <Button variant="secondary" disabled={Object.keys(overrides).length === 0} onClick={resetAll}>Reset all</Button>
+  const actions = page === 'shortcuts' ? <Button variant="secondary" disabled={Object.keys(overrides).length === 0} onClick={resetAll}><UndoIcon size={16} />Reset all</Button>
     : page === 'tools' ? <ToolScope />
     : page === 'projects' && !project && workbenchClient.mode === 'desktop' ? <NewProject onCreated={onProject} /> : undefined;
 
@@ -190,7 +191,7 @@ function ProviderPanel({ title, selected }: { title: string; selected: Provider 
     description="Open the desktop app to set up providers on this device." />);
   if (query.isPending) return notice(<Loading>Loading provider settings</Loading>);
   if (query.isError || !settings) return notice(<Notice title="Provider settings could not be loaded"
-    actions={<Button variant="secondary" onClick={() => { void query.refetch(); }}>Try again</Button>}>{query.error?.message}</Notice>);
+    actions={<Button variant="secondary" onClick={() => { void query.refetch(); }}><RetryIcon size={16} />Try again</Button>}>{query.error?.message}</Notice>);
 
   return <ProvidersView settings={settings} selected={selected} busy={busy} onChange={change.mutate}
     error={settings.loadError ?? change.error?.message}

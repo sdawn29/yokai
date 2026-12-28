@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { GitAction, GitRepository, WorkspaceScope } from '@yokai/workbench-contract';
 import { ActionMenu, ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, BaseButton, Button, CheckIcon, Checkbox, CheckboxIndicator, Chevron, EllipsisIcon,
-  DiffIcon, FolderIcon, FolderOpenIcon, ForkIcon, GlobeIcon, LayersIcon, MergeIcon, PullIcon, StatusLabel, UnstashIcon, ConfirmDialog } from '@yokai/ui';
+  DiffIcon, FolderIcon, FolderOpenIcon, ForkIcon, GlobeIcon, LayersIcon, MergeIcon, PullIcon, StatusLabel, UnstashIcon, ConfirmDialog,
+  BranchIcon,
+} from '@yokai/ui';
 import type { ActionMenuItem } from '@yokai/ui';
 import { BranchControl } from './branch-control';
 import { CommitBox, NewBranchDialog, useCommit } from './commit-box';
@@ -123,7 +125,7 @@ export function FolderSection({ scope, repo, title, parent, primary, files, open
         </span>}
         <span className="flex-1" />
         {repo.base && !repo.base.merged && next?.id === 'merge' && <span className="px-1 text-xs whitespace-nowrap text-subtle @max-sm:hidden"><BaseState base={repo.base} /></span>}
-        {!repo.repository ? compared ? <span className="px-2 text-xs text-subtle">Edited in place</span> : <Button variant="secondary" aria-label={`Initialize Git in ${named}`} disabled={Boolean(git.running)} onClick={() => { onShowing?.(); run({ type: 'init' }); }}>Initialize Git</Button>
+        {!repo.repository ? compared ? <span className="px-2 text-xs text-subtle">Edited in place</span> : <Button variant="secondary" aria-label={`Initialize Git in ${named}`} disabled={Boolean(git.running)} onClick={() => { onShowing?.(); run({ type: 'init' }); }}><BranchIcon size={16} />Initialize Git</Button>
           : next ? <Button variant="secondary" aria-expanded={next.id === 'commit' ? writing : next.id === 'merge' ? merge.open : undefined} disabled={next.disabled} onClick={next.run}>{next.icon}{next.label}<span className="sr-only"> in {named}</span></Button>
           : repo.base?.merged ? <BaseState base={repo.base} /> : compared && !repo.copied ? <span className="px-2 text-xs text-subtle">Edited in place</span>
           : !repo.conflicts && !repo.behind && <span className="px-2 text-xs text-subtle">{repo.upstream ? 'Up to date' : 'Nothing to commit'}</span>}
@@ -136,7 +138,7 @@ export function FolderSection({ scope, repo, title, parent, primary, files, open
       <CommitBox commit={commit} disabled={!chosen.length} onWrite={() => void commit.write(paths())} onCommit={() => void submit()} />
       <div className="flex justify-end gap-2">
         <Button type="button" onClick={() => onWriting(false)}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={!canCommit}>Commit</Button>
+        <Button type="submit" variant="primary" disabled={!canCommit}><CheckIcon size={16} />Commit</Button>
       </div>
     </form>}
     {merge.open && <MergeBox merge={merge} folder={named} onCancel={() => merge.setOpen(false)} />}

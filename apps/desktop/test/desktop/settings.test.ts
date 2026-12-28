@@ -441,6 +441,9 @@ test('settings shape a new thread and a queued message, and clear trust and hist
   assert.equal(await page.getByText(/^Queued/).count(), 0);
 
   await openSettings('Data and support');
+  // UI SDK squares a named button that holds only an icon, which must not catch one with words.
+  assert.deepEqual(await page.locator('main button').evaluateAll((all) => all.filter((element) => element.scrollWidth > element.clientWidth + 1)
+    .map((element) => element.getAttribute('aria-label') ?? element.textContent)), []);
   await button('Export: Export threads').click();
   await page.getByText('Exported 1 threads.').waitFor();
   const exported = (await readdir(workspace)).find((name) => name.startsWith('Yokai threads'));

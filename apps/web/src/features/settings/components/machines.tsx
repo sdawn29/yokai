@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Machine, MachineSetupStep, MachinesStatus } from '@yokai/workbench-contract';
-import { Button, FlatTabs, IconButton, LaptopIcon, Loading, Modal, Notice, StatusLabel, TextField, TrashIcon, ConfirmDialog } from '@yokai/ui';
+import { Button, FlatTabs, IconButton, LaptopIcon, Loading, Modal, Notice, StatusLabel, TextField, TrashIcon, ConfirmDialog, RetryIcon, PlusIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { SettingEmpty, SettingRows, SettingSection } from './rows';
 
@@ -55,7 +55,7 @@ export function Machines() {
   const stopPairing = () => change.mutate(workbenchClient.remote.cancelMachinePairing);
 
   return <SettingSection label="Other Macs" id="settings-machines"
-    action={<Button variant="secondary" onClick={() => { pair.reset(); setUp.reset(); setLink(''); setHost(''); setName(''); setWay('link'); setAdding(true); }}>Add machine</Button>}>
+    action={<Button variant="secondary" onClick={() => { pair.reset(); setUp.reset(); setLink(''); setHost(''); setName(''); setWay('link'); setAdding(true); }}><PlusIcon size={16} />Add machine</Button>}>
     {status.error && <Notice>{status.error.message}</Notice>}
     {change.error && <Notice>{change.error.message}</Notice>}
     {machines.length === 0 ? <SettingEmpty>No other Macs yet. Pair one that runs Yokai.</SettingEmpty>
@@ -100,7 +100,7 @@ export function Machines() {
           : setup && <Loading size="line">{steps[setup.step](setup.host)}</Loading>}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={stopSetup}>{setup?.error ? 'Close' : 'Cancel'}</Button>
-          {setup?.error && <Button variant="primary" onClick={() => setUp.mutate({ host: setup.host, ...(name.trim() && { name: name.trim() }) })}>Try again</Button>}
+          {setup?.error && <Button variant="primary" onClick={() => setUp.mutate({ host: setup.host, ...(name.trim() && { name: name.trim() }) })}><RetryIcon size={16} />Try again</Button>}
         </div>
       </div>
     </Modal>

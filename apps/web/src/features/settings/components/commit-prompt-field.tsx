@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { defaultCommitPrompt, preferenceLimits } from '@yokai/workbench-contract';
-import { Button, Textarea, Notice } from '@yokai/ui';
+import { Button, Textarea, Notice, UndoIcon } from '@yokai/ui';
 import { usePreferences, useSetPreferences } from '../../../app/preferences';
 import { SettingSection } from './rows';
 
@@ -18,7 +18,7 @@ export function CommitPromptField() {
   }
 
   return <SettingSection label="Commit messages" id="settings-commit" note="Used when the agent writes one. Sent with the changes you checked."
-    action={commitPrompt && <Button variant="secondary" onClick={() => { setDraft(undefined); save.mutate({ commitPrompt: '' }); }}>Use the default</Button>}>
+    action={commitPrompt && <Button variant="secondary" onClick={() => { setDraft(undefined); save.mutate({ commitPrompt: '' }); }}><UndoIcon size={16} />Use the default</Button>}>
     <div className="grid gap-1 py-2">
       <Textarea aria-label="Commit message prompt" rows={4} maxLength={preferenceLimits.commitPrompt} value={draft ?? saved} onValueChange={setDraft}
         onBlur={() => { if (draft !== undefined) store(draft); }} />

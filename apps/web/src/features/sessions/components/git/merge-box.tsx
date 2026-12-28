@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { GitRepository, WorkspaceScope } from '@yokai/workbench-contract';
-import { Button, Loading, Notice, Segments, StatusLabel, SwitchRow } from '@yokai/ui';
+import { Button, Loading, Notice, Segments, StatusLabel, SwitchRow, MergeIcon } from '@yokai/ui';
 import { workbenchClient } from '../../../../platform/client';
 import { CommitBox, useCommit } from './commit-box';
 import type { useGitActions } from './use-git';
@@ -79,7 +79,7 @@ export function MergeBox({ merge, folder, sheet, onCancel }: {
       description="The thread stays. Files Git ignores here, such as .env, are deleted." checked={after.chosen} onChange={after.setChosen} /></div>
     <div className="flex justify-end gap-2">
       <Button type="button" className={size} onClick={onCancel}>Cancel</Button>
-      <Button type="submit" variant="primary" className={size} disabled={Boolean(commit.pending)}>Merge</Button>
+      <Button type="submit" variant="primary" className={size} disabled={Boolean(commit.pending)}><MergeIcon size={16} />Merge</Button>
     </div>
   </form>;
 }

@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BellIcon, BlocksIcon, BranchIcon, Button, Card, ChevronLeftIcon, ChevronRightIcon, ComposeIcon, CopyButton, CopyIcon, CornerDownLeftIcon, DiffIcon,
   EllipsisIcon, FileTypeIcon, FlatTabs, FolderAddIcon, FolderIcon, FolderOpenIcon, HandIcon, IconButton, Input, LayersIcon, LockIcon, PageGroup, PageHeading,
-  PaletteIcon, PanelLeftCloseIcon, PanelRightCloseIcon, PanelRightOpenIcon, PlugIcon, PlusIcon, RetryIcon, SearchField, SearchIcon, Segments, SettingsIcon, ShieldKeyholeIcon, SlidersIcon, StatusLabel, Switch,
+  PaletteIcon, PanelLeftCloseIcon, PanelRightCloseIcon, PanelRightOpenIcon, PlugIcon, PlusIcon, RetryIcon, SearchField, SearchIcon, Segments, SettingsIcon, ShieldIcon, SlidersIcon, StatusLabel, Switch,
   TerminalIcon, TriangleAlertIcon, WrapIcon, WrenchIcon, CommandIcon, InfoIcon, FileTextIcon } from '../../src';
 import { createTheme, isDark, readTheme, themes, themeText } from './theme';
 import type { ThemeSeed } from './theme';
@@ -67,7 +67,7 @@ function AppSidebar({ screen, go }: { screen: Screen; go(screen: Screen): void }
   </>;
 }
 const settingsPages = [['App', [['General', SlidersIcon], ['Appearance', PaletteIcon], ['Notifications', BellIcon], ['Shortcuts', CommandIcon]]],
-  ['Agents', [['Providers', PlugIcon], ['Defaults', LayersIcon], ['Permissions', ShieldKeyholeIcon], ['Instructions', FileTextIcon]]],
+  ['Agents', [['Providers', PlugIcon], ['Defaults', LayersIcon], ['Permissions', ShieldIcon], ['Instructions', FileTextIcon]]],
   ['Workspace', [['Projects', FolderIcon], ['Editor and terminal', TerminalIcon]]], ['System', [['Privacy and data', LockIcon], ['About', InfoIcon]]]] as const;
 function SettingsSidebar({ go }: { go(screen: Screen): void }) {
   return <nav aria-label="Settings pages" className="grid min-h-0 grid-cols-1 content-start gap-4 overflow-y-auto px-2">

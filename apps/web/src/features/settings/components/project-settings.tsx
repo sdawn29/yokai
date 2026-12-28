@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Project, ProjectOverride } from '@yokai/workbench-contract';
-import { Button, ChevronRightIcon, Notice, FolderIcon, ConfirmDialog } from '@yokai/ui';
+import { Button, ChevronRightIcon, Notice, FolderIcon, ConfirmDialog, FolderAddIcon, TrashIcon } from '@yokai/ui';
 import { preferencesOptions, usePreferences, useSetPreferences } from '../../../app/preferences';
 import { NewProjectDialog, projectFolderLabel, useProjects, useRemoveProject } from '../../projects';
 import { useAgentSnapshot } from '../../sessions';
@@ -37,7 +37,7 @@ export function NewProject({ onCreated }: { onCreated(id: string): void }) {
   const [open, setOpen] = useState(false);
   useShortcut('project.new', () => setOpen(true));
   return <>
-    <Button variant="secondary" aria-haspopup="dialog" onClick={() => setOpen(true)}>New project</Button>
+    <Button variant="secondary" aria-haspopup="dialog" onClick={() => setOpen(true)}><FolderAddIcon size={16} />New project</Button>
     <NewProjectDialog control={{ open, onClose: () => setOpen(false) }} onCreated={({ id }) => onCreated(id)} />
   </>;
 }
@@ -78,7 +78,7 @@ function ProjectDetail({ project, onBack }: { project: Project; onBack(): void }
     {(remove.error || save.error) && <Notice>{(remove.error ?? save.error)!.message}</Notice>}
     <SettingSection label="Project" id="settings-project-remove">
       <SettingRows rows={[{ id: 'remove', label: 'Remove project', description: 'Threads are kept. Folders are not touched.',
-        control: <Button variant="danger" disabled={remove.isPending} aria-label="Remove project" onClick={() => setAsked(true)}>Remove</Button> }]} />
+        control: <Button variant="danger" disabled={remove.isPending} aria-label="Remove project" onClick={() => setAsked(true)}><TrashIcon size={16} />Remove</Button> }]} />
     </SettingSection>
     <ConfirmDialog title={`Remove ${project.name}?`} open={asked} confirm="Remove project" onCancel={() => setAsked(false)}
       onConfirm={() => {

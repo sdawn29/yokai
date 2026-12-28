@@ -405,7 +405,7 @@ const withApp = `
 require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
   const { id, method, params } = JSON.parse(line);
   if (id == null) return;
-  const tool = (name, ui) => ({ name, inputSchema: { type: 'object' }, ...(ui && { _meta: { ui } }) });
+  const tool = (name, ui) => ({ name, inputSchema: { $schema: 'https://json-schema.org/draft/2020-12/schema', type: 'object' }, ...(ui && { _meta: { ui } }) });
   const result = method === 'initialize'
     ? { protocolVersion: params.protocolVersion, capabilities: { tools: {}, resources: {} },
         serverInfo: { name: 'app', version: String(Boolean(params.capabilities.extensions?.['io.modelcontextprotocol/ui'])) } }
@@ -424,6 +424,8 @@ test('a tool with an MCP app brings its page to the reply, and tools for the pag
   const registry = sessionRegistry(() => [record], {});
   await registry.prepare?.(lifetime.signal);
   assert.deepEqual(registry.list().map(({ title }) => title), ['sample / show']);
+  // And an agent is offered it: a schema that does not compile drops the tool without a word.
+  assert.deepEqual(toolOptions(registry).map(({ tool }) => tool.title), ['sample / show']);
   const pages: Parameters<NonNullable<Parameters<typeof registry.invoke>[3]>>[0][] = [];
   await registry.invoke(registry.list()[0]!.id, { at: 1 }, lifetime.signal, page => pages.push(page));
   const [page] = pages;

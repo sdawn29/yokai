@@ -2,7 +2,8 @@ import { agentProviderNames, defaultPreferences, externalAgentProvider, offeredN
 import type { Preferences } from '@yokai/workbench-contract';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Button, CopyButton, Notice, Switch } from '@yokai/ui';
+import type { ReactNode } from 'react';
+import { Button, CopyButton, Notice, Switch, BellIcon, FolderIcon, ExportIcon, UndoIcon, TrashIcon, MoonIcon, SunIcon, MonitorIcon, UnifiedViewIcon, SplitViewIcon } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import { usePreferences, useSetPreferences } from '../../../app/preferences';
 import { remote, workbenchClient } from '../../../platform/client';
@@ -80,12 +81,12 @@ export function useSettingGroups(page: PageId | 'search') {
     id, label, description, control: <Toggle label={label} checked={checked} onChange={change} />,
     reset: checked === initial ? undefined : () => change(initial),
   });
-  const button = (id: string, label: string, description: string, text: string, run: () => Promise<string | undefined>, danger = false): SettingRow => ({
+  const button = (id: string, label: string, description: string, icon: ReactNode, text: string, run: () => Promise<string | undefined>, danger = false): SettingRow => ({
     id, label, words: description,
     description: <span role="status">{(acted === id && action.data) || description}</span>,
     below: acted === id && action.error && <Notice form="line">{action.error.message}</Notice>,
     control: <Button variant={danger ? 'danger' : 'secondary'} aria-label={`${text}: ${label}`} disabled={!desktop || action.isPending}
-      onClick={() => { setActed(id); action.mutate(run); }}>{text}</Button>,
+      onClick={() => { setActed(id); action.mutate(run); }}>{icon}{text}</Button>,
   });
 
   async function resetAll() {
@@ -126,7 +127,7 @@ export function useSettingGroups(page: PageId | 'search') {
         choice('notifyAsk', 'An agent needs an answer', 'Approvals, questions and plans. They expire if unanswered.', notifyOptions),
         toggle('notifySound', 'Play a sound'),
         toggle('dockBadge', 'Dock badge', 'Counts the threads that wait for your answer.'),
-        ...(remote ? [] : [button('test', 'Test notification', 'Checks that the system lets Yokai notify you.', 'Send test', async () => {
+        ...(remote ? [] : [button('test', 'Test notification', 'Checks that the system lets Yokai notify you.', <BellIcon size={16} />, 'Send test', async () => {
           await workbenchClient.app.testNotification();
           return 'Sent. If nothing appeared, allow notifications for Yokai in your system settings.';
         })]),
@@ -140,14 +141,16 @@ export function useSettingGroups(page: PageId | 'search') {
     appearance: [
       { label: 'Theme', rows: [
         segments('theme', 'Mode', undefined,
-          [{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }, { value: 'system', label: 'System' }]),
+          [{ value: 'dark', label: 'Dark', icon: <MoonIcon size={16} /> }, { value: 'light', label: 'Light', icon: <SunIcon size={16} /> },
+            { value: 'system', label: 'System', icon: <MonitorIcon size={16} /> }]),
         ...themeRows,
       ] },
       { label: 'Reading', rows: [
         segments('textSize', 'Conversation text size', undefined,
           [{ value: 'small', label: 'Small' }, { value: 'default', label: 'Default' }, { value: 'large', label: 'Large' }]),
         { id: 'diffView', label: 'Diff layout',
-          control: <Segments label="Diff layout" value={layout.diffView} options={[{ value: 'unified', label: 'Unified' }, { value: 'split', label: 'Split' }]}
+          control: <Segments label="Diff layout" value={layout.diffView} options={[
+            { value: 'unified', label: 'Unified', icon: <UnifiedViewIcon size={16} /> }, { value: 'split', label: 'Split', icon: <SplitViewIcon size={16} /> }]}
             onChange={layout.setDiffView} />,
           reset: layout.diffView === 'unified' ? undefined : () => layout.setDiffView('unified') },
         toggle('fadeReplies', 'Fade replies in word by word'),
@@ -158,7 +161,7 @@ export function useSettingGroups(page: PageId | 'search') {
         local('homeRightOpen', 'Show Files on Home', undefined, layout.homeRightOpen, false, layout.setHomeRightOpen),
         local('summaryOpen', 'Show Summary beside threads', 'The card with plan, changes and usage.', layout.summaryOpen, false, layout.setSummaryOpen),
         { id: 'sidebarWidths', label: 'Sidebar widths', description: 'Restores the default width of both sidebars.',
-          control: <Button variant="secondary" disabled={Object.keys(layout.sidebarWidths).length === 0} aria-label="Reset sidebar widths" onClick={layout.resetSidebarWidths}>Reset</Button> },
+          control: <Button variant="secondary" disabled={Object.keys(layout.sidebarWidths).length === 0} aria-label="Reset sidebar widths" onClick={layout.resetSidebarWidths}><UndoIcon size={16} />Reset</Button> },
       ] },
     ],
     shortcuts,
@@ -225,11 +228,11 @@ export function useSettingGroups(page: PageId | 'search') {
     data: [
       { label: 'Your data', rows: [
         remote ? { id: 'data', label: 'Threads and settings', description: dataText }
-          : button('data', 'Threads and settings', dataText, 'Show folder', async () => {
+          : button('data', 'Threads and settings', dataText, <FolderIcon size={16} />, 'Show folder', async () => {
             await workbenchClient.app.showFolder('data');
             return undefined;
           }),
-        button('export', 'Export threads', 'One Markdown file per thread, in a new folder.', 'Export', async () => {
+        button('export', 'Export threads', 'One Markdown file per thread, in a new folder.', <ExportIcon size={16} />, 'Export', async () => {
           const result = await workbenchClient.app.exportThreads();
           return result ? `Exported ${result.count} threads.` : undefined;
         }),
@@ -239,14 +242,14 @@ export function useSettingGroups(page: PageId | 'search') {
           control: version && <CopyButton label="Copy version" onCopy={() => workbenchClient.agents.copyReplyCode(version)} /> },
         { id: 'diagnostics', label: 'Diagnostics', description: 'Versions and provider status. No paths, prompts or tokens.',
           control: <CopyButton label="Copy diagnostics" onCopy={() => workbenchClient.app.copyDiagnostics()} /> },
-        ...(remote ? [] : [button('logs', 'Logs', 'Starts and failures, for bug reports.', 'Show folder', async () => {
+        ...(remote ? [] : [button('logs', 'Logs', 'Starts and failures, for bug reports.', <FolderIcon size={16} />, 'Show folder', async () => {
           await workbenchClient.app.showFolder('logs');
           return undefined;
         })]),
       ] },
       { label: 'Reset and delete', rows: [
-        button('reset', 'Reset all settings', 'Keeps threads, projects, provider setup and tokens.', 'Reset', resetAll, true),
-        button('wipe', 'Delete all threads', 'Cannot be undone.', 'Delete', async () => {
+        button('reset', 'Reset all settings', 'Keeps threads, projects, provider setup and tokens.', <UndoIcon size={16} />, 'Reset', resetAll, true),
+        button('wipe', 'Delete all threads', 'Cannot be undone.', <TrashIcon size={16} />, 'Delete', async () => {
           const result = await workbenchClient.app.deleteAllThreads();
           return result ? `Deleted ${result.count} threads.` : undefined;
         }, true),

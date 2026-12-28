@@ -182,7 +182,9 @@ Use these from `@yokai/ui`. Each wraps a UI SDK primitive; follow the `ui-sdk` s
 
 ### Icons
 
-Icons are 16 px. Only chevrons and small status shapes are 12 px. One glyph has one meaning: people for subagents, a fork for **Fork conversation**, a branch for Git, a box for **Archive**, a palette for Appearance, layers for New threads, a shield with a keyhole for Permissions, a lock for Data and support.
+Icons are [Lucide](https://lucide.dev/icons/), drawn with a 1.5 px stroke on its 24 px grid and exported by meaning from `packages/ui/src/icons.tsx`. File types and brand marks are the exceptions, as Lucide has neither. Icons are 16 px. Only chevrons and small status shapes are 12 px. One glyph has one meaning: people for subagents, a fork for **Fork conversation**, a branch for Git, a box for **Archive**, a palette for Appearance, layers for New threads, a shield for Permissions, a lock for Data and support.
+
+A button that names an action leads with that action's icon, the same one its menu row and command use: a check for **Commit**, a circling arrow for **Try again**, a bent arrow for **Reset**, a file with a plus and minus for **View changes**. Answers stay words, as an icon adds nothing to them: **Cancel**, **Close**, **Dismiss**, **Save** and the buttons of a confirmation. Every command in Search has an icon. `Segments` options take an `icon` when each choice has a picture of its own, such as the theme's mode and the diff layout; all options have one or none do.
 
 ### Fields and choices
 
@@ -194,7 +196,7 @@ Icons are 16 px. Only chevrons and small status shapes are 12 px. One glyph has 
 - `ColorField` is a color as a 28 px swatch and as hex text. The swatch opens a picker with a square for shade and a bar for hue ([mock](../mocks/color-fields.html), design A). Its handles show their color, so keyboard focus there is an `ink` line instead of a fill. The browser's own color, range and other controls are not used.
 - `Switch` and `SwitchRow` change settings that apply at once.
 - `Select` and `ActionMenu` open floating lists; a control in the composer's row has no chevron. A choice on a filled control, as in Settings, and the dropdowns that sit among plain text in **Changes** show a 12 px `Chevron`.
-- `Segments` is the ready-made segmented control for short text choices. `SearchField` is 28 px in a sidebar or pane and 32 px on a page (`page`).
+- `Segments` is the ready-made segmented control for short choices, in words or an icon and words. `SearchField` is 28 px in a sidebar or pane and 32 px on a page (`page`).
 
 ### Status label
 

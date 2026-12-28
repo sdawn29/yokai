@@ -1,8 +1,9 @@
+import type { ReactNode } from 'react';
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
 
 /** One of a few short choices, all in view. */
 export function Segments<T extends string>({ label, value, options, onChange }: {
-  label: string; value: T; options: readonly { value: T; label: string }[]; onChange(value: T): void;
+  label: string; value: T; options: readonly { value: T; label: string; icon?: ReactNode }[]; onChange(value: T): void;
 }) {
   return <SegmentedControl aria-label={label} value={value} className="relative isolate flex w-fit shrink-0 gap-0.5 rounded-control bg-inset p-0.5"
     onValueChange={(next) => {
@@ -11,6 +12,6 @@ export function Segments<T extends string>({ label, value, options, onChange }: 
     }}>
     <SegmentedControlIndicator className="segment-selection" />
     {options.map((option) => <SegmentedControlItem key={option.value} value={option.value}
-      className="ui-control min-h-6 rounded-md border-0 bg-transparent px-3 text-xs text-muted hover:text-ink aria-checked:font-semibold aria-checked:text-ink">{option.label}</SegmentedControlItem>)}
+      className="ui-control inline-flex min-h-6 items-center justify-center gap-2 rounded-md border-0 bg-transparent px-3 text-xs text-muted hover:text-ink aria-checked:font-semibold aria-checked:text-ink">{option.icon}{option.label}</SegmentedControlItem>)}
   </SegmentedControl>;
 }

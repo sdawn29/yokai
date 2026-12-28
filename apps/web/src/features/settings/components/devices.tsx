@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PairingCode, RemoteDevice } from '@yokai/workbench-contract';
 import {
   Button, CopyButton, EmptyState, GlobeIcon, IconButton, LaptopIcon, Loading, Modal, Notice, TrashIcon, ConfirmDialog,
+  RetryIcon,
 } from '@yokai/ui';
 import { remote as paired, workbenchClient } from '../../../platform/client';
 import { pairedText, timeLeft } from '../model/devices-text';
@@ -32,7 +33,7 @@ export function Devices() {
   if (status.isPending) return <Loading>Loading devices</Loading>;
   const remote = status.data;
   if (!remote) return <Notice title="Remote access could not be read"
-    actions={<Button variant="secondary" onClick={() => { void status.refetch(); }}>Try again</Button>}>{status.error?.message}</Notice>;
+    actions={<Button variant="secondary" onClick={() => { void status.refetch(); }}><RetryIcon size={16} />Try again</Button>}>{status.error?.message}</Notice>;
 
   const turn = (enabled: boolean) => change.mutate(() => workbenchClient.remote.setEnabled(enabled));
   const close = () => {
@@ -57,7 +58,7 @@ export function Devices() {
       {change.error && <Notice>{change.error.message}</Notice>}
       {remote.error && <Notice tone="caution" title="Yokai couldn’t open remote access"
         // Off and on again opens it anew, without asking a second time.
-        actions={<Button variant="secondary" onClick={() => change.mutate(() => workbenchClient.remote.setEnabled(true))}>Try again</Button>}>
+        actions={<Button variant="secondary" onClick={() => change.mutate(() => workbenchClient.remote.setEnabled(true))}><RetryIcon size={16} />Try again</Button>}>
         {remote.error}</Notice>}
     </SettingSection>}
     {paired && address.length > 0 && <SettingSection label="Remote access" id="settings-remote"><SettingRows rows={address} /></SettingSection>}

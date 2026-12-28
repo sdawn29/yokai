@@ -27,7 +27,7 @@ export interface SettingGroup {
   /** Many one-line rows, closer together. */
   tight?: boolean;
 }
-export interface Option<T> { value: T; label: string }
+export interface Option<T> { value: T; label: string; icon?: ReactNode }
 
 /** Every row's first line is as tall as a control, so names, controls and the section's name share one line. */
 export function SettingRows({ rows, tight }: { rows: SettingRow[]; tight?: boolean }) {

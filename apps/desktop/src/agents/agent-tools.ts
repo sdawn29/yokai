@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import Ajv from 'ajv';
+import Ajv2020 from 'ajv/dist/2020';
 import { agentLimits, json } from '@yokai/workbench-contract';
 import type { Json, McpApp, Workbench } from '@yokai/workbench-contract';
 import { agentToolLimits } from '../config/constants';
@@ -43,14 +44,18 @@ export function exposed(registry: ToolRegistry) {
 }
 
 export function toolOptions(registry: ToolRegistry, tools = exposed(registry)) {
-  const ajv = new Ajv({ strict: !registry.managedMcp, ownProperties: true, addUsedSchema: false });
+  const options = { strict: !registry.managedMcp, ownProperties: true, addUsedSchema: false };
+  const draft7 = new Ajv(options);
+  // Current MCP servers write their schemas in 2020-12, which the draft-07 validator refuses to compile.
+  const draft2020 = new Ajv2020(options);
   return tools.filter(({ sideEffects, inputSchema }) => (registry.managedMcp || sideEffects === 'none') &&
     typeof inputSchema === 'object' && inputSchema.type === 'object' && fitsJsonBudget(inputSchema, agentToolLimits.toolSchemaBytes))
     .slice(0, agentToolLimits.tools).flatMap((tool, index) => {
       const { inputSchema } = tool;
       if (typeof inputSchema !== 'object') return [];
       try {
-        const validate = ajv.compile(inputSchema);
+        const dialect = typeof inputSchema.$schema === 'string' && inputSchema.$schema.includes('2020-12') ? draft2020 : draft7;
+        const validate = dialect.compile(inputSchema);
         if ('$async' in validate && validate.$async) return [];
         return [{
           tool, validate,

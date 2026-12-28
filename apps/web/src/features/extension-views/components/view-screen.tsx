@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { flatBlocks } from '@yokai/workbench-contract';
 import type { ViewActionRef, ViewBlock, ViewOutcome, WorkspaceScope } from '@yokai/workbench-contract';
-import { Button, Loading, Modal, Notice } from '@yokai/ui';
+import { Button, Loading, Modal, Notice, RetryIcon } from '@yokai/ui';
 import { PageLoading } from '../../../app/page-state';
 import { workbenchClient } from '../../../platform/client';
 import { useRunCommand } from '../../command-palette';
@@ -156,7 +156,7 @@ export function ViewScreen({ viewId, scope, pane = false, onOpen, onDraft }: {
   </>;
 
   const unloaded = view.error && <Notice title="The view could not be loaded"
-    actions={<Button variant="secondary" onClick={() => void view.refetch()}>Try again</Button>}>{view.error.message}</Notice>;
+    actions={<Button variant="secondary" onClick={() => void view.refetch()}><RetryIcon size={16} />Try again</Button>}>{view.error.message}</Notice>;
   const framed = (content: ReactNode) => pane ? <div className="h-full overflow-y-auto overscroll-contain p-3"><div className="grid gap-3 [&>button]:w-fit">{content}</div></div> : content;
   // A failed redraw keeps what is on screen.
   if (!view.data) return framed(unloaded || <PageLoading>Loading view</PageLoading>);

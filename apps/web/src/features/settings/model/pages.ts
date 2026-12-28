@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CodeIcon, CommandIcon, FileTextIcon, FolderIcon, PlugIcon, SlidersIcon, TerminalIcon, PaletteIcon, LayersIcon, ShieldKeyholeIcon,
+import { CodeIcon, CommandIcon, FileTextIcon, FolderIcon, PlugIcon, SlidersIcon, TerminalIcon, PaletteIcon, LayersIcon, ShieldIcon,
   LockIcon, LaptopIcon } from '@yokai/ui';
 
 export const settingsPanel = z.enum(['general', 'appearance', 'shortcuts', 'providers', 'tools', 'external', 'local',
@@ -15,7 +15,7 @@ export const pages: Record<PageId, { title: string; icon: typeof CommandIcon; de
   tools: { title: 'Tools', icon: CodeIcon, description: 'MCP servers that agents can call.' },
   providers: { title: 'Providers', icon: PlugIcon, description: 'Agents that can answer in a thread.' },
   threads: { title: 'New threads', icon: LayersIcon, description: 'What a thread starts with. Each thread can still change it.' },
-  permissions: { title: 'Permissions', icon: ShieldKeyholeIcon, description: 'What agents may do before asking. Agents also apply their own rules.' },
+  permissions: { title: 'Permissions', icon: ShieldIcon, description: 'What agents may do before asking. Agents also apply their own rules.' },
   instructions: { title: 'Instructions', icon: FileTextIcon, description: 'Added for every agent. Project files such as AGENTS.md still apply.' },
   projects: { title: 'Projects', icon: FolderIcon, description: 'Open a project to override the defaults for it.' },
   editor: { title: 'Editor and terminal', icon: TerminalIcon },

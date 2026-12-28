@@ -1,7 +1,7 @@
 import { changedFiles, turnPatches } from '@yokai/workbench-contract';
 import { useMemo, useState } from 'react';
 import type { AgentTurnView, TurnPatch } from '@yokai/workbench-contract';
-import { Button, Card, ChevronRightIcon, FileTypeIcon, Notice, Loading, Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@yokai/ui';
+import { Button, Card, ChevronRightIcon, FileTypeIcon, Notice, Loading, Collapsible, CollapsiblePanel, CollapsibleTrigger, DiffIcon } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import { turnStamp, useTurnDetails } from '../data/turn-details';
 import { DiffTable, DiffViewSwitch } from './tool-diff';
@@ -68,7 +68,7 @@ export function ChangedFiles({ turn, onViewChanges }: { turn: AgentTurnView; onV
   return <Card inset label="Changed files" title={files.length === 1 ? '1 file changed' : `${files.length} files changed`}
     meta={counted.length > 0 && <Counts added={counted.reduce((total, file) => total + file.added!, 0)}
       removed={counted.reduce((total, file) => total + file.removed!, 0)} />}
-    actions={<Button variant="secondary" className="text-xs" onClick={onViewChanges}>View changes</Button>}>
+    actions={<Button variant="secondary" className="text-xs" onClick={onViewChanges}><DiffIcon size={16} />View changes</Button>}>
     {limited && <p className="px-3 pb-2 text-muted">Turn diff unavailable. Showing recorded edits.</p>}
     <ul className="px-1 pb-1">{files.map(({ path, added, removed }, index) => {
       // A folder is shown only to tell apart two files of the same name.

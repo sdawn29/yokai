@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, IconButton, Loading, Modal, Notice, PencilIcon, Textarea, TextField } from '@yokai/ui';
+import { Button, IconButton, Loading, Modal, Notice, PencilIcon, Textarea, TextField, CheckIcon } from '@yokai/ui';
 import type { GitAction, WorkspaceScope } from '@yokai/workbench-contract';
 import { workbenchClient } from '../../../../platform/client';
 
@@ -74,7 +74,7 @@ export function NewBranchDialog({ open, onClose, onCommit }: { open: boolean; on
       onKeyDown={(event) => { if (event.key === 'Enter') submit(); }} /></div>
     <div className="mt-4 flex justify-end gap-2">
       <Button variant="secondary" onClick={onClose}>Cancel</Button>
-      <Button variant="primary" disabled={!name.trim()} onClick={submit}>Commit</Button>
+      <Button variant="primary" disabled={!name.trim()} onClick={submit}><CheckIcon size={16} />Commit</Button>
     </div>
   </Modal>;
 }

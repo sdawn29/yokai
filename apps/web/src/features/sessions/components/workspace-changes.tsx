@@ -7,7 +7,9 @@ import { changedFiles } from '@yokai/workbench-contract';
 import type { Actions, AgentTurnView, ChangesState, GitAction, GitRepository, WorkspaceScope } from '@yokai/workbench-contract';
 import { ChevronDownIcon, ActionMenu, ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, BranchIcon, Button, CheckIcon, Checkbox, CheckboxIndicator, Chevron, CircleCheckIcon, ClockIcon,
   CopyIcon, DiffIcon, EllipsisIcon, EmptyState, EyeIcon, FilesPanelIcon, FileTextIcon, FoldAllIcon, FolderTypeIcon, ForkIcon, GlobeIcon, IconButton, LayersIcon,
-  Loading, MergeIcon, MessageIcon, Modal, Notice, PullIcon, PushIcon, Resizable, ResizableHandle, ResizablePanel, RetryIcon, Segments, StatusLabel, TrashIcon, UnfoldAllIcon, UnstashIcon, WrapIcon, ConfirmDialog } from '@yokai/ui';
+  Loading, MergeIcon, MessageIcon, Modal, Notice, PullIcon, PushIcon, Resizable, ResizableHandle, ResizablePanel, RetryIcon, Segments, StatusLabel, TrashIcon, UnfoldAllIcon, UnstashIcon, WrapIcon, ConfirmDialog,
+  SplitViewIcon,
+} from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import { paths } from '../../../config/constants';
 import { onPhone, workbenchClient } from '../../../platform/client';
@@ -454,7 +456,7 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
       disabled: busy, ...(repo?.busy && { detail: 'Stop the agent first' }) }] : []),
   ];
   const viewItems = [
-    { value: 'split', label: 'Side by side', icon: <DiffIcon size={16} />, checked: diffView === 'split' },
+    { value: 'split', label: 'Side by side', icon: <SplitViewIcon size={16} />, checked: diffView === 'split' },
     { value: 'wrap', label: 'Wrap long lines', icon: <WrapIcon size={16} />, checked: wrap },
     ...(list.length ? [{ value: 'fold', label: allOpen ? 'Collapse all' : 'Expand all', icon: allOpen ? <FoldAllIcon size={16} /> : <UnfoldAllIcon size={16} /> }] : []),
     ...menuItems.map((item, at) => at ? item : { ...item, separated: true }),
@@ -496,7 +498,7 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
       <CommitBox commit={commit} disabled={!chosen.length} onWrite={() => void commit.write(chosenPaths())} onCommit={() => void submit()} />
       <div className="flex justify-end gap-2">
         <Button type="button" onClick={closeForm}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={!canCommit}>Commit</Button>
+        <Button type="submit" variant="primary" disabled={!canCommit}><CheckIcon size={16} />Commit</Button>
       </div>
     </form>}
     {merging && <MergeBox merge={merge} onCancel={() => { merge.setOpen(false); section.current?.focus({ preventScroll: true }); }} />}
@@ -542,11 +544,11 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
       <ul className="m-0 mt-3 list-none p-0">{repositories!.map((entry) => <li key={entry.folder} className="rule-t flex min-h-11 items-center gap-2">
         <FolderTypeIcon path={entry.name} open={false} /><span className="min-w-0 flex-1 truncate text-xs">{entry.name}</span>
         <Button variant="secondary" aria-label={`Initialize Git in ${entry.name}`} disabled={Boolean(git.running)}
-          onClick={() => { setChosenFolder(entry.folder); void git.run(entry.folder, { type: 'init' }); }}>Initialize Git</Button>
+          onClick={() => { setChosenFolder(entry.folder); void git.run(entry.folder, { type: 'init' }); }}><BranchIcon size={16} />Initialize Git</Button>
       </li>)}</ul>
     </section> : <section aria-label="Set up Git" className="py-3"><EmptyState icon={<BranchIcon size={16} />} title="Not a Git repository"
       description="Set up Git in this folder to track and commit changes."
-      action={<Button variant="primary" disabled={Boolean(git.running)} onClick={() => run({ type: 'init' })}>Initialize Git</Button>} /></section>
+      action={<Button variant="primary" disabled={Boolean(git.running)} onClick={() => run({ type: 'init' })}><BranchIcon size={16} />Initialize Git</Button>} /></section>
     : failure ?? found.error ? <Notice className="my-3" title="The changes could not be loaded">{(failure ?? found.error)!.message}</Notice>
     : loading ? <Loading className="p-3">Loading changes</Loading>
     : sectioned ? sections()

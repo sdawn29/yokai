@@ -5,7 +5,7 @@ import { Terminal } from '@xterm/xterm';
 import type { ITheme } from '@xterm/xterm';
 import { readableOn, terminalLimits } from '@yokai/workbench-contract';
 import type { TerminalOutput, Theme, WorkspaceTerminalTab } from '@yokai/workbench-contract';
-import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, Button, Notice } from '@yokai/ui';
+import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, Button, Notice, RetryIcon } from '@yokai/ui';
 import { onPhone, workbenchClient } from '../../platform/client';
 import { keyData, terminalKeys, withCtrl } from './keys';
 import type { TerminalKey } from './keys';
@@ -207,7 +207,7 @@ export function TerminalView({ sessionId, slot }: { sessionId: string; slot: Wor
     </div>}
     {exit !== undefined && <div className="rule-t flex shrink-0 items-center justify-between gap-2 px-3 py-2">
       <p role="status" className="text-xs text-muted">The shell exited{exit ? ` with code ${exit}` : ''}.</p>
-      <Button variant="secondary" onClick={() => { restart.current = true; setRun((value) => value + 1); }}>Restart</Button>
+      <Button variant="secondary" onClick={() => { restart.current = true; setRun((value) => value + 1); }}><RetryIcon size={16} />Restart</Button>
     </div>}
   </section>;
 }

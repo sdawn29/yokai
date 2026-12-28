@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import type { ComponentType } from 'react';
 import {
-  BlocksIcon, BranchIcon, FolderIcon, HandIcon, LightningIcon, LockIcon, Notice, PageGroup, PencilIcon, PlugIcon, ShieldKeyholeIcon, SlidersIcon,
+  BlocksIcon, BranchIcon, FolderIcon, HandIcon, LightningIcon, LockIcon, Notice, PageGroup, PencilIcon, PlugIcon, ShieldIcon, SlidersIcon,
   StatusLabel, SubagentsIcon, TerminalIcon, UserIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, ConfirmDescription, Chevron,
 } from '@yokai/ui';
 import type { Confirmation, ConfirmationIcon, ConfirmationRow } from '@yokai/workbench-contract';
 
 const icons: Record<ConfirmationIcon, ComponentType> = {
   account: UserIcon, agents: SubagentsIcon, git: BranchIcon, hook: LightningIcon, program: TerminalIcon,
-  rule: HandIcon, sandbox: ShieldKeyholeIcon, server: PlugIcon, settings: SlidersIcon, token: LockIcon, write: PencilIcon,
+  rule: HandIcon, sandbox: ShieldIcon, server: PlugIcon, settings: SlidersIcon, token: LockIcon, write: PencilIcon,
 };
 
 function RowText({ icon, title, note, file, isNew }: ConfirmationRow) {

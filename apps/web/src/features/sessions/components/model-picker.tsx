@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { agentProviderNames, isExternalAgent } from '@yokai/workbench-contract';
 import type { AgentModelConfiguration, AgentModelSettings, AgentProvider, WorkspaceScope } from '@yokai/workbench-contract';
-import { Button, GhostIcon, PickerChoices, PickerSlider, PlusIcon, TabbedPicker, Notice } from '@yokai/ui';
+import { Button, GhostIcon, PickerChoices, PickerSlider, PlusIcon, TabbedPicker, Notice, RetryIcon } from '@yokai/ui';
 import type { Actions } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
 import { useModelSettings } from '../data/agent-queries';
@@ -203,7 +203,7 @@ function ModelSettingsPanel({ title, agent, icon, configuration, recommendedEffo
     </div>
     {error ? <div className="flex flex-wrap justify-end gap-2">
       <Button type="button" onClick={() => apply()}>Use defaults</Button>
-      <Button type="button" variant="secondary" onClick={() => { void refetch(); }}>Retry</Button>
+      <Button type="button" variant="secondary" onClick={() => { void refetch(); }}><RetryIcon size={16} />Retry</Button>
     </div> : <Button type="button" variant="primary" disabled={!ready || waitingForOptions} onClick={use}>Use model</Button>}
   </div>;
 }

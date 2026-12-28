@@ -10,7 +10,7 @@ import type { ThemeMode, ThemeSeed } from '../../../workbench-contract/src/theme
 import {
   Button, CheckIcon, ChevronRightIcon, ColorField, CommandIcon, CopyButton, Disclosure, FileTextIcon, FolderIcon, GlobeIcon, HandIcon, IconButton, Input,
   Keycaps, LaptopIcon, LayersIcon, LightningIcon, LockIcon, Notice, PaletteIcon, PencilIcon, PlugIcon, Radio, RadioGroup, RangeSlider, Segments,
-  ShieldKeyholeIcon, SlidersIcon, StatusLabel, Switch, TerminalIcon, Textarea, TrashIcon,
+  ShieldIcon, SlidersIcon, StatusLabel, Switch, TerminalIcon, Textarea, TrashIcon,
 } from '../../src';
 import { Choice, Rows } from './parts';
 import type { Group, Row } from './parts';
@@ -36,7 +36,7 @@ export const pages: Record<PageId, { title: string; icon: typeof CommandIcon; ab
   shortcuts: { title: 'Shortcuts', icon: CommandIcon, about: 'Select a key to change it. Escape cancels and Delete removes it.' },
   providers: { title: 'Providers', icon: PlugIcon, about: 'Agents that can answer in a thread.' },
   threads: { title: 'New threads', icon: LayersIcon, about: 'What a thread starts with. Each thread can still change it.' },
-  permissions: { title: 'Permissions', icon: ShieldKeyholeIcon, about: 'What agents may do before asking. Agents also apply their own rules.' },
+  permissions: { title: 'Permissions', icon: ShieldIcon, about: 'What agents may do before asking. Agents also apply their own rules.' },
   instructions: { title: 'Instructions', icon: FileTextIcon, about: 'Added for every agent. Project files such as AGENTS.md still apply.' },
   projects: { title: 'Projects', icon: FolderIcon, about: 'Open a project to override the defaults for it.' },
   editor: { title: 'Editor and terminal', icon: TerminalIcon },

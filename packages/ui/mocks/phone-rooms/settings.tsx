@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   BellIcon, BlocksIcon, Button, CommandIcon, FileTextIcon, FolderIcon, InfoIcon, LaptopIcon, LayersIcon, LockIcon, PaletteIcon, PlugIcon, SearchField, Segments,
-  ShieldKeyholeIcon, SlidersIcon, Switch, TerminalIcon, TextareaField, TextField, WrenchIcon,
+  ShieldIcon, SlidersIcon, Switch, TerminalIcon, TextareaField, TextField, WrenchIcon,
 } from '../../src';
 import { agents, Logo } from './agents';
 import type { Agent } from './agents';
@@ -17,7 +17,7 @@ const pages: Record<string, Page> = {
   shortcuts: { title: 'Shortcuts', icon: CommandIcon, groups: [['With a keyboard attached', [['Search', 'Cmd K'], ['New thread', 'Cmd N'], ['Open the terminal', 'Cmd J'], ['Send message', 'Enter']]]] },
   providers: { title: 'Providers', icon: PlugIcon, groups: [] },
   defaults: { title: 'Defaults', icon: LayersIcon, groups: [['New threads start with', [['Agent', 'Claude Code'], ['Model', 'Default'], ['Effort', 'High'], ['Plan mode', false]]]] },
-  permissions: { title: 'Permissions', icon: ShieldKeyholeIcon, groups: [['Approvals', [['Unanswered approvals expire', 'Never']]], ['Trusted folders', [['web-app', 'Trusted'], ['api', 'Trusted']]]] },
+  permissions: { title: 'Permissions', icon: ShieldIcon, groups: [['Approvals', [['Unanswered approvals expire', 'Never']]], ['Trusted folders', [['web-app', 'Trusted'], ['api', 'Trusted']]]] },
   instructions: { title: 'Instructions', icon: FileTextIcon, groups: [] },
   projects: { title: 'Projects', icon: FolderIcon, groups: [['Folders Yokai knows about', [['web-app', '', 'Uses its own model'], ['api', '', 'Uses the defaults']]]] },
   editor: { title: 'Editor and terminal', icon: TerminalIcon, groups: [['On the Mac', [['Open files in', 'VS Code'], ['Shell', 'zsh']]], ['Reading files', [['Wrap long lines', false]]]] },

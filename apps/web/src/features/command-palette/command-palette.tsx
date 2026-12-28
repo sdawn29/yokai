@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { conversationSearchLimits } from '@yokai/workbench-contract';
-import { CommandMenu, SearchIcon } from '@yokai/ui';
-import { CircleXIcon, ComposeIcon, MessageIcon, DiffIcon, FileTypeIcon, FolderIcon, SettingsIcon, TerminalIcon, TriangleAlertIcon } from '@yokai/ui';
+import {
+  ArchiveIcon, ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, BellIcon, BellOffIcon, BlocksIcon,
+  ChevronLeftIcon, ChevronRightIcon, CircleIcon, CircleXIcon, ClockIcon, CommandIcon, CommandMenu, ComposeIcon,
+  CopyIcon, CornerDownLeftIcon, DiffIcon, ExpandIcon, FileTypeIcon, FilesPanelIcon, FolderAddIcon, FolderIcon,
+  GlobeIcon, HouseIcon, MessageIcon, MoveIcon, PanelLeftOpenIcon, PanelRightOpenIcon, PencilIcon, PinIcon, SearchIcon,
+  SettingsIcon, SlidersIcon, StopIcon, SummaryIcon, TerminalIcon, TitleIcon, TrashIcon, TriangleAlertIcon, XIcon,
+} from '@yokai/ui';
 import { projectFolderLabel, useProjects } from '../projects';
 import { nameIn, splitName, threadActivity, threadAge, threadStatus, useAgentSnapshot, useSessionPreview, useUpdateAgentSession } from '../sessions';
 import { usePaletteHistory } from './data/history';
@@ -27,9 +32,22 @@ export function SearchLauncher() {
   </SidebarAction>;
 }
 
-const actionIcons: Partial<Record<ActionId, Entry['icon']>> = {
-  'thread.new': <ComposeIcon size={16}/>, 'side.changes': <DiffIcon size={16}/>,
-  'side.terminal': <TerminalIcon size={16}/>, 'app.settings': <SettingsIcon size={16}/>,
+/** The glyph each command's own button or menu row uses. */
+const actionIcons: Record<ActionId, typeof SearchIcon> = {
+  'app.search': SearchIcon, 'app.settings': SettingsIcon, 'app.shortcuts': CommandIcon, 'nav.back': ChevronLeftIcon,
+  'nav.forward': ChevronRightIcon, 'nav.home': HouseIcon, 'nav.extensions': BlocksIcon,
+  'view.leftSidebar': PanelLeftOpenIcon, 'view.peek': PanelLeftOpenIcon, 'sidebar.sortRecent': ClockIcon,
+  'sidebar.peekMode': MoveIcon, 'sidebar.width': ExpandIcon, 'sidebar.collapseAll': FolderIcon,
+  'sidebar.alerts': BellIcon, 'sidebar.quiet': BellOffIcon, 'view.rightSidebar': PanelRightOpenIcon,
+  'view.summary': SummaryIcon, 'view.fullView': ExpandIcon, 'side.changes': DiffIcon, 'side.files': FilesPanelIcon,
+  'side.newFiles': FilesPanelIcon, 'side.terminal': TerminalIcon, 'side.browser': GlobeIcon,
+  'side.previousTab': ArrowLeftIcon, 'side.nextTab': ArrowRightIcon, 'side.closeTab': XIcon, 'thread.find': SearchIcon,
+  'thread.new': ComposeIcon, 'project.new': FolderAddIcon, 'thread.previous': ArrowUpIcon, 'thread.next': ArrowDownIcon,
+  'thread.copyReply': CopyIcon, 'thread.copyTitle': TitleIcon, 'thread.delete': TrashIcon,
+  'thread.reply': CornerDownLeftIcon, 'thread.rename': PencilIcon, 'thread.pin': PinIcon, 'thread.unread': CircleIcon,
+  'thread.archive': ArchiveIcon, 'thread.recent': ClockIcon, 'composer.focus': MessageIcon,
+  'composer.send': ArrowUpIcon, 'composer.model': SlidersIcon, 'composer.project': FolderIcon,
+  'composer.stop': StopIcon,
 };
 
 export function CommandPalette() {
@@ -109,9 +127,10 @@ export function CommandPalette() {
   }
   for (const { id, label, group } of open ? actionList : []) {
     if (id === 'app.search' || !handlers[id]?.length) continue;
+    const Icon = actionIcons[id];
     const chord = chordOf(id, overrides);
     entries.push({
-      id: 'action:' + id, title: label, kind: 'Actions', group, icon: actionIcons[id], verb: 'Run',
+      id: 'action:' + id, title: label, kind: 'Actions', group, icon: <Icon size={16}/>, verb: 'Run',
       shortcut: chord && formatChord(chord, mac),
       // Wait for the dialog to restore focus before an action moves it.
       select: () => setTimeout(() => runAction(id)),

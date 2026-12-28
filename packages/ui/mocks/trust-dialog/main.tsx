@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import claudeLogo from '../../../../apps/web/src/features/sessions/assets/claude.svg';
-import { ShieldKeyholeIcon,
+import { ShieldIcon,
   BlocksIcon, BranchIcon, Button, Chevron, FolderIcon, HandIcon, LightningIcon, LockIcon, Notice, PageGroup, PencilIcon, PlugIcon,
   Segments, StatusLabel, SubagentsIcon, TerminalIcon, UserIcon,
 } from '../../src';
@@ -48,7 +48,7 @@ const mcp: Row = { Icon: PlugIcon, title: '1 MCP server', note: 'Starts with Cla
 const rules: Row = { Icon: HandIcon, title: '3 allowed commands', note: 'Cursor runs these without asking', file: '.cursor/cli.json', runs: ['Shell(pnpm)', 'Shell(git)', 'Shell(docker)'] };
 const gitHooks: Row = { Icon: BranchIcon, title: '2 Git hooks', note: 'Run when you or an agent commits or pushes', file: '.husky', runs: ['pre-commit: pnpm lint-staged', 'pre-push: pnpm test'] };
 const account: Row = { Icon: UserIcon, title: 'Runs as you', note: 'Its code can use your files, network and programs' };
-const sandbox: Row = { Icon: ShieldKeyholeIcon, title: 'Runs in a sandbox', note: 'Its code cannot read your files, use the network or run programs' };
+const sandbox: Row = { Icon: ShieldIcon, title: 'Runs in a sandbox', note: 'Its code cannot read your files, use the network or run programs' };
 
 const scenes = {
   thread: {

@@ -102,7 +102,7 @@ export function McpTools() {
       </>,
       below: failed ? <div className="flex flex-wrap items-center gap-2 ps-7">
         <Notice form="line">{status}</Notice>
-        {!inherited && signsIn && <Button variant="secondary" disabled={busy} onClick={() => act('login')}>Sign in</Button>}
+        {!inherited && signsIn && <Button variant="secondary" disabled={busy} onClick={() => act('login')}><UserIcon size={16} />Sign in</Button>}
       </div> : tools.length ? <Disclosure className="min-w-0 ps-5" triggerClassName="w-auto! [&>svg]:ms-0"
         summary={<span className="text-xs text-muted">{tools.length} {tools.length === 1 ? 'tool' : 'tools'}</span>}>
         <ul className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 px-2 pt-1 font-mono text-xs text-muted">
