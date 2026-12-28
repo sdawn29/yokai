@@ -1,13 +1,16 @@
 import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, session } from 'electron';
+import type { IpcMainInvokeEvent } from 'electron';
 import { macWindowChrome } from '@yokai/workbench-contract';
-import type { Actions } from '@yokai/workbench-contract';
-import { fullscreenChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
+import type { Actions, BrowserActions } from '@yokai/workbench-contract';
+import { browserChannels, fullscreenChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
 import { isWorkbenchDocument, workbenchOrigin, workbenchUrl } from '../config/constants';
 import type { DesktopState } from '../service/host';
 import { createLog } from '../service/log';
 import { eventChannels } from '../shared/service-messages';
 import { framePolicies, loadWorkbenchAssets } from './assets';
+import { browserPages } from './browser';
+import type { BrowserPages } from './browser';
 import { confirmOver } from './confirmation-view';
 import { applyDesktopState, currentTheme, desktopHost } from './desktop-host';
 import { relay } from './ipc';
@@ -39,6 +42,7 @@ let stopped = false;
 let service: ServiceProcess | undefined;
 let desktop: DesktopState | undefined;
 let window: BrowserWindow | undefined;
+let pages: BrowserPages | undefined;
 let loading: Promise<void> | undefined;
 /** Ends when the window or the service goes, which answers no to whatever is being asked. */
 let questions = new AbortController();
@@ -96,7 +100,7 @@ function launchService() {
 
 function attach(owner: BrowserWindow) {
   questions = new AbortController();
-  service?.attach(desktopHost(owner, questions.signal));
+  if (pages) service?.attach(desktopHost(owner, questions.signal, pages));
 }
 
 function quitNeedsAnswer() {
@@ -135,6 +139,7 @@ async function createWindow() {
     },
   });
   window = owner;
+  pages = browserPages(owner);
   // Before it loads: the page may ask for something that needs the host while it does.
   attach(owner);
   const contents = owner.webContents;
@@ -169,7 +174,7 @@ async function createWindow() {
     // Told first, so that the service does not take an unanswered question for a no.
     service?.detach();
     questions.abort();
-    window = undefined;
+    window = pages = undefined;
   });
   loading = owner.loadURL(workbenchUrl);
   // Closing the window ends its load, which is no failure.
@@ -189,16 +194,17 @@ void app.whenReady().then(async () => {
   await Promise.all([service.ready, loadWorkbenchAssets()]);
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
+  const senderOf = ({ senderFrame: frame, sender }: IpcMainInvokeEvent) => ({
+    matchesWindow: window?.webContents === sender,
+    isMainFrame: frame !== null && frame === sender.mainFrame,
+    origin: frame?.origin,
+    url: frame?.url,
+  });
   for (const action of Object.keys(workbenchChannels) as (keyof Actions)[]) {
-    ipcMain.handle(workbenchChannels[action], (event, args: unknown) => {
-      const frame = event.senderFrame;
-      return relay({
-        matchesWindow: window?.webContents === event.sender,
-        isMainFrame: frame !== null && frame === event.sender.mainFrame,
-        origin: frame?.origin,
-        url: frame?.url,
-      }, () => service!.call(action, args));
-    });
+    ipcMain.handle(workbenchChannels[action], (event, args: unknown) => relay(senderOf(event), () => service!.call(action, args)));
+  }
+  for (const action of Object.keys(browserChannels) as (keyof BrowserActions)[]) {
+    ipcMain.handle(browserChannels[action], (event, args: unknown) => relay(senderOf(event), () => pages!.call(action, args)));
   }
   session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
     callback({ cancel: !details.url.startsWith(workbenchOrigin + '/') });

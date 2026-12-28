@@ -15,6 +15,7 @@ import { HistoryControls } from './history-controls';
 import { useLayout } from './layout-state';
 import { usePaneDrag } from './pane-drag';
 import { slidePane } from './pane-motion';
+import { useLeaving } from './use-leaving';
 import { useRooms } from './rooms';
 import type { Room } from './rooms';
 import { SettingsLink } from './settings-link';
@@ -27,12 +28,13 @@ interface SidebarStyles extends CSSProperties {
   '--traffic-light-inset': string;
   '--collapsed-toolbar-width': string;
   '--peek-width': string;
+  '--open-right-width': string;
   '--pane-left'?: string;
   '--pane-cover'?: number;
 }
 
 /** Whether the right pane fills the window. `setFull` is absent when the pane is not docked. */
-export interface PaneView { full: boolean; /** Part of a phone's right room shows, though it is not open yet. */ peeking: boolean; setFull?(full: boolean, animate?: boolean): void }
+export interface PaneView { full: boolean; /** Some of it shows though it is not open: a phone's right room being swiped in, or a pane sliding shut. */ peeking: boolean; setFull?(full: boolean, animate?: boolean): void }
 
 export interface RightPane {
   content: ReactNode | ((view: PaneView) => ReactNode);
@@ -77,6 +79,12 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
   const [wantsFull, setFull] = useState(false);
   const canFull = Boolean(rightPane?.open) && resize.rightDocked;
   const full = wantsFull && canFull;
+  const paneOpen = Boolean(rightPane?.open);
+  const paneKey = paneSize?.sessionId;
+  // Opening another thread can show or hide the pane too, which is not the pane moving.
+  const [pane, setPane] = useState({ open: paneOpen, key: paneKey, moved: false });
+  if (pane.open !== paneOpen || pane.key !== paneKey) setPane({ open: paneOpen, key: paneKey, moved: pane.key === paneKey && !wantsFull });
+  const paneLeaving = useLeaving(paneOpen && !phone, paneKey, 220) && pane.moved;
   // Closing the pane or narrowing the window ends full view for good. Another thread keeps it.
   useEffect(() => setFull(false), [rightPane?.open, resize.rightDocked]);
   useEffect(() => {
@@ -151,6 +159,7 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
     '--right-width': resize.right.width + 'px',
     '--traffic-light-inset': trafficLightInset + 'px',
     '--collapsed-toolbar-width': (sidebarLayout.collapsedToolbarWidth + trafficLightInset) + 'px',
+    '--open-right-width': resize.openRightWidth + 'px',
     '--peek-width': (widths.left ?? sidebarLayout.left.defaultMax) + 'px',
     ...(drag ? { '--pane-left': drag.left + 'px', '--pane-cover': drag.cover } : {}),
   };
@@ -169,6 +178,30 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
     const motion = animateChange(main, [{ marginInlineStart: (before.width - resize.left.width) + 'px' }, { marginInlineStart: '0px' }], 220);
     return () => motion?.cancel();
   }, [leftOpen, resize.left.width, resize.leftDocked, resize.shellRef]);
+  // Movement answers a pointer. From the keyboard, panels change at once.
+  useEffect(() => {
+    const shell = resize.shellRef.current;
+    if (!shell) return;
+    const pointer = () => { shell.dataset.input = 'pointer'; };
+    const keys = () => { shell.dataset.input = 'keys'; };
+    window.addEventListener('pointerdown', pointer, true);
+    window.addEventListener('keydown', keys, true);
+    return () => {
+      window.removeEventListener('pointerdown', pointer, true);
+      window.removeEventListener('keydown', keys, true);
+    };
+  }, [resize.shellRef]);
+  const drawnPane = useRef(pane);
+  useLayoutEffect(() => {
+    const before = drawnPane.current;
+    drawnPane.current = pane;
+    const shell = resize.shellRef.current;
+    const body = shell?.querySelector<HTMLElement>('.workspace-body');
+    if (!body || before === pane || !pane.moved || !resize.rightDocked || phone || shell!.dataset.input !== 'pointer') return;
+    const motion = animateChange(body, [{ marginInlineEnd: (pane.open ? -1 : 1) * resize.openRightWidth + 'px' }, { marginInlineEnd: '0px' }], 220);
+    return () => motion?.cancel();
+    // Only the pane opening or closing starts it, not a new width.
+  }, [pane]);
   const lastHome = useSessionPreview((state) => state.lastHome);
 
   const panelId = 'section-sidebar';
@@ -242,6 +275,7 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
 
   return <div className="workspace-shell" ref={resize.shellRef} style={style}
     data-remote={remote || undefined} data-native-traffic-lights={nativeTrafficLights} data-fullscreen={fullscreen} data-left-open={phone || leftOpen}
+    data-pane-moved={(!phone && pane.moved) || undefined}
     data-has-utility={Boolean(rightPane?.open)} data-pane-full={full}
     data-pane-drag={drag && (drag.over ? 'over' : 'docked')} data-pane-armed={drag?.armed}
     data-left-docked={phone || resize.leftDocked} data-right-docked={phone || resize.rightDocked}>
@@ -322,8 +356,8 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
       <div className="workspace-body" data-own-scroll={ownScroll}>{children}</div>
     </main>
 
-    {rightPane && <aside id="home-utility" className="utility-pane" data-room="right" tabIndex={phone ? -1 : undefined} hidden={!phone && !rightPane.open} inert={phone && room !== 'right'} aria-label="Additional windows">
-      {typeof rightPane.content === 'function' ? rightPane.content({ full, peeking, setFull: canFull ? changeFull : undefined }) : rightPane.content}
+    {rightPane && <aside id="home-utility" className="utility-pane" data-room="right" tabIndex={phone ? -1 : undefined} hidden={!phone && !rightPane.open} inert={phone ? room !== 'right' : !rightPane.open} aria-label="Additional windows">
+      {typeof rightPane.content === 'function' ? rightPane.content({ full, peeking: peeking || paneLeaving, setFull: canFull ? changeFull : undefined }) : rightPane.content}
     </aside>}
 
     {sidebarShown && !full && !drag?.over && <SidebarResizeHandle side="left"

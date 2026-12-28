@@ -333,6 +333,30 @@ lines.on('line', (line) => {
         reply(id, { stopReason: 'end_turn' });
         break;
       }
+      if (text.startsWith('Browse ')) {
+        // Each step is a tool and its input. A ref of `name:Apply` is looked up in what was last read.
+        void (async () => {
+          let page = '';
+          for (const [name, input = {}] of JSON.parse(text.slice('Browse '.length))) {
+            const wanted = /^name:(.*)$/.exec(input.ref ?? '')?.[1];
+            const args = wanted ? { ...input, ref: page.split('\n').find((line) => line.includes('"' + wanted + '"'))?.match(/\[(e\d+)\]/)?.[1] ?? 'e999999' } : input;
+            // The agent reports its own call too, which Yokai leaves out.
+            const toolCallId = 'browse-' + ++requests;
+            notify({ sessionUpdate: 'tool_call', toolCallId, title: 'yokai__' + name, kind: 'other', status: 'in_progress', rawInput: args });
+            const result = await callMcp('tools/call', { name, arguments: args });
+            if (prompt?.id !== id || prompt.cancelled) return;
+            const said = result.content.map((item) => item.type === 'image' ? item.mimeType + ' ' + item.data.length : item.text).join('\n');
+            if (name === 'browser_read' && !result.isError) page = said;
+            notify({ sessionUpdate: 'tool_call_update', toolCallId, status: 'completed' });
+            update('\n\n' + (result.isError ? 'refused: ' : 'ok: ') + said.replace(/[[\]<>#]/g, '').replace(/\s+/g, ' ').slice(0, 900));
+          }
+          update('\n\nBrowsing over.');
+          reply(id, { stopReason: 'end_turn' });
+        })().catch((error) => {
+          if (prompt?.id === id && !prompt.cancelled) reject(id, 'Fixture browsing failed: ' + error.message, -32603);
+        });
+        break;
+      }
       if (text.startsWith('Run Echo')) {
         void (async () => {
           const { tools } = await callMcp('tools/list', {});

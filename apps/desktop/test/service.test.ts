@@ -31,6 +31,7 @@ function fakeHost() {
     confirm: ask, chooseFolders: ask, chooseFile: ask,
     copyText: async () => {}, openLink: async () => {}, openFolder: async () => true,
     showInFolder: async () => {}, trash: async () => {}, notify: async () => true, appIcon: async () => undefined,
+    browse: async () => ({ kind: 'ended' }),
   };
   return { host, answers };
 }
@@ -266,6 +267,7 @@ test('each host method crosses the channel', async () => {
     confirm: answer(true), chooseFolders: answer(['/a']), chooseFile: answer(undefined),
     copyText: answer(undefined), openLink: answer(undefined), openFolder: answer(false),
     showInFolder: answer(undefined), trash: answer(undefined), notify: answer(true), appIcon: answer('data:'),
+    browse: answer({ kind: 'done' as const, slot: 'browser' as const, title: 'Read the page', text: 'Hello', image: { data: 'aGk=', mimeType: 'image/jpeg' as const } }),
   };
   const asked: { [K in keyof Host]: Parameters<Host[K]> } = {
     confirm: [trust],
@@ -274,6 +276,7 @@ test('each host method crosses the channel', async () => {
     copyText: ['text'], openLink: ['https://example.com/'], openFolder: ['/a'], showInFolder: ['/a'], trash: ['/a'],
     notify: [{ title: 'Done', body: '', silent: true, onlyUnfocused: false }],
     appIcon: ['/a.app'],
+    browse: [{ kind: 'act', sessionId: '7b0c1c1e-52c5-4d2f-9a0e-0c9f4a1f2b3c', provider: 'claude', action: { type: 'read', from: 0 }, sites: ['https://example.com'] }],
   };
   const remote = joined(host);
   for (const [method, args] of Object.entries(asked)) {

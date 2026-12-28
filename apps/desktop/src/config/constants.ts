@@ -3,6 +3,7 @@ export const workbenchHost = 'workbench';
 export const workbenchOrigin = `${workbenchScheme}://${workbenchHost}`;
 export const workbenchUrl = `${workbenchOrigin}/index.html`;
 export const confirmationUrl = `${workbenchOrigin}/confirm.html`;
+export const pointerUrl = `${workbenchOrigin}/pointer.html`;
 /** Where a phone connects. The environment variables keep a test off the real port and off the network. */
 export const remoteConfig = { port: 47821, portEnv: 'YOKAI_REMOTE_PORT', bindEnv: 'YOKAI_REMOTE_BIND' } as const;
 export const mockAgentConfig = { chunkDelayMs: 400 } as const;
@@ -98,6 +99,19 @@ export const lmStudioConfig = {
   modelEnv: 'YOKAI_LM_STUDIO_MODEL',
   portEnv: 'YOKAI_LM_STUDIO_PORT',
   defaultPort: 1234,
+} as const;
+
+export const browserToolLimits = {
+  /** Uses of the browser in one turn. Trying out a page takes many small steps. */
+  calls: 100,
+  /** How long an agent waits for a page the person took over. */
+  takenOverMs: 45_000,
+  loadMs: 20_000,
+  /** How long a page may take to answer. One with a dialog open never does. */
+  answerMs: 10_000,
+  typed: 16_384,
+  console: 100,
+  pictureWidth: 1280,
 } as const;
 
 export const agentToolLimits = {

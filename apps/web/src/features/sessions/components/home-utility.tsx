@@ -1,13 +1,13 @@
-import { BlocksIcon, BranchIcon, GitlabIcon, Button, CollapseIcon, DiffIcon, ExpandIcon, FilesPanelIcon, FolderIcon, GhostIcon, GlobeIcon, PanelRightCloseIcon, PaneTabs, StatusLabel, TerminalIcon,
+import { BlocksIcon, BranchIcon, GitlabIcon, Button, CollapseIcon, DiffIcon, ExpandIcon, FilesPanelIcon, FolderIcon, GhostIcon, GlobeIcon, PanelRightCloseIcon, PaneTabs, Spinner, StatusLabel, TerminalIcon,
   Toggle, FileTypeIcon, IconButton, Keycaps, SubagentsIcon, XIcon } from '@yokai/ui';
 import type { PaneTab } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import type { PaneView } from '../../../app/workspace-frame';
 import { workspace } from '../../../config/constants';
-import { usePhone, workbenchClient } from '../../../platform/client';
+import { pageClient, usePhone, workbenchClient } from '../../../platform/client';
 import { sampleFiles, samplePreviewUrl } from '../session-preview';
 import { useEffect, useRef, useState } from 'react';
-import { isFilesTab, isTerminalTab, paneViewLimit, viewOfTab, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
+import { isBrowserTab, isFilesTab, isTerminalTab, paneViewLimit, viewOfTab, workspaceBrowserTabs, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
 import { useNavigate } from '@tanstack/react-router';
 import { paths as routes } from '../../../config/constants';
 import { ViewScreen } from '../../extension-views';
@@ -16,6 +16,7 @@ import type { AgentSessionView, AgentTurnView, AgentWork, WorkspaceFilesState, W
 import { useHint } from '../../shortcuts';
 import { focusTerminal, TerminalView } from '../../terminal';
 import { AgentWorkPanel } from './agent-work';
+import { focusAddress, pageName, usePages, WebPage } from './browser';
 import { PhoneBranch } from './git/phone-branch';
 import { PhoneTabs, PhoneWorkspace } from './phone-workspace';
 import { WorkspaceChanges } from './workspace-changes';
@@ -134,12 +135,16 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   const preview = workbenchClient.mode === 'preview';
   // A shell belongs to a thread.
   const sessionId = !preview && scope?.kind === 'thread' ? scope.sessionId : undefined;
-  const offered = preview ? ['browser', 'files'] as const : sessionId ? ['subagents', 'changes', 'files', 'terminal'] as const : ['changes', 'files'] as const;
+  // So do its web pages, which only this window can draw.
+  const browses = Boolean(sessionId && pageClient && !elsewhere);
+  const pages = usePages((state) => state.pages);
+  const offered = preview ? ['browser', 'files'] as const : browses ? ['subagents', 'browser', 'changes', 'files', 'terminal'] as const
+    : sessionId ? ['subagents', 'changes', 'files', 'terminal'] as const : ['changes', 'files'] as const;
   const navigate = useNavigate();
   const { data: workbench } = useWorkbench();
   const paneViews = !preview && scope && !elsewhere ? workbench?.views.filter(({ location }) => location === 'pane') ?? [] : [];
   const paneView = (value: string) => paneViews.find(({ id }) => id === viewOfTab(value));
-  const open = tabs.filter((value) => isFilesTab(value) || (viewOfTab(value) ? Boolean(paneView(value)) : value === 'subagents' ? Boolean(sessionId) : isTerminalTab(value) ? Boolean(sessionId) : preview ? value === 'browser' : value === 'changes'));
+  const open = tabs.filter((value) => isFilesTab(value) || (viewOfTab(value) ? Boolean(paneView(value)) : value === 'subagents' ? Boolean(sessionId) : isTerminalTab(value) ? Boolean(sessionId) : isBrowserTab(value) ? preview ? value === 'browser' : browses : !preview && value === 'changes'));
   const active = open.includes(tab) ? tab : open[0];
   // Every Files tab shows through one view, so the tree stays as it is from tab to tab.
   const filesTab = isFilesTab(active) ? active : open.find(isFilesTab) ?? 'files';
@@ -183,7 +188,7 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   }
   const additions = [
     ...offered.map((value) => ({ value: value as WorkspacePaneTab, ...kinds[value], shortcut: value === 'changes' ? changesHint
-      : value === 'subagents' ? undefined : value === 'browser' ? browserHint : value === 'terminal' ? (open.some(isTerminalTab) ? undefined : terminalHint)
+      : value === 'subagents' ? undefined : value === 'browser' ? (open.some(isBrowserTab) ? undefined : browserHint) : value === 'terminal' ? (open.some(isTerminalTab) ? undefined : terminalHint)
       : open.some(isFilesTab) ? newFilesHint : filesHint })),
     ...paneViews.map(({ id, title, icon }) => ({ value: `view:${id}` as WorkspacePaneTab, label: title, icon: viewIcon(icon), shortcut: undefined })),
   ];
@@ -202,15 +207,23 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
       return { value, content: <TerminalView key={`${value}:${elsewhere}`} sessionId={sessionId!} slot={value} />, icon: kinds.terminal.icon,
         label: kinds.terminal.label, ...(number ? { suffix: String(number + 1) } : {}) };
     }
-    if (!isFilesTab(value)) return { value, content: browser, ...kinds.browser };
+    if (preview && value === 'browser') return { value, content: browser, ...kinds.browser };
+    if (isBrowserTab(value)) {
+      const page = pages[`${sessionId}:${value}`];
+      return { value, content: <WebPage key={value} sessionId={sessionId!} slot={value} />, label: pageName(page),
+        icon: page?.loading || page?.agent?.working ? <Spinner /> : kinds.browser.icon };
+    }
+    if (!isFilesTab(value)) return { value, content: changes, ...kinds.changes };
     const path = paths[value];
     // A Files tab is named for the file it is showing.
     return { value, content: filesView, panel: 'files', ...kinds.files, ...(path ? { label: nameOf(path), icon: <FileTypeIcon path={path} size={16} /> } : {}) };
   }
   function add(added: WorkspacePaneTab) {
-    // Files and Terminal open another tab each time, up to the limit; then they show the last one.
+    // Files, Terminal and Browser open another tab each time, up to the limit; then they show the last one.
     const next = added === 'files' ? workspaceFilesTabs.find((id) => !open.includes(id)) ?? workspaceFilesTabs.at(-1)!
-      : added === 'terminal' ? workspaceTerminalTabs.find((id) => !open.includes(id)) ?? workspaceTerminalTabs.at(-1)! : added;
+      : added === 'terminal' ? workspaceTerminalTabs.find((id) => !open.includes(id)) ?? workspaceTerminalTabs.at(-1)!
+      : added === 'browser' && !preview ? workspaceBrowserTabs.find((id) => !open.includes(id)) ?? workspaceBrowserTabs.at(-1)! : added;
+    if (browses && isBrowserTab(next)) focusAddress(next);
     if (isTerminalTab(next)) focusTerminal(next);
     show(next);
   }

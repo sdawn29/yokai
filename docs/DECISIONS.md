@@ -17,7 +17,7 @@ Yokai is a clean-slate, general-purpose desktop harness with a public extension 
 
 ## Dependency API checks
 
-- Workbench motion uses the existing React and browser animation APIs. The installed `@ui-sdk/react` 0.1.0-beta.26 component guides document `--collapsible-panel-height`, `--tree-group-height` and the popup and panel starting and ending style attributes. The SDK owns mounting, focus and dismissal. Only the presentation changes.
+- Workbench motion uses the existing React and browser animation APIs. The installed `@ui-sdk/react` 0.1.0-beta.26 component guides document `--collapsible-panel-height`, `--accordion-panel-height`, `--tree-group-height`, the `--segmented-control-indicator-*` variables and the popup and panel starting and ending style attributes. The SDK owns mounting, focus and dismissal. Only the presentation changes.
 
 Versions resolved in `pnpm-lock.yaml` are the reproducible baseline. Development was verified with Node.js 24.14.1 and pnpm 12.9.1.
 
@@ -296,3 +296,13 @@ Both come from the agents and neither is estimated. Checked against Claude Agent
 - **Codex.** `account/rateLimits/read` when a thread connects, then `account/rateLimits/updated`, which is sparse: a null keeps the earlier value. Only the plan's own allowance (`codex`) is read, and windows are told apart by length. Codex does not say what fills its context, so Yokai shows how its last request was counted.
 
 A limit is one reading for each agent on a Mac, not one for each thread, since threads share the account. It is not saved: a reading from yesterday would be wrong more often than useful. A paired Mac sends its own. The new fields are part of the strict contract between Macs, so a Mac on an older Yokai cannot read one that sends them until both are updated.
+
+## Browser (December 28, 2026)
+
+Pages are `WebContentsView`s, not `<webview>` or frames. Electron advises against `<webview>`, and many sites refuse to be framed. The cost is that a view is always above the workbench, so a picture stands in when a menu has to be over it. Checked on Electron 45.6.1: `capturePage()` and input through the DevTools protocol work on hidden and covered views, while the protocol's own `Page.captureScreenshot` does not return for a hidden one.
+
+Agents get Yokai's own tools instead of a separate browser MCP server, so the person and the agent share one page and one question about each site covers every agent. They read a page as text with a ref for each element, and take a picture only when looks matter.
+
+Codex 0.180.0 asks through `mcpServer/elicitation/request` before a tool that is not read-only. Yokai accepts that for its own server only, which never elicits anything itself, and sets `tool_timeout_sec` so a question can wait for the person. This was read from the generated schema and not yet tried with a signed-in Codex.
+
+A window opened by a page becomes a tab and the opener gets nothing back, so sign-ins that report through a popup may not finish. A tool call of the kind `browse` and an approval of the kind `site` are new in the contract between Macs, so an older Yokai cannot read a thread that has them until it is updated.

@@ -1,13 +1,14 @@
 import { isDeepStrictEqual } from 'node:util';
 import { randomUUID } from 'node:crypto';
-import { plainMentions, defaultPreferences, visualLimits, agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, problem, YokaiError, attachmentBytes } from '@yokai/workbench-contract';
-import type { AccessLevel, AgentAnswer, AgentAttachment, AgentQuestion, AgentQuestionRequest, ApprovalView, Actions, AgentModel, AgentModelSettings, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels, Preferences } from '@yokai/workbench-contract';
+import { plainMentions, defaultPreferences, visualLimits, agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, openPaneTabs, problem, YokaiError, attachmentBytes } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentAnswer, AgentAttachment, AgentQuestion, AgentQuestionRequest, ApprovalView, Actions, AgentModel, AgentModelSettings, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels, Preferences, WorkspaceBrowserTab } from '@yokai/workbench-contract';
 import { approvesWithoutAsking } from './access';
 import { nextFilesPane } from './files-pane';
 import { instructionsText, withInstructions } from './instructions';
 import { shownView } from './approval-view';
 import type { ApprovalSubject } from './access';
-import type { AgentThread, ExternalAgentFactory } from './adapter';
+import type { AgentThread, ExternalAgentFactory, TurnBrowser } from './adapter';
+import { namesBrowserTool } from './browser-tools';
 import { interruptTurn, settleWork } from './history';
 import type { AgentResumeRecord, SavedAgentSession } from './history';
 import { externalText } from './external-text';
@@ -19,6 +20,8 @@ import type { nativeThread, NativeContextSummary, NativeModel } from './native-t
 import { removeThreadFolder } from '../projects/thread-folders';
 import { baseBranch, dropWorktrees, removeWorktree, restoreWorktrees, worktreeRoots } from '../projects/worktree';
 import type { Worktree } from '../projects/worktree';
+import { sitesAllowedBy } from '../shared/browse';
+import type { BrowseRequest, BrowseResult } from '../shared/browse';
 
 type ApprovalDecision = 'approved' | 'denied' | 'expired' | 'cancelled';
 
@@ -38,6 +41,10 @@ interface Run {
   steering?: Promise<void>;
   approval?: { id: string; allowsEdits?: true; finish(decision: ApprovalDecision): void };
   question?: { id: string; questions: AgentQuestion[]; finish(answers: AgentAnswer[] | null): void };
+  /** The agent used the browser, which has to be told when the turn ends. */
+  browsed?: true;
+  /** The agent's own reports of its browser calls, which are left out. */
+  browserCalls: Set<string>;
 }
 
 interface NativeProvider {
@@ -72,6 +79,8 @@ const answersFit = (questions: AgentQuestion[], answers: AgentAnswer[]) => answe
   });
 
 export class AgentSessions {
+  /** The websites each thread's agent was allowed to use. */
+  private readonly sites = new Map<string, Set<string>>();
   private state: AgentSnapshot;
   private readonly running = new Map<string, Run>();
   private readonly threads = new Map<string, AgentThread>();
@@ -95,6 +104,7 @@ export class AgentSessions {
     private readonly external: Partial<Record<ExternalAgentProvider, ExternalAgentFactory>> = {},
     private readonly native: Partial<Record<NativeAgentProvider, NativeProvider>> = {},
     private readonly preferences: () => Preferences = () => defaultPreferences,
+    private readonly browse?: (request: BrowseRequest) => Promise<BrowseResult>,
   ) {
     const nativeModels: NativeModels = {};
     for (const provider of nativeAgentProvider.options) {
@@ -783,7 +793,7 @@ export class AgentSessions {
     if (planMode && session.provider !== 'codex') throw new YokaiError('INVALID_INPUT', 'Plan mode requires Codex.');
     const sessionId = session.id;
     const startedAt = Date.now();
-    const run: Run = { id: randomUUID(), controller: new AbortController(), startedTime: performance.now() };
+    const run: Run = { id: randomUUID(), controller: new AbortController(), startedTime: performance.now(), browserCalls: new Set() };
     this.running.set(sessionId, run);
     this.touch(sessionId);
     this.update(sessionId, (current) => ({
@@ -862,6 +872,7 @@ export class AgentSessions {
         if (checkout) dropped.push(...checkout);
         this.checkouts.delete(sessionId);
         this.folders.delete(sessionId);
+        this.sites.delete(sessionId);
         this.resumable.delete(sessionId);
         this.nativeSummaries.delete(sessionId);
         this.externalSummaries.delete(sessionId);
@@ -1077,6 +1088,40 @@ export class AgentSessions {
     }));
   }
 
+  /** The browser for one turn. The sites it may use are the thread's, and last until Yokai quits. */
+  private turnBrowser(sessionId: string, run: Run): TurnBrowser | undefined {
+    const { browse } = this;
+    const provider = this.state.sessions.find(({ id }) => id === sessionId)?.provider;
+    if (!browse || !provider || !isExternalAgent(provider)) return undefined;
+    return {
+      refused: new Set(),
+      act: async (action, signal) => {
+        run.browsed = true;
+        const end = () => { void browse({ kind: 'end', sessionId }).catch(() => {}); };
+        signal.addEventListener('abort', end, { once: true });
+        try {
+          const sites = this.approves(sessionId, run, 'site') ? 'any' as const : [...this.sites.get(sessionId) ?? []];
+          const result = await browse({ kind: 'act', sessionId, provider, action, sites });
+          if ('slot' in result && result.slot && !signal.aborted) this.showPage(sessionId, result.slot, action.type === 'open');
+          return result;
+        } finally {
+          signal.removeEventListener('abort', end);
+        }
+      },
+      allow: (url) => {
+        this.sites.set(sessionId, new Set([...this.sites.get(sessionId) ?? [], ...sitesAllowedBy(url)]));
+      },
+    };
+  }
+
+  /** Gives the agent's page a tab, and brings it forward when it was just opened. */
+  private showPage(sessionId: string, slot: WorkspaceBrowserTab, opened: boolean) {
+    const session = this.state.sessions.find(({ id }) => id === sessionId);
+    const tabs = openPaneTabs(session?.filesPane);
+    if (!session || (!opened && tabs.includes(slot))) return;
+    this.setWorkspaceFilesState({ sessionId, open: true, tab: slot, ...(!tabs.includes(slot) && { tabs: [...tabs, slot] }) });
+  }
+
   private async execute(sessionId: string, thread: AgentThread, run: Run, input: Parameters<AgentThread['run']>[0],
     native?: NativeProvider, transcriptPrompt?: (signal: AbortSignal) => Promise<string>) {
     const { signal } = run.controller;
@@ -1097,6 +1142,7 @@ export class AgentSessions {
       }
       await thread.run(input, {
         signal,
+        browser: this.turnBrowser(sessionId, run),
         recordTurnId: (id) => { run.remoteTurnId = id; },
         enableSteering: (steer) => {
           run.steer = steer;
@@ -1151,6 +1197,9 @@ export class AgentSessions {
         },
         emitTool: (update) => {
           if (signal.aborted) return;
+          // The browser reports its own calls, in the person's words.
+          if (run.browserCalls.has(update.id)) return;
+          if (namesBrowserTool(update)) return void run.browserCalls.add(update.id);
           this.updateTurn(sessionId, run, (turn) => {
             const calls = turn.toolCalls ?? [];
             const existing = calls.find(({ id }) => id === update.id);
@@ -1229,6 +1278,7 @@ export class AgentSessions {
           : { ...settled, status: 'failed', error: problem(error, { code: 'INTERNAL', message: 'Agent response failed.' }).message.slice(0, 256) };
       });
     } finally {
+      if (run.browsed) void this.browse?.({ kind: 'end', sessionId }).catch(() => {});
       this.running.delete(sessionId);
       if (native && this.threads.get(sessionId) === thread) this.threads.delete(sessionId);
       this.sendQueued(sessionId);
@@ -1310,7 +1360,7 @@ export class AgentSessions {
     const signal = approvalSignal ? AbortSignal.any([run.controller.signal, approvalSignal]) : run.controller.signal;
     signal.throwIfAborted();
     if (this.approves(sessionId, run, subject)) return 'approved';
-    const kind = subject === 'plan' ? subject : undefined;
+    const kind = subject === 'plan' || subject === 'site' ? subject : undefined;
     if (run.approval || run.question) throw new YokaiError('BUSY', 'The thread is already waiting for you.');
     const id = randomUUID();
     const session = this.state.sessions.find((item) => item.id === sessionId);
@@ -1319,7 +1369,7 @@ export class AgentSessions {
     const allowsEdits = session && !session.access && isExternalAgent(session.provider) &&
       this.approves(sessionId, run, subject, 'edit') ? true as const : undefined;
     const request = { id, description, details, kind, allowsEdits,
-      view: kind ? undefined : shownView(view, thread && this.bindings.get(thread)?.roots[0]) };
+      view: kind === 'plan' ? undefined : shownView(view, thread && this.bindings.get(thread)?.roots[0]) };
     const decision = await new Promise<ApprovalDecision>((resolve) => {
       const finish = (outcome: ApprovalDecision) => {
         clearTimeout(timeout);

@@ -52,8 +52,11 @@ function sorted(sessions: AgentSessionView[]) {
 }
 
 function StatusMark({ state }: { state?: ThreadState }) {
+  // A state that arrives while the row is in view pops in. The ones a list opens with do not.
+  const [seen, setSeen] = useState({ state, arrived: false });
+  if (seen.state !== state) setSeen({ state, arrived: Boolean(state) && state !== 'running' });
   return <span aria-hidden="true" data-status={state} className={`grid size-4 shrink-0 place-items-center${state ? ` ${statuses[state].color}` : ''}`}>
-    {state && statuses[state].mark}
+    {state && <span key={state} className={`grid place-items-center${seen.arrived ? ' ui-feedback' : ''}`}>{statuses[state].mark}</span>}
   </span>;
 }
 
@@ -272,7 +275,7 @@ function SidebarNavigation({ sessionId, sessions, projects, projectId, projectsE
     ]).map(({ id }) => id),
     ...(desktop ? [] : sessionThreads),
   ];
-  const threadList = useThreadMotion(JSON.stringify([sort, ordered, pinned.length, openGroups, archiveOpen]));
+  const threadList = useThreadMotion(JSON.stringify([sort, ordered, pinned.length]), JSON.stringify([openGroups, archiveOpen]));
   const openThread = (id: HomeSessionId) => { void navigate({ to: paths.home, search: { session: id } }); };
   function step(by: 1 | -1) {
     const at = sessionId ? ordered.indexOf(sessionId) : -1;

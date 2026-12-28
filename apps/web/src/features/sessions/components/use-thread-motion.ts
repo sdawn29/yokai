@@ -7,25 +7,39 @@ interface Row {
   label: string;
 }
 
-/** Nothing moves while `order` is undefined, or on the change back from it. Positions are relative to the scroll content, so scrolling cannot look like a reorder. */
-export function useThreadMotion(order: string | undefined) {
+/** Longer than a project takes to fold. */
+const foldMs = 220;
+
+function readRows(root: HTMLElement) {
+  const origin = root.getBoundingClientRect().top - root.scrollTop;
+  return new Map([...root.querySelectorAll<HTMLElement>('[data-thread]')].map((row): [string, Row] =>
+    [row.dataset.thread!, { top: row.getBoundingClientRect().top - origin, label: row.querySelector('[data-title]')?.textContent ?? '' }]));
+}
+
+/** Nothing moves while `order` is undefined, or on the change back from it. Positions are relative to the scroll content, so scrolling cannot look like a reorder.
+ * `folds` names what is open: a fold moves the rows itself, so they are only read again once it has settled. */
+export function useThreadMotion(order: string | undefined, folds: string) {
   const list = useRef<HTMLDivElement>(null);
   const previous = useRef<Map<string, Row>>(undefined);
+  const fold = useRef({ folds, until: 0 });
   useLayoutEffect(() => {
     const root = list.current;
     if (!root || order === undefined || reducedMotion() || !root.clientHeight) {
       previous.current = undefined;
-      return;
+      return undefined;
     }
-    const origin = root.getBoundingClientRect().top - root.scrollTop;
+    if (fold.current.folds !== folds) fold.current = { folds, until: performance.now() + foldMs };
+    const wait = fold.current.until - performance.now();
+    if (wait > 0) {
+      previous.current = undefined;
+      const timer = window.setTimeout(() => { previous.current = readRows(root); }, wait);
+      return () => window.clearTimeout(timer);
+    }
     const rows = [...root.querySelectorAll<HTMLElement>('[data-thread]')];
     const before = previous.current;
-    const after = new Map<string, Row>();
-    for (const row of rows) {
-      after.set(row.dataset.thread!, { top: row.getBoundingClientRect().top - origin, label: row.querySelector('[data-title]')?.textContent ?? '' });
-    }
+    const after = readRows(root);
     previous.current = after;
-    if (!before) return;
+    if (!before) return undefined;
     for (const row of rows) {
       const id = row.dataset.thread!;
       const old = before.get(id);
@@ -50,6 +64,7 @@ export function useThreadMotion(order: string | undefined) {
       if (fade) void fade.finished.then(() => exit.remove(), () => exit.remove());
       else exit.remove();
     }
-  }, [order]);
+    return undefined;
+  }, [order, folds]);
   return list;
 }

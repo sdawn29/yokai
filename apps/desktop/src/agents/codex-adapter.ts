@@ -170,10 +170,12 @@ export function codexAgent(executable: string, workspace: string, additionalDire
       await server.initialize();
       catalog = await codexModels(server, workspace);
       if (!resumeId) selection = catalog.select(initialModel, initialSettings);
-      if (tools && !mcp) mcp = await startAgentMcp(tools, lifetime.signal);
+      if (tools && !mcp) mcp = await startAgentMcp(tools, lifetime.signal, 'Codex');
       const endpoint = mcp?.configuration;
       const bridge = endpoint?.type === 'http' ? { mcp_servers: { yokai: { url: endpoint.url,
-        http_headers: { Authorization: endpoint.headers[0]!.value } } } } : undefined;
+        http_headers: { Authorization: endpoint.headers[0]!.value },
+        // A call may wait for the person to answer. Codex would give up after a minute.
+        tool_timeout_sec: 3700 } } } : undefined;
       // Loads the folders' own `.codex` settings for this thread, without writing to the person's Codex config.
       const config = review ? await nothingLoaded(server) : trusted
         ? { ...bridge, projects: Object.fromEntries(roots.map((root) => [root, { trust_level: 'trusted' }])) }
@@ -182,7 +184,7 @@ export function codexAgent(executable: string, workspace: string, additionalDire
       const response = await server.request(method, {
         ...(resumeId ? { threadId: resumeId, excludeTurns: true } : { model: selection.current, ephemeral }),
         ...(lastTurnId && { lastTurnId, deferGoalContinuation: true }),
-        ...(!ephemeral && { developerInstructions: yokaiContext({ agent: 'Codex', visuals: Boolean(bridge), folders: roots }) }),
+        ...(!ephemeral && { developerInstructions: yokaiContext({ agent: 'Codex', visuals: Boolean(bridge), browser: Boolean(bridge && tools?.browser?.()), folders: roots }) }),
         cwd: workspace, runtimeWorkspaceRoots: roots, sandbox: 'read-only', approvalPolicy: 'on-request', approvalsReviewer: 'user', config,
       }, threadResponse);
       const confirmed = response.runtimeWorkspaceRoots ?? [response.cwd];

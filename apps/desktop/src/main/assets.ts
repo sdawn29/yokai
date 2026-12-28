@@ -11,7 +11,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: workbenchScheme, privileges: { s
 export async function loadWorkbenchAssets() {
   const directory = path.resolve(app.getAppPath(), '../web/dist');
   const assets = await readdir(path.join(directory, 'assets'), { withFileTypes: true });
-  const files = ['index.html', 'confirm.html', 'diagram.html', 'visual.html', ...assets.filter((file) => file.isFile()).map((file) => `assets/${file.name}`)];
+  const files = ['index.html', 'confirm.html', 'diagram.html', 'visual.html', 'pointer.html', ...assets.filter((file) => file.isFile()).map((file) => `assets/${file.name}`)];
   const allowed = new Map<string, { body: Uint8Array<ArrayBuffer>; type: string }>();
   await Promise.all(files.map(async (file) => {
     const type = pageTypes[path.extname(file)];

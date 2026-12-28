@@ -32,7 +32,7 @@ import {
 import { running } from '../agents/attention';
 import { exportThreads } from '../storage/thread-export';
 import { installedEditors, openInEditor } from './editor';
-import { requireHost, withDialog } from './host';
+import { desktopHost, requireHost, withDialog } from './host';
 import { machines, remote, sshSetup } from './remote-access';
 import { cursorAcp, setupConfig, downloadPages } from '../config/constants';
 import type { IpcHandlers } from './receive';
@@ -77,6 +77,12 @@ async function diagnostics() {
     `Threads: ${state.sessions.length}`,
     ...(state.historyError ? [`History: ${state.historyError}`] : []),
   ].join('\n');
+}
+
+/** Ends what runs in the side pane of a thread that is gone. */
+function closePanes(sessionId: string) {
+  terminals.closeSession(sessionId);
+  void desktopHost()?.browse({ kind: 'close', sessionId }).catch(() => {});
 }
 
 const own: IpcHandlers = {
@@ -140,7 +146,7 @@ const own: IpcHandlers = {
     busy();
     await agents.deleteMany(agents.snapshot().sessions.map(({ id }) => id), (id) => {
       history.remove(id);
-      terminals.closeSession(id);
+      closePanes(id);
     });
     return { count };
   }),
@@ -209,7 +215,7 @@ const own: IpcHandlers = {
   },
   settleMovedThread: async ({ sessionId, to, turns }) => {
     await agents.markMoved(sessionId, to, turns);
-    terminals.closeSession(sessionId);
+    closePanes(sessionId);
     return null;
   },
   moveThread: (args) => relay.move(args, { ...own, name: hostname().replace(/\.local$/, '').slice(0, 80) || 'another Mac' }),
@@ -575,7 +581,7 @@ const own: IpcHandlers = {
     await agents.delete(sessionId, () => {
       history.remove(sessionId);
       // A shell in the worktree would be left in a folder that is gone.
-      terminals.closeSession(sessionId);
+      closePanes(sessionId);
     });
     return null;
   },

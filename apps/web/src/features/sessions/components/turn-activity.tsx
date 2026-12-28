@@ -24,7 +24,7 @@ const timedTurnMs = 10_000;
 const plural = (value: number, noun: string) => `${value} ${noun}${value === 1 ? '' : 's'}`;
 
 /** The most telling thing a turn did gives its line the icon. */
-const telling = ['edit', 'execute', 'other', 'read', 'list', 'search'] as const;
+const telling = ['edit', 'execute', 'browse', 'other', 'read', 'list', 'search'] as const;
 
 /** What the closed line says a finished turn did, from the most telling thing it has. */
 function describeTurn({ toolCalls, droppedToolCalls, plan, elapsedMs }: AgentTurnView, approvals: NonNullable<AgentTurnView['approval']>[]) {

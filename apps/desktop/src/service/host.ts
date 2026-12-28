@@ -2,6 +2,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { YokaiError } from '@yokai/workbench-contract';
 import type { Confirmation, Preferences } from '@yokai/workbench-contract';
+import type { BrowseRequest, BrowseResult } from '../shared/browse';
 
 export interface Host {
   confirm(question: Confirmation): Promise<boolean>;
@@ -15,6 +16,8 @@ export interface Host {
   /** False when the system has no notifications. */
   notify(notice: { title: string; body: string; silent: boolean; onlyUnfocused: boolean }): Promise<boolean>;
   appIcon(app: string): Promise<string | undefined>;
+  /** Uses the pages in a thread's side pane, for its agent. */
+  browse(request: BrowseRequest): Promise<BrowseResult>;
 }
 
 export interface DesktopState { preferences: Preferences; running: number; needingAnswer: number; remoteAccess: boolean }

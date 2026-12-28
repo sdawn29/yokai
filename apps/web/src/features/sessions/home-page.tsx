@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { isFilesTab, isTerminalTab, openPaneTabs, viewOfTab, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
+import { isBrowserTab, isFilesTab, isTerminalTab, openPaneTabs, viewOfTab, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
 import type { AgentProvider, WorkspaceFilesState, WorkspacePaneTab, WorkspaceScope, WorkspaceTerminalTab } from '@yokai/workbench-contract';
 import { Button, CheckIcon, ChevronDownIcon, ChevronRightIcon, Modal, StatusLabel, TerminalIcon, Disclosure, Notice, ConfirmDialog } from '@yokai/ui';
 import { useLayout } from '../../app/layout-state';
 import { PageLoading, PageUnavailable } from '../../app/page-state';
 import { WorkspaceFrame } from '../../app/workspace-frame';
 import { inputLimits, paths, sampleExtension } from '../../config/constants';
-import { workbenchClient, onPhone, usePhone } from '../../platform/client';
+import { pageClient, workbenchClient, onPhone, usePhone } from '../../platform/client';
 import { useWorkbench } from '../workbench';
 import { useProjects } from '../projects';
 import { useShortcut } from '../shortcuts';
 import { focusTerminal } from '../terminal';
+import { focusAddress, setPage } from './components/browser';
 import { isWaiting } from './components/live-status';
 import { AgentConversation } from './components/agent-conversation';
 import { ThreadActions } from './components/thread-actions';
@@ -31,6 +32,7 @@ import { useSessionPreview } from './preview-state';
 import { sampleSessionSchema, sampleSessions } from './session-preview';
 import type { HomeSessionId, SampleSessionId } from './session-preview';
 import { reducedMotion } from '../../app/motion';
+import { useLeaving } from '../../app/use-leaving';
 
 function Conversation({ sessionId }: { sessionId: SampleSessionId }) {
   const session = sampleSessions[sessionId];
@@ -284,7 +286,8 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     requestAnimationFrame(() => document.getElementById('thread-summary-toggle')?.focus());
   }
   const summary = workspaceSessionId && agent && scope && !agent.machine ? agent : undefined;
-  const summaryPanel = summary && summaryOpen && scope && <SummaryPanel key={`summary:${summary.id}`} session={summary} scope={scope}
+  const summaryLeaving = useLeaving(Boolean(summary) && summaryOpen && !phone, summary?.id, 120);
+  const summaryPanel = summary && (summaryOpen || summaryLeaving) && scope && <SummaryPanel key={`summary:${summary.id}`} session={summary} scope={scope} leaving={summaryLeaving}
     onClose={closeSummary} onOpenActivity={(...at) => { if (phone) setSummaryOpen(false); openActivityFile(...at); }}
     onViewChanges={(turnId) => { if (phone) setSummaryOpen(false); viewChanges(turnId); }}
     onReview={() => { if (phone) setSummaryOpen(false); void reviewUncommitted(); }} />;
@@ -297,10 +300,11 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   }
 
   const terminalSessionId = desktop ? workspaceSessionId : undefined;
+  const browses = Boolean(terminalSessionId && pageClient && !agent?.machine);
   // The same tabs the pane lists, so a key and a click agree.
   const openTabs = utilityTabs.filter((value) => isFilesTab(value) || (viewOfTab(value) ? !agent?.machine && paneViews.some(({ id }) => id === viewOfTab(value))
     : value === 'subagents' ? Boolean(terminalSessionId)
-    : isTerminalTab(value) ? Boolean(terminalSessionId) : value === (desktop ? 'changes' : 'browser')));
+    : isTerminalTab(value) ? Boolean(terminalSessionId) : isBrowserTab(value) ? desktop ? browses : value === 'browser' : desktop && value === 'changes'));
   const activeTab = openTabs.includes(utilityTab) ? utilityTab : openTabs[0];
   function stepTab(by: 1 | -1) {
     const next = openTabs[(openTabs.indexOf(activeTab!) + by + openTabs.length) % openTabs.length];
@@ -315,6 +319,11 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   }
   /** A terminal tab takes its shell with it, so a running program is asked about first. */
   async function closeTab(closed: WorkspacePaneTab, force = false) {
+    if (terminalSessionId && isBrowserTab(closed)) {
+      void pageClient?.call('closePage', { sessionId: terminalSessionId, slot: closed }).catch(() => {});
+      setPage(terminalSessionId, closed, undefined);
+      return removeTab(closed);
+    }
     if (!terminalSessionId || !isTerminalTab(closed)) return removeTab(closed);
     setPaneError(undefined);
     try {
@@ -330,6 +339,17 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     focusTerminal(target);
     addTab(target);
   }
+  function showBrowser() {
+    const target = isBrowserTab(activeTab) ? activeTab : openTabs.find(isBrowserTab) ?? 'browser';
+    focusAddress(target);
+    addTab(target);
+  }
+  // A page can open another one, or close itself.
+  const pageTabs = useRef<Record<'opened' | 'closed', (slot: WorkspacePaneTab) => void>>({ opened: () => {}, closed: () => {} });
+  useLayoutEffect(() => { pageTabs.current = { opened: addTab, closed: (slot) => { if (utilityTabs.includes(slot)) removeTab(slot); } }; });
+  useEffect(() => pageClient?.subscribe((event) => {
+    if ((event.kind === 'opened' || event.kind === 'closed') && event.sessionId === workspaceSessionId) pageTabs.current[event.kind](event.slot);
+  }), [workspaceSessionId]);
   // A subagent that starts opens the Subagents tab, once; work already listed when the thread opens does not.
   // A thread just started here had none, though its first view may already list some.
   const seenWork = useRef<{ sessionId: string; ids: Set<string> } | undefined>(undefined);
@@ -353,7 +373,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   useShortcut('side.changes', desktop ? () => showTab('changes') : undefined);
   useShortcut('side.files', () => showTab('files'));
   useShortcut('side.newFiles', () => addTab(workspaceFilesTabs.find((id) => !openTabs.includes(id)) ?? workspaceFilesTabs.at(-1)!));
-  useShortcut('side.browser', desktop ? undefined : () => addTab('browser'));
+  useShortcut('side.browser', browses ? showBrowser : desktop ? undefined : () => addTab('browser'));
   useShortcut('side.previousTab', severalTabs ? () => stepTab(-1) : undefined);
   useShortcut('side.nextTab', severalTabs ? () => stepTab(1) : undefined);
   useShortcut('side.closeTab', sidebarOpen && activeTab ? () => void closeTab(activeTab) : undefined);

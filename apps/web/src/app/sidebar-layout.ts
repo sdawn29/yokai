@@ -49,13 +49,14 @@ export function useSidebarLayout(leftOpen: boolean, rightOpen: boolean, widths: 
     ? clampWidth(preferredLeft, minLeft, Math.min(left.max, leftSpace))
     : 0;
   const rightMax = Math.min(right.max, available - workspaceMin - leftWidth);
-  const rightWidth = showRightColumn
-    ? clampWidth(preferredWidth('right', available, widths.right), right.min, rightMax)
-    : 0;
+  const openRightWidth = clampWidth(preferredWidth('right', available, widths.right), right.min, rightMax);
+  const rightWidth = showRightColumn ? openRightWidth : 0;
 
   return {
     shellRef, available, leftDocked, rightDocked,
     left: { width: leftWidth, min: minLeft, max: Math.min(left.max, available - workspaceMin - rightWidth) },
     right: { width: rightWidth, min: right.min, max: rightMax },
+    /** What the right pane takes when it is open, for sliding it in and out. */
+    openRightWidth,
   };
 }

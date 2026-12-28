@@ -91,6 +91,8 @@ function deviceHost(client: () => Client): Host {
     copyText: (text) => tell('copyText', text),
     openLink: (url) => tell('openLink', url),
     openFolder: async () => false,
+    // Pages are drawn in the Mac's own window.
+    browse: async () => ({ kind: 'failed', message: 'The browser works in Yokai’s own window only.' }),
     showInFolder: async () => {},
     // ponytail: a headless Mac moves it within the home volume only; a file elsewhere fails and stays.
     trash: (file) => desktopHost()?.trash(file) ?? rename(file, path.join(homedir(), '.Trash', `${randomUUID().slice(0, 8)}-${path.basename(file)}`)),

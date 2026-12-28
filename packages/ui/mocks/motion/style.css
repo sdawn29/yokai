@@ -1,0 +1,47 @@
+/* The app's own stylesheet, so "Today" is the motion the app really has. */
+@import "../../../../apps/web/src/app/style.css";
+@source ".";
+
+body { margin: 0; }
+
+/* Everything below is the proposal. It only applies inside [data-new]. */
+@layer components {
+  .demo-pane { @apply absolute inset-y-0 end-0 w-[45%] bg-canvas; border-inline-start: var(--ui-rule-width) solid var(--color-line); }
+  .demo-card { @apply absolute end-2 top-2 w-44 rounded-overlay border border-solid border-edge bg-raised p-2 text-xs; transform-origin: top right; }
+  .demo-jump { @apply absolute bottom-2 left-1/2 -translate-x-1/2; }
+  .slide-choice { @apply pointer-events-none absolute rounded-md bg-selected; left: 0; top: 0;
+    width: var(--segmented-control-indicator-width); height: var(--segmented-control-indicator-height);
+    translate: var(--segmented-control-indicator-left) var(--segmented-control-indicator-top); }
+}
+[hidden] { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* What the app does today: an entrance and no exit. */
+  [data-old] .demo-pane { transition: translate var(--motion-moderate) var(--ease-out), opacity var(--motion-normal) var(--ease-out); @starting-style { translate: 24px; opacity: 0; } }
+  [data-old] .demo-card { transition: opacity 180ms var(--ease-out), scale 180ms var(--ease-out); @starting-style { opacity: 0; scale: 0.97; } }
+
+  [data-new] .demo-pane {
+    transition: translate var(--motion-moderate) var(--ease-out), opacity var(--motion-normal) var(--ease-out), display var(--motion-moderate) allow-discrete;
+    @starting-style { translate: 24px; opacity: 0; }
+    &[hidden] { translate: 24px; opacity: 0; pointer-events: none; }
+  }
+  [data-new] .demo-card {
+    transition: opacity var(--motion-normal) var(--ease-out), scale var(--motion-normal) var(--ease-out), display var(--motion-normal) allow-discrete;
+    @starting-style { opacity: 0; scale: 0.97; }
+    &[hidden] { opacity: 0; scale: 0.97; pointer-events: none; transition-duration: var(--motion-fast); }
+  }
+  [data-new] .demo-jump {
+    transition: opacity var(--motion-fast) var(--ease-out), display var(--motion-fast) allow-discrete;
+    @starting-style { opacity: 0; }
+    &[hidden] { opacity: 0; pointer-events: none; }
+  }
+  [data-new] [data-slot="accordion-panel"] {
+    height: var(--accordion-panel-height);
+    overflow: clip;
+    transition: height 180ms var(--ease-out), opacity var(--motion-normal) var(--ease-out);
+    &:is([data-starting-style], [data-ending-style]) { height: 0; opacity: 0; translate: none; }
+  }
+  [role="radiogroup"]:not(:has(:focus-visible)) > .slide-choice:not([data-activation-direction="none"]) {
+    transition: translate var(--motion-normal) var(--ease-out), width var(--motion-normal) var(--ease-out);
+  }
+}

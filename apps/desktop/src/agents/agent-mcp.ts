@@ -7,11 +7,12 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { NewSessionRequest } from '@agentclientprotocol/sdk' with { "resolution-mode": "import" };
-import { agentToolLimits } from '../config/constants';
+import { agentToolLimits, browserToolLimits } from '../config/constants';
 import { fitsJsonBudget } from '../shared/validation';
 import type { TurnContext } from './adapter';
 import { callAgentTool, toolOptions } from './agent-tools';
 import type { ToolRegistry } from './agent-tools';
+import { browserTools, callBrowserTool, isBrowserTool } from './browser-tools';
 import { callShowHtml, showHtml } from './show-html';
 
 const host = '127.0.0.1';
@@ -37,13 +38,15 @@ interface ActiveTurn {
   controller: AbortController;
   remaining: number;
   busy: boolean;
+  /** Uses of the browser, which are many and small, so they have a limit of their own and wait for each other. */
+  browsing: { remaining: number; last: Promise<unknown> };
 }
 
 function toolError(text: string): CallToolResult {
   return { isError: true, content: [{ type: 'text', text }] };
 }
 
-export async function startAgentMcp(registry: ToolRegistry, lifetime: AbortSignal) {
+export async function startAgentMcp(registry: ToolRegistry, lifetime: AbortSignal, agent: string) {
   // Keep a tool's name stable when a resumed session gets a different catalog.
   const options = new Map(toolOptions(registry).map((option) => {
     const hash = createHash('sha256').update(option.tool.id).digest('hex').slice(0, 32);
@@ -87,13 +90,29 @@ export async function startAgentMcp(registry: ToolRegistry, lifetime: AbortSigna
         name, title: tool.title, description: definition.description, inputSchema: definition.schema,
       }));
       return { tools: [{ name: showHtml.name, title: 'Show HTML', description: showHtml.description, inputSchema: showHtml.schema,
-        annotations: { readOnlyHint: true, openWorldHint: false } }, ...tools] };
+        annotations: { readOnlyHint: true, openWorldHint: false } }, ...(registry.browser?.() ? browserTools : []), ...tools] };
     });
     mcp.setRequestHandler(CallToolRequestSchema, async ({ params }, { signal: requestSignal }) => {
       const active = receivedDuring;
       if (!active || active !== turn) return toolError('Yokai tools require an active response.');
       const signal = AbortSignal.any([active.context.signal, active.controller.signal, requestSignal, disconnected.signal, lifetime]);
       if (signal.aborted) return toolError('Tool call cancelled.');
+      if (isBrowserTool(params.name)) {
+        const { name, arguments: args } = params;
+        if (active.browsing.remaining === 0) return toolError('This response has used the browser as often as it may.');
+        active.browsing.remaining--;
+        const call = active.browsing.last.then(async () => {
+          signal.throwIfAborted();
+          return callBrowserTool(name, args, agent, active.context, signal);
+        });
+        active.browsing.last = call.catch(() => {});
+        try {
+          const { text, error, image } = await call;
+          return error !== undefined ? toolError(error) : { content: [{ type: 'text', text: text ?? '' }, ...(image ? [{ type: 'image' as const, ...image }] : [])] };
+        } catch {
+          return toolError(signal.aborted ? 'Tool call cancelled.' : 'The browser could not do that.');
+        }
+      }
       if (active.busy) return toolError('Another tool call is in progress.');
       if (active.remaining === 0) return toolError('The response reached its tool-call limit.');
       active.remaining--;
@@ -135,7 +154,8 @@ export async function startAgentMcp(registry: ToolRegistry, lifetime: AbortSigna
   return {
     configuration,
     beginTurn(context: TurnContext) {
-      const active = { context, controller: new AbortController(), remaining: agentToolLimits.toolCalls, busy: false };
+      const active = { context, controller: new AbortController(), remaining: agentToolLimits.toolCalls, busy: false,
+        browsing: { remaining: browserToolLimits.calls, last: Promise.resolve() } };
       turn = active;
       return () => {
         turn = undefined;

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { create } from 'zustand';
-import { nativeTrafficLights } from '../../platform/client';
+import { nativeTrafficLights, pageClient } from '../../platform/client';
+import { actionList } from './actions';
 import type { ActionId } from './actions';
 import { ariaChord, chordFrom, formatChord } from './chords';
 import type { KeyPress } from './chords';
@@ -33,8 +34,27 @@ export function useShortcut(id: ActionId, run: (() => void) | undefined, { fallb
   }, [id, available, fallback]);
 }
 
+/** A dialog keeps the keyboard to itself. */
+const dialogOpen = () => Boolean(document.querySelector('[role="dialog"][aria-modal="true"], [role="alertdialog"], dialog[open]'));
+
+/** While a web page has the keyboard, Electron main hands back the keys that are Yokai's. */
+function usePageShortcuts() {
+  const overrides = useShortcuts((state) => state.overrides);
+  useEffect(() => {
+    // Deleting a thread shares its key with deleting a line of text, which a page needs.
+    const chords = actionList.flatMap(({ id }) => chordOf(id, overrides) ?? []).filter((chord) => chord.includes('+') && chord !== 'mod+backspace');
+    void pageClient?.call('setPageShortcuts', { chords }).catch(() => {});
+  }, [overrides]);
+  useEffect(() => pageClient?.subscribe((event) => {
+    if (event.kind !== 'shortcut' || dialogOpen()) return;
+    const action = actionWith(event.chord, useShortcuts.getState().overrides);
+    if (action) runAction(action.id);
+  }), []);
+}
+
 /** The one listener behind every shortcut. */
 export function useShortcutDispatcher() {
+  usePageShortcuts();
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing) return;
@@ -46,8 +66,8 @@ export function useShortcutDispatcher() {
       const handler = preferred(useHandlers.getState()[action.id]);
       if (!handler) return;
       event.preventDefault();
-      // A dialog keeps the keyboard to itself, and a held key acts once.
-      if (event.repeat || document.querySelector('[role="dialog"][aria-modal="true"], [role="alertdialog"], dialog[open]')) return;
+      // A held key acts once.
+      if (event.repeat || dialogOpen()) return;
       handler.run();
     }
     window.addEventListener('keydown', onKeyDown);

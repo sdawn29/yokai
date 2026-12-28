@@ -1,14 +1,15 @@
 /** The desktop as this window has it: dialogs, clipboard, shell, notifications, badge and theme. */
 import { once } from 'node:events';
 import { isDeepStrictEqual } from 'node:util';
-import { app, clipboard, dialog, nativeImage, nativeTheme, Notification, powerSaveBlocker, shell, BrowserWindow } from 'electron';
+import { app, clipboard, dialog, nativeImage, nativeTheme, Notification, powerSaveBlocker, shell, systemPreferences, BrowserWindow } from 'electron';
 import { createTheme, defaultPreferences } from '@yokai/workbench-contract';
 import type { Preferences } from '@yokai/workbench-contract';
 import type { DesktopState, Host } from '../service/host';
+import type { BrowserPages } from './browser';
 import { confirmOver } from './confirmation-view';
 
 /** Call before the window loads: a question waits for that. Once the signal ends, every question is answered no. */
-export function desktopHost(owner: BrowserWindow, signal: AbortSignal): Host {
+export function desktopHost(owner: BrowserWindow, signal: AbortSignal, pages: BrowserPages): Host {
   const loaded = once(owner.webContents, 'did-finish-load', { signal }).catch(() => {});
   const canAsk = async () => { await loaded; return !signal.aborted; };
   // The Electron modules are read at each call, so a test can replace what one does.
@@ -45,6 +46,7 @@ export function desktopHost(owner: BrowserWindow, signal: AbortSignal): Host {
       notification.show();
       return true;
     },
+    browse: (request) => pages.browse(request),
     async appIcon(location) {
       // A thumbnail of an app is its own icon on macOS and Windows; getFileIcon gives only a generic one for a macOS app.
       const image = await (process.platform === 'linux' ? app.getFileIcon(location) : nativeImage.createThumbnailFromPath(location, { width: 64, height: 64 })).catch(() => undefined);
@@ -60,6 +62,9 @@ export function currentTheme() {
   const mode = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
   return createTheme((themed ?? defaultPreferences).themes[mode], mode);
 }
+
+/** Whether movement should be left out: chosen in Settings, or asked for by the system. */
+export const reducedMotion = () => themed?.motion === 'reduced' || systemPreferences.getAnimationSettings().prefersReducedMotion;
 
 let awake: number | undefined;
 let badge = 0;

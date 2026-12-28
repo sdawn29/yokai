@@ -385,7 +385,7 @@ test('ACP MCP scopes catalog and calls to the authenticated session and active t
       calls.push(input);
       return input;
     },
-  }, lifetime.signal);
+  }, lifetime.signal, 'Codex');
   assert.ok(mcp && 'url' in mcp.configuration && mcp.configuration.type === 'http');
   const { url, headers } = mcp.configuration;
   const requestHeaders = Object.fromEntries(headers.map(({ name, value }) => [name, value]));

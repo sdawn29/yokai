@@ -4,6 +4,7 @@ import { actionSchemas, preferencesSchema, problemSchema } from '@yokai/workbenc
 import type { Actions, Confirmation, ConfirmationIcon, ConfirmationRow, Result } from '@yokai/workbench-contract';
 import { agentChanged, terminalOutput, viewChanged, workbenchChanged } from '@yokai/workbench-contract/channels';
 import type { DesktopState, Host } from '../service/host';
+import { browseRequest, browseResult } from './browse';
 
 const text = z.string();
 const nothing = z.undefined();
@@ -65,6 +66,7 @@ export const hostSchemas: HostSchemas = {
     result: z.boolean(),
   },
   appIcon: { args: z.tuple([text]), result: text.optional() },
+  browse: { args: z.tuple([browseRequest]), result: browseResult },
 };
 
 const id = z.int().nonnegative();

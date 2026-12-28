@@ -69,7 +69,7 @@ The backend is a Node process of its own that never imports Electron. Main start
 | `backend.ts` | Starting and stopping all of the above |
 | `entry.ts` | The process: startup order, messages, signals and exit |
 
-**Messages.** `shared/service-messages.ts` defines what crosses the channel: calls and results, events, host requests and results, and lifecycle messages. Each side validates the shape of every message with a strict schema. A malformed one that names its request fails that request, and any other is ignored. The page validates the content of events and results. The service asks the desktop through the ten methods of `Host`, whose arguments and results are validated too. Only main reads the answer to a confirmation, and one that is missing or malformed fails the question: nothing is agreed to, and it is not taken for a no. Closing the window answers no.
+**Messages.** `shared/service-messages.ts` defines what crosses the channel: calls and results, events, host requests and results, and lifecycle messages. Each side validates the shape of every message with a strict schema. A malformed one that names its request fails that request, and any other is ignored. The page validates the content of events and results. The service asks the desktop through the eleven methods of `Host`, whose arguments and results are validated too. Only main reads the answer to a confirmation, and one that is missing or malformed fails the question: nothing is agreed to, and it is not taken for a no. Closing the window answers no.
 
 **Starting.** The service locks the profile, waiting up to 10 seconds for an earlier one to finish, and only then opens its stores, restores threads and sends `ready` with the preferences main needs to color the window. Main then opens the window. Calls that arrive earlier wait. Trusted extensions are restored once, when the first window attaches. The lock is an open transaction on `service.lock`, a small SQLite file in the profile, so the system releases it after a crash.
 
@@ -145,7 +145,7 @@ The same turn controller drives native model threads. The service connects direc
 
 ## Shared agent tools
 
-Native adapters invoke the extension registry directly. Codex receives the loopback MCP configuration in the thread request, and Claude Code in the SDK's `mcpServers` option. The ACP adapter supplies a loopback MCP endpoint during session creation or reconnection when the provider advertises HTTP MCP and eligible tools are available. The endpoint starts with a session catalog of up to 16 enabled tools declared side-effect-free with bounded object input schemas. It checks the registry again when listing tools and dispatching calls. Each active ACP prompt allows up to four call attempts and one call in flight. Pending work is cancelled when the prompt ends or the connection closes. The renderer uses the existing conversation and approval contract.
+Native adapters invoke the extension registry directly. Codex receives the loopback MCP configuration in the thread request, and Claude Code in the SDK's `mcpServers` option. The ACP adapter supplies a loopback MCP endpoint during session creation or reconnection when the provider advertises HTTP MCP and eligible tools are available. The endpoint starts with a session catalog of up to 16 enabled tools declared side-effect-free with bounded object input schemas. It checks the registry again when listing tools and dispatching calls. Each active ACP prompt allows up to four call attempts and one call in flight. Pending work is cancelled when the prompt ends or the connection closes. Browser tools have limits of their own: 100 calls in a turn, run one after another. The renderer uses the existing conversation and approval contract.
 
 ## Extension credentials
 
@@ -173,4 +173,15 @@ The composer lists direct `.agents/skills/<name>/SKILL.md` entries from the sele
 
 ## Later milestones
 
-The Browser tab exists only in the web preview, with fixture content; live browsing requires a separately scoped capability. Outbound MCP client integrations remain a later addition. Phone and web clients are later steps of the [service](superpowers/specs/2026-12-23-yokai-service-design.md#later-steps).
+The Browser tab of the web preview shows fixture content. In the desktop app it is [a live page](#browser). Outbound MCP client integrations remain a later addition. Phone and web clients are later steps of the [service](superpowers/specs/2026-12-23-yokai-service-design.md#later-steps).
+
+## Browser
+
+Electron main owns the web pages (`main/browser.ts`). Each is a `WebContentsView` over the window, known by its thread and its tab (`browser` to `browser-8`), in one session, `persist:yokai-browser`. The service holds none of it.
+
+- **The workbench** reaches pages through `browserActions` in the contract, which main answers itself and checks as it checks every other call. It sends the place a page should take and is sent the page's state. A view is drawn above the whole workbench, so while a menu, a dialog or the moving pane has to be over it, `use-placement.ts` puts a picture of the page there and takes the view away. Page addresses are not saved: after a restart a browser tab is empty.
+- **Agents** use the `browser_` tools of the Yokai MCP server (`agents/browser-tools.ts`): open, read, click, type, scroll, picture and console. `sessions.ts` adds the sites the thread may use, and `Host.browse` takes one action to main. Main answers `blocked` for a page on any other site, before anything of it is given to the agent, and the tool then asks the person. A click that led to another site is not made again after the answer.
+- **In the page**, reading and finding elements run as scripts in an isolated world (`page-script.ts`), and clicks and keys go through `webContents.debugger`, so a page gets real input and the workbench keeps the keyboard. They work on a page that is not on screen too.
+- **The pointer** (`agent-pointer.ts`) is a small view of its own over the page. It is not in the page or in the pictures an agent takes, and mouse input on it goes to the page below.
+
+Without a window, as when Yokai runs headless, agents are not offered the tools. Paired devices and threads on another Mac have no Browser tab. An agent working for a paired device uses the window of the Mac it runs on.

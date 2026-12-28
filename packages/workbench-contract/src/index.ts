@@ -11,6 +11,7 @@ export { contrastRatio, createTheme, formatTheme, parseTheme, readableOn, sameTh
 export type { Theme, ThemeMode, ThemeSeed } from './theme';
 import { terminalActions } from './terminal';
 import type { TerminalOutput } from './terminal';
+import type { BrowserActions, BrowserEvent } from './browser';
 import { z } from 'zod';
 import { contributionId, json, message, title } from './basics';
 import { viewActionRequest, viewOutcome, viewShown } from './views';
@@ -160,6 +161,10 @@ export { configuredModelName, executablePath, localModelPort, localProviderSetti
 export type { ProviderId, ProviderSetupState, ProviderUpdates, SettingsSnapshot, SetupJobKind, SetupSnapshot } from './settings';
 export { isTerminalTab, terminalLimits, terminalOutputSchema, workspaceTerminalTabs } from './terminal';
 export type { TerminalOutput, WorkspaceTerminalTab } from './terminal';
+export { browserActions, browserEventSchema, browserLimits, isBrowserTab, isLocalAddress, webAddress, workspaceBrowserTabs } from './browser';
+export type { BrowserActions, BrowserEvent, BrowserPage, WorkspaceBrowserTab } from './browser';
+export { pressedChord } from './chord';
+export type { Chord, KeyPress } from './chord';
 
 const actions = {
   ...gitActions,
@@ -202,10 +207,16 @@ export const actionSchemas: {
   [K in keyof Actions]: { args: z.ZodType<Actions[K]['args']>; result: z.ZodType<Actions[K]['result']> };
 } = actions;
 
+/** Electron main answers these itself. A paired device has none of them. */
+export type BrowserApi = {
+  [K in keyof BrowserActions]: (args: BrowserActions[K]['args']) => Promise<Result<BrowserActions[K]['result']>>;
+} & { onEvent: (listener: (event: BrowserEvent) => void) => () => void };
+
 export type DesktopApi = {
   [K in keyof Actions]: (args: Actions[K]['args']) => Promise<Result<Actions[K]['result']>>;
 } & {
   readonly nativeTrafficLights: boolean;
+  readonly browser: BrowserApi;
   onFullscreenChanged: (listener: (fullscreen: boolean) => void) => () => void;
   onChanged: (listener: (workbench: Workbench) => void) => () => void;
   onAgentChanged: (listener: (update: AgentUpdate) => void) => () => void;

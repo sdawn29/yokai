@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { contributionId } from './basics';
 import { projectId } from './projects';
+import { workspaceBrowserTabs } from './browser';
 import { workspaceTerminalTabs } from './terminal';
 
 // `response` is only a backstop against a runaway agent: a turn spans many model requests, so it sits well above any one request's output.
@@ -23,7 +24,7 @@ export const workspacePaneWidth = { min: 214, max: 1600 } as const;
 /** The side pane can hold several Files tabs, each showing its own file. */
 export const workspaceFilesTabs = ['files', 'files-2', 'files-3', 'files-4', 'files-5', 'files-6', 'files-7', 'files-8'] as const;
 export type WorkspaceFilesTab = (typeof workspaceFilesTabs)[number];
-export const workspacePaneTabs = ['browser', 'changes', 'subagents', ...workspaceFilesTabs, ...workspaceTerminalTabs] as const;
+export const workspacePaneTabs = ['changes', 'subagents', ...workspaceFilesTabs, ...workspaceTerminalTabs, ...workspaceBrowserTabs] as const;
 export const viewedChangesLimit = 200;
 export function isFilesTab(tab: string | undefined): tab is WorkspaceFilesTab {
   return (workspaceFilesTabs as readonly (string | undefined)[]).includes(tab);
@@ -89,8 +90,8 @@ const approval = z.strictObject({
   id: z.uuid(),
   description: z.string().min(1).max(256),
   details: z.string().max(agentLimits.agentApprovalDetails).optional(),
-  /** The details are a plan in Markdown, answered by approving it or planning further. */
-  kind: z.literal('plan').optional(),
+  /** `plan`: the details are a plan in Markdown, answered by approving it or planning further. `site`: use of a website for the rest of the thread. */
+  kind: z.enum(['plan', 'site']).optional(),
   view: approvalView.optional(),
   /** These edits would be approved at Accept edits, so the card may raise the thread to it. */
   allowsEdits: z.literal(true).optional(),
@@ -111,7 +112,7 @@ const toolCall = z.strictObject({
   id: z.string().min(1).max(agentActivityLimits.label),
   title: z.string().min(1).max(agentActivityLimits.label),
   name: z.string().min(1).max(agentActivityLimits.label).optional(),
-  kind: z.enum(['read', 'edit', 'execute']).optional(),
+  kind: z.enum(['read', 'edit', 'execute', 'browse']).optional(),
   detailsOpen: z.boolean().optional(),
   groupOpen: z.literal(true).optional(),
   /** Whether the line of work that starts with this call is open. The turn's first line has `activityOpen`. */

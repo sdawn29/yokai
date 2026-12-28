@@ -14,6 +14,8 @@ export type ToolDefinition = { name: string; description: string; schema: Workbe
 export interface ToolRegistry {
   list(): Workbench['tools'];
   invoke(id: string, input: Json, signal: AbortSignal): Promise<unknown>;
+  /** Whether there is a window to browse in. */
+  browser?(): boolean;
 }
 
 export function toolOptions(registry: ToolRegistry) {

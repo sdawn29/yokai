@@ -2,8 +2,8 @@ import { lstatSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import type { AccessLevel } from '@yokai/workbench-contract';
 
-/** What an approval is for. Left out, it is a command or anything else. */
-export type ApprovalSubject = 'plan' | 'tool' | { edits: readonly string[] };
+/** What an approval is for. Left out, it is a command or anything else. `site` lets the agent use a website for the rest of the thread. */
+export type ApprovalSubject = 'plan' | 'tool' | 'site' | { edits: readonly string[] };
 
 /** Editing these could widen what an agent may do, so Accept edits still asks. */
 const protectedNames = new Set(['.git', '.claude', '.codex', '.cursor', '.grok', '.agents', '.mcp.json']);

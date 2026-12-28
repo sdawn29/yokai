@@ -164,7 +164,8 @@ export function TerminalView({ sessionId, slot }: { sessionId: string; slot: Wor
       for (const piece of pieces(typed)) void terminals.write({ ...target, data: piece }).catch(() => {});
     });
     const resized = terminal.onResize((next) => { void terminals.resize({ ...target, ...size(next) }).catch(() => {}); });
-    const observer = new ResizeObserver(() => fit.fit());
+    // Hidden, it has no size, and must not tell the shell so.
+    const observer = new ResizeObserver(() => { if (element.clientWidth) fit.fit(); });
     observer.observe(element);
 
     return () => {

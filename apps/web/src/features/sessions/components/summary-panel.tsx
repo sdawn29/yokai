@@ -99,9 +99,11 @@ function turnState(turn: AgentTurnView) {
  * the toolbar button and Escape close it. Files are buttons that open the change or the file; the card never shows a diff.
  * It floats over the chat, and the chat makes room for it when the right sidebar is shut and there is space.
  */
-export function SummaryPanel({ session, scope, onClose, onOpenActivity, onViewChanges, onReview }: {
+export function SummaryPanel({ session, scope, leaving, onClose, onOpenActivity, onViewChanges, onReview }: {
   session: AgentSessionView;
   scope: WorkspaceScope;
+  /** Closed, and fading out. */
+  leaving?: boolean;
   onClose(): void;
   onOpenActivity: OpenActivity;
   onViewChanges(turnId: string): void;
@@ -133,7 +135,7 @@ export function SummaryPanel({ session, scope, onClose, onOpenActivity, onViewCh
   const label = (path: string) => splitName(nameIn(roots ?? [], path));
   const state = turn && turnState(turn);
 
-  return <section id="thread-summary" aria-label="Summary" className="summary-card"
+  return <section id="thread-summary" aria-label="Summary" className="summary-card" hidden={leaving} inert={leaving}
     onKeyDown={(event) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       event.preventDefault();

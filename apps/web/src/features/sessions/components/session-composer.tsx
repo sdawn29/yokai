@@ -153,6 +153,9 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   useShortcut('composer.project', slash?.canChooseProject ? openProject : undefined);
   const sendHint = useHint('composer.send');
   const pending = Boolean(sending);
+  // Send and Stop trade places in view. The one a thread opens with is just there.
+  const [swap, setSwap] = useState({ running: Boolean(stop), changed: false });
+  if (swap.running !== Boolean(stop)) setSwap({ running: Boolean(stop), changed: true });
   const remaining = limit - draft.length;
   const verb = followUp === 'queue' ? 'Queue' : 'Steer';
   const facts: Fact[] = [
@@ -208,7 +211,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
                 }} />
             </div>}
             {/* One line is centred beside Send. As the message grows, Send stays at the bottom. */}
-            <div className="composer-line flex min-w-0 items-end gap-1 p-2">
+            <div data-swapped={swap.changed || undefined} className="composer-line flex min-w-0 items-end gap-1 p-2">
               {/* What it adds goes into the message, so it sits with it. */}
               {additions.length > 0 && <span className="contents [&>button]:enabled:hover:bg-selected!"><ActionMenu label="Add" hint={plan || ask ? 'Files and modes' : 'Attach files'} trigger={<PlusIcon size={16} />}
               side="top" align="start" items={additions}

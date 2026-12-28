@@ -210,7 +210,7 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
   async function toolServer() {
     if (!tools) return;
     try {
-      mcp ??= await startAgentMcp(tools, lifetime.signal);
+      mcp ??= await startAgentMcp(tools, lifetime.signal, name);
     } catch {
       lifetime.signal.throwIfAborted();
       throw new YokaiError('INTERNAL', 'Could not open the Yokai tool bridge.');
@@ -244,7 +244,7 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
       options: {
         ...claudeOptions({ executable, workspace, additionalDirectories }),
         ...(!ephemeral && { systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const,
-          append: yokaiContext({ agent: name, visuals: Boolean(server), folders: [workspace, ...additionalDirectories] }) } }),
+          append: yokaiContext({ agent: name, visuals: Boolean(server), browser: Boolean(server && tools?.browser?.()), folders: [workspace, ...additionalDirectories] }) } }),
         ...permissions,
         ...server,
         ...(sessionId && { resume: sessionId }),

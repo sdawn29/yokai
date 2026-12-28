@@ -1,0 +1,51 @@
+/* The app's own stylesheet, so tokens, rows and cards are the real ones. */
+@import "../../../../apps/web/src/app/style.css";
+@source ".";
+
+body { margin: 0; }
+
+.stage { display: grid; min-height: 0; grid-template-columns: minmax(0, 1fr) auto; }
+/* Drag the pane's lower left corner to check its widths. */
+.pane { min-width: 288px; width: 56vw; max-width: 75vw; overflow: hidden; resize: horizontal; direction: rtl; border-inline-end: 1px solid var(--color-line); }
+.pane > * { direction: ltr; }
+@media (width < 700px) {
+  .stage { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1.4fr); }
+  .pane { width: 100%; max-width: none; resize: none; border: 0; border-top: 1px solid var(--color-line); }
+}
+
+.load-line { position: absolute; inset: 0 auto auto 0; z-index: 1; height: 2px; width: 60%; background: var(--color-info); }
+
+/* A sample website, with colors of its own. */
+.site { flex: 1; padding: 0 24px 24px; background: #ffffff; color: #1c1c1c; font-size: 14px; line-height: 20px; }
+.site > * { max-width: 480px; margin-inline: auto; }
+.site header { display: flex; justify-content: space-between; padding: 16px 0; }
+.site h2 { margin-block: 16px; font-size: 24px; line-height: 32px; font-weight: 600; }
+.site h3 { margin-block: 16px 4px; font-weight: 600; }
+.site dl { margin-block: 0 16px; }
+.site dl div { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #e4e4e4; }
+.site dd { margin: 0; }
+.site .total { font-weight: 600; }
+.site label { display: grid; gap: 4px; }
+.site .code { display: flex; gap: 8px; }
+.site input { min-width: 0; flex: 1; border: 1px solid #b8b8b8; border-radius: 6px; padding: 8px; background: #ffffff; color: inherit; }
+.site button { border: 0; border-radius: 6px; padding: 8px 16px; background: #e8e8e8; color: inherit; }
+.site .pay { display: block; width: 100%; margin-top: 16px; background: #1d5c42; color: #ffffff; }
+.site .target { position: relative; display: flex; }
+
+/* Fixed colors and a white edge, so it shows on any page and in either theme. */
+.agent-pointer { position: absolute; z-index: 1; top: 60%; left: 65%; pointer-events: none; animation: pointer-travel 700ms cubic-bezier(0.77, 0, 0.175, 1) both; }
+.agent-pointer .shape { position: relative; display: block; filter: drop-shadow(0 1px 2px #00000059); transform-origin: 0 0; animation: pointer-press 200ms 760ms ease-out; }
+.agent-pointer svg { display: block; margin: -2px 0 0 -2px; overflow: visible; stroke-linejoin: round; }
+.agent-pointer .edge { fill: #ffffff; stroke: #ffffff; stroke-width: 7; }
+.agent-pointer .fill { fill: #111111; stroke: #111111; stroke-width: 4; }
+/* The logo has no tile, so it is dark (or its own color) with a white edge of its own, like the arrow. */
+.agent-pointer img { --tint: invert(0); position: absolute; top: 17px; left: 17px; width: 16px; height: 16px; max-width: none; object-fit: contain;
+  filter: var(--tint) drop-shadow(1px 0 #ffffff) drop-shadow(-1px 0 #ffffff) drop-shadow(0 1px #ffffff) drop-shadow(0 -1px #ffffff); }
+.agent-pointer img:is([data-agent="cursor"], [data-agent="grok"]) { --tint: invert(1); }
+
+@keyframes pointer-travel { from { transform: translate(-180px, -72px); } }
+@keyframes pointer-press { 50% { transform: scale(0.85); } }
+@media (prefers-reduced-motion: reduce) { .agent-pointer, .agent-pointer .shape { animation: none; } }
+
+/* A page can be any color, so menus over it are solid. */
+.ui-overlay-surface { background: var(--color-panel) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }

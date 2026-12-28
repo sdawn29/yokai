@@ -43,7 +43,7 @@ Limits of this:
 
 Cancellation and deadlines bound workbench waits and individual worker lifecycles. Extension subprocesses, filesystem or network actions, and resource usage are outside the worker lifecycle guarantee. Output passed through SDK calls is treated as text or JSON, and recent SDK logs are bounded. Extension authors are responsible for keeping secrets out of those logs. The IPC budgets apply after transport deserialization. Stronger isolation and resource controls remain future work.
 
-The web workbench uses separate desktop and browser-preview clients. Electron assets come from the Vite build. Browser and Files on Home use local fixture content. Live browsing and filesystem access require new IPC capabilities and scope checks.
+The web workbench uses separate desktop and browser-preview clients. Electron assets come from the Vite build. Browser and Files in the preview use local fixture content. The desktop app's web pages are described under [Web pages](#web-pages).
 
 ## Processes
 
@@ -274,6 +274,18 @@ Mermaid styles its drawing inline, which the workbench's policy refuses. It runs
 A page an agent sends to `show_html` is untrusted code, and it runs. It is written into `visual.html` in a frame sandboxed to `allow-scripts` alone, so it has an origin of its own: it cannot read the workbench, its storage or the preload bridge. Its policy loads nothing (`default-src 'none'`, with inline script and style and `data:` pictures and fonts), main refuses to navigate the frame anywhere but the app's two frame pages, DNS prefetching is off, and WebRTC's connection objects are removed and its UDP held to a proxy. Those last two are measures, not a guarantee: a page determined to signal out through a channel the policy does not cover may find one, so treat what a page is given as something it could leak. It can use the processor and memory while its turn is on screen, and, once the person has clicked or typed in it, for as long as its thread is open (the page reports that itself, so it can claim it); no limit is placed on that. The expanded view uses the same sandboxed frame. The workbench checks the sending window before accepting a height update or a request to close that page’s modal. A page can also ask to put text in the message box (`yokai.ask`). The text is cut to 2,000 characters, appended to the draft and never sent, so the person reads it first; it is still untrusted text that a person could send without reading. A link a page clicks, and a script error it raises, are sent to the workbench as messages from that frame. Only an http or https address without credentials is accepted, it is shown in full, and it opens in the system browser only after the person presses **Open in browser**. Error text is shown as plain text, cut to 300 characters. The tool asks for no approval, since it changes only the thread.
 
 A picture in the thread's folders is read by the service under the file preview rules. A picture on the web is fetched only when **Load picture** is pressed, after its address is shown, because an address can carry what an agent has read. The service fetches it without cookies, over https, up to 8 MiB, following at most three redirects, and refuses loopback and private network addresses. A name that changes its address between that check and the request is not guarded against.
+
+## Web pages
+
+Pages in a Browser tab are untrusted. Each runs sandboxed and context isolated, with no Node, no preload and no link to the workbench.
+
+- Every permission a site can ask for is refused: camera, microphone, location, notifications, devices and the rest. Downloads are refused, and a page can go only to http and https addresses. A page may open another tab only just after a click or a key.
+- Pages share one persistent session, apart from the workbench's. Sign-ins last across threads and restarts until **Clear browsing data**. Yokai never reads cookies or passwords from another browser. The session's files are protected as the rest of the profile is, by the person's account on the Mac.
+- An agent may use a site only after the person allows it, once for each site in each thread. A site is a scheme, host and port; with or without `www.` is the same one, and allowing its http address allows its https one. The answer lasts until Yokai quits. A redirect or a link to another site asks again. A refusal holds for the rest of the turn. Full access does not ask, and this computer's own addresses are never asked about, so an agent can use whatever runs there.
+- The question comes before an agent is told anything of a site, but a link it clicks or a redirect it meets has by then been requested, with the person's cookies.
+- On an allowed site the agent acts as the person wherever they are signed in. It is told to ask before spending, sending, publishing or deleting; that is an instruction, not a control. **Take over** stops it on the page.
+- What a page says reaches the agent marked as the page's own content. That lowers the risk of prompt injection and does not remove it. The values of password fields are not given to agents, but other fields are.
+- Claude Code, Codex, Cursor and Grok Build may ask before using any MCP tool. For Yokai's own browser tools, known by their exact names, Yokai answers yes, since it asks about the site itself.
 
 ## Preferences and app actions
 

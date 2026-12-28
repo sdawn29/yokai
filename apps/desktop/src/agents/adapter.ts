@@ -1,6 +1,7 @@
 import { agentActivityLimits } from '@yokai/workbench-contract';
 import type { AccessLevel, AgentTurn, AgentAnswer, AgentAttachment, AgentCommand, AgentQuestion, AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, AgentUsage, AgentWork, MockScenario, PlanLimits, ApprovalView } from '@yokai/workbench-contract';
 
+import type { BrowseAction, BrowseResult } from '../shared/browse';
 import type { ApprovalSubject } from './access';
 
 export type ExternalTextTask = 'title' | 'summary' | 'review' | 'write';
@@ -16,8 +17,17 @@ export type ExternalAgentFactory = (workspace: string, additionalRoots: string[]
   modelsChanged: (models?: AgentModels) => void, initialModel?: string, purpose?: ExternalTextTask, initialSettings?: AgentModelSettings) => AgentThread;
 
 export type ApprovalOutcome = 'approved' | 'denied' | 'expired';
+/** The pages in the thread's side pane. */
+export interface TurnBrowser {
+  act(action: BrowseAction, signal: AbortSignal): Promise<BrowseResult>;
+  /** Remembers, for this thread, that the person allowed the site of an address. */
+  allow(url: string): void;
+  /** The sites the person said no to in this turn, so an agent that tries again does not ask again. */
+  refused: Set<string>;
+}
 export interface TurnContext {
   signal: AbortSignal;
+  browser?: TurnBrowser;
   recordTurnId?(id: string): void;
   enableSteering?(steer: (prompt: string) => Promise<void>): void;
   emitText(chunk: string): void;

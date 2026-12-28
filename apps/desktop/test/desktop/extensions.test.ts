@@ -593,7 +593,7 @@ test('a pane view opens a row, moves between tabs, goes back, copies and follows
   if (await expand.isVisible()) await expand.click();
   const pane = sidePane(page);
   await pane.getByRole('button', { name: 'Add to the side pane' }).click();
-  await page.getByRole('menuitem', { name: 'Browse' }).click();
+  await page.getByRole('menuitem', { name: 'Browse', exact: true }).click();
 
   const row = pane.getByRole('button', { name: /Cache the model list/ });
   await row.focus();

@@ -17,6 +17,7 @@ import type { AgentThread, TurnContext } from './adapter';
 import { ContextWindowError, reportsContextOverflow } from './context-window';
 import { outputTail } from './tool-output';
 import { startAgentMcp } from './agent-mcp';
+import { namesBrowserTool } from './browser-tools';
 import type { ToolRegistry } from './agent-tools';
 import { GrokTurnDiff } from './grok-diff';
 import { grokModelState, grokModeCommands, grokSessionModels } from './grok-models';
@@ -105,6 +106,12 @@ export function terminateAcpProcess(process: AgentProcess) {
   return shutdown;
 }
 
+/** The server and tool Cursor says a call is for. */
+function mcpCall(input: unknown) {
+  const { providerIdentifier, toolName } = input && typeof input === 'object' ? input as Record<string, unknown> : {};
+  return typeof providerIdentifier === 'string' && typeof toolName === 'string' ? `${providerIdentifier}: ${toolName}` : undefined;
+}
+
 async function permission(
   params: RequestPermissionRequest, active: TurnContext | undefined, sessionId: string | undefined, providerName: string, requestSignal?: AbortSignal,
   /** Cursor can describe a request with its title alone, such as the address it wants to fetch. */
@@ -123,6 +130,10 @@ async function permission(
   const uniqueOptionIds = new Set(params.options.map(({ optionId }) => optionId)).size === params.options.length;
   if (!hasDetails || allow.length !== 1 || !deny || !uniqueOptionIds) return reject;
 
+  // Yokai's browser asks about each site itself, so its calls are not asked about twice.
+  if (toolKind !== 'execute' && toolKind !== 'edit' && active.browser && (namesBrowserTool(params.toolCall) || namesBrowserTool({ name: mcpCall(rawInput) }))) {
+    return { outcome: { outcome: 'selected', optionId: allow[0]!.optionId } };
+  }
   const { details, kind } = approvalDetails(params.toolCall);
   // An edit is judged by every path the request names. Without one it counts as anything else.
   const input = rawInput && typeof rawInput === 'object' ? rawInput as Record<string, unknown> : {};
@@ -261,7 +272,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
 
   function brief(): ContentBlock {
     briefed = sessionId;
-    return { type: 'text', text: yokaiContext({ agent: cursor ? 'Cursor' : 'Grok Build', visuals: Boolean(mcp),
+    return { type: 'text', text: yokaiContext({ agent: cursor ? 'Cursor' : 'Grok Build', visuals: Boolean(mcp), browser: Boolean(mcp && tools?.browser?.()),
       folders: [workspace, ...additionalDirectories] }) };
   }
 
@@ -608,7 +619,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
     takes = initialized.agentCapabilities?.promptCapabilities ?? {};
     if (tools && initialized.agentCapabilities?.mcpCapabilities?.http === true) {
       try {
-        mcp = await startAgentMcp(tools, lifetime.signal);
+        mcp = await startAgentMcp(tools, lifetime.signal, name);
       } catch {
         lifetime.signal.throwIfAborted();
         throw new YokaiError('INTERNAL', 'Could not open the Yokai tool bridge.');

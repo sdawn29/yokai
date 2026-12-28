@@ -15,8 +15,11 @@ import type {
 } from '@yokai/workbench-contract';
 import { folderTrust, ownFolders, preferences, storage } from './runtime';
 import { manager } from './extensions';
+import { desktopHost } from './host';
 
+const browser = () => Boolean(desktopHost());
 const agentTools: ToolRegistry = {
+  browser,
   list: () => manager.snapshot().tools,
   invoke: (id, input, signal) => manager.tool(id, input, signal),
 };
@@ -25,8 +28,8 @@ const localTools: ToolRegistry = {
   list: () => preferences.get().localTools ? agentTools.list() : [],
   invoke: agentTools.invoke,
 };
-/** An agent not offered extension tools still gets Yokai's own, `show_html`. */
-const noTools: ToolRegistry = { list: () => [], invoke: agentTools.invoke };
+/** An agent not offered extension tools still gets Yokai's own: `show_html` and the browser. */
+const noTools: ToolRegistry = { browser, list: () => [], invoke: agentTools.invoke };
 const localAdapters = { ollama, lmstudio: lmStudio };
 export function nativeProvider(provider: NativeAgentProvider, { enabled, configured, model, port }: SettingsSnapshot['local'][NativeAgentProvider]) {
   if (!enabled || !configured || !offeredNativeAgents.includes(provider)) return undefined;

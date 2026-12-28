@@ -137,6 +137,8 @@ export function codexEvents(context: TurnContext, work: CodexWork, usage?: (usag
       return { answers: Array.isArray(answers) ? Object.fromEntries(answers.map((answer, i) =>
         [fields[i]!.id, { answers: [...answer.picks, ...(answer.text ? [answer.text] : [])] }])) : {} };
     }
+    // Codex asks before it calls a tool that is not read-only. Yokai's own server asks nothing this way and has its own questions.
+    if (method === 'mcpServer/elicitation/request' && params.serverName === 'yokai') return { action: 'accept', content: {} };
     const command = method === 'item/commandExecution/requestApproval';
     if (!command && method !== 'item/fileChange/requestApproval') return undefined;
     const deny = { decision: 'decline' };

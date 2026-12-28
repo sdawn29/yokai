@@ -1,4 +1,4 @@
-import type { Actions } from './index';
+import type { Actions, BrowserActions } from './index';
 
 /** Wire names shared by Electron main and the sandboxed preload. */
 export const workbenchChannels = {
@@ -122,6 +122,19 @@ export const workbenchChannels = {
   resizeTerminal: 'yokai:resizeTerminal',
   closeTerminal: 'yokai:closeTerminal',
 } as const satisfies Record<keyof Actions, string>;
+
+/** Between the workbench page and Electron main alone. */
+export const browserChannels = {
+  openPage: 'yokai:openPage',
+  goToPage: 'yokai:goToPage',
+  placePage: 'yokai:placePage',
+  runPage: 'yokai:runPage',
+  capturePage: 'yokai:capturePage',
+  closePage: 'yokai:closePage',
+  clearBrowsingData: 'yokai:clearBrowsingData',
+  setPageShortcuts: 'yokai:setPageShortcuts',
+} as const satisfies Record<keyof BrowserActions, string>;
+export const browserEvent = 'yokai:browserEvent';
 
 export const workbenchChanged = 'yokai:changed';
 export const fullscreenChanged = 'yokai:fullscreenChanged';

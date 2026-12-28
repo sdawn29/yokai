@@ -12,6 +12,8 @@ Cursor runs as `cursor-agent acp`, with other project folders as `--add-dir` fla
 
 Access levels (Ask, Accept edits, Auto, Full access) are Yokai's, the same for Claude Code, Grok Build, Cursor and Codex. An adapter tells its agent to ask and says what each request is (a plan, a Yokai tool, edits with their paths, or other); `sessions.ts` decides through `access.ts` whether to answer for the person. An adapter also reports `asksAt`, the levels it cannot give, and those ask.
 
+Every external agent is offered the [browser](ARCHITECTURE.md#browser) through the same loopback MCP server as `show_html`. Yokai reports those calls itself, in one form for every agent, and leaves out the agent's own report of them.
+
 Codex uses [App Server](https://developers.openai.com/codex/app-server/) over stdio. The adapter initializes a dedicated CLI child, lists models and managed requirements with pagination, and validates choices again before starting a thread. Preview uses a short-lived child without creating a thread. See [setup](../README.md#connect-codex-app-server).
 
 The client enables the experimental API for runtime workspace roots and background terminals. Both `thread/start` and `thread/resume` request read-only access and user review. The adapter verifies the response before submitting input. Model and effort apply on `turn/start`, with what the access level means: Ask and Accept edits use `workspaceWrite` with approval policy `untrusted`, so Codex asks and Yokai answers; Auto uses `on-request` with the `auto_review` reviewer; Full access uses `dangerFullAccess` with `never`. A level the managed requirements rule out asks instead. Input accepts text, quoted text attachments and data URLs for image-capable models.

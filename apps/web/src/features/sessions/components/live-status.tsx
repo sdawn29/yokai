@@ -19,7 +19,7 @@ export function formatDuration(ms: number) {
 const stillEyes = { completed: 'M7 12Q9 8 11 12M13 12Q15 8 17 12', failed: 'M7 12L10 10M14 10L17 12', asleep: 'M7.3 12.2H10.5M13.5 12.2H16.7' };
 
 /** The Yokai mark with eyes that move: looking around while it thinks, scanning while it works, wide while it waits for you. */
-export function Spirit({ working, mood, size = 16 }: { working?: 'read' | 'edit' | 'execute' | 'other'; mood?: 'completed' | 'failed' | 'needs' | 'asleep'; size?: number }) {
+export function Spirit({ working, mood, size = 16 }: { working?: 'read' | 'edit' | 'execute' | 'browse' | 'other'; mood?: 'completed' | 'failed' | 'needs' | 'asleep'; size?: number }) {
   const mask = useId();
   return <svg aria-hidden="true" focusable="false" data-working={working || undefined} data-mood={mood} width={size} height={size} viewBox="0 0 24 24" className="shrink-0 text-ink">
     <mask id={mask}>

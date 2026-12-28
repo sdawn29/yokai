@@ -1,11 +1,31 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { agentChanged, fullscreenChanged, terminalOutput, viewChanged, workbenchBridge, workbenchChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
-import type { Actions, AgentUpdate, DesktopApi, TerminalOutput, Workbench } from '@yokai/workbench-contract';
+import { agentChanged, browserChannels, browserEvent, fullscreenChanged, terminalOutput, viewChanged, workbenchBridge, workbenchChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
+import type { Actions, AgentUpdate, BrowserActions, BrowserApi, BrowserEvent, DesktopApi, TerminalOutput, Workbench } from '@yokai/workbench-contract';
 import type { Result } from '@yokai/workbench-contract';
 
 function call<K extends keyof Actions>(action: K, args: Actions[K]['args']): Promise<Result<Actions[K]['result']>> {
   return ipcRenderer.invoke(workbenchChannels[action], args) as Promise<Result<Actions[K]['result']>>;
 }
+
+function callPage<K extends keyof BrowserActions>(action: K, args: BrowserActions[K]['args']): Promise<Result<BrowserActions[K]['result']>> {
+  return ipcRenderer.invoke(browserChannels[action], args) as Promise<Result<BrowserActions[K]['result']>>;
+}
+
+const browser: BrowserApi = {
+  openPage: (args) => callPage('openPage', args),
+  goToPage: (args) => callPage('goToPage', args),
+  placePage: (args) => callPage('placePage', args),
+  runPage: (args) => callPage('runPage', args),
+  capturePage: (args) => callPage('capturePage', args),
+  closePage: (args) => callPage('closePage', args),
+  clearBrowsingData: () => callPage('clearBrowsingData', undefined),
+  setPageShortcuts: (args) => callPage('setPageShortcuts', args),
+  onEvent(listener) {
+    const receive = (_event: Electron.IpcRendererEvent, value: BrowserEvent) => listener(value);
+    ipcRenderer.on(browserEvent, receive);
+    return () => ipcRenderer.removeListener(browserEvent, receive);
+  },
+};
 
 let fullscreen = false;
 const fullscreenListeners = new Set<(value: boolean) => void>();
@@ -17,6 +37,7 @@ ipcRenderer.on(fullscreenChanged, (_event, value: unknown) => {
 
 const api: DesktopApi = {
   nativeTrafficLights: process.platform === 'darwin',
+  browser,
   onFullscreenChanged(listener) {
     fullscreenListeners.add(listener);
     listener(fullscreen);

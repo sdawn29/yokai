@@ -1,0 +1,10 @@
+/* Fixed colors and a white edge, so it shows on any page and in either theme. */
+body { margin: 0; overflow: hidden; background: transparent; }
+.shape { position: absolute; top: 4px; left: 4px; display: block; filter: drop-shadow(0 1px 2px #00000059); transform-origin: 0 0; }
+.shape svg { display: block; width: 24px; height: 24px; margin: -2px 0 0 -2px; overflow: visible; stroke-linejoin: round; }
+.shape .edge { fill: #ffffff; stroke: #ffffff; stroke-width: 7; }
+.shape .fill { fill: #111111; stroke: #111111; stroke-width: 4; }
+/* The logo has no tile, so it is dark (or its own color) with a white edge of its own, like the arrow. */
+.shape img { --tint: invert(0); position: absolute; top: 17px; left: 17px; width: 16px; height: 16px; object-fit: contain;
+  filter: var(--tint) drop-shadow(1px 0 #ffffff) drop-shadow(-1px 0 #ffffff) drop-shadow(0 1px #ffffff) drop-shadow(0 -1px #ffffff); }
+.shape img:is([data-agent="cursor"], [data-agent="grok"]) { --tint: invert(1); }

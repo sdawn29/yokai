@@ -58,7 +58,7 @@ export function PendingApproval({ approval, provider, disabled, stop, kept, onAn
         data-agent-confirm="Allow this and switch the thread to Accept edits" onClick={() => onAnswer(true, true)}>Allow all edits</Button>}
       <Button variant="primary" aria-keyshortcuts="Meta+Enter Control+Enter" data-agent-confirm={description}
         disabled={disabled} onClick={() => onAnswer(true)}>
-        {plan ? 'Approve plan' : 'Allow once'}
+        {plan ? 'Approve plan' : approval.kind === 'site' ? 'Allow in this thread' : 'Allow once'}
         <span aria-hidden="true" className="key-hint flex items-center opacity-40 group-focus-within/card:opacity-70">
           {nativeTrafficLights ? <CommandIcon size={12} /> : 'Ctrl'}<CornerDownLeftIcon size={12} />
         </span>

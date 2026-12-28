@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { Actions, AgentToolCallView } from '@yokai/workbench-contract';
 import {
-  ArrowRightIcon, Button, ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, ComposeIcon, CopyButton, FileTextIcon, FolderIcon,
+  ArrowRightIcon, Button, ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, ComposeIcon, CopyButton, FileTextIcon, FolderIcon, GlobeIcon,
   SearchIcon, StatusLabel, TerminalIcon, WrenchIcon, FileTypeIcon, Notice, Loading, PlainButton,
 } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
@@ -27,9 +27,10 @@ export const toolVerbs = {
   read: { active: 'Reading', done: 'Read', other: 'Read' },
   edit: { active: 'Editing', done: 'Edited', other: 'Edit' },
   execute: { active: 'Running', done: 'Ran', other: 'Run' },
+  browse: { active: 'Browsing', done: 'Browsed', other: 'Browse' },
 };
 
-export const toolIcons = { read: FileTextIcon, edit: ComposeIcon, execute: TerminalIcon, search: SearchIcon, list: FolderIcon, other: WrenchIcon };
+export const toolIcons = { read: FileTextIcon, edit: ComposeIcon, execute: TerminalIcon, browse: GlobeIcon, search: SearchIcon, list: FolderIcon, other: WrenchIcon };
 
 const statusIndicators = {
   pending: undefined, in_progress: 'running', completed: 'on', failed: 'failed', unconfirmed: 'attention',

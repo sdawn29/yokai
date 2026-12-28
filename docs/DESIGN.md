@@ -302,6 +302,8 @@ Agent replies are Markdown laid out as a document, with 16 px between blocks, 32
 
 The utility pane's tab row holds **Browser** and **Files** as a segmented choice. The tree uses 28 px rows with 4 px of padding around the tree, indented 8 px per level, with a changed file's marker at the end (M and A in positive, D in danger, U and ? in caution; the letter is decorative and hidden from assistive technology, so a file's accessible name stays its name). Mock: `docs/mocks/file-tree.html`. The preview below has its own header (file name, then folder in subtle text) and monospace lines with numbers; a highlighted line uses the positive tint.
 
+A web page ([mock](mocks/browser.html), design A) has a 40 px row with Back, Forward, Reload and the address, whose icon says where the page is (`LaptopIcon` this Mac, `LockIcon` https, `GlobeIcon` the rest). While an agent has the page, a 36 px strip under it holds its logo, its step and **Take over**. A tab is named for its page, with a spinner while it loads or an agent works. The agent's pointer is a dark rounded arrow with a light edge and the bare logo at its lower right. While a page is open, menus and dialogs are solid instead of translucent, as a page's own colors would show through.
+
 ### Changes
 
 On the desktop it is one layout at every width; it reflows with the pane's own width and has no docked or full-view variant. A paired phone has its own, below. Mocks: `docs/mocks/changes-redesign.html` and `docs/mocks/changes-mobile.html`.
@@ -357,6 +359,12 @@ Use the shared motion durations in the UI theme. Hover feedback takes 80 ms, sma
 The spirit scans on reads, and moves in short steps on edits. A running command moves its progress ring while the eyes rest. Completion gets one nod. Never replay the completion reaction on opening history. Use the operating system and the Appearance setting to decide when to skip motion.
 
 A draft starts near the middle of the workspace. On successful creation the composer moves to the bottom over 280 ms. Opening history skips that movement. The spirit blinks while waiting for input and briefly reacts to completion or failure. The status text carries the meaning.
+
+Panels move for a pointer and change at once from the keyboard. The right sidebar slides 24 px and fades over 220 ms, both ways, while the chat glides to its new width; opening another thread or leaving full view never slides it. What floats over the chat leaves as it came, and quicker: Summary and **Jump to latest** fade out in 120 ms. Mock: `docs/mocks/motion.html`.
+
+A project folds over 180 ms and the rows below travel with it. The highlight in `Segments` slides to the choice over 160 ms, as in the side pane's tabs, except while the theme changes. A thread's status mark scales in from 85% over 150 ms when it starts to need you, fails or has a new reply, and never when a list opens. The Send and Stop icons do the same as they trade places.
+
+These stay still: Search, switching threads, tabs and pages, opening a file in Changes, and any count, usage figure or diff.
 
 Command results stack at the bottom right and stay until dismissed. The stack moves over 220 ms. A running command offers Cancel until it settles.
 

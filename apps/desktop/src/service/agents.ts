@@ -16,6 +16,7 @@ import { Relay } from './remote/relay';
 import { projectRemotes } from './project-remotes';
 import { folderTrust, log, preferences, storage } from './runtime';
 import { sourceFolder } from '../projects/worktree';
+import type { BrowseRequest, BrowseResult } from '../shared/browse';
 import { desktopHost, publish, publishToWindow } from './host';
 import type { DesktopState } from './host';
 import { configureExternalProvider, nativeProvider } from './providers';
@@ -39,6 +40,10 @@ export const relay = new Relay({
   confirm: async (question) => await desktopHost()?.confirm(question) ?? false,
 });
 
+/** Uses the pages in the Mac's own window, whoever started the turn. */
+const browse = async (request: BrowseRequest): Promise<BrowseResult> => await desktopHost()?.browse(request)
+  ?? { kind: 'failed', message: 'The browser needs Yokai’s window to be open.' };
+
 export function createAgents(config: Awaited<ReturnType<SettingsStore['load']>>) {
   agents = new AgentSessions(mockAgent, (snapshot) => {
     if (checkpointed !== snapshot.sessions) {
@@ -55,7 +60,7 @@ export function createAgents(config: Awaited<ReturnType<SettingsStore['load']>>)
   }, {
     ollama: nativeProvider('ollama', config.local.ollama),
     lmstudio: nativeProvider('lmstudio', config.local.lmstudio),
-  }, preferences.get);
+  }, preferences.get, browse);
   // A thread's checkout is trusted through the folder it was made from.
   folderTrust.standsFor = (folder) => sourceFolder(folder, agents.worktrees());
 }

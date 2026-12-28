@@ -24,10 +24,11 @@ export function summarizeCalls(calls: AgentToolCallView[]) {
   const [searches, lists, reads, edits, commands] = [of('search').length, of('list').length, files('read'), files('edit'), of('execute').length];
   const pages = of('other').filter(isPageCall).length;
   const others = of('other').length - pages;
+  const browsed = of('browse').length;
   const text = [
     searches && (searches === 1 ? 'searched once' : `searched ${searches} times`), lists && `listed ${plural(lists, 'folder')}`,
     reads && `read ${plural(reads, 'file')}`, edits && `edited ${plural(edits, 'file')}`,
-    commands && `ran ${plural(commands, 'command')}`, pages && `built ${pages === 1 ? 'a visual' : `${pages} visuals`}`, others && `used ${plural(others, 'tool')}`,
+    commands && `ran ${plural(commands, 'command')}`, browsed && (browsed === 1 ? 'used the browser' : `used the browser ${browsed} times`), pages && `built ${pages === 1 ? 'a visual' : `${pages} visuals`}`, others && `used ${plural(others, 'tool')}`,
   ].filter(Boolean).join(', ');
   return text.charAt(0).toUpperCase() + text.slice(1);
 }

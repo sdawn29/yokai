@@ -28,6 +28,7 @@ import { UsageLeft } from './usage';
 import { usePlanLimits } from '../data/use-plan-limits';
 import { limitWarning } from '../usage-left';
 import { useLayout } from '../../../app/layout-state';
+import { useLeaving } from '../../../app/use-leaving';
 import { AgentReply, UserMessage } from './conversation-bubbles';
 import { ReplyContext } from './markdown/context';
 import { MarkdownReply } from './markdown/markdown-reply';
@@ -90,6 +91,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const log = useRef<HTMLDivElement>(null);
   const composerInput = useRef<HTMLDivElement>(null);
   const { away, follow, onScroll, onClickCapture } = useFollowEnd(log, session.id);
+  const jumpLeaving = useLeaving(away, session.id, 120);
   const dock = useRef<HTMLDivElement>(null);
   // On a phone the message box floats over the thread, which ends where the box begins.
   useEffect(() => {
@@ -191,7 +193,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   useShortcut('composer.stop', stop);
   const stopHint = useHint('composer.stop');
   // Its tooltip opens downwards, clear of the status line right above it.
-  const stopButton = <IconButton danger side="bottom" label="Stop response" shortcut={stopHint.text} aria-keyshortcuts={stopHint.aria} disabled={!stop}
+  const stopButton = <IconButton danger side="bottom" className="composer-stop" label="Stop response" shortcut={stopHint.text} aria-keyshortcuts={stopHint.aria} disabled={!stop}
     onClick={() => {
       // The button leaves with the turn. The field is not there while a request is.
       (asked ? log : composerInput).current?.focus();
@@ -465,9 +467,9 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
     </div>
     </div>
     <div ref={dock} className="conversation-dock">
-    {away && <div className="relative h-0 shrink-0">
+    {(away || jumpLeaving) && <div className="jump-latest relative h-0 shrink-0" hidden={!away} inert={!away}>
       <Button variant="secondary" onClick={jumpToLatest}
-        className="reveal-detail absolute bottom-2 left-1/2 -translate-x-1/2 gap-2 rounded-control text-xs shadow-overlay">
+        className="absolute bottom-2 left-1/2 -translate-x-1/2 gap-2 rounded-control text-xs shadow-overlay">
         <ArrowDownIcon size={16} />Jump to latest
       </Button>
     </div>}

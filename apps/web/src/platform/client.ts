@@ -4,6 +4,7 @@ import { workbenchBridge } from '@yokai/workbench-contract/channels';
 import { phoneQuery } from '../config/constants';
 import { browserClient } from './browser-client';
 import { createDesktopClient } from './desktop-client';
+import { createPageClient } from './pages';
 import { createRemoteBridge } from './remote-bridge';
 
 declare global {
@@ -31,4 +32,6 @@ export const nativeTrafficLights = bridge?.nativeTrafficLights === true;
 export function subscribeToFullscreen(listener: (value: boolean) => void) {
   return bridge?.onFullscreenChanged(listener);
 }
+/** Web pages in the side pane. Only the desktop window can draw them. */
+export const pageClient = window[workbenchBridge] && createPageClient(window[workbenchBridge].browser);
 export const workbenchClient = bridge ? createDesktopClient(bridge) : browserClient;
