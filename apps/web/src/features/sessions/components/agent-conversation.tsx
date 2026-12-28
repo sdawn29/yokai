@@ -439,7 +439,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
               </div>}
               <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 empty:hidden">
                 {turn.status === 'running' ? !phone && <LiveStatus turn={turn} logged={end?.kind === 'activity' && Boolean(end.calls.length || end.thoughts.length)} /> : <div className="after-reply">
-                  <ReplyActions response={turn.response}
+                  <ReplyActions response={turn.response} latest={turn === latest}
                     // When the reply finished.
                     sentAt={turn.startedAt === undefined ? undefined : turn.startedAt + (turn.elapsedMs ?? 0)}
                     forking={forkTarget && fork.isPending}
@@ -503,6 +503,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
         ...(!isExternalAgent(session.provider) && { refusedBy: providerName }),
       }} slash={{
         projectId: elsewhere ? undefined : session.projectId, agent: providerUnavailable || elsewhere ? undefined : session.provider, agentCommands: session.commands,
+        toolThread: elsewhere ? undefined : session.id,
         deletableSessionId: active ? undefined : session.id,
         canChooseModel,
         models: { groups, value: modelValue, settings: session.modelSettings, onChoose: chooseModel },

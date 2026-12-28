@@ -12,6 +12,7 @@ const tool = { id: 'example.hello.echo', requestId: randomUUID(), input: { text:
 
 function handler(tool: IpcHandlers['tool']): IpcHandlers {
   return {
+    mcp: async () => assert.fail('Unexpected MCP operation'),
     getPreferences: async () => assert.fail('Unexpected app operation'),
     setPreferences: async () => assert.fail('Unexpected app operation'),
     resetPreferences: async () => assert.fail('Unexpected app operation'),
@@ -118,11 +119,7 @@ function handler(tool: IpcHandlers['tool']): IpcHandlers {
     answerAgentApproval: async () => null,
     answerAgentQuestion: async () => null,
     snapshot: async () => ({ revision: 0, extensions: [], commands: [], views: [], tools: [] }),
-    addFolder: async () => null,
-    addExample: async () => null,
-    extensionLibrary: async () => ({ folders: [], missingTokens: [] }),
-    installExtension: async () => null,
-    removeExtensionFolder: async () => null,
+    enableGitLab: async () => null,
     setEnabled: async () => null,
     removeExtension: async () => null,
     updateExtensionCredential: async () => null,

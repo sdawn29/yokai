@@ -1,11 +1,9 @@
 /** Trusted extensions and their saved tokens. */
 import path from 'node:path';
-import { realpath } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { discover, scanFolder } from '../extension/discovery';
+import { discover } from '../extension/discovery';
 import type { Candidate } from '../extension/discovery';
 import type { Trusted } from '../extension/trust-store';
-import { FolderStore } from '../extension/folder-store';
 import { TrustStore } from '../extension/trust-store';
 import { declaredBy, extensionQuestion } from '../extension/trust-question';
 import { programEnvironment } from '../extension/program-environment';
@@ -14,7 +12,7 @@ import { startExtensionHost } from '../extension/start-host';
 import { CredentialBroker } from '../extension/credential-broker';
 import { macKeychain } from '../extension/keychain';
 import { promptForCredential } from './credential-prompt';
-import { countContributions, ExtensionManager } from '../extension/manager';
+import { ExtensionManager } from '../extension/manager';
 import { createReviews } from '../agents/review-run';
 import { withReviewCheckout } from '../projects/review-checkout';
 import { agents } from './agents';
@@ -33,7 +31,7 @@ let snapshotTimer: ReturnType<typeof setTimeout> | undefined;
 
 const profileKey = createHash('sha256').update(launch().profile).digest('hex');
 export const trust = new TrustStore(path.join(launch().profile, 'trusted-extensions.json'));
-const folders = new FolderStore(path.join(launch().profile, 'extension-folders.json'));
+const gitlabRoot = path.resolve(launch().appFolder, '../../extensions/gitlab');
 const credentials = new CredentialBroker(macKeychain(profileKey));
 export const credentialPrompts = new AbortController();
 export let credentialWrite: Promise<void> | undefined;
@@ -101,76 +99,12 @@ async function install(host: Host, signal: AbortSignal, candidate: Candidate, sa
   return true;
 }
 
-export async function addExample() {
+export async function enableGitLab() {
   return asking(async (host, signal) => {
-    const candidate = await discover(path.resolve(launch().appFolder, '../../extensions/example'));
+    const candidate = await discover(gitlabRoot);
+    if (candidate.manifest.id !== 'yokai.gitlab' || candidate.root !== gitlabRoot) throw new YokaiError('FORBIDDEN', 'Invalid GitLab installation');
     if (!signal.aborted && !quitting) await install(host, signal, candidate);
     return null;
-  });
-}
-
-/** Remembers a folder to look in. Nothing in it runs until it is installed and trusted. */
-export async function addExtensionFolder() {
-  return asking(async (host, signal) => {
-    const [chosen] = (await host.chooseFolders({ title: 'Select a folder of extensions' })) ?? [];
-    if (!chosen || signal.aborted || quitting) return null;
-    const folder = await realpath(chosen);
-    if (!(await scanFolder(folder)).candidates.length) {
-      throw new YokaiError('NOT_FOUND', 'No extension with a readable yokai.json is in that folder');
-    }
-    await folders.add(folder);
-    return null;
-  });
-}
-
-async function requireFolder(folder: string) {
-  if (!(await folders.load()).includes(folder)) throw new YokaiError('NOT_FOUND', 'That folder is not added');
-}
-
-export async function extensionLibrary(): Promise<Actions['extensionLibrary']['result']> {
-  const listed = await Promise.all((await folders.load()).map(async (folder) => {
-    const { candidates, unreadable } = await scanFolder(folder);
-    return {
-      path: folder, unreadable,
-      extensions: candidates.map(({ manifest }) => ({
-        id: manifest.id, name: manifest.name, version: manifest.version,
-        description: manifest.description, icon: manifest.icon, adds: countContributions(manifest),
-      })),
-    };
-  }));
-  const saved = new Set((await savedTokens()).map(({ id }) => id));
-  const missingTokens = process.platform !== 'darwin' ? [] : manager.snapshot().extensions
-    .filter(({ id, credentialEndpoint }) => credentialEndpoint && !saved.has(id)).map(({ id }) => id);
-  return { folders: listed, missingTokens };
-}
-
-export async function installExtension({ folder, id }: Actions['installExtension']['args']) {
-  await requireFolder(folder);
-  return asking(async (host, signal) => {
-    const candidate = (await scanFolder(folder)).candidates.find(({ manifest }) => manifest.id === id);
-    if (!candidate) throw new YokaiError('NOT_FOUND', 'That extension is no longer in the folder');
-    if (!signal.aborted && !quitting) await install(host, signal, candidate);
-    return null;
-  });
-}
-
-/** Forgets the folder and uninstalls what came from it. Its files stay. */
-export async function removeExtensionFolder({ folder }: Actions['removeExtensionFolder']['args']) {
-  await requireFolder(folder);
-  return asking(async (host) => {
-    const agreed = await host.confirm({
-      title: 'Remove this folder?', details: [folder, 'Extensions installed from it are removed. Its files are kept.'],
-      confirm: 'Remove folder', danger: true,
-    });
-    if (!agreed || quitting) return null;
-    const inside = (await trust.load()).filter(({ root }) => root === folder || root.startsWith(folder + path.sep));
-    const installed = new Set(manager.snapshot().extensions.map(({ id }) => id));
-    for (const { id } of inside) {
-      await trust.remove(id);
-      if (installed.has(id)) await manager.remove(id);
-    }
-    await folders.remove(folder);
-    return 'removed' as const;
   });
 }
 
@@ -178,9 +112,10 @@ export async function removeExtensionFolder({ folder }: Actions['removeExtension
 export async function restoreExtensions() {
   const changed: { saved: Trusted; candidate: Candidate }[] = [];
   for (const saved of await trust.load()) {
+    if (saved.id !== 'yokai.gitlab' || saved.root !== gitlabRoot) continue;
     // A folder that is gone or unreadable is kept, so it returns with its folder.
     const candidate = await discover(saved.root).catch(() => undefined);
-    if (!candidate || quitting) continue;
+    if (!candidate || candidate.root !== gitlabRoot || candidate.manifest.id !== saved.id || quitting) continue;
     if (candidate.manifest.id !== saved.id || candidate.hash !== saved.hash) {
       changed.push({ saved, candidate });
       continue;
@@ -232,18 +167,6 @@ export async function savedTokens() {
     return await credentials.has(scope) ? { id, name, endpoint: scope.endpoint } : undefined;
   }));
   return saved.filter((entry) => entry !== undefined);
-}
-
-/** For the `yokai` command on a Mac with no screen, which asks for the token itself. */
-export function extensionTokenTarget(id: string) {
-  const scope = manager.credentialScope(id);
-  return {
-    endpoint: scope.endpoint,
-    save: async (token: string) => {
-      ensureSettingsWritable();
-      await credentials.update(scope, token);
-    },
-  };
 }
 
 export async function updateExtensionCredential({ id, action }: Actions['updateExtensionCredential']['args']) {

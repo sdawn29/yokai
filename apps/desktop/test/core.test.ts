@@ -37,7 +37,7 @@ import { createAgentFeed } from '../src/agents/agent-feed';
 import { agentView } from '../src/agents/agent-view';
 import { yokaiContext } from '../src/agents/yokai-context';
 import { fetchWebImage } from '../src/projects/web-image';
-import { grokAcp, ollamaConfig } from '../src/config/constants';
+import { agentToolLimits, grokAcp, nativeLimits, ollamaConfig } from '../src/config/constants';
 import { SettingsStore } from '../src/config/settings-store';
 import { nativeThread } from '../src/agents/native-thread';
 import type { NativeContextSummary, NativeModel } from '../src/agents/native-thread';
@@ -63,7 +63,7 @@ import { readWorkspaceChanges } from '../src/projects/workspace-changes';
 import { ProjectStore } from '../src/projects/project-store';
 import { WorkbenchDatabase } from '../src/storage/workbench-database';
 
-const sampleFolder = path.resolve('../../extensions/example');
+const sampleFolder = path.resolve('../../test-fixtures/example');
 const IDs = { extension: 'example.hello', command: 'example.hello.greet', view: 'example.hello.panel', tool: 'example.hello.echo' };
 
 async function openWorkbenchDatabase(context: TestContext, directory: string) {
@@ -338,7 +338,7 @@ test('the native loop excludes write tools, rejects invalid calls and bounds rep
       if (rounds === 2) {
         assert.deepEqual(messages.slice(-3).map(({ text }) => text), ['Invalid tool arguments.', 'Tool unavailable.', '{"ok":true}']);
       }
-      if (rounds === 3) assert.deepEqual(tools, []);
+      if (rounds === nativeLimits.rounds) assert.deepEqual(tools, []);
       return {
         role: 'assistant', text: '', calls: rounds === 1 ? [
           { name: 'yokai_tool_1', args: { text: 3 } },
@@ -362,11 +362,12 @@ test('the native loop excludes write tools, rejects invalid calls and bounds rep
       return 'approved';
     },
   }), /tool-call limit/);
-  assert.equal(executions.length, 2);
+  // Two in the first round, then one in each that still had tools.
+  assert.equal(executions.length, nativeLimits.rounds - 1);
   assert.ok(executions.every((id) => id === echo.id));
   assert.match(approvals[0] ?? '', /"text": "approve"/);
   assert.match(approvals[1] ?? '', /"text": "again"/);
-  assert.equal(rounds, 3);
+  assert.equal(rounds, nativeLimits.rounds);
 });
 
 test('ACP MCP scopes catalog and calls to the authenticated session and active turn', { timeout: 10_000 }, async (context) => {
@@ -415,6 +416,7 @@ test('ACP MCP scopes catalog and calls to the authenticated session and active t
   assert.deepEqual((await client.listTools()).tools.map(({ name }) => name), ['show_html']);
   assert.equal((await call('disabled')).isError, true);
   enabled = true;
+  for (let used = 4; used < agentToolLimits.toolCalls; used++) await call(3);
   assert.equal((await call('over budget')).isError, true);
   end();
   assert.equal((await call('idle again')).isError, true);
@@ -2123,7 +2125,7 @@ test('the GitHub extension reads one PR and verifies its refs with the scoped cr
   });
 
   const { manager } = harness(context, broker);
-  manager.installTrusted(await discover(path.resolve('../../extensions/github')));
+  manager.installTrusted(await discover(path.resolve('../../test-fixtures/github')));
   const scope = manager.credentialScope('yokai.github');
   const invoke = () => manager.tool(id, input, undefined, 'workbench');
   await assert.rejects(invoke(), { code: 'NOT_FOUND', message: /Set a token/ });
@@ -2200,7 +2202,7 @@ test('the Jira extension reads one issue with a fixed field selection and format
     });
   });
   const { manager } = harness(context, broker);
-  manager.installTrusted(await discover(path.resolve('../../extensions/jira')));
+  manager.installTrusted(await discover(path.resolve('../../test-fixtures/jira')));
   const scope = manager.credentialScope('yokai.jira');
   await broker.update(scope, token);
   const invoke = (signal?: AbortSignal) => manager.tool(id, input, signal, 'workbench');

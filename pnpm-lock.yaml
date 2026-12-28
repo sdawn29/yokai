@@ -310,13 +310,13 @@ importers:
         specifier: 8.4.1
         version: 8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)
 
-  extensions/example:
+  test-fixtures/example:
     devDependencies:
       '@yokai/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
 
-  extensions/github:
+  test-fixtures/github:
     dependencies:
       '@yokai/sdk':
         specifier: workspace:*
@@ -332,7 +332,7 @@ importers:
         specifier: ^24.0.0
         version: 24.19.4
 
-  extensions/jira:
+  test-fixtures/jira:
     dependencies:
       '@yokai/sdk':
         specifier: workspace:*

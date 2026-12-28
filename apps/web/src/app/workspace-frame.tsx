@@ -5,7 +5,7 @@ import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import { macWindowChrome } from '@yokai/workbench-contract';
 import { BlocksIcon, ChevronLeftIcon, ChevronRightIcon, ComposeIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightOpenIcon, Tooltip, IconButton, Button } from '@yokai/ui';
 import { paths, sidebarLayout } from '../config/constants';
-import { SidebarExtras, SidebarOptions, useOthersWaiting } from '../features/sessions';
+import { SidebarExtras, useOthersWaiting } from '../features/sessions';
 import { useSessionPreview } from '../features/sessions/preview-state';
 import { UpdatesDialog } from '../features/settings/components/provider-updates';
 import { useHint, useShortcut } from '../features/shortcuts';
@@ -75,6 +75,14 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
   const paneSize = rightPane?.size;
   const paneWidth = resizing && resizing.sessionId === paneSize?.sessionId ? resizing.width : paneSize?.width;
   const resize = useSidebarLayout(leftOpen, Boolean(rightPane?.open), { left: widths.left, right: paneWidth ?? widths.right }, nativeTrafficLights);
+
+  // Narrowing the window would leave the pane lying over the conversation, so it shuts. Opening it again is asked for.
+  const docked = useRef(resize.rightDocked);
+  useEffect(() => {
+    const was = docked.current;
+    docked.current = resize.rightDocked;
+    if (was && !resize.rightDocked && !phone && rightPane?.open) void rightPane.onClose();
+  }, [resize.rightDocked]);
 
   const [wantsFull, setFull] = useState(false);
   const canFull = Boolean(rightPane?.open) && resize.rightDocked;
@@ -309,14 +317,11 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
             <Tooltip text="Home" shortcut={homeHint.text} side="top"><Link to={paths.home} search={lastHome} className="sidebar-home" aria-label="Home" aria-keyshortcuts={homeHint.aria}>
               <span role="img" aria-label="Yokai" className="sidebar-brand"><YokaiMark />yokai</span>
             </Link></Tooltip>
-            <span className="flex items-center">
-              {section !== 'Settings' && <SidebarOptions />}
-              <nav aria-label="App sections" className="flex">
-                <Tooltip text="Extensions" shortcut={extensionsHint.text} side="top"><Link to={paths.extensions} className="section-nav-link" aria-label="Extensions"
+            <nav aria-label="App sections" className="flex">
+                <Tooltip text="Tools" shortcut={extensionsHint.text} side="top"><Link to={paths.settings} search={{ panel: 'tools' }} className="section-nav-link" aria-label="Tools"
                   aria-keyshortcuts={extensionsHint.aria} activeProps={{ 'aria-current': 'page' }}><BlocksIcon size={16} /></Link></Tooltip>
-                <SettingsLink current={section === 'Settings'} />
-              </nav>
-            </span>
+              <SettingsLink current={section === 'Settings'} />
+            </nav>
           </footer>}
         </div>
       </div>

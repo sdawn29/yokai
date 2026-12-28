@@ -5,7 +5,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { changedFiles } from '@yokai/workbench-contract';
 import type { Actions, AgentTurnView, ChangesState, GitAction, GitRepository, WorkspaceScope } from '@yokai/workbench-contract';
-import { ActionMenu, ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, BranchIcon, Button, CheckIcon, Checkbox, CheckboxIndicator, Chevron, CircleCheckIcon, ClockIcon,
+import { ChevronDownIcon, ActionMenu, ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, BranchIcon, Button, CheckIcon, Checkbox, CheckboxIndicator, Chevron, CircleCheckIcon, ClockIcon,
   CopyIcon, DiffIcon, EllipsisIcon, EmptyState, EyeIcon, FilesPanelIcon, FileTextIcon, FoldAllIcon, FolderTypeIcon, ForkIcon, GlobeIcon, IconButton, LayersIcon,
   Loading, MergeIcon, MessageIcon, Modal, Notice, PullIcon, PushIcon, Resizable, ResizableHandle, ResizablePanel, RetryIcon, Segments, StatusLabel, TrashIcon, UnfoldAllIcon, UnstashIcon, WrapIcon, ConfirmDialog } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
@@ -19,7 +19,6 @@ import { fingerprint, gitFiles, turnFiles } from './git/changed-file';
 import { CommitBox, NewBranchDialog, useCommit } from './git/commit-box';
 import type { CommitOptions } from './git/commit-box';
 import { Totals } from './git/counts';
-import { LayoutSwitch } from './git/diff-options';
 import { FileTree } from './git/file-tree';
 import { CommitFold, FileFold } from './git/folds';
 import { FolderSection } from './git/folder-section';
@@ -110,6 +109,8 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
   const view = useLayout((state) => state.diffView);
   const wrap = useLayout((state) => state.diffWrap);
   const setWrap = useLayout((state) => state.setDiffWrap);
+  const diffView = useLayout((state) => state.diffView);
+  const setDiffView = useLayout((state) => state.setDiffView);
   const treeWidth = useLayout((state) => state.diffTreeWidth) ?? treeSize.initial;
   const setTreeWidth = useLayout((state) => state.setDiffTreeWidth);
   // Two columns of code have no room on a phone, and there is no switch for them there.
@@ -359,20 +360,27 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
     : pullRequest ? { id: 'openPullRequest', label: 'Open pull request', icon: <GlobeIcon size={16} />, disabled: Boolean(git.running), run: () => run({ type: 'openPullRequest' }) }
     : undefined;
 
-  const action = (label: string, icon: ReactNode, onClick: () => void, disabled: boolean) =>
-    <IconButton label={label} side="bottom" disabled={disabled} onClick={onClick}>{icon}</IconButton>;
+  const step = (label: string, icon: ReactNode, run: () => void, disabled: boolean) => ({ value: label, label, icon, run, disabled });
+  // Every Git action beside the next step.
+  const steps = !repo?.repository ? [] : [
+    ...(repo.hasRemote ? [step('Fetch', <ArrowDownIcon size={16} />, () => run({ type: 'fetch' }), Boolean(git.running))] : []),
+    ...(next?.id !== 'pull' && Boolean(repo.upstream) && repo.behind > 0 ? [step('Pull', <PullIcon size={16} />, () => run({ type: 'pull', mode: 'ff' }), busy)] : []),
+    ...(next?.id !== 'push' && repo.hasRemote && repo.hasCommits && (repo.ahead > 0 || unpublished) ? [step('Push', <PushIcon size={16} />, () => run({ type: 'push' }), Boolean(git.running))] : []),
+    ...(next?.id !== 'openPullRequest' && pullRequest ? [step('Open pull request', <GlobeIcon size={16} />, () => run({ type: 'openPullRequest' }), Boolean(git.running))] : []),
+    ...(repo.hasCommits && !repo.changes ? [step('Apply latest stash', <UnstashIcon size={16} />, () => run({ type: 'unstash' }), busy)] : []),
+    ...(repo.hasCommits && repo.changes > 0 ? [step('Stash changes', <LayersIcon size={16} />, () => run({ type: 'stash' }), busy)] : []),
+    ...(writing ? [
+      step('Commit to a new branch', <ForkIcon size={16} />, () => setNamingBranch(true), !canCommit),
+      step('Commit and push', <ArrowUpIcon size={16} />, () => void submit({ push: true }), !canCommit || !repo.hasRemote),
+    ] : []),
+  ];
+  const primary = next && <Button variant="primary" className={phone ? 'flex-1' : ''} aria-expanded={next.expanded} disabled={next.disabled} onClick={next.run}>{next.icon}{next.label}</Button>;
+  // A phone's bar keeps them all in thumb's reach. The pane keeps them in a menu that names each.
   const gitStep = repo?.repository && <span className="flex max-w-full flex-wrap items-center justify-end gap-1">
-    {repo.hasRemote && action('Fetch', <ArrowDownIcon size={16} />, () => run({ type: 'fetch' }), Boolean(git.running))}
-    {next?.id !== 'pull' && Boolean(repo.upstream) && repo.behind > 0 && action('Pull', <PullIcon size={16} />, () => run({ type: 'pull', mode: 'ff' }), busy)}
-    {next?.id !== 'push' && repo.hasRemote && repo.hasCommits && (repo.ahead > 0 || unpublished) && action('Push', <PushIcon size={16} />, () => run({ type: 'push' }), Boolean(git.running))}
-    {next?.id !== 'openPullRequest' && pullRequest && action('Open pull request', <GlobeIcon size={16} />, () => run({ type: 'openPullRequest' }), Boolean(git.running))}
-    {repo.hasCommits && !repo.changes && action('Apply latest stash', <UnstashIcon size={16} />, () => run({ type: 'unstash' }), busy)}
-    {repo.hasCommits && repo.changes > 0 && action('Stash changes', <LayersIcon size={16} />, () => run({ type: 'stash' }), busy)}
-    {writing && <>
-      {action('Commit to a new branch', <ForkIcon size={16} />, () => setNamingBranch(true), !canCommit)}
-      {action('Commit and push', <ArrowUpIcon size={16} />, () => void submit({ push: true }), !canCommit || !repo.hasRemote)}
-    </>}
-    {next && <Button variant="primary" className={phone ? 'flex-1' : '@max-sm:flex-1'} aria-expanded={next.expanded} disabled={next.disabled} onClick={next.run}>{next.icon}{next.label}</Button>}
+    {phone && steps.map((entry) => <IconButton key={entry.value} label={entry.label} side="bottom" disabled={entry.disabled} onClick={entry.run}>{entry.icon}</IconButton>)}
+    {primary}
+    {!phone && steps.length > 0 && <ActionMenu label="Git actions" trigger={<ChevronDownIcon size={16} />} items={steps}
+      onAction={(value) => steps.find((entry) => entry.value === value)?.run()} />}
   </span>;
 
   const about = (entry: GitRepository) => !entry.repository ? 'No Git'
@@ -445,10 +453,20 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
     ...(repositories?.some(({ copied }) => copied) ? [{ value: 'remove', label: 'Remove worktree', icon: <TrashIcon size={16} />, danger: true, separated: true,
       disabled: busy, ...(repo?.busy && { detail: 'Stop the agent first' }) }] : []),
   ];
+  const viewItems = [
+    { value: 'split', label: 'Side by side', icon: <DiffIcon size={16} />, checked: diffView === 'split' },
+    { value: 'wrap', label: 'Wrap long lines', icon: <WrapIcon size={16} />, checked: wrap },
+    ...(list.length ? [{ value: 'fold', label: allOpen ? 'Collapse all' : 'Expand all', icon: allOpen ? <FoldAllIcon size={16} /> : <UnfoldAllIcon size={16} /> }] : []),
+    ...menuItems.map((item, at) => at ? item : { ...item, separated: true }),
+  ];
+  const onViewOption = (value: string) => {
+    if (value === 'split') setDiffView(diffView === 'split' ? 'unified' : 'split');
+    else if (value === 'wrap') setWrap(!wrap);
+    else if (value === 'fold') setOpen(list, !allOpen);
+    else onOption(value);
+  };
   const viewControls = <span className="flex shrink-0 items-center gap-1">
-    <LayoutSwitch />
-    <IconButton label="Wrap long lines" side="bottom" aria-pressed={wrap} onClick={() => setWrap(!wrap)}><WrapIcon size={16} /></IconButton>
-    <ActionMenu label="More options" trigger={<EllipsisIcon size={16} />} onAction={onOption} items={menuItems} />
+    <ActionMenu label="More options" trigger={<EllipsisIcon size={16} />} onAction={onViewOption} items={viewItems} />
     <IconButton label={tree ? 'Hide file tree' : 'Show file tree'} shortcut="T" side="bottom" aria-pressed={tree} disabled={!list.length} onClick={() => setTree(!tree)}><FilesPanelIcon size={16} /></IconButton>
   </span>;
   const picked = chosen.length;
@@ -458,25 +476,20 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
     {/* What changed above, where it goes below. Narrow, the view controls move beside the branch. */}
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 py-1">
       <span className="flex min-w-0 items-center gap-1">
-        <span className="flex">
-          {writing && <span className="grid size-control shrink-0 place-items-center">
-            <Checkbox aria-label="Include all files in the commit" checked={picked === files.length ? true : picked ? 'indeterminate' : false}
-              onCheckedChange={() => include(files, picked < files.length)}><CheckboxIndicator /></Checkbox>
-          </span>}
-          {list.length > 0 && <IconButton label={allOpen ? 'Collapse all' : 'Expand all'} side="bottom" onClick={() => setOpen(list, !allOpen)}>
-            {allOpen ? <FoldAllIcon size={16} /> : <UnfoldAllIcon size={16} />}
-          </IconButton>}
-        </span>
+        {writing && <span className="grid size-control shrink-0 place-items-center">
+          <Checkbox aria-label="Include all files in the commit" checked={picked === files.length ? true : picked ? 'indeterminate' : false}
+            onCheckedChange={() => include(files, picked < files.length)}><CheckboxIndicator /></Checkbox>
+        </span>}
         {sourceMenu}
       </span>
       {facts}
-      <span className="ms-auto flex items-center gap-1 @max-md:order-1">{viewControls}{!next && !sectioned && gitStep}</span>
+      <span className="ms-auto flex items-center gap-1">{viewControls}</span>
       {!sectioned && (repo?.repository || several) && <>
         <span className="-mt-1 h-0 basis-full" />
         {/* A worktree's branch has a long name, so it takes a line of its own sooner. */}
         <span className={`flex flex-1 ps-1 ${repo?.base ? 'min-w-48' : 'min-w-20'}`}>{where}</span>
       </>}
-      {next && !sectioned && <span className="flex min-w-0 items-center justify-end @max-md:order-2 @max-sm:w-full @max-sm:[&>span]:flex-1">{gitStep}</span>}
+      {(next || steps.length > 0) && !sectioned && <span className="ms-auto flex min-w-0 items-center justify-end">{gitStep}</span>}
     </div>
     {writingMessage && <form aria-label="Commit" className="grid gap-2 bg-sidebar p-2" onSubmit={(event) => { event.preventDefault(); void submit(); }}
       onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); closeForm(); } }}>

@@ -1,4 +1,5 @@
 {
+  "private": true,
   "name": "@yokai/sdk",
   "version": "0.1.0",
   "type": "commonjs",

@@ -20,6 +20,7 @@ import { Devices } from './components/devices';
 import { InstructionsField } from './components/instructions-field';
 import { ModelDefaults } from './components/model-defaults';
 import { NewProject, ProjectSettings } from './components/project-settings';
+import { McpTools, ToolScope } from './components/mcp-tools';
 import { ProvidersView } from './components/providers-view';
 import { SettingGroups, SettingSections } from './components/rows';
 import { SettingsSearch } from './components/settings-search';
@@ -76,6 +77,7 @@ function Page({ page, projectId, project, onProject }: { page: PageId; projectId
   const { overrides, resetAll } = useShortcuts();
   const shown = groups[page] ?? [];
   const actions = page === 'shortcuts' ? <Button variant="secondary" disabled={Object.keys(overrides).length === 0} onClick={resetAll}>Reset all</Button>
+    : page === 'tools' ? <ToolScope />
     : page === 'projects' && !project && workbenchClient.mode === 'desktop' ? <NewProject onCreated={onProject} /> : undefined;
 
   return <>
@@ -84,6 +86,7 @@ function Page({ page, projectId, project, onProject }: { page: PageId; projectId
     {error && <Notice>{error.message}</Notice>}
     <p role="status" className="text-xs text-muted empty:hidden">{message}</p>
     <SettingSections>
+      {page === 'tools' && <McpTools />}
       {page === 'instructions' && <InstructionsField />}
       {page === 'devices' && <Devices />}
       {page === 'projects' && <ProjectSettings openId={projectId} onOpen={onProject} />}

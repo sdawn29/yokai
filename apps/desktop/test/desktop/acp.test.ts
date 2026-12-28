@@ -1,3 +1,4 @@
+import { addEcho } from './workbench';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -198,10 +199,7 @@ test('an HTTP-capable ACP agent runs the shared Echo tool through workbench appr
   await application.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
   }, workspace);
-  await page.getByRole('link', { name: 'Extensions', exact: true }).click();
-  await page.getByRole('button', { name: 'Add Hello Yokai' }).click();
-  await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).waitFor();
-  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await addEcho(page);
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
   await page.getByRole('button', { name: 'Model', exact: true }).click();
   await page.getByRole('option', { name: 'Standard', exact: true }).click();

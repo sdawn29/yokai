@@ -14,7 +14,7 @@ export function AppShortcuts() {
   useShortcut('app.settings', () => { void navigate({ to: paths.settings }); });
   useShortcut('app.shortcuts', () => { void navigate({ to: paths.settings, search: { panel: 'shortcuts' } }); });
   useShortcut('nav.home', () => { void navigate({ to: paths.home, search: lastHome ?? {} }); });
-  useShortcut('nav.extensions', () => { void navigate({ to: paths.extensions }); });
+  useShortcut('nav.extensions', () => { void navigate({ to: paths.settings, search: { panel: 'tools' } }); });
   // Home's sidebar knows the project being read, so its own handler wins there.
   useShortcut('thread.new', () => { void navigate({ to: paths.home, search: { session: 'new' } }); }, { fallback: true });
   return null;

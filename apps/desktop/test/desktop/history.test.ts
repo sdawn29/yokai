@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { launchWorkbench, addProject, openSearch, filesProfile, openThread } from './workbench';
 
 test('a thread opened from Search has no focus fill, and a line once Tab reaches it', { timeout: 45_000 }, async (context) => {
-  const { page } = await launchWorkbench(context, false, false, { prepareProfile: filesProfile(randomUUID(), randomUUID(), randomUUID()) });
+  const { page } = await launchWorkbench(context, false, false, { prepareProfile: filesProfile(randomUUID(), randomUUID(), randomUUID()), paneOpen: false });
   await openThread(page, 'Files conversation', 'Files conversation');
   const log = page.getByRole('log', { name: 'Agent conversation' });
   await log.getByText('Here is the draft.').waitFor();

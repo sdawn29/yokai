@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createTheme, defaultPreferences } from '@yokai/workbench-contract';
-import type { PreferencesPatch } from '@yokai/workbench-contract';
+import type { Preferences, PreferencesPatch } from '@yokai/workbench-contract';
 import { workbenchClient } from '../platform/client';
 
 export const preferencesOptions = queryOptions({
@@ -15,6 +15,12 @@ export function usePreferences() {
   return useQuery(preferencesOptions).data ?? defaultPreferences;
 }
 
+interface Unsaved { patch: PreferencesPatch; timeout: ReturnType<typeof setTimeout> }
+/** Changes on screen whose save has not started. An earlier save that ends meanwhile must not put its older values over them. */
+const unsaved = new Set<Unsaved>();
+const withUnsaved = (preferences: Preferences): Preferences =>
+  [...unsaved].reduce((current, { patch }) => ({ ...current, ...patch }), preferences);
+
 /** Shows a change at once, and goes back to what is saved if it could not be written. */
 export function useSetPreferences() {
   const cache = useQueryClient();
@@ -24,11 +30,11 @@ export function useSetPreferences() {
     mutationFn: (patch: PreferencesPatch) => workbenchClient.app.setPreferences(patch),
     onMutate: async (patch) => {
       await cache.cancelQueries({ queryKey });
-      cache.setQueryData(queryKey, (current) => ({ ...(current ?? defaultPreferences), ...patch }));
+      cache.setQueryData(queryKey, (current) => withUnsaved({ ...(current ?? defaultPreferences), ...patch }));
     },
     onSuccess: (saved) => {
       // A later change still on its way is the newer one.
-      if (cache.isMutating({ mutationKey: queryKey }) === 1) cache.setQueryData(queryKey, saved);
+      if (cache.isMutating({ mutationKey: queryKey }) === 1) cache.setQueryData(queryKey, withUnsaved(saved));
     },
     onError: () => cache.invalidateQueries({ queryKey }),
   });
@@ -38,11 +44,12 @@ export function useSetPreferences() {
 export function useShowPreferences() {
   const cache = useQueryClient();
   const { mutate } = useSetPreferences();
-  const pending = useRef<{ patch: PreferencesPatch; timeout: ReturnType<typeof setTimeout> }>(undefined);
+  const pending = useRef<Unsaved>(undefined);
   function flush() {
     if (!pending.current) return;
     const { patch, timeout } = pending.current;
     clearTimeout(timeout);
+    unsaved.delete(pending.current);
     pending.current = undefined;
     mutate(patch);
   }
@@ -50,10 +57,13 @@ export function useShowPreferences() {
   save.current = flush;
   useEffect(() => () => save.current(), []);
   return (patch: PreferencesPatch) => {
-    clearTimeout(pending.current?.timeout);
+    const earlier = pending.current;
+    clearTimeout(earlier?.timeout);
     cache.setQueryData(preferencesOptions.queryKey, (current) => ({ ...(current ?? defaultPreferences), ...patch }));
     // One write holds every change made since the last.
-    pending.current = { patch: { ...pending.current?.patch, ...patch }, timeout: setTimeout(() => save.current(), 200) };
+    pending.current = { patch: { ...earlier?.patch, ...patch }, timeout: setTimeout(() => save.current(), 200) };
+    if (earlier) unsaved.delete(earlier);
+    unsaved.add(pending.current);
   };
 }
 

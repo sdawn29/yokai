@@ -6,7 +6,7 @@
     "node": ">=24.14.1"
   },
   "scripts": {
-    "build": "pnpm --filter @yokai/web... --filter @yokai/example... --filter @yokai/github... --filter @yokai/jira... --filter @yokai/gitlab... --filter @yokai/desktop -r build",
+    "build": "pnpm --filter @yokai/web... --filter @yokai/gitlab... --filter @yokai/desktop -r build",
     "start": "pnpm --filter @yokai/desktop start",
     "yokai": "node apps/desktop/dist/compiled/src/cli/yokai.js",
     "typecheck": "pnpm --filter @yokai/sdk --filter @yokai/workbench-contract... -r build && pnpm -r typecheck",

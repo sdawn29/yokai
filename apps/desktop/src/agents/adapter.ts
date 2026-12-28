@@ -14,7 +14,7 @@ export const lockdown = (purpose: ExternalTextTask | undefined) =>
   ({ textOnly: Boolean(purpose), locked: purpose === 'review' || purpose === 'write', readsCode: purpose === 'review' });
 
 export type ExternalAgentFactory = (workspace: string, additionalRoots: string[],
-  modelsChanged: (models?: AgentModels) => void, initialModel?: string, purpose?: ExternalTextTask, initialSettings?: AgentModelSettings) => AgentThread;
+  modelsChanged: (models?: AgentModels) => void, initialModel?: string, purpose?: ExternalTextTask, initialSettings?: AgentModelSettings, scope?: { project?: string; thread?: string }) => AgentThread;
 
 export type ApprovalOutcome = 'approved' | 'denied' | 'expired';
 /** The pages in the thread's side pane. */

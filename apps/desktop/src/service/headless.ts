@@ -27,10 +27,10 @@ async function start() {
   });
   const backend = await import('./backend.js');
   const { remote } = await import('./remote-access.js');
-  const { extensionTokenTarget } = await import('./extensions.js');
+  const { mcpTokenTarget } = await import('./mcp.js');
   await backend.start();
   backend.startUnattended();
-  const closeControl = await serveControl(controlSocket(profile), remote, extensionTokenTarget);
+  const closeControl = await serveControl(controlSocket(profile), remote, mcpTokenTarget);
   createLog(path.join(profile, 'logs'))('Running without the desktop app.');
 
   let stopping = false;

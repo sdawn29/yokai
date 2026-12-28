@@ -115,20 +115,25 @@ export const browserToolLimits = {
 } as const;
 
 export const agentToolLimits = {
-  toolCalls: 4,
+  /** Calls in one response. Each still asks, so this only stops an agent that repeats itself. */
+  toolCalls: 64,
   tools: 16,
-  toolSchemaBytes: 4_096,
-  toolResultBytes: 4_096,
+  toolSchemaBytes: 16_384,
+  toolResultBytes: 32_768,
+  toolErrorChars: 4_096,
 } as const;
 
 export const nativeLimits = {
   ...agentToolLimits,
+  /** Every result is sent again with each round, so together they have to fit in `requestBytes`. */
+  toolCalls: 12,
+  toolResultBytes: 6_144,
   host: '127.0.0.1',
   capabilityTimeoutMs: 5_000,
   responseBytes: 1_048_576,
   outputTokens: 2_048,
   turnTimeoutMs: 180_000,
-  rounds: 4,
+  rounds: 8,
   historyTurns: 8,
   historyChars: 16_384,
   requestBytes: 131_072,

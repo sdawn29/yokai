@@ -1,5 +1,9 @@
 # Implementation roadmap
 
+## Current integration direction
+
+[Third-party MCP servers](MCP.md) replace the original extension distribution plan. Only GitLab retains a private worker. The milestones below record the earlier design and delivery history.
+
 ## Milestone 1 — desktop + extension vertical slice (start here)
 - Initialize pnpm workspace with Electron, React, Vite, strict TS and tests. Keep package count small.
 - Build minimal workbench and command palette; secure typed preload IPC.

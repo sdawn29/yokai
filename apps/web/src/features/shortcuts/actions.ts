@@ -16,7 +16,7 @@ export const actions = [
   { id: 'nav.back', group: 'Navigation', label: 'Back', chord: 'mod+[' },
   { id: 'nav.forward', group: 'Navigation', label: 'Forward', chord: 'mod+]' },
   { id: 'nav.home', group: 'Navigation', label: 'Home', chord: 'mod+1' },
-  { id: 'nav.extensions', group: 'Navigation', label: 'Extensions', chord: 'mod+2' },
+  { id: 'nav.extensions', group: 'Navigation', label: 'Tools', chord: 'mod+2' },
   { id: 'view.leftSidebar', group: 'View', label: 'Toggle left sidebar', chord: 'mod+b' },
   { id: 'view.peek', group: 'View', label: 'Peek at the left sidebar', chord: 'mod+shift+b' },
   { id: 'sidebar.sortRecent', group: 'View', label: 'Sort threads by recent', chord: 'mod+alt+s' },

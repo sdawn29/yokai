@@ -1,4 +1,5 @@
 /** Starts and stops the whole backend. Loading this opens its stores, so entry.ts does it only with the profile locked. */
+import { loadMcp, stopMcp } from './mcp';
 import path from 'node:path';
 import { removeLeftoverReviews } from '../projects/review-checkout';
 import { agents, createAgents, desktopState, history, savedHistoryError, relay } from './agents';
@@ -22,7 +23,7 @@ export async function start(): Promise<DesktopState> {
   // Copies a quit or a crash left behind.
   void removeLeftoverReviews().catch(() => {});
   const [, providers] = await Promise.all([
-    storage.initialize().catch(() => {}), settings.load(), folderTrust.load(), preferences.load(),
+    storage.initialize().catch(() => {}), settings.load(), folderTrust.load(), preferences.load(), loadMcp(),
     remote.resume().catch(() => log('Remote access could not be started.')),
   ]);
   log(`Yokai ${launch().version} started.`);
@@ -63,6 +64,7 @@ export function detach() {
 /** Marks the backend as closing before it first waits, so a question that ends now does not count as answered. */
 export async function stop() {
   startQuitting();
+  stopMcp();
   detachHost?.();
   credentialPrompts.abort();
   terminals.dispose();

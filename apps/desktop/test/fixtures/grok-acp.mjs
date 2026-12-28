@@ -360,7 +360,7 @@ lines.on('line', (line) => {
       if (text.startsWith('Run Echo')) {
         void (async () => {
           const { tools } = await callMcp('tools/list', {});
-          const echo = tools.find(({ title }) => title === 'Echo');
+          const echo = tools.find(({ title }) => title === 'Echo' || title === 'fixture / Echo');
           if (!echo) throw new Error('Echo missing from tool catalog');
           const result = await callMcp('tools/call', { name: echo.name, arguments: { text } });
           if (prompt?.id !== id || prompt.cancelled) return;

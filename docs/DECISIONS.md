@@ -1,5 +1,9 @@
 # Decision log
 
+## Use MCP for third-party tools
+
+Keep one service-owned invocation and approval path across the native loop and external agent bridge. Third-party servers use [MCP](MCP.md). GitLab retains the private host for its review UI. The example, GitHub and Jira workers are test fixtures. This supersedes earlier plans for a public extension SDK.
+
 ## Confirmed scope
 
 Yokai is a clean-slate, general-purpose desktop harness with a public extension platform. The same SDK must serve first-party and third-party extensions. Milestone 1 delivers Electron and React, typed and validated IPC, a supervised extension process, commands, views, tools, and a working sample. Local Claude Code, Codex CLI and Grok Build (formerly Cursor) agent integrations, direct model support, and Jira/GitHub/GitLab workflows remain product requirements for later milestones.

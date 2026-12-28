@@ -1,11 +1,13 @@
 import { agentProviderNames, defaultPreferences, externalAgentProvider, offeredNativeAgents } from '@yokai/workbench-contract';
 import type { Preferences } from '@yokai/workbench-contract';
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Button, CopyButton, Notice } from '@yokai/ui';
+import { Button, CopyButton, Notice, Switch } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import { usePreferences, useSetPreferences } from '../../../app/preferences';
 import { remote, workbenchClient } from '../../../platform/client';
 import { useProjects } from '../../projects';
+import { useWorkbench } from '../../workbench';
 import { useAgentSnapshot } from '../../sessions';
 import { useShortcutGroups } from './use-shortcut-groups';
 import { useShortcuts } from '../../shortcuts/store';
@@ -53,6 +55,10 @@ export function useSettingGroups(page: PageId | 'search') {
   const shortcuts = useShortcutGroups();
   const themeRows = useThemeRows(page === 'search');
   const desktop = workbenchClient.mode === 'desktop';
+  const gitlab = useWorkbench().data?.extensions.find((extension) => extension.id === 'yokai.gitlab');
+  const gitlabOn = Boolean(gitlab && gitlab.status !== 'disabled');
+  const setGitlab = useMutation({ mutationFn: () => gitlab
+    ? workbenchClient.extensions.setEnabled({ id: gitlab.id, enabled: !gitlabOn }) : workbenchClient.extensions.enableGitLab() });
 
   const set = <K extends Key>(key: K, value: Preferences[K]) => save.mutate({ [key]: value });
   const row = (key: Key, label: string, description: string | undefined, control: SettingRow['control']): SettingRow => ({
@@ -86,7 +92,7 @@ export function useSettingGroups(page: PageId | 'search') {
     const saved = await workbenchClient.app.resetPreferences();
     if (!saved) return undefined;
     layout.setLeftOpen(true);
-    layout.setHomeRightOpen(true);
+    layout.setHomeRightOpen(false);
     layout.setSummaryOpen(false);
     layout.setDiffView('unified');
     layout.resetSidebarWidths();
@@ -149,13 +155,20 @@ export function useSettingGroups(page: PageId | 'search') {
       ] },
       { label: 'Layout', rows: [
         local('leftOpen', 'Show left sidebar', undefined, layout.leftOpen, true, layout.setLeftOpen),
-        local('homeRightOpen', 'Show Files on Home', undefined, layout.homeRightOpen, true, layout.setHomeRightOpen),
+        local('homeRightOpen', 'Show Files on Home', undefined, layout.homeRightOpen, false, layout.setHomeRightOpen),
         local('summaryOpen', 'Show Summary beside threads', 'The card with plan, changes and usage.', layout.summaryOpen, false, layout.setSummaryOpen),
         { id: 'sidebarWidths', label: 'Sidebar widths', description: 'Restores the default width of both sidebars.',
           control: <Button variant="secondary" disabled={Object.keys(layout.sidebarWidths).length === 0} aria-label="Reset sidebar widths" onClick={layout.resetSidebarWidths}>Reset</Button> },
       ] },
     ],
     shortcuts,
+    tools: [{ label: 'Agents', rows: [
+        toggle('shareTools', 'Offer MCP tools to agents', 'Every call still asks first. Applies to new agent sessions.'),
+        ...(offeredNativeAgents.length ? [toggle('localTools', 'Offer MCP tools to local models', 'Ollama and LM Studio.')] : []),
+        ...(remote ? [] : [{ id: 'gitlab', label: 'GitLab pane', description: 'Show merge requests and pipelines beside a thread.',
+          control: <Switch aria-label="GitLab pane" checked={gitlabOn} readOnly={setGitlab.isPending} onCheckedChange={() => setGitlab.mutate()} />,
+          below: setGitlab.error ? <Notice form="line">{setGitlab.error.message}</Notice> : undefined }]),
+    ] }],
     providers: [
       { label: 'Updates', rows: [toggle('notifyUpdates', 'Notify me about updates', 'Checks when Yokai starts and once a day.')] },
     ],
@@ -188,8 +201,6 @@ export function useSettingGroups(page: PageId | 'search') {
           [{ value: 10, label: '10 minutes' }, { value: 30, label: '30 minutes' }, { value: 60, label: '1 hour' }]),
         { id: 'protected', label: 'Paths that always ask under Accept edits',
           description: <span className="font-mono">{protectedPaths}</span>, words: protectedPaths },
-        toggle('shareTools', 'Offer extension tools to agents', 'Every call still asks first. Applies to new agent sessions.'),
-        ...(offeredNativeAgents.length ? [toggle('localTools', 'Offer side-effect-free tools to local models', 'Ollama and LM Studio.')] : []),
       ] },
     ],
     instructions: [
@@ -233,11 +244,6 @@ export function useSettingGroups(page: PageId | 'search') {
           return undefined;
         })]),
       ] },
-      { label: 'Saved tokens', note: 'Kept in macOS Keychain and never shown. Lists the extensions loaded since Yokai opened.',
-        rows: info.data?.savedTokens.map(({ id, name, endpoint }) => button('token-' + id, name, endpoint, 'Remove token', async () => {
-          const result = await workbenchClient.extensions.updateCredential({ id, action: 'remove' });
-          return result === 'removed' ? `Removed the token for ${name}.` : undefined;
-        }, true)) ?? [] },
       { label: 'Reset and delete', rows: [
         button('reset', 'Reset all settings', 'Keeps threads, projects, provider setup and tokens.', 'Reset', resetAll, true),
         button('wipe', 'Delete all threads', 'Cannot be undone.', 'Delete', async () => {

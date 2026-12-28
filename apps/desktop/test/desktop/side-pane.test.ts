@@ -495,14 +495,18 @@ test('Changes reviews what the last turn edited and what is not committed', { ti
   await page.keyboard.press('j');
   await diff.getByText('Another folder, changed').waitFor();
   await unread.waitFor({ state: 'detached' });
-  await pane.getByRole('button', { name: 'Collapse all' }).click();
+  const viewOption = async (role: 'menuitem' | 'menuitemcheckbox', name: string) => {
+    await pane.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole(role, { name }).click();
+  };
+  await viewOption('menuitem', 'Collapse all');
   await added.waitFor({ state: 'detached' });
   await diff.waitFor({ state: 'detached' });
-  await pane.getByRole('button', { name: 'Expand all' }).click();
+  await viewOption('menuitem', 'Expand all');
   await added.waitFor();
-  await pane.getByRole('radio', { name: 'Side by side' }).click();
+  await viewOption('menuitemcheckbox', 'Side by side');
   await diff.getByRole('columnheader', { name: 'Before' }).waitFor({ state: 'attached' });
-  await pane.getByRole('radio', { name: 'Unified' }).click();
+  await viewOption('menuitemcheckbox', 'Side by side');
   // A further edit makes the file unread again.
   await writeFile(path.join(root, 'notes', 'note.txt'), 'Another folder, changed twice');
   await refresh(pane, page);
@@ -829,6 +833,8 @@ test('the side pane fills the window up to the left sidebar and comes back', { t
   assert.equal(await inert(), false);
   assert.equal(await fullButton.count(), 0);
   await resize(1280, 800);
+  // Narrowing shut the pane, and widening does not bring it back by itself.
+  await page.getByRole('button', { name: 'Expand right sidebar' }).click();
   await fullButton.waitFor();
   assert.equal(await inert(), false);
 

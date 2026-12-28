@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { conversationSearchLimits } from '@yokai/workbench-contract';
-import { Button, CommandMenu, createToaster, SearchIcon, Toast, ToastClose, ToastRegion, ToastTitle, XIcon, IconButton } from '@yokai/ui';
-import { BlocksIcon, CircleXIcon, ComposeIcon, MessageIcon, DiffIcon, FileTypeIcon, FolderIcon, SettingsIcon, TerminalIcon, TriangleAlertIcon, CodeIcon } from '@yokai/ui';
+import { CommandMenu, SearchIcon } from '@yokai/ui';
+import { CircleXIcon, ComposeIcon, MessageIcon, DiffIcon, FileTypeIcon, FolderIcon, SettingsIcon, TerminalIcon, TriangleAlertIcon } from '@yokai/ui';
 import { projectFolderLabel, useProjects } from '../projects';
 import { nameIn, splitName, threadActivity, threadAge, threadStatus, useAgentSnapshot, useSessionPreview, useUpdateAgentSession } from '../sessions';
 import { usePaletteHistory } from './data/history';
@@ -12,13 +12,10 @@ import type { Entry } from './model/results';
 import { useLayout } from '../../app/layout-state';
 import { SidebarAction } from '../../app/sidebar';
 import { paths } from '../../config/constants';
-import { workbenchClient } from '../../platform/client';
 import { actionList, Keys, mac, runAction, useHandlers, useHint } from '../shortcuts';
 import type { ActionId } from '../shortcuts';
 import { chordOf, useShortcuts } from '../shortcuts/store';
 import { formatChord } from '../shortcuts/chords';
-import { useWorkbench } from '../workbench';
-import { useRunCommand } from './data/command-mutations';
 
 export function SearchLauncher() {
   const setOpen = useLayout((state) => state.setCommandOpen);
@@ -36,7 +33,6 @@ const actionIcons: Partial<Record<ActionId, Entry['icon']>> = {
 };
 
 export function CommandPalette() {
-  const { data } = useWorkbench();
   const navigate = useNavigate();
   const open = useLayout((state) => state.commandOpen);
   const setOpen = useLayout((state) => state.setCommandOpen);
@@ -44,7 +40,6 @@ export function CommandPalette() {
   const handlers = useHandlers();
   const overrides = useShortcuts((state) => state.overrides);
   const needle = query.trim().slice(0, conversationSearchLimits.query);
-  const desktop = workbenchClient.mode === 'desktop';
   const [filter, setFilter] = useState('All');
   const target = useSessionPreview(state => state.fileTarget);
   const search = usePaletteSearch(open, filter, needle, target?.scope);
@@ -59,25 +54,6 @@ export function CommandPalette() {
   const sessions = open ? snapshot.data?.sessions ?? [] : [];
   const projects = open ? projectList.data ?? [] : [];
   const update = useUpdateAgentSession();
-  const command = useRunCommand();
-  const [toast] = useState(() => createToaster({ duration: Infinity }));
-  const operation = useRef<AbortController | undefined>(undefined);
-
-  function run(id: string) {
-    if (operation.current) return;
-    const controller = new AbortController();
-    operation.current = controller;
-    const message = toast.loading('Running command', { dismissible: false });
-    command.mutate({ id, signal: controller.signal }, {
-      onSettled: (result, error) => {
-        operation.current = undefined;
-        const title = error?.message ?? result?.message;
-        if (title) toast.update(message, { title, dismissible: true, type: error ? 'error' : 'success' });
-        else toast.dismiss(message);
-      },
-    });
-  }
-
   const entries: Entry[] = [];
   const now = Date.now();
   const snippets = new Map(search.conversations.map(item => [item.id, item.snippet]));
@@ -141,28 +117,6 @@ export function CommandPalette() {
       select: () => setTimeout(() => runAction(id)),
     });
   }
-  if (open && data) {
-    const owner = (key: string) => data.extensions.find(extension => key.startsWith(extension.id + '.'))?.name;
-    if (desktop) for (const { id, title } of data.commands) {
-      entries.push({ id: 'command:' + id, title, kind: 'Extensions', group: 'Commands', keywords: id,
-        detail: owner(id), icon: <BlocksIcon size={16}/>, verb: 'Run', select: () => run(id) });
-    }
-    for (const { id, title } of data.tools) {
-      entries.push({ id: 'tool:' + id, title, kind: 'Extensions', group: 'Tools', keywords: id,
-        detail: owner(id), icon: <CodeIcon size={16}/>,
-        select: () => void navigate({ to: paths.extension, params: { extensionId: id.split('.').slice(0, 2).join('.') }, search: { tab: 'tools', tool: id } }) });
-    }
-    for (const { id, title } of data.views) {
-      entries.push({ id: 'view:' + id, title, kind: 'Extensions', group: 'Views', keywords: id,
-        detail: owner(id), icon: <BlocksIcon size={16}/>,
-        select: () => void navigate({ to: paths.view, params: { viewId: id } }) });
-    }
-    for (const { id, name } of data.extensions) {
-      entries.push({ id: 'extension:' + id, title: name, kind: 'Extensions', group: 'Installed', keywords: id,
-        detail: 'Extension', icon: <BlocksIcon size={16}/>,
-        select: () => void navigate({ to: paths.extension, params: { extensionId: id } }) });
-    }
-  }
   const pinnedIds = new Set(pins);
   for (const item of entries) if (!item.pin) item.pinned = pinnedIds.has(item.id);
   const groups = groupResults(entries, filter, needle, recent);
@@ -192,13 +146,5 @@ export function CommandPalette() {
         if (recent[0] !== id) visit(id);
         item.select();
       }}/>
-    <ToastRegion toaster={toast} side="bottom" align="end" expanded shortcut={null} className="command-notices">
-      {(item) => <Toast className="command-notice ui-overlay-surface ui-edge flex-nowrap gap-3 rounded-field px-3 py-2 text-ui shadow-overlay">
-        <ToastTitle className="min-w-0 wrap-anywhere font-normal" />
-        {item.type === 'loading'
-          ? <Button onClick={() => operation.current?.abort()}>Cancel</Button>
-          : <ToastClose render={<IconButton label="Dismiss message"><XIcon size={16} aria-hidden="true" /></IconButton>} />}
-      </Toast>}
-    </ToastRegion>
   </>;
 }

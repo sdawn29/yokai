@@ -29,20 +29,20 @@ export function PromptActions({ prompt, sentAt, onEdit }: { prompt: string; sent
 }
 
 /** On a line of its own under the reply's work, which keeps its height while unseen. */
-export function ReplyActions({ response, sentAt, onRetry, onFork, forking, children }: {
-  children?: ReactNode; response: string; sentAt?: number; onRetry?(): void; onFork?(): void; forking?: boolean;
+export function ReplyActions({ response, sentAt, onRetry, onFork, forking, latest, children }: {
+  /** The newest reply keeps its actions in sight. */
+  latest?: boolean; children?: ReactNode; response: string; sentAt?: number; onRetry?(): void; onFork?(): void; forking?: boolean;
 }) {
   if (!response && !onRetry && !onFork && sentAt === undefined) return null;
   // Pulled out by the space around its first glyph, so the icon sits on the text edge.
   return <div className={`relative -ms-1.5 min-h-control ${row}`}>
-    <div className={`${row} ${forking ? '' : reveal}`}>
+    <div className={`${row} ${forking || latest ? '' : reveal}`}>
       {response && <CopyButton label="Copy reply" onCopy={() => copy(response)} />}
       {onFork && <IconButton label="Fork conversation" hint="Fork conversation from here" disabled={forking} onClick={onFork}><ForkIcon size={16} /></IconButton>}
       {forking && <span role="status" className="text-xs text-muted">Forking</span>}
       {onRetry && <IconButton label="Retry" onClick={onRetry}><RetryIcon size={16} /></IconButton>}
       {sentAt !== undefined && <SentAt at={sentAt} />}
     </div>
-    {/* Stands where the unseen icons are, and gives way to them. */}
-    <span className="absolute start-1.5 transition-opacity group-hover/message:opacity-0 group-has-[:focus-visible]/message:opacity-0 pointer-coarse:hidden">{children}</span>
+    {children}
   </div>;
 }

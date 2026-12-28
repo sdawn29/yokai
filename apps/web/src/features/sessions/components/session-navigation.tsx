@@ -12,7 +12,7 @@ import type { AgentSessionView, Project } from '@yokai/workbench-contract';
 import { useLayout } from '../../../app/layout-state';
 import { SidebarAction, SidebarGroupHeading } from '../../../app/sidebar';
 import { paths } from '../../../config/constants';
-import { usePhone, workbenchClient } from '../../../platform/client';
+import { usePhone, workbenchClient, onPhone } from '../../../platform/client';
 import { SearchLauncher } from '../../command-palette';
 import { ContributionNav } from '../../extension-views';
 import { NewProjectDialog, projectTitle, useProjects } from '../../projects';
@@ -28,7 +28,7 @@ import { isAsking, lastLine, threadActivity, threadAge, threadStatus } from '../
 import type { ThreadState } from '../thread-status';
 import { AgentLogo } from './agent-logo';
 import { PhoneThreads } from './phone-threads';
-import { noProject } from './sidebar-options';
+import { noProject, SidebarOptions } from './sidebar-options';
 import { threadMenuItem } from './thread-menu';
 import { callTarget, LineCounts, toolVerbs } from './tool-row';
 
@@ -314,6 +314,9 @@ function SidebarNavigation({ sessionId, sessions, projects, projectId, projectsE
       className="section-link section-item w-full"><StatusMark /><span className="min-w-0 flex-1 truncate">{sampleSessions[id].title}</span></Link>
   </li>);
 
+  // One of them, on whichever heading leads the list, as it also holds the sidebar's shortcuts.
+  const options = !onPhone() && <SidebarOptions />;
+
   return <>
     <div className="sidebar-fixed">
       <SidebarAction data-row="" icon={<ComposeIcon size={16} />} aria-label="New thread" aria-keyshortcuts={newHint.aria} onClick={() => newThread()}>
@@ -322,10 +325,12 @@ function SidebarNavigation({ sessionId, sessions, projects, projectId, projectsE
       <SearchLauncher />
     </div>
     <div ref={threadList} className="context-sidebar-content relative">
-      {sort === 'recent' ? <Group label="Recent">{list(recent, samples)}</Group> : <>
+      {sort === 'recent' ? <Group label="Recent" action={options}>{list(recent, samples)}</Group> : <>
         {pinned.length > 0 && <Group label="Pinned">{list(pinned)}</Group>}
-        <Group label="Projects" action={desktop
-          && <NewProjectDialog onCreated={(project) => { void navigate({ to: paths.home, search: { project: project.id } }); }} />}>
+        <Group label="Projects" action={<span className="flex shrink-0 items-center">
+          {options}
+          {desktop && <NewProjectDialog onCreated={(project) => { void navigate({ to: paths.home, search: { project: project.id } }); }} />}
+        </span>}>
           {projectsError && <p className="px-2 py-1 text-xs text-subtle">Not available</p>}
           <Accordion multiple value={openGroups} className="border-t-0" onValueChange={(value) => {
             setProjectExpansion(Object.fromEntries(groupIds.filter((id) => value.includes(id) !== openGroups.includes(id)).map((id) => [id, value.includes(id)])));

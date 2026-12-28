@@ -1,5 +1,9 @@
 # Security requirements
 
+## Managed MCP servers
+
+Only the host configures [MCP servers](MCP.md). A stdio server is trusted executable code with user permissions and may act during startup or discovery. Tool approval governs requests through the registry. It does not sandbox a program, prevent an upstream from returning sensitive data, or cover an agent's independent connections. The profile must be protected from untrusted writes. OAuth and referenced values live in macOS Keychain. Agents receive the per-session Yokai endpoint. Existing extension security notes below concern the GitLab host and legacy tests.
+
 Threats: malicious extensions, prompt injection in external content, leaked credentials, unsafe shell commands, unauthorized writes and compromised dependencies.
 
 Electron: contextIsolation enabled, nodeIntegration disabled, sandbox enabled for untrusted rendering, narrow preload API, validate IPC sender and payload, deny unexpected navigation and windows, restrict CSP. No arbitrary remote code in trusted renderer.

@@ -65,7 +65,7 @@ test('the slash menu cards can be entered, moved through and chosen from with th
   assert.equal(await message.innerText(), '');
 });
 
-test('the slash menu inserts skills and agent commands and runs app and extension commands', { timeout: 45_000 }, async (context) => {
+test('the slash menu inserts skills and agent commands and runs app commands', { timeout: 45_000 }, async (context) => {
   const { application, page, workspace } = await launchWorkbench(context);
   const release = path.join(workspace, '.agents', 'skills', 'release-notes');
   const oversized = path.join(workspace, '.agents', 'skills', 'long-note');
@@ -76,10 +76,7 @@ test('the slash menu inserts skills and agent commands and runs app and extensio
   await application.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
   }, workspace);
-  await page.getByRole('link', { name: 'Extensions', exact: true }).click();
-  await page.getByRole('button', { name: 'Add Hello Yokai' }).click();
-  await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).waitFor();
-  await page.getByRole('link', { name: 'Home', exact: true }).click();
+
 
   await page.getByRole('button', { name: 'Add project', exact: true }).click();
   const project = page.getByRole('dialog', { name: 'New project' });
@@ -111,10 +108,6 @@ test('the slash menu inserts skills and agent commands and runs app and extensio
 
   await choose('/long', 'long-note');
   await page.getByText(/exceed the .* character limit/).waitFor();
-  assert.equal(await message.innerText(), '');
-
-  await choose('/say', 'say-hello');
-  await page.getByText(/Hello/).first().waitFor();
   assert.equal(await message.innerText(), '');
 
   await choose('/project', 'project');

@@ -16,7 +16,7 @@ const widthIcons = { narrow: <CollapseIcon size={16} />, regular: <PanelLeftOpen
 const triggerIcons: Record<PeekTrigger, ReactNode> = { edge: <MoveIcon size={16} />, button: <PanelLeftOpenIcon size={16} />, keys: <CommandIcon size={16} /> };
 const triggerNames: Record<PeekTrigger, string> = { edge: 'Edge and button', button: 'Button only', keys: 'Keyboard only' };
 
-/** How the thread list is sorted, sized and peeked at: a button in the sidebar's bottom bar. */
+/** How the thread list is sorted, sized and peeked at: a button on the heading of the thread list. */
 export function SidebarOptions() {
   const projects = useProjects().data ?? [];
   const sort = useLayout((state) => state.sidebarSort);

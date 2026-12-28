@@ -1,6 +1,6 @@
 import type { CommandMenuItem } from '@yokai/ui';
 
-export const filters = ['All', 'Threads', 'Projects', 'Files', 'Actions', 'Extensions'] as const;
+export const filters = ['All', 'Threads', 'Projects', 'Files', 'Actions'] as const;
 export interface Entry extends CommandMenuItem {
   kind: Exclude<typeof filters[number], 'All'>;
   group?: string;

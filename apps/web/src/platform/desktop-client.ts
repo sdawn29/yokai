@@ -163,12 +163,9 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
         if (parsed.success) listener(parsed.data);
       }),
     },
+    mcp: (args) => call('mcp', args),
     extensions: {
-      addFolder: () => call('addFolder', undefined),
-      addExample: () => call('addExample', undefined),
-      library: () => call('extensionLibrary', undefined),
-      install: (args) => call('installExtension', args),
-      removeFolder: (args) => call('removeExtensionFolder', args),
+      enableGitLab: () => call('enableGitLab', undefined),
       updateCredential: (args) => call('updateExtensionCredential', args),
       setEnabled: (args) => call('setEnabled', args),
       remove: (args) => call('removeExtension', args),

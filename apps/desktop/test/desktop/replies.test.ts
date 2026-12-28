@@ -1,3 +1,4 @@
+import { addEcho } from './workbench';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -391,15 +392,12 @@ test('interleaved reply keeps text, tool calls and HTML in order after relaunch'
   await once(server, 'listening');
   context.after(() => { server.closeAllConnections(); server.close(); });
   const { page, relaunch } = await launchWorkbench(context, false, false, { ollamaPort: (server.address() as AddressInfo).port });
-  await page.getByRole('link', { name: 'Extensions', exact: true }).click();
-  await page.getByRole('button', { name: 'Add Hello Yokai' }).click();
-  await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).waitFor();
-  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await addEcho(page);
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
   await page.getByRole('textbox', { name: 'Message' }).fill('Show progress and check what remains.');
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
   for (let i = 0; i < 2; i++) {
-    await page.getByLabel('Arguments').getByText('example.hello.echo', { exact: true }).waitFor();
+    await page.getByLabel('Arguments').getByText('fixture / Echo', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Allow once' }).click();
     if (!i) await page.frameLocator('iframe[title="Task progress"]').getByText('75%').waitFor();
   }
@@ -782,7 +780,8 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
     nodes.map((node) => node.getBoundingClientRect().right))) assert.ok(box <= right + 1, 'timeline stays inside the conversation column');
   await page.setViewportSize({ width: 640, height: 800 });
   assert.ok(await log.evaluate((element) => element.scrollWidth <= element.clientWidth), 'long commands do not scroll the conversation');
-  await files.getByRole('button', { name: 'Collapse right sidebar' }).click();
+  // Narrowing the window shut the side pane.
+  await files.waitFor({ state: 'hidden' });
   await page.getByRole('textbox', { name: 'Message' }).fill('Fix it again');
   await page.getByRole('button', { name: 'Send message' }).click();
   await card.getByRole('button', { name: 'Allow once' }).focus();

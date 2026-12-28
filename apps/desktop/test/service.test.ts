@@ -465,7 +465,7 @@ test('ending the service is not an answer to its question', { timeout: 20_000 },
   const file = path.join(profile, 'trusted-extensions.json');
   // Trusted with other contents, so the service asks again. A no would forget it.
   const saved = { version: 1, extensions: [{
-    id: 'example.hello', root: await realpath('../../extensions/example'), hash: '0'.repeat(64), enabled: true,
+    id: 'yokai.gitlab', root: await realpath('../../extensions/gitlab'), hash: '0'.repeat(64), enabled: true,
   }] };
   await writeFile(file, JSON.stringify(saved));
   const service = start();
@@ -483,7 +483,7 @@ test('a question that fails to show forgets no trust', { timeout: 20_000 }, asyn
   const file = path.join(profile, 'trusted-extensions.json');
   // Trusted with other contents, so the service asks again. A no would forget it.
   const saved = JSON.stringify({ version: 1, extensions: [{
-    id: 'example.hello', root: await realpath('../../extensions/example'), hash: '0'.repeat(64), enabled: true,
+    id: 'yokai.gitlab', root: await realpath('../../extensions/gitlab'), hash: '0'.repeat(64), enabled: true,
   }] });
   await writeFile(file, saved);
   const service = start();
@@ -545,7 +545,7 @@ test('a second window gets a host, and extensions are restored once', { timeout:
   const { profile, start } = await serviceProfile(context);
   // Trusted with other contents, so each time they are restored the service asks.
   await writeFile(path.join(profile, 'trusted-extensions.json'), JSON.stringify({ version: 1, extensions: [{
-    id: 'example.hello', root: await realpath('../../extensions/example'), hash: '0'.repeat(64), enabled: true,
+    id: 'yokai.gitlab', root: await realpath('../../extensions/gitlab'), hash: '0'.repeat(64), enabled: true,
   }] }));
   const service = start();
   service.send({ kind: 'attach' });
@@ -881,4 +881,26 @@ test("the service drops Electron's variable", { timeout: 20_000 }, async (contex
   await service.next('event', ({ name, payload }) => name === 'terminal' && /^\[\]/m.test((payload as { data?: string }).data ?? ''));
   await service.call('readRepositories', { scope: { kind: 'thread', sessionId }, requestId: randomUUID() });
   assert.equal(await readFile(seen, 'utf8'), '[]\n');
+});
+
+test('a legacy profile never activates third-party folders or transfers extension trust', { timeout: 20_000 }, async context => {
+  const { profile, start } = await serviceProfile(context);
+  const file = path.join(profile, 'trusted-extensions.json');
+  const root = await realpath('../../test-fixtures/example');
+  const saved = JSON.stringify({ version: 1, extensions: [
+    { id: 'example.hello', root, hash: '0'.repeat(64), enabled: true },
+    { id: 'yokai.gitlab', root, hash: '0'.repeat(64), enabled: true },
+  ] });
+  await writeFile(file, saved);
+  for (let pass = 0; pass < 2; pass++) {
+    const service = start();
+    await service.next('ready');
+    service.send({ kind: 'attach' });
+    assert.deepEqual((await service.value('snapshot')).extensions, []);
+    assert.deepEqual(await service.value('mcp', { action: 'list' }), { servers: [], found: [] });
+    service.send({ kind: 'shutdown' });
+    assert.deepEqual(await service.exited, [0, null]);
+    assert.equal(service.messages.some(m => m.kind === 'host' && m.method === 'confirm'), false);
+    assert.equal(await readFile(file, 'utf8'), saved);
+  }
 });

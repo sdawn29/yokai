@@ -19,7 +19,7 @@ import { agentChanged, terminalOutput, viewChanged, workbenchChanged } from '@yo
 /** What a device may not ask: it would let the network let itself in, take a secret or act on the Mac's screen. */
 import { deviceEvent } from './device-view';
 
-const atTheMac = new Set<keyof Actions>(['setRemoteAccess', 'startPairing', 'cancelPairing',
+const atTheMac = new Set<keyof Actions>(['enableGitLab', 'setRemoteAccess', 'startPairing', 'cancelPairing',
   'listMachines', 'pairMachine', 'setUpMachine', 'cancelMachineSetup', 'cancelMachinePairing', 'removeMachine', 'machineProject', 'cloneToMachine', 'moveThread', 'updateExtensionCredential', 'signInProvider', 'openInEditor', 'showFolder']);
 /** Forgetting a token takes no secret and asks the device first, so it is not only for the Mac. */
 const removesToken = (action: string, args: unknown) => action === 'updateExtensionCredential' && (args as { action?: unknown } | undefined)?.action === 'remove';

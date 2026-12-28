@@ -168,7 +168,7 @@ test('closing the window is not an answer to its question', { timeout: 40_000 },
   const file = (profile: string) => path.join(profile, 'trusted-extensions.json');
   // Trusted with other contents, so Yokai asks again. A no would forget it.
   const saved = JSON.stringify({ version: 1, extensions: [{
-    id: 'example.hello', root: path.resolve('../../extensions/example'), hash: '0'.repeat(64), enabled: true,
+    id: 'yokai.gitlab', root: path.resolve('../../extensions/gitlab'), hash: '0'.repeat(64), enabled: true,
   }] });
   const { application, profile } = await launchWorkbench(context, false, false, {
     askTrust: true, prepareProfile: (folder) => writeFile(file(folder), saved),
@@ -185,14 +185,17 @@ test('quitting ends every process', { timeout: 60_000 }, async (context) => {
   const { application, page } = await launchWorkbench(context, false, false, {
     terminal: true, prepareProfile: filesProfile(randomUUID(), randomUUID(), randomUUID()),
   });
-  await page.getByRole('link', { name: 'Extensions', exact: true }).click();
-  await page.getByRole('button', { name: 'Add Hello Yokai' }).click();
-  await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).click();
+  await page.getByRole('link', { name: 'Tools', exact: true }).first().click();
+  const gitlab = page.getByRole('switch', { name: 'GitLab pane' });
+  await gitlab.click();
+  await page.locator('[role="switch"][aria-label="GitLab pane"][aria-checked="true"]').waitFor();
+  await page.getByText('Back to app', { exact: true }).click();
   await openThread(page, 'Files conversation', 'saved draft');
   // An extension starts when it is first used.
   const pane = sidePane(page);
-  await pane.getByRole('button', { name: 'Browse', exact: true }).click();
-  await pane.getByRole('button', { name: /Cache the model list/ }).waitFor();
+  await pane.getByRole('button', { name: 'Add to the side pane' }).click();
+  await page.getByRole('menuitem', { name: 'GitLab' }).click();
+  await pane.getByRole('tab', { name: 'GitLab' }).waitFor();
   await page.keyboard.press('Meta+j');
   const rows = pane.locator('.xterm-rows');
   await rows.filter({ hasText: '$' }).waitFor();

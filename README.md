@@ -1,6 +1,6 @@
 # Yokai
 
-A desktop-first, extension-first AI agent harness. Yokai includes a desktop workbench, a local extension runtime, mock sessions, Codex through App Server, Claude Code through the Claude Agent SDK, and Grok Build and Cursor over ACP. The Hello Yokai extension adds a command, a view and an echo tool.
+A desktop-first AI agent harness. Connect Claude Code, Codex, Grok Build and Cursor, share [third-party MCP tools](docs/MCP.md) across supported agents, and review GitLab merge requests in the side pane.
 
 ## Run locally
 
@@ -54,7 +54,7 @@ Type `/` at the start of a message to list commands, keep typing to narrow them 
 - **Skills** are `SKILL.md` files in `.agents/skills/<skill-name>/` inside a project source folder. Choosing one puts its text in your message so you can edit it before sending. Yokai reads UTF-8 files up to 16 KiB, and the whole message can hold 8,192 characters.
 - **Agent commands** are the ones your agent offers. They follow the selected agent, including before a thread starts, when the first `/` can take a few seconds while the agent starts. They are sent to the agent as your message.
 - **Thread** commands start a thread, open the model or project picker, or delete the thread.
-- **Extensions** commands come from enabled extensions and run at once.
+- **/tools** opens the MCP settings for this thread.
 
 ### Try a mock agent session
 
@@ -131,7 +131,7 @@ Yokai answers for you at Accept edits and Full access, so the agent needs no spe
 
 ### Use Yokai tools with an external agent
 
-Trust and enable **Hello Yokai** before starting or resuming an external-agent thread. For Codex and ACP agents advertising HTTP MCP support, Yokai supplies its eligible tool catalog for that session. Ask the agent to call **Echo** with specific text. When the agent requests the tool, review the exact arguments in the conversation and choose **Allow once** or **Deny**. Use **Stop response** to cancel a pending call. Start a new thread to include tools from extensions enabled after the original session connected.
+Use **Settings → Tools** to configure local or remote [MCP servers](docs/MCP.md). Claude, Codex and HTTP-capable ACP agents receive a session endpoint. Review each requested tool and its arguments before choosing **Allow once** or **Deny**. Start a new session to see added servers. The **GitLab pane** switch keeps the bundled integration available separately.
 
 ### Local models
 
@@ -143,7 +143,7 @@ Ollama and LM Studio are turned off for now and Yokai does not show or contact t
 2. In **Settings → Ollama**, choose **Get model** to fetch `qwen3:4b` if you skipped the pull. Save `qwen3:4b` as the Ollama model and confirm the port. The default endpoint is `127.0.0.1:11434`. The launch overrides are `YOKAI_OLLAMA_MODEL` and `YOKAI_OLLAMA_PORT`.
 3. In **Home**, open **New thread**, choose the **Ollama** tab in the **Model** picker and send a message. You can also switch to Ollama between turns. Reopen a saved Ollama thread with the same configured model to continue from recent completed turns.
 
-To try tool calling, trust and enable **Hello Yokai**, then ask the model to use **Echo** with specific text. If the model advertises tool support and requests Echo, Yokai shows the tool and its exact arguments. Choose **Allow once** to run it or **Deny** to continue without it. Tools declared side-effect-free are eligible. Projects organize native threads without sharing folder paths or contents with the model.
+To try tool calling, enable MCP tools for local models in Settings and ask the model to use a configured server.
 
 ### Use a local LM Studio model
 
@@ -151,48 +151,11 @@ To try tool calling, trust and enable **Hello Yokai**, then ask the model to use
 2. Read the loaded model identifier in **Developer**. Save it under **Settings → LM Studio** and confirm the port. The default endpoint is `127.0.0.1:1234`. The launch overrides are `YOKAI_LM_STUDIO_MODEL` and `YOKAI_LM_STUDIO_PORT`.
 3. In **Home**, open the **Model** picker and choose the configured model under **LM Studio**. You can configure one Ollama model and one LM Studio model in the same launch. To change providers in an open thread, finish or stop the current turn and choose the other provider in **Model**.
 
-LM Studio chat streams through its Chat Completions endpoint. Yokai checks the LM Studio model catalog before offering tools and enables them when the configured LLM reports that it is trained for tool use. With Hello Yokai enabled, ask the model to run **Echo** and approve the exact arguments in the conversation. Reopen a saved thread with the same provider and model to continue from recent completed turns. [LM Studio tool use](https://lmstudio.ai/docs/developer/openai-compat/tools)
-
-### Try the example extension
-
-1. Open **Extensions**, choose **Add Hello Yokai**, and select **Trust for this session** in the dialog. Or choose **Add folder**, pick the built `extensions` directory (or one extension folder), and **Install** from the **Available** tab.
-2. Open the extension and select the **Hello Yokai** view under **Views and commands**. Open **Search** with **Cmd+K** or **Ctrl+K** and run **Say hello**. The greeting count in the view updates.
-3. On the extension's **Tools** tab, enter `{"text":"hello"}`, and run **Echo**. The result is `{"echo":"hello"}`. An input such as `{"text":1}` is rejected.
-4. Open **Extensions** and choose **Disable**. The command, view and tool disappear. **Enable** makes them available for a fresh activation.
-
-Only add folders you trust to run code as your user. Trust and enabled state last for the current app session. See [Extension development](docs/EXTENSIONS.md) and [Security](docs/SECURITY.md).
-
-### Use extension credentials on macOS
-
-For a trusted extension that declares an authenticated read, open its **Extensions** detail page and choose **Set token**. The native prompt shows the destination. Save a service-issued read-only token, then run the declared command from **Search**. Choose **Remove token** on the extension page to clear the Keychain entry. [Extension credential setup](docs/EXTENSIONS.md#authenticated-reads-on-macos)
-
-### Read a GitHub pull request on macOS
-
-1. Run `pnpm build` and start Yokai. In **Extensions**, use **Add folder** on the built `extensions` directory, then **Install** GitHub.
-2. Open **GitHub** in Extensions and choose **Set token**. Use a fine-grained GitHub token with **Pull requests: Read-only** for the repositories you want to inspect. [GitHub token permissions](https://docs.github.com/en/rest/pulls/pulls?apiVersion=2022-11-28#get-a-pull-request)
-3. Open **Read GitHub pull request** under **Contributions**. Fill in **Owner**, **Repository**, and **Pull request number**, then choose **Run tool**.
-
-```json
-{ "owner": "octocat", "repo": "Hello-World", "number": 1 }
-```
-
-The result shows the title and head SHA beside a scrollable unified diff. If GitHub reports that the head or base changed during the read, run the tool again. The diff limit is 60 KiB. Use **Remove token** on the GitHub extension page to clear the local credential.
-
-### Read a Jira Cloud issue on macOS
-
-1. Run `pnpm build` and start Yokai. In **Extensions**, use **Add folder** on the built `extensions` directory, then **Install** Jira.
-2. Open **Jira** in Extensions and choose **Set token**. Use a scoped Jira Cloud service-account token that supports bearer authentication, or a Jira OAuth access token with issue read access. The account must be able to browse the project and view the issue. [Service-account tokens](https://support.atlassian.com/user-management/docs/manage-api-tokens-for-service-accounts/) · [Get issue permissions](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-issueidorkey-get)
-3. Open **Read Jira issue** under **Contributions**. Fill in **Cloud ID** and **Issue key**, then choose **Run tool**. Use the site Cloud ID from Atlassian administration. [Find your Cloud ID](https://support.atlassian.com/jira/kb/retrieve-my-atlassian-sites-cloud-id/)
-
-```json
-{ "cloudId": "12345678-1234-1234-1234-123456789abc", "issueKey": "PROJECT-42" }
-```
-
-The tool shows Jira’s returned issue key, summary, status, and description. Headings, lists, tables, and code remain readable as plain text. This slice reads requirements from the description field.
+LM Studio chat streams through its Chat Completions endpoint. Yokai checks the LM Studio model catalog before offering tools and enables them when the configured LLM reports that it is trained for tool use. Ask the model to run a configured MCP tool and approve the exact arguments in the conversation. Reopen a saved thread with the same provider and model to continue from recent completed turns. [LM Studio tool use](https://lmstudio.ai/docs/developer/openai-compat/tools)
 
 ### Pair a phone
 
-Turn on **Settings → Devices → Allow paired devices to connect**, choose **Add device**, scan the code with the phone's camera and choose **Allow**. The phone must be on the same network. Its browser warns about the certificate the first time. A paired phone then runs Yokai itself and can do what you can do at the Mac, including running commands, so remove a lost one in **Settings → Devices**. Pairing, extension tokens, agent sign-in and opening files in an editor stay on the Mac.
+Turn on **Settings → Devices → Allow paired devices to connect**, choose **Add device**, scan the code with the phone's camera and choose **Allow**. The phone must be on the same network. Its browser warns about the certificate the first time. A paired phone then runs Yokai itself and can do what you can do at the Mac, including running commands, so remove a lost one in **Settings → Devices**. Pairing, MCP credentials, agent sign-in and opening files in an editor stay on the Mac.
 
 To pair another Mac, choose **Settings → Devices → Add machine → Over SSH** and give its SSH address: Yokai copies this checkout there, builds it, starts it in the background and pairs. That Mac needs Remote Login, SSH key sign-in from this one, Node.js 24.14.1 or newer, pnpm and someone logged in. Or set it up by hand: run `pnpm yokai pair` there and paste the link it prints for a Mac into **Settings → Devices → Add machine** here. Then choose it from **Run in** under a new thread's box; Yokai offers to clone the project there if it is missing. **Continue on** in a thread's menu moves it, with its uncommitted files, between the two Macs.
 
@@ -208,7 +171,7 @@ pnpm yokai install
 pnpm yokai pair
 ```
 
-`pnpm yokai status`, `devices`, `devices remove <n>`, `remote off` and `uninstall` manage it. With no screen on the Mac, sign agents in from a thread's Terminal tab (for example `claude auth login`) and save an extension's token with `pnpm yokai token <extension>`. Neither has been tried on a headless Mac yet, and the background service may not be able to read an agent's saved sign-in. It runs while you are logged in and keeps the Mac from sleeping. It uses the same data as the desktop app, so only one of them runs at a time. Run `install` again after moving the folder or changing your `PATH`.
+`pnpm yokai status`, `devices`, `devices remove <n>`, `remote off` and `uninstall` manage it. With no screen on the Mac, sign agents in from a thread's Terminal tab (for example `claude auth login`) and save a configured MCP secret with `pnpm yokai token server:VARIABLE`. Neither has been tried on a headless Mac yet, and the background service may not be able to read an agent's saved sign-in. It runs while you are logged in and keeps the Mac from sleeping. It uses the same data as the desktop app, so only one of them runs at a time. Run `install` again after moving the folder or changing your `PATH`.
 
 ## Frontend development
 

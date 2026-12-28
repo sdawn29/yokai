@@ -21,13 +21,13 @@ test('urgent threads take priority, archived and unavailable items stay out of t
   ]);
 });
 
-test('scopes preserve matches from the transcript and file indexes and search extension identifiers', () => {
+test('scopes preserve matches from the transcript and file indexes and search action keywords', () => {
   const entries = [
     row('saved', { matched: true, snippet: 'Matching words from the reply', archived: true, group: 'Archived' }),
-    row('draft', { kind: 'Files', matched: true }), row('command', { kind: 'Extensions', keywords: 'example.hello.greet', detail: 'Hello Yokai' }),
+    row('draft', { kind: 'Files', matched: true }), row('command', { kind: 'Actions', keywords: 'mcp.servers', detail: 'Manage tools' }),
   ];
   assert.deepEqual([...groupResults(entries, 'Threads', 'matching', []).keys()], ['Archived']);
   assert.deepEqual([...groupResults(entries, 'Files', 'src/draft', []).keys()], ['Files']);
-  assert.equal(groupResults(entries, 'Extensions', 'YOKAI example.hello', []).get('Extensions')?.[0]?.id, 'command');
+  assert.equal(groupResults(entries, 'Actions', 'TOOLS mcp.servers', []).get('Actions')?.[0]?.id, 'command');
   assert.equal(groupResults(entries, 'Projects', 'draft', []).size, 0);
 });

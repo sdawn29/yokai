@@ -1,0 +1,6 @@
+/* The app's own stylesheet, so tokens, rows and cards are the real ones. */
+@import "../../../../apps/web/src/app/style.css";
+@source ".";
+@source "../../../../apps/web/src";
+
+body { margin: 0; }

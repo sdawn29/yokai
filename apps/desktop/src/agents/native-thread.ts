@@ -124,6 +124,7 @@ export function nativeThread(model: NativeModel, registry: ToolRegistry, previou
         const history = completedHistory(previousTurns(), provider);
         let messages = await modelContext(model, history, summary, signal, helper);
         messages.push({ role: 'user', text: prompt });
+        await registry.prepare?.(lifetime.signal);
         const available = toolOptions(registry);
         // With no extension tools there is only `show_html`, which is not worth failing a reply over.
         const capable = await model.supportsTools(signal).catch((error: unknown) => {
@@ -154,7 +155,7 @@ export function nativeThread(model: NativeModel, registry: ToolRegistry, previou
           messages.push(response);
           for (const call of response.calls) {
             const result = call.name === showHtml.name ? callShowHtml(call.args, context)
-              : await callAgentTool(options.find(({ definition }) => definition.name === call.name), call.args, registry, context, signal);
+              : await callAgentTool(options.find(({ definition }) => definition.name === call.name), call.args, registry, context, signal, nativeLimits.toolResultBytes);
             messages.push({ role: 'tool', call, text: result.text ?? result.error });
           }
         }

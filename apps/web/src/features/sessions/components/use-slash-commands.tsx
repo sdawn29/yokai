@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import {
-  CircleXIcon, ComposeIcon, FileTextIcon, FolderIcon, GlobeIcon, HandIcon, ListChecksIcon, SlidersIcon, TerminalIcon, WrenchIcon,
+  CircleXIcon, CodeIcon, ComposeIcon, FileTextIcon, FolderIcon, HandIcon, ListChecksIcon, SlidersIcon, TerminalIcon, WrenchIcon,
 } from '@yokai/ui';
 import { SlashMenuChoices } from '@yokai/ui';
 import type { SlashMenuChoice, SlashMenuGroup, SlashMenuItem } from '@yokai/ui';
@@ -10,9 +10,7 @@ import { agentProviderNames, isExternalAgent } from '@yokai/workbench-contract';
 import type { AgentCommand, AgentModelSettings, AgentProvider, ProjectSkill } from '@yokai/workbench-contract';
 import { paths } from '../../../config/constants';
 import { workbenchClient } from '../../../platform/client';
-import { useRunCommand } from '../../command-palette';
 import { projectFolderLabel } from '../../projects/project-folder-label';
-import { useWorkbench } from '../../workbench';
 import { useHint } from '../../shortcuts';
 import { useAgentCommands } from '../data/agent-queries';
 import type { AgentChoices } from '../data/model-choices';
@@ -32,6 +30,7 @@ export interface SlashContext {
   agentCommands?: AgentCommand[];
   /** The open thread, when it can be deleted now. */
   deletableSessionId?: string;
+  toolThread?: string;
   canChooseModel?: boolean;
   /** What `/model` can pick in one step. Without it, `/model` opens the picker. */
   models?: { groups: readonly AgentChoices[]; value: string; settings?: AgentModelSettings; onChoose(value: string, settings?: AgentModelSettings): void };
@@ -43,7 +42,7 @@ export interface SlashContext {
 }
 
 /** Gathers what `/` offers in a composer, and what choosing each command does. */
-export function useSlashCommands({ projectId, agent, agentCommands: reported, deletableSessionId, canChooseModel, models, access, plan, canChooseProject, draft, limit, onDraft, openModel, openAccess, openProject }: SlashContext & {
+export function useSlashCommands({ projectId, agent, agentCommands: reported, deletableSessionId, toolThread, canChooseModel, models, access, plan, canChooseProject, draft, limit, onDraft, openModel, openAccess, openProject }: SlashContext & {
   draft: string;
   limit: number;
   onDraft(value: string): void;
@@ -53,9 +52,6 @@ export function useSlashCommands({ projectId, agent, agentCommands: reported, de
 }) {
   const navigate = useNavigate();
   const desktop = workbenchClient.mode === 'desktop';
-  const { data } = useWorkbench();
-  const command = useRunCommand();
-  const operation = useRef<AbortController | undefined>(undefined);
   const setDeleteRequest = useSessionPreview((state) => state.setDeleteRequest);
   const [open, setOpen] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -87,13 +83,6 @@ export function useSlashCommands({ projectId, agent, agentCommands: reported, de
     } catch (error) {
       setProblem(error instanceof Error ? error.message : 'The skill could not be read.');
     }
-  }
-
-  function runExtensionCommand(id: string) {
-    if (operation.current) return;
-    const controller = new AbortController();
-    operation.current = controller;
-    command.mutate({ id, signal: controller.signal }, { onSettled: () => { operation.current = undefined; } });
   }
 
   const modelChoices = models ? slashModels(models.groups, models.value) : [];
@@ -148,24 +137,18 @@ export function useSlashCommands({ projectId, agent, agentCommands: reported, de
         { id: 'on', name: 'On', selected: plan.active, run: () => plan.onChange(true) },
       ]} />,
     }] : []),
+    { id: 'tools', name: 'tools', title: 'Tools', description: 'Choose MCP servers', icon: <CodeIcon size={16} />,
+      run: () => { void navigate({ to: paths.settings, search: { panel: 'tools', toolProject: projectId, toolThread } }); } },
     { id: 'project', name: 'project', title: 'Project', shortcut: keys.project, description: 'Choose a project', icon: <FolderIcon size={16} />, run: openProject },
     { id: 'new', name: 'new', title: 'New thread', shortcut: keys.new, description: 'Start a new thread', icon: <ComposeIcon size={16} />,
       run: () => { void navigate({ to: paths.home, search: { session: 'new', project: projectId } }); } },
     { id: 'delete', name: 'delete', title: 'Delete thread', shortcut: keys.delete, description: 'Delete this thread', icon: <CircleXIcon size={16} />,
       run: () => setDeleteRequest(deletableSessionId!) },
-  ].filter(({ id }) => id === 'new' || id === 'effort' || id === 'context' || id === 'access' || id === 'plan' || (id === 'model' && canChooseModel) || (id === 'project' && canChooseProject) || (id === 'delete' && deletableSessionId));
-  const extensionItems: SlashMenuItem[] = (desktop ? data?.commands ?? [] : []).map((item) => ({
-    // Typed the way it is read: "Say hello" is `/say-hello`.
-    id: 'extension:' + item.id, name: item.title.trim().toLowerCase().replace(/\s+/g, '-'), title: item.title,
-    source: data?.extensions.find(({ id }) => item.id.startsWith(id + '.'))?.name,
-    icon: <GlobeIcon size={16} />, run: () => runExtensionCommand(item.id),
-  }));
-
+  ].filter(({ id }) => id === 'tools' || id === 'new' || id === 'effort' || id === 'context' || id === 'access' || id === 'plan' || (id === 'model' && canChooseModel) || (id === 'project' && canChooseProject) || (id === 'delete' && deletableSessionId));
   const groups: SlashMenuGroup[] = [
     { label: 'Skills', items: projectSkills.map((skill) => skillItem(skill)) },
     { label: 'Agent commands', items: agentItems },
     { label: 'Thread', items: threadItems },
-    { label: 'Extensions', items: extensionItems },
   ];
   const skillChoices: SlashMenuChoice[] = projectSkills.map((skill) => ({ id: skillId(skill), name: skill.name, run: () => { void insertSkill(skill); } }));
   const commandChoices: SlashMenuChoice[] = agentCommands.map(({ name, description }) => ({ id: 'agent:' + name, name, description }));
@@ -180,7 +163,7 @@ export function useSlashCommands({ projectId, agent, agentCommands: reported, de
         }} />,
       }] : []),
     ] },
-    { items: [...threadItems, ...extensionItems] },
+    { items: [...threadItems] },
     { items: agentCommands.length ? [{
       id: 'all-commands', name: 'all-commands', title: 'All commands', browse: 'Agent commands', icon: <TerminalIcon size={16} />,
       card: <SlashMenuChoices choices={commandChoices} detail={({ description }) => <p className="m-0 text-caption text-muted">{description ?? 'No description.'}</p>} />,
@@ -192,11 +175,7 @@ export function useSlashCommands({ projectId, agent, agentCommands: reported, de
   const skillStatus = projectId && desktop && (skills.isPending ? 'Looking for project skills'
     : skills.error ? skills.error.message : skills.data?.limited ? 'Showing a limited set of project skills.' : undefined);
   const status = [commandStatus, skillStatus].filter(Boolean).join(' ');
-  const notice = problem ?? command.error?.message ?? command.data?.message;
-  const feedback: Fact | undefined = command.isPending
-    ? { id: 'command', tone: 'busy', text: 'Running command', actions: [{ label: 'Cancel', run: () => operation.current?.abort() }] }
-    : notice ? { id: 'command', tone: problem || command.error ? 'danger' : 'info', text: notice,
-      remove: { label: 'Dismiss', run: () => { setProblem(undefined); command.reset(); } } } : undefined;
-
+  const feedback: Fact | undefined = problem ? { id: 'command', tone: 'danger', text: problem,
+    remove: { label: 'Dismiss', run: () => setProblem(undefined) } } : undefined;
   return { open, groups, overview, status: status || undefined, feedback, onOpenChange: setOpen };
 }

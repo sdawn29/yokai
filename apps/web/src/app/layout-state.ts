@@ -83,7 +83,7 @@ const savedLayout = z.object({
 
 export const useLayout = create<LayoutState>()(persist((set) => ({
   leftOpen: !onPhone(),
-  homeRightOpen: !onPhone(),
+  homeRightOpen: false,
   summaryOpen: false,
   sidebarWidths: {},
   sidebarSort: 'projects',
@@ -118,6 +118,9 @@ export const useLayout = create<LayoutState>()(persist((set) => ({
   closeView: (id) => set(({ openViews }) => ({ openViews: openViews.filter((view) => view !== id) })),
 }), {
   name: layoutStorageKey,
+  // Version 1 shuts the pane on Home once: it used to start open with nothing in it.
+  version: 1,
+  migrate: (stored) => ({ ...(stored as object), homeRightOpen: false }),
   partialize: ({ sidebarSort, peekTrigger, sidebarAlerts, doNotDisturb, leftOpen, homeRightOpen, summaryOpen, sidebarWidths, diffView, diffWrap, diffTreeWidth, utilityTab, lastThread, lastAgent, lastProject }) =>
     ({ sidebarSort, peekTrigger, sidebarAlerts, doNotDisturb, leftOpen, homeRightOpen, summaryOpen, sidebarWidths, diffView, diffWrap, diffTreeWidth, utilityTab, lastThread, lastAgent, lastProject }),
   merge: (stored, current) => {

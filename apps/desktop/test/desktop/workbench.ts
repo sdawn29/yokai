@@ -10,7 +10,9 @@ import type { ElectronApplication, Locator, Page } from 'playwright-core';
 import { claudeCli, codexCli, cursorAcp, grokAcp, lmStudioConfig, ollamaConfig, setupConfig } from '../../src/config/constants';
 
 export async function launchWorkbench(context: TestContext, useGrokFixture: boolean | 'mcp' = false, useCodexFixture = false, localModels: {
-  ollamaPort?: number; lmStudioPort?: number; settingsMode?: boolean; editableLmStudio?: boolean; editableCodex?: boolean; editableClaude?: boolean; claude?: boolean; cursor?: boolean; askTrust?: boolean; toolsOnly?: boolean; terminal?: boolean; prepareProfile?: (profile: string) => Promise<void>;
+  ollamaPort?: number; lmStudioPort?: number; settingsMode?: boolean; editableLmStudio?: boolean; editableCodex?: boolean; editableClaude?: boolean; claude?: boolean; cursor?: boolean; askTrust?: boolean; toolsOnly?: boolean; terminal?: boolean;
+  /** False leaves Home as a first launch has it, with the side pane shut. */
+  paneOpen?: boolean; prepareProfile?: (profile: string) => Promise<void>;
   /** Code for `inService`, run in the service before it starts, as a test cannot reach into that process. */
   service?: string;
 } = {},
@@ -103,7 +105,7 @@ export async function launchWorkbench(context: TestContext, useGrokFixture: bool
   const agreeToTrust = () => {
     if (localModels.askTrust) return;
     application.on('window', (page) => {
-      void page.getByRole('button', { name: /^Trust (folders?|this extension)$/ }).click().catch(() => {});
+      void page.getByRole('button', { name: /^Trust (folders?|this extension|server)$/ }).click().catch(() => {});
     });
   };
   let application = await launch();
@@ -118,7 +120,20 @@ export async function launchWorkbench(context: TestContext, useGrokFixture: bool
     page.setDefaultTimeout(5000);
     return page;
   }
-  return { application, page: await currentPage(), workspace, profile, async relaunch() {
+  const page = await currentPage();
+  if (localModels.paneOpen !== false) {
+    await page.getByRole('button', { name: 'Expand right sidebar' }).click();
+    await page.getByRole('button', { name: 'Collapse right sidebar' }).waitFor();
+    // Leaves the window as if nothing had been pressed.
+    await page.mouse.move(0, 0);
+    // Not only blur: Tab would still go on from the button that was pressed.
+    await page.evaluate(() => {
+      document.body.tabIndex = -1;
+      document.body.focus();
+      document.body.removeAttribute('tabindex');
+    });
+  }
+  return { application, page, workspace, profile, async relaunch() {
     await application.close();
     application = await launch();
     agreeToTrust();
@@ -267,3 +282,20 @@ export const memoryKeychain = (marker: string) => inService((marker) => {
   registerHooks({ resolve: (specifier, context, next) => specifier === '@napi-rs/keyring'
     ? { url: `data:text/javascript,${encodeURIComponent(stub)}`, format: 'module', shortCircuit: true } : next(specifier, context) });
 }, marker);
+
+/** A real stdio transport to a local fixture, with no agent install or external account. */
+export async function addEcho(page: Page) {
+  await page.getByRole('link', { name: 'Tools', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Add server' }).click();
+  await page.getByRole('radio', { name: 'JSON' }).click();
+  await page.getByRole('textbox', { name: 'Paste a server’s configuration' }).fill(JSON.stringify({ mcpServers: { fixture: {
+    command: process.execPath, args: [path.resolve('test/fixtures/mcp-echo.mjs')],
+  } } }));
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Add server' }).click();
+  await page.getByRole('switch', { name: 'Enable fixture' }).waitFor();
+  await page.getByRole('button', { name: 'Actions for fixture' }).click();
+  await page.getByRole('menuitem', { name: 'Test connection' }).click();
+  await page.getByText('1 tool', { exact: true }).waitFor();
+  await page.getByText('Back to app', { exact: true }).click();
+}

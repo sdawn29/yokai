@@ -14,22 +14,11 @@ import type {
   Actions, AgentModel, AgentProvider, NativeAgentProvider, ExternalAgentProvider, SettingsSnapshot,
 } from '@yokai/workbench-contract';
 import { folderTrust, ownFolders, preferences, storage } from './runtime';
-import { manager } from './extensions';
+import { toolsFor } from './mcp';
+import type { Scope } from './mcp-client';
 import { desktopHost } from './host';
 
 const browser = () => Boolean(desktopHost());
-const agentTools: ToolRegistry = {
-  browser,
-  list: () => manager.snapshot().tools,
-  invoke: (id, input, signal) => manager.tool(id, input, signal),
-};
-/** What local models are offered: nothing, when the person turned their tools off. */
-const localTools: ToolRegistry = {
-  list: () => preferences.get().localTools ? agentTools.list() : [],
-  invoke: agentTools.invoke,
-};
-/** An agent not offered extension tools still gets Yokai's own: `show_html` and the browser. */
-const noTools: ToolRegistry = { browser, list: () => [], invoke: agentTools.invoke };
 const localAdapters = { ollama, lmstudio: lmStudio };
 export function nativeProvider(provider: NativeAgentProvider, { enabled, configured, model, port }: SettingsSnapshot['local'][NativeAgentProvider]) {
   if (!enabled || !configured || !offeredNativeAgents.includes(provider)) return undefined;
@@ -38,7 +27,7 @@ export function nativeProvider(provider: NativeAgentProvider, { enabled, configu
     model: { id: model, name: model },
     adapter,
     create: (previousTurns: Parameters<typeof nativeThread>[2], summary: NonNullable<Parameters<typeof nativeThread>[4]>,
-      helper?: Parameters<typeof nativeThread>[5]) => nativeThread(adapter, localTools, previousTurns, provider, summary, helper),
+      helper?: Parameters<typeof nativeThread>[5], scope: Scope = {}) => nativeThread(adapter, toolsFor(scope, () => preferences.get().localTools), previousTurns, provider, summary, helper),
     async generateTitle(prompt: string, signal: AbortSignal) {
       const result = await adapter.reply([{ role: 'user', text: prompt }], [], { signal, emitText: () => {} });
       return result.calls?.length ? undefined : result.text;
@@ -92,7 +81,7 @@ export function configureExternalProvider(provider: ExternalAgentProvider, { ena
     delete activeProviders[provider];
     return undefined;
   }
-  const factory: ExternalAgentFactory = (workspace, roots, modelsChanged, model, purpose, settings) => {
+  const factory: ExternalAgentFactory = (workspace, roots, modelsChanged, model, purpose, settings, scope = {}) => {
     const trusted = !folderTrust.untrusted([workspace, ...roots]).length;
     // Every way of starting a thread asks first. This stops one that does not.
     if (!trusted && !purpose && !ownFolders.has(workspace)) {
@@ -100,7 +89,7 @@ export function configureExternalProvider(provider: ExternalAgentProvider, { ena
     }
     const { textOnly, locked, readsCode } = lockdown(purpose);
     return Object.assign(externalAdapters[provider]({ executable, workspace, roots, modelsChanged, model,
-      tools: purpose ? undefined : preferences.get().shareTools ? agentTools : noTools, settings, textOnly, review: locked, readsCode, trusted: trusted && !locked }), { executable });
+      tools: purpose ? undefined : { browser, ...toolsFor(scope, () => preferences.get().shareTools) }, settings, textOnly, review: locked, readsCode, trusted: trusted && !locked }), { executable });
   };
   activeProviders[provider] = { executable, controller: new AbortController(), factory };
   return factory;

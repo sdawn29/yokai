@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { CommandIcon, FileTextIcon, FolderIcon, PlugIcon, SlidersIcon, TerminalIcon, PaletteIcon, LayersIcon, ShieldKeyholeIcon,
+import { CodeIcon, CommandIcon, FileTextIcon, FolderIcon, PlugIcon, SlidersIcon, TerminalIcon, PaletteIcon, LayersIcon, ShieldKeyholeIcon,
   LockIcon, LaptopIcon } from '@yokai/ui';
 
-export const settingsPanel = z.enum(['general', 'appearance', 'shortcuts', 'providers', 'external', 'local',
+export const settingsPanel = z.enum(['general', 'appearance', 'shortcuts', 'providers', 'tools', 'external', 'local',
   'threads', 'permissions', 'instructions', 'projects', 'editor', 'devices', 'data']);
 export type SettingsPanel = z.infer<typeof settingsPanel>;
 /** The panels with their own entry in the sidebar; a provider's page belongs to Providers. */
@@ -12,6 +12,7 @@ export const pages: Record<PageId, { title: string; icon: typeof CommandIcon; de
   general: { title: 'General', icon: SlidersIcon },
   appearance: { title: 'Appearance', icon: PaletteIcon, description: 'Saved on this device.' },
   shortcuts: { title: 'Shortcuts', icon: CommandIcon, description: 'Select a key to change it. Escape cancels and Delete removes it.' },
+  tools: { title: 'Tools', icon: CodeIcon, description: 'MCP servers that agents can call.' },
   providers: { title: 'Providers', icon: PlugIcon, description: 'Agents that can answer in a thread.' },
   threads: { title: 'New threads', icon: LayersIcon, description: 'What a thread starts with. Each thread can still change it.' },
   permissions: { title: 'Permissions', icon: ShieldKeyholeIcon, description: 'What agents may do before asking. Agents also apply their own rules.' },
@@ -24,7 +25,7 @@ export const pages: Record<PageId, { title: string; icon: typeof CommandIcon; de
 
 export const pageSections: { label: string; ids: PageId[] }[] = [
   { label: 'App', ids: ['general', 'appearance', 'shortcuts'] },
-  { label: 'Agents', ids: ['providers', 'threads', 'permissions', 'instructions'] },
+  { label: 'Agents', ids: ['providers', 'tools', 'threads', 'permissions', 'instructions'] },
   { label: 'Workspace', ids: ['projects', 'editor'] },
   { label: 'System', ids: ['devices', 'data'] },
 ];

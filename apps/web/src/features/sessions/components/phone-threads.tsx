@@ -90,7 +90,7 @@ export function PhoneThreads({ sessionId, sessions, projects, projectsError }: {
             { value: 'alerts', label: 'Alerts from other threads', icon: <BellIcon size={16} />, checked: alerts },
             { value: 'quiet', label: 'Do not disturb', icon: <BellOffIcon size={16} />, checked: quiet },
           ]} />
-        <Tooltip text="Extensions"><Link to={paths.extensions} aria-label="Extensions" className="section-nav-link"><BlocksIcon size={16} /></Link></Tooltip>
+        <Tooltip text="Tools"><Link to={paths.settings} search={{ panel: 'tools' }} aria-label="Tools" className="section-nav-link"><BlocksIcon size={16} /></Link></Tooltip>
         <SettingsLink />
       </header>
 

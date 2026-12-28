@@ -129,12 +129,9 @@ export interface WorkbenchClient {
     getSnapshot(options?: RequestOptions): Promise<Workbench>;
     subscribe(listener: (snapshot: Workbench) => void): () => void;
   };
+  mcp(args: Actions['mcp']['args']): Promise<Actions['mcp']['result']>;
   extensions: {
-    addFolder(): Promise<null>;
-    addExample(): Promise<null>;
-    library(): Promise<Actions['extensionLibrary']['result']>;
-    install(args: Actions['installExtension']['args']): Promise<null>;
-    removeFolder(args: Actions['removeExtensionFolder']['args']): Promise<Actions['removeExtensionFolder']['result']>;
+    enableGitLab(): Promise<null>;
     updateCredential(args: Actions['updateExtensionCredential']['args']): Promise<Actions['updateExtensionCredential']['result']>;
     setEnabled(args: Actions['setEnabled']['args']): Promise<null>;
     remove(args: Actions['removeExtension']['args']): Promise<Actions['removeExtension']['result']>;

@@ -1,3 +1,4 @@
+import { addEcho } from './workbench';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
@@ -166,10 +167,7 @@ test('native Ollama thread approves Echo, respects denial, and cancels streaming
   const endpoint = server.address();
   assert.ok(endpoint && typeof endpoint !== 'string');
   const { page, relaunch } = await launchWorkbench(context, false, false, { ollamaPort: endpoint.port });
-  await page.getByRole('link', { name: 'Extensions', exact: true }).click();
-  await page.getByRole('button', { name: 'Add Hello Yokai' }).click();
-  await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).waitFor();
-  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await addEcho(page);
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
   const model = page.getByRole('button', { name: 'Model', exact: true });
   await model.getByText('fixture-model', { exact: true }).waitFor();
@@ -188,7 +186,7 @@ test('native Ollama thread approves Echo, respects denial, and cancels streaming
   }
   await send('Use Echo');
   await page.getByRole('region', { name: 'Approval required' }).waitFor();
-  await page.getByLabel('Arguments').getByText('example.hello.echo', { exact: true }).waitFor();
+  await page.getByLabel('Arguments').getByText('fixture / Echo', { exact: true }).waitFor();
   assert.equal(calls.length, 1);
   await page.getByRole('button', { name: 'Allow once' }).click();
   await log.getByText('Echo was approved.', { exact: true }).waitFor();
@@ -269,7 +267,7 @@ test('LM Studio switches from Ollama and returns approved tools to their streame
       if (last?.role === 'tool') {
         assert.deepEqual(last, { role: 'tool', content: '{"echo":"LM Studio"}', tool_call_id: 'call_1' });
         assert.deepEqual(chat.messages.at(-2)?.tool_calls, [
-          { id: 'call_1', type: 'function', function: { name: 'yokai_tool_1', arguments: '{"text":"LM Studio"}' } },
+          { id: 'call_1', type: 'function', function: { name: chat.tools?.[0]?.function.name, arguments: '{"text":"LM Studio"}' } },
         ]);
         res.write(frame({ content: 'LM Studio ' }));
         res.end(frame({ content: 'received Echo.' }) + frame({}, 'stop') + finish);
@@ -295,10 +293,7 @@ test('LM Studio switches from Ollama and returns approved tools to their streame
   assert.ok(endpoint && typeof endpoint !== 'string');
   const { page, relaunch } = await launchWorkbench(context, false, false,
     { ollamaPort: endpoint.port, lmStudioPort: endpoint.port });
-  await page.getByRole('link', { name: 'Extensions', exact: true }).click();
-  await page.getByRole('button', { name: 'Add Hello Yokai' }).click();
-  await page.getByRole('navigation', { name: 'Extension pages' }).getByRole('link', { name: 'Hello Yokai' }).waitFor();
-  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await addEcho(page);
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
 
   const log = page.getByRole('log', { name: 'Agent conversation' });

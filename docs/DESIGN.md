@@ -19,13 +19,13 @@ The window is a row of three regions on the canvas color:
 
 | Region | Width | Fill | Contents |
 |---|---|---|---|
-| Left sidebar | 264 px default, resizable (208 to 400) | sidebar | **New thread** and **Search** rows held at the top, each with its keys; the threads scroll below; a bottom bar with the Yokai mark (Home), Sidebar options, Extensions and Settings. |
+| Left sidebar | 264 px default, resizable (208 to 400) | sidebar | **New thread** and **Search** rows held at the top, each with its keys; the threads scroll below; a bottom bar with the Yokai mark (Home), Extensions and Settings. **Sidebar options** sits on the heading of the list it changes (**Projects**, or **Recent**). |
 | Workspace | Remaining | canvas | 44 px header with the breadcrumb, the page status and page actions; then the page. |
 | Utility pane (Home only) | 288 px default, resizable | canvas | Browser and Files tabs; in Files, the file header, then the preview and the tree. |
 
 - Toolbars and headers are 44 px tall. The breadcrumb names the section and the page, such as **Settings / Providers / Codex**, with the last part in ink and semibold.
 - Every page (`.page-content`) is centred in the workspace with a 32 px inset (16 px when narrow), starts 24 px below the header and is capped at a readable width: 768 px for thread content inside a shared 832 px column, 760 px for extension, detail and settings pages.
-- Below 960 px the utility pane stays on the right and opens over the workspace, up to 22rem wide; it never moves under the composer. A left sidebar with no room to dock opens over the workspace too. A hidden sidebar can be peeked at: it floats over the workspace as an overlay with no header of its own. Columns inside the pane, such as a file and its tree, stay side by side at every width, except in Changes: below 576 px its file tree lies over the files, and a phone has a layout of its own.
+- Below 960 px the utility pane stays on the right and opens over the workspace, up to 22rem wide; it never moves under the composer. Narrowing the window past that shuts an open pane, so it covers the conversation only when asked for. On Home the pane starts shut. Mock: `docs/mocks/ux-friction.html` (every A). A left sidebar with no room to dock opens over the workspace too. A hidden sidebar can be peeked at: it floats over the workspace as an overlay with no header of its own. Columns inside the pane, such as a file and its tree, stay side by side at every width, except in Changes: below 576 px its file tree lies over the files, and a phone has a layout of its own.
 
 ### On a phone
 
@@ -273,7 +273,7 @@ The confirmation that trusts a folder or an extension says what agreeing would r
 - The user's message is a right-aligned `raised` bubble, at most 80% wide. The agent's reply uses the full 768 px column.
 - Failures appear as notices in the reply, above the text that follows them.
 - A pending approval or question takes the place of the message box, at the same edges and with **Stop** in its header, so there is one place to act. Its hairline is caution-toned. The draft waits underneath, which the card says with **Draft kept**, and comes back with its focus. While a turn runs without one, the plan, running subagents and a queued message share the composer's status line.
-- The agent, its mark and its model are named on the first reply and again only where either changes. Turns are 32 px apart and parts of a turn 16 px. The actions and relative time of your message sit under its bubble, in the space before the reply. A finished reply has a line of its own under its work with copy, fork, **Retry** on the latest and its relative time. Both rows show on hover or focus and always on touch, and keep their height, so nothing moves.
+- The agent, its mark and its model are named on the first reply and again only where either changes. Turns are 32 px apart and parts of a turn 16 px. The actions and relative time of your message sit under its bubble, in the space before the reply. A finished reply has a line of its own under its work with copy, fork, **Retry** on the latest and its relative time. The latest reply's line always shows. The others show on hover or focus and always on touch, and keep their height, so nothing moves.
 - The thread's header says **Needs you** or **Working** as a tinted status.
 - A pending question docks in the same place as a flat `sidebar` panel: the question as its headline, one option per row split by rules with its number key at the end, and the footer under a rule. Glyphs, controls and **Back** share one 16 px leading column; labels and right edges line up. Only the question glyph is caution.
 
@@ -309,7 +309,7 @@ A web page ([mock](mocks/browser.html), design A) has a 40 px row with Back, For
 On the desktop it is one layout at every width; it reflows with the pane's own width and has no docked or full-view variant. A paired phone has its own, below. Mocks: `docs/mocks/changes-redesign.html` and `docs/mocks/changes-mobile.html`.
 
 - **Heading.** Two tiers in one. Above, what changed: include all (when committing), expand or collapse all, the source dropdown (**Uncommitted**, **Last turn**, **Commits**) and facts: line totals, conflicts, unread, file count and how many are edited, new or deleted, or how many commits. Below, where it goes: folder (with several repositories), branch, behind or **Up to date** (with **to push** only in **Uncommitted**; **Last turn** and **Commits** do not mark unpushed work), **Agent working**, the last commit's age and the upstream. A fact with no room drops out whole, the least telling first; none is cut mid-word. With several folders, **Uncommitted** keeps only the top tier, and each folder's row below it carries its own checkbox, name, line counts, branch, next step and Git menu, stacked in two lines when narrow and staying above its files while they scroll.
-- **Controls.** The diff layout switch, wrap, the three-dot menu (**Mark all read**, **Refresh changes**) and the file tree toggle. Every other Git action is an icon button left of the next step, which is the one primary button (**Commit 3 files**, **Push**, **Pull**, **Open pull request**, **Continue**). There is no Git dropdown.
+- **Controls.** The three-dot menu (**Side by side**, **Wrap long lines**, **Collapse all**, **Mark all read**, **Refresh changes**) and the file tree toggle. The next step is the one primary button (**Commit 3 files**, **Push**, **Pull**, **Open pull request**, **Continue**), and the chevron beside it opens **Git actions**, a menu that names every other one. A paired phone keeps them as icon buttons in its bar. Mock: `docs/mocks/ux-friction.html` (Changes header, A).
 - **Commit.** The button opens the message field under the heading, with **Cancel** and **Commit**.
 - **Merge.** In a worktree, **Compared with main** joins the source dropdown and **Merge into main** is the next step (`MergeIcon`, used for nothing else). It opens a form where the commit message does: `Segments` for **Keep commits** or **Squash**, the message when squashing, a `SwitchRow` for removing the worktree, **Cancel** and **Merge**. The branch line reads **3 ahead of main**, then **Merged into main**. A removed worktree leaves an `EmptyState` with **Restore worktree**. Its questions list facts in a hairline group, one icon each. Mock: `docs/mocks/worktree-finish.html`.
 - **Files.** An accordion. Each row is a sticky 36 px header: include checkbox, chevron, icon, name, folder, **Unread**, **New** or **Deleted**, line counts and a menu, opening to the diff. Narrow rows drop the folder and the words. The first file starts open, and opening a file reads it. Commits are an accordion of the same kind, holding their files, listed only under **Commits**; the other sources show an empty state when they have no files.
@@ -322,14 +322,9 @@ On a phone (below 640 px, served to a paired device):
 - **Actions.** A bar floats over the dock with the Git icon buttons and the next step, in thumb's reach.
 - **Sheets.** The file tree, the merge form and the commit message open as sheets, the latter with **Commit** and **Commit and push**.
 
-### Extensions
+### MCP servers
 
-Mock: `docs/mocks/extensions.html`. The breadcrumb is **Extensions / Installed**, **Available** or the extension's name. The list has the title, **Add folder**, `FlatTabs` for **Installed** and **Available** with counts, and a 32 px search field.
-
-- An extension is a card: a fill step only (`ui-surface`, 16 px padding) with its mark in a 32 px tile, name, version and one-line description. The whole card opens it. The switch and buttons on it are separate targets.
-- An installed card shows what it adds, or a status only when something needs you: **Failed**, or **Token needed** with **Set token**.
-- **Available** groups cards under each added folder, with **Scan again** and **Remove folder** icon buttons. **Install** is secondary; the trust question follows.
-- The detail page has a 48 px tile, title, description, a metadata line, a switch and a danger **Remove**, then tabs that exist only when they have something: **Tools**, **Views and commands**, **Access**, **Logs**. **Tools** holds the tool runner, with a second tab strip only when there is more than one tool.
+[Mock](mocks/mcp-tools.html), design A. Settings → Tools uses compact rows with scope selectors and an inline server editor. Keep server names, status, action buttons and switches visible at narrow widths.
 
 ### Settings
 

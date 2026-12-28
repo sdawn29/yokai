@@ -1,16 +1,6 @@
-# Extension platform
+# Internal GitLab host
 
-## Build a local extension
-
-Use the [Hello Yokai manifest](../extensions/example/yokai.json) and [implementation](../extensions/example/src/index.ts) as a starting point. An extension folder contains `yokai.json` and a compiled JavaScript entry. The SDK package is version `0.1.0` and supports contract version `1`. It is available from this repository. Run `pnpm --filter @yokai/sdk build` to build the declarations, then use a local dependency on `packages/sdk` or pack the built SDK for another project. No public package registry is configured.
-
-The manifest must declare `sdkVersion: 1`, a semantic release `version`, a display `name`, an optional one-line `description` (200 characters) and `icon` (`github`, `gitlab`, `jira` or `yokai`), a lowercase `publisher.name` ID, a relative `main` and a `contributes` object containing `commands`, `views` and `tools` arrays. Each contribution ID must be unique and start with the extension ID followed by a dot. `main` identifies a regular `.js`, `.cjs` or `.mjs` file inside the selected folder. Use standard Node module rules for CommonJS or ESM. Install any dependencies yourself before selecting the folder.
-
-| Contribution | Manifest fields in addition to `id` and `title` | Register during activation |
-| --- | --- | --- |
-| Command | None | `context.commands.register(id, handler)` |
-| View | `location` of `sidebar`, `main` or `pane` | `context.views.register(id, handler)` |
-| Tool | `description`, `sideEffects`, `inputSchema`, `outputSchema` | `context.tools.register(id, handler)` |
+This is a reference for the private GitLab worker and legacy test fixtures. The application no longer supports installing extensions. Use [MCP](MCP.md) for third-party tools. Only the bundled GitLab manifest at its fixed path is eligible for consent or restoration.
 
 ## Runtime contract
 

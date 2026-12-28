@@ -50,7 +50,7 @@ interface Run {
 interface NativeProvider {
   model: AgentModel;
   create(previousTurns: () => readonly AgentTurn[], summary: NonNullable<Parameters<typeof nativeThread>[4]>,
-    helper?: Parameters<typeof nativeThread>[5]): AgentThread;
+    helper?: Parameters<typeof nativeThread>[5], scope?: { project?: string; thread?: string }): AgentThread;
   generateTitle?(prompt: string, signal: AbortSignal): Promise<string | undefined>;
   /** The model itself, for a review, which has its own loop and tools. */
   adapter?: NativeModel;
@@ -1030,7 +1030,7 @@ export class AgentSessions {
       }, {
         read: () => this.nativeSummaries.get(id),
         write: (summary) => this.nativeSummaries.set(id, summary),
-      }, () => this.helper());
+      }, () => this.helper(), { project: projectId, thread: id });
     }
     const [workspace, ...additionalRoots] = roots;
     const create = this.external[provider];
@@ -1044,7 +1044,7 @@ export class AgentSessions {
         turns: run && reportedModel ? session.turns.map((turn) =>
           turn.id === run.id && !turn.response ? { ...turn, model: reportedModel } : turn) : session.turns,
       }));
-    }, model?.id, undefined, modelSettings);
+    }, model?.id, undefined, modelSettings, { project: projectId, thread: id });
     this.bindings.set(thread, { roots, projectId });
     return thread;
   }

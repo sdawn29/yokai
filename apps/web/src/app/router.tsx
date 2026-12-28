@@ -1,11 +1,10 @@
 import { createHashHistory, createRootRoute, createRoute, createRouter, Link } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
-import { agentProvider, externalAgentProvider, projectId, nativeAgentProvider, offeredNativeAgents } from '@yokai/workbench-contract';
+import { agentSessionId, agentProvider, externalAgentProvider, projectId, nativeAgentProvider, offeredNativeAgents } from '@yokai/workbench-contract';
 import type { ExternalAgentProvider, NativeAgentProvider } from '@yokai/workbench-contract';
 import { extensionTabs, paths, workspace } from '../config/constants';
 import type { ExtensionTab } from '../config/constants';
 import { ExtensionViewPage } from '../features/extension-views';
-import { ExtensionsPage } from '../features/extensions';
 import { HomePage, homeSessionSchema, useLastThread } from '../features/sessions';
 import type { HomeSearch } from '../features/sessions';
 import { SettingsPage, settingsPanel } from '../features/settings/settings-page';
@@ -43,7 +42,7 @@ const extensions = createRoute({
   getParentRoute: () => rootRoute, path: paths.extensions,
   validateSearch: (search: Record<string, unknown>): { view?: 'available' } => search.view === 'available' ? { view: 'available' } : {},
   component: function Extensions(): ReactElement {
-    return <ExtensionsPage view={extensions.useSearch().view} />;
+    return <SettingsPage panel="tools" />;
   },
 });
 
@@ -54,18 +53,18 @@ const extension = createRoute({
     return { ...(tab && { tab }), ...(typeof search.tool === 'string' && { tool: search.tool }) };
   },
   component: function Extension(): ReactElement {
-    const { tab, tool } = extension.useSearch();
-    const { extensionId } = extension.useParams();
-    return <ExtensionsPage key={extensionId} extensionId={extensionId} tab={tab} toolId={tool} />;
+    return <SettingsPage panel="tools" />;
   },
 });
 
 const settings = createRoute({
   getParentRoute: () => rootRoute,
   path: paths.settings,
-  validateSearch: (search: Record<string, unknown>): { panel?: SettingsPanel; provider?: ExternalAgentProvider | NativeAgentProvider } => {
+  validateSearch: (search: Record<string, unknown>): { panel?: SettingsPanel; toolProject?: string; toolThread?: string; provider?: ExternalAgentProvider | NativeAgentProvider } => {
     const panel = settingsPanel.safeParse(search.panel);
     if (!panel.success) return {};
+    if (panel.data === 'tools') return { panel: 'tools', toolProject: projectId.safeParse(search.toolProject).data,
+      toolThread: agentSessionId.safeParse(search.toolThread).data };
     if (panel.data === 'local' && !offeredNativeAgents.length) return { panel: 'providers' };
     const providers = panel.data === 'external' ? externalAgentProvider : panel.data === 'local' ? nativeAgentProvider : undefined;
     const provider = providers?.safeParse(search.provider);

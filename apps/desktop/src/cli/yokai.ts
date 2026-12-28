@@ -20,7 +20,7 @@ const usage = `Usage: pnpm yokai <command>
   devices              List paired devices
   devices remove <n>   Remove one
   remote off           Stop accepting connections
-  token <extension>    Save an extension's token on a Mac with no screen`;
+  token server:VARIABLE  Save an MCP secret on a Mac with no screen`;
 
 const label = 'com.yokai.service';
 const agentFile = path.join(homedir(), 'Library', 'LaunchAgents', `${label}.plist`);

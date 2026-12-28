@@ -40,7 +40,8 @@ import type { AgentProvider } from '@yokai/workbench-contract';
 import { launch } from './launch';
 import {
   dataFolder, ensureSettingsWritable, folderTrust, logFolder, preferences, projects, quitting, selectFolders, settings, storage, worktreeFolder, cloneFolder } from './runtime';
-import { addExample, addExtensionFolder, extensionLibrary, installExtension, removeExtensionFolder, manager, removeExtension, setExtensionEnabled, savedTokens, updateExtensionCredential, readView, runViewAction } from './extensions';
+import { manageMcp } from './mcp';
+import { enableGitLab, manager, removeExtension, setExtensionEnabled, savedTokens, updateExtensionCredential, readView, runViewAction } from './extensions';
 import { catalogs, knownCatalog, nativeProvider, requestedModel, requireExternalProvider } from './providers';
 import { loadCatalog } from './model-catalogs';
 import { agentFeed, agents, applyPreferences, history, showNotification, relay } from './agents';
@@ -633,11 +634,8 @@ const own: IpcHandlers = {
   answerAgentApproval: async (args) => { agents.answer(args); return null; },
   answerAgentQuestion: async (args) => { agents.answerQuestion(args); return null; },
   snapshot: async () => manager.snapshot(),
-  addFolder: addExtensionFolder,
-  addExample,
-  extensionLibrary,
-  installExtension,
-  removeExtensionFolder,
+  mcp: manageMcp,
+  enableGitLab,
   setEnabled: async ({ id, enabled }) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
     await setExtensionEnabled(id, enabled);

@@ -10,7 +10,7 @@ import type { NewSessionRequest } from '@agentclientprotocol/sdk' with { "resolu
 import { agentToolLimits, browserToolLimits } from '../config/constants';
 import { fitsJsonBudget } from '../shared/validation';
 import type { TurnContext } from './adapter';
-import { callAgentTool, toolOptions } from './agent-tools';
+import { callAgentTool, exposed, toolOptions } from './agent-tools';
 import type { ToolRegistry } from './agent-tools';
 import { browserTools, callBrowserTool, isBrowserTool } from './browser-tools';
 import { callShowHtml, showHtml } from './show-html';
@@ -37,7 +37,6 @@ interface ActiveTurn {
   context: TurnContext;
   controller: AbortController;
   remaining: number;
-  busy: boolean;
   /** Uses of the browser, which are many and small, so they have a limit of their own and wait for each other. */
   browsing: { remaining: number; last: Promise<unknown> };
 }
@@ -47,6 +46,7 @@ function toolError(text: string): CallToolResult {
 }
 
 export async function startAgentMcp(registry: ToolRegistry, lifetime: AbortSignal, agent: string) {
+  await registry.prepare?.(lifetime);
   // Keep a tool's name stable when a resumed session gets a different catalog.
   const options = new Map(toolOptions(registry).map((option) => {
     const hash = createHash('sha256').update(option.tool.id).digest('hex').slice(0, 32);
@@ -85,7 +85,7 @@ export async function startAgentMcp(registry: ToolRegistry, lifetime: AbortSigna
       void mcp.close().catch(() => {});
     });
     mcp.setRequestHandler(ListToolsRequestSchema, () => {
-      const available = new Set(registry.list().filter(({ sideEffects }) => sideEffects === 'none').map(({ id }) => id));
+      const available = new Set(exposed(registry).filter(({ sideEffects }) => registry.managedMcp || sideEffects === 'none').map(({ id }) => id));
       const tools = [...options].filter(([, { tool }]) => available.has(tool.id)).map(([name, { definition, tool }]) => ({
         name, title: tool.title, description: definition.description, inputSchema: definition.schema,
       }));
@@ -113,18 +113,14 @@ export async function startAgentMcp(registry: ToolRegistry, lifetime: AbortSigna
           return toolError(signal.aborted ? 'Tool call cancelled.' : 'The browser could not do that.');
         }
       }
-      if (active.busy) return toolError('Another tool call is in progress.');
       if (active.remaining === 0) return toolError('The response reached its tool-call limit.');
       active.remaining--;
-      active.busy = true;
       try {
         const result = params.name === showHtml.name ? callShowHtml(params.arguments, active.context)
           : await callAgentTool(options.get(params.name), params.arguments ?? {}, registry, active.context, signal);
         return result.error ? toolError(result.error) : { content: [{ type: 'text', text: result.text }] };
       } catch {
         return toolError(signal.aborted ? 'Tool call cancelled.' : 'Tool call could not be approved.');
-      } finally {
-        active.busy = false;
       }
     });
     await mcp.connect(transport);
@@ -138,7 +134,8 @@ export async function startAgentMcp(registry: ToolRegistry, lifetime: AbortSigna
         else response.destroy();
       });
     });
-  server.maxConnections = 8;
+  // Calls made at once each hold a connection while they wait for an answer.
+  server.maxConnections = 32;
   const listening = once(server, 'listening', { signal: lifetime });
   server.listen({ host, port: 0, signal: lifetime });
   lifetime.addEventListener('abort', () => server.closeAllConnections(), { once: true });
@@ -154,7 +151,20 @@ export async function startAgentMcp(registry: ToolRegistry, lifetime: AbortSigna
   return {
     configuration,
     beginTurn(context: TurnContext) {
-      const active = { context, controller: new AbortController(), remaining: agentToolLimits.toolCalls, busy: false,
+      // A thread shows one question at a time, so calls made together ask in turn. Once approved they run side by side.
+      let asked: Promise<unknown> = Promise.resolve();
+      const queued: TurnContext = {
+        ...context,
+        requestApproval(description, details, signal, ...rest) {
+          const answer = asked.then(() => {
+            signal?.throwIfAborted();
+            return context.requestApproval(description, details, signal, ...rest);
+          });
+          asked = answer.catch(() => {});
+          return answer;
+        },
+      };
+      const active = { context: queued, controller: new AbortController(), remaining: agentToolLimits.toolCalls,
         browsing: { remaining: browserToolLimits.calls, last: Promise.resolve() } };
       turn = active;
       return () => {

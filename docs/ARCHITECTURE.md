@@ -13,7 +13,10 @@ flowchart LR
     Contract --> Main
     Contract --> Service
     Main <-->|Validated messages over a private process channel| Service["apps/desktop · Yokai service"]
-    Service --> Manager[Extension manager and contribution registry]
+    Service --> Manager[Private GitLab worker manager]
+    Service --> Registry[Session tool registry]
+    Registry --> Client[MCP clients]
+    Client --> Upstream[Local or remote servers]
     Service --> Backend["Agents, projects, Git, terminals, storage"]
     Manager -->|Versioned RPC| Host[Node process per active extension]
     Host -->|Public SDK context| Extension[Trusted extension module]
@@ -107,7 +110,9 @@ The page has no preload, so `apps/web/src/platform/remote-bridge.ts` implements 
 
 `service/headless.ts` runs the same backend with no desktop app and no host, started by a login item that `pnpm yokai install` writes. The `yokai` command talks to it over a Unix socket in the profile's `control/` folder and never opens the data itself; `yokai token` sends a typed token this way, after the service has named where it goes. Both use one profile, so the lock lets only one run. See the designs for [pairing](superpowers/specs/2026-12-23-headless-pairing-design.md) and the [phone client](superpowers/specs/2026-12-24-phone-client-design.md).
 
-## Extension runtime
+## Private GitLab runtime
+
+Only the bundled GitLab integration can use this host. The other manifests are test fixtures.
 
 The manager validates the manifest before asking for trust, exposes contributions after consent, and coalesces concurrent activation requests. Each active extension runs in a Node process that the service forks from Electron's helper program, not from Yokai's own ([why](SECURITY.md#processes)). It ends itself within about a second if the service dies. The worker receives a validated versioned manifest and binds SDK handlers to the declared IDs. It validates tool inputs and results using synchronous draft-07 JSON Schema and forwards bounded SDK logs.
 
@@ -145,7 +150,7 @@ The same turn controller drives native model threads. The service connects direc
 
 ## Shared agent tools
 
-Native adapters invoke the extension registry directly. Codex receives the loopback MCP configuration in the thread request, and Claude Code in the SDK's `mcpServers` option. The ACP adapter supplies a loopback MCP endpoint during session creation or reconnection when the provider advertises HTTP MCP and eligible tools are available. The endpoint starts with a session catalog of up to 16 enabled tools declared side-effect-free with bounded object input schemas. It checks the registry again when listing tools and dispatching calls. Each active ACP prompt allows up to four call attempts and one call in flight. Pending work is cancelled when the prompt ends or the connection closes. Browser tools have limits of their own: 100 calls in a turn, run one after another. The renderer uses the existing conversation and approval contract.
+Native adapters invoke the [session MCP registry](MCP.md) directly. Codex receives the loopback MCP configuration in the thread request, and Claude Code in the SDK's `mcpServers` option. The ACP adapter supplies a loopback MCP endpoint during session creation or reconnection when the provider advertises HTTP MCP and eligible tools are available. The endpoint starts with a session catalog of up to 16 enabled tools declared side-effect-free with bounded object input schemas. It checks the registry again when listing tools and dispatching calls. Each active ACP prompt allows up to four call attempts and one call in flight. Pending work is cancelled when the prompt ends or the connection closes. Browser tools have limits of their own: 100 calls in a turn, run one after another. The renderer uses the existing conversation and approval contract.
 
 ## Extension credentials
 
@@ -155,13 +160,9 @@ The optional extension manifest credential binds one registered command to one H
 
 The service owns the project registry. It resolves directories from the native picker and stages their opaque IDs for the New project form. Saving persists the entered name, stable IDs and canonical source paths in the workbench database. A thread has one optional project ID. The service revalidates every registered root before starting a project thread. The first root is the working directory and ACP session cwd. Grok Build receives additional roots as `--add-dir` launch flags and in the session's rules. Codex receives all roots in `runtimeWorkspaceRoots`. Claude Code receives additional folders in the Agent SDK's `additionalDirectories` option. Removing a project clears the thread associations while existing processes retain their launch configuration.
 
-## GitHub extension
+## Third-party integrations
 
-The first integration lives in `extensions/github` and uses the public SDK. The user selects a repository and PR number on the extension's page. The extension reads PR metadata, the unified diff and metadata again. The two head and base SHAs must match across the reads before it displays the result. The host owns network credentials, path substitution and cancellation. The extension owns GitHub response validation and result formatting.
-
-## Jira extension
-
-`extensions/jira` uses the public SDK to read one Jira Cloud issue by site Cloud ID and issue key. The broker uses a manifest-declared query to request the summary, status and description with history updates disabled. The extension validates the issue metadata and converts the Atlassian Document Format description to bounded plain text for the existing tool result panel.
+Use [MCP servers](MCP.md) for GitHub, Jira and other external services. The former pages have been retired.
 
 ## Project skills
 
@@ -173,7 +174,7 @@ The composer lists direct `.agents/skills/<name>/SKILL.md` entries from the sele
 
 ## Later milestones
 
-The Browser tab of the web preview shows fixture content. In the desktop app it is [a live page](#browser). Outbound MCP client integrations remain a later addition. Phone and web clients are later steps of the [service](superpowers/specs/2026-12-23-yokai-service-design.md#later-steps).
+The Browser tab of the web preview shows fixture content. In the desktop app it is [a live page](#browser). The service owns upstream MCP clients. Phone and web clients are later steps of the [service](superpowers/specs/2026-12-23-yokai-service-design.md#later-steps).
 
 ## Browser
 

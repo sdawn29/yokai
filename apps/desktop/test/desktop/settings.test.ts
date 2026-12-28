@@ -33,7 +33,8 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   // Local models are turned off, so nothing in Settings offers them.
   for (const name of ['Ollama', 'LM Studio']) assert.equal(await allProviders.getByRole('link', { name }).count(), 0);
   assert.equal(await main.getByText('Local models').count(), 0);
-  assert.equal(await nav.getByRole('link').count(), 11);
+  assert.equal(await nav.getByRole('link').count(), 12);
+  assert.equal(await nav.getByRole('link', { name: 'Tools', exact: true }).count(), 1);
   await allProviders.getByRole('link', { name: 'Codex', exact: true }).press('Enter');
   await main.getByRole('heading', { name: 'Codex', exact: true }).waitFor();
   assert.equal(await nav.getByRole('link', { name: 'Providers' }).getAttribute('aria-current'), 'true');
@@ -482,4 +483,42 @@ test('settings shape a new thread and a queued message, and clear trust and hist
   await page.getByRole('link', { name: 'Home', exact: true }).click();
   await button('New thread').click();
   await page.getByRole('combobox', { name: 'Access', exact: true }).getByText('Ask', { exact: true }).waitFor();
+});
+
+test('Tools retains a disabled MCP server, tests it on demand and removes it after confirmation', { timeout: 35_000 }, async context => {
+  const { application, page, relaunch, current } = await launchWorkbench(context, false, false, { settingsMode: true });
+  const open = async (window: Page) => {
+    await window.getByRole('link', { name: 'Tools', exact: true }).first().click();
+    return window.getByRole('switch', { name: 'Enable tracker' });
+  };
+  const toggle = await open(page);
+  await page.getByRole('button', { name: 'Add server' }).click();
+  const dialog = page.getByRole('dialog');
+  const paste = async (server: object) => {
+    await dialog.getByRole('radio', { name: 'JSON' }).click();
+    await dialog.getByRole('textbox', { name: 'Paste a server’s configuration' }).fill(JSON.stringify({ mcpServers: { tracker: server } }));
+    await dialog.getByRole('button', { name: 'Continue' }).click();
+  };
+  // A literal secret is never kept: the form offers a reference in its place.
+  await paste({ url: 'https://example.invalid', headers: { Authorization: 'literal' } });
+  assert.equal(await dialog.getByRole('textbox', { name: 'Kept in Keychain' }).inputValue(), 'Bearer ${AUTHORIZATION}');
+  assert.equal(application.windows().length, 1);
+  await paste({ command: process.execPath, args: [path.resolve('test/fixtures/mcp-echo.mjs')] });
+  await dialog.getByRole('button', { name: 'Add server' }).click();
+  await toggle.click();
+  await page.locator('[role="switch"][aria-label="Enable tracker"][aria-checked="false"]').waitFor();
+  const restarted = await relaunch();
+  const restored = await open(restarted);
+  assert.equal(await restored.getAttribute('aria-checked'), 'false');
+  const menu = async (action: string) => {
+    await restarted.getByRole('button', { name: 'Actions for tracker' }).click();
+    await restarted.getByRole('menuitem', { name: action }).click();
+  };
+  await menu('Test connection');
+  await restarted.getByText('1 tool', { exact: true }).waitFor();
+  assert.equal(await restored.getAttribute('aria-checked'), 'false');
+  const ask = current().waitForEvent('window');
+  await menu('Remove');
+  await (await ask).getByRole('button', { name: 'Remove', exact: true }).click();
+  await restarted.getByText('No MCP servers').waitFor();
 });

@@ -63,8 +63,8 @@ test('sidebar footer and history controls remain usable when collapsed', { timeo
   await home.hover();
   await page.getByRole('tooltip').filter({ hasText: 'Home' }).waitFor();
   await separator.press('ArrowRight');
-  await appSections.getByRole('link', { name: 'Extensions', exact: true }).click();
-  await heading('Extensions').waitFor();
+  await appSections.getByRole('link', { name: 'Tools', exact: true }).click();
+  await heading('Tools').waitFor();
   await settings.click();
   await heading('General').waitFor();
   await page.getByRole('navigation', { name: 'Settings pages' }).getByRole('link', { name: 'Appearance' }).click();
@@ -97,13 +97,13 @@ test('sidebar footer and history controls remain usable when collapsed', { timeo
   await button('Back').click();
   await heading('General').waitFor();
   await button('Back').click();
-  await heading('Extensions').waitFor();
+  await heading('Tools').waitFor();
   await button('Back').click();
   await heading('New thread').waitFor();
   assert.equal(await page.getByRole('complementary', { name: 'Additional windows' }).isVisible(), false);
   assert.equal(await button('Back').isDisabled(), true);
   await button('Forward').click();
-  await heading('Extensions').waitFor();
+  await heading('Tools').waitFor();
   await button('Forward').click();
   await heading('General').waitFor();
   await button('Forward').click();
@@ -289,6 +289,12 @@ test('the eyes on a new conversation follow the pointer and blink', { timeout: 4
   assert.equal(await blink(), 'none');
 });
 
+test('a first launch has no side pane until it is asked for', { timeout: 40_000 }, async (context) => {
+  const { page } = await launchWorkbench(context, false, false, { paneOpen: false });
+  await page.getByRole('button', { name: 'Expand right sidebar' }).click();
+  await page.getByRole('complementary', { name: 'Additional windows' }).waitFor();
+});
+
 test('a narrow window keeps the composer and the side pane on screen', { timeout: 40_000 }, async (context) => {
   const { application, page } = await launchWorkbench(context);
   const composer = page.getByRole('region', { name: 'Message composer' });
@@ -300,6 +306,12 @@ test('a narrow window keeps the composer and the side pane on screen', { timeout
   for (const [width, height] of [[760, 560], [959, 700], [1180, 770]] as const) {
     await application.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]?.setContentSize(size.width, size.height), { width, height });
     await page.waitForFunction((size) => window.innerWidth === size.width && window.innerHeight === size.height, { width, height });
+    if (width === 760) {
+      await utility.waitFor({ state: 'hidden' });
+      await page.getByRole('button', { name: 'Expand right sidebar' }).click();
+      await utility.waitFor();
+      await page.waitForFunction(() => !document.getElementById('home-utility')?.getAnimations().length);
+    }
     const input = await composer.boundingBox();
     const pane = await utility.boundingBox();
     assert.ok(input && pane);
