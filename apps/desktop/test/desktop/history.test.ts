@@ -42,6 +42,29 @@ test('Yokai reopens the thread that was last open', { timeout: 45_000 }, async (
   assert.equal(await threads(restored).filter({ hasText: 'First thread' }).getAttribute('aria-current'), 'page');
 });
 
+test('Recent threads opens on the thread before this one and works from the keyboard', { timeout: 45_000 }, async (context) => {
+  const { page } = await launchWorkbench(context);
+  for (const prompt of ['First thread', 'Second thread', 'Third thread']) {
+    await page.getByRole('button', { name: 'New thread', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Message' }).fill(prompt);
+    await page.getByRole('button', { name: 'Send message' }).click();
+    await page.getByRole('log', { name: 'Agent conversation' }).getByText(/Mock response complete/).waitFor();
+  }
+  await page.keyboard.press('ControlOrMeta+e');
+  const list = page.getByRole('listbox', { name: 'Recent threads' });
+  const on = (name: string) => list.getByRole('option', { name }).and(page.locator(':focus')).waitFor();
+  await on('Second thread');
+  await page.keyboard.press('End');
+  await on('First thread');
+  await page.keyboard.press('ArrowDown');
+  await on('Third thread');
+  await page.keyboard.type('fir');
+  await on('First thread');
+  await page.keyboard.press('Enter');
+  await list.waitFor({ state: 'hidden' });
+  await page.getByRole('log', { name: 'Agent conversation' }).getByText(/Prompt: First thread/).waitFor();
+});
+
 test('project threads and interrupted approvals survive a desktop restart', { timeout: 40_000 }, async (context) => {
   const { application, page, workspace, relaunch } = await launchWorkbench(context, true);
   await application.evaluate(({ dialog }, folder) => {
@@ -211,7 +234,7 @@ test('a saved thread can continue past 24 turns when the provider loses its sess
 test('a thread is deleted only after confirmation and stays deleted after restart', { timeout: 40_000 }, async (context) => {
   const { page, relaunch } = await launchWorkbench(context);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
-  const dialog = page.getByRole('dialog', { name: 'Delete thread?' });
+  const dialog = page.getByRole('alertdialog', { name: 'Delete thread?' });
   const thread = page.getByRole('link', { name: 'Disposable prompt' });
   await button('New thread').click();
   await page.getByRole('textbox', { name: 'Message' }).fill('Disposable prompt');

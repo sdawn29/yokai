@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import { FileMention } from '@yokai/ui';
+import { FileMention, PlainButton } from '@yokai/ui';
 import { splitMentions } from '@yokai/workbench-contract';
 import { ReplyContext } from './markdown/context';
 
@@ -7,8 +7,8 @@ import { ReplyContext } from './markdown/context';
 export function MentionText({ text }: { text: string }) {
   const openFile = useContext(ReplyContext)?.openFile;
   return <>{splitMentions(text).map((part, index) => typeof part === 'string' ? part
-    : <button key={index} type="button" title={part.path} disabled={!openFile} onClick={() => openFile?.(part.path)}
+    : <PlainButton key={index} title={part.path} disabled={!openFile} onClick={() => openFile?.(part.path)}
       className="ui-mention cursor-pointer border-0 bg-transparent p-0 text-[length:inherit] text-inherit hover:underline disabled:cursor-default disabled:no-underline">
       <FileMention path={part.path} name={part.name} />
-    </button>)}</>;
+    </PlainButton>)}</>;
 }

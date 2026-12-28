@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { Button as BaseButton } from '@ui-sdk/react/button';
 import { Command, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList } from '@ui-sdk/react/command';
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog';
+import { Toggle, ToggleGroup } from '@ui-sdk/react/toggle';
 import { Button } from '../button/button';
 import { CommandIcon, PinIcon, SearchIcon, XIcon } from '../icons';
 
@@ -92,11 +93,12 @@ export function CommandMenu({ open, onOpenChange, groups, onSelect, filters, que
             className="ui-focus-delegate min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-ink placeholder:text-subtle"/>
           <DialogClose render={<IconButton label="Close search" shortcut="Esc" side="bottom"><XIcon /></IconButton>} />
         </div>
-        {filters && <div className="ui-command-filters rule-b grid shrink-0 grid-cols-3 gap-1 px-3 py-2 min-[520px]:flex">
-          {filters.names.map(name => <BaseButton key={name} aria-pressed={scope === name}
-            onClick={() => { filters.onChange(name); input.current?.focus(); }}
-            className="h-control rounded-control border-0 bg-transparent px-3 text-xs font-medium text-muted hover:bg-raised aria-pressed:bg-selected aria-pressed:text-ink">{name}</BaseButton>)}
-        </div>}
+        {filters && <ToggleGroup aria-label="Search in" data-slot="command-filters" deselectable={false} value={[scope]}
+          onValueChange={([name]) => { if (name) filters.onChange(name); }} onClick={() => input.current?.focus()}
+          className="ui-command-filters rule-b grid shrink-0 grid-cols-3 gap-1 px-3 py-2 min-[520px]:flex">
+          {filters.names.map(name => <Toggle key={name} value={name} data-slot="command-filter"
+            className="h-control rounded-control border-0 bg-transparent px-3 text-xs font-medium text-muted hover:bg-raised aria-pressed:bg-selected aria-pressed:text-ink">{name}</Toggle>)}
+        </ToggleGroup>}
         <CommandList onPointerMove={() => setPointer(true)} ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 empty:hidden">
           {[...groups].map(([group, items]) => <CommandGroup key={group} className="mb-2 last:mb-0">
             <CommandGroupLabel className="block px-3 py-1 text-caption font-semibold text-subtle">{group}</CommandGroupLabel>

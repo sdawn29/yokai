@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { ComponentType } from 'react';
 import {
-  BlocksIcon, BranchIcon, Chevron, FolderIcon, HandIcon, LightningIcon, LockIcon, Notice, PageGroup, PencilIcon, PlugIcon, ShieldKeyholeIcon, SlidersIcon,
-  StatusLabel, SubagentsIcon, TerminalIcon, UserIcon,
+  BlocksIcon, BranchIcon, FolderIcon, HandIcon, LightningIcon, LockIcon, Notice, PageGroup, PencilIcon, PlugIcon, ShieldKeyholeIcon, SlidersIcon,
+  StatusLabel, SubagentsIcon, TerminalIcon, UserIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, ConfirmDescription, Chevron,
 } from '@yokai/ui';
 import type { Confirmation, ConfirmationIcon, ConfirmationRow } from '@yokai/workbench-contract';
 
@@ -29,16 +29,15 @@ function RowText({ icon, title, note, file, isNew }: ConfirmationRow) {
 function Row(row: ConfirmationRow) {
   const [open, setOpen] = useState(Boolean(row.open));
   if (!row.runs?.length) return <li className="flex gap-3 px-3 py-2"><RowText {...row} /></li>;
-  return <li>
-    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-      className="ui-control flex h-auto w-full gap-3 rounded-surface border-0 bg-transparent px-3 py-2 text-start font-normal hover:bg-raised">
+  return <Collapsible open={open} onOpenChange={setOpen} render={<li />}>
+    <CollapsibleTrigger className="ui-control flex h-auto w-full items-start gap-3 rounded-surface border-0 bg-transparent px-3 py-2 text-start font-normal after:hidden hover:bg-raised">
       <RowText {...row} />
       <span className="flex h-lh shrink-0 items-center self-start text-ui text-muted"><Chevron open={open} /></span>
-    </button>
-    {open && <ul aria-label={`${row.title} in ${row.file ?? 'this folder'}`} className="m-0 grid list-none gap-1 pb-3 ps-10 pe-3 font-mono text-xs text-ink">
+    </CollapsibleTrigger>
+    <CollapsiblePanel><ul aria-label={`${row.title} in ${row.file ?? 'this folder'}`} className="m-0 grid list-none gap-1 pb-3 ps-10 pe-3 font-mono text-xs text-ink">
       {row.runs.map((line, index) => <li key={index} className="whitespace-pre-wrap wrap-anywhere">{line}</li>)}
-    </ul>}
-  </li>;
+    </ul></CollapsiblePanel>
+  </Collapsible>;
 }
 
 /** What agreeing would let run and why it is asked now, in place of one warning for every folder. */
@@ -51,7 +50,7 @@ export function TrustQuestion({ details, reason, groups = [], notice, body }: Co
           <span className="min-w-0 wrap-anywhere">{detail}</span>
         </li>)}
       </ul>}
-      <p className="text-ui text-muted wrap-anywhere">{reason}</p>
+      <ConfirmDescription className="m-0 text-ui text-muted wrap-anywhere">{reason}</ConfirmDescription>
     </div>
     {groups.map(({ label, rows }, index) => <PageGroup key={label} id={`confirmation-group-${index}`} label={label}>
       {rows.length

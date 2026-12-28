@@ -130,7 +130,7 @@ test('the slash menu inserts skills and agent commands and runs app and extensio
   assert.equal(await message.innerText(), '/summarize ');
 
   await choose('/delete', 'delete');
-  const confirm = page.getByRole('dialog', { name: 'Delete thread?' });
+  const confirm = page.getByRole('alertdialog', { name: 'Delete thread?' });
   await confirm.getByRole('button', { name: 'Cancel' }).click();
   await confirm.waitFor({ state: 'hidden' });
   assert.equal(await message.innerText(), '');

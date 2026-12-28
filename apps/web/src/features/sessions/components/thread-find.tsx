@@ -2,7 +2,7 @@ import { useSelectionMotion } from '../../../app/workbench-motion';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, RefObject } from 'react';
 import type { AgentTurnView } from '@yokai/workbench-contract';
-import { SearchField, SearchIcon, XIcon, IconButton, ArrowUpIcon, ArrowDownIcon } from '@yokai/ui';
+import { SearchField, SearchIcon, XIcon, IconButton, ArrowUpIcon, ArrowDownIcon, PlainButton } from '@yokai/ui';
 import { useShortcut } from '../../shortcuts';
 import { findLimit, findMatches, findPattern } from '../find';
 import type { FindMatch } from '../find';
@@ -175,11 +175,11 @@ export function useThreadFind(turns: AgentTurnView[], log: RefObject<HTMLDivElem
     </div>
     {matches.length > 0 && <ul ref={list} aria-label="Matches" className="m-0 mt-1 max-h-64 list-none overflow-y-auto border-t border-line p-0 pt-1">
       {matches.map((found, at) => <li key={`${found.turnId}:${found.part}:${found.nth}`}>
-        <button type="button" aria-current={at === index || undefined} onClick={() => go(at)}
+        <PlainButton aria-current={at === index || undefined} onClick={() => go(at)}
           className={`flex w-full cursor-pointer gap-2 rounded-control border-0 px-2 py-1 text-start text-xs hover:bg-raised ${at === index ? 'bg-selected' : 'bg-transparent'}`}>
           <span className="w-10 shrink-0 text-subtle">{found.author}</span>
           <span className="min-w-0 truncate text-muted">{found.snippet[0]}<b className="font-semibold text-ink">{found.snippet[1]}</b>{found.snippet[2]}</span>
-        </button>
+        </PlainButton>
       </li>)}
     </ul>}
   </div>;

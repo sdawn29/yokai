@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { KeyboardEvent } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { Button, createToaster, Modal, Toast, ToastClose, ToastRegion, ToastTitle, XIcon, IconButton } from '@yokai/ui';
+import { Button, createToaster, Modal, Toast, ToastClose, ToastRegion, ToastTitle, XIcon, IconButton, Listbox, ListboxItem } from '@yokai/ui';
 import type { AgentSessionView } from '@yokai/workbench-contract';
 import { useLayout } from '../../../app/layout-state';
 import { onPhone, usePhone } from '../../../platform/client';
@@ -43,22 +42,16 @@ function RecentThreads({ sessions }: { sessions: AgentSessionView[] }) {
     .sort((a, b) => (threadActivity(b) ?? 0) - (threadActivity(a) ?? 0)).slice(0, 8);
   useShortcut('thread.recent', recent.length ? () => setOpen(true) : undefined);
 
-  function arrows(event: KeyboardEvent<HTMLElement>) {
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    const rows = [...event.currentTarget.querySelectorAll('button')];
-    const at = rows.indexOf(event.target as HTMLButtonElement);
-    event.preventDefault();
-    rows[(at + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length]?.focus();
-  }
-
-  return <Modal title="Recent threads" open={open} onOpenChange={setOpen} initialFocus="#recent-thread-1">
-    <div className="mt-3 grid gap-0.5" onKeyDown={arrows}>
-      {recent.map((session, index) => <button key={session.id} id={`recent-thread-${index}`} type="button" className="section-link w-full text-left"
-        onClick={() => { setOpen(false); void navigate({ to: paths.home, search: { session: session.id } }); }}>
+  // The list opens on the thread before this one, so the shortcut and Enter switch back to it.
+  return <Modal title="Recent threads" open={open} onOpenChange={setOpen} initialFocus={`[data-recent="${recent.length > 1 ? 1 : 0}"]`}>
+    <Listbox aria-label="Recent threads" activation="manual" value={null} className="mt-3 w-full gap-0.5 border-0 bg-transparent p-0"
+      onValueChange={(id) => { if (id) { setOpen(false); void navigate({ to: paths.home, search: { session: id } }); } }}>
+      {recent.map((session, index) => <ListboxItem key={session.id} value={session.id} label={session.title} data-recent={index}
+        className="section-link w-full cursor-pointer">
         <span className="min-w-0 flex-1 truncate">{session.title}</span>
         <span className="thread-meta">{threadStatus(session)?.label}</span>
-      </button>)}
-    </div>
+      </ListboxItem>)}
+    </Listbox>
   </Modal>;
 }
 

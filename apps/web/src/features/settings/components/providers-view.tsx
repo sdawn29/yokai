@@ -1,20 +1,22 @@
 import { Link } from '@tanstack/react-router';
 import { agentProviderNames, externalAgentProvider, offeredNativeAgents } from '@yokai/workbench-contract';
 import type { ProviderId, SettingsSnapshot } from '@yokai/workbench-contract';
-import { Button, PageHeading, StatusLabel, SwitchRow, Notice } from '@yokai/ui';
-import { usePreferences, useSetPreferences } from '../../../app/preferences';
+import { Button, PageHeading, StatusLabel, Notice } from '@yokai/ui';
 import { paths } from '../../../config/constants';
 import { AgentLogo } from '../../sessions';
 import { useSetup, useSetupAction } from '../data/settings-queries';
 import type { SettingsChange } from '../data/settings-queries';
 import { isReady, providerStatus } from '../model/provider-status';
 import { checkedText } from '../model/checked-text';
+import { useSettingGroups } from '../data/use-setting-groups';
+import { SettingRows, SettingSection, SettingSections } from './rows';
 import { ProviderDetail } from './provider-detail';
 
 const groups = [
   { label: 'Agents', panel: 'external', ids: externalAgentProvider.options },
   { label: 'Local models', panel: 'local', ids: offeredNativeAgents },
 ] as const;
+const offered = groups.filter(({ ids }) => ids.length > 0);
 
 /** Every provider in one list, with the selected one beside it. */
 export function ProvidersView({ settings, selected, busy, saved, error, onChange }: {
@@ -28,8 +30,7 @@ export function ProvidersView({ settings, selected, busy, saved, error, onChange
   const query = useSetup();
   const setup = query.data;
   const check = useSetupAction();
-  const { notifyUpdates } = usePreferences();
-  const preferences = useSetPreferences();
+  const updates = useSettingGroups('providers').groups.providers?.flatMap(({ rows }) => rows) ?? [];
   const checking = check.isPending || Boolean(setup?.checking);
   const ready = setup?.providers.filter((state) => isReady(settings, state)).length;
   const checked = checking ? 'Checking for updates'
@@ -37,37 +38,40 @@ export function ProvidersView({ settings, selected, busy, saved, error, onChange
 
   return <>
     <PageHeading title="Providers" id="settings-panel"
-      description={ready === undefined ? 'Checking this computer' : `${ready} of ${setup?.providers.length} ready. ${checked}`}
-      actions={<Button variant="secondary" disabled={checking} onClick={() => check.mutate({ kind: 'check' })}>
-        {checking ? 'Checking' : 'Check for updates'}
-      </Button>} />
+      description={ready === undefined ? 'Checking this computer' : `${ready} of ${setup?.providers.length} ready.`} />
     {[error, query.error?.message, check.error?.message].map((message) => message &&
       <Notice key={message}>{message}</Notice>)}
-    <ul className="ui-list">
-      <li className="ui-row block px-1 py-1">
-        <SwitchRow label="Notify me about updates" description="Checks when Yokai starts and once a day."
-          checked={notifyUpdates} onChange={(next) => preferences.mutate({ notifyUpdates: next })} />
-      </li>
-    </ul>
-    <div className="ui-list grid overflow-hidden @2xl:grid-cols-[15rem_minmax(0,1fr)]">
-      <nav aria-label="Providers" className="grid content-start gap-4 bg-sidebar p-2">
-        {groups.filter(({ ids }) => ids.length > 0).map(({ label, panel, ids }) => <div key={panel} className="grid gap-0.5">
-          <h2 className="ui-group-label px-2 py-1">{label}</h2>
-          {ids.map((id) => {
-            const status = providerStatus(settings, setup, id);
-            return <Link key={id} to={paths.settings} search={{ panel, provider: id }} resetScroll={false}
-              aria-current={selected === id ? 'true' : undefined}
-              className="flex min-h-12 items-center gap-3 rounded-control px-2 py-1 text-ink no-underline hover:bg-raised aria-[current]:bg-selected">
-              <AgentLogo provider={id} size={16} />
-              <span className="grid min-w-0">
-                <span className="truncate text-ui font-medium">{agentProviderNames[id]}</span>
-                <span aria-hidden="true" className="text-xs tabular-nums"><StatusLabel indicator={status.indicator}>{status.label}</StatusLabel></span>
-              </span>
-            </Link>;
-          })}
-        </div>)}
-      </nav>
-      <ProviderDetail key={selected} provider={selected} settings={settings} setup={setup} busy={busy} saved={saved} onChange={onChange} />
-    </div>
+    <SettingSections>
+      <SettingSection label="Agents and models" id="settings-providers" hideLabel>
+        <div className="grid min-w-0 @2xl:grid-cols-[12rem_minmax(0,1fr)]">
+          <nav aria-label="Providers" className="grid content-start gap-4 py-3 @2xl:pe-3">
+            {offered.map(({ label, panel, ids }) => <div key={panel} className="grid gap-0.5">
+              {offered.length > 1 && <h3 className="ui-group-label px-2 py-1">{label}</h3>}
+              {ids.map((id) => {
+                const status = providerStatus(settings, setup, id);
+                return <Link key={id} to={paths.settings} search={{ panel, provider: id }} resetScroll={false}
+                  aria-current={selected === id ? 'true' : undefined}
+                  className="flex min-h-12 min-w-0 items-center gap-3 rounded-control px-2 py-1 text-ink no-underline hover:bg-raised aria-[current]:bg-selected">
+                  <AgentLogo provider={id} size={16} />
+                  <span className="grid min-w-0">
+                    <span className="text-ui font-medium">{agentProviderNames[id]}</span>
+                    <span aria-hidden="true" className="text-xs tabular-nums"><StatusLabel indicator={status.indicator}>{status.label}</StatusLabel></span>
+                  </span>
+                </Link>;
+              })}
+            </div>)}
+          </nav>
+          <ProviderDetail key={selected} provider={selected} settings={settings} setup={setup} busy={busy} saved={saved} onChange={onChange} />
+        </div>
+      </SettingSection>
+      <SettingSection label="Updates" id="settings-updates">
+        <SettingRows rows={[...updates, {
+          id: 'versions', label: 'Provider versions', description: <span role="status">{checked}</span>,
+          control: <Button variant="secondary" disabled={checking} onClick={() => check.mutate({ kind: 'check' })}>
+            {checking ? 'Checking' : 'Check for updates'}
+          </Button>,
+        }]} />
+      </SettingSection>
+    </SettingSections>
   </>;
 }

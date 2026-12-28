@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PairingCode, RemoteDevice } from '@yokai/workbench-contract';
 import {
-  Button, CopyButton, EmptyState, GlobeIcon, IconButton, LaptopIcon, Loading, Modal, Notice, PageGroup, TrashIcon,
+  Button, CopyButton, EmptyState, GlobeIcon, IconButton, LaptopIcon, Loading, Modal, Notice, TrashIcon, ConfirmDialog,
 } from '@yokai/ui';
 import { remote as paired, workbenchClient } from '../../../platform/client';
 import { pairedText, timeLeft } from '../model/devices-text';
 import { Machines } from './machines';
-import { SettingRows, Toggle } from './rows';
+import { SettingEmpty, SettingRows, SettingSection, Toggle } from './rows';
+import type { SettingRow } from './rows';
 
 const key = ['settings', 'remote-access'];
 const toggleLabel = 'Allow paired devices to connect';
@@ -39,55 +40,47 @@ export function Devices() {
     void workbenchClient.remote.cancelPairing().catch(() => {});
   };
   const used = remote.devices.length > before;
+  const address: SettingRow[] = remote.address ? [{
+    id: 'address', label: 'Address', description: <span className="font-mono">{remote.address}</span>,
+    control: <CopyButton label="Copy address" onCopy={() => workbenchClient.agents.copyReplyCode(remote.address!)} />,
+  }] : [];
 
   return <>
     {paired && <p className="text-xs text-muted">Turn remote access on or off, and add devices, on your Mac.</p>}
-    {!paired && <Machines />}
-    {!paired && <PageGroup label="Remote access" id="settings-remote">
+    {!paired && <SettingSection label="Remote access" id="settings-remote">
       <SettingRows rows={[{
         id: 'remote', label: toggleLabel,
         description: remote.enabled ? 'Closing the window keeps Yokai running. Quitting stops remote access.'
-          : 'Devices on the same network as this Mac can connect.',
+          : 'For devices on the same network as this Mac. A laptop also accepts connections on other private networks it joins.',
         control: <Toggle label={toggleLabel} checked={remote.enabled} onChange={turn} />,
-      }]} />
+      }, ...address]} />
       {change.error && <Notice>{change.error.message}</Notice>}
       {remote.error && <Notice tone="caution" title="Yokai couldn’t open remote access"
         // Off and on again opens it anew, without asking a second time.
         actions={<Button variant="secondary" onClick={() => change.mutate(() => workbenchClient.remote.setEnabled(true))}>Try again</Button>}>
         {remote.error}</Notice>}
-      {!remote.enabled && <p className="text-xs text-subtle">A laptop also accepts connections on other private networks it joins.</p>}
-    </PageGroup>}
-    {remote.address && <PageGroup label="Address" id="settings-address">
-      <ul className="ui-list"><li className="ui-row justify-between gap-2">
-        <span className="min-w-0 font-mono text-xs wrap-anywhere">{remote.address}</span>
-        <CopyButton label="Copy address" onCopy={() => workbenchClient.agents.copyReplyCode(remote.address!)} />
-      </li></ul>
-    </PageGroup>}
-    {(remote.address || remote.devices.length > 0) && <PageGroup label="Paired devices" id="settings-paired"
+    </SettingSection>}
+    {paired && address.length > 0 && <SettingSection label="Remote access" id="settings-remote"><SettingRows rows={address} /></SettingSection>}
+    {(remote.address || remote.devices.length > 0) && <SettingSection label="Paired devices" id="settings-paired"
       action={!paired && remote.address && <Button variant="secondary" disabled={pairing.isPending}
         onClick={() => { setBefore(remote.devices.length); pairing.mutate(); }}>Add device</Button>}>
       {pairing.error && <Notice>{pairing.error.message}</Notice>}
-      {!remote.devices.length ? <p className="text-xs text-muted">No devices yet. Add one to show a code for its camera.</p>
-        : <ul className="ui-list">{remote.devices.map((device) => <li key={device.id} className="ui-row min-h-11 gap-3 py-2">
-          <GlobeIcon className="shrink-0 self-start text-subtle" />
-          <div className="min-w-0 flex-1"><p className="text-ui font-medium wrap-anywhere">{device.name}</p>
-            <p className="text-xs text-muted">{pairedText(device)}</p></div>
-          <IconButton label={`Remove ${device.name}`} onClick={() => setRemoving(device)}><TrashIcon /></IconButton>
-        </li>)}</ul>}
-    </PageGroup>}
+      {!remote.devices.length ? <SettingEmpty>No devices yet. Add one to show a code for its camera.</SettingEmpty>
+        : <SettingRows rows={remote.devices.map((device) => ({
+          id: device.id, label: device.name, description: pairedText(device), icon: <GlobeIcon size={16} />,
+          control: <IconButton label={`Remove ${device.name}`} onClick={() => setRemoving(device)}><TrashIcon size={16} /></IconButton>,
+        }))} />}
+    </SettingSection>}
+    {!paired && <Machines />}
     <Modal title="Add device" open={Boolean(pairing.data) && !used} onOpenChange={(next) => { if (!next) close(); }}>
       {pairing.data && <Code code={pairing.data} onExpired={close} onCancel={close} />}
     </Modal>
-    <Modal title="Remove this device?" open={Boolean(removing)} initialFocus="#remove-cancel" onOpenChange={(next) => { if (!next) setRemoving(undefined); }}>
-      <p className="mt-3 text-ui text-muted wrap-anywhere">{removing?.name} can no longer connect to this Mac until it is paired again.</p>
-      <div className="mt-4 flex justify-end gap-2">
-        <Button id="remove-cancel" variant="secondary" onClick={() => setRemoving(undefined)}>Cancel</Button>
-        <Button variant="danger" onClick={() => {
-          if (removing) change.mutate(() => workbenchClient.remote.removeDevice(removing.id));
-          setRemoving(undefined);
-        }}>Remove</Button>
-      </div>
-    </Modal>
+    <ConfirmDialog title="Remove this device?" open={Boolean(removing)} confirm="Remove" onCancel={() => setRemoving(undefined)}
+      onConfirm={() => {
+        if (removing) change.mutate(() => workbenchClient.remote.removeDevice(removing.id));
+        setRemoving(undefined);
+      }}
+      description={<>{removing?.name} can no longer connect to this Mac until it is paired again.</>} />
   </>;
 }
 

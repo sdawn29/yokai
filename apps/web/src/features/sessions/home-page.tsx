@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { isFilesTab, isTerminalTab, openPaneTabs, viewOfTab, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
 import type { AgentProvider, WorkspaceFilesState, WorkspacePaneTab, WorkspaceScope, WorkspaceTerminalTab } from '@yokai/workbench-contract';
-import { Button, CheckIcon, ChevronDownIcon, ChevronRightIcon, Modal, StatusLabel, TerminalIcon, Disclosure, Notice } from '@yokai/ui';
+import { Button, CheckIcon, ChevronDownIcon, ChevronRightIcon, Modal, StatusLabel, TerminalIcon, Disclosure, Notice, ConfirmDialog } from '@yokai/ui';
 import { useLayout } from '../../app/layout-state';
 import { PageLoading, PageUnavailable } from '../../app/page-state';
 import { WorkspaceFrame } from '../../app/workspace-frame';
@@ -399,14 +399,9 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     {phone ? <Modal title="Summary" open={Boolean(summaryPanel)} onOpenChange={(next) => { if (!next) setSummaryOpen(false); }}>{summaryPanel}</Modal> : summaryPanel}
     {paneError && paneError.sessionId === workspaceSessionId &&
       <Notice form="strip">{paneError.message}</Notice>}
-    <Modal title="Close terminal?" open={Boolean(busyTerminal) && busyTerminal?.sessionId === terminalSessionId} initialFocus="#terminal-keep"
-      onOpenChange={(next) => { if (!next) setBusyTerminal(undefined); }}>
-      <p className="mt-3 text-ui text-muted">A program is still running in this terminal. Closing it ends the program.</p>
-      <div className="mt-4 flex justify-end gap-2">
-        <Button id="terminal-keep" variant="secondary" onClick={() => setBusyTerminal(undefined)}>Cancel</Button>
-        <Button variant="danger" onClick={() => { if (busyTerminal) void closeTab(busyTerminal.slot, true); }}>Close terminal</Button>
-      </div>
-    </Modal>
+    <ConfirmDialog title="Close terminal?" open={Boolean(busyTerminal) && busyTerminal?.sessionId === terminalSessionId} confirm="Close terminal"
+      onCancel={() => setBusyTerminal(undefined)} onConfirm={() => { if (busyTerminal) void closeTab(busyTerminal.slot, true); }}
+      description="A program is still running in this terminal. Closing it ends the program." />
     {(agents.data?.historyError ?? projects.error) && <Notice form="strip" actions={desktop && <Button disabled={dataFolder.isPending} onClick={() => dataFolder.mutate()}>Show folder</Button>}>
       {agents.data?.historyError ?? projects.error?.message}{dataFolder.error && ` ${dataFolder.error.message}`}
     </Notice>}

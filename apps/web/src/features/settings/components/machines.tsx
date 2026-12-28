@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Machine, MachineSetupStep, MachinesStatus } from '@yokai/workbench-contract';
-import { Button, FlatTabs, IconButton, LaptopIcon, Loading, Modal, Notice, PageGroup, StatusLabel, TextField, TrashIcon } from '@yokai/ui';
+import { Button, FlatTabs, IconButton, LaptopIcon, Loading, Modal, Notice, StatusLabel, TextField, TrashIcon, ConfirmDialog } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
+import { SettingEmpty, SettingRows, SettingSection } from './rows';
 
 const key = ['settings', 'machines'];
 const states = {
@@ -53,18 +54,18 @@ export function Machines() {
   const given = (way === 'ssh' ? host : link).trim();
   const stopPairing = () => change.mutate(workbenchClient.remote.cancelMachinePairing);
 
-  return <PageGroup label="Machines" id="settings-machines"
+  return <SettingSection label="Other Macs" id="settings-machines"
     action={<Button variant="secondary" onClick={() => { pair.reset(); setUp.reset(); setLink(''); setHost(''); setName(''); setWay('link'); setAdding(true); }}>Add machine</Button>}>
     {status.error && <Notice>{status.error.message}</Notice>}
     {change.error && <Notice>{change.error.message}</Notice>}
-    {machines.length === 0 ? <p className="text-xs text-muted">No other Macs yet. Pair one that runs Yokai.</p>
-      : <ul className="ui-list">{machines.map((machine) => <li key={machine.id} className="ui-row min-h-11 gap-3 py-2">
-        <LaptopIcon className="shrink-0 text-subtle" />
-        <div className="min-w-0 flex-1"><p className="text-ui font-medium wrap-anywhere">{machine.name}</p>
-          <p className="font-mono text-xs wrap-anywhere text-muted">{machine.address}</p></div>
-        <StatusLabel indicator={states[machine.state].indicator} tint>{states[machine.state].words}</StatusLabel>
-        <IconButton label={`Remove ${machine.name}`} danger onClick={() => setRemoving(machine)}><TrashIcon /></IconButton>
-      </li>)}</ul>}
+    {machines.length === 0 ? <SettingEmpty>No other Macs yet. Pair one that runs Yokai.</SettingEmpty>
+      : <SettingRows rows={machines.map((machine) => ({
+        id: machine.id, label: machine.name, description: <span className="font-mono">{machine.address}</span>, icon: <LaptopIcon size={16} />,
+        control: <>
+          <span className="text-xs"><StatusLabel indicator={states[machine.state].indicator}>{states[machine.state].words}</StatusLabel></span>
+          <IconButton label={`Remove ${machine.name}`} onClick={() => setRemoving(machine)}><TrashIcon size={16} /></IconButton>
+        </>,
+      }))} />}
 
     <Modal title="Add machine" open={adding} onOpenChange={setAdding} dismissible={!busy}>
       <form className="mt-3 grid gap-3" onSubmit={(event) => {
@@ -114,15 +115,11 @@ export function Machines() {
       </div>
     </Modal>
 
-    <Modal title="Remove this machine?" open={Boolean(removing)} initialFocus="#remove-machine-cancel" onOpenChange={(next) => { if (!next) setRemoving(undefined); }}>
-      <p className="mt-3 text-ui text-muted wrap-anywhere">This Mac forgets how to reach {removing?.name}. {removing?.name} lists this Mac until it is removed there.</p>
-      <div className="mt-4 flex justify-end gap-2">
-        <Button id="remove-machine-cancel" variant="secondary" onClick={() => setRemoving(undefined)}>Cancel</Button>
-        <Button variant="danger" onClick={() => {
-          if (removing) change.mutate(() => workbenchClient.remote.removeMachine(removing.id));
-          setRemoving(undefined);
-        }}>Remove</Button>
-      </div>
-    </Modal>
-  </PageGroup>;
+    <ConfirmDialog title="Remove this machine?" open={Boolean(removing)} confirm="Remove" onCancel={() => setRemoving(undefined)}
+      onConfirm={() => {
+        if (removing) change.mutate(() => workbenchClient.remote.removeMachine(removing.id));
+        setRemoving(undefined);
+      }}
+      description={<>This Mac forgets how to reach {removing?.name}. {removing?.name} lists this Mac until it is removed there.</>} />
+  </SettingSection>;
 }

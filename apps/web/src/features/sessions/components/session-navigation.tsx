@@ -2,9 +2,11 @@ import { useThreadMotion } from './use-thread-motion';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger, ActionMenu, BranchIcon, Button, ChevronDownIcon,
-  ChevronRightIcon, CircleXIcon, ComposeIcon, EllipsisIcon, FolderIcon, FolderOpenIcon, HoverCard, HoverCardContent, HoverCardTrigger, PlusIcon,
-  GhostIcon, IconButton, LaptopIcon, MessageIcon, QuestionIcon, Spinner } from '@yokai/ui';
+import {
+  Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger, ActionMenu, BranchIcon, Button, ChevronDownIcon, ChevronRightIcon,
+  CircleXIcon, ComposeIcon, EllipsisIcon, FolderIcon, FolderOpenIcon, HoverCard, HoverCardContent, HoverCardTrigger, PlusIcon, GhostIcon,
+  IconButton, LaptopIcon, MessageIcon, QuestionIcon, Spinner, Collapsible, CollapsiblePanel, CollapsibleTrigger, PlainButton,
+} from '@yokai/ui';
 import { plainMentions, agentProviderNames, changedFiles } from '@yokai/workbench-contract';
 import type { AgentSessionView, Project } from '@yokai/workbench-contract';
 import { useLayout } from '../../../app/layout-state';
@@ -210,9 +212,9 @@ function ProjectThreadGroup({ project, title, threadCount, threads, open, active
     <AccordionPanel className="pb-0">
       {(threads.length > 0 || children) && <ul role="list" className="grid grid-cols-[minmax(0,1fr)] gap-0.5">{(all ? threads : brief).map(row)}{children}</ul>}
       {threadCount === 0 && !children && <p className="py-1 ps-8 text-xs text-subtle">No threads yet</p>}
-      {hidden > 0 && <button type="button" data-row="" className="section-link section-item w-full ps-8 text-xs" onClick={() => setAll(!all)}>
+      {hidden > 0 && <PlainButton data-row="" className="section-link section-item w-full ps-8 text-xs" onClick={() => setAll(!all)}>
         {all ? 'Show less' : `Show ${hidden} more`}
-      </button>}
+      </PlainButton>}
     </AccordionPanel>
   </AccordionItem>;
 }
@@ -338,13 +340,13 @@ function SidebarNavigation({ sessionId, sessions, projects, projectId, projectsE
         </Group>
       </>}
       <ContributionNav />
-      {archived.length > 0 && <section aria-label="Archived threads" className="pt-3">
-        <button type="button" data-row="" className="section-link section-item w-full" aria-expanded={archiveOpen} onClick={() => setArchiveOpen(!archiveOpen)}>
+      {archived.length > 0 && <Collapsible open={archiveOpen} onOpenChange={setArchiveOpen} render={<section aria-label="Archived threads" />} className="pt-3">
+        <CollapsibleTrigger data-row="" className="section-link section-item w-full font-normal after:hidden">
           <span className="grid w-4 shrink-0 place-items-center">{archiveOpen ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}</span>
           <span className="min-w-0 flex-1 text-left">Archived</span><span aria-hidden="true" className="thread-meta">{archived.length}</span>
-        </button>
-        {archiveOpen && list(archived)}
-      </section>}
+        </CollapsibleTrigger>
+        <CollapsiblePanel>{list(archived)}</CollapsiblePanel>
+      </Collapsible>}
     </div>
   </>;
 }

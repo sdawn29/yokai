@@ -69,7 +69,7 @@ test('Yokai asks once before an agent runs in a folder, and remembers the answer
   /** A confirmation is a page of its own over the window. */
   const question = async (asked: Promise<Page>) => {
     const prompt = await asked;
-    await prompt.getByRole('dialog', { name: `Trust ${path.basename(workspace)}?` }).waitFor();
+    await prompt.getByRole('alertdialog', { name: `Trust ${path.basename(workspace)}?` }).waitFor();
     assert.equal(await prompt.getByRole('list', { name: 'Details' }).textContent(), workspace);
     return prompt;
   };
@@ -84,18 +84,20 @@ test('Yokai asks once before an agent runs in a folder, and remembers the answer
   let prompt = await question(asked);
   assert.equal(await prompt.getByRole('button', { name: 'Cancel' }).evaluate((button) => button === document.activeElement), true);
   // Focus on Cancel must not have scrolled the question away.
-  assert.equal(await prompt.getByRole('dialog').evaluate((dialog) => dialog.scrollTop), 0);
+  assert.equal(await prompt.getByRole('alertdialog').evaluate((dialog) => dialog.scrollTop), 0);
   await prompt.getByText('Cursor is about to start in this folder.').waitFor();
   const row = prompt.getByRole('button', { name: /40 MCP servers/ });
   assert.equal(await row.getAttribute('aria-expanded'), 'true');
   await prompt.getByText('server-0: never-run', { exact: true }).waitFor();
   await row.press('Enter');
-  assert.equal(await prompt.getByText('server-0: never-run', { exact: true }).count(), 0);
+  await prompt.getByText('server-0: never-run', { exact: true }).waitFor({ state: 'detached' });
   await row.press('Enter');
+  // Fully open again, so the dialog has more than it can show.
+  await prompt.waitForFunction(() => { const dialog = document.querySelector('[role="alertdialog"]')!; return dialog.scrollHeight > dialog.clientHeight + 300; });
   // The answers stay in reach however long the list is, and nothing shows below them.
   const agree = prompt.getByRole('button', { name: 'Trust folder' });
   assert.ok(await agree.evaluate((button) => {
-    const [bar, dialog] = [button.parentElement!.getBoundingClientRect(), button.closest('[role="dialog"]')!.getBoundingClientRect()];
+    const [bar, dialog] = [button.parentElement!.getBoundingClientRect(), button.closest('[role="alertdialog"]')!.getBoundingClientRect()];
     return dialog.bottom <= innerHeight && Math.abs(bar.bottom - dialog.bottom) <= 2;
   }));
   assert.equal(await prompt.evaluate(() => 'yokai' in window), false);

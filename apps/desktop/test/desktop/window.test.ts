@@ -199,8 +199,8 @@ test('the thread menu sits before the header panels and reaches the thread from 
   assert.equal(await dragging('[role="menu"], [role="menuitem"]'), 0);
   await page.keyboard.press('Escape');
   await choose('Delete thread');
-  await page.getByRole('dialog', { name: 'Delete thread?' }).waitFor();
-  assert.equal(await dragging('[role="dialog"], [role="dialog"] *'), 0);
+  await page.getByRole('alertdialog', { name: 'Delete thread?' }).waitFor();
+  assert.equal(await dragging('[role="alertdialog"], [role="alertdialog"] *'), 0);
   await page.keyboard.press('Escape');
 
   await choose('Copy title');

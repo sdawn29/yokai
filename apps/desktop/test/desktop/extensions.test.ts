@@ -51,7 +51,7 @@ test('extension credential controls expose the endpoint and open a confirmation 
   asked = application.waitForEvent('window');
   await page.keyboard.press('Enter');
   const prompt = await asked;
-  await prompt.getByRole('dialog', { name: 'Remove the saved token for fixture.credential?' }).waitFor();
+  await prompt.getByRole('alertdialog', { name: 'Remove the saved token for fixture.credential?' }).waitFor();
   assert.equal(await prompt.getByRole('list', { name: 'Details' }).textContent(), endpoint);
   await remove.and(page.locator('[aria-disabled="true"]')).waitFor();
   await prompt.getByRole('button', { name: 'Cancel' }).click();
@@ -296,7 +296,7 @@ test('desktop workbench trusts the sample on consent and runs its command, view 
     const asked = application.waitForEvent('window');
     await add.click();
     const prompt = await asked;
-    await prompt.getByRole('dialog', { name: 'Trust Hello Yokai?' }).waitFor();
+    await prompt.getByRole('alertdialog', { name: 'Trust Hello Yokai?' }).waitFor();
     const closed = prompt.waitForEvent('close');
     await prompt.getByRole('button', { name: choice }).click();
     await closed;
@@ -427,7 +427,7 @@ test('an extension view draws blocks and runs actions', { timeout: 60_000 }, asy
   const asked = application.waitForEvent('window');
   await main.getByRole('button', { name: 'Reset' }).click();
   const prompt = await asked;
-  await prompt.getByRole('dialog', { name: 'Reset the count?' }).waitFor();
+  await prompt.getByRole('alertdialog', { name: 'Reset the count?' }).waitFor();
   await prompt.getByRole('button', { name: 'Cancel' }).click();
   await main.getByText('Resets: 0').waitFor();
 

@@ -3,23 +3,26 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { externalAgentProvider, nativeAgentProvider } from '@yokai/workbench-contract';
 import type { ExternalAgentProvider, NativeAgentProvider } from '@yokai/workbench-contract';
-import { ArrowUpIcon, Button, ArrowRightIcon, ChevronRightIcon, EmptyState, IconButton, XIcon, PageHeading, SearchField, TerminalIcon, Tooltip, Notice, Loading } from '@yokai/ui';
+import {
+  ArrowUpIcon, Button, ArrowRightIcon, ChevronRightIcon, EmptyState, IconButton, XIcon, PageHeading, SearchField, TerminalIcon, Tooltip, Notice,
+  Loading, PlainButton,
+} from '@yokai/ui';
 import { WorkspaceFrame } from '../../app/workspace-frame';
 import { SidebarAction, SidebarGroupHeading } from '../../app/sidebar';
 import { paths } from '../../config/constants';
 import { useLayout } from '../../app/layout-state';
 import { onPhone, usePhone, workbenchClient } from '../../platform/client';
 import { useProjects } from '../projects';
+import { useShortcuts } from '../shortcuts/store';
 import { useSessionPreview } from '../sessions';
 import { CommitPromptField } from './components/commit-prompt-field';
 import { Devices } from './components/devices';
 import { InstructionsField } from './components/instructions-field';
 import { ModelDefaults } from './components/model-defaults';
-import { ProjectSettings } from './components/project-settings';
+import { NewProject, ProjectSettings } from './components/project-settings';
 import { ProvidersView } from './components/providers-view';
-import { SettingGroups } from './components/rows';
+import { SettingGroups, SettingSections } from './components/rows';
 import { SettingsSearch } from './components/settings-search';
-import { ShortcutSettings } from './components/shortcut-settings';
 import { TrustedFolders } from './components/trusted-folders';
 import { useWaitingUpdates } from './components/provider-updates';
 import { useUpdatesDialog } from './data/updates-dialog';
@@ -63,33 +66,32 @@ export function SettingsPage({ panel, provider }: { panel: SettingsPanel; provid
     <section className="page-content @container" aria-labelledby="settings-panel">
       {results ? <SettingsSearch query={results} onOpen={open} />
         : page === 'providers' ? <ProviderPanel title={title} selected={selected ?? 'claude'} />
-        : <Page key={page} page={page} projectId={projectId} openProject={Boolean(project)} onProject={setProjectId} />}
+        : <Page key={page} page={page} projectId={projectId} project={project?.name} onProject={setProjectId} />}
     </section>
   </WorkspaceFrame>;
 }
 
-function Page({ page, projectId, openProject, onProject }: { page: PageId; projectId?: string; openProject: boolean; onProject(id?: string): void }) {
+function Page({ page, projectId, project, onProject }: { page: PageId; projectId?: string; project?: string; onProject(id?: string): void }) {
   const { groups, message, error } = useSettingGroups(page);
+  const { overrides, resetAll } = useShortcuts();
   const shown = groups[page] ?? [];
+  const actions = page === 'shortcuts' ? <Button variant="secondary" disabled={Object.keys(overrides).length === 0} onClick={resetAll}>Reset all</Button>
+    : page === 'projects' && !project && workbenchClient.mode === 'desktop' ? <NewProject onCreated={onProject} /> : undefined;
 
   return <>
-    {!openProject && <PageHeading title={pages[page].title} id="settings-panel" description={pages[page].description} />}
+    <PageHeading title={project ?? pages[page].title} id="settings-panel" actions={actions}
+      description={project ? 'Overrides apply to threads in this project.' : pages[page].description} />
     {error && <Notice>{error.message}</Notice>}
-    <p role="status" className="text-xs text-muted empty:-mt-6">{message}</p>
-    {page === 'instructions' && <InstructionsField />}
-    {page === 'devices' && <Devices />}
-    {page === 'shortcuts' && <ShortcutSettings />}
-    {page === 'projects' && <ProjectSettings openId={projectId} onOpen={onProject} />}
-    {page === 'permissions' ? <>
-      <SettingGroups groups={shown.slice(0, 1)} />
-      <TrustedFolders />
-      <SettingGroups groups={shown.slice(1)} />
-    </> : page === 'defaults' ? <>
-      <SettingGroups groups={shown.slice(0, 1)} />
-      <ModelDefaults />
-      <SettingGroups groups={shown.slice(1)} />
-    </> : <SettingGroups groups={shown} />}
-    {page === 'instructions' && <CommitPromptField />}
+    <p role="status" className="text-xs text-muted empty:hidden">{message}</p>
+    <SettingSections>
+      {page === 'instructions' && <InstructionsField />}
+      {page === 'devices' && <Devices />}
+      {page === 'projects' && <ProjectSettings openId={projectId} onOpen={onProject} />}
+      <SettingGroups groups={page === 'threads' ? shown.slice(0, 1) : shown} />
+      {page === 'threads' && <><ModelDefaults /><SettingGroups groups={shown.slice(1)} /></>}
+      {page === 'permissions' && <TrustedFolders />}
+      {page === 'instructions' && <CommitPromptField />}
+    </SettingSections>
   </>;
 }
 
@@ -103,7 +105,7 @@ function SettingsNavigation({ page, selected, query, onQuery, onOpen }: {
     function focusSearch(event: KeyboardEvent) {
       if (event.key !== '/' || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       // Typed as text in a field, and a dialog keeps the keys pressed over it.
-      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="alertdialog"]')) return;
       event.preventDefault();
       search.current?.focus();
     }
@@ -118,10 +120,10 @@ function SettingsNavigation({ page, selected, query, onQuery, onOpen }: {
   const updatesLabel = updates.length === 1 ? '1 provider update' : `${updates.length} provider updates`;
 
   const updatesButton = updates.length > 0 && <Tooltip text={updatesLabel} side="right">
-    <button type="button" aria-label={updatesLabel} aria-haspopup="dialog" onClick={() => review(updates)}
+    <PlainButton aria-label={updatesLabel} aria-haspopup="dialog" onClick={() => review(updates)}
       className="ui-press absolute end-1 top-1 flex h-5.5 items-center gap-0.5 rounded-control border-0 bg-info-soft px-2 text-xs font-semibold text-info">
       <ArrowUpIcon size={12} />{updates.length}
-    </button>
+    </PlainButton>
   </Tooltip>;
 
   if (onPhone()) return <div className="phone-settings">

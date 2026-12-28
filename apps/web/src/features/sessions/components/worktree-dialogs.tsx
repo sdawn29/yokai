@@ -2,7 +2,7 @@ import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import type { AgentSessionView, ThreadWorktree } from '@yokai/workbench-contract';
-import { BranchIcon, Button, CircleCheckIcon, EmptyState, Loading, Modal, Notice, RetryIcon, TrashIcon, WorktreeIcon } from '@yokai/ui';
+import { BranchIcon, Button, CircleCheckIcon, EmptyState, Loading, Notice, RetryIcon, TrashIcon, WorktreeIcon, ConfirmDialog } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { useSessionPreview } from '../preview-state';
 
@@ -52,19 +52,16 @@ export function RemoveWorktree({ session }: { session: AgentSessionView }) {
   const block = found.data && worktreeBlock(found.data.repositories);
   const others = found.data?.others ?? 0;
   const failure = remove.error ?? found.error;
-  return <Modal title="Remove worktree?" open initialFocus="#remove-worktree-cancel" dismissible={!remove.isPending} onOpenChange={(next) => { if (!next) close(); }}>
+  return <ConfirmDialog title="Remove worktree?" open confirm="Remove" pending={remove.isPending} disabled={!found.data || Boolean(block) || running}
+    onCancel={close} onConfirm={() => remove.mutate()}
+    description="The thread and its messages stay. You can restore the worktree from it later.">
     <div className="mt-3 grid gap-3">
-      <p className="text-ui text-muted">The thread and its messages stay. You can restore the worktree from it later.</p>
       {!found.data ? !found.error && <Loading size="line">Reading the worktree</Loading>
         : block ? <Notice tone="caution" title={block.title}>{block.way}</Notice> : <WorktreeFacts repositories={found.data.repositories} />}
       {others > 0 && <Notice tone="caution" title={`${counted(others, 'other thread')} ${others === 1 ? 'uses' : 'use'} it too`}>{others === 1 ? 'It stops' : 'They stop'} until the worktree is restored.</Notice>}
       {failure && <Notice>{failure.message}</Notice>}
-      <div className="flex justify-end gap-2">
-        <Button id="remove-worktree-cancel" variant="secondary" disabled={remove.isPending} onClick={close}>Cancel</Button>
-        <Button variant="danger" disabled={!found.data || Boolean(block) || running || remove.isPending} onClick={() => remove.mutate()}>Remove</Button>
-      </div>
     </div>
-  </Modal>;
+  </ConfirmDialog>;
 }
 
 export const useRestoreWorktree = (sessionId: string) => useMutation({

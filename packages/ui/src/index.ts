@@ -4,10 +4,11 @@ export { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/r
 export { Progress, ProgressIndicator, ProgressTrack } from '@ui-sdk/react/progress';
 export { Button as BaseButton } from '@ui-sdk/react/button';
 export { createToaster, Toast, ToastClose, ToastRegion, ToastTitle } from '@ui-sdk/react/toast';
-export { Toggle } from '@ui-sdk/react/toggle';
+export { Toggle, ToggleGroup } from '@ui-sdk/react/toggle';
 export { Checkbox, CheckboxGroup, CheckboxIndicator } from '@ui-sdk/react/checkbox';
 export { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
 export { Button } from './button/button';
+export { PlainButton } from './button/plain-button';
 export { IconButton } from './icon-button/icon-button';
 export { Segments } from './segments/segments';
 export { Card } from './card/card';
@@ -22,6 +23,8 @@ export type { CommandMenuItem } from './command-menu/command-menu';
 export { ActionMenu } from './menu/menu';
 export type { ActionMenuChoice, ActionMenuItem } from './menu/menu';
 export { Modal } from './modal/modal';
+export { ConfirmDescription, ConfirmDialog } from './modal/confirm-dialog';
+export { Listbox, ListboxItem } from '@ui-sdk/react/listbox';
 export { Select } from './select/select';
 export type { SelectTone } from './select/select';
 export { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
@@ -42,6 +45,8 @@ export { SlashMenu, SlashMenuChoices, SlashMenuInput } from './slash-menu/slash-
 export type { SlashMenuChoice, SlashMenuField, SlashMenuFiles, SlashMenuGroup, SlashMenuItem } from './slash-menu/slash-menu';
 export { PickerChoices, PickerSlider, TabbedPicker } from './tabbed-picker/tabbed-picker';
 export type { PickerGroup, PickerItem } from './tabbed-picker/tabbed-picker';
+export { ColorField } from './color-field/color-field';
+export { RangeSlider } from './range-slider/range-slider';
 export { Switch, SwitchRow } from './switch/switch';
 export { EmptyState, PageGroup, PageHeading, StatusLabel } from './workbench/workbench';
 

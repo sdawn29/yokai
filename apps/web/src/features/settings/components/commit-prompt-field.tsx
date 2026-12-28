@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { defaultCommitPrompt, preferenceLimits } from '@yokai/workbench-contract';
-import { Button, TextareaField, Notice } from '@yokai/ui';
+import { Button, Textarea, Notice } from '@yokai/ui';
 import { usePreferences, useSetPreferences } from '../../../app/preferences';
+import { SettingSection } from './rows';
 
 /** The default is shown as text to edit. Saving it unchanged, or nothing, keeps following the default. */
 export function CommitPromptField() {
@@ -16,12 +17,13 @@ export function CommitPromptField() {
     else setDraft(undefined);
   }
 
-  return <div className="grid gap-1">
-    <TextareaField group label="Commit message prompt" rows={4} maxLength={preferenceLimits.commitPrompt} value={draft ?? saved} onValueChange={setDraft}
-      onBlur={() => { if (draft !== undefined) store(draft); }} />
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      {save.error ? <Notice form="line">{save.error.message}</Notice> : <p role="status" className="text-xs text-subtle">{draft !== undefined && draft !== saved ? 'Saved when you leave the field.' : 'Used when the agent writes a commit message. Sent with the changes you checked.'}</p>}
-      {commitPrompt && <Button onClick={() => { setDraft(undefined); save.mutate({ commitPrompt: '' }); }}>Use the default</Button>}
+  return <SettingSection label="Commit messages" id="settings-commit" note="Used when the agent writes one. Sent with the changes you checked."
+    action={commitPrompt && <Button variant="secondary" onClick={() => { setDraft(undefined); save.mutate({ commitPrompt: '' }); }}>Use the default</Button>}>
+    <div className="grid gap-1 py-2">
+      <Textarea aria-label="Commit message prompt" rows={4} maxLength={preferenceLimits.commitPrompt} value={draft ?? saved} onValueChange={setDraft}
+        onBlur={() => { if (draft !== undefined) store(draft); }} />
+      {save.error ? <Notice form="line">{save.error.message}</Notice>
+        : <p role="status" className="min-h-4 text-xs text-subtle">{draft !== undefined && draft !== saved && 'Saved when you leave the field.'}</p>}
     </div>
-  </div>;
+  </SettingSection>;
 }

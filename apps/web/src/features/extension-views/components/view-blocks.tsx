@@ -2,9 +2,12 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { turnPatches } from '@yokai/workbench-contract';
 import type { ViewAction, ViewBlock } from '@yokai/workbench-contract';
-import { ArrowRightIcon, BranchIcon, Button, Card, Checkbox, CheckboxIndicator, Chevron, ChevronLeftIcon, ClockIcon, CopyButton, FilesPanelIcon, FolderIcon, ListChecksIcon, MessageIcon, PencilIcon, RetryIcon, UserIcon, DiffIcon, EmptyState, FileTypeIcon,
-  FlatTabs, GlobeIcon, IconButton, Loading, Notice, PageGroup, PageHeading, SearchField, Segments, Select, Spinner, StatusLabel, SwitchRow,
-  TextareaField, TextField } from '@yokai/ui';
+import {
+  ArrowRightIcon, BranchIcon, Button, Card, Checkbox, CheckboxIndicator, Chevron, ChevronLeftIcon, ClockIcon, CopyButton, FilesPanelIcon,
+  FolderIcon, ListChecksIcon, MessageIcon, PencilIcon, RetryIcon, UserIcon, DiffIcon, EmptyState, FileTypeIcon, FlatTabs, GlobeIcon, IconButton,
+  Loading, Notice, PageGroup, PageHeading, SearchField, Segments, Select, Spinner, StatusLabel, SwitchRow, TextareaField, TextField, Collapsible,
+  CollapsiblePanel, CollapsibleTrigger, PlainButton,
+} from '@yokai/ui';
 import { diffLineStyle, MarkdownReply } from '../../sessions';
 import { blockKeys } from '../screen-state';
 import { RowTree } from './row-tree';
@@ -122,11 +125,11 @@ function List({ block, screen }: { block: Of<'list'>; screen: Screen }) {
           {block.selectable && <Checkbox aria-label={`Select ${row.title}`} checked={ticked.includes(row.id)}
             onCheckedChange={(on) => screen.setTicked(block.id, row.id, on === true)}><CheckboxIndicator /></Checkbox>}
           {row.open
-            ? <button type="button" disabled={screen.pending} aria-expanded={row.lines ? Boolean(row.diff) : undefined}
+            ? <PlainButton disabled={screen.pending} aria-expanded={row.lines ? Boolean(row.diff) : undefined}
               onClick={(event) => { if (event.detail <= 1) press(row); }}
               className="ui-press flex min-w-0 flex-1 basis-40 flex-wrap items-center gap-2 rounded-field border-0 bg-transparent p-0 text-start text-ink">
               <RowText row={row} loading={loading} />
-            </button>
+            </PlainButton>
             : <RowText row={row} />}
           <Actions actions={row.actions} screen={screen} row={{ list: block.id, id: row.id }} />
         </div>
@@ -158,7 +161,9 @@ function List({ block, screen }: { block: Of<'list'>; screen: Screen }) {
 }
 
 function Thread({ block }: { block: Of<'thread'> }) {
-  const [open, setOpen] = useState(!block.resolved);
+  const [chosen, setOpen] = useState(!block.resolved);
+  // An unresolved thread has no row to open it with, so it is always open.
+  const open = chosen || !block.resolved;
   const file = block.file && `${block.file}${block.line ? `:${block.line}` : ''}`;
   const title = <>
     <span className="min-w-0 flex-1 text-start">{file
@@ -166,11 +171,11 @@ function Thread({ block }: { block: Of<'thread'> }) {
       : <span className="text-xs text-muted">Not on a file</span>}</span>
     {block.resolved !== undefined && <StatusLabel indicator={block.resolved ? 'on' : 'attention'}>{block.resolved ? 'Resolved' : 'Unresolved'}</StatusLabel>}
   </>;
-  return <article className="ui-inset min-w-0 overflow-hidden">
-    {block.resolved ? <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-      className="ui-press ui-row w-full border-0 bg-transparent text-start text-ink hover:bg-raised">{title}<Chevron open={open} /></button>
+  return <Collapsible open={open} onOpenChange={setOpen} render={<article />} className="ui-inset min-w-0 overflow-hidden">
+    {block.resolved ? <CollapsibleTrigger
+      className="ui-press ui-row w-full border-0 bg-transparent text-start font-normal text-ink after:hidden hover:bg-raised">{title}<Chevron open={open} /></CollapsibleTrigger>
       : (file || block.resolved !== undefined) && <div className="ui-row">{title}</div>}
-    {open && <>
+    <CollapsiblePanel>
       {block.diff ? <DiffLines file={file ?? 'the change'} text={block.diff} />
         : block.outdated && <p className="rule-t m-0 px-3 py-2 text-xs text-subtle">Made on an earlier commit</p>}
       {block.comments.map((comment, index) => <div key={index} aria-busy={comment.sending} className={`grid gap-1 p-3 not-first:rule-t ${comment.sending ? 'opacity-60' : ''}`}>
@@ -178,8 +183,8 @@ function Thread({ block }: { block: Of<'thread'> }) {
         {comment.markdown ? <div className="min-w-0"><MarkdownReply text={comment.text} /></div>
           : <p className="m-0 whitespace-pre-wrap text-ui text-muted wrap-anywhere">{comment.text}</p>}
       </div>)}
-    </>}
-  </article>;
+    </CollapsiblePanel>
+  </Collapsible>;
 }
 
 function Field({ block, screen }: { block: Of<'field'>; screen: Screen }) {

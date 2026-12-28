@@ -33,7 +33,7 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   // Local models are turned off, so nothing in Settings offers them.
   for (const name of ['Ollama', 'LM Studio']) assert.equal(await allProviders.getByRole('link', { name }).count(), 0);
   assert.equal(await main.getByText('Local models').count(), 0);
-  assert.equal(await nav.getByRole('link').count(), 13);
+  assert.equal(await nav.getByRole('link').count(), 11);
   await allProviders.getByRole('link', { name: 'Codex', exact: true }).press('Enter');
   await main.getByRole('heading', { name: 'Codex', exact: true }).waitFor();
   assert.equal(await nav.getByRole('link', { name: 'Providers' }).getAttribute('aria-current'), 'true');
@@ -143,7 +143,7 @@ SCRIPT
     const asked = application.waitForEvent('window');
     await install.click();
     const prompt = await asked;
-    await prompt.getByRole('dialog', { name: 'Install Codex?' }).waitFor();
+    await prompt.getByRole('alertdialog', { name: 'Install Codex?' }).waitFor();
     assert.ok((await prompt.getByRole('list', { name: 'Details' }).textContent())?.includes(command));
     return prompt;
   };
@@ -184,7 +184,7 @@ esac
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   const main = page.getByRole('main');
   await openProviderPage(page, 'Claude Code');
-  await main.getByText('Version 1.0.0', { exact: true }).waitFor();
+  await main.getByText(/^1\.0\.0\. /).waitFor();
   const notice = page.getByRole('button', { name: '1 provider update' });
   assert.equal(await notice.count(), 0);
   await main.getByRole('button', { name: 'Check for updates' }).click();
@@ -194,7 +194,7 @@ esac
   const asked = application.waitForEvent('window');
   await dialog.getByRole('button', { name: 'Update', exact: true }).click();
   const prompt = await asked;
-  await prompt.getByRole('dialog', { name: 'Update Claude Code?' }).waitFor();
+  await prompt.getByRole('alertdialog', { name: 'Update Claude Code?' }).waitFor();
   await prompt.getByRole('button', { name: 'Update', exact: true }).click();
   await dialog.getByText('Updated', { exact: true }).waitFor();
   assert.equal((await readFile(path.join(profile, 'version'), 'utf8')).trim(), '2.0.0');
@@ -371,7 +371,7 @@ test('settings shape a new thread and a queued message, and clear trust and hist
   await button('Use the default').waitFor({ state: 'detached' });
   assert.equal(await commitPrompt.inputValue(), standard);
   await openSettings('Permissions');
-  await choose('Access level for new threads', 'Accept edits');
+  await page.getByRole('radiogroup', { name: 'Access level for new threads' }).getByRole('radio', { name: 'Accept edits' }).click();
   await openSettings('General');
   await page.getByRole('radio', { name: 'Queue' }).click();
   await page.getByRole('switch', { name: 'Confirm before deleting a thread' }).click();
@@ -389,11 +389,21 @@ test('settings shape a new thread and a queued message, and clear trust and hist
   const saved = async () => (JSON.parse(await readFile(path.join(profile, 'workbench', 'preferences.json'), 'utf8')) as { preferences: Preferences }).preferences;
   await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--color-canvas') === '#fafbf6');
   await openSettings('Appearance');
+  await button('Customize').click();
   // The three values change the theme as they are typed, and one that is not a color changes nothing.
   await page.getByRole('textbox', { name: 'Accent color as hex' }).fill('#1f6feb');
   await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--color-primary') === '#1f6feb');
   await page.getByRole('textbox', { name: 'Accent color as hex' }).fill('blue');
   assert.equal(await color('primary'), '#1f6feb');
+  // The swatch opens a picker of the app's own, whose handles work from the keyboard.
+  await page.getByRole('button', { name: 'Accent color', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: 'Accent color' });
+  await picker.getByRole('slider', { name: /hue/i }).press('ArrowRight');
+  await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--color-primary') !== '#1f6feb');
+  assert.match(await page.getByRole('textbox', { name: 'Accent color as hex' }).inputValue(), /^#[0-9a-f]{6}$/);
+  await page.keyboard.press('Escape');
+  await picker.waitFor({ state: 'hidden' });
+  await page.getByRole('textbox', { name: 'Accent color as hex' }).fill('#1f6feb');
   const line = await color('line');
   await page.getByRole('slider', { name: 'Contrast' }).fill('90');
   assert.notEqual(await color('line'), line);
@@ -429,7 +439,7 @@ test('settings shape a new thread and a queued message, and clear trust and hist
   await log.getByText(/Active mode is workspace-write/).waitFor();
   assert.equal(await page.getByText(/^Queued/).count(), 0);
 
-  await openSettings('Privacy and data');
+  await openSettings('Data and support');
   await button('Export: Export threads').click();
   await page.getByText('Exported 1 threads.').waitFor();
   const exported = (await readdir(workspace)).find((name) => name.startsWith('Yokai threads'));
@@ -440,16 +450,16 @@ test('settings shape a new thread and a queued message, and clear trust and hist
   await openSettings('Permissions');
   const revoke = page.getByRole('button', { name: `Revoke ${workspace}`, exact: true });
   await revoke.click();
-  await page.getByRole('dialog', { name: 'Revoke trust?' }).getByRole('button', { name: 'Revoke', exact: true }).click();
+  await page.getByRole('alertdialog', { name: 'Revoke trust?' }).getByRole('button', { name: 'Revoke', exact: true }).click();
   await revoke.waitFor({ state: 'detached' });
 
-  await openSettings('About');
+  await openSettings('Data and support');
   await button('Copy diagnostics').click();
   await page.getByRole('status').filter({ hasText: 'Copied' }).waitFor({ state: 'attached' });
   const diagnostics = await application.evaluate(({ clipboard }) => clipboard.readText());
   assert.ok(!diagnostics.includes(workspace) && !diagnostics.includes('show mode'));
 
-  await openSettings('Privacy and data');
+  await openSettings('Data and support');
   const asked = application.waitForEvent('window');
   await button('Delete: Delete all threads').click();
   const confirm = await asked;
@@ -463,7 +473,7 @@ test('settings shape a new thread and a queued message, and clear trust and hist
   await page.getByRole('link', { name: 'Home', exact: true }).click();
   await button('New thread').click();
   await page.getByRole('combobox', { name: 'Access', exact: true }).getByText('Auto', { exact: true }).waitFor();
-  await openSettings('About');
+  await openSettings('Data and support');
   const reset = application.waitForEvent('window');
   await button('Reset: Reset all settings').click();
   await (await reset).getByRole('button', { name: /^Reset/ }).click();

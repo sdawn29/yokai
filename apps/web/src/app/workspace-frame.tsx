@@ -84,7 +84,7 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
     function leave(event: KeyboardEvent) {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       // A menu, dialog or field keeps Escape for itself.
-      if (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable], [role="menu"], [role="dialog"]')) return;
+      if (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable], [role="menu"], [role="dialog"], [role="alertdialog"]')) return;
       setFull(false);
     }
     window.addEventListener('keydown', leave);

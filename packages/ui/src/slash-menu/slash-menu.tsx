@@ -10,6 +10,7 @@ import type { TriggerMenuController } from '@ui-sdk/react/trigger-menu';
 import { TokenInput, TokenInputEditor, TokenInputToken, fromText, toText } from '@ui-sdk/react/token-input';
 import type { TokenCodec, TokenInputValue } from '@ui-sdk/react/token-input';
 import { FileTypeIcon } from '../file-icons';
+import { PlainButton } from '../button/plain-button';
 import { FileMention } from '../file-mention';
 import { CheckIcon, ChevronRightIcon } from '../icons';
 
@@ -127,14 +128,14 @@ export function SlashMenuChoices({ choices, detail, footer }: {
         {choices.map((choice, index) => <div key={choice.id} className="contents">
           {choice.group && choice.group !== choices[index - 1]?.group &&
             <div className="px-2 pt-2 pb-1 text-caption font-semibold text-subtle">{choice.group}</div>}
-          <button type="button" tabIndex={-1} data-active={nav.inCard && nav.active === index ? '' : undefined}
+          <PlainButton tabIndex={-1} data-active={nav.inCard && nav.active === index ? '' : undefined}
             onPointerEnter={() => setPointed(choice)}
             onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
             onClick={(event) => { event.stopPropagation(); choose(choice); }}
             className={'ui-control flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-field border-0 px-2 text-start text-ui text-ink hover:bg-raised ' + (showing?.id === choice.id ? 'bg-raised' : 'bg-transparent')}>
             <span className="min-w-0 flex-1 truncate">{choice.name}</span>
             {choice.selected && <CheckIcon size={16} />}
-          </button>
+          </PlainButton>
         </div>)}
       </div>
       {footer && <div className="rule-t mt-1 px-2 py-2 text-caption text-subtle">{footer}</div>}

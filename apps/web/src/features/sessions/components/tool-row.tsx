@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { Actions, AgentToolCallView } from '@yokai/workbench-contract';
-import { ArrowRightIcon, Button, ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, ComposeIcon, CopyButton, FileTextIcon, FolderIcon, SearchIcon,
-  StatusLabel, TerminalIcon, WrenchIcon, FileTypeIcon, Notice, Loading } from '@yokai/ui';
+import {
+  ArrowRightIcon, Button, ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, ComposeIcon, CopyButton, FileTextIcon, FolderIcon,
+  SearchIcon, StatusLabel, TerminalIcon, WrenchIcon, FileTypeIcon, Notice, Loading, PlainButton,
+} from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { callKind } from '../call-groups';
 import { useTurnDetails } from '../data/turn-details';
@@ -125,10 +127,10 @@ export function ToolRow({ call, answer, scope, openFile, setDisclosure, within }
   const [file, another] = call.paths ?? [];
   // A file that was only read has nothing to unfold.
   if (call.kind === 'read' && call.status === 'completed' && file && !another && !call.bodyKey)
-    return <button type="button" className={`group/file ${row} hover:bg-raised hover:text-ink`} onClick={() => openFile(call.id, file.path)}>
+    return <PlainButton className={`group/file ${row} hover:bg-raised hover:text-ink`} onClick={() => openFile(call.id, file.path)}>
       {label}{meta}<span className="sr-only">Open file</span>
       <ArrowRightIcon size={12} className="shrink-0 text-subtle opacity-0 group-hover/file:opacity-100 group-focus-visible/file:opacity-100" />
-    </button>;
+    </PlainButton>;
   const hasDetails = call.bodyKey || ((call.kind === 'read' || call.kind === 'edit') && file) ||
     (call.kind === 'execute' && call.command);
   // A command still running or failed starts open until you choose otherwise.

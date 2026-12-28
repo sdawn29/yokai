@@ -239,7 +239,7 @@ test('a thread has a terminal that runs its shell in the project folder', { time
   await type('sleep 30');
   await page.waitForTimeout(400);
   await second.locator('[data-close]').click();
-  const confirm = page.getByRole('dialog', { name: 'Close terminal?' });
+  const confirm = page.getByRole('alertdialog', { name: 'Close terminal?' });
   await confirm.getByRole('button', { name: 'Cancel' }).click();
   await second.waitFor();
   await second.locator('[data-close]').click();

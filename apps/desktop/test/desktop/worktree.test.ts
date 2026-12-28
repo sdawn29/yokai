@@ -40,7 +40,7 @@ test('a thread starts in its own worktree, and deleting it warns about work left
   await writeFile(path.join(checkouts, id!, 'two.txt'), 'two\n');
   await page.locator('#thread-actions').click();
   await page.getByRole('menuitem', { name: 'Delete thread' }).click();
-  const confirm = page.getByRole('dialog', { name: 'Delete thread?' });
+  const confirm = page.getByRole('alertdialog', { name: 'Delete thread?' });
   await confirm.getByText('1 file is not committed').waitFor();
   if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.YOKAI_SCREENSHOTS, 'worktree-delete.png') });
   await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -165,7 +165,7 @@ test('a worktree is merged, removed and restored from its thread', { timeout: 90
   await writeFile(path.join(checkout, '.env'), 'A=1\n');
   await page.locator('#thread-actions').click();
   await page.getByRole('menuitem', { name: 'Remove worktree' }).click();
-  const confirm = page.getByRole('dialog', { name: 'Remove worktree?' });
+  const confirm = page.getByRole('alertdialog', { name: 'Remove worktree?' });
   await confirm.getByText('1 commit is not in main. yokai/tax stays in the repository with it.').waitFor();
   await confirm.getByText('Files Git ignores are deleted: .env').waitFor();
   await shoot('remove');

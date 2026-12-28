@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Project, ProjectOverride } from '@yokai/workbench-contract';
-import { Button, ChevronRightIcon, Modal, PageGroup, Notice, PageHeading, FolderIcon } from '@yokai/ui';
+import { Button, ChevronRightIcon, Notice, FolderIcon, ConfirmDialog } from '@yokai/ui';
 import { preferencesOptions, usePreferences, useSetPreferences } from '../../../app/preferences';
-import { workbenchClient } from '../../../platform/client';
 import { NewProjectDialog, projectFolderLabel, useProjects, useRemoveProject } from '../../projects';
 import { useAgentSnapshot } from '../../sessions';
+import { useShortcut } from '../../shortcuts';
 import { accessOptions, agentOptions } from '../data/use-setting-groups';
-import { Choice, SettingRows } from './rows';
+import { Choice, SettingEmpty, SettingRows, SettingSection } from './rows';
 
 const inherit = 'default';
 
@@ -17,24 +17,29 @@ export function ProjectSettings({ openId, onOpen }: { openId?: string; onOpen(id
   const project = projects.data?.find(({ id }) => id === openId);
   if (project) return <ProjectDetail project={project} onBack={() => onOpen(undefined)} />;
 
-  return <PageGroup label="Projects" id="settings-projects" action={workbenchClient.mode === 'desktop'
-    ? <NewProjectDialog onCreated={(added) => onOpen(added.id)} /> : undefined}>
-    {projects.data?.length ? <ul className="ui-list">{projects.data.map(({ id, name, folders }) => {
+  return <SettingSection label="All projects" id="settings-projects" hideLabel>
+    {projects.data?.length ? <SettingRows rows={projects.data.map(({ id, name, folders }) => {
       const threads = sessions.filter((session) => session.projectId === id).length;
-      return <li key={id}>
-        <button type="button" className="ui-list-link min-h-11 w-full cursor-pointer justify-between gap-3 border-0 bg-transparent text-start" onClick={() => onOpen(id)}>
-          <FolderIcon size={16} className="shrink-0 text-subtle" />
-          <span className="grid min-w-0 flex-1">
-            <span className="truncate text-ui font-medium">{name}</span>
-            <span className="truncate text-xs text-subtle">{folders.map(projectFolderLabel).join(', ')}</span>
-          </span>
-          <span className="shrink-0 text-xs text-subtle">{threads === 1 ? '1 thread' : `${threads} threads`}</span>
+      return {
+        id, label: name, description: folders.map(projectFolderLabel).join(', '), icon: <FolderIcon size={16} />, onOpen: () => onOpen(id),
+        control: <>
+          <span className="text-xs text-subtle">{threads === 1 ? '1 thread' : `${threads} threads`}</span>
           <ChevronRightIcon size={12} className="shrink-0 text-subtle" />
-        </button>
-      </li>;
-    })}</ul> : projects.error ? <Notice>{projects.error.message}</Notice>
-      : <p className="ui-list px-3 py-3 text-ui text-muted">No projects yet. Add one to give its threads shared folders.</p>}
-  </PageGroup>;
+        </>,
+      };
+    })} /> : projects.error ? <Notice>{projects.error.message}</Notice>
+      : <SettingEmpty>No projects yet. Add one to give its threads shared folders.</SettingEmpty>}
+  </SettingSection>;
+}
+
+/** Stands beside the page's title. */
+export function NewProject({ onCreated }: { onCreated(id: string): void }) {
+  const [open, setOpen] = useState(false);
+  useShortcut('project.new', () => setOpen(true));
+  return <>
+    <Button variant="secondary" aria-haspopup="dialog" onClick={() => setOpen(true)}>New project</Button>
+    <NewProjectDialog control={{ open, onClose: () => setOpen(false) }} onCreated={({ id }) => onCreated(id)} />
+  </>;
 }
 
 function ProjectDetail({ project, onBack }: { project: Project; onBack(): void }) {
@@ -53,42 +58,37 @@ function ProjectDetail({ project, onBack }: { project: Project; onBack(): void }
   const reset = (key: keyof ProjectOverride) => override[key] === undefined ? undefined : () => change({ [key]: undefined });
 
   return <>
-    <PageHeading title={project.name} id="settings-panel" description="Overrides apply to threads in this project." />
-    <PageGroup label="Folders" id="settings-project-folders">
-      <SettingRows rows={project.folders.map((folder) => ({ id: folder.id, label: projectFolderLabel(folder), control: null }))} />
-    </PageGroup>
-    <PageGroup label="Overrides" id="settings-project-overrides">
+    <SettingSection label="Folders" id="settings-project-folders">
+      <SettingRows rows={project.folders.map((folder) => ({ id: folder.id, label: projectFolderLabel(folder), icon: <FolderIcon size={16} /> }))} />
+    </SettingSection>
+    <SettingSection label="Overrides" id="settings-project-overrides">
       <SettingRows rows={[
-        { id: 'agent', label: 'Agent', description: 'Overrides Defaults.', reset: reset('agent'),
+        { id: 'agent', label: 'Agent', description: 'Overrides New threads.', reset: reset('agent'),
           control: <Choice label="Agent" value={agentOptions.find(({ value }) => value === override.agent)?.value ?? inherit} options={[{ value: inherit, label: 'Use default' }, ...agentOptions]}
             onChange={(value) => change({ agent: value === inherit ? undefined : value })} /> },
         { id: 'access', label: 'Access level', description: 'Overrides Permissions.', reset: reset('access'),
           control: <Choice label="Access level" value={override.access ?? inherit} options={[{ value: inherit, label: 'Use default' }, ...accessOptions]}
             onChange={(value) => change({ access: value === inherit ? undefined : value })} /> },
-        { id: 'planMode', label: 'Start in Plan mode', description: 'Overrides Defaults.', reset: reset('planMode'),
-          control: <Choice label="Start in Plan mode" value={override.planMode === undefined ? inherit : override.planMode ? 'on' : 'off'}
+        { id: 'planMode', label: 'Plan mode', description: 'Overrides New threads.', reset: reset('planMode'),
+          control: <Choice label="Plan mode" value={override.planMode === undefined ? inherit : override.planMode ? 'on' : 'off'}
             options={[{ value: inherit, label: 'Use default' }, { value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]}
             onChange={(value) => change({ planMode: value === inherit ? undefined : value === 'on' })} /> },
       ]} />
-    </PageGroup>
+    </SettingSection>
     {(remove.error || save.error) && <Notice>{(remove.error ?? save.error)!.message}</Notice>}
-    <PageGroup label="Project" id="settings-project-remove">
+    <SettingSection label="Project" id="settings-project-remove">
       <SettingRows rows={[{ id: 'remove', label: 'Remove project', description: 'Threads are kept. Folders are not touched.',
         control: <Button variant="danger" disabled={remove.isPending} aria-label="Remove project" onClick={() => setAsked(true)}>Remove</Button> }]} />
-    </PageGroup>
-    <Modal title={`Remove ${project.name}?`} open={asked} initialFocus="#remove-project-cancel" onOpenChange={setAsked}>
-      <p className="mt-3 text-ui text-muted">Its threads are kept without a project. Folders are not touched.</p>
-      <div className="mt-4 flex justify-end gap-2">
-        <Button id="remove-project-cancel" variant="secondary" onClick={() => setAsked(false)}>Cancel</Button>
-        <Button variant="danger" onClick={() => {
-          setAsked(false);
-          remove.mutate(project.id, { onSuccess: () => {
-            // Main drops the project's overrides with it.
-            void cache.invalidateQueries({ queryKey: preferencesOptions.queryKey });
-            onBack();
-          } });
-        }}>Remove project</Button>
-      </div>
-    </Modal>
+    </SettingSection>
+    <ConfirmDialog title={`Remove ${project.name}?`} open={asked} confirm="Remove project" onCancel={() => setAsked(false)}
+      onConfirm={() => {
+        setAsked(false);
+        remove.mutate(project.id, { onSuccess: () => {
+          // Main drops the project's overrides with it.
+          void cache.invalidateQueries({ queryKey: preferencesOptions.queryKey });
+          onBack();
+        } });
+      }}
+      description="Its threads are kept without a project. Folders are not touched." />
   </>;
 }

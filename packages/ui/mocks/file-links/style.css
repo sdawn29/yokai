@@ -1,0 +1,35 @@
+/* The app's own stylesheet, so tokens, replies and mentions are the real ones. */
+@import "../../../../apps/web/src/app/style.css";
+@source ".";
+
+body { margin: 0; }
+
+.file-link {
+  max-width: 100%;
+  text-align: start;
+  word-break: break-all;
+  color: var(--color-ink);
+}
+.file-link > svg {
+  position: relative;
+  top: -1px;
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-inline-end: 0.25em;
+  vertical-align: middle;
+}
+.file-link .file-line { color: var(--color-muted); font-variant-numeric: tabular-nums; }
+/* A label written as code is still one link, not a chip inside it. */
+.markdown-reply .file-link code { padding: 0; background: transparent; font: inherit; }
+
+.file-link[data-design="a"] { font-weight: 500; }
+.file-link[data-design="a"]:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+.file-link[data-design="b"] {
+  padding-inline: 4px;
+  border-radius: 6px;
+  corner-shape: squircle;
+  background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+}
+.file-link[data-design="b"]:hover { background: color-mix(in srgb, var(--color-ink) 16%, transparent); }

@@ -3,7 +3,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { toJsxRuntime } from 'hast-util-to-jsx-runtime';
 import type { Components } from 'hast-util-to-jsx-runtime';
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
-import { CheckIcon, ChevronRightIcon, FileTypeIcon, InfoIcon, TriangleAlertIcon } from '@yokai/ui';
+import { CheckIcon, ChevronRightIcon, FileTypeIcon, InfoIcon, TriangleAlertIcon, PlainButton } from '@yokai/ui';
 import { workbenchClient } from '../../../../platform/client';
 import { useStreamedText } from '../streamed-text';
 import { splitBlocks } from './blocks';
@@ -36,10 +36,10 @@ function ReplyLink({ href, id, children }: { href?: string; id?: string; childre
   </>;
   const file = href && openFile ? fileTarget(href) : undefined;
   if (!file) return <span>{children}</span>;
-  return <button type="button" className="reply-file" title={file.line ? `${file.path}, line ${file.line}` : file.path}
+  return <PlainButton className="reply-file" title={file.line ? `${file.path}, line ${file.line}` : file.path}
     onClick={() => openFile!(file.path, file.line)}>
     <FileTypeIcon path={file.path} />{children}
-  </button>;
+  </PlainButton>;
 }
 
 type CodeProps = { className?: string; children?: ReactNode };

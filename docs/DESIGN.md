@@ -158,7 +158,7 @@ Controls are 28 px tall, sidebar rows 30 px, fields 32 px, and the composer's co
 | Level | Treatment | Use |
 |---|---|---|
 | 0 · flat | A fill step, no border | Pages, docked panes, the tool runner's input and result panels |
-| 1 · grouped | A 1 px `line` hairline around the group and between its rows | Settings groups, contribution lists, setup steps, recent runs |
+| 1 · grouped | A 1 px `line` hairline around the group and between its rows | Contribution lists, setup steps, recent runs |
 | 2 · floating | `panel` fill, `edge` hairline, `shadow-overlay`, backdrop blur | Menus, popovers, dialogs, tooltips, toasts, the model picker |
 
 ## Components
@@ -177,11 +177,12 @@ Use these from `@yokai/ui`. Each wraps a UI SDK primitive; follow the `ui-sdk` s
 - At most one primary button per screen.
 - A disabled button keeps its shape at reduced opacity and says why beside it, such as *Open Yokai desktop to run tools*.
 - `IconButton` is every button that is only an icon: 28 × 28 px with a 16 px icon. Its `label` is its name and its tooltip; `shortcut` adds the key, `danger` the danger tint and `dot` a mark that something waits. `aria-pressed` and `data-open` take the `selected` fill. A feature never sizes its own.
+- `PlainButton` is a button that draws itself: a row, a chip, a file named in text. It has no look of its own. No screen uses a bare `<button>`.
 - A dialog's buttons sit at the end: **Cancel** (secondary), then the actions, the main one last.
 
 ### Icons
 
-Icons are 16 px. Only chevrons and small status shapes are 12 px. One glyph has one meaning: people for subagents, a fork for **Fork conversation**, a branch for Git, a box for **Archive**, a palette for Appearance, layers for Defaults, a shield with a keyhole for Permissions, a lock for Privacy.
+Icons are 16 px. Only chevrons and small status shapes are 12 px. One glyph has one meaning: people for subagents, a fork for **Fork conversation**, a branch for Git, a box for **Archive**, a palette for Appearance, layers for New threads, a shield with a keyhole for Permissions, a lock for Data and support.
 
 ### Fields and choices
 
@@ -189,6 +190,8 @@ Icons are 16 px. Only chevrons and small status shapes are 12 px. One glyph has 
 - An error draws a danger hairline around the field and a danger message under it.
 - `SegmentedControl` (and `PickerChoices` in the model picker) chooses between two to four options: an `inset` track with the selected segment in `selected` and semibold.
 - `PickerSlider` chooses along an ordered scale, such as effort, as one segment per level: the chosen one `ink`, lower ones `subtle`, higher ones `edge`. It sits in the model picker's settings pane beside the list ([mock](mocks/model-picker.html#J)).
+- `RangeSlider` sets a number on a continuous scale, such as Contrast, with the number beside it.
+- `ColorField` is a color as a 28 px swatch and as hex text. The swatch opens a picker with a square for shade and a bar for hue ([mock](mocks/color-fields.html), design A). Its handles show their color, so keyboard focus there is an `ink` line instead of a fill. The browser's own color, range and other controls are not used.
 - `Switch` and `SwitchRow` change settings that apply at once.
 - `Select` and `ActionMenu` open floating lists; a control in the composer's row has no chevron. A choice on a filled control, as in Settings, and the dropdowns that sit among plain text in **Changes** show a 12 px `Chevron`.
 - `Segments` is the ready-made segmented control for short text choices. `SearchField` is 28 px in a sidebar or pane and 32 px on a page (`page`).
@@ -238,6 +241,8 @@ An approval is not a tinted notice. It is a flat `sidebar` panel where only the 
 ### Overlays
 
 `Modal`, `ActionMenu`, `Select`, `CommandMenu`, `HoverCard`, `Tooltip` and the `TabbedPicker` share the level 2 surface. Popups scale in from their trigger and skip the motion when reduced motion is requested.
+
+`ConfirmDialog` asks before something that is hard to undo: a title, what agreeing does, **Cancel** and one button named for the action. It is an alert dialog, so focus starts on Cancel, a press outside does not close it, and on a phone it stays a centred panel instead of a sheet. `Modal` is for forms and for questions with more than two answers.
 
 ### Activity and tool calls
 
@@ -326,10 +331,17 @@ Mock: `docs/mocks/extensions.html`. The breadcrumb is **Extensions / Installed**
 
 ### Settings
 
+Mock: `docs/mocks/settings-redesign.html`, design A.
+
 - Settings has its own sidebar: **Back to app**, a settings search, and pages in groups; **Providers** is under Agents.
-- **Providers** is a list and a detail side by side in one hairline box, stacking in a narrow pane. The page header counts the ready providers, says when versions were checked and offers **Check for updates**; a **Notify me about updates** switch row follows.
+- A page is flat sections with a hairline above each and between its rows, never a box (`SettingSection` and `SettingRows` in `rows.tsx`). A section's name and note stand in a 160 px column beside its rows, and above them below 672 px of page.
+- A row's first line is 28 px, the height of a control, so the section's name, the row's name and its control share one line. The description goes under the name, and only when it adds something. Controls share the right edge.
+- A changed value has a reset icon button beside its name, so no control moves when a value changes.
+- What cannot be undone sits in its own section at the end of **Data and support**.
+- On a phone each section's rows are one filled group.
+- **Providers** is a list and a detail side by side with a hairline between them, stacking in a narrow pane. The page header counts the ready providers. **Updates** follows, with the **Notify me about updates** switch, when versions were checked and **Check for updates**.
 - The list groups **Agents** and, while they are offered, **Local models**. Each row is the provider mark, the name and a bare status label, at least 48 px tall, with no switch or chevron.
-- The detail has a 40 px emblem, the name, one line about it and its switch. When something stands between the provider and a thread, one panel says so with a single primary action: **Install**, **Sign in**, **Get model** or **Open download page**. **Updates**, **Executable** or **Connection**, and **Install command** follow, separated by rules. Progress is text, never a bar.
+- The detail has a 32 px emblem, the name, one line about it and its switch. When something stands between the provider and a thread, one panel says so with a single primary action: **Install**, **Sign in**, **Get model** or **Open download page**. **Version** or **Install command**, then **Executable** or **Connection**, follow as rows. Progress is text, never a bar.
 - Waiting updates put a dot on **Settings** in the bottom bar, and a tinted count beside **Providers** in Settings. The count opens a dialog that lists each version change and command, with **Later** and **Update** or **Update all**.
 
 ### Search
@@ -368,7 +380,7 @@ The audit's changes are all in the code as of December 2026:
 4. **Status.** `StatusLabel` has a `running` indicator and a `tint` option. Extensions, tools and providers use tinted labels; turn activity and tool call rows use bare ones.
 5. **Flatness.** `.ui-surface` is a fill with no border and `ui-list` is a hairline group with no fill. Preview headers use a hairline instead of a second fill.
 6. **Spacing.** Pages use a 32 px inset (16 px when narrow), 24 px from the header and 760 px of content; the tool runner allows 960 px.
-7. **Settings.** The sidebar holds a settings search and pages grouped App, Agents, Workspace and System. Rows sit in boxed `ui-list` groups with the label and description at the start and the control, with **Reset** when changed, at the end. Providers stays one combined list with a kind filter, and provider pages open from it under **Settings / Providers**. A light theme swaps the same tokens under `data-theme="light"`.
+7. **Settings.** The sidebar holds a settings search and pages grouped App, Agents, Workspace and System. Provider pages open under **Settings / Providers**. The boxed groups of this pass were later replaced by flat sections, described under Settings. A light theme swaps the same tokens under `data-theme="light"`.
 8. **Composer.** The box holds **+**, the message and Send, with a row of quiet controls (`ui-chip`) under it and outlined buttons for where a new thread runs above. `/` opens a short command menu (`SlashMenu`, 17rem) at the start of the draft or after any space, so it works in the middle of a message: up to three skills, then Model, Effort, Context, Access and Plan mode (each only when the agent offers it, with the current value at the row's end and its levels in the card, applied on click), Project, New thread and extension commands with their shortcuts, then All commands. A row with a chevron opens a rounded card on its right while highlighted: a skill's description (read from its file when pointed at), for Model, the models of every agent (the agent in use first, the current one checked) that switch the thread when clicked; Enter on Model still opens the full picker; or, for All skills and All commands, the full list with the description of the one in focus in a second rounded card beside it. Typing replaces the menu with matching commands in one grouped list. From the keyboard, Right enters the card of the highlighted row, Up and Down move inside it (the active choice is announced), Enter or Tab picks, and Left or Escape returns to the list. The cards hide below 44rem.
 9. **Empty and preview states.** `EmptyState` is flat with an icon tile; preview-only commands say why they are unavailable.
 

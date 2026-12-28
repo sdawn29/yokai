@@ -1,9 +1,8 @@
 import { agentProviderNames, externalAgentProvider } from '@yokai/workbench-contract';
 import type { ExternalAgentProvider } from '@yokai/workbench-contract';
-import { PageGroup } from '@yokai/ui';
 import { usePreferences, useSetPreferences } from '../../../app/preferences';
-import { useAgentSnapshot, useModelChoices } from '../../sessions';
-import { Choice, SettingRows } from './rows';
+import { AgentLogo, useAgentSnapshot, useModelChoices } from '../../sessions';
+import { Choice, SettingEmpty, SettingRows, SettingSection } from './rows';
 import type { SettingRow } from './rows';
 
 const none = 'agent-default';
@@ -35,7 +34,7 @@ export function ModelDefaults() {
       ?? (catalog?.current === chosen.modelId ? catalog.effort?.options : undefined));
     const listed = catalog?.options.map(({ id, name }) => ({ value: id, label: name })) ?? [];
     return {
-      id: provider, label: name,
+      id: provider, label: name, icon: <AgentLogo provider={provider} size={16} />,
       description: catalog ? undefined : 'Loading its models',
       reset: chosen ? () => choose(provider) : undefined,
       control: <div className="flex flex-wrap justify-end gap-1">
@@ -50,7 +49,7 @@ export function ModelDefaults() {
     };
   });
 
-  return <PageGroup label="Model and effort by agent" id="settings-models">
-    {rows.length ? <SettingRows rows={rows} /> : <p className="ui-list px-3 py-3 text-ui text-muted">Set up an agent under Providers to choose its model.</p>}
-  </PageGroup>;
+  return <SettingSection label="Model by agent" id="settings-models">
+    {rows.length ? <SettingRows rows={rows} /> : <SettingEmpty>Set up an agent under Providers to choose its model.</SettingEmpty>}
+  </SettingSection>;
 }

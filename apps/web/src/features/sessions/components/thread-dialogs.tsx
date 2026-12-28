@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Button, Loading, Modal, TextField, Notice } from '@yokai/ui';
+import { Button, Loading, Modal, TextField, Notice, ConfirmDialog } from '@yokai/ui';
 import type { AgentSessionView } from '@yokai/workbench-contract';
 import { usePreferences } from '../../../app/preferences';
 import { paths } from '../../../config/constants';
@@ -55,11 +55,10 @@ function DeleteThread({ session, open }: { session: AgentSessionView; open: bool
     if (!confirmDelete && !running && remove.isIdle) void deleteThread();
   });
 
-  return <Modal title="Delete thread?" open={confirmDelete || Boolean(remove.error)} initialFocus="#delete-thread-cancel"
-    finalFocus="#thread-actions" dismissible={!remove.isPending} onOpenChange={(next) => { if (!next) setDeleteRequest(undefined); }}>
-    <p className="mt-3 text-ui text-muted wrap-anywhere">
-      “{session.title}” and its saved messages will be permanently deleted.{worktree ? '' : ' Project files stay on disk.'}
-    </p>
+  return <ConfirmDialog title="Delete thread?" open={confirmDelete || Boolean(remove.error)} confirm="Delete" finalFocus="#thread-actions"
+    pending={remove.isPending} disabled={running || Boolean(worktree && found.isPending)}
+    onCancel={() => setDeleteRequest(undefined)} onConfirm={() => { void deleteThread(); }}
+    description={<>“{session.title}” and its saved messages will be permanently deleted.{worktree ? '' : ' Project files stay on disk.'}</>}>
     {worktree && <div className="mt-3">
       {found.error ? <Notice title="The worktree could not be read">{found.error.message}</Notice>
         : !found.data ? <Loading size="line">Reading the worktree</Loading>
@@ -68,11 +67,7 @@ function DeleteThread({ session, open }: { session: AgentSessionView; open: bool
         : <WorktreeFacts repositories={found.data.repositories} />}
     </div>}
     {remove.error && <Notice className="mt-3">{remove.error.message}</Notice>}
-    <div className="mt-4 flex justify-end gap-2">
-      <Button id="delete-thread-cancel" variant="secondary" disabled={remove.isPending} onClick={() => setDeleteRequest(undefined)}>Cancel</Button>
-      <Button variant="danger" disabled={remove.isPending || running || Boolean(worktree && found.isPending)} onClick={() => { void deleteThread(); }}>Delete</Button>
-    </div>
-  </Modal>;
+  </ConfirmDialog>;
 }
 
 function RenameThread({ session }: { session: AgentSessionView }) {

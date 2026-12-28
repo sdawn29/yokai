@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { GitAction, GitRepository, WorkspaceScope } from '@yokai/workbench-contract';
 import { ActionMenu, ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, BaseButton, Button, CheckIcon, Checkbox, CheckboxIndicator, Chevron, EllipsisIcon,
-  DiffIcon, FolderIcon, FolderOpenIcon, ForkIcon, GlobeIcon, LayersIcon, MergeIcon, Modal, PullIcon, StatusLabel, UnstashIcon } from '@yokai/ui';
+  DiffIcon, FolderIcon, FolderOpenIcon, ForkIcon, GlobeIcon, LayersIcon, MergeIcon, PullIcon, StatusLabel, UnstashIcon, ConfirmDialog } from '@yokai/ui';
 import type { ActionMenuItem } from '@yokai/ui';
 import { BranchControl } from './branch-control';
 import { CommitBox, NewBranchDialog, useCommit } from './commit-box';
@@ -146,13 +146,9 @@ export function FolderSection({ scope, repo, title, parent, primary, files, open
     </div>
     {shown && files.map((file) => renderFile(file, { included: committable ? included(file) : undefined, busy, onDiscard: () => setDiscarding(file) }))}
     <NewBranchDialog open={namingBranch} onClose={() => setNamingBranch(false)} onCommit={(name) => { setNamingBranch(false); void submit({ newBranch: name }); }} />
-    <Modal title="Discard changes?" open={Boolean(discarding)} onOpenChange={(next) => { if (!next) setDiscarding(undefined); }}>
-      <p className="mt-2 text-ui text-muted wrap-anywhere">Your uncommitted changes to {discarding?.name} are removed.
-        {discarding?.status === 'A' ? ' The file goes to the Trash.' : ' This cannot be undone.'}</p>
-      <div className="mt-4 flex justify-end gap-2">
-        <Button variant="secondary" onClick={() => setDiscarding(undefined)}>Cancel</Button>
-        <Button variant="danger" onClick={() => { run({ type: 'discard', paths: [discarding!.path] }); setDiscarding(undefined); }}>Discard</Button>
-      </div>
-    </Modal>
+    <ConfirmDialog title="Discard changes?" open={Boolean(discarding)} confirm="Discard" onCancel={() => setDiscarding(undefined)}
+      onConfirm={() => { run({ type: 'discard', paths: [discarding!.path] }); setDiscarding(undefined); }}
+      description={<>Your uncommitted changes to {discarding?.name} are removed.
+        {discarding?.status === 'A' ? ' The file goes to the Trash.' : ' This cannot be undone.'}</>} />
   </section>;
 }

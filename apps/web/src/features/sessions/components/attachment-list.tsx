@@ -1,4 +1,4 @@
-import { FileTypeIcon, IconButton, XIcon } from '@yokai/ui';
+import { FileTypeIcon, IconButton, XIcon, PlainButton } from '@yokai/ui';
 import type { AttachedFile } from '@yokai/workbench-contract';
 import type { MouseEvent } from 'react';
 import { reducedMotion } from '../../../app/motion';
@@ -33,11 +33,11 @@ export function AttachmentList({ items, onRemove, className = '' }: { items: Att
       const title = `${item.name} · ${size(item.size)}`;
       if (item.thumbnail) return <li key={`${index} ${item.name}`} title={title} className="attachment-chip relative min-w-0">
         <img src={item.thumbnail} alt={item.name} className="block h-14 w-20 rounded-control border border-solid border-line object-cover" />
-        {/* A plain button: the library's icon buttons are a fixed, larger square. */}
-        {onRemove && <button type="button" aria-label={`Remove ${item.name}`} onClick={remove}
+        {/* A plain button: the shared's icon buttons are a fixed, larger square. */}
+        {onRemove && <PlainButton aria-label={`Remove ${item.name}`} onClick={remove}
           className="ui-press absolute -end-1.5 -top-1.5 flex size-5 items-center justify-center rounded-md border-0 bg-selected p-0 text-ink hover:bg-raised">
           <XIcon size={12} />
-        </button>}
+        </PlainButton>}
       </li>;
       return <li key={`${index} ${item.name}`} title={title} className={`attachment-chip flex h-8 min-w-0 max-w-64 items-center rounded-control pe-0.5 text-xs ${onRemove ? 'bg-selected' : 'bg-raised'}`}>
         <span className="flex min-w-0 items-center gap-2 px-2">

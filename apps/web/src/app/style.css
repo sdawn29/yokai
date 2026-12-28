@@ -76,7 +76,7 @@
     user-select: none;
   }
   /* Menus and dialogs opened from a header are drawn inside it, so they give their pixels back too. */
-  .workspace-shell[data-native-traffic-lights="true"] :is(.sidebar-toolbar, .workspace-header) :is(button, [role="menu"], [role="dialog"]),
+  .workspace-shell[data-native-traffic-lights="true"] :is(.sidebar-toolbar, .workspace-header) :is(button, [role="menu"], [role="dialog"], [role="alertdialog"]),
   .workspace-shell[data-native-traffic-lights="true"] .sidebar-resize {
     -webkit-app-region: no-drag;
   }
@@ -138,6 +138,8 @@
   .utility-pane { @apply rule-t relative min-w-0 bg-canvas; grid-column: 2; }
   /* Every page sits in the middle of the workspace: 32 px inset (16 px when narrow), 24 px between sections, 760 px of readable content. */
   .page-content { @apply mx-auto flex w-full flex-auto shrink-0 max-w-[51.5rem] flex-col gap-6 px-4 py-6 md:px-8; }
+  /* A provider beside the list of them. */
+  @container (min-width: 42rem) { .provider-detail { border-inline-start: var(--ui-rule-width) solid var(--color-line); } }
   .section-heading { @apply flex min-h-6 items-center justify-between gap-1 px-2 pt-3 pb-0.5; }
   .section-link {
     @apply flex min-h-[1.875rem] min-w-0 items-center gap-2 rounded-control border-0 bg-transparent px-2 py-1 text-ui text-ink no-underline
@@ -580,16 +582,6 @@
   [data-mood="completed"] { animation: spirit-reaction 1400ms var(--ease-out) both, spirit-nod var(--motion-slow) ease-in-out 160ms; }
 }
 
-/* The two native inputs of a color theme, in Settings. */
-.color-swatch {
-  appearance: none; flex-shrink: 0; width: var(--spacing-control); height: var(--spacing-control); padding: 0; border: 0;
-  border-radius: var(--radius-control); background: none; cursor: pointer;
-}
-.color-swatch::-webkit-color-swatch-wrapper { padding: 0; }
-.color-swatch::-webkit-color-swatch { border: 1px solid var(--color-edge); border-radius: var(--radius-control); corner-shape: squircle; }
-.color-swatch:focus-visible::-webkit-color-swatch { border-color: var(--color-ink); }
-.contrast-slider { width: 11rem; height: var(--spacing-control); accent-color: var(--color-primary); }
-
 /* xterm.js paints this black, which shows as a line beside the terminal in a light theme. */
 .xterm .xterm-viewport { background-color: transparent; }
 
@@ -734,7 +726,7 @@
   .phone-face > svg { animation: none; }
   .phone-face:active, .phone-thread:has(> a:active), .phone-row:active { background: color-mix(in oklab, var(--color-ink) 5%, transparent); }
   .phone-chips { display: flex; gap: 0.5rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 0.75rem 1.25rem; }
-  .phone-chips > * { flex-shrink: 0; border-radius: var(--radius-control); background: color-mix(in oklab, var(--color-ink) 6%, transparent); color: var(--color-muted); }
+  .phone-chip, .phone-chips > button { flex-shrink: 0; border-radius: var(--radius-control); background: color-mix(in oklab, var(--color-ink) 6%, transparent); color: var(--color-muted); }
   .phone-chip { min-height: 2.75rem; border: 0; padding-inline: 0.75rem; font-size: var(--text-xs); }
   .phone-chip[aria-pressed="true"] { background: var(--color-ink); color: var(--color-canvas); font-weight: 600; }
   .phone-thread { display: flex; align-items: flex-start; padding-inline: 1.25rem 0.25rem; }
@@ -775,13 +767,19 @@
   .phone-settings a:active { background: color-mix(in oklab, var(--color-ink) 8%, transparent); }
   .phone-settings li > button { inset-block-start: 0.75rem; inset-inline-end: 2.5rem; }
   .phone-settings .page-content { padding: 0; }
-  .workspace-shell:has(.phone-settings) .page-content .ui-list { border: 0; background: color-mix(in oklab, var(--color-ink) 5%, transparent); }
-  .workspace-shell:has(.phone-settings) .page-content .ui-row { min-height: 3rem; padding-inline: 1rem; }
+  .workspace-shell:has(.phone-settings) .page-content :is(.setting-section, .provider-rows) { border: 0; }
+  .workspace-shell:has(.phone-settings) .page-content .setting-section [role="radiogroup"][aria-label="Access level for new threads"] { margin-inline: 0; padding: 0.5rem; border-radius: var(--radius-surface); background: color-mix(in oklab, var(--color-ink) 5%, transparent); }
+  .workspace-shell:has(.phone-settings) .page-content .setting-empty { padding-inline: 1rem; }
+  .workspace-shell:has(.phone-settings) .page-content .setting-rows { overflow: hidden; border-radius: var(--radius-surface); background: color-mix(in oklab, var(--color-ink) 5%, transparent); }
+  .workspace-shell:has(.phone-settings) .page-content .setting-row { padding-inline: 1rem; }
+  .workspace-shell:has(.phone-settings) .page-content .setting-heading { padding-inline: 1rem; padding-block-end: 0.5rem; }
+  /* A row inside another, such as the theme's own colors, sits on the fill already there. */
+  .workspace-shell:has(.phone-settings) .page-content .setting-rows .setting-rows { overflow: visible; background: transparent; }
+  .workspace-shell:has(.phone-settings) .page-content .setting-rows .setting-row .setting-row { padding-inline: 0; }
   /* A switch or a short choice stays beside its words. */
-  .workspace-shell:has(.phone-settings) .page-content .ui-row > .basis-56 { flex-basis: 10rem; }
+  .workspace-shell:has(.phone-settings) .page-content .setting-words { flex-basis: 10rem; }
   /* The shared menu button's width is for the desktop's small text. */
-  .workspace-shell:has(.phone-settings) .page-content .ui-row [data-slot="select-trigger"] { max-width: 100%; }
-  .workspace-shell:has(.phone-settings) .page-content .ui-group-label { padding-inline: 1rem; }
+  .workspace-shell:has(.phone-settings) .page-content .setting-row [data-slot="select-trigger"] { max-width: 100%; }
 
   /* The right room: a view that fills it, under the header and the dock. */
   .phone-view { position: absolute; inset: 0; display: flex; flex-direction: column; padding-top: var(--phone-head); }

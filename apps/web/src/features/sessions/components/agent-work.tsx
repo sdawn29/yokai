@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { ArrowDownIcon, ArrowRightIcon, BrainIcon, SubagentsIcon, Button, Card, ChevronLeftIcon, ChevronRightIcon, ComposeIcon, CopyButton,
-  EmptyState, FileTextIcon, SearchIcon, StatusLabel, StopIcon, TerminalIcon, WrenchIcon, IconButton, Notice } from '@yokai/ui';
+import {
+  ArrowDownIcon, ArrowRightIcon, BrainIcon, SubagentsIcon, Button, Card, ChevronLeftIcon, ChevronRightIcon, ComposeIcon, CopyButton, EmptyState,
+  FileTextIcon, SearchIcon, StatusLabel, StopIcon, TerminalIcon, WrenchIcon, IconButton, Notice, PlainButton,
+} from '@yokai/ui';
 import { groupWorkSteps, isCurrentStep, isWorkTool, summarizeWorkSteps } from '@yokai/workbench-contract';
 import type { AgentWork, AgentWorkStep } from '@yokai/workbench-contract';
 import { onPhone, workbenchClient } from '../../../platform/client';
@@ -81,8 +83,8 @@ function Result({ text, expanded, onToggle }: { text: string; expanded: boolean;
   const long = text.length > 280 || text.split('\n').length > resultLines;
   return <div className="grid min-w-0 gap-1">
     <div className={expanded || !long ? '' : 'line-clamp-4 overflow-hidden'}><MarkdownReply text={text} /></div>
-    {long && <button type="button" onClick={onToggle} aria-expanded={expanded}
-      className="justify-self-start rounded-control px-1 text-info hover:bg-raised">{expanded ? 'Show less' : 'Show more'}</button>}
+    {long && <PlainButton onClick={onToggle} aria-expanded={expanded}
+      className="justify-self-start rounded-control px-1 text-info hover:bg-raised">{expanded ? 'Show less' : 'Show more'}</PlainButton>}
   </div>;
 }
 

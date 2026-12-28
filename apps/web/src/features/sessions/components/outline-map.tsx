@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@yokai/ui';
+import { HoverCard, HoverCardContent, HoverCardTrigger, PlainButton } from '@yokai/ui';
 
 type Heading = { element: HTMLElement; text: string; depth: number };
 
@@ -57,11 +57,11 @@ export function OutlineMap({ scroller, text }: { scroller: RefObject<HTMLElement
     <HoverCardContent side="left">
       <ul role="list" className="p-1">
         {headings.map((heading, index) => <li key={index}>
-          <button type="button" aria-current={index === current || undefined} onClick={() => { pick(index); heading.element.scrollIntoView({ block: 'start' }); }}
+          <PlainButton aria-current={index === current || undefined} onClick={() => { pick(index); heading.element.scrollIntoView({ block: 'start' }); }}
             className={`flex min-h-control w-full items-center gap-2 rounded-control pe-2 text-start text-ui hover:bg-raised aria-[current]:bg-selected ${indent[heading.depth]} ${heading.depth ? 'text-muted' : ''}`}>
             <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ui-round ${index === current ? 'bg-ink' : ''}`} />
             <span className="min-w-0 py-1">{heading.text}</span>
-          </button>
+          </PlainButton>
         </li>)}
       </ul>
     </HoverCardContent>

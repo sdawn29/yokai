@@ -1,30 +1,24 @@
 import { useState } from 'react';
-import { Button, Modal, PageGroup, Notice } from '@yokai/ui';
+import { Button, FolderIcon, Notice, ConfirmDialog } from '@yokai/ui';
 import { workbenchClient } from '../../../platform/client';
 import { useRevokeFolder, useTrustedFolders } from '../data/app-queries';
-import { SettingRows } from './rows';
+import { SettingEmpty, SettingRows, SettingSection } from './rows';
 
 export function TrustedFolders() {
   const folders = useTrustedFolders(true);
   const revoke = useRevokeFolder();
   const [asked, setAsked] = useState<string>();
 
-  return <PageGroup label="Trusted folders" id="settings-trusted">
-    <p className="text-xs text-subtle">Trust lets a folder’s hooks, MCP servers and permission rules run. You are asked before a folder is added.</p>
+  return <SettingSection label="Trusted folders" id="settings-trusted"
+    note="A trusted folder’s hooks, MCP servers and permission rules can run. You are asked before one is added.">
     {folders.data?.length ? <SettingRows rows={folders.data.map((folder) => ({
-      id: folder, label: folder,
+      id: folder, label: folder, icon: <FolderIcon size={16} />,
       control: <Button variant="danger" aria-label={'Revoke ' + folder} onClick={() => setAsked(folder)}>Revoke</Button>,
-    }))} /> : <p className="ui-list px-3 py-3 text-ui text-muted">{workbenchClient.mode === 'preview' ? 'Available in Yokai desktop.'
-      : folders.error?.message ?? 'No folder is trusted yet'}</p>}
+    }))} /> : <SettingEmpty>{workbenchClient.mode === 'preview' ? 'Available in Yokai desktop.'
+      : folders.error?.message ?? 'No folder is trusted yet'}</SettingEmpty>}
     {revoke.error && <Notice>{revoke.error.message}</Notice>}
-    <Modal title="Revoke trust?" open={Boolean(asked)} initialFocus="#revoke-cancel" onOpenChange={(next) => { if (!next) setAsked(undefined); }}>
-      <p className="mt-3 text-ui text-muted wrap-anywhere">
-        Agents will ask again before running in {asked}. Turns running there now are stopped.
-      </p>
-      <div className="mt-4 flex justify-end gap-2">
-        <Button id="revoke-cancel" variant="secondary" onClick={() => setAsked(undefined)}>Cancel</Button>
-        <Button variant="danger" onClick={() => { if (asked) revoke.mutate(asked); setAsked(undefined); }}>Revoke</Button>
-      </div>
-    </Modal>
-  </PageGroup>;
+    <ConfirmDialog title="Revoke trust?" open={Boolean(asked)} confirm="Revoke" onCancel={() => setAsked(undefined)}
+      onConfirm={() => { if (asked) revoke.mutate(asked); setAsked(undefined); }}
+      description={<>Agents will ask again before running in {asked}. Turns running there now are stopped.</>} />
+  </SettingSection>;
 }

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { AgentTurnView } from '@yokai/workbench-contract';
 import { reducedMotion } from '../../../app/motion';
 import { ToolLabel } from './tool-row';
+import { PlainButton } from '@yokai/ui';
 
 /** How long after new text the writing still counts as the status. */
 const writingMs = 1500;
@@ -38,11 +39,11 @@ export function Spirit({ working, mood, size = 16 }: { working?: 'read' | 'edit'
 export function LiveStrip({ turn, onOpen }: { turn: AgentTurnView; onOpen(): void }) {
   const writing = useWriting(turn);
   const call = [...turn.toolCalls ?? []].reverse().find(({ status }) => status === 'in_progress');
-  return <button type="button" onClick={onOpen} className="flex min-h-control w-full min-w-0 items-center gap-3 px-2 text-start text-xs">
+  return <PlainButton onClick={onOpen} className="flex min-h-control w-full min-w-0 items-center gap-3 px-2 text-start text-xs">
     <Spirit size={26} working={call && (call.kind ?? 'other')} />
     <span className="min-w-0 truncate">{call ? <ToolLabel bare call={call} /> : writing ? 'Writing' : 'Thinking'}</span>
     <Clock since={turn.startedAt} />
-  </button>;
+  </PlainButton>;
 }
 
 /** Only react to a turn finishing in view, never to opening saved history. */

@@ -376,7 +376,7 @@ test('a thread with no project starts in a folder of its own, removed with it wh
 
   await button('Thread actions').click();
   await page.getByRole('menuitem', { name: 'Delete thread', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click();
   const deadline = Date.now() + 5000;
   while ((await readdir(folders)).length && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
   assert.deepEqual(await readdir(folders), []);

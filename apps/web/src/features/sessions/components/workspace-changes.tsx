@@ -7,7 +7,7 @@ import { changedFiles } from '@yokai/workbench-contract';
 import type { Actions, AgentTurnView, ChangesState, GitAction, GitRepository, WorkspaceScope } from '@yokai/workbench-contract';
 import { ActionMenu, ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, BranchIcon, Button, CheckIcon, Checkbox, CheckboxIndicator, Chevron, CircleCheckIcon, ClockIcon,
   CopyIcon, DiffIcon, EllipsisIcon, EmptyState, EyeIcon, FilesPanelIcon, FileTextIcon, FoldAllIcon, FolderTypeIcon, ForkIcon, GlobeIcon, IconButton, LayersIcon,
-  Loading, MergeIcon, MessageIcon, Modal, Notice, PullIcon, PushIcon, Resizable, ResizableHandle, ResizablePanel, RetryIcon, Segments, StatusLabel, TrashIcon, UnfoldAllIcon, UnstashIcon, WrapIcon } from '@yokai/ui';
+  Loading, MergeIcon, MessageIcon, Modal, Notice, PullIcon, PushIcon, Resizable, ResizableHandle, ResizablePanel, RetryIcon, Segments, StatusLabel, TrashIcon, UnfoldAllIcon, UnstashIcon, WrapIcon, ConfirmDialog } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import { paths } from '../../../config/constants';
 import { onPhone, workbenchClient } from '../../../platform/client';
@@ -315,7 +315,7 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
     const target = event.target as HTMLElement;
-    if (event.metaKey || event.ctrlKey || event.altKey || target.closest('textarea, input, [role="menu"], [role="dialog"]')) return;
+    if (event.metaKey || event.ctrlKey || event.altKey || target.closest('textarea, input, [role="menu"], [role="dialog"], [role="alertdialog"]')) return;
     const at = current ? list.indexOf(current) : -1;
     const next = event.key === 'j' ? list[at + 1] : event.key === 'k' ? list[at - 1] : undefined;
     if (next) reveal(next.path);
@@ -557,14 +557,10 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
   const fileTree = <FileTree key={listKey} files={list} current={current?.path} read={(file) => past || isRead(file)} inputRef={treeFilter} onOpen={reveal} onDismiss={() => { if (!roomy) setTree(undefined); section.current?.focus(); }} />;
   const discard = <>
     <NewBranchDialog open={namingBranch} onClose={() => setNamingBranch(false)} onCommit={(name) => { setNamingBranch(false); void submit({ newBranch: name }); }} />
-    <Modal title="Discard changes?" open={Boolean(discarding)} onOpenChange={(open) => { if (!open) setDiscarding(undefined); }}>
-      <p className="mt-2 text-ui text-muted wrap-anywhere">Your uncommitted changes to {discarding?.name} are removed.
-        {discarding?.status === 'A' ? ' The file goes to the Trash.' : ' This cannot be undone.'}</p>
-      <div className="mt-4 flex justify-end gap-2">
-        <Button variant="secondary" onClick={() => setDiscarding(undefined)}>Cancel</Button>
-        <Button variant="danger" onClick={() => { run({ type: 'discard', paths: [discarding!.path] }); setDiscarding(undefined); }}>Discard</Button>
-      </div>
-    </Modal>
+    <ConfirmDialog title="Discard changes?" open={Boolean(discarding)} confirm="Discard" onCancel={() => setDiscarding(undefined)}
+      onConfirm={() => { run({ type: 'discard', paths: [discarding!.path] }); setDiscarding(undefined); }}
+      description={<>Your uncommitted changes to {discarding?.name} are removed.
+        {discarding?.status === 'A' ? ' The file goes to the Trash.' : ' This cannot be undone.'}</>} />
   </>;
 
   if (phone) {

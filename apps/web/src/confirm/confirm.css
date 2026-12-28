@@ -7,5 +7,5 @@
 /* This page lies over the workbench, which has to show through. Its blur cannot reach there, so the panel is solid. */
 @layer utilities {
   body { background: transparent; }
-  [role="dialog"] { background: var(--color-panel); overflow-wrap: break-word; }
+  [role="alertdialog"] { background: var(--color-panel); overflow-wrap: break-word; }
 }

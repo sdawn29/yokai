@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { CopyButton, Input, Radio, RadioGroup } from '@yokai/ui';
+import { ColorField, CopyButton, Input, Radio, RadioGroup, RangeSlider, Disclosure } from '@yokai/ui';
 import { createTheme, defaultPreferences, formatTheme, parseTheme, sameTheme, themePresets } from '@yokai/workbench-contract';
 import type { ThemeMode, ThemeSeed } from '@yokai/workbench-contract';
 import { usePreferences, useResolvedTheme, useShowPreferences } from '../../../app/preferences';
 import { YokaiMark } from '../../../app/yokai-mark';
 import { workbenchClient } from '../../../platform/client';
+import { SettingRows } from './rows';
 import type { SettingRow } from './rows';
 
 const previews = new Map(themePresets.flatMap((preset) => (['dark', 'light'] as const).map((mode) =>
@@ -14,35 +15,22 @@ const previews = new Map(themePresets.flatMap((preset) => (['dark', 'light'] as 
 /** Each theme as the window it makes, with the spirit in its accent. */
 function ThemeTiles({ mode, seed, onChange }: { mode: ThemeMode; seed: ThemeSeed; onChange(seed: ThemeSeed): void }) {
   const chosen = themePresets.find((preset) => sameTheme(preset[mode], seed))?.id ?? '';
-  return <RadioGroup aria-label="Color theme" value={chosen} className="-mx-2 grid min-w-0 flex-1 grid-cols-2 gap-1 @lg:grid-cols-3"
+  return <RadioGroup aria-label="Color theme" value={chosen} className="-mx-2 grid min-w-0 grid-cols-2 gap-1 @md:grid-cols-3"
     onValueChange={(id) => {
       const preset = themePresets.find((item) => item.id === id);
       if (preset) onChange(preset[mode]);
     }}>
     {themePresets.map(({ id, name }) => <Radio key={id} value={id} aria-label={name}
       className="ui-press grid h-auto w-full min-w-0 grid-cols-1 place-items-stretch gap-2 rounded-field border-0 bg-transparent p-2 text-start text-xs text-muted hover:bg-raised aria-checked:bg-selected aria-checked:font-semibold aria-checked:text-ink">
-      <span aria-hidden="true" style={previews.get(id + mode)} className="flex h-16 min-w-0 overflow-hidden rounded-control bg-canvas">
+      <span aria-hidden="true" style={previews.get(id + mode)} className="flex h-14 min-w-0 overflow-hidden rounded-control bg-canvas">
         <span className="grid w-1/4 content-start gap-1 bg-sidebar p-2">
           <span className="h-1 rounded-sm bg-subtle" /><span className="h-1 rounded-sm bg-edge" /><span className="h-1 rounded-sm bg-edge" />
         </span>
-        <span className="grid flex-1 place-items-center text-primary"><YokaiMark size={28} /></span>
+        <span className="grid flex-1 place-items-center text-primary"><YokaiMark size={24} /></span>
       </span>
       <span className="px-1">{name}</span>
     </Radio>)}
   </RadioGroup>;
-}
-
-const hex = /^#[0-9a-f]{6}$/i;
-
-/** The system's color picker, and the same color as text. */
-function ColorField({ label, value, onChange }: { label: string; value: string; onChange(value: string): void }) {
-  const [draft, setDraft] = useState<string>();
-  return <span className="flex items-center gap-2">
-    <input type="color" aria-label={label} className="color-swatch" value={value} onChange={({ target }) => onChange(target.value.toLowerCase())} />
-    <Input aria-label={`${label} as hex`} spellCheck={false} maxLength={7} className="ui-input h-8 w-24 px-3 font-mono text-xs"
-      value={draft ?? value} data-invalid={(draft !== undefined && !hex.test(draft)) || undefined} aria-invalid={draft !== undefined && !hex.test(draft)}
-      onValueChange={(text) => { setDraft(text); if (hex.test(text)) onChange(text.toLowerCase()); }} onBlur={() => setDraft(undefined)} />
-  </span>;
 }
 
 function ShareField({ seed, onPaste }: { seed: ThemeSeed; onPaste(theme: { mode: ThemeMode; seed: ThemeSeed }): void }) {
@@ -60,32 +48,44 @@ function ShareField({ seed, onPaste }: { seed: ThemeSeed; onPaste(theme: { mode:
   </span>;
 }
 
-/** The theme of the mode on screen: a preset, or the three values it is made of. */
-export function useThemeRows(): SettingRow[] {
+/** The theme of the mode on screen: a preset, with the values it is made of behind Customize. `flat` lists those as rows, for search. */
+export function useThemeRows(flat: boolean): SettingRow[] {
   const { themes } = usePreferences();
   const mode = useResolvedTheme();
   const show = useShowPreferences();
   const seed = themes[mode];
   const start = defaultPreferences.themes[mode];
-  const change = (next: ThemeSeed) => show({ themes: { ...themes, [mode]: next } });
+  // Two values can change before the page is drawn again, and the second must keep the first.
+  const latest = useRef(seed);
+  latest.current = seed;
+  const change = (patch: Partial<ThemeSeed>) => {
+    latest.current = { ...latest.current, ...patch };
+    show({ themes: { ...themes, [mode]: latest.current } });
+  };
   const row = (id: string, label: string, description: string, control: ReactNode): SettingRow => ({ id, label, description, control });
 
-  return [
-    { ...row('themes', 'Color theme', `Used in ${mode} mode. ${mode === 'dark' ? 'Light' : 'Dark'} mode has its own.`, <ThemeTiles mode={mode} seed={seed} onChange={change} />),
-      wide: true, reset: sameTheme(seed, start) ? undefined : () => change(start) },
-    row('themeBase', 'Base color', `Surfaces, lines and grays of the color theme. It stays ${mode} in ${mode} mode.`,
-      <ColorField label="Base color" value={seed.base} onChange={(base) => change({ ...seed, base })} />),
+  const custom = [
+    row('themeBase', 'Base color', `Surfaces, lines and grays. It stays ${mode} in ${mode} mode.`,
+      <ColorField label="Base color" value={seed.base} onChange={(base) => change({ base })} />),
     row('themeAccent', 'Accent color', 'Main buttons, links and selected tabs.',
-      <ColorField label="Accent color" value={seed.accent} onChange={(accent) => change({ ...seed, accent })} />),
-    row('themeContrast', 'Contrast', 'How far text and surfaces stand apart. Text stays readable at any value.', <span className="flex items-center gap-2">
-      <input type="range" aria-label="Contrast" min={0} max={100} value={seed.contrast} className="contrast-slider"
-        onChange={({ target }) => change({ ...seed, contrast: target.valueAsNumber })} />
-      <span aria-hidden="true" className="w-8 text-end text-xs tabular-nums text-muted">{seed.contrast}</span>
-    </span>),
-    row('themeShare', 'Share theme', 'Copy this color theme as text, or paste one.',
+      <ColorField label="Accent color" value={seed.accent} onChange={(accent) => change({ accent })} />),
+    row('themeContrast', 'Contrast', 'Text stays readable at any value.',
+      <RangeSlider label="Contrast" value={seed.contrast} onChange={(contrast) => change({ contrast })} />),
+    row('themeShare', 'Share theme', 'Copy it as text, or paste one.',
       <ShareField seed={seed} onPaste={(pasted) => {
         // Shows the pasted theme even when it belongs to the other mode.
         show({ themes: { ...themes, [pasted.mode]: pasted.seed }, ...(pasted.mode !== mode && { theme: pasted.mode }) });
       }} />),
+  ];
+  return [
+    { id: 'themes', label: 'Color theme', description: `For ${mode} mode. ${mode === 'dark' ? 'Light' : 'Dark'} mode has its own.`,
+      words: themePresets.map(({ name }) => name).join(' '), reset: sameTheme(seed, start) ? undefined : () => change(start),
+      below: <div className="grid gap-3">
+        <ThemeTiles mode={mode} seed={seed} onChange={change} />
+        {!flat && <Disclosure className="-mx-2" summary={<span className="text-ui font-medium">Customize</span>}>
+          <div className="px-2"><SettingRows rows={custom} /></div>
+        </Disclosure>}
+      </div> },
+    ...(flat ? custom : []),
   ];
 }

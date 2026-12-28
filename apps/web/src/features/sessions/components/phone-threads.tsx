@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { ActionMenu, ArchiveIcon, BaseButton, BellIcon, BellOffIcon, BlocksIcon, Button, ChevronDownIcon, ChevronRightIcon, ComposeIcon,
-  EllipsisIcon, FolderIcon, GhostIcon, PinIcon, SearchIcon, Tooltip } from '@yokai/ui';
+import {
+  ActionMenu, ArchiveIcon, BaseButton, BellIcon, BellOffIcon, BlocksIcon, Button, ChevronDownIcon, ChevronRightIcon, ComposeIcon, EllipsisIcon,
+  FolderIcon, GhostIcon, PinIcon, SearchIcon, Tooltip, Collapsible, CollapsiblePanel, CollapsibleTrigger, Toggle, ToggleGroup,
+} from '@yokai/ui';
 import type { AgentSessionView, Project } from '@yokai/workbench-contract';
 import { useLayout } from '../../../app/layout-state';
 import { SettingsLink } from '../../../app/settings-link';
@@ -18,6 +20,9 @@ import { useNow } from '../use-now';
 import { AgentLogo } from './agent-logo';
 import { Spirit } from './live-status';
 import { threadMenuItem } from './thread-menu';
+
+/** The filter chip that hides nothing. */
+const everyProject = 'all';
 
 const states: Record<ThreadState, { label: string; color: string; face: Parameters<typeof Spirit>[0] }> = {
   needs: { label: 'Needs you', color: 'text-caution', face: { mood: 'needs' } },
@@ -67,8 +72,7 @@ export function PhoneThreads({ sessionId, sessions, projects, projectsError }: {
   }
   useShortcut('thread.new', newThread);
 
-  const chip = (id: string | undefined, label: string) => <BaseButton key={label + id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}
-    className="phone-chip">{label}</BaseButton>;
+  const chip = (id: string | undefined, label: string) => <Toggle key={label + id} value={id ?? everyProject} data-slot="phone-chip" className="phone-chip">{label}</Toggle>;
   const row = (session: AgentSessionView) => <ThreadRow key={session.id} session={session} current={session.id === sessionId} now={now} thread={thread} />;
 
   return <>
@@ -104,10 +108,13 @@ export function PhoneThreads({ sessionId, sessions, projects, projectsError }: {
         })}
       </ul>}
 
-      <div role="group" aria-label="Projects" className="phone-chips">
-        {chip(undefined, 'All')}
-        {projects.map((item) => chip(item.id, projectTitle(item, projects)))}
-        {projects.length > 0 && live.some(loose) && chip(noProject, 'No project')}
+      <div className="phone-chips">
+        <ToggleGroup aria-label="Projects" data-slot="phone-chip-group" className="contents" deselectable={false} value={[filter ?? everyProject]}
+          onValueChange={([id]) => setFilter(id === everyProject ? undefined : id)}>
+          {chip(undefined, 'All')}
+          {projects.map((item) => chip(item.id, projectTitle(item, projects)))}
+          {projects.length > 0 && live.some(loose) && chip(noProject, 'No project')}
+        </ToggleGroup>
         <NewProjectDialog onCreated={({ id }) => setFilter(id)} />
       </div>
       {projectsError && <p className="px-5 pb-2 text-xs text-subtle">Projects are not available</p>}
@@ -118,12 +125,12 @@ export function PhoneThreads({ sessionId, sessions, projects, projectsError }: {
       <ul role="list" aria-label="All threads">{shown.map(row)}</ul>
       {shown.length === 0 && <p className="px-5 py-3 text-xs text-muted">{faces.some(listed) ? 'No other threads' : 'No threads yet'}</p>}
 
-      {archived.length > 0 && <>
-        <button type="button" aria-expanded={archiveOpen} onClick={() => setArchiveOpen(!archiveOpen)} className="phone-row">
+      {archived.length > 0 && <Collapsible open={archiveOpen} onOpenChange={setArchiveOpen}>
+        <CollapsibleTrigger className="phone-row font-normal after:hidden">
           <ArchiveIcon size={20} /><span className="min-w-0 flex-1">{archived.length} archived</span>{archiveOpen ? <ChevronDownIcon size={16} /> : <ChevronRightIcon size={16} />}
-        </button>
-        {archiveOpen && <ul role="list" aria-label="Archived threads">{archived.map(row)}</ul>}
-      </>}
+        </CollapsibleTrigger>
+        <CollapsiblePanel><ul role="list" aria-label="Archived threads">{archived.map(row)}</ul></CollapsiblePanel>
+      </Collapsible>}
       <div className="px-3"><ContributionNav /></div>
     </div>
     <div className="phone-dock">

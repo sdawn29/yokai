@@ -5,6 +5,7 @@ import { pictureBox } from '../picture-loading';
 import { rememberSize } from '../remembered-sizes';
 import { ReplyContext } from './context';
 import { fileTarget } from './links';
+import { PlainButton } from '@yokai/ui';
 
 function Picture({ alt, queryKey, read }: {
   alt: string; queryKey: string[]; read(signal: AbortSignal): Promise<{ dataUrl: string }>;
@@ -24,7 +25,7 @@ function WebPicture({ url, alt }: { url: URL; alt: string }) {
   if (load) return <Picture alt={alt} queryKey={['reply-web-image', url.href]}
     read={(signal) => workbenchClient.agents.fetchReplyImage({ url: url.href }, { signal })} />;
   return <span className="inline-flex max-w-full flex-col items-start gap-1 rounded-control border border-solid border-line px-2 py-2 text-xs">
-    <button type="button" className="rounded-control px-2 py-0.5 text-ink hover:bg-raised" onClick={() => setLoad(true)}>Load picture</button>
+    <PlainButton className="rounded-control px-2 py-0.5 text-ink hover:bg-raised" onClick={() => setLoad(true)}>Load picture</PlainButton>
     <span className="wrap-anywhere text-muted">{url.href}</span>
   </span>;
 }
