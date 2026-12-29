@@ -1,0 +1,8 @@
+#!/bin/sh
+# Changes reach main only by pull request. See docs/operations/releasing.md
+while read -r _ _ ref _; do
+  if [ "$ref" = refs/heads/main ]; then
+    echo 'main takes no direct pushes. Push a feature branch and open a pull request.' >&2
+    exit 1
+  fi
+done

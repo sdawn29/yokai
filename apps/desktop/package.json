@@ -1,6 +1,6 @@
 {
   "name": "@yokai/desktop",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "private": true,
   "type": "commonjs",
   "main": "dist/compiled/src/main/index.js",

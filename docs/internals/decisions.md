@@ -384,3 +384,15 @@ Yokai ran only from its source folder. `pnpm package` now makes an app and a dis
 - **The source layout is kept,** so there is one set of paths. Only the docs lookup and the `yokai` command tell the two apart.
 - **Same profile as from source.** Threads carry over. The two cannot run together, which the profile lock already ensures.
 - **Signing is asked for** with `--sign` or `--notarize`, as it uses the owner's certificate and sends the app to Apple. The signing tool's default entitlements include the camera, microphone, location and photos; Yokai has its own list of two.
+
+## One branch, and releases from tags (December 29, 2026)
+
+At the project owner's request, every pull request goes to `main` and [a version tag](../operations/releasing.md) makes a release. For one day before, features met on a second branch, `beta` and then `dev`, that was merged into `main` to release. With one person working, it added a pull request and a test run for each change and gave nothing back.
+
+- **The tag is the version.** Raising it in the code would need a commit after the tag, by a bot allowed to push to `main`, and the tagged code would still hold the old one. The build writes the tag's version into the app.
+- **A draft, not a release.** Publishing cannot be taken back once people have downloaded it, so a person takes that step.
+- **The app is built only for a release.** At the owner's request there are no nightly builds. A packaging fault therefore shows only at a release, unless `pnpm package` is run first.
+- **The checks run again for a release.** Two pull requests can each pass and break together on `main`.
+- **An API key for Apple,** not an Apple ID and password. It can be revoked by itself.
+- **The secrets are in the `release` environment,** which only version tags can use, and only an administrator can make those. As repository secrets, any branch could read them with a changed workflow.
+- **No Electron tests yet.** They need a desktop session and have not been tried on GitHub's Macs. A test that fails there now and then would block every merge.

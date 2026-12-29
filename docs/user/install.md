@@ -10,7 +10,7 @@ Yokai is a Mac app. Download it, build it yourself, or start it from its source 
 
 ## Download the app
 
-Get the disk image from [Releases](https://github.com/sdawn29/yokai/releases) on GitHub, open it and drag Yokai to **Applications**. It is for Macs with Apple silicon, and is signed and notarized. The repository is private, so you need access to it and must be signed in to GitHub.
+Get the disk image from [Releases](https://github.com/sdawn29/yokai/releases) on GitHub, open it and drag Yokai to **Applications**. It is for Macs with Apple silicon, and is signed and notarized.
 
 ## Build the app yourself
 
@@ -24,7 +24,7 @@ pnpm install --frozen-lockfile
 pnpm package
 ```
 
-This makes `dist/Yokai.app` and a disk image, `dist/Yokai-0.1.0-arm64.dmg`, for the kind of Mac it is built on. Open the disk image and drag Yokai to **Applications**.
+This makes `dist/Yokai.app` and a disk image, `dist/Yokai-0.0.0-arm64.dmg`, for the kind of Mac it is built on. Only released copies have a version of their own. Open the disk image and drag Yokai to **Applications**.
 
 The Mac that built it opens it as usual. On another Mac it depends on how the copy was made:
 
