@@ -1,39 +1,44 @@
 # Branches and releases
 
-| Branch | Holds | Changes by |
-|---|---|---|
-| A feature branch, such as `feature/undo` | One change | Commits |
-| `dev` | Finished features being tested together | Pull requests from feature branches |
-| `main` | What has been released | A pull request from `dev`, and nothing else |
+`main` is the only lasting branch. Every change reaches it through a pull request, and a version tag on it makes a release.
 
 ## Work on a feature
 
-1. Branch from `dev`:
+1. Branch from `main`:
 
    ```bash
-   git switch dev && git pull && git switch -c feature/name
+   git switch main && git pull && git switch -c feature/name
    ```
 
-2. Push the branch and open a pull request to `dev`, not `main`.
-3. **Checks** runs lint, types and unit tests. Merge once it passes.
+2. Push the branch and open a pull request.
+3. **Checks** runs lint, types and unit tests. Merge once it passes. The pull request becomes one commit on `main`, named by its title, and its branch is deleted.
 
-After the merge the checks run again on `dev`, since two features can each work and break together. The app itself is built only for a release.
+Anything on `main` may be in the next release, so leave unfinished work on its branch.
 
 ## Make a release
 
-1. On `dev`, try the app with `pnpm package`, and run the Electron tests with `pnpm test:desktop`. They are not part of the checks.
-2. Raise `version` in `apps/desktop/package.json`, through a feature branch like any change.
-3. Open a pull request from `dev` to `main`. **Ready for main** refuses any other branch, and a version that is already released.
-4. Merge it with **Create a merge commit**. Squashing or rebasing would make the two branches drift apart. Do not delete `dev`.
-5. **Release** then signs, notarizes and leaves a **draft** release. Nobody sees it until you open it under **Releases**, try the disk image and choose **Publish release**, which also makes the tag.
+1. On an up to date `main`, run the Electron tests with `pnpm test:desktop`, and try the app with `pnpm package`. The checks do neither.
+2. Tag it with the new version and push the tag:
 
-**Release** does nothing for a commit that did not come from merging `dev`, whose checks did not pass, or that holds something `dev` does not. If a run fails for a passing reason, choose **Re-run failed jobs**. If the fix needs a change, make it on `dev` and merge again.
+   ```bash
+   git tag v0.1.1 && git push origin v0.1.1
+   ```
 
-## How the branches are protected
+3. **Release** runs the checks on that commit, builds, signs and notarizes the app, and leaves a **draft** release.
+4. Under **Releases**, download the disk image and try it, edit the notes and choose **Publish release**. Nobody sees the draft before that.
 
-GitHub takes changes to `main` and `dev` only from pull requests with passing checks. Nobody can push to them, force push or delete them, administrators included. `main` also takes only merge commits. The rules are in `.github/main-ruleset.json` and `.github/dev-ruleset.json`, and on GitHub under **Settings → Rules → Rulesets**. Changing a file does not change the rules there.
+The tag is the version. `version` in `apps/desktop/package.json` stays `0.0.0`, which is what a copy built without a tag calls itself.
 
-To be stopped before a push leaves your computer, turn on this hook once in each clone:
+The release stops for a tag that is not a version, or not on `main`. If a run fails for a passing reason, choose **Re-run failed jobs**. If the fix needs a change, merge it and tag the next version.
+
+## What is protected
+
+- **`main`** takes only pull requests with passing checks. Nobody can push to it, force push or delete it, administrators included.
+- **Version tags** can be made, moved and deleted only by an administrator, since a tag signs and releases the app.
+
+The rules are in `.github/main-ruleset.json` and `.github/tags-ruleset.json`, and on GitHub under **Settings → Rules → Rulesets**. Changing a file does not change the rules there.
+
+To be stopped before a push to `main` leaves your computer, turn on this hook once in each clone:
 
 ```bash
 git config core.hooksPath .githooks
@@ -67,10 +72,10 @@ The one in use since May 2026 ends on February 1, 2027, together with the Apple 
 
 ## Who can use the secrets
 
-Only a workflow running on `main` gets them, as the `release` environment allows no other branch. A feature branch, `dev` or a pull request cannot read them, even with a changed workflow. Someone with write access could still get a change into `main` through `dev`, so give it only to people you trust with your signature. If a secret may have leaked, revoke the key in App Store Connect and the certificate with Apple.
+Only a workflow started by a `v` tag gets them, as the `release` environment allows nothing else, and only an administrator can make such a tag. A branch or a pull request cannot read them, even with a changed workflow. Merging needs no approval, so look at what is on `main` before you tag it. If a secret may have leaked, revoke the key in App Store Connect and the certificate with Apple.
 
-The workflow limits the rest: the certificate is loaded only for a merge from `dev`, after its checks passed and the packages are installed, and the actions it uses are pinned to a commit.
+The certificate is loaded only after the checks passed and the packages are installed, and the actions the workflow uses are pinned to a commit.
 
 ## By hand
 
-`pnpm package --notarize` does the same build on your own Mac. See [Package the app](development.md#package-the-app).
+`pnpm package --notarize --version 0.1.1` does the same build on your own Mac. See [Package the app](development.md#package-the-app).

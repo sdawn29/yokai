@@ -44,7 +44,9 @@ A signed app runs under the hardened runtime. `scripts/entitlements.plist` lists
 
 [Architecture](../internals/architecture.md#packaged-app) has the layout, and [Testing](testing.md#test-the-packaged-app) how to check it.
 
-Merging `dev` into `main` does this at GitHub. See [Branches and releases](releasing.md).
+`--version 0.1.1` names the version. Without it the app is 0.0.0.
+
+A version tag does all this at GitHub. See [Branches and releases](releasing.md).
 
 ## Where things are
 

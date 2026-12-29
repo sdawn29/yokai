@@ -1,8 +1,8 @@
 #!/bin/sh
-# Changes reach dev by pull request, and main only by merging dev into it on GitHub. See docs/operations/releasing.md
+# Changes reach main only by pull request. See docs/operations/releasing.md
 while read -r _ _ ref _; do
-  case "$ref" in refs/heads/main | refs/heads/dev)
-    echo "${ref#refs/heads/} takes no direct pushes. Push a feature branch and open a pull request to dev." >&2
+  if [ "$ref" = refs/heads/main ]; then
+    echo 'main takes no direct pushes. Push a feature branch and open a pull request.' >&2
     exit 1
-  esac
+  fi
 done

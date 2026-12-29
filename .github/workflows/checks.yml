@@ -1,17 +1,16 @@
-# Checks a feature before it goes into dev, and dev after each merge. Releasing needs `check` to have passed on dev.
+# Checks each pull request, and the commit a release is made from.
 name: Checks
 
 on:
   pull_request:
-    branches: [dev]
-  push:
-    branches: [dev]
+    branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: checks-${{ github.event.pull_request.number || github.ref }}
+  group: checks-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
