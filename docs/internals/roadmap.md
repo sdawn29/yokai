@@ -2,7 +2,7 @@
 
 ## Current integration direction
 
-[Third-party MCP servers](mcp.md) replace the original extension distribution plan. Only GitLab retains a private worker. The milestones below record the earlier design and delivery history.
+[Third-party MCP servers](mcp.md) and built-in [Git providers](git-providers.md) replaced the extension platform, which was removed on December 29, 2026. The milestones below record the earlier plan and what was delivered at the time.
 
 ## Milestone 1 — desktop + extension vertical slice (start here)
 - Initialize pnpm workspace with Electron, React, Vite, strict TS and tests. Keep package count small.
@@ -37,9 +37,9 @@ The side pane has a live browser that the person and external agents share, with
 
 ## Milestone 4 delivery
 
-A GitLab extension shows the open project's merge requests in a **GitLab** tab of the right pane, read through the person's signed in `glab`: the list, an **Overview** with what is left before the merge and the comments beside their code, and the **Changes**. What was read is kept in memory, shown at once and read again behind the screen. One of the person's agents, with the model they choose, reads an open request in a clean copy; its findings stand under their files and the chosen ones go to the thread. A request can be commented on and approved, and the checked out branch can be pushed and opened as a new request, with a title and description the person’s agent drafts.
+The **Pull requests** tab shows the open project's requests on GitHub or GitLab, read through the person's signed in `gh` or `glab`: the list, an **Overview** with what is left before the merge and the comments beside their code, and the **Changes**. One of the person's agents reviews a request in a clean copy, and the chosen findings go to the thread. A request can be commented on and approved, and the checked out branch can be pushed and opened as a new one ([Git providers](git-providers.md)).
 
-The first GitHub extension reads one pull request’s title, head SHA and unified diff from its extension page. It uses the scoped credential broker and rechecks the head and base SHAs after fetching the diff. The Jira Cloud extension reads an issue’s summary, status and description.
+GitLab was used against a real host as an extension; the built-in version and GitHub are covered by tests with fake tools only. Not covered yet: the `upstream` of a fork, a second folder of a project, replying to or resolving a thread, and merging.
 
 ## Milestone 5 delivery
 
@@ -51,4 +51,4 @@ Step 1 is done on macOS: the backend runs in its own process, which the desktop 
 
 Step 2 is built on macOS: remote access on the local network with QR pairing, in the desktop app or headless ([architecture](architecture.md#remote-access)). A real iPhone or Android phone has paired with it.
 
-Phone and web client: part 1 is built. A paired device runs the desktop app, with threads, projects, prompts, approvals and questions shaped for a phone; the owner has tried it on their phone. Part 2 is built: files, Changes, Git and the terminal on a phone, not yet tried on a real one. Part 3 is built: settings and extensions on a phone, Mac-only buttons left out, and `yokai token` for a Mac with no screen. The owner has tried it on their phone; sign-in and tokens have not been tried on a headless Mac. The native-style phone layout is being built one room at a time: the three rooms, the chat, the threads, the workspace and Settings are built, not yet all tried on a real phone. Linux follows.
+Phone and web client: part 1 is built. A paired device runs the desktop app, with threads, projects, prompts, approvals and questions shaped for a phone; the owner has tried it on their phone. Part 2 is built: files, Changes, Git and the terminal on a phone, not yet tried on a real one. Part 3 is built: settings on a phone, Mac-only buttons left out, and `yokai token` for a Mac with no screen. The owner has tried it on their phone; sign-in and tokens have not been tried on a headless Mac. The native-style phone layout is being built one room at a time: the three rooms, the chat, the threads, the workspace and Settings are built, not yet all tried on a real phone. Linux follows.

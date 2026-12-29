@@ -54,6 +54,8 @@ export async function launchWorkbench(context: TestContext, useGrokFixture: bool
     // Keeps Cursor's own folder, where it saves pictures, inside the test profile.
     executables[cursorAcp.configEnv] = path.join(profile, 'cursor-home');
   }
+  // Named as the shell it starts, since a terminal running another program asks before it closes.
+  const shell = path.join(profile, 'login', 'sh');
   const launchEnv: Record<string, string> = {
     ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
     YOKAI_THREADS: path.join(profile, 'threads'),
@@ -68,6 +70,10 @@ export async function launchWorkbench(context: TestContext, useGrokFixture: bool
     [ollamaConfig.portEnv]: String(ollamaPort ?? ollamaConfig.defaultPort),
     [lmStudioConfig.modelEnv]: lmStudioPort ? 'fixture-lm-studio' : '',
     [lmStudioConfig.portEnv]: String(lmStudioPort ?? lmStudioConfig.defaultPort),
+    // The login shell's PATH comes before a test's own programs, so the person's gh would answer in place of a fake.
+    SHELL: shell,
+    // Nor is their sign-in found, should a real one run.
+    GH_CONFIG_DIR: path.join(profile, 'gh'), GLAB_CONFIG_DIR: path.join(profile, 'glab'),
     ANTHROPIC_API_KEY: 'fixture-key-must-not-be-forwarded',
     // No test asks a vendor for its newest version unless it fakes the answer and presses the button.
     [setupConfig.checkEnv]: 'off',
@@ -82,9 +88,11 @@ export async function launchWorkbench(context: TestContext, useGrokFixture: bool
   if (localModels.editableCodex) delete launchEnv[codexCli.executableEnv];
   if (localModels.editableClaude) delete launchEnv[claudeCli.executableEnv];
   // A plain shell with an empty home, so no startup files or secrets of the person running the tests reach it.
-  if (localModels.terminal) Object.assign(launchEnv, { SHELL: '/bin/sh', HOME: profile });
+  if (localModels.terminal) launchEnv.HOME = profile;
   // Keeps a real npm off PATH, so install tests only ever reach their fake.
   if (localModels.toolsOnly) launchEnv.PATH = [path.join(profile, 'tools'), '/usr/bin', '/bin'].join(path.delimiter);
+  await mkdir(path.dirname(shell), { recursive: true });
+  await writeFile(shell, '#!/bin/sh\ncase "$1" in -ilc) exit 1;; esac\nexec /bin/sh "$@"\n', { mode: 0o700 });
   const setup = path.join(profile, 'service-setup.cjs');
   if (localModels.service) await writeFile(setup, localModels.service);
   await prepareProfile?.(profile);
@@ -105,7 +113,7 @@ export async function launchWorkbench(context: TestContext, useGrokFixture: bool
   const agreeToTrust = () => {
     if (localModels.askTrust) return;
     application.on('window', (page) => {
-      void page.getByRole('button', { name: /^Trust (folders?|this extension|server)$/ }).click().catch(() => {});
+      void page.getByRole('button', { name: /^Trust (folders?|server)$/ }).click().catch(() => {});
     });
   };
   let application = await launch();
@@ -177,8 +185,11 @@ export async function waitForImage(image: Locator) {
 /** Opens a provider's settings page through the Providers list. */
 export async function openProviderPage(page: Page, provider: string) {
   await page.getByRole('navigation', { name: 'Settings pages' }).getByRole('link', { name: 'Providers' }).click();
-  await page.getByRole('main').getByRole('navigation', { name: 'Providers' }).getByRole('link', { name: provider, exact: true }).click();
-  await page.getByRole('main').getByRole('heading', { name: provider, exact: true }).waitFor();
+  // The sidebar's link closes whichever provider was open.
+  await page.getByRole('navigation', { name: 'Settings pages' }).locator('[aria-current="page"]').filter({ hasText: 'Providers' }).waitFor();
+  const row = page.getByRole('main').getByRole('button', { name: provider, exact: true });
+  await row.click();
+  await row.and(page.locator('[aria-expanded="true"]')).waitFor();
 }
 
 /** Moves the effort slider to a named level with the keyboard. */

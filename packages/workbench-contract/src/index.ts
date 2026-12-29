@@ -13,13 +13,13 @@ import { terminalActions } from './terminal';
 import type { TerminalOutput } from './terminal';
 import type { BrowserActions, BrowserEvent } from './browser';
 import { z } from 'zod';
-import { contributionId, json, message, title } from './basics';
+import { json } from './basics';
 import { viewActionRequest, viewOutcome, viewShown } from './views';
 import { workspaceScope } from './agents';
-export { contributionId, json, message, title } from './basics';
+export { json, message, title } from './basics';
 export type { Json } from './basics';
 export { flatBlocks, viewActionInput, viewActionRef, viewActionRequest, viewActionResult, viewContent, viewFields, viewLimits, viewOutcome, viewShown, viewTicks } from './views';
-export type { ViewOutcome, ViewAction, ViewActionInput, ViewActionRef, ViewActionRequest, ViewActionResult, ViewBlock, ViewContent } from './views';
+export type { ViewOutcome, ViewAction, ViewActionInput, ViewActionRef, ViewActionRequest, ViewActionResult, ViewBlock, ViewContent, ViewFact, ViewNote, ViewRow, ViewState } from './views';
 import { agentActions } from './agents';
 import type { AgentUpdate } from './agents';
 export { diffLines, textLines } from './diff';
@@ -30,7 +30,7 @@ import { projectActions } from './projects';
 export { environmentLimits, projectEnvironment, projectFolderId, projectFolderLimit, projectId, projectLimit, projectName, projectNameLimit, projectSkillLimits, projectSkillName } from './projects';
 export type { Project, ProjectEnvironment, ProjectFolder, ProjectSkill } from './projects';
 export type { McpApp } from './agents';
-export { accessLevel, activityDiffLineLimit, approvalView, approvalViewLimits, activityFileBytes, turnImageBytes, visualLimits, appLimits, mcpApp, agentActivityLimits, agentCommandLimits, agentCommandSchema, agentLimits, agentModelCatalogSchema, agentModelsSchema, agentProvider, agentProviderNames, agentQuestionsSchema, agentSessionId, agentSessionSchema, agentSnapshotSchema, agentUpdateSchema, agentViewSchema, applyAgentUpdate, diffAgentSnapshot, agentUsageSchema, contextParts, planLimitsSchema, attachmentBytes, attachmentLimits, imageTypes, questionLimits, changedFiles, conversationSearchLimits, externalAgentProvider, isExternalAgent, isFilesTab, isNativeAgent, mockScenario, modelSettingsFromCatalog, nativeAgentProvider, offeredNativeAgents, openPaneTabs, retainTabFiles, viewedChangesLimit, workspaceChangeLimits, workspaceSearchLimits, workspaceDirectoryLimit, workspaceExpandedLimit, workspaceFilesTabs, paneViewLimit, viewOfTab, workspacePaneTab, workspacePaneTabs, workspacePaneWidth, workspaceTreeWidth } from './agents';
+export { accessLevel, activityDiffLineLimit, approvalView, approvalViewLimits, activityFileBytes, turnImageBytes, visualLimits, appLimits, mcpApp, agentActivityLimits, agentCommandLimits, agentCommandSchema, agentLimits, agentModelCatalogSchema, agentModelsSchema, agentProvider, agentProviderNames, agentQuestionsSchema, agentSessionId, agentSessionSchema, agentSnapshotSchema, agentUpdateSchema, agentViewSchema, applyAgentUpdate, diffAgentSnapshot, agentUsageSchema, contextParts, planLimitsSchema, attachmentBytes, attachmentLimits, imageTypes, questionLimits, changedFiles, conversationSearchLimits, externalAgentProvider, isExternalAgent, isFilesTab, isNativeAgent, mockScenario, modelSettingsFromCatalog, nativeAgentProvider, offeredNativeAgents, openPaneTabs, retainTabFiles, viewedChangesLimit, workspaceChangeLimits, workspaceSearchLimits, workspaceDirectoryLimit, workspaceExpandedLimit, workspaceFilesTabs, workspacePaneTab, workspacePaneTabs, workspacePaneWidth, workspaceTreeWidth } from './agents';
 export type { ViewMachine, AccessLevel, ChangesState, AgentAnswer, AgentCommand, AgentQuestion, AgentQuestionRequest, AgentUsage, AgentPlanLimits, ContextPart, PlanLimits, ApprovalView, AgentWork, AgentWorkStep, AgentAttachment, AttachedFile, AgentModel, AgentModelConfiguration, AgentModelSettings, AgentModels, AgentPlanStep, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, AgentUpdate, AgentView, AgentSessionView, AgentTurnView, AgentToolCallView, ExternalAgentProvider, MockScenario, NativeAgentProvider, NativeModels, WorkspaceChange, WorkspaceChanges, WorkspaceEntry, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope, WorkspaceScroll } from './agents';
 
 export const macWindowChrome = {
@@ -39,7 +39,7 @@ export const macWindowChrome = {
   minimumSidebarWidth: 252,
 } as const;
 
-export type ConfirmationIcon = 'account' | 'agents' | 'git' | 'hook' | 'program' | 'rule' | 'sandbox' | 'server' | 'settings' | 'token' | 'write';
+export type ConfirmationIcon = 'git' | 'hook' | 'program' | 'rule' | 'server' | 'settings';
 
 /** One thing that agreeing lets run. */
 export interface ConfirmationRow {
@@ -51,7 +51,6 @@ export interface ConfirmationRow {
   /** The commands, as that file has them. Shown when the row is opened. */
   runs?: readonly string[];
   open?: boolean;
-  isNew?: boolean;
 }
 
 /** A question Electron main asks over the window, in a page of its own. */
@@ -72,10 +71,9 @@ export interface Confirmation {
   danger?: boolean;
 }
 
-export const extensionId = z.string().max(80).regex(/^[a-z0-9-]+\.[a-z0-9-]+$/);
 export const errorCodes = [
-  'INVALID_REQUEST', 'FORBIDDEN', 'INVALID_MANIFEST', 'DUPLICATE_ID', 'NOT_FOUND',
-  'BUSY', 'CANCELLED', 'TIMEOUT', 'HOST_EXITED', 'PROTOCOL', 'EXTENSION_FAILED',
+  'INVALID_REQUEST', 'FORBIDDEN', 'NOT_FOUND',
+  'BUSY', 'CANCELLED', 'TIMEOUT', 'HOST_EXITED', 'PROTOCOL',
   'INVALID_INPUT', 'INVALID_OUTPUT', 'INTERNAL',
 ] as const;
 export const problemSchema = z.strictObject({
@@ -100,48 +98,6 @@ export function problem(error: unknown, fallback: Problem): Problem {
 }
 
 export const jsonSchema = z.union([z.boolean(), z.record(z.string(), json)]);
-export const commandContribution = z.strictObject({ id: contributionId, title });
-export const viewContribution = commandContribution.extend({
-  location: z.enum(['sidebar', 'main', 'pane']),
-  /** A pane tab's icon, from a fixed set. */
-  icon: z.enum(['branch', 'gitlab']).optional(),
-});
-export const toolSummary = commandContribution.extend({
-  description: message,
-  inputSchema: jsonSchema,
-  sideEffects: z.enum(['none', 'read', 'write']),
-  resultText: z.strictObject({ field: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,31}$/), title }).optional(),
-});
-export const extensionIcon = z.enum(['github', 'gitlab', 'jira', 'yokai']);
-export const extensionDescription = z.string().min(1).max(200);
-const contributionCounts = z.strictObject({
-  commands: z.int().nonnegative(), views: z.int().nonnegative(), tools: z.int().nonnegative(),
-});
-const extensionSummary = z.strictObject({
-  description: extensionDescription.optional(),
-  icon: extensionIcon.optional(),
-  adds: contributionCounts.optional(),
-  id: extensionId,
-  name: title,
-  version: z.string().max(80),
-  status: z.enum(['ready', 'activating', 'active', 'stopping', 'disabled', 'failed']),
-  logs: z.array(z.string().max(512)).max(12),
-  error: problemSchema.optional(),
-  credentialEndpoint: z.string().max(1024).optional(),
-});
-
-export const workbenchSnapshotSchema = z.strictObject({
-  revision: z.number().int().nonnegative(),
-  extensions: z.array(extensionSummary).max(24),
-  commands: z.array(commandContribution).max(768),
-  views: z.array(viewContribution).max(768),
-  tools: z.array(toolSummary.extend({ credentialRead: z.literal(true).optional() })).max(768),
-});
-export type Workbench = z.infer<typeof workbenchSnapshotSchema>;
-export type ExtensionSummary = z.infer<typeof extensionSummary>;
-
-export const commandResult = z.strictObject({ message });
-const operation = { id: contributionId, requestId: z.uuid() };
 export { configuredModelName, executablePath, localModelPort, localProviderSettings, settingsLimits } from './settings';
 export type { ProviderId, ProviderSetupState, ProviderUpdates, SettingsSnapshot, SetupJobKind, SetupSnapshot } from './settings';
 export { isTerminalTab, terminalLimits, terminalOutputSchema, workspaceTerminalTabs } from './terminal';
@@ -164,21 +120,12 @@ const actions = {
   ...preferenceActions,
   ...remoteSchemas,
   ...terminalActions,
-  snapshot: { args: z.undefined(), result: workbenchSnapshotSchema },
-  enableGitLab: { args: z.undefined(), result: z.null() },
-  setEnabled: { args: z.strictObject({ id: extensionId, enabled: z.boolean() }), result: z.null() },
-  removeExtension: { args: z.strictObject({ id: extensionId }), result: z.literal('removed').nullable() },
-  updateExtensionCredential: {
-    args: z.strictObject({ id: extensionId, action: z.enum(['set', 'remove']) }),
-    result: z.enum(['saved', 'removed']).nullable(),
-  },
-  command: { args: z.strictObject(operation), result: commandResult },
-  view: { args: z.strictObject({ ...operation, scope: workspaceScope.optional() }), result: viewShown },
-  viewAction: {
-    args: z.strictObject({ ...operation, scope: workspaceScope.optional(), request: viewActionRequest }),
+  /** The Pull requests tab of a project or thread. */
+  readPullRequests: { args: z.strictObject({ requestId: z.uuid(), scope: workspaceScope.optional() }), result: viewShown },
+  runPullRequestAction: {
+    args: z.strictObject({ requestId: z.uuid(), scope: workspaceScope.optional(), request: viewActionRequest }),
     result: viewOutcome,
   },
-  tool: { args: z.strictObject({ ...operation, input: json }), result: json },
   cancel: { args: z.strictObject({ requestId: z.uuid() }), result: z.null() },
 };
 
@@ -204,10 +151,10 @@ export type DesktopApi = {
   readonly nativeTrafficLights: boolean;
   readonly browser: BrowserApi;
   onFullscreenChanged: (listener: (fullscreen: boolean) => void) => () => void;
-  onChanged: (listener: (workbench: Workbench) => void) => () => void;
   onAgentChanged: (listener: (update: AgentUpdate) => void) => () => void;
   onTerminalOutput: (listener: (event: TerminalOutput) => void) => () => void;
-  onViewChanged: (listener: (viewId: string) => void) => () => void;
+  /** What the Pull requests tab shows changed, in some project. */
+  onPullRequestsChanged: (listener: () => void) => () => void;
 };
 export { formatMention, plainMentions, splitMentions } from './mentions';
 export type { Mention } from './mentions';

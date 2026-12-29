@@ -28,9 +28,6 @@ There is no watch mode for the app: build, then restart it to see a change.
 | `apps/web` | The React interface, drawn by the desktop app and served to paired devices |
 | `packages/workbench-contract` | The types and validation shared by the service and the interface |
 | `packages/ui` | Shared components and the theme |
-| `packages/sdk` | The private SDK for the GitLab worker |
-| `extensions/gitlab` | The bundled GitLab integration |
-| `test-fixtures` | Extensions used only by tests |
 | `docs` | This documentation and the design mocks |
 
 [Architecture](../internals/architecture.md) explains how they fit together. [AGENTS.md](../../AGENTS.md) has the rules for changes.

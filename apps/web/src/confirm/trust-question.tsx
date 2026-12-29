@@ -1,25 +1,21 @@
 import { useState } from 'react';
 import type { ComponentType } from 'react';
 import {
-  BlocksIcon, BranchIcon, FolderIcon, HandIcon, LightningIcon, LockIcon, Notice, PageGroup, PencilIcon, PlugIcon, ShieldIcon, SlidersIcon,
-  StatusLabel, SubagentsIcon, TerminalIcon, UserIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, ConfirmDescription, Chevron,
+  BlocksIcon, BranchIcon, FolderIcon, HandIcon, LightningIcon, Notice, PageGroup, PlugIcon, SlidersIcon,
+  TerminalIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, ConfirmDescription, Chevron,
 } from '@yokai/ui';
 import type { Confirmation, ConfirmationIcon, ConfirmationRow } from '@yokai/workbench-contract';
 
 const icons: Record<ConfirmationIcon, ComponentType> = {
-  account: UserIcon, agents: SubagentsIcon, git: BranchIcon, hook: LightningIcon, program: TerminalIcon,
-  rule: HandIcon, sandbox: ShieldIcon, server: PlugIcon, settings: SlidersIcon, token: LockIcon, write: PencilIcon,
+  git: BranchIcon, hook: LightningIcon, program: TerminalIcon, rule: HandIcon, server: PlugIcon, settings: SlidersIcon,
 };
 
-function RowText({ icon, title, note, file, isNew }: ConfirmationRow) {
+function RowText({ icon, title, note, file }: ConfirmationRow) {
   const Icon = icons[icon];
   return <>
     <span className="flex h-lh shrink-0 items-center self-start text-ui text-subtle"><Icon /></span>
     <span className="grid min-w-0 flex-1">
-      <span className="flex flex-wrap items-center gap-x-2 text-ui text-ink">
-        <span className="min-w-0 wrap-anywhere">{title}</span>
-        {isNew && <StatusLabel indicator="attention">New</StatusLabel>}
-      </span>
+      <span className="min-w-0 text-ui text-ink wrap-anywhere">{title}</span>
       <span className="text-xs text-muted wrap-anywhere">{note}</span>
       {file && <span className="font-mono text-caption text-subtle wrap-anywhere">{file}</span>}
     </span>

@@ -1,6 +1,6 @@
-/** What an extension may put on screen. The window draws it with its own components. */
+/** What the service puts in the Pull requests tab. The window draws it with its own components. */
 import { z } from 'zod';
-import { contributionId, json, message, title } from './basics';
+import { json, message, title } from './basics';
 
 export const viewLimits = {
   blocks: 100, rows: 200, actions: 8, facts: 12, notes: 100, comments: 50, diffBytes: 61_440, contentBytes: 98_304, valueBytes: 65_536,
@@ -10,7 +10,7 @@ const id = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/i);
 const states = z.enum(['on', 'off', 'running', 'attention', 'failed']);
 /** Longer than a label: a row or a header may be named by someone else's title. */
 const longTitle = z.string().trim().min(1).max(256);
-/** Opened in the person's browser. The extension is not told. */
+/** Opened in the person's browser. The service is not told. */
 const link = z.string().max(2048).refine((value) => {
   const url = URL.parse(value);
   return !!url && url.protocol === 'https:' && !url.username && !url.password;
@@ -28,7 +28,7 @@ const action = z.strictObject({
   confirm: confirmation.optional(), link: link.optional(),
   /** Draws the button as its icon alone; the label is its name and tooltip. */
   icon: icon.optional(),
-  /** Scrolls to the block with this id. The extension is not called. */
+  /** Scrolls to the block with this id. The service is not called. */
   jump: id.optional(),
 }).refine((item) => !item.link || !item.jump, 'A button opens a link or jumps, not both');
 const actions = z.array(action).max(viewLimits.actions)
@@ -124,7 +124,6 @@ const leaves = [
     text: diffText,
   }),
   z.strictObject({ type: z.literal('actions'), actions }),
-  z.strictObject({ type: z.literal('command'), commandId: contributionId, label: title }),
 ] as const;
 const leaf = z.discriminatedUnion('type', leaves);
 const space = z.literal([0, 4, 8, 12, 16, 24, 32]).optional();
@@ -144,6 +143,10 @@ const block = z.discriminatedUnion('type', [
 ]);
 export type ViewBlock = z.infer<typeof block>;
 export type ViewAction = z.infer<typeof action>;
+export type ViewState = z.infer<typeof states>;
+export type ViewFact = z.infer<typeof facts>[number];
+export type ViewNote = z.infer<typeof note>;
+export type ViewRow = z.infer<typeof row>;
 
 /** Every block, each followed by the blocks it holds. */
 export function flatBlocks(blocks: readonly ViewBlock[]): ViewBlock[] {
@@ -197,7 +200,7 @@ export type ViewContent = z.infer<typeof viewContent>;
 const values = z.record(id, z.union([z.string().max(viewLimits.valueBytes), z.boolean()]));
 const selected = z.record(id, z.array(id).max(viewLimits.rows * 2));
 
-/** What the extension is told. `args` comes from main's own copy of the screen. */
+/** What an action is told. `args` comes from the service's own copy of the screen. */
 export const viewActionInput = z.strictObject({ id, args: json.optional(), values, selected });
 export type ViewActionInput = z.infer<typeof viewActionInput>;
 /** Which button or field on screen the person used. */
@@ -212,7 +215,6 @@ export const viewActionResult = z.strictObject({
   message: message.optional(),
   dialog: z.strictObject({ title, blocks }).optional(),
   close: z.literal(true).optional(),
-  open: contributionId.optional(),
   draft: z.string().min(1).max(20_000).optional(),
 });
 export type ViewActionResult = z.infer<typeof viewActionResult>;

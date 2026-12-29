@@ -1,14 +1,12 @@
 import { agentProviderNames, defaultPreferences, externalAgentProvider, offeredNativeAgents } from '@yokai/workbench-contract';
 import type { Preferences } from '@yokai/workbench-contract';
-import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Button, CopyButton, Notice, Switch, BellIcon, FolderIcon, ExportIcon, UndoIcon, TrashIcon, MoonIcon, SunIcon, MonitorIcon, UnifiedViewIcon, SplitViewIcon } from '@yokai/ui';
+import { Button, CopyButton, Notice, BellIcon, FolderIcon, ExportIcon, UndoIcon, TrashIcon, MoonIcon, SunIcon, MonitorIcon, UnifiedViewIcon, SplitViewIcon } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import { usePreferences, useSetPreferences } from '../../../app/preferences';
 import { remote, workbenchClient } from '../../../platform/client';
 import { useProjects } from '../../projects';
-import { useWorkbench } from '../../workbench';
 import { useAgentSnapshot } from '../../sessions';
 import { useShortcutGroups } from './use-shortcut-groups';
 import { useShortcuts } from '../../shortcuts/store';
@@ -56,10 +54,6 @@ export function useSettingGroups(page: PageId | 'search') {
   const shortcuts = useShortcutGroups();
   const themeRows = useThemeRows(page === 'search');
   const desktop = workbenchClient.mode === 'desktop';
-  const gitlab = useWorkbench().data?.extensions.find((extension) => extension.id === 'yokai.gitlab');
-  const gitlabOn = Boolean(gitlab && gitlab.status !== 'disabled');
-  const setGitlab = useMutation({ mutationFn: () => gitlab
-    ? workbenchClient.extensions.setEnabled({ id: gitlab.id, enabled: !gitlabOn }) : workbenchClient.extensions.enableGitLab() });
 
   const set = <K extends Key>(key: K, value: Preferences[K]) => save.mutate({ [key]: value });
   const row = (key: Key, label: string, description: string | undefined, control: SettingRow['control']): SettingRow => ({
@@ -168,9 +162,6 @@ export function useSettingGroups(page: PageId | 'search') {
     tools: [{ label: 'Agents', rows: [
         toggle('shareTools', 'Offer MCP tools to agents', 'Every call still asks first. Applies to new agent sessions.'),
         ...(offeredNativeAgents.length ? [toggle('localTools', 'Offer MCP tools to local models', 'Ollama and LM Studio.')] : []),
-        ...(remote ? [] : [{ id: 'gitlab', label: 'GitLab pane', description: 'Show merge requests and pipelines beside a thread.',
-          control: <Switch aria-label="GitLab pane" checked={gitlabOn} readOnly={setGitlab.isPending} onCheckedChange={() => setGitlab.mutate()} />,
-          below: setGitlab.error ? <Notice form="line">{setGitlab.error.message}</Notice> : undefined }]),
     ] }],
     providers: [
       { label: 'Updates', rows: [toggle('notifyUpdates', 'Notify me about updates', 'Checks when Yokai starts and once a day.')] },
@@ -257,6 +248,5 @@ export function useSettingGroups(page: PageId | 'search') {
     ],
   };
 
-  // A removed token takes its row away, so the page says it instead.
-  return { groups, message: acted?.startsWith('token-') ? action.data : undefined, error: save.error };
+  return { groups, error: save.error };
 }

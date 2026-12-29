@@ -4,7 +4,7 @@ import { changedFiles } from '@yokai/workbench-contract';
 import { StatusLabel } from '@yokai/ui';
 import { callAction, callPhase, callSubject, groupCalls, summarizeCalls } from '../call-groups';
 import { MarkdownReply } from './markdown/markdown-reply';
-import { Disclosure, LineCounts, phaseIcons, thread, ToolRow } from './tool-row';
+import { cardList, Disclosure, LineCounts, nestedCard, phaseIcons, ToolRow } from './tool-row';
 import type { OpenToolFile, SetDisclosure, TurnScope } from './tool-row';
 
 export function CallOutcome({ calls }: { calls: AgentToolCallView[] }) {
@@ -31,16 +31,15 @@ function CallGroup({ calls, answers, setDisclosure, ...row }: RowProps & { calls
   // A lone file is already named.
   const named = targets.length > 1 || !summary.includes(targets[0]!);
   const prose = phase === 'tool' || phase === 'agent' || phase === 'page' || phase === 'browse' || phase === 'other';
-  return <Disclosure open={open} onOpenChange={(next) => setDisclosure({ kind: 'group', toolCallId: first.id }, next)}
+  return <Disclosure card open={open} onOpenChange={(next) => setDisclosure({ kind: 'group', toolCallId: first.id }, next)}
     label={<>
       <Icon size={16} className="shrink-0 text-subtle" />
       <span className="shrink-0">{summary}</span>
       {!open && named && <span className={`min-w-0 truncate text-subtle ${prose ? '' : 'font-mono'}`}>{targets.slice(0, 2).join(', ')}</span>}
       {!open && targets.length > 2 && <span className="shrink-0 text-caption text-subtle">+{targets.length - 2} more</span>}
-      <LineCounts files={changedFiles(calls)} />
-    </>}>
-    <ul className={thread}>{calls.map((call) => <li key={call.id} className="activity-step min-w-0">
-      <ToolRow call={call} answer={answers.get(call.id)} setDisclosure={setDisclosure} {...row} />
+    </>} summary={<LineCounts files={changedFiles(calls)} />}>
+    <ul className={`${cardList} ${nestedCard}`}>{calls.map((call) => <li key={call.id} className="activity-step min-w-0">
+      <ToolRow card call={call} answer={answers.get(call.id)} setDisclosure={setDisclosure} {...row} />
     </li>)}</ul>
   </Disclosure>;
 }
@@ -52,7 +51,7 @@ export function Timeline({ calls, thoughts, streaming = false, answers, ...row }
   const latestThought = thoughts.at(-1);
   // Fixed while the log is open, so no row leaves it under the pointer or the keyboard.
   const [settled] = useState(() => new Set(calls.filter(({ status }) => status === 'completed').map(({ id }) => id)));
-  const reasoning = (items: typeof thoughts) => items.map((thought) => <li key={`thought:${thought.after ?? ''}`} className="activity-step min-w-0 px-2 pt-2 pb-1 text-muted">
+  const reasoning = (items: typeof thoughts) => items.map((thought) => <li key={`thought:${thought.after ?? ''}`} className="activity-step min-w-0 px-3 py-2 text-muted">
     <span className="sr-only">Reasoning: </span><MarkdownReply text={thought.text} streaming={streaming && thought === latestThought} />
   </li>);
 
@@ -60,12 +59,12 @@ export function Timeline({ calls, thoughts, streaming = false, answers, ...row }
   // The line above has said what one group would say again.
   const rows = groups.length === 1 && !thoughts.length ? groups[0]!.map((call) => [call]) : groups;
 
-  return <ol className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
+  return <ol className={cardList}>
     {reasoning(thoughts.filter(({ after }) => !calls.some(({ id }) => id === after)))}
     {rows.map((group) => <Fragment key={group[0]!.id}>
       <li className="activity-step min-w-0">
         {group.length > 1 ? <CallGroup calls={group} answers={answers} {...row} />
-          : <ToolRow call={group[0]!} answer={answers.get(group[0]!.id)} {...row} />}
+          : <ToolRow card call={group[0]!} answer={answers.get(group[0]!.id)} {...row} />}
       </li>
       {reasoning(thoughts.filter(({ after }) => after === group.at(-1)!.id))}
     </Fragment>)}

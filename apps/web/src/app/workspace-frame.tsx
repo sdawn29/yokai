@@ -45,7 +45,7 @@ export interface RightPane {
 }
 
 interface WorkspaceFrameProps {
-  section: 'Home' | 'Extensions' | 'Settings';
+  section: 'Home' | 'Settings';
   title: string;
   /** Where this page sits, shown before the title, outermost first. */
   parent?: string | readonly (string | { label: string; onSelect(): void })[];
@@ -278,7 +278,7 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
   const rightHint = useHint('view.rightSidebar');
   const newHint = useHint('thread.new');
   const homeHint = useHint('nav.home');
-  const extensionsHint = useHint('nav.extensions');
+  const toolsHint = useHint('nav.extensions');
   const navigate = useNavigate();
 
   return <div className="workspace-shell" ref={resize.shellRef} style={style}
@@ -318,8 +318,8 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
               <span role="img" aria-label="Yokai" className="sidebar-brand"><YokaiMark size={16} />yokai</span>
             </Link></Tooltip>
             <nav aria-label="App sections" className="flex gap-1">
-                <Tooltip text="Tools" shortcut={extensionsHint.text} side="top"><Link to={paths.settings} search={{ panel: 'tools' }} className="section-nav-link" aria-label="Tools"
-                  aria-keyshortcuts={extensionsHint.aria} activeProps={{ 'aria-current': 'page' }}><BlocksIcon size={16} /></Link></Tooltip>
+                <Tooltip text="Tools" shortcut={toolsHint.text} side="top"><Link to={paths.settings} search={{ panel: 'tools' }} className="section-nav-link" aria-label="Tools"
+                  aria-keyshortcuts={toolsHint.aria} activeProps={{ 'aria-current': 'page' }}><BlocksIcon size={16} /></Link></Tooltip>
               <SettingsLink current={section === 'Settings'} />
             </nav>
           </footer>}

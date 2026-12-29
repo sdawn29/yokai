@@ -67,14 +67,14 @@ export function SettingsPage({ panel, provider }: { panel: SettingsPanel; provid
     sidebar={<SettingsNavigation page={results ? undefined : page} selected={selected} query={query} onQuery={setQuery} onOpen={open} />}>
     <section className="page-content @container" aria-labelledby="settings-panel">
       {results ? <SettingsSearch query={results} onOpen={open} />
-        : page === 'providers' ? <ProviderPanel title={title} selected={selected ?? 'claude'} />
+        : page === 'providers' ? <ProviderPanel title={title} selected={selected} />
         : <Page key={page} page={page} projectId={projectId} project={project?.name} onProject={setProjectId} />}
     </section>
   </WorkspaceFrame>;
 }
 
 function Page({ page, projectId, project, onProject }: { page: PageId; projectId?: string; project?: string; onProject(id?: string): void }) {
-  const { groups, message, error } = useSettingGroups(page);
+  const { groups, error } = useSettingGroups(page);
   const { overrides, resetAll } = useShortcuts();
   const shown = groups[page] ?? [];
   const actions = page === 'shortcuts' ? <Button variant="secondary" disabled={Object.keys(overrides).length === 0} onClick={resetAll}><UndoIcon size={16} />Reset all</Button>
@@ -85,7 +85,6 @@ function Page({ page, projectId, project, onProject }: { page: PageId; projectId
     <PageHeading title={project ?? pages[page].title} id="settings-panel" actions={actions}
       description={project ? 'Overrides apply to threads in this project.' : pages[page].description} />
     {error && <Notice>{error.message}</Notice>}
-    <p role="status" className="text-xs text-muted empty:hidden">{message}</p>
     <SettingSections>
       {page === 'tools' && <McpTools />}
       {page === 'instructions' && <InstructionsField />}
@@ -181,7 +180,7 @@ function PageLink({ id, current, onClick, children }: { id: PageId; current?: 't
   return <a {...link} data-row="" data-status={current && 'active'} aria-current={current}>{children}</a>;
 }
 
-function ProviderPanel({ title, selected }: { title: string; selected: Provider }) {
+function ProviderPanel({ title, selected }: { title: string; selected?: Provider }) {
   const query = useProviderSettings();
   const change = useChangeProviderSettings();
   const settings = query.data;

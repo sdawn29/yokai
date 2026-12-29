@@ -8,9 +8,9 @@ import type { IpcHandlers } from '../src/service/receive';
 import { agentLimits, YokaiError } from '@yokai/workbench-contract';
 
 const validSender = { matchesWindow: true, isMainFrame: true, origin: workbenchOrigin, url: workbenchUrl };
-const tool = { id: 'example.hello.echo', requestId: randomUUID(), input: { text: 'hello' } };
+const press = { requestId: randomUUID(), request: { ref: { action: 'post' }, dialog: false, revision: 1, values: { note: 'hello' }, selected: {} } };
 
-function handler(tool: IpcHandlers['tool']): IpcHandlers {
+function handler(runPullRequestAction: IpcHandlers['runPullRequestAction']): IpcHandlers {
   return {
     mcp: async () => assert.fail('Unexpected MCP operation'),
     getPreferences: async () => assert.fail('Unexpected app operation'),
@@ -118,16 +118,9 @@ function handler(tool: IpcHandlers['tool']): IpcHandlers {
     stopAgentTurn: async () => null,
     answerAgentApproval: async () => null,
     answerAgentQuestion: async () => null,
-    snapshot: async () => ({ revision: 0, extensions: [], commands: [], views: [], tools: [] }),
-    enableGitLab: async () => null,
-    setEnabled: async () => null,
-    removeExtension: async () => null,
-    updateExtensionCredential: async () => null,
-    command: async () => ({ message: 'ok' }),
-    view: async () => ({ blocks: [], revision: 1 }),
-    viewAction: async () => ({}),
+    readPullRequests: async () => ({ blocks: [], revision: 1 }),
     cancel: async () => null,
-    tool,
+    runPullRequestAction,
   };
 }
 
@@ -162,7 +155,7 @@ test('a call from another sender is refused before it is forwarded', async () =>
 });
 
 test('reply actions accept only bounded plain text and HTTP or HTTPS links', async () => {
-  const handlers = handler(async () => null);
+  const handlers = handler(async () => ({}));
   for (const url of ['file:///tmp/example', 'javascript:alert(1)', 'https://user:pass@example.com/']) {
     const result = await receive(handlers, 'openReplyLink', { url });
     assert.ok(!result.ok);
@@ -180,7 +173,7 @@ test('reply actions accept only bounded plain text and HTTP or HTTPS links', asy
 });
 
 test('conversation search IPC accepts a bounded query with no additional fields', async () => {
-  const handlers = handler(async () => null);
+  const handlers = handler(async () => ({}));
   for (const args of [{ query: ' ' }, { query: 'x'.repeat(161) }, { query: 'release', database: '/tmp/other' }]) {
     const result = await receive(handlers, 'searchConversations', args);
     assert.ok(!result.ok);
@@ -194,7 +187,7 @@ test('conversation search IPC accepts a bounded query with no additional fields'
 });
 
 test('agent IPC validates scenarios, prompt size and approval identity', async () => {
-  const handlers = handler(async () => null);
+  const handlers = handler(async () => ({}));
   handlers.sendAgentPrompt = async () => assert.fail('Unexpected execution');
   handlers.answerAgentApproval = async () => assert.fail('Unexpected execution');
   const sessionId = randomUUID();
@@ -214,7 +207,7 @@ test('agent IPC validates scenarios, prompt size and approval identity', async (
 });
 
 test('project and scoped session IPC accepts IDs rather than renderer-supplied folders', async () => {
-  const handlers = handler(async () => null);
+  const handlers = handler(async () => ({}));
   handlers.pickProjectFolders = async () => assert.fail('Unexpected folder request');
   handlers.createAgentSession = async () => assert.fail('Unexpected session creation');
   const folderId = randomUUID();
@@ -262,7 +255,7 @@ test('project and scoped session IPC accepts IDs rather than renderer-supplied f
 });
 
 test('skill IPC accepts only project and folder IDs with a single skill name', async () => {
-  const handlers = handler(async () => null);
+  const handlers = handler(async () => ({}));
   const args = { projectId: randomUUID(), requestId: randomUUID(), folderId: randomUUID(), name: 'release-notes' };
   for (const input of [
     { ...args, projectId: '/private/project' }, { ...args, folderId: '/private/project' }, { ...args, path: '/private/file' },
@@ -282,9 +275,10 @@ test('IPC rejects unexpected, invalid, deep and oversized payloads before dispat
   const handlers = handler(async () => assert.fail('Unexpected execution'));
   let deep: unknown = '';
   for (let index = 0; index < 40; index++) deep = [deep];
-  for (const args of [undefined, { ...tool, extra: true }, { ...tool, requestId: 'invalid' },
-    { ...tool, input: deep }, { ...tool, input: 'a'.repeat(65_537) }, { ...tool, input: new Date() }]) {
-    const result = await receive(handlers, 'tool', args);
+  const typing = (note: unknown) => ({ ...press, request: { ...press.request, values: { note } } });
+  for (const args of [undefined, { ...press, extra: true }, { ...press, requestId: 'invalid' }, { ...press, folder: '/' },
+    typing(deep), typing('a'.repeat(200_000)), typing(new Date())]) {
+    const result = await receive(handlers, 'runPullRequestAction', args);
     assert.ok(!result.ok);
     assert.equal(result.error.code, 'INVALID_REQUEST');
   }
@@ -292,23 +286,23 @@ test('IPC rejects unexpected, invalid, deep and oversized payloads before dispat
 
 test('IPC dispatch preserves validated arguments and structured errors', async () => {
   const handlers = handler(async (args) => {
-    assert.deepEqual(args, tool);
-    return args.input;
+    assert.deepEqual(args, press);
+    return { message: 'Sent' };
   });
-  assert.deepEqual(await receive(handlers, 'tool', tool), { ok: true, value: tool.input });
-  handlers.tool = async () => { throw new YokaiError('INVALID_INPUT', 'Schema mismatch'); };
-  assert.deepEqual(await receive(handlers, 'tool', tool), {
+  assert.deepEqual(await receive(handlers, 'runPullRequestAction', press), { ok: true, value: { message: 'Sent' } });
+  handlers.runPullRequestAction = async () => { throw new YokaiError('INVALID_INPUT', 'Schema mismatch'); };
+  assert.deepEqual(await receive(handlers, 'runPullRequestAction', press), {
     ok: false, error: { code: 'INVALID_INPUT', message: 'Schema mismatch' },
   });
 });
 
 test('IPC accepts hash navigation within the trusted workbench document', async () => {
-  assert.equal(fromWorkbench({ ...validSender, url: workbenchUrl + '#/views/example.hello.panel' }), true);
-  assert.ok((await receive(handler(async () => null), 'snapshot', undefined)).ok);
+  assert.equal(fromWorkbench({ ...validSender, url: workbenchUrl + '#/settings' }), true);
+  assert.ok((await receive(handler(async () => ({})), 'agentSnapshot', undefined)).ok);
 });
 
 test('settings IPC rejects renderer-supplied executable paths and invalid local settings', async () => {
-  const handlers = handler(async () => null);
+  const handlers = handler(async () => ({}));
   for (const reply of [
     await receive(handlers, 'pickAgentExecutable', { provider: 'grok', path: '/tmp/executable' }),
     await receive(handlers, 'resetAgentExecutable', { provider: 'ollama' }),
@@ -327,7 +321,7 @@ test('settings IPC rejects renderer-supplied executable paths and invalid local 
 });
 
 test('setup IPC accepts a known provider alone', async () => {
-  const handlers = handler(async () => null);
+  const handlers = handler(async () => ({}));
   for (const reply of [
     await receive(handlers, 'installProvider', { provider: 'codex', command: 'rm -rf /' }),
     await receive(handlers, 'installProvider', { provider: 'left-pad' }),
@@ -343,23 +337,8 @@ test('setup IPC accepts a known provider alone', async () => {
   }
 });
 
-test('credential IPC accepts an extension ID and action alone', async () => {
-  const handlers = handler(async () => null);
-  let seen: unknown;
-  handlers.updateExtensionCredential = async (args) => { seen = args; return 'saved'; };
-  const args = { id: 'example.hello', action: 'set' } as const;
-  for (const extra of [{ token: 'fake-token' }, { endpoint: 'https://example.invalid/' }, { id: 'not-an-id' }, { action: 'get' }]) {
-    const result = await receive(handlers, 'updateExtensionCredential', { ...args, ...extra });
-    assert.ok(!result.ok);
-    assert.equal(result.error.code, 'INVALID_REQUEST');
-  }
-  assert.equal(seen, undefined);
-  assert.deepEqual(await receive(handlers, 'updateExtensionCredential', args), { ok: true, value: 'saved' });
-  assert.deepEqual(seen, args);
-});
-
 test('thread deletion IPC accepts a thread ID alone', async () => {
-  const handlers = handler(async () => null);
+  const handlers = handler(async () => ({}));
   const received: unknown[] = [];
   handlers.deleteAgentSession = async (args) => { received.push(args); return null; };
   const sessionId = randomUUID();

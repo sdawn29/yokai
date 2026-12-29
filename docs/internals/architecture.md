@@ -8,31 +8,29 @@ flowchart LR
     Components --> Storybook["Storybook"]
     Web -->|Static build| Main["apps/desktop · Electron main"]
     Web -->|Typed client and sandboxed preload| Main
-    Web -->|Axios in browser preview| Fixtures["Read-only fixtures"]
     Contract["packages/workbench-contract"] --> Web
     Contract --> Main
     Contract --> Service
     Main <-->|Validated messages over a private process channel| Service["apps/desktop · Yokai service"]
-    Service --> Manager[Private GitLab worker manager]
+    Service --> Git["Git providers"]
+    Git --> Tools["gh and glab"]
     Service --> Registry[Session tool registry]
     Registry --> Client[MCP clients]
     Client --> Upstream[Local or remote servers]
     Service --> Backend["Agents, projects, Git, terminals, storage"]
-    Manager -->|Versioned RPC| Host[Node process per active extension]
-    Host -->|Public SDK context| Extension[Trusted extension module]
 ```
 
-The web workbench builds independently. Electron serves its built assets through the allowlisted `yokai://workbench` protocol. The browser preview uses Axios and static fixtures. The desktop build uses a sandboxed preload with named operations. Main checks the owning window, top-level frame, origin and document path before it forwards a request to the service. Hash routing uses fragments on the same document. Electron's protocol serves the known app assets and has no HTTP listener.
+The web workbench builds independently. Electron serves its built assets through the allowlisted `yokai://workbench` protocol. The desktop build uses a sandboxed preload with named operations. Main checks the owning window, top-level frame, origin and document path before it forwards a request to the service. Hash routing uses fragments on the same document. Electron's protocol serves the known app assets and has no HTTP listener.
 
-The internal workbench contract owns the operation names and Zod schemas for requests, results, errors, the revisioned snapshot and its updates. The service validates requests and their size. The web client validates incoming responses and relays cancellation through the operation's request ID. The public extension SDK remains a separate contract used by the example and third-party extensions.
+The internal workbench contract owns the operation names and Zod schemas for requests, results, errors, the agent snapshot and its updates. The service validates requests and their size. The web client validates incoming responses and relays cancellation through the operation's request ID.
 
 ## Web workbench
 
-TanStack Router owns navigation and typed route parameters. Each section supplies its contextual left sidebar and the central page. Home supplies its own Files pane. Extensions and contributed views use the available main workspace. A future page can supply an optional utility pane through the same layout interface.
+TanStack Router owns navigation and typed route parameters. Each section supplies its contextual left sidebar and the central page. Home supplies its own Files pane. A future page can supply an optional utility pane through the same layout interface.
 
-TanStack Query owns async data and mutation state. Feature key factories define cache identity. Extensions, Views and Commands share a single workbench snapshot key. Agent sessions have a separate snapshot key. Snapshot revisions prevent stale fetches from overwriting newer pushed state. Successful commands invalidate extension view queries. Zustand holds sidebar visibility, selected utility content, open extension tabs, sample messages and composer drafts. The router identifies the active mock or sample session.
+TanStack Query owns async data and mutation state. Feature key factories define cache identity. Agent sessions have a snapshot key, and pull requests one for each project or thread. Snapshot revisions prevent stale fetches from overwriting newer pushed state. Zustand holds sidebar visibility, selected utility content, sample messages and composer drafts. The router identifies the active mock or sample session.
 
-`packages/ui` wraps UI SDK controls with the Tailwind color tokens and supplies Storybook examples. `packages/workbench-contract` generates the color theme that fills those tokens. Features depend on the component library and a typed platform client. The renderer interprets declarative contribution data and never imports extension code.
+`packages/ui` wraps UI SDK controls with the Tailwind color tokens and supplies Storybook examples. `packages/workbench-contract` generates the color theme that fills those tokens. Features depend on the component library and a typed platform client. The renderer draws the [Pull requests tab](git-providers.md) from blocks the service sends.
 
 ## Main process
 
@@ -50,17 +48,16 @@ TanStack Query owns async data and mutation state. Feature key factories define 
 
 ## Service
 
-The backend is a Node process of its own that never imports Electron. Main starts it from Yokai's own binary with `ELECTRON_RUN_AS_NODE`, so no second Node ships. `apps/desktop/src/service` wires it together from the `agents`, `projects`, `storage`, `terminal`, `setup` and `extension` folders beside it.
+The backend is a Node process of its own that never imports Electron. Main starts it from Yokai's own binary with `ELECTRON_RUN_AS_NODE`, so no second Node ships. `apps/desktop/src/service` wires it together from the `agents`, `projects`, `storage`, `terminal`, `setup` and `git-providers` folders beside it.
 
 | File | Holds |
 |---|---|
-| `launch.ts` | What main passes: profile and app folders, versions, and the program that runs extensions |
+| `launch.ts` | What main passes: profile and app folders, and versions |
 | `profile-lock.ts` | The lock that keeps a profile to one service |
 | `log.ts` | The short event log, which main writes to as well |
 | `host.ts` | What the service may ask of the desktop, and the one-dialog-at-a-time lock |
 | `runtime.ts` | The stores, and whether Yokai is closing |
-| `extensions.ts` | The extension manager, trust question and saved tokens |
-| `credential-prompt.ts` | The macOS prompt for a token |
+| `git-providers.ts` | The [Pull requests tab](git-providers.md) and agent reviews |
 | `providers.ts`, `model-catalogs.ts` | Available agents and local models, and the models they offer |
 | `agents.ts` | The session controller, history and notifications, and the turn counts sent to main |
 | `operations.ts` | Cancellable requests from the window |
@@ -74,13 +71,13 @@ The backend is a Node process of its own that never imports Electron. Main start
 
 **Messages.** `shared/service-messages.ts` defines what crosses the channel: calls and results, events, host requests and results, and lifecycle messages. Each side validates the shape of every message with a strict schema. A malformed one that names its request fails that request, and any other is ignored. The page validates the content of events and results. The service asks the desktop through the eleven methods of `Host`, whose arguments and results are validated too. Only main reads the answer to a confirmation, and one that is missing or malformed fails the question: nothing is agreed to, and it is not taken for a no. Closing the window answers no.
 
-**Starting.** The service locks the profile, waiting up to 10 seconds for an earlier one to finish, and only then opens its stores, restores threads and sends `ready` with the preferences main needs to color the window. Main then opens the window. Calls that arrive earlier wait. Trusted extensions are restored once, when the first window attaches. The lock is an open transaction on `service.lock`, a small SQLite file in the profile, so the system releases it after a crash.
+**Starting.** The service locks the profile, waiting up to 10 seconds for an earlier one to finish, and only then opens its stores, restores threads and sends `ready` with the preferences main needs to color the window. Main then opens the window. Calls that arrive earlier wait. The lock is an open transaction on `service.lock`, a small SQLite file in the profile, so the system releases it after a crash.
 
 **Stopping.** On quit, main asks the service to stop and ends it after 10 seconds. The service stops its work, saves and exits, and after 9 seconds saves and exits regardless. It does the same when the channel to main closes and on `SIGINT`, `SIGTERM` and `SIGHUP`.
 
 **Crashes.** Waiting calls fail with a structured error. Main starts the service again and reloads the window, and the new service marks running turns interrupted. A second crash within 60 seconds of the last shows an error and quits, as does a failure before the first `ready`. A service that is not ready after 30 seconds is ended and counts as crashed. An unasked exit with code 0 means something told the service to stop, so Yokai quits. Electron cannot close a native folder or file sheet: after a crash it stays until the person closes it, and its answer is ignored.
 
-**Environment.** `ELECTRON_RUN_AS_NODE` is set only on the service and extension processes. Each removes it as it starts, so agents, Git hooks, shells and programs never get it. Packaging must keep Electron's [`runAsNode` fuse](https://www.electronjs.org/docs/latest/tutorial/fuses) on, or neither process starts.
+**Environment.** `ELECTRON_RUN_AS_NODE` is set only on the service, which removes it as it starts, so agents, Git hooks, shells and programs never get it. Packaging must keep Electron's [`runAsNode` fuse](https://www.electronjs.org/docs/latest/tutorial/fuses) on, or the service does not start.
 
 This was built and checked on macOS only.
 
@@ -112,14 +109,6 @@ The page has no preload, so `apps/web/src/platform/remote-bridge.ts` implements 
 
 `service/headless.ts` runs the same backend with no desktop app and no host, started by a login item that `pnpm yokai install` writes. The `yokai` command talks to it over a Unix socket in the profile's `control/` folder and never opens the data itself; `yokai token` sends a typed token this way, after the service has named where it goes. Both use one profile, so the lock lets only one run.
 
-## Private GitLab runtime
-
-Only the bundled GitLab integration can use this host. The other manifests are test fixtures.
-
-The manager validates the manifest before asking for trust, exposes contributions after consent, and coalesces concurrent activation requests. Each active extension runs in a Node process that the service forks from Electron's helper program, not from Yokai's own ([why](security.md#processes)). It ends itself within about a second if the service dies. The worker receives a validated versioned manifest and binds SDK handlers to the declared IDs. It validates tool inputs and results using synchronous draft-07 JSON Schema and forwards bounded SDK logs.
-
-The supervisor uses a five-second deadline for activation and operations. Cancellation rejects the caller and sends an abort signal to the worker. Disabling withdraws contributions immediately and allows up to 750 ms for cleanup before stopping the process. Worker exits, invalid messages and timeouts retire contributions and surface failures. Enabling a failed extension permits a new lazy activation.
-
 ## Agent sessions
 
 The service owns the bounded live session controller. The mock adapter streams deterministic text chunks and can pause for a simulated approval. The selected folder is the working directory for Codex App Server and the Grok Build ACP v1 adapter. Claude Code runs through the Claude Agent SDK, which drives the installed `claude`. Codex and Grok Build use bounded newline-delimited JSON-RPC over stdio. Yokai reuses the provider session ID until the connection ends. Stop sends Codex `turn/interrupt`, the ACP cancel notification or the SDK's `interrupt()`. If the agent fails to settle within two seconds, Yokai closes the connection and terminates the adapter process. App shutdown also closes agent processes.
@@ -148,19 +137,15 @@ Provider setup (`setup/provider-setup.ts`) runs in the service. The renderer nam
 
 ## Native models
 
-The same turn controller drives native model threads. The service connects directly to configured loopback endpoints. Ollama streams newline-delimited JSON and LM Studio streams Chat Completions events. Each adapter translates its protocol into the native loop's streamed text and typed tool requests. A configured model name enables its provider in the existing picker. The native loop assembles recent completed turns, checks capability and bounds generation and context. It prepares eligible tool definitions from the existing extension registry, validates requests and authorizes each call through the same one-time approval UI used by external agents. Invocation uses the installed extension's supervised process. Restart rebuilds native context from saved user and assistant text when the same model is configured. A switched agent starts a fresh context.
+The same turn controller drives native model threads. The service connects directly to configured loopback endpoints. Ollama streams newline-delimited JSON and LM Studio streams Chat Completions events. Each adapter translates its protocol into the native loop's streamed text and typed tool requests. A configured model name enables its provider in the existing picker. The native loop assembles recent completed turns, checks capability and bounds generation and context. It prepares eligible tool definitions from the session tool registry, validates requests and authorizes each call through the same one-time approval UI used by external agents. Invocation uses the installed extension's supervised process. Restart rebuilds native context from saved user and assistant text when the same model is configured. A switched agent starts a fresh context.
 
 ## Shared agent tools
 
-Native adapters invoke the [session MCP registry](mcp.md) directly. Codex receives the loopback MCP configuration in the thread request, and Claude Code in the SDK's `mcpServers` option. The ACP adapter supplies a loopback MCP endpoint during session creation or reconnection when the provider advertises HTTP MCP and eligible tools are available. Without managed MCP servers the endpoint offers up to 16 enabled tools declared side-effect-free, with bounded object input schemas; [MCP servers](mcp.md) have limits of their own. It checks the registry again when listing tools and dispatching calls. Each response allows up to 64 calls, or 12 for a local model. Calls made together ask one at a time and then run together. Pending work is cancelled when the prompt ends or the connection closes. Browser tools have limits of their own: 100 calls in a turn, run one after another. The renderer uses the existing conversation and approval contract.
+Native adapters invoke the [session MCP registry](mcp.md) directly. Codex receives the loopback MCP configuration in the thread request, and Claude Code in the SDK's `mcpServers` option. The ACP adapter supplies a loopback MCP endpoint during session creation or reconnection when the provider advertises HTTP MCP and eligible tools are available. Without managed MCP servers the endpoint offers only Yokai's own tools; [MCP servers](mcp.md) have limits of their own. It checks the registry again when listing tools and dispatching calls. Each response allows up to 64 calls, or 12 for a local model. Calls made together ask one at a time and then run together. Pending work is cancelled when the prompt ends or the connection closes. Browser tools have limits of their own: 100 calls in a turn, run one after another. The renderer uses the existing conversation and approval contract.
 
 Yokai adds two tools of its own that ask for no approval: `show_html`, which draws a page in the reply, and `yokai_docs`.
 
 `yokai_docs` (`apps/desktop/src/agents/yokai-docs.ts`) answers questions about Yokai from the Markdown files in `docs/`. It takes a `query`, a `page` such as `user/worktrees.md#merge-the-work`, or neither for the list. The files are read once, on first use, split at their headings and indexed in an in-memory SQLite FTS5 table. User pages rank above the rest, and the decision log and roadmap below. A long section returns the paragraphs that match, and a long page its list of sections, within the caller's result limit. It finds the folder relative to its own compiled file, since Yokai runs from its source folder; a packaged build would have to include `docs/`.
-
-## Extension credentials
-
-The optional extension manifest credential binds one registered command to one HTTPS endpoint. The service provisions a bearer token through a native prompt and stores it in macOS Keychain. The extension SDK supplies a parameterless `getAuthenticatedJson()` method to command handlers. The supervised worker asks the service for a GET using its active invocation ID. The service resolves the scope from the trusted manifest, reads the matching Keychain entry and returns bounded JSON or a structured error. Cancellation propagates from the invocation to the broker. The workbench sees the endpoint and the outcome of provisioning or removal. A manifest can instead bind a read tool to a fixed HTTPS path template. For a manual invocation, the supervisor keeps the original input, enforces a three-request limit, and sends independently bounded JSON or text results. The agent registry continues to expose side-effect-free tools.
 
 ## Local projects
 
@@ -168,7 +153,7 @@ The service owns the project registry. It resolves directories from the native p
 
 ## Third-party integrations
 
-Use [MCP servers](mcp.md) for GitHub, Jira and other external services. The former pages have been retired.
+GitHub and GitLab requests are [built in](git-providers.md). Every other service connects as an [MCP server](mcp.md).
 
 ## Project skills
 

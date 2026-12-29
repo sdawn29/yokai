@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { isBrowserTab, isFilesTab, isTerminalTab, openPaneTabs, viewOfTab, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
+import { isBrowserTab, isFilesTab, isTerminalTab, openPaneTabs, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
 import type { AgentProvider, AgentSessionView, WorkspaceFilesState, WorkspacePaneTab, WorkspaceScope, WorkspaceTerminalTab } from '@yokai/workbench-contract';
-import { Button, CheckIcon, ChevronDownIcon, ChevronRightIcon, Modal, StatusLabel, TerminalIcon, Disclosure, Notice, ConfirmDialog } from '@yokai/ui';
+import { Button, CheckIcon, ChevronDownIcon, Modal, StatusLabel, TerminalIcon, Disclosure, Notice, ConfirmDialog } from '@yokai/ui';
 import { useLayout } from '../../app/layout-state';
 import { PageLoading, PageUnavailable } from '../../app/page-state';
 import { WorkspaceFrame } from '../../app/workspace-frame';
-import { inputLimits, paths, sampleExtension } from '../../config/constants';
+import { inputLimits, paths } from '../../config/constants';
 import { pageClient, workbenchClient, onPhone, usePhone } from '../../platform/client';
-import { useWorkbench } from '../workbench';
 import { useProjects } from '../projects';
 import { useShortcut } from '../shortcuts';
 import { focusTerminal } from '../terminal';
@@ -73,7 +72,6 @@ function Conversation({ sessionId }: { sessionId: SampleSessionId }) {
                 </>}>
                 <pre className="bg-inset/45 p-2 text-xs whitespace-pre-wrap wrap-anywhere">{JSON.stringify({ echo: session.heading })}</pre>
               </Disclosure>}
-              {sessionId === 'release' && <SampleExtensionLink />}
             </article>
           </AgentReply>
         </>}
@@ -88,18 +86,6 @@ function Conversation({ sessionId }: { sessionId: SampleSessionId }) {
       limit={inputLimits.sampleMessage} placeholder={sessionId === 'new' ? 'Describe a task' : 'Send a follow-up'}
       facts={[{ id: 'preview', tone: 'info', text: 'Messages stay in this preview.' }]} />
   </>;
-}
-
-function SampleExtensionLink() {
-  const { data } = useWorkbench();
-  const view = data?.views.find(({ id }) => id === sampleExtension.viewId);
-  return view
-    ? <Link to={paths.view} params={{ viewId: view.id }} className="action-link mt-2">
-        Open Hello Yokai<ChevronRightIcon size={12} aria-hidden="true" />
-      </Link>
-    : <Link to={paths.extensions} className="action-link mt-2">
-        Set up Hello Yokai<ChevronRightIcon size={12} aria-hidden="true" />
-      </Link>;
 }
 
 export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: HomeSessionId; projectId?: string; draftAgent?: AgentProvider }) {
@@ -144,8 +130,6 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   const codexAvailable = agents.data?.codexAvailable ?? false;
   const claudeAvailable = agents.data?.claudeAvailable ?? false;
   const defaultSidebarOpen = useLayout((state) => state.homeRightOpen);
-  const { data: workbench } = useWorkbench();
-  const paneViews = workbench?.views.filter(({ location }) => location === 'pane') ?? [];
   const defaultUtilityTab = useLayout((state) => state.utilityTab);
   const setDefaultSidebarOpen = useLayout((state) => state.setHomeRightOpen);
   const setDefaultUtilityTab = useLayout((state) => state.setUtilityTab);
@@ -317,8 +301,9 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
 
   const terminalSessionId = desktop ? workspaceSessionId : undefined;
   const browses = Boolean(terminalSessionId && pageClient && !agent?.machine);
+  const offersRequests = desktop && Boolean(scope) && !agent?.machine;
   // The same tabs the pane lists, so a key and a click agree.
-  const openTabs = utilityTabs.filter((value) => isFilesTab(value) || (viewOfTab(value) ? !agent?.machine && paneViews.some(({ id }) => id === viewOfTab(value))
+  const openTabs = utilityTabs.filter((value) => isFilesTab(value) || (value === 'requests' ? offersRequests
     : value === 'subagents' ? Boolean(terminalSessionId)
     : isTerminalTab(value) ? Boolean(terminalSessionId) : isBrowserTab(value) ? desktop ? browses : value === 'browser' : desktop && value === 'changes'));
   const activeTab = openTabs.includes(utilityTab) ? utilityTab : openTabs[0];
@@ -330,7 +315,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     const at = openTabs.indexOf(closed);
     const rest = openTabs.filter((value) => value !== closed);
     const next = closed === activeTab ? rest[Math.max(0, at - 1)] : activeTab;
-    // A hidden extension tab is kept for when its extension is back.
+    // A tab that is not offered here is kept.
     void updateUtility({ tabs: utilityTabs.filter((value) => value !== closed), ...(next ? { tab: next } : {}) });
   }
   /** A terminal tab takes its shell with it, so a running program is asked about first. */

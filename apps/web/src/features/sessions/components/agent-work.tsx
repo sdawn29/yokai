@@ -11,7 +11,7 @@ import { onPhone, workbenchClient } from '../../../platform/client';
 import { UserMessage } from './conversation-bubbles';
 import { Spirit } from './live-status';
 import { MarkdownReply } from './markdown/markdown-reply';
-import { DetailsBlock, Disclosure, thread } from './tool-row';
+import { DetailsBlock, Disclosure } from './tool-row';
 import { useFollowEnd } from './use-follow-end';
 
 const states = {
@@ -38,6 +38,9 @@ function StepIcon({ step }: { step: AgentWorkStep }) {
   const Icon = step.kind === 'thought' ? BrainIcon : step.kind === 'tool' && step.tool ? toolIcons[step.tool] : WrenchIcon;
   return <Icon size={16} className={`shrink-0 ${isWorkTool(step) && step.status === 'failed' ? 'text-danger' : 'text-subtle'}`} />;
 }
+
+/** What a row opened, held together by a line that hangs from the middle of its icon. */
+const thread = 'relative min-w-0 ps-6 before:pointer-events-none before:absolute before:inset-y-1 before:start-4 before:w-px before:bg-thread';
 
 /** One heading for a run: the call being made now, Thinking while it reasons, a summary once it is over. */
 function StepsGroup({ steps, open, onOpenChange }: { steps: AgentWorkStep[]; open: boolean; onOpenChange(open: boolean): void }) {

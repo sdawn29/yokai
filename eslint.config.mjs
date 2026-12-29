@@ -7,11 +7,10 @@ export default [
   ...tseslint.configs.recommended,
   {
     files: ['apps/web/src/**/*.{ts,tsx}'],
-    ignores: ['apps/web/src/config/env.ts'],
     rules: {
       'no-restricted-syntax': ['error', {
         selector: "MemberExpression[object.type='MetaProperty'][object.meta.name='import'][object.property.name='meta'][property.name='env']",
-        message: 'Use the typed web environment from config/env.ts.',
+        message: 'The web app takes no build-time environment.',
       }],
     },
   },

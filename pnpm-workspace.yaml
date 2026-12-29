@@ -1,8 +1,6 @@
 packages:
   - apps/*
   - packages/*
-  - extensions/gitlab
-  - test-fixtures/*
 allowBuilds:
   node-pty@1.1.0: true
   esbuild@0.28.2: true

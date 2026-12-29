@@ -24,7 +24,7 @@
 
 **Can an agent see my browser sign-ins?** It can use sites you signed in to in Yokai's own [browser](browser.md#sign-ins), after you allow the site. It cannot use Chrome's or Safari's.
 
-**Can I install extensions?** No. Connect other tools as [MCP servers](mcp-servers.md). The GitLab pane is built in.
+**Can I install extensions?** No. Connect other tools as [MCP servers](mcp-servers.md). [GitHub and GitLab pull requests](pull-requests.md) are built in.
 
 **Can Yokai run agents on a schedule?** No.
 

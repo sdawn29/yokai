@@ -2,7 +2,7 @@
 
 ## Use MCP for third-party tools
 
-Keep one service-owned invocation and approval path across the native loop and external agent bridge. Third-party servers use [MCP](mcp.md). GitLab retains the private host for its review UI. The example, GitHub and Jira workers are test fixtures. This supersedes earlier plans for a public extension SDK.
+Keep one service-owned invocation and approval path across the native loop and external agent bridge. Third-party servers use [MCP](mcp.md). GitHub and GitLab pull requests are [built in](#git-providers-built-in-extensions-removed-december-29-2026). This supersedes earlier plans for a public extension SDK, which older entries below still describe.
 
 ## Confirmed scope
 
@@ -275,6 +275,8 @@ On December 24, 2026, at the project owner's request, **No project** stopped ask
 
 ## Extension sandbox (December 26, 2026)
 
+Removed with extensions on December 29.
+
 Extensions that name no `programs` run under a macOS Seatbelt profile. Node's [permission model](https://nodejs.org/api/permissions.html) was not used: its documentation says it does not protect against malicious code. Extensions that name programs stay unconfined, because `git` and `glab` need the person's files, accounts and network, and a profile wide enough for them would promise more than it holds. Checked on macOS 27 with Electron 45.6.1's helper and Node 26.15.1. Linux has no sandbox yet.
 
 ## Project folders and worktrees (December 27, 2026)
@@ -335,3 +337,16 @@ Calls are grouped by purpose rather than by kind, because agents alternate reads
 A command's result is its last line, not parsed test counts, which would need a rule for every tool. Grok Build's own titles and arguments were taken from the ACP kinds and the test fixtures, not from a signed-in run.
 
 `about` and `result` are new in the strict contract between Macs, so an older Yokai cannot read a thread that has them until it is updated.
+
+## Git providers built in, extensions removed (December 29, 2026)
+
+At the project owner's request, GitHub and GitLab became part of the service and the extension system was deleted: the SDK, manifests, worker processes, sandbox, trust store, credential broker and test fixtures. GitLab had been its only user since third-party tools moved to MCP, and it ran outside the sandbox anyway because it starts `git` and `glab`. What it needed from the platform cost more than the feature.
+
+- **One interface.** `GitProvider` holds what the hosts share, and screens ask it for names and abilities. The tab, its blocks, the cache and the review flow came over from the GitLab extension.
+- **`gh` and `glab`, not tokens.** Both hold the person's sign-in, single sign-on included. A sign-in of Yokai's own would need a registered app for each host and a secret to keep. The cost is a tool to install.
+- **No switch in Settings.** The tab does nothing until it is opened, so the old consent question had nothing left to ask. Folder trust is asked before a fetch or push instead, as for other Git actions.
+- **GraphQL for GitHub reads.** REST has no review decision and no resolved state of code threads, and would take a call for each request's checks. Fields and enums were checked against GitHub's [public schema](https://docs.github.com/en/graphql/overview/public-schema) and `gh` 2.95.0. Conflicts are read for one request only, as computing them for a list is slow.
+- **Approving on GitHub** reads the newest commit first, because [the endpoint](https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request) accepts an older one. A commit pushed between the two calls is not covered by the approval, which names the one shown.
+- **Old data.** `trusted-extensions.json` and extension tokens in the Keychain are no longer read and are left in place. A thread's saved GitLab tab opens as Pull requests.
+
+Only fake tools were used in tests; no signed-in account was used to check this.

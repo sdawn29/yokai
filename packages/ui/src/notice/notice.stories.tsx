@@ -10,7 +10,7 @@ export const Block: Story = {
   render: () => <div className="grid gap-3">
     <Notice title="The turn failed" actions={<Button variant="secondary">Try again</Button>}>The agent stopped before it finished.</Notice>
     <Notice tone="caution" title="main and origin/main have both moved">2 to push and 1 to pull.</Notice>
-    <Notice tone="info" title="Extensions are trusted code">They run with your access to this computer.</Notice>
+    <Notice tone="info" title="MCP servers are trusted code">They run with your access to this computer.</Notice>
     <Notice title="Commit failed" detail={'husky: pre-commit\nlint found 2 problems'} />
   </div>,
 };

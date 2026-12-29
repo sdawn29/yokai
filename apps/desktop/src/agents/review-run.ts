@@ -1,11 +1,11 @@
-/** What an extension asks an agent for. For a review Yokai asks the person, makes the copy and holds the limits. */
+/** What the Pull requests tab asks an agent for. For a review Yokai asks the person, makes the copy and holds the limits. */
 import { agentProviderNames, YokaiError } from '@yokai/workbench-contract';
 import type { Confirmation, ExternalAgentProvider, NativeAgentProvider } from '@yokai/workbench-contract';
-import type { ReviewAgent, ReviewInput, ReviewResult } from '@yokai/sdk';
 import { acpLimits } from '../config/constants';
 import type { ExternalAgentFactory } from './adapter';
 import { externalText } from './external-text';
 import type { NativeModel } from './native-thread';
+import type { ReviewAgent, ReviewInput, ReviewResult } from './review';
 import { readFindings, reviewPrompt } from './review-answer';
 import { nativeReview } from './review-tools';
 
@@ -26,7 +26,7 @@ export type ReviewModels = Pick<ReviewAgent, 'models' | 'model'>;
 
 export interface Reviews {
   list(): Promise<ReviewAgent[]>;
-  review(extension: string, input: ReviewInput, signal: AbortSignal): Promise<ReviewResult>;
+  review(input: ReviewInput, signal: AbortSignal): Promise<ReviewResult>;
   /** Text from the instructions alone. One at a time. */
   write(instructions: string, signal: AbortSignal): Promise<string>;
   /** Stops the review that runs, and waits until its agent has ended and its copy is gone. */
@@ -46,7 +46,7 @@ export function createReviews({ agents, models, external, native, confirm, check
   let writing: { stop: AbortController; done: Promise<unknown> } | undefined;
   let active: { stop: AbortController; done: Promise<unknown> } | undefined;
 
-  async function run(extension: string, input: ReviewInput, requested: AbortSignal, id: Reviewer) {
+  async function run(input: ReviewInput, requested: AbortSignal, id: Reviewer) {
     const offered = await models(id);
     const chosen = offered.models?.find((item) => item.id === (input.model ?? offered.model));
     if (input.model && !chosen) throw new YokaiError('INVALID_INPUT', `${agentProviderNames[id]} does not offer that model.`);
@@ -58,7 +58,7 @@ export function createReviews({ agents, models, external, native, confirm, check
     try {
       const agreed = await confirm({
         title: `Let ${agentProviderNames[id]} review this change?`,
-        details: [`Asked by ${extension}`, input.folder, input.commit.slice(0, 12), ...(chosen ? [`Model: ${chosen.label}`] : [])],
+        details: [input.folder, input.commit.slice(0, 12), ...(chosen ? [`Model: ${chosen.label}`] : [])],
         body: `${limits[id]} Hooks and agent settings in the change are not used.${model ? '' : ' The code is sent to that agent’s model.'}`,
         confirm: 'Start review',
       });
@@ -84,12 +84,12 @@ export function createReviews({ agents, models, external, native, confirm, check
 
   return {
     list: () => Promise.all(agents().map(async ({ id }) => ({ id, label: agentProviderNames[id], ...await models(id) }))),
-    async review(extension, input, requested) {
+    async review(input, requested) {
       if (active) throw new YokaiError('BUSY', 'Another review is running.');
       const id = agents().find((agent) => agent.id === input.agent)?.id;
       if (!id || (!external(id) && !native(id))) throw new YokaiError('NOT_FOUND', 'That agent is not connected.');
       const stop = new AbortController();
-      const done = run(extension, input, AbortSignal.any([requested, stop.signal]), id);
+      const done = run(input, AbortSignal.any([requested, stop.signal]), id);
       active = { stop, done };
       try {
         return await done;

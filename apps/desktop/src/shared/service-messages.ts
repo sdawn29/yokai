@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { actionSchemas, preferencesSchema, problemSchema } from '@yokai/workbench-contract';
 import type { Actions, Confirmation, ConfirmationIcon, ConfirmationRow, Result } from '@yokai/workbench-contract';
-import { agentChanged, terminalOutput, viewChanged, workbenchChanged } from '@yokai/workbench-contract/channels';
+import { agentChanged, pullRequestsChanged, terminalOutput } from '@yokai/workbench-contract/channels';
 import type { DesktopState, Host } from '../service/host';
 import { browseRequest, browseResult } from './browse';
 
@@ -11,7 +11,7 @@ const nothing = z.undefined();
 
 // A record, so that an icon added to the contract cannot be left out here and have its question answered no.
 const icons: Record<ConfirmationIcon, true> = {
-  account: true, agents: true, git: true, hook: true, program: true, rule: true, sandbox: true, server: true, settings: true, token: true, write: true,
+  git: true, hook: true, program: true, rule: true, server: true, settings: true,
 };
 
 type ConfirmationGroup = NonNullable<Confirmation['groups']>[number];
@@ -24,7 +24,6 @@ const row = z.strictObject({
   file: text.optional(),
   runs: z.array(text).optional(),
   open: z.boolean().optional(),
-  isNew: z.boolean().optional(),
 } satisfies Record<keyof ConfirmationRow, z.ZodType>);
 
 const group = z.strictObject({ label: text, rows: z.array(row) } satisfies Record<keyof ConfirmationGroup, z.ZodType>);
@@ -83,7 +82,7 @@ const state = z.strictObject({
 
 /** The backend publishes on the workbench's channels; between the processes each has a name. */
 export const eventChannels = {
-  workbench: workbenchChanged, view: viewChanged, agent: agentChanged, terminal: terminalOutput,
+  requests: pullRequestsChanged, agent: agentChanged, terminal: terminalOutput,
 } as const;
 export type EventName = keyof typeof eventChannels;
 

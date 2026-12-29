@@ -791,10 +791,10 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   await timeline.getByRole('button', { name: /^Edit sample test.*Completed$/ }).press('Enter');
   await runRow.press('Enter');
   await timeline.getByLabel('Shell details').waitFor();
-  // The line's icon starts where the reply does. What it opened starts one step in, thoughts and call icons alike.
+  // The line's icon starts where the reply does. Inside the card, past its border and inset, thoughts and call icons share one edge.
   const left = async (target: Locator) => (await target.boundingBox())!.x;
   const edge = await left(log.locator('.markdown-reply:not(.activity-step *)').last());
-  for (const [target, inset] of [[activity.locator('svg').first(), 0], [runRow.locator('svg').first(), 24], [timeline.getByText(/only fails on a second run/), 24]] as const) {
+  for (const [target, inset] of [[activity.locator('svg').first(), 0], [runRow.locator('svg').first(), 13], [timeline.getByText(/only fails on a second run/), 13]] as const) {
     assert.ok(Math.abs(await left(target) - edge - inset) <= 1, `starts at ${await left(target)}, the reply at ${edge}`);
   }
   assert.equal(await timeline.locator('.ui-status').count(), 0);

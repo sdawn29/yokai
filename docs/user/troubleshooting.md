@@ -55,6 +55,15 @@ Use **Send test** in **Settings → General**. If nothing appears, allow Yokai i
 
 Yokai never asks for a Git password. Run the command it shows in the terminal to sign in, then try again.
 
+## Pull requests do not show
+
+The [tab](pull-requests.md) needs the project's first folder to be a Git repository whose `origin` is on GitHub or GitLab.
+
+- **The gh tool is not installed**, or `glab`: install it with the command shown, then **Check again**.
+- **Sign in to GitHub** or **GitLab**: run the command shown. A token that is only set in your shell, such as `GH_TOKEN`, is not used.
+- The wrong host is asked for a company's own server: sign in to it with `gh auth login --hostname` if it is GitHub Enterprise.
+- The tab is not in the **+** menu for a thread without a folder, or one that runs on another Mac.
+
 ## Yokai says it is already running
 
 The desktop app and the [background service](cli.md) cannot run together. Quit one, or run `pnpm yokai uninstall`.

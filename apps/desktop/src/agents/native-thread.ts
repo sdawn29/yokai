@@ -3,7 +3,7 @@ import { yokaiContext } from './yokai-context';
 import { callShowHtml, showHtml } from './show-html';
 import { callYokaiDocs, yokaiDocs } from './yokai-docs';
 import type { AgentTurn, NativeAgentProvider } from '@yokai/workbench-contract';
-import type { Json } from '@yokai/sdk';
+import type { Json } from '@yokai/workbench-contract';
 import { nativeLimits } from '../config/constants';
 import type { AgentThread } from './adapter';
 import { callAgentTool, toolOptions } from './agent-tools';
@@ -127,7 +127,7 @@ export function nativeThread(model: NativeModel, registry: ToolRegistry, previou
         messages.push({ role: 'user', text: prompt });
         await registry.prepare?.(lifetime.signal);
         const available = toolOptions(registry);
-        // With no extension tools there are only Yokai's own, which are not worth failing a reply over.
+        // With no MCP tools there are only Yokai's own, which are not worth failing a reply over.
         const capable = await model.supportsTools(signal).catch((error: unknown) => {
           if (available.length || signal.aborted) throw error;
           return false;

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import Ajv from 'ajv';
 import Ajv2020 from 'ajv/dist/2020';
 import { agentLimits, json } from '@yokai/workbench-contract';
-import type { Json, McpApp, Workbench } from '@yokai/workbench-contract';
+import type { Json, McpApp } from '@yokai/workbench-contract';
 import { agentToolLimits } from '../config/constants';
 import { fitsJsonBudget } from '../shared/validation';
 import { outputPreview } from './adapter';
@@ -10,7 +10,13 @@ import type { TurnContext } from './adapter';
 import { toolApprovalView } from './approval-view';
 import { aboutTool } from './tool-about';
 
-export type ToolDefinition = { name: string; description: string; schema: Workbench['tools'][number]['inputSchema'] };
+/** A tool an agent may be given. `none` changes nothing and `write` may. */
+export interface AgentTool {
+  id: string; title: string; description: string; sideEffects: 'none' | 'write';
+  inputSchema: boolean | Record<string, Json>;
+}
+
+export type ToolDefinition = { name: string; description: string; schema: AgentTool['inputSchema'] };
 
 /** A failure whose message the agent may read, such as the server's own reason. */
 export class ToolError extends Error {}
@@ -21,7 +27,7 @@ export interface ToolRegistry {
   prepare?(lifetime: AbortSignal): Promise<void>;
   managedMcp?: boolean;
   cancellation?(id: string): AbortSignal | undefined;
-  list(): Workbench['tools'];
+  list(): AgentTool[];
   /** `show` takes the page a tool brings with its result, to be drawn in the reply. */
   invoke(id: string, input: Json, signal: AbortSignal, show?: (page: AppPage) => void): Promise<unknown>;
   /** Whether there is a window to browse in. */
@@ -30,7 +36,7 @@ export interface ToolRegistry {
 
 const search = 'yokai.tools.search';
 const invoke = 'yokai.tools.invoke';
-const deferred: Workbench['tools'] = [
+const deferred: AgentTool[] = [
   { id: search, title: 'Search MCP tools', description: 'Find tools by keyword. Returns IDs and schemas for Call MCP tool.',
     sideEffects: 'none', inputSchema: { type: 'object', properties: { query: { type: 'string', maxLength: 128 },
       offset: { type: 'integer', minimum: 0 } }, required: ['query'], additionalProperties: false } },

@@ -9,7 +9,7 @@ const levels = [
 
 /** The level a new thread starts with, each with what it does. */
 export function AccessChoice({ value, onChange }: { value: DefaultAccessLevel; onChange(value: DefaultAccessLevel): void }) {
-  return <RadioGroup aria-label="Access level for new threads" value={value} className="-mx-2 grid gap-0.5 py-2"
+  return <RadioGroup aria-label="Access level for new threads" value={value} className="-mx-2 grid gap-0.5 py-1"
     onValueChange={(next) => {
       const chosen = levels.find((level) => level.value === next);
       if (chosen) onChange(chosen.value);

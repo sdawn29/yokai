@@ -32,7 +32,7 @@ Start with `git diff --name-only`, then pick by what changed:
 | Ollama or LM Studio | `local-models` |
 | Worktrees | `worktree` |
 | Phone, pairing, paired Macs | `devices,machines,remote-threads` |
-| Extensions, trust | `extensions` |
+| Pull requests, agent reviews | `pull-requests` |
 | Service, IPC, preload | `service,window` |
 | `packages/ui` components | the areas that use them, and `--storybook` |
 | Only docs or mocks | none; run `pnpm lint` and `pnpm typecheck` |

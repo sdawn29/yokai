@@ -138,8 +138,9 @@
   .utility-pane { @apply rule-t relative min-w-0 bg-canvas; grid-column: 2; }
   /* Every page sits in the middle of the workspace: 32 px inset (16 px when narrow), 24 px between sections, 760 px of readable content. */
   .page-content { @apply mx-auto flex w-full flex-auto shrink-0 max-w-[51.5rem] flex-col gap-6 px-4 py-6 md:px-8; }
-  /* A provider beside the list of them. */
-  @container (min-width: 42rem) { .provider-detail { border-inline-start: var(--ui-rule-width) solid var(--color-line); } }
+  /* A settings section's rows, or what one of them opened, in a rounded outline. */
+  .setting-card { @apply ui-squircle min-w-0 overflow-hidden rounded-field; border: 1px solid var(--color-line); }
+  .setting-card .setting-card { @apply mx-4 mt-1 mb-4 rounded-control; }
   .section-heading { @apply flex min-h-6 items-center justify-between gap-1 ps-2 pt-3 pb-0.5; }
   .section-link {
     @apply flex min-h-[1.875rem] min-w-0 items-center gap-2 rounded-control border-0 bg-transparent px-2 py-1 text-ui text-ink no-underline
@@ -777,15 +778,10 @@
   .phone-settings a:active { background: color-mix(in oklab, var(--color-ink) 8%, transparent); }
   .phone-settings li > button { inset-block-start: 0.75rem; inset-inline-end: 2.5rem; }
   .phone-settings .page-content { padding: 0; }
-  .workspace-shell:has(.phone-settings) .page-content :is(.setting-section, .provider-rows) { border: 0; }
-  .workspace-shell:has(.phone-settings) .page-content .setting-section [role="radiogroup"][aria-label="Access level for new threads"] { margin-inline: 0; padding: 0.5rem; border-radius: var(--radius-surface); background: color-mix(in oklab, var(--color-ink) 5%, transparent); }
-  .workspace-shell:has(.phone-settings) .page-content .setting-empty { padding-inline: 1rem; }
-  .workspace-shell:has(.phone-settings) .page-content .setting-rows { overflow: hidden; border-radius: var(--radius-surface); background: color-mix(in oklab, var(--color-ink) 5%, transparent); }
-  .workspace-shell:has(.phone-settings) .page-content .setting-row { padding-inline: 1rem; }
-  .workspace-shell:has(.phone-settings) .page-content .setting-heading { padding-inline: 1rem; padding-block-end: 0.5rem; }
-  /* A row inside another, such as the theme's own colors, sits on the fill already there. */
-  .workspace-shell:has(.phone-settings) .page-content .setting-rows .setting-rows { overflow: visible; background: transparent; }
-  .workspace-shell:has(.phone-settings) .page-content .setting-rows .setting-row .setting-row { padding-inline: 0; }
+  .workspace-shell:has(.phone-settings) .page-content .setting-card { border: 0; border-radius: var(--radius-surface); background: color-mix(in oklab, var(--color-ink) 5%, transparent); }
+  .workspace-shell:has(.phone-settings) .page-content .setting-heading { padding-inline: 1rem; }
+  /* What a row opened keeps its outline, on the fill already there. */
+  .workspace-shell:has(.phone-settings) .page-content .setting-card .setting-card { border: 1px solid var(--color-line); border-radius: var(--radius-control); background: transparent; }
   /* A switch or a short choice stays beside its words. */
   .workspace-shell:has(.phone-settings) .page-content .setting-words { flex-basis: 10rem; }
   /* The shared menu button's width is for the desktop's small text. */
@@ -806,7 +802,7 @@
   }
   .phone-scroll > * { flex: none; }
   /* One that scrolls a part of itself ends beneath the dock too. */
-  .phone-view :is(.dock-space, [data-terminal], [data-extension-view] > :last-child) { padding-bottom: var(--phone-dock); }
+  .phone-view :is(.dock-space, [data-terminal], [data-pull-requests] > :last-child) { padding-bottom: var(--phone-dock); }
   .phone-view .transcript-latest { bottom: calc(var(--phone-dock) + 0.5rem); }
   /* A bar of actions floating over the dock, and room for it at the end of what scrolls. */
   .phone-bar { position: absolute; z-index: 11; display: flex; inset: auto 0.75rem var(--phone-dock); padding: 0.375rem; border-radius: var(--radius-overlay); }

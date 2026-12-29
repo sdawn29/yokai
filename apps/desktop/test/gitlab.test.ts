@@ -1,24 +1,18 @@
 import assert from 'node:assert/strict';
-import { execFileSync, fork } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { createRequire } from 'node:module';
 import type { TestContext } from 'node:test';
 import { flatBlocks, YokaiError } from '@yokai/workbench-contract';
-import type { ViewActionRef, ViewBlock } from '@yokai/workbench-contract';
-import { discover } from '../src/extension/discovery';
-import { ExtensionManager } from '../src/extension/manager';
+import type { ViewBlock } from '@yokai/workbench-contract';
 import type { Reviews } from '../src/agents/review-run';
-
-type Project = { host: string; path: string; branch?: string };
-const gitlab = createRequire(__filename)(path.resolve('../../extensions/gitlab/dist/gitlab.js')) as {
-  parseRemote(url: string): { host: string; path: string } | undefined;
-  openProject(folder: string | undefined, signal: AbortSignal): Promise<Project>;
-  send(project: Project, endpoint: string, fields: Record<string, string>, signal: AbortSignal): Promise<unknown>;
-  get(project: Project, endpoint: string, signal: AbortSignal): Promise<unknown>;
-};
+import { createCache } from '../src/git-providers/cache';
+import * as draft from '../src/git-providers/draft';
+import { gitlab } from '../src/git-providers/gitlab';
+import { openProject, parseRemote } from '../src/git-providers/repository';
+import { actions, openPane, openRow, rows, tab, text, threads, waiting } from './fixtures/pull-requests';
 
 /** A `glab` that answers from a file and keeps what it was asked. */
 const fake = `#!${process.execPath}
@@ -45,9 +39,12 @@ else { process.stderr.write('glab: 404 fixture-token'); process.exit(1); }
 
 async function machine(context: TestContext, remote = 'git@gitlab.example.com:group/sub/repo.git') {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-gitlab-')));
-  const before = process.env.PATH;
-  context.after(async () => { process.env.PATH = before; await rm(root, { recursive: true, force: true }); });
+  const { PATH, HOME } = process.env;
+  context.after(async () => { Object.assign(process.env, { PATH, HOME }); await rm(root, { recursive: true, force: true }); });
   await writeFile(path.join(root, 'glab'), fake, { mode: 0o700 });
+  // An unknown host is asked about first. The person's own gh must not answer.
+  await writeFile(path.join(root, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o700 });
+  process.env.HOME = root;
   const set = (state: object) => writeFile(path.join(root, 'state.json'), JSON.stringify(state));
   await set({});
   process.env.PATH = [root, '/usr/bin', '/bin'].join(path.delimiter);
@@ -62,47 +59,49 @@ async function machine(context: TestContext, remote = 'git@gitlab.example.com:gr
 const signal = () => new AbortController().signal;
 
 test('remotes parse without their credentials', () => {
-  assert.deepEqual(gitlab.parseRemote('git@gitlab.com:a/b/c.git'), { host: 'gitlab.com', path: 'a/b/c' });
-  assert.deepEqual(gitlab.parseRemote('https://user:pw@git.example.com:8443/a/b'), { host: 'git.example.com:8443', path: 'a/b' });
-  assert.deepEqual(gitlab.parseRemote('ssh://git@host.example:22/a/b.git'), { host: 'host.example', path: 'a/b' });
+  assert.deepEqual(parseRemote('git@gitlab.com:a/b/c.git'), { host: 'gitlab.com', path: 'a/b/c' });
+  assert.deepEqual(parseRemote('https://user:pw@git.example.com:8443/a/b'), { host: 'git.example.com:8443', path: 'a/b' });
+  assert.deepEqual(parseRemote('ssh://git@host.example:22/a/b.git'), { host: 'host.example', path: 'a/b' });
   for (const remote of ['/local/path', 'file:///a/b', '../repo', '-oProxyCommand=x:a/b', 'git@host:only']) {
-    assert.equal(gitlab.parseRemote(remote), undefined, remote);
+    assert.equal(parseRemote(remote), undefined, remote);
   }
 });
 
 test('each setup problem is told apart', async (context) => {
   const { root, folder, git, set } = await machine(context);
-  assert.deepEqual(await gitlab.openProject(folder, signal()), { host: 'gitlab.example.com', path: 'group/sub/repo', branch: 'token-counts' });
-  await assert.rejects(gitlab.openProject(undefined, signal()), { problem: 'no-project' });
-  await assert.rejects(gitlab.openProject(root, signal()), { problem: 'no-project' });
+  const { provider, ...project } = await openProject(folder, signal());
+  assert.equal(provider, gitlab);
+  assert.deepEqual(project, { host: 'gitlab.example.com', path: 'group/sub/repo', branch: 'token-counts' });
+  await assert.rejects(openProject(undefined, signal()), { problem: 'no-project' });
+  await assert.rejects(openProject(root, signal()), { problem: 'no-project' });
   await set({ signedOut: true });
-  await assert.rejects(gitlab.openProject(folder, signal()), { problem: 'signin', host: 'gitlab.example.com' });
+  await assert.rejects(openProject(folder, signal()), { problem: 'signin', at: { provider: gitlab, host: 'gitlab.example.com' } });
   await set({});
-  git('remote', 'set-url', 'origin', 'https://github.com/a/b.git');
-  await assert.rejects(gitlab.openProject(folder, signal()), { problem: 'not-gitlab' });
+  git('remote', 'set-url', 'origin', 'https://bitbucket.org/a/b.git');
+  await assert.rejects(openProject(folder, signal()), { problem: 'unsupported' });
   git('remote', 'remove', 'origin');
-  await assert.rejects(gitlab.openProject(folder, signal()), { problem: 'not-gitlab' });
+  await assert.rejects(openProject(folder, signal()), { problem: 'unsupported' });
   git('remote', 'add', 'origin', 'https://gitlab.com/a/b.git');
   await rm(path.join(root, 'glab'));
-  await assert.rejects(gitlab.openProject(folder, signal()), { problem: 'no-tool' });
+  await assert.rejects(openProject(folder, signal()), { problem: 'no-tool' });
 });
 
 test('a GitLab on its own port is read and written', async (context) => {
   const { folder, set } = await machine(context, 'https://git.example.com:8443/group/repo.git');
   const notes = 'projects/group%2Frepo/merge_requests/1/notes';
   await set({ host: 'git.example.com:8443', responses: { user: { username: 'you' }, [`POST ${notes}`]: { id: 1 } } });
-  const project = await gitlab.openProject(folder, signal());
-  assert.deepEqual(await gitlab.get(project, '/user', signal()), { username: 'you' });
-  await gitlab.send(project, 'merge_requests/1/notes', { body: 'hi' }, signal());
+  const project = await openProject(folder, signal());
+  assert.equal(await gitlab.me(project, signal()), 'you');
+  await gitlab.comment(project, 1, 'hi', signal());
 });
 
 test('calls only read, and a failure carries nothing glab printed', async (context) => {
   const { folder, set, log } = await machine(context);
-  await set({ responses: { 'projects/group%2Fsub%2Frepo/merge_requests?state=opened': [1], user: { username: 'you' } } });
-  const project = await gitlab.openProject(folder, signal());
-  assert.deepEqual(await gitlab.get(project, 'merge_requests?state=opened', signal()), [1]);
-  assert.deepEqual(await gitlab.get(project, '/user', signal()), { username: 'you' });
-  await assert.rejects(gitlab.get(project, 'merge_requests/9', signal()), (error: Error & { problem?: string }) =>
+  await set({ responses: answers() });
+  const project = await openProject(folder, signal());
+  assert.equal((await gitlab.list(project, signal())).requests.length, 2);
+  assert.equal(await gitlab.me(project, signal()), 'you');
+  await assert.rejects(gitlab.request(project, 9, signal()), (error: Error & { problem?: string }) =>
     error.problem === 'failed' && !JSON.stringify([error.message, error.stack]).includes('fixture-token'));
   for (const args of await log()) {
     assert.deepEqual(args.slice(-2), ['--hostname', 'gitlab.example.com']);
@@ -112,12 +111,11 @@ test('calls only read, and a failure carries nothing glab printed', async (conte
 
 test('a call that hangs is stopped when it is cancelled', { timeout: 10_000 }, async (context) => {
   const { folder, set } = await machine(context);
-  const project = await gitlab.openProject(folder, signal());
+  const project = await openProject(folder, signal());
   await set({ hang: true });
-  await assert.rejects(gitlab.get(project, 'merge_requests', AbortSignal.timeout(500)), { problem: 'failed' });
+  await assert.rejects(gitlab.request(project, 1, AbortSignal.timeout(500)), { problem: 'failed' });
 });
 
-const view = 'yokai.gitlab.requests';
 const at = (iid: number) => `merge_requests/${iid}`;
 const api = (endpoint: string) => `projects/group%2Fsub%2Frepo/${endpoint}`;
 const list = (page = 1) => api(`merge_requests?state=opened&per_page=100&page=${page}`);
@@ -146,66 +144,14 @@ function answers(mine = request(19, 'you', { source_branch: 'token-counts' }), o
   };
 }
 
-async function extension(context: TestContext, responses: object = answers(), reviews?: Reviews, changed: () => void = () => {}) {
+const pane = async (context: TestContext, responses: object = answers(), options?: Parameters<typeof openPane>[1]) => {
   const fixture = await machine(context);
   await fixture.set({ responses });
-  const manager = new ExtensionManager(() => {
-    const child = fork(path.join(__dirname, '../src/extension/entry.js'), [], { env: { PATH: process.env.PATH }, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
-    return {
-      send: (message) => { child.send(message); },
-      kill: () => { child.kill(); },
-      onMessage: (callback) => { child.on('message', callback); },
-      onExit: (callback) => { child.once('exit', callback); },
-    };
-  }, undefined, undefined, changed, reviews);
-  context.after(() => manager.shutdown());
-  manager.installTrusted(await discover(path.resolve('../../extensions/gitlab')));
-  let revision = 0;
-  /** One look, as the window takes it. */
-  const look = async (folder: string | undefined = fixture.folder) => {
-    const content = await manager.view(view, { folder });
-    revision = content.revision;
-    return content.blocks;
-  };
-  /** Looks until nothing is on its way. */
-  const read = async (folder: string | undefined = fixture.folder) => {
-    for (let attempt = 0; attempt < 1200; attempt++) {
-      const blocks = await look(folder);
-      if (!waiting(blocks)) return blocks;
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    }
-    throw new Error(`Never settled: ${text(await look(folder))}`);
-  };
-  let last: Awaited<ReturnType<ExtensionManager['action']>> = {};
-  const press = async (ref: ViewActionRef, values: Record<string, string> = {}, folder: string | undefined = fixture.folder,
-    selected: Record<string, string[]> = {}) => {
-    last = await manager.action(view, { ref, dialog: false, revision, values, selected }, { folder, confirm: async () => true });
-    return read(folder);
-  };
-  /** Presses without waiting for what follows. */
-  const tap = async (ref: ViewActionRef, values: Record<string, string> = {}) => {
-    last = await manager.action(view, { ref, dialog: false, revision, values, selected: {} }, { folder: fixture.folder, confirm: async () => true });
-    return look();
-  };
-  /** Presses in the dialog the last press opened. */
-  const answer = async (id: string, values: Record<string, string>) => {
-    last = await manager.action(view, { ref: { action: id }, dialog: true, revision: last.dialog!.revision, values, selected: {} }, { folder: fixture.folder, confirm: async () => true });
-    return read();
-  };
-  const refresh = () => press({ action: 'refresh' });
-  return { ...fixture, look, read, press, tap, answer, refresh, result: () => last };
-}
-
-const waiting = (blocks: ViewBlock[]) => flatBlocks(blocks).some((block) => (block.type === 'loading' && block.bones) || (block.type === 'heading' && block.refresh?.busy)
-  || (block.type === 'thread' && block.comments.some((comment) => comment.sending)) || (block.type === 'footer' && block.text === 'Sending to GitLab'));
-const threads = (blocks: ViewBlock[]) => flatBlocks(blocks).flatMap((block) => block.type === 'thread' ? [block] : []);
-const tab = (value: string) => [{ action: 'tab' }, { tab: value }] as const;
-const rows = (blocks: ViewBlock[], id: string) => flatBlocks(blocks).flatMap((block) => block.type === 'list' && block.id === id ? block.rows : []);
-const text = (blocks: ViewBlock[]) => JSON.stringify(blocks);
-const openRow = (list: string, id: string) => ({ action: 'open', row: { list, id } });
+  return openPane(fixture, options);
+};
 
 test('the list puts this branch first and splits the rest by author', async (context) => {
-  const { read, press } = await extension(context);
+  const { read, press } = await pane(context);
   const blocks = await read();
   assert.deepEqual(rows(blocks, 'branch').map((row) => row.title), ['Request 19']);
   assert.deepEqual(rows(blocks, 'requests').map((row) => row.title), ['Request 17']);
@@ -219,14 +165,14 @@ test('the list puts this branch first and splits the rest by author', async (con
 
 test('requests that wait for your review come first', async (context) => {
   const asked = request(18, 'mira', { reviewers: [{ username: 'you' }] });
-  const { read } = await extension(context, answers(undefined, undefined, { [list()]: [request(17, 'alex'), asked] }));
-  assert.deepEqual(rows(await read(), 'requests').map((row) => [row.group, row.id]), [['Waiting for your review', 'mr18'], ['Others', 'mr17']]);
+  const { read } = await pane(context, answers(undefined, undefined, { [list()]: [request(17, 'alex'), asked] }));
+  assert.deepEqual(rows(await read(), 'requests').map((row) => [row.group, row.id]), [['Waiting for your review', 'r18'], ['Others', 'r17']]);
 });
 
 test('an open request shows its overview, one diff and its comments, and Back returns', async (context) => {
-  const { read, press } = await extension(context);
+  const { read, press } = await pane(context);
   await read();
-  const overview = await press(openRow('requests', 'mr17'));
+  const overview = await press(openRow('requests', 'r17'));
   for (const part of ['"!17"', 'Keeps the model list.', 'branch-17', '2 things left before it can merge', 'Pipeline failed', '"test"', '1 approval needed', 'Needs 1 approval']) {
     assert.ok(text(overview).includes(part), part);
   }
@@ -246,11 +192,11 @@ test('an open request shows its overview, one diff and its comments, and Back re
 
 test('a comment is shown with the code it is about, and what waits for an answer comes first', async (context) => {
   const on = (index: number, head: string, more: object) => note(index, { resolvable: true, resolved: false, position: { new_path: 'src/cache.ts', new_line: 2, head_sha: head }, ...more });
-  const { read, press } = await extension(context, answers(undefined, undefined, { [api(`${at(17)}/discussions?per_page=100&page=1`)]: [
+  const { read, press } = await pane(context, answers(undefined, undefined, { [api(`${at(17)}/discussions?per_page=100&page=1`)]: [
     note(1), on(2, 'sha17', { resolved: true }), on(3, 'older', {}), on(4, 'sha17', {}),
     on(5, 'sha17', { position: { old_path: 'src/cache.ts', new_path: 'src/cache.ts', old_line: 1, head_sha: 'sha17' } })] }));
   await read();
-  const overview = await press(openRow('requests', 'mr17'));
+  const overview = await press(openRow('requests', 'r17'));
   const shown = threads(overview);
   assert.deepEqual(shown.map((block) => [block.comments[0]!.text, block.resolved, block.outdated]),
     [['Note 5', false, undefined], ['Note 4', false, undefined], ['Note 3', false, true], ['Note 1', undefined, undefined], ['Note 2', true, undefined]]);
@@ -263,13 +209,13 @@ test('a comment is shown with the code it is about, and what waits for an answer
 
 test('long text and many files still draw, and say what is left out', async (context) => {
   const long = request(17, 'alex', { title: 'T'.repeat(255), description: 'é'.repeat(50_000) });
-  const { read, press } = await extension(context, answers(undefined, long, {
+  const { read, press } = await pane(context, answers(undefined, long, {
     [api(`${at(17)}/diffs?per_page=100`)]: Array.from({ length: 100 }, (_, index) => ({ new_path: `src/${'x'.repeat(200)}${index}.ts`, diff: '@@ -1 +1 @@\n-a\n+b\n' })),
     [api(`${at(17)}/discussions?per_page=100&page=1`)]: Array.from({ length: 80 }, (_, index) => note(index, { body: 'ü'.repeat(5000) })),
   }));
   await read();
-  const overview = await press(openRow('requests', 'mr17'));
-  assert.ok(text(overview).includes('T'.repeat(255)) && text(overview).includes('The rest is in GitLab.'));
+  const overview = await press(openRow('requests', 'r17'));
+  assert.ok(text(overview).includes('T'.repeat(255)) && text(overview).includes('The rest is on GitLab.'));
   assert.ok(text(await press({ action: 'tab' }, { tab: 'changes' })).includes('Only the first 100 files are shown.'));
   const shown = threads(overview).length;
   assert.ok(shown >= 10 && shown <= 30, String(shown));
@@ -277,31 +223,31 @@ test('long text and many files still draw, and say what is left out', async (con
 });
 
 test('a request merged since the list shows Merged', async (context) => {
-  const { read, press, set } = await extension(context);
+  const { read, press, set } = await pane(context);
   await read();
   await set({ responses: answers(undefined, request(17, 'alex'), { [api(at(17))]: request(17, 'alex', { state: 'merged' }) }) });
-  assert.ok(text(await press(openRow('requests', 'mr17'))).includes('"Merged"'));
+  assert.ok(text(await press(openRow('requests', 'r17'))).includes('"Merged"'));
 });
 
 test('each setup problem has its screen, and each project keeps its own place', async (context) => {
-  const { read, press, refresh, set, folder, root } = await extension(context);
+  const { read, press, refresh, set, folder, root } = await pane(context);
   assert.ok(text(await read('')).includes('Open a project'));
   await read();
-  await press(openRow('requests', 'mr17'));
+  await press(openRow('requests', 'r17'));
   const other = path.join(root, 'other');
   execFileSync('git', ['init', '-q', other]);
-  assert.ok(text(await read(other)).includes('No GitLab remote'));
+  assert.ok(text(await read(other)).includes('No GitHub or GitLab remote'));
   assert.ok(text(await read(folder)).includes('"!17"'));
   await set({ signedOut: true });
   const old = text(await refresh());
   assert.ok(old.includes('"!17"') && old.includes('Could not update') && old.includes('You are signed out'), 'what is known stays');
-  // An extension that starts signed out has nothing to show.
-  const fresh = await extension(context);
+  // A tab that starts signed out has nothing to show.
+  const fresh = await pane(context);
   await fresh.set({ signedOut: true });
   const signin = text(await fresh.read());
   assert.ok(signin.includes('Sign in to GitLab') && signin.includes('glab auth login --hostname gitlab.example.com'));
   await fresh.set({ responses: {} });
-  assert.ok(text(await fresh.refresh()).includes('Merge requests could not be loaded'));
+  assert.ok(text(await fresh.refresh()).includes('Requests could not be loaded'));
   await rm(path.join(fresh.root, 'glab'));
   await rm(path.join(root, 'glab'));
   assert.ok(text(await fresh.refresh()).includes('The glab tool is not installed'));
@@ -310,12 +256,12 @@ test('each setup problem has its screen, and each project keeps its own place', 
 test('a sign-in check that is killed is a failed load, not a sign-in', async (context) => {
   const { folder, set } = await machine(context);
   await set({ killed: true });
-  await assert.rejects(gitlab.openProject(folder, signal()), { problem: 'failed' });
+  await assert.rejects(openProject(folder, signal()), { problem: 'failed' });
 });
 
 test('a list with large descriptions and long titles still loads', async (context) => {
   const many = Array.from({ length: 100 }, (_, index) => request(index + 100, 'alex', { title: '\u6f22'.repeat(255), description: 'd'.repeat(30_000) }));
-  const { read } = await extension(context, answers(undefined, undefined, { [list()]: many, [list(2)]: [] }));
+  const { read } = await pane(context, answers(undefined, undefined, { [list()]: many, [list(2)]: [] }));
   const shown = rows(await read(), 'requests');
   assert.equal(shown[0]!.title, '\u6f22'.repeat(255));
   assert.ok(shown.length > 50);
@@ -323,17 +269,17 @@ test('a list with large descriptions and long titles still loads', async (contex
 
 test('this branch is found past the newest 200', async (context) => {
   const page = (from: number) => Array.from({ length: 100 }, (_, index) => request(from + index, 'alex'));
-  const { read } = await extension(context, answers(undefined, undefined, { [list()]: page(1000), [list(2)]: page(2000),
+  const { read } = await pane(context, answers(undefined, undefined, { [list()]: page(1000), [list(2)]: page(2000),
     [api('merge_requests?state=opened&source_branch=token-counts&per_page=100')]: [request(19, 'you', { source_branch: 'token-counts' })] }));
-  assert.deepEqual(rows(await read(), 'branch').map((row) => row.id), ['mr19']);
+  assert.deepEqual(rows(await read(), 'branch').map((row) => row.id), ['r19']);
 });
 
 test('a large diff among many long paths still draws', async (context) => {
   const files = Array.from({ length: 100 }, (_, index) => ({ new_path: `src/${'p'.repeat(200)}${index}.ts`,
     diff: index ? '@@ -1 +1 @@\n-a\n+b\n' : `@@ -1 +1 @@\n+${'x'.repeat(58_000)}\n` }));
-  const { read, press } = await extension(context, answers(undefined, undefined, { [api(`${at(17)}/diffs?per_page=100`)]: files }));
+  const { read, press } = await pane(context, answers(undefined, undefined, { [api(`${at(17)}/diffs?per_page=100`)]: files }));
   await read();
-  await press(openRow('requests', 'mr17'));
+  await press(openRow('requests', 'r17'));
   await press({ action: 'tab' }, { tab: 'changes' });
   const open = await press({ action: 'file', row: { list: 'files', id: 'f0' } }, { tab: 'changes' });
   assert.equal(rows(open, 'files').length, 100);
@@ -343,16 +289,16 @@ test('a large diff among many long paths still draws', async (context) => {
 test('the newest comments are read past three pages, and a cut one says so', async (context) => {
   const full = (from: number) => Array.from({ length: 100 }, (_, index) => note(from + index, { system: true }));
   const pages = [full(0), full(100), full(200), [note(900, { body: 'y'.repeat(5000) })]];
-  const { read, press } = await extension(context, answers(undefined, undefined, Object.fromEntries(
+  const { read, press } = await pane(context, answers(undefined, undefined, Object.fromEntries(
     pages.map((page, index) => [api(`${at(17)}/discussions?per_page=100&page=${index + 1}`), page]))));
   await read();
-  const comments = threads(await press(openRow('requests', 'mr17'))).flatMap((block) => block.comments);
+  const comments = threads(await press(openRow('requests', 'r17'))).flatMap((block) => block.comments);
   assert.equal(comments.length, 1);
-  assert.match(comments[0]!.text, /^y+\n\nThe rest is in GitLab\.$/);
+  assert.match(comments[0]!.text, /^y+\n\nThe rest is on GitLab\.$/);
 });
 
 test('GitLab text is marked as markdown, and the screens carry icons', async (context) => {
-  const { read, press } = await extension(context);
+  const { read, press } = await pane(context);
   const blocks = await read();
   const project = blocks[0]!;
   assert.ok(project.type === 'heading' && project.icon === 'folder' && project.refresh?.id === 'refresh' && project.refresh.at);
@@ -360,7 +306,7 @@ test('GitLab text is marked as markdown, and the screens carry icons', async (co
   assert.deepEqual(rows(blocks, 'requests')[0]!.open?.page,
     { title: '!17', back: 'back', link: 'https://gitlab.example.com/group/sub/repo/-/merge_requests/17' });
   await press({ action: 'refresh' });
-  const overview = await press(openRow('requests', 'mr17'));
+  const overview = await press(openRow('requests', 'r17'));
   assert.ok(flatBlocks(overview).some((block) => block.type === 'text' && block.markdown && block.text === 'Keeps the model list.'));
   assert.deepEqual(rows(overview, 'left').map((row) => row.icon), ['checks', 'user']);
   const tabs = overview.find((block) => block.type === 'field');
@@ -369,11 +315,11 @@ test('GitLab text is marked as markdown, and the screens carry icons', async (co
 });
 
 test('a cut comment closes its code fence before saying so', async (context) => {
-  const { read, press } = await extension(context, answers(undefined, undefined, {
+  const { read, press } = await pane(context, answers(undefined, undefined, {
     [api(`${at(17)}/discussions?per_page=100&page=1`)]: [note(1, { body: '```\n' + 'z'.repeat(5000) })],
   }));
   await read();
-  assert.match(threads(await press(openRow('requests', 'mr17')))[0]!.comments[0]!.text, /z\n```\n\nThe rest is in GitLab\.$/);
+  assert.match(threads(await press(openRow('requests', 'r17')))[0]!.comments[0]!.text, /z\n```\n\nThe rest is on GitLab\.$/);
 });
 
 const patch = '@@ -1,2 +1,3 @@\n const a = 1;\n+const b = 2;\n const c = 3;\n';
@@ -387,7 +333,7 @@ async function reviewing(context: TestContext) {
     list: async () => [{ id: 'codex', label: 'Codex', models: [{ id: 'small', label: 'Small' }, { id: 'large', label: 'Large' }], model: 'large' }, { id: 'grok', label: 'Grok' }],
     close: async () => {},
     write: async () => assert.fail('Unexpected text request'),
-    review: (_name, input, signal) => new Promise((resolve, reject) => {
+    review: (input, signal) => new Promise((resolve, reject) => {
       asked.push(input);
       signal.addEventListener('abort', () => { stopped = true; reject(new Error('stopped')); });
       finish = (answer) => answer instanceof Error ? reject(answer) : resolve(answer);
@@ -395,8 +341,8 @@ async function reviewing(context: TestContext) {
   };
   let changes = 0;
   const one = request(17, 'alex');
-  const fixture = await extension(context, answers(undefined, one, { [api(`${at(17)}/diffs?per_page=100`)]: [{ new_path: 'src/cache.ts', diff: patch }] }),
-    reviews, () => { changes++; });
+  const fixture = await pane(context, answers(undefined, one, { [api(`${at(17)}/diffs?per_page=100`)]: [{ new_path: 'src/cache.ts', diff: patch }] }),
+    { agents: reviews, changed: () => { changes++; } });
   const { folder, root, git, set } = fixture;
   git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'one', '--allow-empty');
   const commit = execFileSync('git', ['-C', folder, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
@@ -411,7 +357,7 @@ async function reviewing(context: TestContext) {
     responses: answers(undefined, { ...one, sha: commit, ...more }, { [api(`${at(17)}/diffs?per_page=100`)]: diffs }) });
   await respond();
   await fixture.read();
-  await fixture.press(openRow('requests', 'mr17'));
+  await fixture.press(openRow('requests', 'r17'));
   const open = () => fixture.press({ action: 'tab' }, { tab: 'changes' });
   const start = async (model = 'large') => {
     await fixture.press({ action: 'ask' }, { tab: 'changes' });
@@ -557,13 +503,12 @@ test('a fetch that fails says why', async (context) => {
 
 const writes = async (log: () => Promise<string[][]>) => (await log()).filter((args) => args.includes('--method'));
 const approvals = (more: object = {}) => ({ [api(`${at(17)}/approvals`)]: { approved: false, approvals_left: 1, approved_by: [], user_has_approved: false, ...more } });
-const actions = (blocks: ViewBlock[]) => flatBlocks(blocks).flatMap((block) => block.type === 'actions' || block.type === 'footer' || block.type === 'notice' ? block.actions ?? [] : []);
 const field = (blocks: ViewBlock[]) => flatBlocks(blocks).flatMap((block) => block.type === 'field' && block.kind === 'textarea' ? [block.id] : [])[0];
 
 test('a comment shows at once, and a refused one is kept to try again', async (context) => {
-  const { read, press, tap, set, log } = await extension(context);
+  const { read, press, tap, set, log } = await pane(context);
   await read();
-  assert.equal(field(await press(openRow('requests', 'mr17'))), 'note0');
+  assert.equal(field(await press(openRow('requests', 'r17'))), 'note0');
   const posting = await tap({ action: 'post' }, { note0: '@x=1\nsecond' });
   assert.deepEqual(threads(posting).at(-1)!.comments.map((item) => [item.author, item.text, item.sending]), [['you', '@x=1\nsecond', true]]);
   assert.equal(field(posting), 'note1');
@@ -575,17 +520,28 @@ test('a comment shows at once, and a refused one is kept to try again', async (c
   assert.deepEqual((await writes(log)).at(-1), ['api', api(`${at(17)}/notes`), '--method', 'POST', '-f', 'body=@x=1\nsecond', '--hostname', 'gitlab.example.com']);
 });
 
+test('nothing is fetched or pushed in a folder the person does not trust', async (context) => {
+  const fixture = await machine(context);
+  await fixture.set({ responses: answers(undefined, undefined, { [list()]: [request(17, 'alex')], ...created }) });
+  const { read, press, asked, log } = openPane(fixture, { trusts: false });
+  await read();
+  await assert.rejects(press({ action: 'create' }), { code: 'FORBIDDEN' });
+  assert.deepEqual(asked.trusted, ['push']);
+  assert.equal((await writes(log)).length, 0);
+});
+
 test('approval names the commit shown, and can be revoked', async (context) => {
   const merged = request(20, 'alex', { state: 'merged' });
   const all = answers(undefined, undefined, { ...approvals(), [api(at(19))]: request(19, 'you'), [api(at(20))]: merged });
-  const { read, press, refresh, set, log } = await extension(context, all);
+  const { read, press, refresh, set, log, asked } = await pane(context, all);
   await read();
-  const shown = await press(openRow('requests', 'mr17'));
+  const shown = await press(openRow('requests', 'r17'));
   const approve = actions(shown).find((item) => item.id === 'approve')!;
   assert.equal(approve.args, 'sha17');
   assert.equal(approve.confirm?.button, 'Approve');
   await set({ responses: { ...all, ...approvals({ user_has_approved: true }), [`POST ${api(`${at(17)}/approve`)}`]: {}, [`POST ${api(`${at(17)}/unapprove`)}`]: {} } });
   const approved = await press({ action: 'approve' });
+  assert.deepEqual(asked.confirmed, ['Approve !17?']);
   assert.ok((await writes(log)).at(-1)!.includes('sha=sha17'));
   assert.equal(actions(approved).find((item) => item.id === 'unapprove')!.label, 'Revoke approval');
   await press({ action: 'unapprove' });
@@ -594,7 +550,7 @@ test('approval names the commit shown, and can be revoked', async (context) => {
   const mine = request(19, 'you', { source_branch: 'token-counts' });
   await set({ responses: { ...all, [list()]: [mine, merged], [api(at(19))]: mine } });
   await refresh();
-  for (const [from, id] of [['branch', 'mr19'], ['requests', 'mr20']] as const) {
+  for (const [from, id] of [['branch', 'r19'], ['requests', 'r20']] as const) {
     await press({ action: 'back' });
     const blocks = await press(openRow(from, id));
     assert.deepEqual(actions(blocks).filter((item) => /approve/.test(item.id)), [], id);
@@ -603,9 +559,9 @@ test('approval names the commit shown, and can be revoked', async (context) => {
 
 test('an outdated or unanswered write says so', async (context) => {
   const all = answers(undefined, undefined, approvals());
-  const { read, press, set } = await extension(context, all);
+  const { read, press, set } = await pane(context, all);
   await read();
-  await press(openRow('requests', 'mr17'));
+  await press(openRow('requests', 'r17'));
   await set({ responses: all, stderr: 'glab: 409 Conflict (HTTP 409)' });
   assert.ok(text(await press({ action: 'approve' })).includes('New commits arrived. Read them, then approve again.'));
   await set({ responses: all, dies: true });
@@ -614,9 +570,9 @@ test('an outdated or unanswered write says so', async (context) => {
 
 test('a second press while a write runs does nothing', async (context) => {
   const all = answers(undefined, undefined, { [`POST ${api(`${at(17)}/notes`)}`]: { id: 1 } });
-  const { read, press, log } = await extension(context, all);
+  const { read, press, log } = await pane(context, all);
   await read();
-  await press(openRow('requests', 'mr17'));
+  await press(openRow('requests', 'r17'));
   await Promise.all([press({ action: 'post' }, { note0: 'once' }), press({ action: 'post' }, { note0: 'once' })]);
   assert.equal((await writes(log)).length, 1);
 });
@@ -627,7 +583,7 @@ const created = { [api('').slice(0, -1)]: { default_branch: 'main' }, [`POST ${a
 /** `token-counts` is one commit ahead of `main`, on a remote served by a stand-in for ssh. */
 async function branching(context: TestContext, more: object = {}, reviews?: Reviews) {
   const responses = answers(undefined, undefined, { [list()]: [request(17, 'alex')], ...created, ...more });
-  const fixture = await extension(context, responses, reviews);
+  const fixture = await pane(context, responses, { agents: reviews });
   const { folder, root, git, set } = fixture;
   const commit = (message: string) => git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', message);
   const bare = path.join(root, 'remote.git');
@@ -729,18 +685,13 @@ test('a branch with nothing beyond the target says so', async (context) => {
   await until('There is nothing to request');
 });
 
-const draft = createRequire(__filename)(path.resolve('../../extensions/gitlab/dist/draft.js')) as {
-  draftInstructions(log: string, diff: string): string;
-  withoutCommands(text: string): string; readDraft(answer: string): { title: string; description: string } | undefined;
-};
-
 test('an agent’s answer is read as a title and a description', () => {
   assert.deepEqual(draft.readDraft('```markdown\n## Title: Count tokens\n\nFor local models.\n\n- one\n```'),
     { title: 'Count tokens', description: 'For local models.\n\n- one' });
   assert.deepEqual(draft.readDraft(`${'t'.repeat(300)}\n\n${'d'.repeat(9_000)}`),
     { title: 't'.repeat(255), description: 'd'.repeat(8_000) });
   assert.equal(draft.readDraft(' \n```\n```'), undefined);
-  const long = draft.draftInstructions('log', '\n'.repeat(200_000));
+  const long = draft.draftInstructions('merge request', 'log', '\n'.repeat(200_000));
   assert.ok(Buffer.byteLength(long) <= 66_000 && long.includes('log'));
 });
 
@@ -834,9 +785,9 @@ test('a diff program named by the repository does not run', async (context) => {
 const noteValue = (blocks: ViewBlock[]) => values(blocks)[field(blocks)!];
 
 test('a typed comment survives a look at another tab, and a lost connection keeps a posted one', async (context) => {
-  const { read, press, set } = await extension(context);
+  const { read, press, set } = await pane(context);
   await read();
-  await press(openRow('requests', 'mr17'));
+  await press(openRow('requests', 'r17'));
   await press({ action: 'tab' }, { tab: 'changes', note0: 'long thought' });
   assert.equal(noteValue(await press(...tab('overview'))), 'long thought');
   await set({ signedOut: true });
@@ -847,9 +798,9 @@ test('a typed comment survives a look at another tab, and a lost connection keep
 
 test('only an answer from GitLab counts as a refusal', async (context) => {
   const all = answers();
-  const { read, press, set } = await extension(context, all);
+  const { read, press, set } = await pane(context, all);
   await read();
-  await press(openRow('requests', 'mr17'));
+  await press(openRow('requests', 'r17'));
   const unanswered = 'GitLab did not answer. It may have gone through, so check before trying again.';
   await set({ responses: all, stderr: 'glab: x (HTTP 504)' });
   assert.ok(text(await press({ action: 'post' }, { note0: 'a' })).includes(unanswered));
@@ -858,15 +809,15 @@ test('only an answer from GitLab counts as a refusal', async (context) => {
 });
 
 test('what is known shows without waiting, and old news is replaced behind it', async (context) => {
-  const { read, look, press, tap, set, log } = await extension(context);
+  const { read, look, press, tap, set, log } = await pane(context);
   await read();
   // The page starts from its row, before GitLab says more.
-  const first = await tap(openRow('requests', 'mr17'));
+  const first = await tap(openRow('requests', 'r17'));
   assert.ok(waiting(first) && text(first).includes('Request 17') && text(first).includes('Loading comments'));
   await read();
   await press({ action: 'back' });
   const count = (await log()).length;
-  assert.ok(text(await tap(openRow('requests', 'mr17'))).includes('Note 1'));
+  assert.ok(text(await tap(openRow('requests', 'r17'))).includes('Note 1'));
   assert.equal((await log()).length, count, 'nothing is asked again');
   await set({ responses: answers(undefined, request(17, 'alex', { title: 'Renamed' })) });
   const old = await tap({ action: 'refresh' });
@@ -874,14 +825,6 @@ test('what is known shows without waiting, and old news is replaced behind it', 
   await read();
   assert.ok(text(await look()).includes('Renamed'));
 });
-
-const { createCache } = createRequire(__filename)(path.resolve('../../extensions/gitlab/dist/cache.js')) as {
-  createCache(changed: () => void, options?: { now?: () => number; freshMs?: number; keep?: number }): {
-    peek(key: string, load: () => Promise<unknown>, forever?: boolean): { value?: unknown; busy: boolean; problem?: unknown };
-    read(key: string, load: () => Promise<unknown>, signal: AbortSignal, forever?: boolean): Promise<{ value: unknown }>;
-    expire(prefix: string): void;
-  };
-};
 
 test('the cache shares a read, gives old news while it asks again, and does not keep asking after a failure', async () => {
   let now = 0;

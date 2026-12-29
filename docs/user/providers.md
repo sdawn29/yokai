@@ -4,7 +4,7 @@ A provider is an agent Yokai can talk to. Each one is a separate program on your
 
 ## Set one up
 
-In **Settings → Providers**, choose an agent:
+In **Settings → Providers**, choose an agent to open it:
 
 1. **Install** runs the vendor's official install script, after showing it to you.
 2. **Sign in** opens the agent's own sign-in in your browser.
@@ -17,7 +17,7 @@ You can also do both yourself in a terminal. If the program lives somewhere unus
 | **Sign in needed** | Installed, not signed in |
 | **Update available** | Works, with a newer version out |
 | **Not installed** | Not found on this Mac |
-| **Off** | Turned off with its switch |
+| **Off** | **Offer in new threads** is off |
 
 Yokai never reads or stores an agent's credentials, and passes on no API-key variables.
 
@@ -44,4 +44,4 @@ Yokai checks for new versions at start and once a day, and never updates by itse
 
 ## Turn one off
 
-Its switch hides it from new messages. Replies in progress can finish, and saved settings stay.
+Open it and switch off **Offer in new threads**. New messages can no longer use it, in saved threads too. Replies in progress can finish, and saved settings stay.

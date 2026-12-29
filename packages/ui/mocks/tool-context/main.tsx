@@ -1,69 +1,54 @@
-// tool-context: tool calls that read the same from every agent. A groups them by what the agent was doing, B keeps one row per call.
+// tool-context: tool calls that read the same from every agent. A is what the app has: a bare log on a thread line.
+// C opens an outlined accordion card under the line. D outlines the line and its calls together as one card.
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import {
-  Collapsible, CollapsiblePanel, CollapsibleTrigger, ComposeIcon, FileTextIcon, FileTypeIcon, FolderIcon, GlobeIcon, SearchIcon, Segments, StatusLabel, TerminalIcon, WrenchIcon,
-} from '../../src';
-import { callKind, groupCalls, summarizeCalls } from './before';
-import { callsFor } from './calls';
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger, Segments } from '../../src';
+import { call, callsFor, read } from './calls';
 import type { Agent, Call, State } from './calls';
-import { Chevron, Counts, Detail, Failed, Fold, Group, phaseIcons, row, Row, thread } from './rows';
+import { Items } from './card';
+import { Chevron, Counts, Failed, Group, phaseIcons, row, Row, thread } from './rows';
 import { byPhase, headline, phaseOf } from './words';
 import './style.css';
 
-const designs = [{ value: 'a', label: 'A · Phases' }, { value: 'b', label: 'B · Rows' }, { value: 'today', label: 'Today' }] as const;
+const designs = [{ value: 'c', label: 'C · Card below' }, { value: 'd', label: 'D · One card' }, { value: 'a', label: 'A · Today' }] as const;
 const agents = [{ value: 'claude', label: 'Claude Code' }, { value: 'codex', label: 'Codex' }, { value: 'cursor', label: 'Cursor' }, { value: 'grok', label: 'Grok Build' }, { value: 'local', label: 'Local model' }] as const;
 const states = [{ value: 'finished', label: 'Finished' }, { value: 'running', label: 'Running' }, { value: 'failed', label: 'Failed' }, { value: 'long', label: 'Long text' }] as const;
 const themes = [{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }] as const;
 type Design = (typeof designs)[number]['value'];
 
-const oldIcons = { read: FileTextIcon, edit: ComposeIcon, execute: TerminalIcon, browse: GlobeIcon, search: SearchIcon, list: FolderIcon, other: WrenchIcon };
-const oldName = (call: Call) => (call.kind === 'execute' ? call.command : call.kind && call.paths?.[0]?.path.split('/').pop()) ?? call.title;
-function OldIcon({ call }: { call: Call }) {
-  const Icon = oldIcons[callKind(call)];
-  return <Icon size={16} className="shrink-0 text-subtle" />;
-}
+const edge = 'ui-squircle overflow-hidden rounded-field border border-solid';
 
-function OldRow({ call }: { call: Call }) {
-  const Icon = oldIcons[callKind(call)];
-  const target = call.kind === 'execute' ? call.command : call.kind && call.paths?.[0]?.path.split('/').pop();
-  const [active, done, other] = call.kind === 'read' ? ['Reading', 'Read', 'Read'] : call.kind === 'edit' ? ['Editing', 'Edited', 'Edit'] : ['Running', 'Ran', 'Run'];
-  const failed = call.status === 'failed';
-  return <Fold open={failed || (call.status === 'in_progress' && call.kind === 'execute')} label={<>
-    <Icon size={16} className={`shrink-0 ${failed ? 'text-danger' : 'text-subtle'}`} />
-    {target ? <><span className={`shrink-0 ${call.status === 'in_progress' ? 'activity-shimmer' : ''}`}>{call.status === 'in_progress' ? active : failed ? other : done}</span>
-      {call.kind !== 'execute' && <FileTypeIcon path={target} />}<span className="min-w-0 truncate font-mono text-subtle">{target}</span></>
-      : <span className={`min-w-0 truncate ${call.status === 'in_progress' ? 'activity-shimmer' : ''}`}>{call.title}</span>}
-    <Counts calls={[call]} />{failed && <StatusLabel indicator="failed">Failed</StatusLabel>}
-  </>}>{call.say.detail && <Detail text={call.say.detail} />}</Fold>;
-}
-
-function Work({ design, calls }: { design: Design; calls: Call[] }) {
-  const live = calls.find(({ status }) => status === 'in_progress');
-  const today = design === 'today';
-  const groups = today ? groupCalls(calls, [], new Set(calls.map(({ id }) => id))) as Call[][] : design === 'a' ? byPhase(calls) : calls.map((call) => [call]);
+function Work({ design, calls, open: startOpen = false }: { design: Design; calls: Call[]; open?: boolean }) {
+  const [open, setOpen] = useState(startOpen);
+  const live = calls.some(({ status }) => status === 'in_progress');
+  const groups = byPhase(calls);
   // The line above has said what one group would say again.
-  const rows = groups.length === 1 ? groups[0]!.map((call) => [call]) : groups;
-  const Icon = today ? (calls.some(({ kind }) => kind === 'edit') ? ComposeIcon : WrenchIcon) : phaseIcons[(['change', 'run', 'tool'] as const).find((phase) => calls.some((call) => phaseOf(call) === phase))!];
-  return <Collapsible defaultOpen className="-mx-2 min-w-0">
-    <CollapsibleTrigger className={`group ${row} hover:bg-raised hover:text-ink aria-expanded:text-ink after:hidden`}>
+  const rows = groups.length === 1 ? groups[0]!.map((item) => [item]) : groups;
+  const Icon = phaseIcons[(['change', 'run', 'tool', 'agent', 'web', 'explore'] as const).find((phase) => calls.some((item) => phaseOf(item) === phase))!];
+  // D always has its border, clear while closed, so opening moves nothing.
+  const frame = design === 'd' ? `-mx-3 ${edge} ${open ? 'border-line' : 'border-transparent'}` : '-mx-2';
+  const trigger = design === 'd' ? `px-3 ${open ? 'rounded-none' : ''}` : '';
+  return <Collapsible open={open} onOpenChange={setOpen} className={`min-w-0 ${frame}`}>
+    <CollapsibleTrigger className={`group ${row} ${trigger} hover:bg-raised hover:text-ink aria-expanded:text-ink after:hidden`}>
       <Icon size={16} className="shrink-0 text-subtle" />
-      <span className={`min-w-0 truncate ${live ? 'activity-shimmer' : ''}`}>{live ? 'Working' : today ? summarizeCalls(calls) : headline(calls)}</span>
+      <span className={`min-w-0 truncate ${live ? 'activity-shimmer' : ''}`}>{live ? 'Working' : headline(calls)}</span>
       {live && <Counts calls={calls} />}<Failed calls={calls} /><Chevron />
       {live && <span className="ms-auto shrink-0 tabular-nums text-subtle">41s</span>}
     </CollapsibleTrigger>
-    <CollapsiblePanel><ol className={thread}>{rows.map((group) => <li key={group[0]!.id} className="min-w-0">
-      {group.length === 1 ? today ? <OldRow call={group[0]!} /> : <Row call={group[0]!} />
-        : today ? <Fold label={<><OldIcon call={group[0]!} /><span className="shrink-0">{summarizeCalls(group)}</span>
-          <span className="min-w-0 truncate font-mono text-subtle">{group.slice(0, 2).map(oldName).join(', ')}</span>{group.length > 2 && <span className="shrink-0 text-caption text-subtle">+{group.length - 2} more</span>}<Counts calls={group} /></>}>
-          <ul className={thread}>{group.map((call) => <li key={call.id}><OldRow call={call} /></li>)}</ul></Fold>
-          : <Group calls={group} />}
-    </li>)}</ol></CollapsiblePanel>
+    <CollapsiblePanel>
+      {design === 'a' ? <ol className={thread}>{rows.map((group) => <li key={group[0]!.id} className="min-w-0">
+        {group.length === 1 ? <Row call={group[0]!} /> : <Group calls={group} />}
+      </li>)}</ol>
+        : design === 'c' ? <div className={`mx-2 mt-1 ${edge} border-line`}><Items groups={rows} /></div>
+          : <div className="rule-t"><Items groups={rows} /></div>}
+    </CollapsiblePanel>
   </Collapsible>;
 }
 
+const earlier = [call({ action: 'search', subject: 'mkdtemp', place: 'apps/desktop', result: '3 matches' }, { title: 'Grep mkdtemp' }), read('helpers.ts', 48), read('setup.ts', 31)];
+
 function App() {
-  const [design, setDesign] = useState<Design>('a');
+  const [design, setDesign] = useState<Design>('c');
   const [agent, setAgent] = useState<Agent>('claude');
   const [state, setState] = useState<State>('finished');
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
@@ -80,8 +65,9 @@ function App() {
     </header>
     <div className="min-h-0 overflow-auto p-4">
       <div className="mx-auto grid max-w-3xl min-w-0 grid-cols-[minmax(0,1fr)] gap-3 text-ui">
+        <Work key={`${design}-earlier`} design={design} calls={earlier} />
         <p>I’ll look at the ticket and find what the two tests share.</p>
-        <Work key={`${design}-${calls[0]!.id}`} design={design} calls={calls} />
+        <Work key={`${design}-${calls[0]!.id}`} design={design} calls={calls} open />
         {state !== 'running' && <p>Each test now makes its own folder, so nothing is left behind for the next run.</p>}
       </div>
     </div>

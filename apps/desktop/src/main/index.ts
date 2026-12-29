@@ -56,13 +56,9 @@ function showState(state: DesktopState) {
 const describe = ({ code, signal }: Exit) => signal ?? (code === null ? 'it did not run' : `exit code ${code}`);
 
 function launchService() {
-  // Set by Electron in main only, and missing from its types.
-  const { helperExecPath } = process as { helperExecPath?: string };
-  if (!helperExecPath) log('Electron’s helper is missing. Extensions run from Yokai’s own program.');
   return startService({
     profile: app.getPath('userData'), appFolder: app.getAppPath(), version: app.getVersion(),
     electron: process.versions.electron, chrome: process.versions.chrome, systemVersion: process.getSystemVersion(),
-    helper: helperExecPath || process.execPath,
   }, {
     event(name, payload) {
       if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return;

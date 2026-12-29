@@ -15,7 +15,6 @@ import { SidebarAction, SidebarGroupHeading } from '../../../app/sidebar';
 import { paths } from '../../../config/constants';
 import { usePhone, workbenchClient, onPhone } from '../../../platform/client';
 import { SearchLauncher } from '../../command-palette';
-import { ContributionNav } from '../../extension-views';
 import { NewProjectDialog, projectTitle, useProjects } from '../../projects';
 import { Keys, useHint, useShortcut } from '../../shortcuts';
 import { useAgentSnapshot } from '../data/agent-queries';
@@ -349,7 +348,6 @@ function SidebarNavigation({ sessionId, sessions, projects, projectId, projectsE
           </Accordion>
         </Group>
       </>}
-      <ContributionNav />
       {archived.length > 0 && <Collapsible open={archiveOpen} onOpenChange={setArchiveOpen} render={<section aria-label="Archived threads" />} className="pt-3">
         <CollapsibleTrigger data-row="" className="section-link section-item w-full font-normal after:hidden">
           <span className="grid w-4 shrink-0 place-items-center">{archiveOpen ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}</span>

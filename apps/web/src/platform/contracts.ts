@@ -1,12 +1,12 @@
-import type { Actions, AgentView, AgentUpdate, Preferences, PreferencesPatch, Project, TerminalOutput, Workbench } from '@yokai/workbench-contract';
+import type { Actions, AgentView, AgentUpdate, Preferences, PreferencesPatch, Project, TerminalOutput } from '@yokai/workbench-contract';
 
 export interface RequestOptions {
   signal?: AbortSignal;
 }
 
-/** Shared feature-facing operations. The transport is chosen at startup. */
-export type ViewOptions = RequestOptions & { scope?: Actions['view']['args']['scope'] };
+export type PullRequestOptions = RequestOptions & Pick<Actions['readPullRequests']['args'], 'scope'>;
 
+/** Shared feature-facing operations. The transport is chosen at startup. */
 export interface WorkbenchClient {
   mode: 'desktop' | 'preview';
   /** The app's own preferences, data and helpers. */
@@ -126,22 +126,12 @@ export interface WorkbenchClient {
     update(args: Actions['updateAgentSession']['args']): Promise<null>;
     queue(args: Actions['queueAgentPrompt']['args']): Promise<null>;
   };
-  workbench: {
-    getSnapshot(options?: RequestOptions): Promise<Workbench>;
-    subscribe(listener: (snapshot: Workbench) => void): () => void;
-  };
   mcp(args: Actions['mcp']['args']): Promise<Actions['mcp']['result']>;
-  extensions: {
-    enableGitLab(): Promise<null>;
-    updateCredential(args: Actions['updateExtensionCredential']['args']): Promise<Actions['updateExtensionCredential']['result']>;
-    setEnabled(args: Actions['setEnabled']['args']): Promise<null>;
-    remove(args: Actions['removeExtension']['args']): Promise<Actions['removeExtension']['result']>;
+  /** The Pull requests tab of a project or thread. */
+  pullRequests: {
+    read(options?: PullRequestOptions): Promise<Actions['readPullRequests']['result']>;
+    act(request: Actions['runPullRequestAction']['args']['request'], options?: PullRequestOptions): Promise<Actions['runPullRequestAction']['result']>;
+    /** Called when what the tab shows changed, in some project. */
+    subscribe(listener: () => void): () => void;
   };
-  views: {
-    get(id: string, options?: ViewOptions): Promise<Actions['view']['result']>;
-    act(id: string, request: Actions['viewAction']['args']['request'], options?: ViewOptions): Promise<Actions['viewAction']['result']>;
-    /** Called when an extension says a view changed. */
-    subscribe(listener: (viewId: string) => void): () => void;
-  };
-  commands: { run(id: string, options?: RequestOptions): Promise<Actions['command']['result']> };
 }

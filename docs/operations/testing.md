@@ -19,8 +19,8 @@ Add `--desktop side-pane,window` for some of the Electron tests, or `--desktop a
 
 ## How tests work
 
-- **Fakes only.** Agents are local fake ACP, Claude and Codex processes; local models are fake endpoints. Tests never install agents, read real credentials or post anything.
-- Electron tests live in `apps/desktop/test/desktop`, one file per area, and run one file at a time in a temporary profile. They use the real renderer, preload, main process, service and extension worker.
+- **Fakes only.** Agents are local fake ACP, Claude and Codex processes; local models are fake endpoints; `gh` and `glab` are fake programs. Tests never install agents, read real credentials or post anything.
+- Electron tests live in `apps/desktop/test/desktop`, one file per area, and run one file at a time in a temporary profile. They use the real renderer, preload, main process and service.
 - A new unit test file must be added to the `test` script in its `package.json`, or it never runs. Electron test files are found by name.
 
 ## Verified by hand

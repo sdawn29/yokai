@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import type { ReactNode } from 'react';
 import claude from '../../../../apps/web/src/features/sessions/assets/claude.svg';
 import codex from '../../../../apps/web/src/features/sessions/assets/codex.svg';
 import cursor from '../../../../apps/web/src/features/sessions/assets/cursor-cube.svg';
 import grok from '../../../../apps/web/src/features/sessions/assets/grok.svg';
-import { Button, CopyButton, Notice, PlainButton, StatusLabel, Switch } from '../../src';
-import { Rows } from './parts';
-import type { Row } from './parts';
+import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger, Button, ChevronRightIcon, CopyButton, Notice, PlainButton, StatusLabel, Switch } from '../../src';
+import { card, Rows } from './parts';
+import type { Design, Row } from './parts';
 
 export type State = 'normal' | 'first' | 'failed';
 export type AgentId = 'claude' | 'codex' | 'cursor' | 'grok';
@@ -34,17 +33,12 @@ const status = {
   missing: ['off', 'Not installed'], failed: ['failed', 'Update failed'], off: ['off', 'Off'],
 } as const;
 
-export function Providers({ state, say }: { state: State; say(text: string): void }) {
-  const [chosen, setChosen] = useState<AgentId>('claude');
-  const [setups, setSetups] = useState(start[state]);
-  const agent = agents.find(({ id }) => id === chosen)!;
-  const setup = setups[chosen];
-  const move = (next: Setup) => setSetups({ ...setups, [chosen]: next });
-  const installed = setup !== 'missing' && setup !== 'off';
-  const behind = setup === 'update' || setup === 'failed';
+interface DetailProps { agent: (typeof agents)[number]; setup: Setup; move(next: Setup): void; say(text: string): void }
 
-  const rows: Row[] = [
-    ...(installed ? [{
+function detailRows({ agent, setup, move, say }: DetailProps): Row[] {
+  const behind = setup === 'update' || setup === 'failed';
+  return [
+    ...(setup !== 'missing' && setup !== 'off' ? [{
       id: 'version', label: 'Version', text: behind ? `${agent.version} is installed. 0.94.1 is available.` : `${agent.version}. Up to date.`,
       below: setup === 'failed' && <Notice form="line">The installer could not reach the network. Codex still runs the version it had.</Notice>,
       control: behind && <Button variant="secondary" onClick={() => move('ready')}>{setup === 'failed' ? 'Try again' : 'Update'}</Button>,
@@ -54,32 +48,66 @@ export function Providers({ state, say }: { state: State; say(text: string): voi
     { id: 'path', label: 'Executable', text: setup === 'missing' ? 'No executable found' : <span className="font-mono">{agent.path}</span>,
       control: <Button variant="secondary" onClick={() => say('Opens the file picker')}>Choose file</Button> },
   ];
-  const next: ReactNode = setup === 'missing' ? <NextStep text={`Installs ${agent.name} with ${agent.vendor}’s installer. You sign in afterwards.`} action="Install" onClick={() => move('signIn')} />
-    : setup === 'signIn' ? <NextStep text="Sign in happens in your browser. Yokai does not keep your account details." action="Sign in" onClick={() => move('ready')} /> : null;
+}
+const nextStep = ({ agent, setup }: DetailProps) => setup === 'missing' ? { text: `Installs ${agent.name} with ${agent.vendor}’s installer. You sign in afterwards.`, action: 'Install', to: 'signIn' as const }
+  : setup === 'signIn' ? { text: 'Sign in happens in your browser. Yokai does not keep your account details.', action: 'Sign in', to: 'ready' as const } : undefined;
+const Status = ({ setup }: { setup: Setup }) => <StatusLabel indicator={status[setup][0]}>{status[setup][1]}</StatusLabel>;
 
+export function Providers({ design, state, say }: { design: Design; state: State; say(text: string): void }) {
+  const [chosen, setChosen] = useState<AgentId>('claude');
+  const [setups, setSetups] = useState(start[state]);
+  const detail = (agent: (typeof agents)[number]): DetailProps => ({ agent, setup: setups[agent.id], say, move: (next) => setSetups({ ...setups, [agent.id]: next }) });
+  if (design === 'c') return <Accordion defaultValue={[state === 'first' ? 'claude' : 'codex']} className="w-full max-w-none border-0">
+    {agents.map((agent) => <AccordionItem key={agent.id} value={agent.id} className="border-0 not-first:rule-t">
+      <AccordionHeader className="m-0">
+        <AccordionTrigger className="group flex min-h-12 w-full min-w-0 items-center gap-3 rounded-none px-4 py-2 text-start text-ink hover:bg-raised after:hidden">
+          <Logo id={agent.id} />
+          <span className="grid min-w-0 flex-1"><span className="text-ui font-medium">{agent.name}</span><span className="text-xs font-normal text-muted">{agent.about}</span></span>
+          <span className="shrink-0 text-xs font-normal"><Status setup={setups[agent.id]} /></span>
+          <ChevronRightIcon size={12} className="shrink-0 text-subtle transition-transform group-aria-expanded:rotate-90 motion-reduce:transition-none" />
+        </AccordionTrigger>
+      </AccordionHeader>
+      <AccordionPanel className="p-0"><OpenDetail {...detail(agent)} /></AccordionPanel>
+    </AccordionItem>)}
+  </Accordion>;
+
+  const agent = agents.find(({ id }) => id === chosen)!;
+  const { setup, move } = detail(agent);
+  const next = nextStep(detail(agent));
+  const split = design === 'd';
   return <div className="grid min-w-0 @2xl:grid-cols-[12rem_minmax(0,1fr)]">
-    <div role="group" aria-label="Agents" className="grid content-start gap-0.5 py-3 @2xl:pe-3" >
+    <div role="group" aria-label="Agents" className={`grid content-start gap-0.5 ${split ? 'p-2' : 'py-3 @2xl:pe-3'}`}>
       {agents.map(({ id, name }) => <PlainButton key={id} aria-pressed={id === chosen} onClick={() => setChosen(id)}
         className="ui-press flex min-h-12 w-full min-w-0 items-center justify-start gap-3 rounded-control border-0 bg-transparent px-2 py-1 text-start text-ink hover:bg-raised aria-pressed:bg-selected">
         <Logo id={id} />
-        <span className="grid min-w-0"><span className="text-ui font-medium">{name}</span>
-          <span className="text-xs"><StatusLabel indicator={status[setups[id]][0]}>{status[setups[id]][1]}</StatusLabel></span></span>
+        <span className="grid min-w-0"><span className="text-ui font-medium">{name}</span><span className="text-xs"><Status setup={setups[id]} /></span></span>
       </PlainButton>)}
     </div>
-    <section aria-label={agent.name} className="provider-detail min-w-0 pt-3 @2xl:ps-6">
-      <div className="flex min-h-12 items-center gap-3">
-        <span className="ui-emblem"><Logo id={chosen} /></span>
-        <div className="min-w-0 flex-1"><h4 className="m-0 text-heading font-semibold">{agent.name}</h4><p className="m-0 text-xs text-muted">{agent.about}</p></div>
-        {setup !== 'missing' && <Switch aria-label={`Enable ${agent.name}`} checked={setup !== 'off'} onCheckedChange={(on) => move(on ? 'ready' : 'off')} />}
+    <section aria-label={agent.name} className={`provider-detail min-w-0 pt-3 ${split ? '' : '@2xl:ps-6'}`}>
+      <div className={split ? 'px-4 pb-3' : ''}>
+        <div className="flex min-h-12 items-center gap-3">
+          <span className="ui-emblem"><Logo id={chosen} /></span>
+          <div className="min-w-0 flex-1"><h4 className="m-0 text-heading font-semibold">{agent.name}</h4><p className="m-0 text-xs text-muted">{agent.about}</p></div>
+          {setup !== 'missing' && <Switch aria-label={`Enable ${agent.name}`} checked={setup !== 'off'} onCheckedChange={(on) => move(on ? 'ready' : 'off')} />}
+        </div>
+        {next && <div className="ui-surface mt-3 flex flex-wrap items-center gap-3 p-3">
+          <p className="m-0 min-w-0 flex-1 basis-48 text-ui">{next.text}</p><Button variant="primary" onClick={() => move(next.to)}>{next.action}</Button>
+        </div>}
       </div>
-      {next}
-      <div className="mt-3 rule-t"><Rows rows={rows} /></div>
+      <div className={`rule-t ${split ? '' : 'mt-3'}`}><Rows inCard={split} rows={detailRows(detail(agent))} /></div>
     </section>
   </div>;
 }
 
-function NextStep({ text, action, onClick }: { text: string; action: string; onClick(): void }) {
-  return <div className="ui-surface mt-3 flex flex-wrap items-center gap-3 p-3">
-    <p className="m-0 min-w-0 flex-1 basis-48 text-ui">{text}</p><Button variant="primary" onClick={onClick}>{action}</Button>
+/** What an opened provider shows: what stands in the way first, then its switch and its rows, in a card of their own. */
+function OpenDetail(props: DetailProps) {
+  const { agent, setup, move } = props;
+  const next = nextStep(props);
+  return <div className={`mx-4 mt-1 mb-4 rounded-control! text-ink ${card}`}>
+    <Rows inCard rows={[
+      ...(next ? [{ id: 'next', label: next.action, text: next.text, control: <Button variant="primary" onClick={() => move(next.to)}>{next.action}</Button> }] : []),
+      ...(setup === 'missing' ? [] : [{ id: 'on', label: 'Offer in new threads', control: <Switch aria-label={`Enable ${agent.name}`} checked={setup !== 'off'} onCheckedChange={(on) => move(on ? 'ready' : 'off')} /> }]),
+      ...detailRows(props),
+    ]} />
   </div>;
 }

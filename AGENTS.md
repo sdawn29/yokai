@@ -1,12 +1,12 @@
 # Yokai — repository instructions
 
-Yokai is a new, desktop-first, general-purpose AI agent harness. Do not assume any previous project code or architecture exists. Before implementing, read the docs that cover what you are changing. `docs/README.md` is the index. Under `docs/internals/`: product.md (what Yokai is), architecture.md (processes and data flow), providers.md (agent and model adapters), mcp.md (third-party tools), extensions.md (the private GitLab worker and its SDK), security.md (credentials, IPC, processes, permissions), git.md, workbench.md and design.md (UI), roadmap.md (scope) and decisions.md (why it is this way). `docs/operations/` has setup, commands and tests. `docs/user/` is the user guide; answer questions about using Yokai from it.
+Yokai is a new, desktop-first, general-purpose AI agent harness. Do not assume any previous project code or architecture exists. Before implementing, read the docs that cover what you are changing. `docs/README.md` is the index. Under `docs/internals/`: product.md (what Yokai is), architecture.md (processes and data flow), providers.md (agent and model adapters), mcp.md (third-party tools), git-providers.md (GitHub and GitLab), security.md (credentials, IPC, processes, permissions), git.md, workbench.md and design.md (UI), roadmap.md (scope) and decisions.md (why it is this way). `docs/operations/` has setup, commands and tests. `docs/user/` is the user guide; answer questions about using Yokai from it.
 
 - Implement one vertical slice at a time; do not scaffold empty packages for speculative features.
-- Keep domain integrations outside core. First-party extensions use the same public SDK as community extensions.
-- Use strict TypeScript, explicit contracts, runtime validation at IPC and extension boundaries, cancellation, structured errors, and tests.
+- Third-party tools connect over MCP. There is no extension system. Git hosts are built in, each behind the `GitProvider` interface.
+- Use strict TypeScript, explicit contracts, runtime validation at IPC and external program boundaries, cancellation, structured errors, and tests.
 - Keep Electron renderer unprivileged; use a narrow typed preload bridge. Never expose raw IPC, Node or credentials to webviews.
-- Treat extension processes as trusted executable code: only those that name no programs are sandboxed, and only on macOS. Do not advertise process separation as a security boundary.
+- Treat MCP servers and agents as trusted executable code. Do not advertise process separation as a security boundary.
 - Keep agent and model integrations behind adapters; negotiate capabilities rather than assume parity. Do not extract credentials from existing applications.
 - Use mocks for automated external-agent and connector tests. Never post reviews, mutate tickets, install agents or access real secrets in tests.
 - Verify dependency APIs against current official docs before using them; record versions and assumptions. Do not invent APIs.

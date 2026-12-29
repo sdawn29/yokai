@@ -1,6 +1,6 @@
 # The side pane, Files and Summary
 
-The pane on the right of a thread holds tabs: **Changes**, **Files**, **Terminal**, **Browser**, **Subagents** and **GitLab**. It starts closed.
+The pane on the right of a thread holds tabs: **Changes**, **Files**, **Terminal**, **Browser**, **Subagents** and [**Pull requests**](pull-requests.md). It starts closed.
 
 - Cmd+Option+B opens or closes it.
 - **+** adds a tab. Close one with its cross.

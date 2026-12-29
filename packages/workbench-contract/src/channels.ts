@@ -103,16 +103,9 @@ export const workbenchChannels = {
   stopAgentTurn: 'yokai:stopAgentTurn',
   answerAgentApproval: 'yokai:answerAgentApproval',
   answerAgentQuestion: 'yokai:answerAgentQuestion',
-  snapshot: 'yokai:snapshot',
   mcp: 'yokai:mcp',
-  enableGitLab: 'yokai:enableGitLab',
-  setEnabled: 'yokai:setEnabled',
-  removeExtension: 'yokai:removeExtension',
-  updateExtensionCredential: 'yokai:updateExtensionCredential',
-  command: 'yokai:command',
-  view: 'yokai:view',
-  viewAction: 'yokai:viewAction',
-  tool: 'yokai:tool',
+  readPullRequests: 'yokai:readPullRequests',
+  runPullRequestAction: 'yokai:runPullRequestAction',
   cancel: 'yokai:cancel',
   openTerminal: 'yokai:openTerminal',
   writeTerminal: 'yokai:writeTerminal',
@@ -133,9 +126,8 @@ export const browserChannels = {
 } as const satisfies Record<keyof BrowserActions, string>;
 export const browserEvent = 'yokai:browserEvent';
 
-export const workbenchChanged = 'yokai:changed';
 export const fullscreenChanged = 'yokai:fullscreenChanged';
 export const agentChanged = 'yokai:agentChanged';
 export const terminalOutput = 'yokai:terminalOutput';
-export const viewChanged = 'yokai:viewChanged';
+export const pullRequestsChanged = 'yokai:pullRequestsChanged';
 export const workbenchBridge = 'yokai';

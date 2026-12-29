@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/features/projects/model/environment-draft.test.ts src/features/settings/model/devices-text.test.ts src/features/settings/model/mcp-draft.test.ts src/features/terminal/keys.test.ts src/platform/terminal-order.test.ts src/features/command-palette/model/results.test.ts src/features/shortcuts/chords.test.ts src/features/shortcuts/documented.test.ts src/features/sessions/components/turn-diff.test.ts src/features/sessions/components/mcp-app-bridge.test.ts src/features/sessions/data/skill-description.test.ts src/features/sessions/data/prompt-history.test.ts src/features/sessions/data/approval-answers.test.ts src/features/sessions/components/markdown/markdown-text.test.ts src/features/sessions/components/markdown/mentions.test.ts src/features/sessions/find.test.ts src/features/sessions/thread-status.test.ts src/features/sessions/usage-left.test.ts src/features/sessions/reply-parts.test.ts src/features/sessions/work-steps.test.ts src/features/sessions/call-groups.test.ts src/features/extension-views/screen-state.test.ts src/features/extension-views/data/redraw.test.ts"
+    "test": "node --test src/features/projects/model/environment-draft.test.ts src/features/settings/model/devices-text.test.ts src/features/settings/model/mcp-draft.test.ts src/features/terminal/keys.test.ts src/platform/terminal-order.test.ts src/features/command-palette/model/results.test.ts src/features/shortcuts/chords.test.ts src/features/shortcuts/documented.test.ts src/features/sessions/components/turn-diff.test.ts src/features/sessions/components/mcp-app-bridge.test.ts src/features/sessions/data/skill-description.test.ts src/features/sessions/data/prompt-history.test.ts src/features/sessions/data/approval-answers.test.ts src/features/sessions/components/markdown/markdown-text.test.ts src/features/sessions/components/markdown/mentions.test.ts src/features/sessions/find.test.ts src/features/sessions/thread-status.test.ts src/features/sessions/usage-left.test.ts src/features/sessions/reply-parts.test.ts src/features/sessions/work-steps.test.ts src/features/sessions/call-groups.test.ts src/features/pull-requests/screen-state.test.ts src/features/pull-requests/data/redraw.test.ts"
   },
   "dependencies": {
     "@pierre/words": "0.3.0",
@@ -18,7 +18,6 @@
     "@xterm/xterm": "6.0.0",
     "@yokai/ui": "workspace:*",
     "@yokai/workbench-contract": "workspace:*",
-    "axios": "1.22.0",
     "hast-util-from-html": "2.0.3",
     "hast-util-sanitize": "5.0.2",
     "hast-util-to-jsx-runtime": "2.3.7",

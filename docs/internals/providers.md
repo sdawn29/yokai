@@ -59,5 +59,5 @@ An external agent may advertise commands with ACP `available_commands_update`. Y
 
 ## Reviews
 
-Any connected provider can review a commit for the GitLab pane. External agents run once with the `review` purpose, in the copy, with the launch options in [security.md](security.md#agent-reviews). Local models run a separate loop with three read tools and up to 40 calls. Every answer must be a JSON list of findings, or the review fails.
+Any connected provider can review a commit for the [Pull requests tab](git-providers.md). External agents run once with the `review` purpose, in the copy, with the launch options in [security.md](security.md#agent-reviews). Local models run a separate loop with three read tools and up to 40 calls. Every answer must be a JSON list of findings, or the review fails.
 

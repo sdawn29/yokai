@@ -9,7 +9,7 @@ import type { SettingGroup } from './rows';
 
 /** Matching settings from every page, editable where they are found. */
 export function SettingsSearch({ query, onOpen }: { query: string; onOpen(page: PageId, projectId?: string): void }) {
-  const { groups, message, error } = useSettingGroups('search');
+  const { groups, error } = useSettingGroups('search');
   const projects = useProjects().data ?? [];
   const needle = query.toLowerCase();
   const matches = (...texts: unknown[]) => texts.some((text) => typeof text === 'string' && text.toLowerCase().includes(needle));
@@ -35,7 +35,6 @@ export function SettingsSearch({ query, onOpen }: { query: string; onOpen(page: 
   return <>
     <PageHeading title={`Results for “${query}”`} id="settings-panel" />
     {error && <Notice>{error.message}</Notice>}
-    <p role="status" className="sr-only">{message}</p>
     {results.length === 0 && elsewhere.length === 0 && <EmptyState icon={<SearchIcon size={16} />} title="No setting matches" description="Try a shorter word." />}
     {results.map(({ page, groups: found }) => <div key={page} className="grid min-w-0 gap-3">
       <div className="setting-heading flex items-center justify-between gap-2">

@@ -3,7 +3,7 @@ import type { Project } from '@yokai/workbench-contract';
 import { Notice } from '@yokai/ui';
 import { draftOf, EnvironmentFields, readDraft, useUpdateProject } from '../../projects';
 import type { EnvironmentDraft } from '../../projects';
-import { SettingSection } from './rows';
+import { SettingCard, SettingSection } from './rows';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -20,8 +20,8 @@ export function EnvironmentSetting({ project }: { project: Project }) {
   }
 
   return <SettingSection label="Environment" id="settings-project-environment">
-    <div className="@container pt-1"><EnvironmentFields value={draft} onChange={setDraft} onDone={store} /></div>
+    <SettingCard className="@container px-4 py-1"><EnvironmentFields value={draft} onChange={setDraft} onDone={store} /></SettingCard>
     {update.error ? <Notice form="line">{update.error.message}</Notice>
-      : <p role="status" className="text-xs not-empty:pb-2 text-subtle">{read.problem ?? (!same(read.environment, saved) && !update.isPending && 'Saved when you leave the field.')}</p>}
+      : <p role="status" className="text-xs empty:absolute text-subtle">{read.problem ?? (!same(read.environment, saved) && !update.isPending && 'Saved when you leave the field.')}</p>}
   </SettingSection>;
 }

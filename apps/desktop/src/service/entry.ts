@@ -23,7 +23,6 @@ const cleanupMs = 9_000;
 const text = z.string();
 const launchSchema = z.strictObject({
   profile: text.refine(path.isAbsolute), appFolder: text, version: text, electron: text, chrome: text, systemVersion: text,
-  helper: text.refine(path.isAbsolute),
 } satisfies Record<keyof Launch, z.ZodType>);
 
 const eventNames = new Map(Object.entries(eventChannels).map(([name, channel]): [string, EventName] => [channel, name as EventName]));

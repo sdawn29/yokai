@@ -59,7 +59,7 @@ export {
   ExportIcon, MonitorIcon, MoonIcon, PlayIcon, SplitViewIcon, SunIcon, UnifiedViewIcon,
   ArchiveIcon, ArrowLeftIcon, ArrowRightIcon, BranchIcon, ForkIcon, LayersIcon, LockIcon, PaletteIcon, ShieldIcon, SubagentsIcon, LaptopIcon, SummaryIcon, FilesPanelIcon, ListIcon,
   HandIcon, LightningIcon, ListChecksIcon, PencilIcon, PinIcon, QuestionIcon, ShieldWarningIcon,
-  WorktreeIcon, MergeIcon, BellIcon, BellOffIcon, ClockIcon, CodeIcon, EyeIcon, InfoIcon, MessageIcon, MoveIcon, PlugIcon, ZoomInIcon, ZoomOutIcon,
+  WorktreeIcon, MergeIcon, BellIcon, BellOffIcon, ClockIcon, CodeIcon, EyeIcon, InfoIcon, MessageIcon, MoveIcon, PlugIcon, PullRequestIcon, ZoomInIcon, ZoomOutIcon,
 } from './icons';
 export { FileTypeIcon, FolderTypeIcon } from './file-icons';
 export { WhereChoices, WherePicker } from './where-picker/where-picker';

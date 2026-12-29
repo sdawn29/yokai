@@ -1,6 +1,6 @@
 # Yokai
 
-A desktop-first AI agent harness. Connect Claude Code, Codex, Grok Build and Cursor, share [MCP tools](docs/user/mcp-servers.md) between them, and work with files, Git, terminals, a browser and GitLab merge requests beside the conversation.
+A desktop-first AI agent harness. Connect Claude Code, Codex, Grok Build and Cursor, share [MCP tools](docs/user/mcp-servers.md) between them, and work with files, Git, terminals, a browser and GitHub or GitLab pull requests beside the conversation.
 
 ## Run locally
 

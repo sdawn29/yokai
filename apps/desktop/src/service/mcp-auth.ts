@@ -6,7 +6,7 @@ import type { OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.
 import type { OAuthClientInformationMixed } from '@modelcontextprotocol/sdk/shared/auth.js';
 import { OAuthClientInformationFullSchema, OAuthClientInformationSchema, OAuthTokensSchema } from '@modelcontextprotocol/sdk/shared/auth.js';
 import type { McpOAuthClient, McpRecord } from '@yokai/workbench-contract';
-import { macKeychain } from '../extension/keychain';
+import { macKeychain } from '../storage/keychain';
 import { launch } from './launch';
 import type { Host } from './host';
 

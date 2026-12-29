@@ -24,7 +24,7 @@ test('a question finds the page that answers it', () => {
     ['run in the background without the desktop app', 'user/cli.md'],
     ['install Claude Code', 'user/providers-claude.md'],
   ] as const) assert.ok(refs(question).some((ref) => ref.startsWith(page)), `${question}: ${refs(question).join(', ')}`);
-  assert.match(first('approve a merge request'), /^user\/gitlab\.md/);
+  assert.match(first('approve a merge request'), /^user\/pull-requests\.md/);
 });
 
 test('pages and sections are read by the references a search returns', () => {

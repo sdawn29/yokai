@@ -1,9 +1,0 @@
-{
-  "private": true,
-  "name": "@yokai/sdk",
-  "version": "0.1.0",
-  "type": "commonjs",
-  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
-  "files": ["dist"],
-  "scripts": {"build": "tsc"}
-}

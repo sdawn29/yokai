@@ -9,7 +9,6 @@ import { useLayout } from '../../../app/layout-state';
 import { SettingsLink } from '../../../app/settings-link';
 import { paths } from '../../../config/constants';
 import { useRemote } from '../../../platform/remote-bridge';
-import { ContributionNav } from '../../extension-views';
 import { NewProjectDialog, projectFolderLabel, projectTitle } from '../../projects';
 import { useShortcut } from '../../shortcuts';
 import { threadCommands, useThreadCommands } from '../thread-commands';
@@ -131,7 +130,6 @@ export function PhoneThreads({ sessionId, sessions, projects, projectsError }: {
         </CollapsibleTrigger>
         <CollapsiblePanel><ul role="list" aria-label="Archived threads">{archived.map(row)}</ul></CollapsiblePanel>
       </Collapsible>}
-      <div className="px-3"><ContributionNav /></div>
     </div>
     <div className="phone-dock">
       <BaseButton type="button" aria-haspopup="dialog" onClick={() => setSearch(true)} className="glass"><SearchIcon size={20} />Search</BaseButton>

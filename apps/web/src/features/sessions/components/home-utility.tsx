@@ -1,4 +1,4 @@
-import { BlocksIcon, BranchIcon, GitlabIcon, Button, CollapseIcon, DiffIcon, ExpandIcon, FilesPanelIcon, FolderIcon, GhostIcon, GlobeIcon, PanelRightCloseIcon, PaneTabs, Spinner, StatusLabel, TerminalIcon,
+import { Button, CollapseIcon, DiffIcon, ExpandIcon, FilesPanelIcon, FolderIcon, GhostIcon, GlobeIcon, PanelRightCloseIcon, PaneTabs, PullRequestIcon, Spinner, StatusLabel, TerminalIcon,
   Toggle, FileTypeIcon, IconButton, Keycaps, SubagentsIcon, XIcon } from '@yokai/ui';
 import type { PaneTab } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
@@ -7,11 +7,8 @@ import { workspace } from '../../../config/constants';
 import { pageClient, usePhone, workbenchClient } from '../../../platform/client';
 import { sampleFiles, samplePreviewUrl } from '../session-preview';
 import { useEffect, useRef, useState } from 'react';
-import { isBrowserTab, isFilesTab, isTerminalTab, paneViewLimit, viewOfTab, workspaceBrowserTabs, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
-import { useNavigate } from '@tanstack/react-router';
-import { paths as routes } from '../../../config/constants';
-import { ViewScreen } from '../../extension-views';
-import { useWorkbench } from '../../workbench';
+import { isBrowserTab, isFilesTab, isTerminalTab, workspaceBrowserTabs, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
+import { PullRequests } from '../../pull-requests';
 import type { AgentSessionView, AgentTurnView, AgentWork, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope, ViewMachine } from '@yokai/workbench-contract';
 import { useHint } from '../../shortcuts';
 import { focusTerminal, TerminalView } from '../../terminal';
@@ -67,17 +64,12 @@ const kinds = {
   browser: { label: 'Browser', icon: <GlobeIcon size={16} /> },
   changes: { label: 'Changes', icon: <DiffIcon size={16} /> },
   files: { label: 'Files', icon: <FolderIcon size={16} /> },
+  requests: { label: 'Pull requests', icon: <PullRequestIcon size={16} /> },
   subagents: { label: 'Subagents', icon: <SubagentsIcon size={16} /> },
   terminal: { label: 'Terminal', icon: <TerminalIcon size={16} /> },
-} satisfies Record<'browser' | 'changes' | 'files' | 'subagents' | 'terminal', unknown>;
+} satisfies Record<'browser' | 'changes' | 'files' | 'requests' | 'subagents' | 'terminal', unknown>;
 
 const nameOf = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
-
-const viewIcons = { branch: BranchIcon, gitlab: GitlabIcon };
-const viewIcon = (icon?: keyof typeof viewIcons) => {
-  const Icon = icon ? viewIcons[icon] : BlocksIcon;
-  return <Icon size={16} />;
-};
 
 export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile, scope, savedFilesPane, turn, earlierTurn, onLatestTurn, onOpenActivity, onActivityHandled, tabs, tab, onPaneChange, onCloseTab, work, elsewhere, projectId, worktree, view: { full, setFull } }: {
   view: PaneView;
@@ -98,7 +90,7 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   tab: WorkspacePaneTab;
   onPaneChange(patch: { tab?: WorkspacePaneTab; tabs?: WorkspacePaneTab[] }): void;
   onCloseTab(tab: WorkspacePaneTab): void;
-  /** The connection to the paired Mac the thread runs on. Its extension views are not shown here. */
+  /** The connection to the paired Mac the thread runs on. Its pull requests are not shown here. */
   elsewhere?: ViewMachine['state'];
   /** The thread's project, and its own checkout when it has one. */
   projectId?: string;
@@ -140,11 +132,9 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   const pages = usePages((state) => state.pages);
   const offered = preview ? ['browser', 'files'] as const : browses ? ['subagents', 'browser', 'changes', 'files', 'terminal'] as const
     : sessionId ? ['subagents', 'changes', 'files', 'terminal'] as const : ['changes', 'files'] as const;
-  const navigate = useNavigate();
-  const { data: workbench } = useWorkbench();
-  const paneViews = !preview && scope && !elsewhere ? workbench?.views.filter(({ location }) => location === 'pane') ?? [] : [];
-  const paneView = (value: string) => paneViews.find(({ id }) => id === viewOfTab(value));
-  const open = tabs.filter((value) => isFilesTab(value) || (viewOfTab(value) ? Boolean(paneView(value)) : value === 'subagents' ? Boolean(sessionId) : isTerminalTab(value) ? Boolean(sessionId) : isBrowserTab(value) ? preview ? value === 'browser' : browses : !preview && value === 'changes'));
+  /** The service reads them from the folder on this computer. */
+  const requestScope = preview || elsewhere ? undefined : scope;
+  const open = tabs.filter((value) => isFilesTab(value) || (value === 'requests' ? Boolean(requestScope) : value === 'subagents' ? Boolean(sessionId) : isTerminalTab(value) ? Boolean(sessionId) : isBrowserTab(value) ? preview ? value === 'browser' : browses : !preview && value === 'changes'));
   const active = open.includes(tab) ? tab : open[0];
   // Every Files tab shows through one view, so the tree stays as it is from tab to tab.
   const filesTab = isFilesTab(active) ? active : open.find(isFilesTab) ?? 'files';
@@ -171,34 +161,21 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
     : scope ? <WorkspaceChanges scope={scope} projectId={projectId} elsewhere={Boolean(elsewhere)} optionsSlot={optionsSlot} saved={savedFilesPane?.changes} turn={turn} earlierTurn={earlierTurn} onLatestTurn={onLatestTurn} onOpenFile={openWorkspaceFile} onOpenActivity={onOpenActivity} />
     : <p className="px-3 py-2 text-xs text-muted">Choose a project to review its changes.</p>;
 
-  /** Adds a tab to the saved ones, which may hold hidden extension tabs. */
+  /** Adds a tab to the saved ones, which may hold some that are not offered here. */
   function show(next: WorkspacePaneTab) {
-    let saved = [...tabs];
-    if (!saved.includes(next)) {
-      if (viewOfTab(next) && saved.filter((value) => viewOfTab(value)).length >= paneViewLimit) {
-        saved = saved.filter((value) => !viewOfTab(value) || paneView(value));
-      }
-      saved.push(next);
-    }
-    onPaneChange({ tab: next, tabs: saved });
-  }
-  function openView(viewId: string) {
-    if (paneViews.some(({ id }) => id === viewId)) show(`view:${viewId}`);
-    else void navigate({ to: routes.view, params: { viewId } });
+    onPaneChange({ tab: next, tabs: tabs.includes(next) ? [...tabs] : [...tabs, next] });
   }
   const additions = [
     ...offered.map((value) => ({ value: value as WorkspacePaneTab, ...kinds[value], shortcut: value === 'changes' ? changesHint
       : value === 'subagents' ? undefined : value === 'browser' ? (open.some(isBrowserTab) ? undefined : browserHint) : value === 'terminal' ? (open.some(isTerminalTab) ? undefined : terminalHint)
       : open.some(isFilesTab) ? newFilesHint : filesHint })),
-    ...paneViews.map(({ id, title, icon }) => ({ value: `view:${id}` as WorkspacePaneTab, label: title, icon: viewIcon(icon), shortcut: undefined })),
+    ...(requestScope ? [{ value: 'requests' as const, ...kinds.requests, shortcut: undefined }] : []),
   ];
 
   /** What a tab is called and shows. */
   function pane(value: WorkspacePaneTab): PaneTab<WorkspacePaneTab> {
-    const view = paneView(value);
-    if (view) {
-      return { value, label: view.title, icon: viewIcon(view.icon),
-        content: <ViewScreen key={view.id} pane viewId={view.id} scope={scope} onOpen={openView} onDraft={preview ? undefined : addToDraft} /> };
+    if (value === 'requests' && requestScope) {
+      return { value, ...kinds.requests, content: <PullRequests key={JSON.stringify(requestScope)} scope={requestScope} onDraft={addToDraft} /> };
     }
     if (value === 'changes') return { value, content: changes, ...kinds.changes };
     if (value === 'subagents') return { value, content: <AgentWorkPanel sessionId={sessionId!} work={work ?? []} />, ...kinds.subagents };
@@ -231,7 +208,7 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   if (phone) {
     // There is always a view to show, whatever the desktop left open.
     const current = active ?? 'changes';
-    const view = paneView(current);
+    const requests = current === 'requests';
     const place = (id: WorkspacePaneTab, label: string, Icon: typeof DiffIcon, isOne: (value: WorkspacePaneTab) => boolean) =>
       ({ id, label, icon: <Icon size={22} />, current: isOne(current), onShow: () => { if (!isOne(current)) show(open.find(isOne) ?? id); } });
     const kind = isFilesTab(current) ? isFilesTab : isTerminalTab(current) ? isTerminalTab : undefined;
@@ -246,12 +223,12 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
         place('files', 'Files', FilesPanelIcon, isFilesTab),
         ...(sessionId ? [place('terminal', 'Terminal', TerminalIcon, isTerminalTab), place('subagents', 'Subagents', SubagentsIcon, (value) => value === 'subagents')] : []),
       ]}
-      moreCurrent={Boolean(view)}
+      moreCurrent={requests}
       more={[
-        ...paneViews.map(({ id, title, icon }) => ({ value: `view:${id}`, label: title, icon: viewIcon(icon), checked: view?.id === id })),
-        { value: 'files', label: 'New Files tab', icon: <FilesPanelIcon size={16} />, separated: paneViews.length > 0 },
+        ...(requestScope ? [{ value: 'requests', ...kinds.requests, checked: requests }] : []),
+        { value: 'files', label: 'New Files tab', icon: <FilesPanelIcon size={16} />, separated: Boolean(requestScope) },
         ...(sessionId ? [{ value: 'terminal', label: 'New terminal', icon: kinds.terminal.icon }] : []),
-        ...(view ? [{ value: 'close', label: `Close ${view.title}`, icon: <XIcon size={16} />, separated: true }] : []),
+        ...(requests ? [{ value: 'close', label: `Close ${kinds.requests.label}`, icon: <XIcon size={16} />, separated: true }] : []),
       ]}
       onMore={(value) => { if (value === 'close') onCloseTab(current); else add(value as WorkspacePaneTab); }}>
       {/* One Files tab needs no strip: its file has a header, and so does the way back to the tree. */}

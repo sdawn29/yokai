@@ -27,7 +27,7 @@ You can commit while an agent is working, with a warning that it may still be ed
 
 The heading offers the next step: **Commit**, **Push**, **Pull**, **Publish branch**, **Continue** or **Open pull request**. The chevron beside it holds the rest, such as fetch and stash.
 
-- **Open pull request** opens your Git host's page in the browser. Yokai does not create it, except for [GitLab](gitlab.md#create-a-merge-request).
+- **Open pull request** opens your Git host's page in the browser. To create one inside Yokai, on GitHub or GitLab, use the [Pull requests tab](pull-requests.md#create-a-pull-request).
 - If branches have diverged, Yokai asks whether to rebase or merge.
 - Switch or create a branch from the picker above the message box or in the heading. With uncommitted changes it asks to bring them or stash them.
 - Switching, pulling, discarding, stashing and undoing wait until agents in that folder finish.

@@ -1,6 +1,0 @@
-{
-  "blocks": [
-    {"type": "text", "text": "Greetings sent: 0"},
-    {"type": "command", "commandId": "example.hello.greet", "label": "Say hello"}
-  ]
-}

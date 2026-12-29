@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { agentChanged, browserChannels, browserEvent, fullscreenChanged, terminalOutput, viewChanged, workbenchBridge, workbenchChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
-import type { Actions, AgentUpdate, BrowserActions, BrowserApi, BrowserEvent, DesktopApi, TerminalOutput, Workbench } from '@yokai/workbench-contract';
+import { agentChanged, browserChannels, browserEvent, fullscreenChanged, pullRequestsChanged, terminalOutput, workbenchBridge, workbenchChannels } from '@yokai/workbench-contract/channels';
+import type { Actions, AgentUpdate, BrowserActions, BrowserApi, BrowserEvent, DesktopApi, TerminalOutput } from '@yokai/workbench-contract';
 import type { Result } from '@yokai/workbench-contract';
 
 function call<K extends keyof Actions>(action: K, args: Actions[K]['args']): Promise<Result<Actions[K]['result']>> {
@@ -144,27 +144,15 @@ const api: DesktopApi = {
   stopAgentTurn: (args) => call('stopAgentTurn', args),
   answerAgentApproval: (args) => call('answerAgentApproval', args),
   answerAgentQuestion: (args) => call('answerAgentQuestion', args),
-  snapshot: () => call('snapshot', undefined),
   mcp: (args) => call('mcp', args),
-  enableGitLab: () => call('enableGitLab', undefined),
-  setEnabled: (args) => call('setEnabled', args),
-  removeExtension: (args) => call('removeExtension', args),
-  updateExtensionCredential: (args) => call('updateExtensionCredential', args),
-  command: (args) => call('command', args),
-  view: (args) => call('view', args),
-  viewAction: (args) => call('viewAction', args),
-  onViewChanged(listener) {
-    const receive = (_event: Electron.IpcRendererEvent, viewId: string) => listener(viewId);
-    ipcRenderer.on(viewChanged, receive);
-    return () => ipcRenderer.removeListener(viewChanged, receive);
+  readPullRequests: (args) => call('readPullRequests', args),
+  runPullRequestAction: (args) => call('runPullRequestAction', args),
+  onPullRequestsChanged(listener) {
+    const receive = () => listener();
+    ipcRenderer.on(pullRequestsChanged, receive);
+    return () => ipcRenderer.removeListener(pullRequestsChanged, receive);
   },
-  tool: (args) => call('tool', args),
   cancel: (args) => call('cancel', args),
-  onChanged(listener) {
-    const receive = (_event: Electron.IpcRendererEvent, value: Workbench) => listener(value);
-    ipcRenderer.on(workbenchChanged, receive);
-    return () => ipcRenderer.removeListener(workbenchChanged, receive);
-  },
   openTerminal: (args) => call('openTerminal', args),
   writeTerminal: (args) => call('writeTerminal', args),
   resizeTerminal: (args) => call('resizeTerminal', args),

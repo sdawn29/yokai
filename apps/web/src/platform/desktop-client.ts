@@ -1,4 +1,4 @@
-import { actionSchemas, agentUpdateSchema, problemSchema, terminalOutputSchema, YokaiError, workbenchSnapshotSchema } from '@yokai/workbench-contract';
+import { actionSchemas, agentUpdateSchema, problemSchema, terminalOutputSchema, YokaiError } from '@yokai/workbench-contract';
 import type { Actions, DesktopApi } from '@yokai/workbench-contract';
 import { z } from 'zod';
 import type { RequestOptions, WorkbenchClient } from './contracts';
@@ -156,27 +156,11 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       update: (args) => call('updateAgentSession', args),
       queue: (args) => call('queueAgentPrompt', args),
     },
-    workbench: {
-      getSnapshot: () => call('snapshot', undefined),
-      subscribe: (listener) => api.onChanged((value) => {
-        const parsed = workbenchSnapshotSchema.safeParse(value);
-        if (parsed.success) listener(parsed.data);
-      }),
-    },
     mcp: (args) => call('mcp', args),
-    extensions: {
-      enableGitLab: () => call('enableGitLab', undefined),
-      updateCredential: (args) => call('updateExtensionCredential', args),
-      setEnabled: (args) => call('setEnabled', args),
-      remove: (args) => call('removeExtension', args),
+    pullRequests: {
+      read: (options) => run((requestId) => call('readPullRequests', { requestId, ...(options?.scope && { scope: options.scope }) }), options),
+      act: (request, options) => run((requestId) => call('runPullRequestAction', { requestId, ...(options?.scope && { scope: options.scope }), request }), options),
+      subscribe: (listener) => api.onPullRequestsChanged(listener),
     },
-    views: {
-      get: (id, options) => run((requestId) => call('view', { id, requestId, ...(options?.scope && { scope: options.scope }) }), options),
-      act: (id, request, options) => run((requestId) => call('viewAction', { id, requestId, ...(options?.scope && { scope: options.scope }), request }), options),
-      subscribe: (listener) => api.onViewChanged((viewId) => {
-        if (typeof viewId === 'string') listener(viewId);
-      }),
-    },
-    commands: { run: (id, options) => run((requestId) => call('command', { id, requestId }), options) },
   };
 }

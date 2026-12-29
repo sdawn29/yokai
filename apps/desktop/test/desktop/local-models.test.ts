@@ -80,7 +80,7 @@ test('Local models saves and uses Ollama and LM Studio endpoints immediately', {
     await model.fill('unsaved-model');
     await toggle.press('Space');
     await toggle.and(page.locator('[aria-checked="false"]:focus')).waitFor();
-    await page.getByRole('navigation', { name: 'Providers' }).getByRole('link', { name: provider }).getByText('Off', { exact: true }).waitFor();
+    await page.getByRole('main').getByRole('button', { name: provider, exact: true }).getByText('Off', { exact: true }).waitFor();
     assert.equal(await model.inputValue(), 'unsaved-model');
     assert.equal(await form.getByRole('textbox', { name: provider + ' port' }).inputValue(), port);
   }

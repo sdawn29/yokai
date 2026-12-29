@@ -32,7 +32,6 @@ interface LayoutState {
   /** The Changes tab's file tree, in pixels. Unset until it is dragged. */
   diffTreeWidth?: number;
   commandOpen: boolean;
-  openViews: string[];
   /** The thread open most recently, reopened on the next launch. */
   lastThread?: string;
   setLastThread(id: string): void;
@@ -59,15 +58,13 @@ interface LayoutState {
   setDiffWrap(wrap: boolean): void;
   setDiffTreeWidth(width: number): void;
   setCommandOpen(open: boolean): void;
-  openView(id: string): void;
-  closeView(id: string): void;
 }
 
 const savedLayout = z.object({
   leftOpen: z.boolean(),
   homeRightOpen: z.boolean(),
   summaryOpen: z.boolean().optional().catch(undefined),
-  utilityTab: workspacePaneTab.optional(),
+  utilityTab: workspacePaneTab.optional().catch(undefined),
   sidebarWidths: z.object({
     left: z.number().min(sidebarLayout.left.min).max(sidebarLayout.left.max).optional(),
     right: z.number().min(sidebarLayout.right.min).max(sidebarLayout.right.max).optional(),
@@ -100,7 +97,6 @@ export const useLayout = create<LayoutState>()(persist((set) => ({
   diffView: 'unified',
   diffWrap: true,
   commandOpen: false,
-  openViews: [],
   setLastThread: (lastThread) => set({ lastThread }),
   setLastStart: (lastAgent, lastProject) => set({ lastAgent, lastProject }),
   setLeftOpen: (leftOpen) => set({ leftOpen }),
@@ -118,8 +114,6 @@ export const useLayout = create<LayoutState>()(persist((set) => ({
   setDiffWrap: (diffWrap) => set({ diffWrap }),
   setDiffTreeWidth: (diffTreeWidth) => set({ diffTreeWidth }),
   setCommandOpen: (commandOpen) => set({ commandOpen }),
-  openView: (id) => set(({ openViews }) => openViews.includes(id) ? {} : { openViews: [...openViews, id] }),
-  closeView: (id) => set(({ openViews }) => ({ openViews: openViews.filter((view) => view !== id) })),
 }), {
   name: layoutStorageKey,
   // Version 1 shuts the pane on Home once: it used to start open with nothing in it.

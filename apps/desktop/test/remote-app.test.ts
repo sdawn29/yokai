@@ -75,7 +75,6 @@ test('only a paired device gets the app, its operations and its events', async (
     },
     listTrustedFolders: async () => ['/folder'],
     startPairing: async () => { throw new Error('Must not be reached'); },
-    updateExtensionCredential: async () => null,
   } as unknown as IpcHandlers;
 
   const remote = new RemoteAccess({ folder: path.join(dir, 'remote'), hostName: async () => 'localhost', port: 0, bind: '127.0.0.1' });
@@ -116,14 +115,9 @@ test('only a paired device gets the app, its operations and its events', async (
   const call = async (action: string) => JSON.parse((await post('/rpc', { action })).body);
   assert.deepEqual(await call('listTrustedFolders'), { ok: true, value: ['/folder'] });
   assert.equal((await post('/rpc', { action: 'listTrustedFolders' }, 'https://evil.example')).status, 403);
-  for (const action of ['startPairing', 'setRemoteAccess', 'cancelPairing', 'openInEditor', 'showFolder', 'updateExtensionCredential', 'signInProvider', 'toString']) {
+  for (const action of ['startPairing', 'setRemoteAccess', 'cancelPairing', 'openInEditor', 'showFolder', 'signInProvider', 'toString']) {
     assert.equal((await call(action)).error.code, 'FORBIDDEN', action);
   }
-
-  // A token is typed only at the Mac, and can be forgotten from a device.
-  const token = async (action: string) => JSON.parse((await post('/rpc', { action: 'updateExtensionCredential', args: { id: 'sample.tool', action } })).body);
-  assert.equal((await token('set')).error.code, 'FORBIDDEN');
-  assert.deepEqual(await token('remove'), { ok: true, value: null });
 
   publish.event(agentChanged, { revision: 1 });
   assert.deepEqual(await events.next(), { kind: 'event', channel: agentChanged, payload: { revision: 1 } });

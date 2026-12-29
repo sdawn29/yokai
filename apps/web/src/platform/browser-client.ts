@@ -1,26 +1,5 @@
-import axios from 'axios';
-import { defaultPreferences, viewContent, workbenchSnapshotSchema, YokaiError } from '@yokai/workbench-contract';
-import { previewHttp, sampleExtension } from '../config/constants';
-import { webEnv } from '../config/env';
-import type { RequestOptions, WorkbenchClient } from './contracts';
-
-const http = axios.create({
-  baseURL: webEnv.baseUrl,
-  timeout: previewHttp.timeoutMs,
-  headers: { Accept: 'application/json' },
-});
-
-async function getSnapshot({ signal }: RequestOptions = {}) {
-  try {
-    const { data } = await http.get<unknown>(previewHttp.snapshotPath, { signal });
-    const parsed = workbenchSnapshotSchema.safeParse(data);
-    if (!parsed.success) throw new YokaiError('INVALID_OUTPUT', 'Invalid browser preview fixture');
-    return parsed.data;
-  } catch (error) {
-    if (axios.isCancel(error) || error instanceof YokaiError) throw error;
-    throw new YokaiError('INTERNAL', 'Could not load browser preview data');
-  }
-}
+import { defaultPreferences, YokaiError } from '@yokai/workbench-contract';
+import type { WorkbenchClient } from './contracts';
 
 async function desktopOnly(): Promise<never> {
   throw new YokaiError('FORBIDDEN', 'Open Yokai desktop to use this feature');
@@ -90,13 +69,6 @@ export const browserClient: WorkbenchClient = {
     subscribe: () => () => {},
     create: desktopOnly, fork: desktopOnly, resume: desktopOnly, previewMove: desktopOnly, move: desktopOnly, send: desktopOnly, setAccess: desktopOnly, setModel: desktopOnly, switchAgent: desktopOnly, stopWork: desktopOnly, steer: desktopOnly, stop: desktopOnly, answer: desktopOnly, answerQuestion: desktopOnly, delete: desktopOnly, update: desktopOnly, queue: desktopOnly,
   },
-  workbench: { getSnapshot, subscribe: () => () => {} },
   mcp: desktopOnly,
-  extensions: { enableGitLab: desktopOnly, updateCredential: desktopOnly, setEnabled: desktopOnly, remove: desktopOnly },
-  views: { get: async (id, { signal } = {}) => {
-    if (id !== sampleExtension.viewId) throw new YokaiError('NOT_FOUND', 'Preview view unavailable');
-    const { data } = await http.get<unknown>(previewHttp.viewPath, { signal });
-    return { ...viewContent.parse(data), revision: 0 };
-  }, act: desktopOnly, subscribe: () => () => {} },
-  commands: { run: desktopOnly },
+  pullRequests: { read: desktopOnly, act: desktopOnly, subscribe: () => () => {} },
 };

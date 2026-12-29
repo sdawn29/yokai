@@ -206,7 +206,7 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
     }
   }
 
-  /** Yokai's own and extension tools, offered to Claude over loopback. */
+  /** Yokai's own and MCP tools, offered to Claude over loopback. */
   async function toolServer() {
     if (!tools) return;
     try {
@@ -255,7 +255,7 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
         // Titles and summaries read the thread's text only, and leave no session behind.
         ...(ephemeral && { tools: [], persistSession: false, strictMcpConfig: true }),
         ...(ephemeral === 'review' && reviewOptions),
-        // Text an extension supplies meets no settings of the person's and no hooks.
+        // Text from a pull request meets no settings of the person's and no hooks.
         ...(ephemeral === 'write' && { settingSources: [], settings: { disableAllHooks: true } }),
       },
     });

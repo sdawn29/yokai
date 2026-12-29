@@ -13,7 +13,7 @@ import {
   ShieldIcon, SlidersIcon, StatusLabel, Switch, TerminalIcon, Textarea, TrashIcon,
 } from '../../src';
 import { Choice, Rows } from './parts';
-import type { Group, Row } from './parts';
+import type { Design, Group, Row } from './parts';
 import { Logo, Providers, agents } from './providers';
 import type { AgentId, State } from './providers';
 
@@ -52,6 +52,7 @@ export const sections: { label: string; ids: PageId[] }[] = [
 
 export type Ask = { title: string; text: string; confirm: string; done(): void };
 interface Context {
+  design: Design;
   values: Values; set(patch: Partial<Values>): void; state: State; say(text: string): void; ask(question: Ask): void;
   mode: ThemeMode; seed: ThemeSeed; setSeed(seed: ThemeSeed): void;
 }
@@ -72,7 +73,7 @@ const projectList = [['Yokai', '~/Repositories/yokai', '24 threads'], ['Storefro
 
 /** Every page as plain groups, so a page, the whole list and search show the same control. */
 export function useContent(context: Context): Record<PageId, Group[]> {
-  const { values, set, state, say, ask, mode, seed, setSeed } = context;
+  const { design, values, set, state, say, ask, mode, seed, setSeed } = context;
   const [chords, setChords] = useState<Partial<Record<ActionId, string>>>({});
   const [recording, setRecording] = useState<ActionId>();
   const [warning, setWarning] = useState<{ id: ActionId; text: string }>();
@@ -181,7 +182,7 @@ export function useContent(context: Context): Record<PageId, Group[]> {
       }),
     })),
     providers: [
-      { label: 'Agents', full: true, words: agents.map(({ name }) => name).join(' ') + ' executable install sign in version', body: <Providers key={state} state={state} say={say} /> },
+      { label: 'Agents', full: true, words: agents.map(({ name }) => name).join(' ') + ' executable install sign in version', body: <Providers key={state} design={design} state={state} say={say} /> },
       { label: 'Updates', rows: [
         toggle('notifyUpdates', 'Notify me about updates', 'Checks when Yokai starts and once a day.'),
         button('check', 'Provider versions', first ? 'Not checked for updates yet.' : 'Checked 2 hours ago.', 'Check now', 'Checked just now.'),
@@ -217,12 +218,12 @@ export function useContent(context: Context): Record<PageId, Group[]> {
             text: `Agents will ask again before running in ${folder}. Turns running there now are stopped.`, done: () => setTrusted(trusted.filter((item) => item !== folder)) })}>Revoke</Button> })) }) },
     ],
     instructions: [
-      { label: 'Your instructions', note: 'Sent with the first message of each agent session.', words: 'prompt', body: <div className="py-3"><Textarea aria-label="Your instructions" rows={7} value={values.instructions}
+      { label: 'Your instructions', note: 'Sent with the first message of each agent session.', words: 'prompt', field: true, body: <div className={design === 'a' ? 'py-3' : ''}><Textarea className={design === 'a' ? undefined : 'block w-full rounded-none! px-4!'} aria-label="Your instructions" rows={7} value={values.instructions}
         placeholder="For example: keep replies short, and ask before adding a dependency." onValueChange={(instructions) => set({ instructions })} /></div> },
       { label: 'Replies', rows: [choice('replyStyle', 'Reply style', undefined, [['default', 'Agent default'], ['concise', 'Concise'], ['detailed', 'Detailed']])] },
       { label: 'Commit messages', note: 'Used when the agent writes one. Sent with the changes you checked.', words: 'prompt git',
         action: values.commitPrompt === defaults.commitPrompt ? undefined : <Button variant="secondary" onClick={() => set({ commitPrompt: defaults.commitPrompt })}>Use the default</Button>,
-        body: <div className="py-3"><Textarea aria-label="Commit message prompt" rows={4} value={values.commitPrompt} onValueChange={(commitPrompt) => set({ commitPrompt })} /></div> },
+        field: true, body: <div className={design === 'a' ? 'py-3' : ''}><Textarea className={design === 'a' ? undefined : 'block w-full rounded-none! px-4!'} aria-label="Commit message prompt" rows={4} value={values.commitPrompt} onValueChange={(commitPrompt) => set({ commitPrompt })} /></div> },
     ],
     projects: [{ label: 'All projects', full: true, words: projectList.flat().join(' '),
       ...(first ? { body: empty('No projects yet. Add one to give its threads shared folders.') } : { rows: projectList.map(([name, folders, count]): Row => ({ id: name, label: name, text: folders, icon: <FolderIcon size={16} />,

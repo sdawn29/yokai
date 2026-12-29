@@ -36,19 +36,30 @@ const statusIndicators = {
   pending: undefined, in_progress: 'running', completed: 'on', failed: 'failed', unconfirmed: 'attention',
 } as const;
 
-/** What a row opened, held together by a line that hangs from the middle of its icon. */
-export const thread = 'relative min-w-0 ps-6 before:pointer-events-none before:absolute before:inset-y-1 before:start-4 before:w-px before:bg-thread';
-const row = 'flex min-h-7.5 w-full min-w-0 items-center gap-2 rounded-control px-2 py-1 text-start text-xs text-muted';
+const row = 'flex min-h-7.5 w-full min-w-0 items-center gap-2 py-1 text-start text-xs text-muted';
+/** A row in a card runs edge to edge. One outside starts where the text does. */
+const rowShape = (card: boolean) => card ? 'rounded-none px-3' : 'rounded-control px-2';
+/** Lines up what came back with the rows that have a mark at their end. */
+const RowEnd = ({ children }: { children?: ReactNode }) => <span className="grid w-3 shrink-0 place-items-center">{children}</span>;
 
-/** A row that opens. Everything on it follows its words, the chevron last. */
-export function Disclosure({ label, summary, children, open, onOpenChange }: {
-  label: ReactNode; summary?: ReactNode; children: ReactNode; open?: boolean; onOpenChange?(open: boolean): void;
+const outline = 'ui-squircle min-w-0 overflow-hidden border border-solid border-line';
+/** The card a turn's line opens. */
+export const logCard = `mx-2 mt-1 rounded-field ${outline}`;
+/** The card a row opens, for its calls or its details. It starts at the row's icon. */
+const rowCard = (card: boolean) => `mt-1 rounded-control ${card ? 'mx-3 mb-3' : 'mx-2 mb-2'} ${outline}`;
+export const nestedCard = rowCard(true);
+export const cardList = 'grid min-w-0 grid-cols-[minmax(0,1fr)] [&>li+li]:rule-t';
+
+/** A row that opens. In a card what came back and the chevron are at its end, and outside one they follow the words. */
+export function Disclosure({ label, summary, children, open, onOpenChange, card = false }: {
+  card?: boolean; label: ReactNode; summary?: ReactNode; children: ReactNode; open?: boolean; onOpenChange?(open: boolean): void;
 }) {
   return <Collapsible className="min-w-0" open={open} onOpenChange={onOpenChange}>
-    <CollapsibleTrigger className={`group ${row} hover:bg-raised hover:text-ink after:hidden`}>
+    <CollapsibleTrigger className={`group ${row} ${rowShape(card)} hover:bg-raised hover:text-ink after:hidden ${card ? 'aria-expanded:text-ink' : ''}`}>
       {label}
+      {card && <span className="ms-auto" />}
       {summary && <span className="max-w-[45%] min-w-0 shrink-0 text-subtle wrap-anywhere has-[>.sr-only:only-child]:sr-only">{summary}</span>}
-      <Chevron />
+      {card ? <RowEnd><Chevron /></RowEnd> : <Chevron />}
     </CollapsibleTrigger>
     <CollapsiblePanel>{children}</CollapsiblePanel>
   </Collapsible>;
@@ -113,30 +124,35 @@ function ToolMeta({ call, answer }: { call: AgentToolCallView; answer?: string }
 
 type ToolDetailsProps = { call: AgentToolCallView; scope: TurnScope; openFile: OpenToolFile };
 
-/** The details a row opens to: a fill under its words, with no edge. */
-export const detailsBox = 'mt-1 mb-2 ms-8 me-2 min-w-0 overflow-hidden rounded-field bg-ink/3';
+/** The details a row opens to, with a fill that sets them apart from a list of calls. */
+export const detailsCard = (card: boolean) => `${rowCard(card)} bg-ink/3`;
 
-export function ToolRow({ call, answer, scope, openFile, setDisclosure }: ToolDetailsProps & {
+/** A row in a card that does not open. */
+export const CardLine = ({ label, end }: { label: ReactNode; end: ReactNode }) => <div className={`${row} ${rowShape(true)}`}>
+  {label}<span className="ms-auto shrink-0 text-subtle">{end}</span><RowEnd />
+</div>;
+
+export function ToolRow({ call, answer, scope, openFile, setDisclosure, card = false }: ToolDetailsProps & {
   /** How you answered when the agent asked to make this call. */
-  answer?: string; setDisclosure: SetDisclosure;
+  answer?: string; setDisclosure: SetDisclosure; card?: boolean;
 }) {
   const label = <ToolLabel call={call} />;
   const meta = <ToolMeta call={call} answer={answer} />;
   const [file, another] = call.paths ?? [];
   // A file that was only read has nothing to unfold.
   if (call.kind === 'read' && call.status === 'completed' && file && !another && !call.bodyKey)
-    return <PlainButton className={`group/file ${row} hover:bg-raised hover:text-ink`} onClick={() => openFile(call.id, file.path)}>
-      {label}{meta}<span className="sr-only">Open file</span>
+    return <PlainButton className={`group/file ${row} ${rowShape(card)} hover:bg-raised hover:text-ink`} onClick={() => openFile(call.id, file.path)}>
+      {label}{card && <span className="ms-auto" />}{meta}<span className="sr-only">Open file</span>
       <ArrowRightIcon size={12} className="shrink-0 text-subtle opacity-0 group-hover/file:opacity-100 group-focus-visible/file:opacity-100" />
     </PlainButton>;
   const hasDetails = call.bodyKey || ((call.kind === 'read' || call.kind === 'edit') && file) ||
     (call.kind === 'execute' && call.command);
   // A command still running or failed starts open until you choose otherwise.
   const open = call.detailsOpen ?? (call.kind === 'execute' && (call.status === 'failed' || call.status === 'in_progress'));
-  return hasDetails ? <Disclosure label={label} summary={meta} open={open}
+  return hasDetails ? <Disclosure card={card} label={label} summary={meta} open={open}
       onOpenChange={(next) => setDisclosure({ kind: 'details', toolCallId: call.id }, next)}>
-      <ToolDetails call={call} scope={scope} openFile={openFile} open={open} />
-    </Disclosure> : <div className={row}>{label}<span className="shrink-0 text-subtle">{meta}</span></div>;
+      <ToolDetails call={call} scope={scope} openFile={openFile} open={open} card={card} />
+    </Disclosure> : card ? <CardLine label={label} end={meta} /> : <div className={`${row} ${rowShape(false)}`}>{label}<span className="shrink-0 text-subtle">{meta}</span></div>;
 }
 
 /** Opens at the end, where a command reports how it went, and follows new output while you stay there. */
@@ -164,7 +180,7 @@ function ShellDetails({ command, output }: { command?: string; output?: string }
   </section>;
 }
 
-function ToolDetails({ call, scope, openFile, open }: ToolDetailsProps & { open: boolean }) {
+function ToolDetails({ call, scope, openFile, open, card }: ToolDetailsProps & { open: boolean; card: boolean }) {
   const { kind, diffs, command } = call;
   const details = useTurnDetails({ ...scope, toolCallId: call.id }, call.bodyKey ?? '', open && Boolean(call.bodyKey));
   const body = details.data?.calls[0];
@@ -176,7 +192,7 @@ function ToolDetails({ call, scope, openFile, open }: ToolDetailsProps & { open:
   // A search or another unclassified tool reports its result as streamed text; a file read only names its file.
   const result = kind ? output : commandOutput;
 
-  return <div className={`grid grid-cols-[minmax(0,1fr)] [&>*+*]:rule-t ${detailsBox}`}>
+  return <div className={`grid grid-cols-[minmax(0,1fr)] [&>*+*]:rule-t ${detailsCard(card)}`}>
     {paths.length > 0 && <ul aria-label="File paths" className="grid grid-cols-[minmax(0,1fr)] gap-1 px-3 py-2 text-muted">
       {paths.map(({ path, line }) => <li key={path}>
         <Button className="h-auto! max-w-full justify-start px-0 text-start whitespace-normal! text-muted hover:text-ink hover:underline"

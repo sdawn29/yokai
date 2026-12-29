@@ -10,7 +10,7 @@ type Story = StoryObj<typeof meta>;
 export const Detail: Story = {
   args: {
     title: 'Echo', description: 'Returns the supplied text unchanged.',
-    actions: <Button variant="secondary">View extension</Button>,
+    actions: <Button variant="secondary">View server</Button>,
     metadata: <StatusLabel tint indicator="on">No side effects</StatusLabel>,
   },
 };
@@ -18,5 +18,5 @@ export const Detail: Story = {
 export const Empty: Story = {
   args: { title: 'No tools available' },
   render: (args) => <EmptyState {...args} icon={<TerminalIcon size={16} />}
-    description="Enable an extension that contributes a tool." action={<Button variant="primary">Manage extensions</Button>} />,
+    description="Add an MCP server that offers a tool." action={<Button variant="primary">Manage tools</Button>} />,
 };

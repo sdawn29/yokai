@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import type { DesktopApi } from '@yokai/workbench-contract';
 import { inTerminalOrder } from './terminal-order';
-import { agentChanged, terminalOutput, viewChanged, workbenchChanged } from '@yokai/workbench-contract/channels';
+import { agentChanged, pullRequestsChanged, terminalOutput } from '@yokai/workbench-contract/channels';
 
 export type RemoteAsk = { id: string } & (
   | { method: 'confirm' | 'chooseFolders' | 'chooseFile'; args: unknown }
@@ -86,10 +86,9 @@ export function createRemoteBridge(): DesktopApi {
   const here: Record<string, unknown> = {
     nativeTrafficLights: false,
     onFullscreenChanged: () => () => {},
-    onChanged: on(workbenchChanged),
     onAgentChanged: on(agentChanged),
     onTerminalOutput: on(terminalOutput),
-    onViewChanged: on(viewChanged),
+    onPullRequestsChanged: on(pullRequestsChanged),
     copyReplyCode: ({ code }: { code: string }) => navigator.clipboard.writeText(code).then(done, () => unreachable),
     openReplyLink: ({ url }: { url: string }) => { window.open(url, '_blank', 'noopener,noreferrer'); return done(); },
   };

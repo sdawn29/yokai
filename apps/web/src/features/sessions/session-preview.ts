@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { agentSessionId } from '@yokai/workbench-contract';
 import type { AgentProvider } from '@yokai/workbench-contract';
 
-export const sampleSessionSchema = z.enum(['release', 'extensions', 'new']);
+export const sampleSessionSchema = z.enum(['release', 'settings', 'new']);
 export type SampleSessionId = z.infer<typeof sampleSessionSchema>;
 export const homeSessionSchema = z.union([sampleSessionSchema, agentSessionId]);
 export type HomeSessionId = z.infer<typeof homeSessionSchema>;
@@ -13,13 +13,13 @@ export const sampleSessions = {
     title: 'Draft release notes',
     prompt: 'Draft a short release note for the desktop workbench. Focus on what people can try.',
     heading: 'Desktop workbench preview',
-    response: 'Hello Yokai adds a view, the Say hello command, and the Echo tool. Here’s a sample Echo run.',
+    response: 'Start a thread beside your code, and review what changed before you commit. Here’s a sample tool run.',
   },
-  extensions: {
-    title: 'Plan extension settings',
-    prompt: 'What should the extension settings page show first?',
-    heading: 'Extension settings',
-    response: 'Show installed extensions and their status. Group the commands, views, and tools under the extension that provides them.',
+  settings: {
+    title: 'Plan the settings page',
+    prompt: 'What should the settings page show first?',
+    heading: 'Settings page',
+    response: 'Show what people change most: the agent a thread starts with, its model, and what it may do without asking.',
   },
   new: { title: 'New thread', prompt: '', heading: 'New thread', response: '' },
 } as const satisfies Record<SampleSessionId, {
@@ -29,7 +29,7 @@ export const sampleSessions = {
   response: string;
 }>;
 
-export const sessionThreads = ['release', 'extensions'] as const;
+export const sessionThreads = ['release', 'settings'] as const;
 
 export const sampleFiles = {
   readme: { name: 'README.md', text: '# Yokai\n\nLocal agent workbench' },

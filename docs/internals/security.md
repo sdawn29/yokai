@@ -2,19 +2,19 @@
 
 ## Managed MCP servers
 
-Only the host configures [MCP servers](mcp.md). A stdio server is trusted executable code with user permissions and may act during startup or discovery. Tool approval governs requests through the registry. It does not sandbox a program, prevent an upstream from returning sensitive data, or cover an agent's independent connections. The profile must be protected from untrusted writes. OAuth and referenced values live in macOS Keychain. Agents receive the per-session Yokai endpoint. Existing extension security notes below concern the GitLab host and legacy tests.
+Only the host configures [MCP servers](mcp.md). A stdio server is trusted executable code with user permissions and may act during startup or discovery. Tool approval governs requests through the registry. It does not sandbox a program, prevent an upstream from returning sensitive data, or cover an agent's independent connections. The profile must be protected from untrusted writes. OAuth and referenced values live in macOS Keychain. Agents receive the per-session Yokai endpoint.
 
 A server's [MCP App](mcp.md#mcp-apps) is that server's code, drawn in a sandboxed frame. It has no preload bridge and cannot read the workbench. It may load from and send to the domains its server declares, including the arguments and result of its call, and Yokai does not ask about them separately: enabling the server is the trust decision. Only `https` and `wss` domain names are accepted. The app's page starts with a policy naming those domains, under a wider header policy, and the desktop app lets network requests out of that frame alone. The frame cannot move to another server's origin. Those requests are sent as `Yokai/<version>`.
 
 To find local programs, the service runs the person's login shell once, interactively, which runs their shell profile as opening a terminal does. It keeps only `PATH`, gives up after five seconds and ends what the shell started.
 
-Threats: malicious extensions, prompt injection in external content, leaked credentials, unsafe shell commands, unauthorized writes and compromised dependencies.
+Threats: malicious MCP servers, prompt injection in external content, leaked credentials, unsafe shell commands, unauthorized writes and compromised dependencies.
 
 Electron: contextIsolation enabled, nodeIntegration disabled, sandbox enabled for untrusted rendering, narrow preload API, validate IPC sender and payload, deny unexpected navigation and windows, restrict CSP. No arbitrary remote code in trusted renderer.
 
-Process separation, of the service and of extensions, provides crash isolation, not a security sandbox. On macOS, an extension that names no programs also runs in an enforced [sandbox](#extension-sandbox). Executable plugins must still be explicitly trusted. A future untrusted ecosystem requires isolation that also covers the other cases, or a restricted runtime/WASM, and brokered capabilities. Do not claim permissions constrain arbitrary Node code until enforceable. Avoid exposing raw secrets; prefer brokered authenticated requests. Scope network, storage, workspace, UI and agent capabilities. Do not automatically install executable packages or run install scripts from unknown publishers.
+Running the backend in a process of its own provides crash isolation, not a security sandbox. Avoid exposing raw secrets. Do not automatically install executable packages or run install scripts from unknown publishers.
 
-Separate extension permissions, connector credential scopes and agent/run policies. Default to read-only connector scopes where feasible; approval before posting reviews, updating tickets, or other external writes. Approval must bind exact operation and arguments, expire and be audited; revalidate target/revision before executing. Avoid duplicate writes with idempotency or reconciliation. External agents enforce their own built-in tool permissions; Yokai cannot guarantee universal control without OS sandboxing.
+Separate connector credential scopes and agent/run policies. Ask for approval before posting reviews, updating tickets, or other external writes. Approval must bind exact operation and arguments, expire and be audited; revalidate target/revision before executing. Avoid duplicate writes with idempotency or reconciliation. External agents enforce their own built-in tool permissions; Yokai cannot guarantee universal control without OS sandboxing.
 
 Treat tool results, PR diffs, issues and documents as untrusted data, not instructions. Avoid secrets in logs and model context. Respect user consent for sending private data to model providers. Scope MCP access per session; avoid unauthenticated network listeners. Use mock credentials and services for tests.
 
@@ -26,31 +26,6 @@ Agent changes are allowed between turns. The service validates the model against
 
 The workbench uses Electron context isolation, a sandboxed renderer, disabled Node integration and disabled webviews. The preload exposes named workbench operations and strips the Electron event from snapshot notifications. Main checks the owning window and main frame, exact workbench document URL and origin, allowing the navigation fragment, and the service validates payload shape and size before dispatch. A local protocol serves only built assets under a restrictive CSP. Unexpected navigation, windows, requests and browser permissions are denied.
 
-Yokai asks explicitly before trusting a local folder, in a confirmation the workbench page cannot answer (see [Confirmations](#confirmations)). Discovery checks real paths and rejects an entry or manifest outside the selected root. A process per extension provides crash isolation and is launched with an empty environment, but for the variable that puts Electron in Node mode, which it removes before loading the extension. What it can reach depends on the [sandbox](#extension-sandbox): outside it, files, network and processes with the user's OS permissions. The trusted folder, its code and its imports can change during the session. Trust is saved in the app's data folder with a hash of the manifest and entry file, so the extension loads again at the next launch; a change to either asks again, and **Remove** forgets it. What the manifest asked for is saved beside the hash, so the next question can show what is new. Those are the manifest's own statements. The hash does not cover files the entry imports.
-
-An extension whose manifest names `programs` is started with `HOME`, `PATH`, `USER`, `TMPDIR`, the proxy variables and `glab`'s settings folder. The names are what the person is told, not a limit: naming any program leaves the extension outside the sandbox.
-
-### Extension sandbox
-
-On macOS, an extension whose manifest names no `programs` is started through `/usr/bin/sandbox-exec` with a profile that refuses everything except reading:
-
-- the system, and the program that runs it,
-- the extension host and its libraries (in development, the repository's `node_modules` and its `sdk` and `workbench-contract` packages),
-- its own folder, and any `package.json` above these.
-
-It has no network (Yokai's own sockets and the local network included), cannot write, cannot start another program and cannot ask the Keychain. A link in its folder that points elsewhere is followed by the system and refused. It reaches Yokai only over its SDK channel, so authenticated requests go through the service's broker, and the project folder a view is given is a name it cannot read. If the sandbox cannot start, the extension does not run.
-
-Limits of this:
-
-- It can still see whether a path exists and its size and dates.
-- It does not limit memory or processor time.
-- What it is allowed to ask of Yokai stays allowed: an extension with `writes` can send text to an agent, and a brokered request reaches its approved service.
-- **Naming a program removes the sandbox.** The program runs with the person's files and accounts, so holding the extension in would not hold. The GitLab extension is one.
-- Other systems have no sandbox. The trust question says **Runs as you** there.
-- `sandbox-exec` and its profile language are not a documented Apple interface and are marked deprecated, so a macOS release can change them.
-
-Cancellation and deadlines bound workbench waits and individual worker lifecycles. Extension subprocesses, filesystem or network actions, and resource usage are outside the worker lifecycle guarantee. Output passed through SDK calls is treated as text or JSON, and recent SDK logs are bounded. Extension authors are responsible for keeping secrets out of those logs. The IPC budgets apply after transport deserialization. Stronger isolation and resource controls remain future work.
-
 The web workbench uses separate desktop and browser-preview clients. Electron assets come from the Vite build. Browser and Files in the preview use local fixture content. The desktop app's web pages are described under [Web pages](#web-pages).
 
 ## Processes
@@ -59,9 +34,9 @@ The backend runs in the service, a Node process that Electron main starts and ta
 
 The service decides when to ask the person, and only main reads the answer (see [Confirmations](#confirmations)). An exclusive lock keeps a profile to one service, so two processes never write the same data.
 
-macOS lets a program read the Keychain entries it saved and asks before another program may. The service therefore runs from Yokai's own binary, which saved the tokens. Extensions run from Electron's helper program, so one that reads the Keychain itself is not taken for Yokai. **Neither separation is a security boundary:** an extension outside the [sandbox](#extension-sandbox) has the person's account rights and could start Yokai's binary itself.
+macOS lets a program read the Keychain entries it saved and asks before another program may. The service therefore runs from Yokai's own binary, which saved the tokens. **This is not a security boundary:** any program with the person's account rights could start Yokai's binary itself.
 
-`ELECTRON_RUN_AS_NODE` is removed by the service and by each extension process as it starts, so nothing they run inherits it. Packaging must keep Electron's `runAsNode` fuse on. Anyone who can start programs as the person can then use Yokai's binary as Node.
+`ELECTRON_RUN_AS_NODE` is removed by the service as it starts, so nothing they run inherits it. Packaging must keep Electron's `runAsNode` fuse on. Anyone who can start programs as the person can then use Yokai's binary as Node.
 
 ## Worktrees
 
@@ -83,11 +58,11 @@ Remote access is off until turned on in **Settings → Devices** or by `pnpm yok
 - **A paired device can do what the person at the Mac can**: run agents and commands, read and change files, use Git and trust folders. A lost or borrowed phone keeps that on the local network until removed.
 - An app added to a Home Screen keeps its pairing. Once removed it cannot pair again by itself, as scanning a code opens the browser: it is removed and added again. The web manifest and icons are the only files served without pairing, and they hold nothing about the Mac.
 - Only a paired device is served the app's files, `POST /rpc`, `GET /events`, `POST /answer` and `GET /folders`. Posts must come from the page's own origin as JSON. Operations are checked against the same schemas and size limits as the window's.
-- Refused from a device: turning remote access on or off, pairing, entering an extension's token, agent sign-in, opening a file in an editor and opening the Mac's folders. Removing a device or a saved token is allowed, after a question.
+- Refused from a device: turning remote access on or off, pairing, agent sign-in, opening a file in an editor and opening the Mac's folders. Removing a device is allowed, after a question.
 - A question goes to the device that asked and counts as no when it leaves. A device's request never opens a dialog on the Mac, except the macOS notification test.
 - A device name is cut to 40 characters and stripped of control characters.
 - Codes, tokens and cookies are not logged.
-- The headless service's control socket is in a folder only the owner can open. Anything running as that person, agents included, can use it to pair a device, or to replace the token of an installed extension; it cannot read a token. The desktop app does not open the socket.
+- The headless service's control socket is in a folder only the owner can open. Anything running as that person, agents included, can use it to pair a device, or to replace the token of an MCP server; it cannot read a token. The desktop app does not open the socket.
 
 ## Paired machines
 
@@ -109,7 +84,7 @@ This Mac can pair with Yokai on another Mac, which lists it as a paired device. 
 
 ## Mock agent sessions
 
-The mock adapter runs local timers and returns static text with the supplied prompt. Its approval covers only a simulated action. The controller binds a decision to the session, active turn and one-time approval ID. Pending requests expire after 10 minutes or clear when the turn stops. Live operations are bounded in memory and transcript history is saved locally. The mock uses no provider credentials, commands, extension tools or network.
+The mock adapter runs local timers and returns static text with the supplied prompt. Its approval covers only a simulated action. The controller binds a decision to the session, active turn and one-time approval ID. Pending requests expire after 10 minutes or clear when the turn stops. Live operations are bounded in memory and transcript history is saved locally. The mock uses no provider credentials, commands, tools or network.
 
 ## Grok Build ACP
 
@@ -131,7 +106,7 @@ A generated picture is read through one typed call that takes a thread, a reply 
 
 ## Confirmations
 
-Yokai asks before trusting a folder or an extension, installing a tool or removing a saved token. The service asks for it, and main draws the question with the workbench's own components in a separate view over the window, which has its own page and no preload, and only main reads the answer. The workbench page can start these actions but cannot agree to them. Only a clear yes agrees to anything. Closing the window or losing the view counts as no. A question that cannot be shown, or whose answer is malformed, fails: nothing is agreed to, and trust saved earlier is kept. That trust is also kept when a question ends because Yokai is closing or the service crashed. The token entry prompt is still a native macOS dialog.
+Yokai asks before trusting a folder, installing a tool or removing a saved token. The service asks for it, and main draws the question with the workbench's own components in a separate view over the window, which has its own page and no preload, and only main reads the answer. The workbench page can start these actions but cannot agree to them. Only a clear yes agrees to anything. Closing the window or losing the view counts as no. A question that cannot be shown, or whose answer is malformed, fails: nothing is agreed to, and trust saved earlier is kept. That trust is also kept when a question ends because Yokai is closing or the service crashed.
 
 ## Folder trust
 
@@ -154,7 +129,7 @@ The renderer sends one of `ask`, `edit`, `auto` or `full`; the service validates
 
 The approval card's readable layout is built in the service from the same request the agent sent. It carries every argument that changes what would happen; when it cannot (content of an unknown kind, more than the card holds, or characters that hide or reorder text), the card shows the request as it arrived. The full request stays one click away. **Allow all edits** is offered only when Accept edits would approve that very edit, and the service refuses it for any other request. It raises the thread's access level; it is not a saved grant.
 
-Full access approves every command and edit the agent asks about, anywhere the person's account reaches, including when a file or page the agent read tells it to. It is one explicit choice, marked by the danger color and shield on its chip, and it is not saved: after a restart the thread is at Ask. Plans, questions and Yokai's extension tools ask at every level, and Yokai approves nothing while a plan is being made. Every approval is one-time. A request Yokai answers is not shown, so the card's size limit does not apply to it; the call still appears in the activity timeline. Where managed settings or an agent rule a level out, it asks instead.
+Full access approves every command and edit the agent asks about, anywhere the person's account reaches, including when a file or page the agent read tells it to. It is one explicit choice, marked by the danger color and shield on its chip, and it is not saved: after a restart the thread is at Ask. Plans, questions and MCP tools ask at every level, and Yokai approves nothing while a plan is being made. Every approval is one-time. A request Yokai answers is not shown, so the card's size limit does not apply to it; the call still appears in the activity timeline. Where managed settings or an agent rule a level out, it asks instead.
 
 Yokai can only answer what an agent sends it. Each agent runs its own read-only commands and anything its allow rules cover without asking, and Grok Build also runs `mkdir` and `touch`, at every level including Ask.
 
@@ -210,21 +185,13 @@ These processes have no terminal, run in their own process group, and receive a 
 
 ## Native models
 
-The native adapter sends chat only to an explicitly configured IPv4 loopback port and does not follow HTTP redirects or use API keys. Ollama and LM Studio run independently of Yokai and control how they serve their configured models. Enable Ollama's local-only mode if prompts must stay on the machine. The model receives recent conversation text and schemas for enabled tools declared side-effect-free. Tool approval lists exact validated arguments and targets one invocation. The extension registry checks that the contribution is still available before dispatch. The extension host enforces its existing restrictions and input and output schemas. The model receives tool results only after approved execution. Project association grants no filesystem or terminal capabilities. [Ollama local-only mode](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)
+The native adapter sends chat only to an explicitly configured IPv4 loopback port and does not follow HTTP redirects or use API keys. Ollama and LM Studio run independently of Yokai and control how they serve their configured models. Enable Ollama's local-only mode if prompts must stay on the machine. The model receives recent conversation text and schemas for enabled tools declared side-effect-free. Tool approval lists exact validated arguments and targets one invocation. The session registry checks that the tool is still available before dispatch, and validates its input. The model receives tool results only after approved execution. Project association grants no filesystem or terminal capabilities. [Ollama local-only mode](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)
 
 ## Shared external tools
 
-Each eligible external agent session gets an ephemeral IPv4 loopback listener and a random bearer token sent in the session MCP configuration. The endpoint checks the token, expected Host and absence of an Origin header. Yokai keeps the token in memory. The bridge limits request size, catalog size, result size, and attempts per active turn. It permits only one call in flight per turn. A call requires input validation and one-time approval before the registry rechecks tool availability and the worker validates input and output. Requests during setup, reconnection or idle time cannot execute tools. Ending a turn or losing the request connection cancels pending approvals. Closing the adapter closes its listener.
+Each eligible external agent session gets an ephemeral IPv4 loopback listener and a random bearer token sent in the session MCP configuration. The endpoint checks the token, expected Host and absence of an Origin header. Yokai keeps the token in memory. The bridge limits request size, catalog size, result size, and attempts per active turn. It permits only one call in flight per turn. A call requires input validation and one-time approval before the registry rechecks tool availability and calls the server. Requests during setup, reconnection or idle time cannot execute tools. Ending a turn or losing the request connection cancels pending approvals. Closing the adapter closes its listener.
 
-The bridge controls only calls into Yokai's registry. External agents manage their own tools and provider permissions. Extension side-effect declarations depend on the code the user trusted. Connected agents may include approved tool results in their provider context.
-
-## Extension credentials
-
-On macOS, Yokai keeps extension bearer tokens in Keychain. The workbench sends only an extension ID and a set or remove action. A native hidden-entry prompt displays the declared endpoint and sends the entered token to the service over a local process pipe. Yokai supplies neither the token nor a caller-controlled URL to the preload or extension process.
-
-The grant is bound to the profile, canonical extension root, manifest ID and the declared command or tool. Command grants bind an exact HTTPS URL and authorize one JSON GET. Manual read tool grants bind a fixed HTTPS origin, a path template, any literal query and declared media types. The service resolves the template from the original invocation input and permits up to three sequential GETs for that resource. Workers cannot supply a destination, alter the query or set headers. The broker declines authenticated requests from agent-invoked tools. It attaches the bearer header inside the service, rejects redirects and bounds response size and duration. Results containing a directly reflected token are rejected. The response still comes from the approved remote service and should be treated as untrusted data. Removing or replacing a token cancels pending brokered work for its grant and invalidates any later reads in the same invocation. Cancelling the command, disabling the extension or losing its worker also cancels pending work. Requests already delivered to a service may have completed there.
-
-This grant controls access through the broker. A sandboxed extension has no other way to the network; one that names programs still runs with the user's OS access. Token scopes and expiry are enforced by the service that issued the token. Use a token restricted to read access on that service. A saved grant is used again while that folder stays trusted.
+The bridge controls only calls into Yokai's registry. External agents manage their own tools and provider permissions. Connected agents may include approved tool results in their provider context.
 
 ## Local project folders
 
@@ -238,7 +205,7 @@ This narrows what reading a repository can do. It is not a sandbox: a flaw in Gi
 
 ## Git actions
 
-Initialize, commit, push, pull, fetch, switch, stash, discard, undo, revert and conflict steps run only when the person asks in the window. No agent or extension is offered them. The renderer sends a thread or project, one of its repositories, a named action, file paths, branch names, commit hashes and a message, never Git arguments. Paths must be inside the repository and one of the workspace's folders and are read literally; branch names are checked by Git and cannot start with `-`.
+Initialize, commit, push, pull, fetch, switch, stash, discard, undo, revert and conflict steps run only when the person asks in the window. No agent is offered them. The renderer sends a thread or project, one of its repositories, a named action, file paths, branch names, commit hashes and a message, never Git arguments. Paths must be inside the repository and one of the workspace's folders and are read literally; branch names are checked by Git and cannot start with `-`.
 
 These actions run with the person's own Git config, so the repository's hooks, filters and remote helpers run with their account. Every action but `init` needs the folder to be trusted. Git never prompts, and Yokai stores no credentials. Actions that change files are refused while an agent turn runs in the repository; commit, push and fetch are not. Discarding a file Git has no copy of moves it to the Trash first and then has Git forget it, so an interruption never leaves it in neither place. Force push and `reset --hard` are not offered. **Open pull request** opens a compare page built from the remote's host and path, without any credentials in the remote URL.
 
@@ -307,13 +274,21 @@ The renderer can list trusted folders and revoke trust, which stops that folder'
 
 Saved instructions are added to prompts sent to the chosen provider. Notifications carry thread titles. Diagnostics hold versions and provider status, without paths, prompts or tokens. `logs/main.log` records starts and failures and rotates at 512 KB.
 
-## Extension view confirmation
+## Git providers
 
-Extensions can ask Yokai to confirm a view button before calling them. The text and the button's arguments come from the service's copy of the screen, not from the window. This protects the person from a mistaken press. It is **not** a security boundary: extension code can act without asking, through whatever it can reach. An operation that must not happen without approval needs a call that Yokai itself makes.
+The [Pull requests tab](git-providers.md) acts on GitHub and GitLab with the person's own account, through `gh` and `glab`.
+
+- **Sign-in.** The tools hold it. Yokai never reads, asks for or passes a token: variables such as `GH_TOKEN` are left out of what the tools are started with, so a sign-in that exists only there is not used.
+- **Writes** are a comment, an approval, a revoked approval and a new request. Each needs a press by the person. Approving and revoking bind the request and commit from the service's copy of the screen, not from the window, and approving asks first. A write is never tried again by itself.
+- **Pushing** and fetching a request's commits run the person's Git with the repository's hooks, so the folder must be trusted. A push names one branch, is never forced and sends no tags. A fetched commit must be the one the host named.
+- **What the host sends** is untrusted text. It is checked and cut to size in the service, drawn as text or cleaned markdown, and its pictures are never fetched.
+- **What the tools print** as an error can hold addresses or tokens, so it is neither shown nor logged.
+- `origin` decides which host is asked. A repository from someone else can name any host, and opening the tab then has the tool contact it. The tools send a sign-in only to a host the person signed in to.
+- No agent is offered any of this. An agent with a terminal can still run `gh` itself, under its access level.
 
 ## Agent reviews
 
-A review reads someone else's code. An extension can only ask for one; the service asks the person each time, naming the agent, the model when one was chosen, and what limits it. The service accepts only a model it offered for that agent.
+A review reads someone else's code. The service asks the person each time, naming the agent, the model when one was chosen, and what limits it. The service accepts only a model it offered for that agent.
 
 **The copy.** The commit is checked out through an empty temporary repository that borrows the project's objects, so no configuration, filter or hook of the project or the person runs, and nothing is written to the project. Symbolic links become plain files. Agent settings and instruction files (`.claude`, `.codex`, `.cursor`, `.grok`, `.agents`, `.mcp.json`, `AGENTS.md`, `CLAUDE.md` and their variants) are removed at every depth, along with `.git`. The folder is removed when the run ends, and leftovers at the next launch.
 
@@ -336,11 +311,8 @@ A review reads someone else's code. An extension can only ask for one; the servi
 - One live review each was checked on 2026-12-22 on macOS: Cursor 2026.12.15 and Grok Build 1.0.116. It showed that they start and read the copy, not that their sandboxes hold.
 - The code is sent to the chosen agent's model, except with a local one.
 
-Extensions that name `git` are given `SSH_AUTH_SOCK`, so `git fetch` works over SSH.
-
-
 ## Agent text
 
-An extension that declares `writes` can send text of its choosing to the person's helper model or last used agent and read the answer. The trust question says so; there is no question per call, so a trusted extension can use the agent's model, and spend its quota, whenever it runs. The run is locked down as a review is, in an empty folder: every approval refused, a time limit, one at a time. Claude Code and local models are offered no tools; Codex has its read-only sandbox without network and the person's MCP servers, apps, plugins and web search off; Grok Build and Cursor start in the sandbox they review in, without folder trust for Grok Build.
+Opening the form for a new pull request sends the branch's commit messages and diff to the person's helper model, or the agent last used, which drafts the title and description. There is no separate question for it. The run is locked down as a review is, in an empty folder: every approval refused, a time limit, one at a time. Claude Code and local models are offered no tools; Codex has its read-only sandbox without network and the person's MCP servers, apps, plugins and web search off; Grok Build and Cursor start in the sandbox they review in, without folder trust for Grok Build.
 
 **What this does not cover.** Cursor and Grok Build keep the person's own settings, including commands and MCP servers already allowed, so text in what is sent could try to use them. The text leaves this computer unless a local model is used.

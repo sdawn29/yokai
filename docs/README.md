@@ -24,7 +24,7 @@ Start at the [user guide](user/README.md), which lists every page.
 - [Git](internals/git.md): how Yokai runs Git, and worktrees.
 - [Workbench](internals/workbench.md): how each part of the interface behaves.
 - [Design system](internals/design.md): type, spacing, color and shared components.
-- [GitLab integration and private SDK](internals/extensions.md): the worker behind the GitLab pane.
+- [Git providers](internals/git-providers.md): GitHub and GitLab, and the Pull requests tab.
 - [Decisions](internals/decisions.md): why it is this way, and what was verified.
 
 ## Operations

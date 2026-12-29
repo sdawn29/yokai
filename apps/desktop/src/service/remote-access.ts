@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { remoteConfig } from '../config/constants';
-import { macKeychain } from '../extension/keychain';
+import { macKeychain } from '../storage/keychain';
 import { RemoteAccess } from './remote/access';
 import { Machines } from './remote/machines';
 import { SshSetup } from './remote/ssh-setup';

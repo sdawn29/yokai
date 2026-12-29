@@ -27,7 +27,7 @@ Threads are saved as **readable text**: messages, replies, commands, file paths,
 - MCP servers receive the arguments of calls you approve.
 - Web pages you or an agent open, and pictures you choose to load.
 - Checks for agent updates, from each vendor. Turn them off with **Notify me about updates**.
-- GitLab, through `glab`, when its pane is on.
+- GitHub or GitLab, through `gh` or `glab`, when you open the [Pull requests](pull-requests.md) tab. An agent's draft or review sends the change to that agent's provider.
 
 **Copy diagnostics** holds versions and provider status, with no paths, messages or tokens.
 

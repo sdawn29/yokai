@@ -7,7 +7,7 @@ import type { McpConfig, McpRecord } from '@yokai/workbench-contract';
 import { workbenchClient } from '../../../platform/client';
 import { buildServer, commandLine, draftOf, emptyDraft, isSecret, parseServer, reference, suggestName } from '../model/mcp-draft';
 import type { McpDraft, McpField, McpSource } from '../model/mcp-draft';
-import { SettingEmpty, SettingRows } from './rows';
+import { SettingRows } from './rows';
 
 const sources: { value: McpSource; label: string }[] = [
   { value: 'url', label: 'URL' }, { value: 'command', label: 'Command' }, { value: 'json', label: 'JSON' },
@@ -106,8 +106,8 @@ function ServerForm({ server, project, taken, onClose }: Props) {
       error={draft.text.trim() && !pasted ? 'Paste one server with a url or a command' : undefined} />}
     {draft.source === 'agents' && (found.isPending ? <Loading>Loading servers</Loading>
       : found.error ? <Notice>{found.error.message}</Notice>
-      : !found.data.found.length ? <SettingEmpty>No servers found in your agents</SettingEmpty>
-      : <SettingRows rows={found.data.found.map(({ name, transport }, i) => ({
+      : !found.data.found.length ? <p className="text-ui text-muted">No servers found in your agents</p>
+      : <SettingRows bare rows={found.data.found.map(({ name, transport }, i) => ({
         id: `${i}-${name}`, label: name, icon: 'url' in transport ? <GlobeIcon size={16} /> : <TerminalIcon size={16} />,
         description: <span className="font-mono">{'url' in transport ? transport.url : commandLine(transport.command, transport.args)}</span>,
         control: <Button type="button" variant="secondary" aria-label={'Use ' + name}

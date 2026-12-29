@@ -2,9 +2,7 @@ import { createHashHistory, createRootRoute, createRoute, createRouter, Link } f
 import type { ReactElement } from 'react';
 import { agentSessionId, agentProvider, externalAgentProvider, projectId, nativeAgentProvider, offeredNativeAgents } from '@yokai/workbench-contract';
 import type { ExternalAgentProvider, NativeAgentProvider } from '@yokai/workbench-contract';
-import { extensionTabs, paths, workspace } from '../config/constants';
-import type { ExtensionTab } from '../config/constants';
-import { ExtensionViewPage } from '../features/extension-views';
+import { paths, workspace } from '../config/constants';
 import { HomePage, homeSessionSchema, useLastThread } from '../features/sessions';
 import type { HomeSearch } from '../features/sessions';
 import { SettingsPage, settingsPanel } from '../features/settings/settings-page';
@@ -38,25 +36,6 @@ const home = createRoute({
   },
 });
 
-const extensions = createRoute({
-  getParentRoute: () => rootRoute, path: paths.extensions,
-  validateSearch: (search: Record<string, unknown>): { view?: 'available' } => search.view === 'available' ? { view: 'available' } : {},
-  component: function Extensions(): ReactElement {
-    return <SettingsPage panel="tools" />;
-  },
-});
-
-const extension = createRoute({
-  getParentRoute: () => rootRoute, path: paths.extension,
-  validateSearch: (search: Record<string, unknown>): { tab?: ExtensionTab; tool?: string } => {
-    const tab = extensionTabs.find((value) => value === search.tab);
-    return { ...(tab && { tab }), ...(typeof search.tool === 'string' && { tool: search.tool }) };
-  },
-  component: function Extension(): ReactElement {
-    return <SettingsPage panel="tools" />;
-  },
-});
-
 const settings = createRoute({
   getParentRoute: () => rootRoute,
   path: paths.settings,
@@ -76,16 +55,8 @@ const settings = createRoute({
   },
 });
 
-const view = createRoute({
-  getParentRoute: () => rootRoute, path: paths.view,
-  component: function View(): ReactElement {
-    const id = view.useParams().viewId;
-    return <ExtensionViewPage key={id} viewId={id} />;
-  },
-});
-
 export const router = createRouter({
-  routeTree: rootRoute.addChildren([home, extensions, extension, settings, view]),
+  routeTree: rootRoute.addChildren([home, settings]),
   history: createHashHistory(),
 });
 

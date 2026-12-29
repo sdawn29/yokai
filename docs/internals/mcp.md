@@ -44,4 +44,4 @@ Large catalogs use search and invocation tools. Limits include 512 tools and 32 
 
 ## Migration
 
-Third-party extension folders are no longer loaded. Existing files, trust records and old Keychain entries are left alone. No old consent or credential is imported. Configure GitHub and Jira through MCP for chat access. Their old pages and the example extension are retired. **GitLab pane** keeps the bundled GitLab integration and its existing consent, review and publishing workflow. The private SDK and worker exist for that integration and test fixtures only.
+Extension folders are not loaded. Their files, trust records and old Keychain entries are left alone and never read. Connect other tools as MCP servers. GitHub and GitLab pull requests are [built in](git-providers.md) and need no MCP server; one still helps agents that should work with issues.

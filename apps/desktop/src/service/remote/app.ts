@@ -14,15 +14,13 @@ import { desktopHost, runWithHost, subscribe } from '../host';
 import type { Host } from '../host';
 import { receive } from '../receive';
 import type { IpcHandlers } from '../receive';
-import { agentChanged, terminalOutput, viewChanged, workbenchChanged } from '@yokai/workbench-contract/channels';
+import { agentChanged, pullRequestsChanged, terminalOutput } from '@yokai/workbench-contract/channels';
 
 import { deviceEvent } from './device-view';
 
 /** What a device may not ask: it would let the network let itself in, take a secret or act on the Mac's screen. */
-const atTheMac = new Set<keyof Actions>(['enableGitLab', 'setRemoteAccess', 'startPairing', 'cancelPairing',
-  'listMachines', 'pairMachine', 'setUpMachine', 'cancelMachineSetup', 'cancelMachinePairing', 'removeMachine', 'machineProject', 'cloneToMachine', 'moveThread', 'updateExtensionCredential', 'signInProvider', 'openInEditor', 'showFolder']);
-/** Forgetting a token takes no secret and asks the device first, so it is not only for the Mac. */
-const removesToken = (action: string, args: unknown) => action === 'updateExtensionCredential' && (args as { action?: unknown } | undefined)?.action === 'remove';
+const atTheMac = new Set<keyof Actions>(['setRemoteAccess', 'startPairing', 'cancelPairing',
+  'listMachines', 'pairMachine', 'setUpMachine', 'cancelMachineSetup', 'cancelMachinePairing', 'removeMachine', 'machineProject', 'cloneToMachine', 'moveThread', 'signInProvider', 'openInEditor', 'showFolder']);
 /** What a phone reads to add the workbench to its Home Screen. It reads them without its cookie, so anyone on the network may. */
 export const installFiles = ['manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
 /**
@@ -31,7 +29,7 @@ export const installFiles = ['manifest.webmanifest', 'apple-touch-icon.png', 'ic
  */
 const installTags = (icon: Buffer) => '<link rel="manifest" href="/manifest.webmanifest">'
   + `<link rel="apple-touch-icon" href="data:image/png;base64,${icon.toString('base64')}"><meta name="mobile-web-app-capable" content="yes">`;
-const eventNames = [agentChanged, terminalOutput, viewChanged, workbenchChanged];
+const eventNames = [agentChanged, pullRequestsChanged, terminalOutput];
 /** An attachment is the largest thing sent; `receive` holds each operation to its own budget. */
 const bodyBytes = 13 * 1024 * 1024;
 /** A device this far behind is cut off, and reads everything again when it comes back. */
@@ -212,7 +210,7 @@ export function createRemoteApp({ directory, handlers }: {
         return void json({ ok: true });
       }
       const { action, args } = call.parse(body);
-      if (!Object.hasOwn(actionSchemas, action) || atTheMac.has(action as keyof Actions) && !removesToken(action, args)) {
+      if (!Object.hasOwn(actionSchemas, action) || atTheMac.has(action as keyof Actions)) {
         return void json({ ok: false, error: { code: 'FORBIDDEN', message: 'Do this on your Mac.' } });
       }
       json(await runWithHost({ host: client.host, signal: client.gone.signal },

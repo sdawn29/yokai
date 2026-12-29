@@ -165,37 +165,38 @@ test('a crash withdraws the quit question', { timeout: 40_000 }, async (context)
 });
 
 test('closing the window is not an answer to its question', { timeout: 40_000 }, async (context) => {
-  const file = (profile: string) => path.join(profile, 'trusted-extensions.json');
-  // Trusted with other contents, so Yokai asks again. A no would forget it.
-  const saved = JSON.stringify({ version: 1, extensions: [{
-    id: 'yokai.gitlab', root: path.resolve('../../extensions/gitlab'), hash: '0'.repeat(64), enabled: true,
-  }] });
-  const { application, profile } = await launchWorkbench(context, false, false, {
-    askTrust: true, prepareProfile: (folder) => writeFile(file(folder), saved),
-  });
-  const question = application.windows()[1] ?? await application.waitForEvent('window');
-  await question.getByRole('button', { name: 'Trust this extension' }).waitFor();
+  const { application, page, profile } = await launchWorkbench(context);
+  const file = path.join(profile, 'workbench', 'preferences.json');
+  const saved = await readFile(file, 'utf8');
+  await page.getByRole('link', { name: 'Tools', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Data and support', exact: true }).click();
+  const asked = application.waitForEvent('window');
+  await page.getByRole('button', { name: 'Reset: Reset all settings' }).click();
+  await (await asked).getByRole('button', { name: /^Reset/ }).waitFor();
   const exited = once(application.process(), 'exit');
   await application.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.close(); });
   assert.deepEqual(await exited, [0, null]);
-  assert.equal(await readFile(file(profile), 'utf8'), saved);
+  assert.equal(await readFile(file, 'utf8'), saved);
 });
 
 test('quitting ends every process', { timeout: 60_000 }, async (context) => {
+  const files = filesProfile(randomUUID(), randomUUID(), randomUUID());
   const { application, page } = await launchWorkbench(context, false, false, {
-    terminal: true, prepareProfile: filesProfile(randomUUID(), randomUUID(), randomUUID()),
+    terminal: true, prepareProfile: async (profile) => {
+      await files(profile);
+      const source = path.join(profile, 'source');
+      execFileSync('git', ['init', '-q', source]);
+      execFileSync('git', ['-C', source, 'remote', 'add', 'origin', 'git@gitlab.example.com:group/repo.git']);
+      await mkdir(path.join(profile, 'tools'), { recursive: true });
+      // A tool that never answers is still running at the end.
+      await writeFile(path.join(profile, 'tools', 'glab'), '#!/bin/sh\nexec sleep 299\n', { mode: 0o700 });
+    },
   });
-  await page.getByRole('link', { name: 'Tools', exact: true }).first().click();
-  const gitlab = page.getByRole('switch', { name: 'GitLab pane' });
-  await gitlab.click();
-  await page.locator('[role="switch"][aria-label="GitLab pane"][aria-checked="true"]').waitFor();
-  await page.getByText('Back to app', { exact: true }).click();
   await openThread(page, 'Files conversation', 'saved draft');
-  // An extension starts when it is first used.
   const pane = sidePane(page);
   await pane.getByRole('button', { name: 'Add to the side pane' }).click();
-  await page.getByRole('menuitem', { name: 'GitLab' }).click();
-  await pane.getByRole('tab', { name: 'GitLab' }).waitFor();
+  await page.getByRole('menuitem', { name: 'Pull requests' }).click();
+  await pane.getByRole('tab', { name: 'Pull requests' }).waitFor();
   await page.keyboard.press('Meta+j');
   const rows = pane.locator('.xterm-rows');
   await rows.filter({ hasText: '$' }).waitFor();
@@ -203,16 +204,18 @@ test('quitting ends every process', { timeout: 60_000 }, async (context) => {
   await page.keyboard.press('Enter');
   await rows.filter({ hasText: 'yokai-42' }).waitFor();
 
-  const pids = descendants(application);
-  const commands = running(pids).map(({ command }) => command).join('\n');
-  // The Keychain tells programs apart: the service runs as Yokai itself, an extension as Electron's helper.
-  const [own, helper] = await application.evaluate(() => [process.execPath, (process as { helperExecPath?: string }).helperExecPath]);
-  assert.ok(helper && helper !== own);
-  for (const [entry, binary] of [['service/entry.js', own], ['extension/entry.js', helper]] as const) {
-    const command = running(pids).find((found) => found.command.includes(entry))?.command;
-    assert.ok(command?.startsWith(binary + ' '), command);
+  let pids = descendants(application);
+  const commands = () => running(pids).map(({ command }) => command).join('\n');
+  // The tool is a shell for a moment before it is the program that hangs.
+  for (let waited = 0; waited < 5_000 && !commands().includes('sleep 299'); waited += 100) {
+    await delay(100);
+    pids = descendants(application);
   }
-  for (const expected of ['service/entry.js', 'extension/entry.js', '/bin/sh', 'sleep 300']) assert.ok(commands.includes(expected), commands);
+  // The Keychain tells programs apart: the service runs as Yokai itself.
+  const own = await application.evaluate(() => process.execPath);
+  const command = running(pids).find((found) => found.command.includes('service/entry.js'))?.command;
+  assert.ok(command?.startsWith(own + ' '), command);
+  for (const expected of ['service/entry.js', '/bin/sh', 'sleep 299', 'sleep 300']) assert.ok(commands().includes(expected), commands());
   context.after(() => { for (const { pid } of running(pids)) process.kill(pid, 'SIGKILL'); });
   await application.close();
   for (let waited = 0; waited < 12_000 && running(pids).length; waited += 250) await delay(250);

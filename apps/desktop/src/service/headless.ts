@@ -23,7 +23,6 @@ async function start() {
   setLaunch({
     profile, appFolder, version,
     electron: process.versions.electron ?? '', chrome: process.versions.chrome ?? '', systemVersion: release(),
-    helper: process.execPath,
   });
   const backend = await import('./backend.js');
   const { remote } = await import('./remote-access.js');

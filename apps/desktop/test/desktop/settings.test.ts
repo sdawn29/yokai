@@ -27,16 +27,17 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   await nav.getByRole('link', { name: 'Providers' }).click();
   assert.equal(await nav.getByRole('link', { name: 'Providers' }).getAttribute('aria-current'), 'page');
   assert.equal(await nav.getByRole('link', { name: 'Appearance', exact: true }).getAttribute('aria-current'), null);
-  // Agents share one list beside the selected one; the sidebar keeps one Providers entry.
-  const allProviders = main.getByRole('navigation', { name: 'Providers' });
-  await allProviders.getByRole('link', { name: 'Grok Build', exact: true }).waitFor();
+  // Agents share one list and open in place; the sidebar keeps one Providers entry.
+  const agent = (name: string) => main.getByRole('button', { name, exact: true });
+  await agent('Grok Build').waitFor();
+  assert.equal(await main.getByRole('region', { name: 'Codex' }).count(), 0);
   // Local models are turned off, so nothing in Settings offers them.
-  for (const name of ['Ollama', 'LM Studio']) assert.equal(await allProviders.getByRole('link', { name }).count(), 0);
+  for (const name of ['Ollama', 'LM Studio']) assert.equal(await agent(name).count(), 0);
   assert.equal(await main.getByText('Local models').count(), 0);
   assert.equal(await nav.getByRole('link').count(), 12);
   assert.equal(await nav.getByRole('link', { name: 'Tools', exact: true }).count(), 1);
-  await allProviders.getByRole('link', { name: 'Codex', exact: true }).press('Enter');
-  await main.getByRole('heading', { name: 'Codex', exact: true }).waitFor();
+  await agent('Codex').press('Enter');
+  await agent('Codex').and(page.locator('[aria-expanded="true"]:focus')).waitFor();
   assert.equal(await nav.getByRole('link', { name: 'Providers' }).getAttribute('aria-current'), 'true');
   const executable = main.getByRole('region', { name: 'Codex' });
   assert.equal(await executable.getByRole('button', { name: 'Choose Codex executable' }).isDisabled(), true);
@@ -53,10 +54,9 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   assert.equal(await grokSwitch.getAttribute('aria-checked'), 'true');
   await grokSwitch.press('Space');
   await grokSwitch.and(page.locator('[aria-checked="false"]:focus')).waitFor();
-  await main.getByRole('navigation', { name: 'Providers' }).getByRole('link', { name: 'Grok Build' }).getByText('Off', { exact: true }).waitFor();
+  await agent('Grok Build').getByText('Off', { exact: true }).waitFor();
   await nav.getByRole('link', { name: 'Providers' }).click();
-  assert.equal(await main.getByRole('navigation', { name: 'Providers' }).getByRole('link', { name: 'Codex', exact: true })
-    .getByText('Off', { exact: true }).count(), 0);
+  assert.equal(await agent('Codex').getByText('Off', { exact: true }).count(), 0);
 
   const restored = await relaunch();
   await restored.getByRole('link', { name: 'Settings', exact: true }).click();

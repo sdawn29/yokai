@@ -18,7 +18,7 @@ Open Settings with Cmd+comma. **Search settings** at the top (press `/`) finds a
 ## Agents
 
 - **Providers**: [install, sign in, update and turn off agents](providers.md).
-- **Tools**: [MCP servers](mcp-servers.md) and the [GitLab pane](gitlab.md).
+- **Tools**: [MCP servers](mcp-servers.md), and whether agents get their tools.
 - **New threads**: the agent, project, Plan mode, and the model and effort of each agent.
 - **Permissions**: the default [access level](access-levels.md), when approvals expire, and [trusted folders](projects.md#trust-a-folder).
 - **Instructions**: a reply style, your own instructions (up to 4,000 characters) and the commit message prompt.

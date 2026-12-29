@@ -37,8 +37,9 @@ There is no staging area. Each changed file has a checkbox, and **Commit** recor
 | Remove or restore a worktree | `worktree remove`, `branch -d`, `worktree add` |
 | Conflicts | `add`, `commit --no-edit`, `rebase --continue`, `merge --abort`, `rebase --abort` |
 | Pull request | none: the host's compare page opens in the browser |
+| **Pull requests** tab | `fetch` of a request's commits or the target branch, `push` of one branch |
 
-Creating a pull request from inside Yokai belongs in the GitHub and GitLab extensions, and needs a write capability in the SDK that does not exist yet.
+Reading, reviewing and creating requests on GitHub and GitLab is the work of the [Git providers](git-providers.md).
 
 ## Finishing a worktree
 
@@ -63,7 +64,7 @@ Mock: [mocks/worktree-finish.html](../mocks/worktree-finish.html).
 
 ## Rules
 
-**Who can act.** Only the person, from the window. No Git action is offered to agents or extensions. Agents keep running their own Git commands under their access level.
+**Who can act.** Only the person, from the window. No Git action is offered to agents. Agents keep running their own Git commands under their access level.
 
 **Folder trust.** Committing, switching and pulling run the repository's hooks and filters, so every write needs the folder to be trusted. Reading stays as hardened as today.
 

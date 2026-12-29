@@ -1,8 +1,8 @@
 /** What a review is asked for, and the one shape its answer is read in. */
 import path from 'node:path';
 import { z } from 'zod';
-import type { ReviewFinding } from '@yokai/sdk';
 import { YokaiError } from '@yokai/workbench-contract';
+import type { ReviewFinding } from './review';
 
 const maxFindings = 30;
 const levels = ['high', 'medium', 'low'] as const;

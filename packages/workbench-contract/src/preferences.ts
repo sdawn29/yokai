@@ -112,7 +112,6 @@ export const preferenceActions = {
     result: z.strictObject({
       version: z.string().max(40),
       dataBytes: z.number().int().nonnegative(),
-      savedTokens: z.array(z.strictObject({ id: z.string().max(80), name: z.string().max(120), endpoint: z.string().max(1024) })).max(24),
     }),
   },
   showFolder: { args: z.strictObject({ target: z.enum(['data', 'logs']) }), result: z.null() },

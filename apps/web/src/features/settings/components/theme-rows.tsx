@@ -83,7 +83,7 @@ export function useThemeRows(flat: boolean): SettingRow[] {
       below: <div className="grid gap-3">
         <ThemeTiles mode={mode} seed={seed} onChange={change} />
         {!flat && <Disclosure className="-mx-2" summary={<span className="text-ui font-medium">Customize</span>}>
-          <div className="px-2"><SettingRows rows={custom} /></div>
+          <div className="px-2"><SettingRows bare rows={custom} /></div>
         </Disclosure>}
       </div> },
     ...(flat ? custom : []),

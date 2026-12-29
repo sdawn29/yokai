@@ -294,7 +294,7 @@ export class AgentSessions {
   }
 
   /**
-   * Text an extension asked for, from the helper model or else the agent the person last used.
+   * Text the Pull requests tab asked for, from the helper model or else the agent the person last used.
    * It is locked down as a review is, in an empty folder, and nothing it asks for is allowed.
    */
   async writeText(instructions: string, requestSignal: AbortSignal) {

@@ -6,7 +6,7 @@ import { problem, YokaiError } from '@yokai/workbench-contract';
 import { controlAnswer, controlRequest, controlSecret, readLines, writeLine } from '../../shared/control';
 import type { RemoteAccess } from './access';
 
-/** Where an extension's token would go, and how to keep it. */
+/** Where an MCP server's token would go, and how to keep it. */
 export type TokenTarget = (id: string) => { endpoint: string; save(token: string): Promise<void> };
 
 export async function serveControl(socketPath: string, remote: RemoteAccess, tokenTarget?: TokenTarget) {

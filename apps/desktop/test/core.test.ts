@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync, fork, spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import type { ChildProcess } from 'node:child_process';
 import { chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -17,9 +16,8 @@ import { ollama } from '../src/agents/ollama';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { startAgentMcp } from '../src/agents/agent-mcp';
-import type { ExtensionManifest } from '@yokai/sdk';
 import type { AccessLevel, AgentWork, AgentAttachment, AgentQuestion, AgentUsage, PlanLimits } from '@yokai/workbench-contract';
-import type { AgentUpdate, ViewActionRequest } from '@yokai/workbench-contract';
+import type { AgentUpdate } from '@yokai/workbench-contract';
 import type { AgentTurn } from '@yokai/workbench-contract';
 import { defaultCommitPrompt, actionSchemas, viewContent, agentActivityLimits, agentLimits, agentSessionSchema, agentUpdateSchema, agentViewSchema, applyAgentUpdate, defaultPreferences, diffAgentSnapshot, openPaneTabs, retainTabFiles, agentSnapshotSchema, changedFiles, modelSettingsFromCatalog, projectSkillLimits, YokaiError } from '@yokai/workbench-contract';
 import { codexAgent } from '../src/agents/codex-adapter';
@@ -49,14 +47,7 @@ import type { ApprovalSubject } from '../src/agents/access';
 import { promptWithSummary } from '../src/agents/transcript-context';
 import type { ExternalContextSummary } from '../src/agents/transcript-context';
 import { ContextWindowError } from '../src/agents/context-window';
-import { CredentialBroker } from '../src/extension/credential-broker';
-import { discover } from '../src/extension/discovery';
-import { Screens } from '../src/extension/screens';
-import { TrustStore } from '../src/extension/trust-store';
-import { programEnvironment } from '../src/extension/program-environment';
-import { manifestSchema } from '../src/shared/validation';
-import { ExtensionManager } from '../src/extension/manager';
-import { Supervisor } from '../src/extension/supervisor';
+import { Screens } from '../src/git-providers/shown';
 import { listProjectSkills, readProjectSkill } from '../src/projects/project-skills';
 import { readActivityFile } from '../src/projects/activity-file';
 import { listWorkspaceDirectory } from '../src/projects/workspace-directory';
@@ -64,9 +55,6 @@ import { searchWorkspaceFiles } from '../src/projects/workspace-search';
 import { readWorkspaceChanges } from '../src/projects/workspace-changes';
 import { ProjectStore } from '../src/projects/project-store';
 import { WorkbenchDatabase } from '../src/storage/workbench-database';
-
-const sampleFolder = path.resolve('../../test-fixtures/example');
-const IDs = { extension: 'example.hello', command: 'example.hello.greet', view: 'example.hello.panel', tool: 'example.hello.echo' };
 
 async function openWorkbenchDatabase(context: TestContext, directory: string) {
   const database = new WorkbenchDatabase(directory);
@@ -376,7 +364,7 @@ test('ACP MCP scopes catalog and calls to the authenticated session and active t
   const lifetime = new AbortController();
   context.after(() => lifetime.abort());
   const echo = {
-    id: IDs.tool, title: 'Echo', description: 'Echo input text.', sideEffects: 'none' as const,
+    id: 'example.hello.echo', title: 'Echo', description: 'Echo input text.', sideEffects: 'none' as const,
     inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false },
   };
   let enabled = true;
@@ -440,8 +428,8 @@ test('ACP MCP scopes catalog and calls to the authenticated session and active t
   endPages();
   assert.deepEqual(calls, [{ text: 'first' }, { text: 'second' }]);
   assert.deepEqual(approvals, [
-    { tool: IDs.tool, input: { text: 'first' } },
-    { tool: IDs.tool, input: { text: 'second' } },
+    { tool: 'example.hello.echo', input: { text: 'first' } },
+    { tool: 'example.hello.echo', input: { text: 'second' } },
   ]);
   lifetime.abort();
   await assert.rejects(fetch(url, { headers: requestHeaders }));
@@ -1111,54 +1099,6 @@ test('an edit inside the project can raise the thread to Accept edits, and a com
   assert.deepEqual(outcomes, ['denied', 'denied', 'approved', 'approved']);
   assert.equal(session().access, 'edit');
 });
-
-function harness(context: TestContext, credentials?: CredentialBroker, viewChanged?: (id: string) => void,
-  agents?: ConstructorParameters<typeof ExtensionManager>[4]) {
-  const children: ChildProcess[] = [];
-  const manager = new ExtensionManager(() => {
-    const child = fork(path.join(__dirname, '../src/extension/entry.js'), [], { env: {}, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
-    children.push(child);
-    return {
-      send: (message) => { child.send(message); },
-      kill: () => { child.kill(); },
-      onMessage: (callback) => { child.on('message', callback); },
-      onExit: (callback) => { child.once('exit', callback); child.once('error', callback); },
-    };
-  }, undefined, credentials, viewChanged, agents);
-  context.after(async () => {
-    await manager.shutdown();
-    for (const child of children) child.kill();
-  });
-  return { manager, children };
-}
-
-const reviewSource = `
-  exports.activate = (context) => {
-    context.views.register('${IDs.view}', {
-      render: async () => ({ blocks: [{ type: 'actions', actions: [{ id: 'go', label: 'Go' }, { id: 'elsewhere', label: 'Else' }] }] }),
-      action: async (input, { folder, signal }) => {
-        const agents = await context.agents.list();
-        const run = context.agents.review({ folder: input.id === 'elsewhere' ? '/elsewhere' : folder,
-          commit: 'a'.repeat(40), agent: agents[0].id, instructions: 'x', changed: ['a.ts'] }, signal);
-        const { findings } = await run;
-        return { message: agents[0].label + ' ' + findings.length };
-      },
-    });
-  };
-`;
-
-async function fixture(context: TestContext, source = '', edit?: (manifest: ExtensionManifest) => void) {
-  const folder = await mkdtemp(path.join(tmpdir(), 'yokai-test-'));
-  context.after(() => rm(folder, { recursive: true, force: true }));
-  const manifest = JSON.parse(await readFile(path.join(sampleFolder, 'yokai.json'), 'utf8')) as ExtensionManifest;
-  manifest.main = 'extension.cjs';
-  // The example declares more views than these small extensions register.
-  manifest.contributes.views = manifest.contributes.views.filter(({ id }) => id === IDs.view);
-  edit?.(manifest);
-  await writeFile(path.join(folder, 'yokai.json'), JSON.stringify(manifest));
-  await writeFile(path.join(folder, 'extension.cjs'), source);
-  return folder;
-}
 
 async function waitFor(predicate: () => boolean) {
   for (let attempt = 0; attempt < 200; attempt++) {
@@ -2039,448 +1979,6 @@ test('Grok ACP retires a child that ignores cancellation', { timeout: 10_000 }, 
   }), { code: 'HOST_EXITED' });
 });
 
-test('a trusted command uses its own Keychain scope through the worker and broker', { timeout: 10_000 }, async (context) => {
-  const tokens = new Map<string, string>();
-  const endpoint = 'https://fixture.example.invalid/identity';
-  const token = 'fixture-test-token';
-  const other = 'example.hello.other';
-  let requests = 0;
-  let mode: 'normal' | 'reflect' | 'oversized' | 'wait' = 'normal';
-  let inFlight: AbortSignal | undefined;
-  const broker = new CredentialBroker({
-    async read(account) { return tokens.get(account) ?? null; },
-    async save(account, secret) { tokens.set(account, secret); },
-    async remove(account) { tokens.delete(account); },
-  }, async (url, init) => {
-    assert.equal(url, endpoint);
-    assert.equal(init?.method, 'GET');
-    assert.equal(init?.redirect, 'error');
-    assert.equal(init?.credentials, 'omit');
-    assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer ' + token);
-    requests++;
-    if (mode === 'wait') {
-      inFlight = init?.signal ?? undefined;
-      await setTimeout(5_000, undefined, { signal: inFlight });
-    }
-    if (mode === 'reflect') return Response.json({ leaked: token });
-    if (mode === 'oversized') return Response.json({ value: 'a'.repeat(17_000) });
-    return Response.json({ user: 'fixture-account' });
-  });
-  const { manager } = harness(context, broker);
-  const root = await fixture(context, `
-    exports.activate = ({ commands }) => {
-      commands.register('${IDs.command}', async ({ getAuthenticatedJson }) => {
-        const result = await getAuthenticatedJson();
-        try { await getAuthenticatedJson(); } catch (error) {
-          if (error.code !== 'FORBIDDEN') throw error;
-          return { message: result.user };
-        }
-        throw new Error('A second authenticated call must fail.');
-      });
-      commands.register('${other}', async ({ getAuthenticatedJson }) => {
-        await getAuthenticatedJson();
-        return { message: 'unexpected' };
-      });
-    };
-  `, (manifest) => {
-    manifest.credential = { endpoint, command: IDs.command };
-    manifest.contributes.commands.push({ id: other, title: 'Wrong command' });
-    manifest.contributes.views = [];
-    manifest.contributes.tools = [];
-  });
-
-  manager.installTrusted(await discover(root));
-  const scope = manager.credentialScope(IDs.extension);
-  assert.equal(manager.snapshot().extensions[0]?.credentialEndpoint, endpoint);
-  await assert.rejects(manager.command(IDs.command), { code: 'NOT_FOUND' });
-  await assert.rejects(broker.update(scope, token + '\n'), { code: 'INVALID_INPUT' });
-  await broker.update(scope, token);
-  await assert.rejects(manager.command(other), { code: 'FORBIDDEN' });
-  for (const change of [
-    { endpoint: endpoint + '/other' }, { root: scope.root + '-copy' },
-    { command: other }, { extensionId: 'different.extension' },
-  ]) await assert.rejects(broker.get({ ...scope, ...change }, new AbortController().signal), { code: 'NOT_FOUND' });
-  assert.equal(requests, 0);
-
-  assert.deepEqual(await manager.command(IDs.command), { message: 'fixture-account' });
-  assert.equal(requests, 1);
-  assert.ok(!JSON.stringify(manager.snapshot()).includes(token));
-  mode = 'reflect';
-  await assert.rejects(manager.command(IDs.command), { code: 'INVALID_OUTPUT' });
-  mode = 'oversized';
-  await assert.rejects(manager.command(IDs.command), { code: 'INVALID_OUTPUT' });
-
-  mode = 'wait';
-  const first = manager.command(IDs.command);
-  const cancelled = assert.rejects(first, { code: 'CANCELLED' });
-  await waitFor(() => Boolean(inFlight));
-  await broker.update(scope, null);
-  await cancelled;
-  assert.equal(inFlight?.aborted, true);
-  await assert.rejects(manager.command(IDs.command), { code: 'NOT_FOUND' });
-
-  await broker.update(scope, token);
-  inFlight = undefined;
-  const second = manager.command(IDs.command);
-  const disabled = assert.rejects(second, { code: 'CANCELLED' });
-  await waitFor(() => Boolean(inFlight));
-  await manager.setEnabled(IDs.extension, false);
-  await disabled;
-  await waitFor(() => Boolean(inFlight?.aborted));
-  await assert.rejects(manager.command(IDs.command), { code: 'NOT_FOUND' });
-});
-
-test('credential declarations require a fixed HTTPS endpoint and an owned command', async (context) => {
-  for (const endpoint of ['http://example.invalid', 'https://a:b@example.invalid/', 'https://example.invalid/?q=1',
-    'https://example.invalid/#fragment', 'https://example.invalid/a b']) {
-    const root = await fixture(context, '', (manifest) => {
-      manifest.credential = { command: IDs.command, endpoint };
-    });
-    await assert.rejects(discover(root), { code: 'INVALID_MANIFEST' });
-  }
-  const root = await fixture(context, '', (manifest) => {
-    manifest.credential = { command: 'foreign.extension.command', endpoint: 'https://example.invalid/' };
-  });
-  await assert.rejects(discover(root), { code: 'INVALID_MANIFEST' });
-});
-
-test('the GitHub extension reads one PR and verifies its refs with the scoped credential broker', async (context) => {
-  const tokens = new Map<string, string>();
-  const token = 'fixture-github-token';
-  const input = { owner: 'yokai', repo: 'fixture', number: 7 };
-  const id = 'yokai.github.pull-request';
-  const head = 'a'.repeat(40);
-  const base = 'b'.repeat(40);
-  const diff = 'diff --git a/sample.txt b/sample.txt\n--- a/sample.txt\n+++ b/sample.txt\n@@ -1 +1 @@\n-old\n+new\n';
-  const calls: string[] = [];
-  let behavior: 'normal' | 'changed' | 'missing' | 'oversized' = 'normal';
-  const broker = new CredentialBroker({
-    async read(account) { return tokens.get(account) ?? null; },
-    async save(account, value) { tokens.set(account, value); },
-    async remove(account) { tokens.delete(account); },
-  }, async (url, request) => {
-    assert.equal(url, 'https://api.github.com/repos/yokai/fixture/pulls/7');
-    assert.equal(request?.method, 'GET');
-    assert.equal(request?.redirect, 'error');
-    assert.equal(request?.credentials, 'omit');
-    const headers = new Headers(request?.headers);
-    assert.equal(headers.get('authorization'), 'Bearer ' + token);
-    assert.equal(headers.get('user-agent'), 'Yokai');
-    const accept = headers.get('accept') ?? '';
-    calls.push(accept);
-    if (behavior === 'missing') return new Response(null, { status: 404 });
-    if (accept === 'application/vnd.github.v3.diff') {
-      return new Response(behavior === 'oversized' ? diff.repeat(2000) : diff, {
-        headers: { 'Content-Type': 'application/vnd.github.v3.diff; charset=utf-8' },
-      });
-    }
-    assert.equal(accept, 'application/vnd.github+json');
-    return Response.json({
-      number: 7, title: 'Update sample', head: { sha: head },
-      base: { sha: behavior === 'changed' && calls.length === 3 ? 'c'.repeat(40) : base,
-        repo: { full_name: 'yokai/fixture' } },
-    });
-  });
-
-  const { manager } = harness(context, broker);
-  manager.installTrusted(await discover(path.resolve('../../test-fixtures/github')));
-  const scope = manager.credentialScope('yokai.github');
-  const invoke = () => manager.tool(id, input, undefined, 'workbench');
-  await assert.rejects(invoke(), { code: 'NOT_FOUND', message: /Set a token/ });
-  await broker.update(scope, token);
-  assert.equal(manager.snapshot().tools[0]?.credentialRead, true);
-  await assert.rejects(manager.tool(id, input), { code: 'FORBIDDEN' });
-  await assert.rejects(manager.tool(id, { ...input, number: '7' }, undefined, 'workbench'), { code: 'INVALID_INPUT' });
-  for (const repo of ['..', 'other/repo', '%2f', 'repo?query=1', 'repo#part']) {
-    await assert.rejects(broker.get(scope, new AbortController().signal, 'json', { ...input, repo }), { code: 'INVALID_INPUT' });
-  }
-  assert.deepEqual(calls, []);
-
-  assert.deepEqual(await invoke(), { repository: 'yokai/fixture', number: 7, title: 'Update sample', headSha: head, diff });
-  assert.deepEqual(calls, ['application/vnd.github+json', 'application/vnd.github.v3.diff', 'application/vnd.github+json']);
-
-  calls.length = 0;
-  behavior = 'changed';
-  await assert.rejects(invoke(), { code: 'BUSY', message: /pull request changed/ });
-  assert.equal(calls.length, 3);
-  behavior = 'missing';
-  await assert.rejects(invoke(), { code: 'NOT_FOUND', message: /requested resource/ });
-  behavior = 'oversized';
-  await assert.rejects(invoke(), { code: 'INVALID_OUTPUT', message: /size limit/ });
-});
-
-test('the Jira extension reads one issue with a fixed field selection and formats its description', async (context) => {
-  const tokens = new Map<string, string>();
-  const token = 'fixture-jira-token';
-  const input = { cloudId: '12345678-1234-1234-1234-123456789abc', issueKey: 'old-42' };
-  const id = 'yokai.jira.issue';
-  const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
-  const adf = {
-    type: 'doc', version: 1, content: [
-      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Acceptance criteria' }] },
-      { type: 'orderedList', attrs: { order: 2 }, content: [
-        { type: 'listItem', content: [paragraph('Keep the draft'), {
-          type: 'bulletList', content: [{ type: 'listItem', content: [paragraph('After reopening')] }],
-        }] },
-        { type: 'listItem', content: [{ type: 'paragraph', content: [
-          { type: 'text', text: 'Show status' }, { type: 'hardBreak' }, { type: 'text', text: 'Use exact wording' },
-        ] }] },
-      ] },
-      { type: 'table', content: [{ type: 'tableRow', content: [
-        { type: 'tableHeader', content: [paragraph('Area')] }, { type: 'tableCell', content: [paragraph('Draft')] },
-      ] }] },
-      { type: 'codeBlock', content: [{ type: 'text', text: '  example <literal>\n' }] },
-    ],
-  };
-  let mode: 'normal' | 'missing' | 'empty' | 'invalid' | 'slow' = 'normal';
-  let requests = 0;
-  let active: AbortSignal | null | undefined;
-  const broker = new CredentialBroker({
-    async read(account) { return tokens.get(account) ?? null; },
-    async save(account, value) { tokens.set(account, value); },
-    async remove(account) { tokens.delete(account); },
-  }, async (url, request) => {
-    assert.equal(url, `https://api.atlassian.com/ex/jira/${input.cloudId}/rest/api/3/issue/old-42?fields=summary,status,description&updateHistory=false`);
-    assert.equal(request?.method, 'GET');
-    assert.equal(request?.redirect, 'error');
-    const headers = new Headers(request?.headers);
-    assert.equal(headers.get('authorization'), 'Bearer ' + token);
-    assert.equal(headers.get('accept'), 'application/json');
-    requests++;
-    if (mode === 'missing') return new Response(null, { status: 404 });
-    if (mode === 'slow') {
-      active = request?.signal;
-      await setTimeout(9_000, undefined, { signal: active ?? undefined });
-    }
-    return Response.json({
-      key: 'NEW-42', fields: {
-        summary: 'Keep the draft on restart', status: { name: 'In Progress' },
-        description: mode === 'empty' ? null : mode === 'invalid' ? { ...adf, version: 2 } : adf,
-      },
-    });
-  });
-  const { manager } = harness(context, broker);
-  manager.installTrusted(await discover(path.resolve('../../test-fixtures/jira')));
-  const scope = manager.credentialScope('yokai.jira');
-  await broker.update(scope, token);
-  const invoke = (signal?: AbortSignal) => manager.tool(id, input, signal, 'workbench');
-
-  await assert.rejects(manager.tool(id, input), { code: 'FORBIDDEN' });
-  await assert.rejects(manager.tool(id, { ...input, fields: 'assignee' }, undefined, 'workbench'), { code: 'INVALID_INPUT' });
-  await assert.rejects(broker.get(scope, new AbortController().signal, 'json', { ...input, issueKey: 'old-42?fields=*all' }),
-    { code: 'INVALID_INPUT' });
-  await assert.rejects(broker.get(scope, new AbortController().signal, 'text', input), { code: 'FORBIDDEN' });
-  await assert.rejects(broker.get({ ...scope, endpoint: scope.endpoint.replace('description', 'assignee') },
-    new AbortController().signal, 'json', input), { code: 'NOT_FOUND' });
-  assert.equal(requests, 0);
-
-  const issue = await invoke();
-  assert.deepEqual(issue, {
-    key: 'NEW-42', summary: 'Keep the draft on restart', status: 'In Progress',
-    description: 'Acceptance criteria\n\n2. Keep the draft\n   - After reopening\n3. Show status\n   Use exact wording\n\n' +
-      'Area | Draft\n\n  example <literal>\n',
-  });
-  assert.equal(requests, 1);
-  mode = 'empty';
-  assert.deepEqual(await invoke(), {
-    key: 'NEW-42', summary: 'Keep the draft on restart', status: 'In Progress', description: '',
-  });
-  mode = 'invalid';
-  await assert.rejects(invoke(), { code: 'INVALID_OUTPUT', message: /invalid issue description/ });
-  mode = 'missing';
-  await assert.rejects(invoke(), { code: 'NOT_FOUND' });
-
-  mode = 'slow';
-  const controller = new AbortController();
-  const cancelled = assert.rejects(invoke(controller.signal), { code: 'CANCELLED' });
-  await waitFor(() => Boolean(active));
-  controller.abort();
-  await cancelled;
-  await waitFor(() => Boolean(active?.aborted));
-});
-
-test('credential templates reject authority, partial-segment, and query placeholders', async (context) => {
-  for (const endpoint of ['https://{owner}.example.invalid/repos/{repo}',
-    'https://example.invalid/repos/item-{repo}', 'https://example.invalid/repos/{repo}?x={field}',
-    'https://example.invalid/repos/{repo}?x=a%26b', 'https://example.invalid/repos/{repo}?x=a?y=b',
-    'https://example.invalid/repos/../{repo}']) {
-    const root = await fixture(context, '', (manifest) => {
-      manifest.contributes.tools[0]!.sideEffects = 'read';
-      manifest.credential = { tool: IDs.tool, endpoint, accept: { json: 'application/json', text: 'text/plain' } };
-    });
-    await assert.rejects(discover(root), { code: 'INVALID_MANIFEST' });
-  }
-});
-
-test('discovery rejects incompatible versions and non-namespaced or duplicate IDs', async (context) => {
-  const old = await fixture(context);
-  const file = path.join(old, 'yokai.json');
-  const manifest = JSON.parse(await readFile(file, 'utf8')) as ExtensionManifest;
-  await writeFile(file, JSON.stringify({ ...manifest, sdkVersion: 99 }));
-  await assert.rejects(discover(old), { code: 'INVALID_MANIFEST' });
-
-  const duplicate = await fixture(context, '', (manifest) => {
-    manifest.contributes.views[0]!.id = IDs.command;
-  });
-  await assert.rejects(discover(duplicate), { code: 'INVALID_MANIFEST' });
-  const foreign = await fixture(context, '', (manifest) => {
-    manifest.contributes.commands[0]!.id = 'foreign.extension.command';
-  });
-  await assert.rejects(discover(foreign), { code: 'INVALID_MANIFEST' });
-});
-
-test('discovery rejects traversal and entry symlinks outside the selected folder', async (context) => {
-  const traversal = await fixture(context, '', (manifest) => { manifest.main = '../extension.cjs'; });
-  await assert.rejects(discover(traversal), { code: 'INVALID_MANIFEST' });
-  const outside = await fixture(context);
-  const linked = await fixture(context);
-  await rm(path.join(linked, 'extension.cjs'));
-  await symlink(path.join(outside, 'extension.cjs'), path.join(linked, 'extension.cjs'));
-  await assert.rejects(discover(linked), { code: 'INVALID_MANIFEST' });
-});
-
-test('discovery and trust are lazy, and duplicate extension IDs are rejected', async (context) => {
-  const { manager, children } = harness(context);
-  const candidate = await discover(sampleFolder);
-  assert.deepEqual(manager.snapshot().commands, []);
-  manager.installTrusted(candidate);
-  assert.equal(manager.snapshot().views[0]?.id, IDs.view);
-  assert.equal(children.length, 0);
-  assert.throws(() => manager.installTrusted(candidate), { code: 'DUPLICATE_ID' });
-});
-
-test('sample view, command and echo share one worker and validate tool input', async (context) => {
-  const { manager, children } = harness(context);
-  manager.installTrusted(await discover(sampleFolder));
-  const [view, echo] = await Promise.all([manager.view(IDs.view), manager.tool(IDs.tool, { text: 'hello' })]);
-  assert.deepEqual(echo, { echo: 'hello' });
-  assert.deepEqual(view.blocks[0], { type: 'text', text: 'Greetings sent: 0' });
-  assert.equal(children.length, 1);
-  assert.notEqual(children[0]?.pid, process.pid);
-  assert.deepEqual(await manager.command(IDs.command), { message: 'Hello from Yokai! Greeting 1.' });
-  assert.deepEqual((await manager.view(IDs.view)).blocks[0], { type: 'text', text: 'Greetings sent: 1' });
-  await assert.rejects(manager.tool(IDs.tool, { text: 1 }), { code: 'INVALID_INPUT' });
-  await assert.rejects(manager.tool(IDs.tool, { text: 'hello', extra: true }), { code: 'INVALID_INPUT' });
-  assert.match(manager.snapshot().extensions[0]?.logs[0] ?? '', /activated/);
-});
-
-test('tool output is schema-checked and undeclared view actions are rejected', async (context) => {
-  const { manager } = harness(context);
-  const folder = await fixture(context, `
-    exports.activate = ({commands, tools, views}) => {
-      commands.register('${IDs.command}', () => ({message: 'ready'}));
-      tools.register('${IDs.tool}', () => ({echo: false}));
-      views.register('${IDs.view}', () => ({blocks: [{type: 'command', commandId: 'other.extension.run', label: 'Run'}]}));
-    };
-  `);
-  manager.installTrusted(await discover(folder));
-  await assert.rejects(manager.tool(IDs.tool, { text: 'hello' }), { code: 'INVALID_OUTPUT' });
-  await assert.rejects(manager.view(IDs.view), { code: 'INVALID_OUTPUT' });
-  assert.equal(manager.snapshot().extensions[0]?.status, 'active');
-});
-
-test('unsupported asynchronous schemas fail activation before module execution', async (context) => {
-  const { manager } = harness(context);
-  const folder = await fixture(context, "throw new Error('Extension must not execute')", (manifest) => {
-    manifest.contributes.tools[0]!.inputSchema = { $async: true, type: 'object' };
-  });
-  manager.installTrusted(await discover(folder));
-  await assert.rejects(manager.tool(IDs.tool, {}), { code: 'INVALID_MANIFEST' });
-  assert.equal(manager.snapshot().extensions[0]?.status, 'failed');
-  assert.deepEqual(manager.snapshot().tools, []);
-});
-
-test('disabling during entry verification prevents activation', async (context) => {
-  const { manager, children } = harness(context);
-  manager.installTrusted(await discover(sampleFolder));
-  const command = assert.rejects(manager.command(IDs.command), { code: 'CANCELLED' });
-  const disable = manager.setEnabled(IDs.extension, false);
-  await Promise.all([command, disable]);
-  assert.equal(children.length, 0);
-  assert.equal(manager.snapshot().extensions[0]?.status, 'disabled');
-});
-
-test('disable withdraws contributions immediately, cancels work, and deactivates and disposes', async (context) => {
-  const { manager } = harness(context);
-  const folder = await fixture(context, `
-    let log;
-    exports.activate = (ctx) => {
-      log = ctx.log;
-      ctx.commands.register('${IDs.command}', ({signal}) => new Promise((_, reject) => {
-        signal.addEventListener('abort', () => reject(signal.reason), {once: true});
-        log('started');
-      }));
-      ctx.subscriptions.push({dispose: () => log('disposed')});
-    };
-    exports.deactivate = () => log('deactivated');
-  `, (manifest) => { manifest.contributes.views = []; manifest.contributes.tools = []; });
-  manager.installTrusted(await discover(folder));
-  const inFlight = assert.rejects(manager.command(IDs.command), { code: 'CANCELLED' });
-  await waitFor(() => manager.snapshot().extensions[0]?.logs.includes('started') === true);
-  const stopping = manager.setEnabled(IDs.extension, false);
-  assert.deepEqual(manager.snapshot().commands, []);
-  await assert.rejects(manager.command(IDs.command), { code: 'NOT_FOUND' });
-  await Promise.all([inFlight, stopping]);
-  assert.deepEqual(manager.snapshot().extensions[0]?.logs, ['started', 'deactivated', 'disposed']);
-  assert.equal(manager.snapshot().extensions[0]?.status, 'disabled');
-  await manager.setEnabled(IDs.extension, true);
-  assert.equal(manager.snapshot().commands[0]?.id, IDs.command);
-});
-
-test('an invocation can be cancelled without disabling the host', async (context) => {
-  const { manager } = harness(context);
-  const folder = await fixture(context, `
-    exports.activate = ({commands, log}) => {
-      commands.register('${IDs.command}', ({signal}) => new Promise((_, reject) => {
-        signal.addEventListener('abort', () => { log('aborted'); reject(signal.reason); }, {once: true});
-        log('started');
-      }));
-    };
-  `, (manifest) => { manifest.contributes.views = []; manifest.contributes.tools = []; });
-  manager.installTrusted(await discover(folder));
-  const controller = new AbortController();
-  const result = assert.rejects(manager.command(IDs.command, controller.signal), { code: 'CANCELLED' });
-  await waitFor(() => manager.snapshot().extensions[0]?.logs.includes('started') === true);
-  controller.abort();
-  await result;
-  await waitFor(() => manager.snapshot().extensions[0]?.logs.includes('aborted') === true);
-  assert.equal(manager.snapshot().extensions[0]?.status, 'active');
-});
-
-test('a worker crash removes all its contributions and can be recovered by enabling it', async (context) => {
-  const { manager, children } = harness(context);
-  manager.installTrusted(await discover(sampleFolder));
-  await manager.command(IDs.command);
-  assert.ok(children[0]?.kill());
-  await waitFor(() => manager.snapshot().extensions[0]?.status === 'failed');
-  const snapshot = manager.snapshot();
-  assert.deepEqual([snapshot.commands, snapshot.views, snapshot.tools], [[], [], []]);
-  assert.equal(snapshot.extensions[0]?.error?.code, 'HOST_EXITED');
-  await assert.rejects(manager.command(IDs.command), { code: 'NOT_FOUND' });
-  await manager.setEnabled(IDs.extension, true);
-  assert.deepEqual(await manager.command(IDs.command), { message: 'Hello from Yokai! Greeting 1.' });
-  assert.equal(children.length, 2);
-});
-
-test('malformed RPC and stalled workers are retired and reject pending operations', async () => {
-  for (const expected of ['PROTOCOL', 'TIMEOUT']) {
-    let receive: (value: unknown) => void = () => {};
-    let killed = false;
-    let failure: string | undefined;
-    const host = new Supervisor({
-      send: () => {},
-      kill: () => { killed = true; },
-      onExit: () => {},
-      onMessage: (callback) => { receive = callback; },
-    }, (error) => { failure = error.code; }, () => {});
-    const command = assert.rejects(host.call({ op: 'command', contribution: IDs.command }, undefined, 25), { code: expected });
-    if (expected === 'PROTOCOL') receive({ v: 99, id: 1, kind: 'result', value: null });
-    await command;
-    assert.equal(failure, expected);
-    assert.equal(killed, true);
-  }
-});
-
 function replyingThread(reply = 'Credential rotation verified') {
   return { run: async (_input: unknown, turn: { emitText(chunk: string): void }) => turn.emitText(reply), close: async () => {} };
 }
@@ -3079,7 +2577,6 @@ const everyBlock = [
   { type: 'actions', actions: [{ id: 'save', label: 'Save', style: 'danger',
     confirm: { title: 'Save this?', details: ['main'], button: 'Save' } }] },
   { type: 'columns', main: [{ type: 'text', text: 'Main' }], side: [{ type: 'text', text: 'Side' }] },
-  { type: 'command', commandId: 'example.hello.greet', label: 'Say hello' },
   { type: 'row', gap: 8, padding: 12, margin: 4, blocks: [{ type: 'column', blocks: [{ type: 'row', blocks: [{ type: 'text', text: 'Deep' }] }] }] },
 ];
 
@@ -3117,216 +2614,15 @@ test('view content refuses nesting, duplicates and oversize content', () => {
   for (const [name, blocks] of Object.entries(cases)) assert.equal(viewContent.safeParse({ blocks }).success, false, name);
 });
 
-const actionExtension = `
-  let calls = 0, context;
-  const button = { id: 'save', label: 'Save', args: { n: 1 } };
-  const danger = { id: 'wipe', label: 'Wipe', style: 'danger', confirm: { title: 'Wipe it?', details: ['all'], button: 'Wipe' } };
-  exports.activate = (given) => {
-    context = given;
-    given.commands.register('${IDs.command}', () => ({ message: 'ready' }));
-    given.tools.register('${IDs.tool}', () => ({ echo: '' }));
-    given.views.register('${IDs.view}', {
-      render: ({ folder }) => ({ blocks: [
-        { type: 'text', text: 'Calls ' + calls + ' in ' + folder },
-        { type: 'actions', actions: [button, danger] },
-        { type: 'field', id: 'name', label: 'Name', kind: 'text', value: '' },
-        { type: 'field', id: 'tone', label: 'Tone', kind: 'select', value: 'a', options: [{ value: 'a', label: 'A' }] },
-        { type: 'list', id: 'prs', label: 'Requests', selectable: true, rows: [{ id: '1', title: 'One', actions: [{ id: 'open', label: 'Open', args: 7 }] }] },
-      ] }),
-      action(input) {
-        calls++;
-        if (input.id === 'save' && input.values.name === 'refresh') {
-          for (let i = 0; i < 20; i++) context.views.refresh('${IDs.view}');
-          context.views.refresh('other.extension.view');
-        }
-        if (input.values.name === 'escape') return { open: 'other.extension.view' };
-        if (input.values.name === 'dialog') return { dialog: { title: 'More', blocks: [{ type: 'actions', actions: [{ id: 'inner', label: 'Inner', args: 2 }] }] } };
-        return { message: JSON.stringify(input) };
-      },
-    });
+test('a saved pull requests tab parses, one of the old GitLab extension becomes it and any other is dropped', () => {
+  const saved = (tab: string) => {
+    const parsed = actionSchemas.setWorkspaceFilesState.args.safeParse({ sessionId: randomUUID(), tab, tabs: ['files', tab] });
+    return parsed.success ? parsed.data : undefined;
   };
-`;
-
-function viewRequest(revision: number, action: string, extra: Partial<ViewActionRequest> = {}): ViewActionRequest {
-  return { ref: { action }, dialog: false, revision, values: {}, selected: {}, ...extra };
-}
-
-async function actionManager(context: TestContext, viewChanged?: (id: string) => void) {
-  const { manager } = harness(context, undefined, viewChanged);
-  manager.installTrusted(await discover(await fixture(context, actionExtension)));
-  return manager;
-}
-
-const agree = () => Promise.resolve(true);
-
-test('a view action returns the handler result and reads stored args', async (context) => {
-  const manager = await actionManager(context);
-  const shown = await manager.view(IDs.view, { folder: '/work' });
-  assert.deepEqual(shown.blocks[0], { type: 'text', text: 'Calls 0 in /work' });
-  const saved = await manager.action(IDs.view, viewRequest(shown.revision, 'save', {
-    values: { name: 'Ada' }, selected: { prs: ['1'] },
-  }), { confirm: agree });
-  assert.deepEqual(JSON.parse(saved.message!), { id: 'save', args: { n: 1 }, values: { name: 'Ada' }, selected: { prs: ['1'] } });
-  const opened = await manager.action(IDs.view, viewRequest(shown.revision, 'open', { ref: { action: 'open', row: { list: 'prs', id: '1' } } }), { confirm: agree });
-  assert.equal((JSON.parse(opened.message!) as { args: number }).args, 7);
-  const more = await manager.action(IDs.view, viewRequest(shown.revision, 'save', { values: { name: 'dialog' } }), { confirm: agree });
-  const inner = await manager.action(IDs.view, viewRequest(more.dialog!.revision, 'inner', { dialog: true }), { confirm: agree });
-  assert.equal((JSON.parse(inner.message!) as { args: number }).args, 2);
-});
-
-test('a cancelled confirmation never reaches the extension', async (context) => {
-  const manager = await actionManager(context);
-  const { revision } = await manager.view(IDs.view);
-  const asked: unknown[] = [];
-  const answer = (yes: boolean) => ({ confirm: async (confirmation: unknown) => { asked.push(confirmation); return yes; } });
-  assert.deepEqual(await manager.action(IDs.view, viewRequest(revision, 'wipe'), answer(false)), {});
-  assert.match(((await manager.view(IDs.view)).blocks[0] as { text: string }).text, /^Calls 0/);
-  assert.ok((await manager.action(IDs.view, viewRequest(revision, 'wipe'), answer(true))).message);
-  assert.deepEqual(asked[1], { title: 'Wipe it?', details: ['all'], confirm: 'Wipe', danger: true });
-});
-
-test('a stale or invented action is refused', async (context) => {
-  const manager = await actionManager(context);
-  const { revision } = await manager.view(IDs.view);
-  await assert.rejects(manager.action(IDs.view, viewRequest(revision + 1, 'save'), { confirm: agree }), { code: 'BUSY' });
-  for (const request of [
-    viewRequest(revision, 'drop'),
-    viewRequest(revision, 'open', { ref: { action: 'open', row: { list: 'prs', id: '2' } } }),
-    viewRequest(revision, 'save', { values: { ghost: 'x' } }),
-    viewRequest(revision, 'save', { values: { tone: 'z' } }),
-    viewRequest(revision, 'save', { values: { name: true } }),
-    viewRequest(revision, 'save', { selected: { prs: ['2'] } }),
-    viewRequest(revision, 'save', { values: { name: 'x'.repeat(65_537) } }),
-  ]) await assert.rejects(manager.action(IDs.view, request, { confirm: agree }), { code: 'INVALID_REQUEST' });
-  assert.match(((await manager.view(IDs.view)).blocks[0] as { text: string }).text, /^Calls 0/);
-});
-
-test('function views still work and other views\' targets are refused', async (context) => {
-  const manager = await actionManager(context);
-  const { revision } = await manager.view(IDs.view);
-  await assert.rejects(manager.action(IDs.view, viewRequest(revision, 'save', { values: { name: 'escape' } }), { confirm: agree }), { code: 'INVALID_OUTPUT' });
-
-  const plain = harness(context).manager;
-  plain.installTrusted(await discover(sampleFolder));
-  const shown = await plain.view(IDs.view);
-  await assert.rejects(plain.action(IDs.view, viewRequest(shown.revision, 'save'), { confirm: agree }), { code: 'INVALID_REQUEST' });
-
-  const big = harness(context).manager;
-  big.installTrusted(await discover(await fixture(context, `
-    exports.activate = ({commands, tools, views}) => {
-      commands.register('${IDs.command}', () => ({message: ''}));
-      tools.register('${IDs.tool}', () => ({echo: ''}));
-      views.register('${IDs.view}', () => ({blocks: Array.from({length: 30}, () => ({type: 'text', text: 'x'.repeat(4000)}))}));
-    };
-  `)));
-  await assert.rejects(big.view(IDs.view), { code: 'INVALID_OUTPUT' });
-  assert.equal(big.snapshot().extensions[0]?.status, 'active');
-});
-
-test('refresh is reported for own views only, at most four a second', async (context) => {
-  const changed: string[] = [];
-  const manager = await actionManager(context, (id) => changed.push(id));
-  const { revision } = await manager.view(IDs.view);
-  await manager.action(IDs.view, viewRequest(revision, 'save', { values: { name: 'refresh' } }), { confirm: agree });
-  await setTimeout(150);
-  assert.deepEqual(changed, [IDs.view]);
-  await setTimeout(200);
-  assert.deepEqual(changed, [IDs.view, IDs.view]);
-});
-
-test('a saved extension pane tab parses', () => {
-  const saved = (tab: string) => actionSchemas.setWorkspaceFilesState.args.safeParse({ sessionId: randomUUID(), tab, tabs: ['files', tab] }).success;
-  assert.equal(saved('view:example.hello.side'), true);
-  assert.equal(saved('view:nope'), false);
-});
-
-test('too much to send is refused without stopping the extension', async (context) => {
-  const { manager } = harness(context);
-  manager.installTrusted(await discover(await fixture(context, `
-    exports.activate = ({commands, tools, views}) => {
-      commands.register('${IDs.command}', () => ({message: ''}));
-      tools.register('${IDs.tool}', () => ({echo: ''}));
-      views.register('${IDs.view}', { action: () => ({}), render: () => ({blocks: [
-        {type: 'actions', actions: [{id: 'go', label: 'Go', args: 'a'.repeat(70000)}]},
-        {type: 'field', id: 'note', label: 'Note', kind: 'textarea', value: ''},
-      ]}) });
-    };
-  `)));
-  const { revision } = await manager.view(IDs.view);
-  await assert.rejects(manager.action(IDs.view, viewRequest(revision, 'go', { values: { note: 'x'.repeat(65_000) } }), { confirm: agree }),
-    { code: 'INVALID_REQUEST', message: 'This is too much to send at once.' });
-  assert.equal(manager.snapshot().extensions[0]?.status, 'active');
-});
-
-test('a manifest names programs, never paths', () => {
-  const manifest = { sdkVersion: 1, id: 'fixture.programs', name: 'Programs', version: '1.0.0', main: 'entry.cjs',
-    contributes: { commands: [], views: [], tools: [] } };
-  assert.ok(manifestSchema.safeParse({ ...manifest, programs: ['glab', 'git'] }).success);
-  for (const programs of [['/bin/sh'], ['a b'], ['..'], ['glab', 'glab']]) {
-    assert.equal(manifestSchema.safeParse({ ...manifest, programs }).success, false, programs.join());
-  }
-});
-
-test('only an extension that names programs gets an environment', async (context) => {
-  const folder = await mkdtemp(path.join(tmpdir(), 'yokai-programs-'));
-  context.after(() => rm(folder, { recursive: true, force: true }));
-  await writeFile(path.join(folder, 'glab'), '', { mode: 0o700 });
-  const env = { PATH: folder, HOME: '/home/fixture', HTTPS_PROXY: 'http://proxy.invalid', GLAB_CONFIG_DIR: '/config',
-    GITLAB_TOKEN: 'fixture-token', SECRET: 'no' };
-  assert.deepEqual(await programEnvironment(undefined, env, ['/opt/fixture'], ['/usr/bin']), {});
-  const given = await programEnvironment(['glab'], env, ['/opt/fixture'], ['/usr/bin']);
-  assert.deepEqual(Object.keys(given).sort(), ['GLAB_CONFIG_DIR', 'HOME', 'HTTPS_PROXY', 'PATH']);
-  assert.equal(given.PATH, [folder, '/opt/fixture', '/usr/bin'].join(path.delimiter));
-});
-
-test('a slow view gets longer than a slow activation', async (context) => {
-  const folder = await fixture(context, `exports.activate = ({ views }) => views.register('${IDs.view}',
-    () => new Promise((resolve) => setTimeout(() => resolve({ blocks: [] }), 5500)));`, (manifest) => {
-    manifest.contributes.commands = [];
-    manifest.contributes.tools = [];
-  });
-  const { manager } = harness(context);
-  manager.installTrusted(await discover(folder));
-  assert.deepEqual((await manager.view(IDs.view)).blocks, []);
-});
-
-test('discovery hashes the manifest and the entry', async (context) => {
-  const folder = await fixture(context, 'exports.activate = () => {};');
-  const first = (await discover(folder)).hash;
-  assert.match(first, /^[a-f0-9]{64}$/);
-  assert.equal((await discover(folder)).hash, first);
-  await writeFile(path.join(folder, 'extension.cjs'), 'exports.activate = () => {}; // changed');
-  const second = (await discover(folder)).hash;
-  assert.notEqual(second, first);
-  const manifest = await readFile(path.join(folder, 'yokai.json'), 'utf8');
-  await writeFile(path.join(folder, 'yokai.json'), manifest + '\n');
-  assert.notEqual((await discover(folder)).hash, second);
-});
-
-test('saved trust round trips and a broken file reads as none', async (context) => {
-  const folder = await mkdtemp(path.join(tmpdir(), 'yokai-trust-'));
-  context.after(() => rm(folder, { recursive: true, force: true }));
-  const file = path.join(folder, 'trusted-extensions.json');
-  const entry = { id: 'fixture.one', root: '/one', hash: 'a'.repeat(64), enabled: true };
-  const store = new TrustStore(file);
-  assert.deepEqual(await store.load(), []);
-  await Promise.all([store.save(entry), store.save({ ...entry, id: 'fixture.two' })]);
-  await store.save({ ...entry, enabled: false });
-  await store.remove('fixture.two');
-  assert.deepEqual(await new TrustStore(file).load(), [{ ...entry, enabled: false }]);
-  await writeFile(file, '{ broken');
-  assert.deepEqual(await new TrustStore(file).load(), []);
-});
-
-test('removing an extension frees its id', async (context) => {
-  const folder = await fixture(context, 'exports.activate = () => {};');
-  const { manager } = harness(context);
-  const candidate = await discover(folder);
-  manager.installTrusted(candidate);
-  await manager.remove(IDs.extension);
-  assert.deepEqual(manager.snapshot().extensions, []);
-  manager.installTrusted(candidate);
-  await assert.rejects(manager.remove('fixture.missing'), { code: 'NOT_FOUND' });
+  assert.equal(saved('requests')?.tab, 'requests');
+  assert.deepEqual([saved('view:yokai.gitlab.requests')?.tab, saved('view:yokai.gitlab.requests')?.tabs], ['requests', ['files', 'requests']]);
+  assert.deepEqual([saved('view:example.hello.side')?.tab, saved('view:example.hello.side')?.tabs], [undefined, ['files']]);
+  assert.equal(saved('nope'), undefined);
 });
 
 const newBlocks = [
@@ -3400,18 +2696,6 @@ test('notes, threads, a footer and a refresh time are accepted and checked', () 
   for (const [name, wrong] of Object.entries(refused)) assert.equal(viewContent.safeParse({ blocks: wrong }).success, false, name);
 });
 
-test('turning an extension off is queued at once, so quitting waits for it', async (context) => {
-  const folder = await mkdtemp(path.join(tmpdir(), 'yokai-trust-'));
-  context.after(() => rm(folder, { recursive: true, force: true }));
-  const file = path.join(folder, 'trusted-extensions.json');
-  const store = new TrustStore(file);
-  await store.save({ id: 'fixture.one', root: '/one', hash: 'a'.repeat(64), enabled: true });
-  void store.setEnabled('fixture.one', false);
-  void store.setEnabled('fixture.missing', false);
-  await store.flush();
-  assert.deepEqual((await new TrustStore(file).load()).map(({ id, enabled }) => [id, enabled]), [['fixture.one', false]]);
-});
-
 test('a line of text may carry an icon and a button of its own', () => {
   const blocks = [{ type: 'text', text: 'group/repo', icon: 'folder', actions: [{ id: 'refresh', label: 'Refresh', icon: 'refresh' }] }];
   const content = viewContent.parse({ blocks });
@@ -3433,39 +2717,4 @@ test('the page a row leads to can be left before it arrives', () => {
   assert.throws(() => screens.resolve('view', request('other')));
   const same = { type: 'list', id: 'l', label: 'L', rows: [{ id: 'r', title: 't', open: { id: 'back', page: { title: 't', back: 'back' } } }] };
   assert.equal(viewContent.safeParse({ blocks: [same] }).success, false);
-});
-
-test('an extension asks for a review only when its manifest says so, for a folder it was shown', async (context) => {
-  const asked: { name: string; folder: string }[] = [];
-  let aborted = false;
-  const { manager } = harness(context, undefined, undefined, {
-    list: async () => [{ id: 'mock', label: 'Mock agent' }],
-    close: async () => {},
-    write: async () => assert.fail('Unexpected text request'),
-    async review(name, input, signal) {
-      asked.push({ name, folder: input.folder });
-      signal.addEventListener('abort', () => { aborted = true; });
-      return { findings: [{ level: 'low', file: 'a.ts', title: 't', comment: 'c' }], readCheckout: true };
-    },
-  });
-  const source = reviewSource.replaceAll('${IDs.view}', IDs.view);
-  const quiet = await discover(await fixture(context, source, (manifest) => { manifest.contributes.commands = []; manifest.contributes.tools = []; }));
-  manager.installTrusted(quiet);
-  const press = async (value: string) => {
-    const { revision } = await manager.view(IDs.view, { folder: '/work' });
-    return manager.action(IDs.view, { ref: { action: value }, dialog: false, revision, values: {}, selected: {} }, { folder: '/work', confirm: async () => true });
-  };
-  await assert.rejects(press('go'), { code: 'FORBIDDEN' });
-  assert.equal(asked.length, 0);
-  await manager.remove(quiet.manifest.id);
-
-  const allowed = await discover(await fixture(context, source, (manifest) => {
-    manifest.reviews = true; manifest.contributes.commands = []; manifest.contributes.tools = [];
-  }));
-  manager.installTrusted(allowed);
-  assert.deepEqual(await press('go'), { message: 'Mock agent 1' });
-  assert.deepEqual(asked, [{ name: allowed.manifest.name, folder: '/work' }]);
-  await assert.rejects(press('elsewhere'), { code: 'FORBIDDEN' });
-  assert.equal(asked.length, 1);
-  assert.equal(aborted, false);
 });

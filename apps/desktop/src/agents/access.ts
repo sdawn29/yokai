@@ -45,7 +45,7 @@ function inside(file: string, roots: readonly string[]) {
 
 /** Whether Yokai answers for the person. Auto is left to the agent, so what it still sends is asked. */
 export function approvesWithoutAsking(access: AccessLevel, subject: ApprovalSubject | undefined, roots: readonly string[]) {
-  // Plans are always shown, and Yokai's own extension tools ask at every level.
+  // Plans are always shown, and Yokai's own tools ask at every level.
   if (subject === 'plan' || subject === 'tool') return false;
   if (access === 'full') return true;
   return access === 'edit' && typeof subject === 'object' && subject.edits.length > 0 &&

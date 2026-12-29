@@ -49,13 +49,13 @@ Yokai is a desktop app for working with AI agents. It drives the agents already 
 - [Worktrees](worktrees.md): isolated copies, merging and cleaning up.
 - [Terminal](terminal.md)
 - [Browser](browser.md): shared by you and your agents.
-- [GitLab merge requests](gitlab.md): read, review with an agent, comment, approve, create.
+- [Pull requests on GitHub and GitLab](pull-requests.md): read, review with an agent, comment, approve, create.
 
 ### Agents and tools
 
 - [Providers](providers.md): what each agent supports, side by side.
 - [Claude Code](providers-claude.md) · [Codex](providers-codex.md) · [Grok Build](providers-grok.md) · [Cursor](providers-cursor.md) · [Local models](providers-local-models.md)
-- [MCP servers](mcp-servers.md): connect GitHub, Jira and other tools.
+- [MCP servers](mcp-servers.md): connect Jira, databases and other tools.
 - [Asking about Yokai](ask-about-yokai.md): agents can look things up in this guide.
 
 ### Make it yours

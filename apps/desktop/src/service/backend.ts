@@ -3,7 +3,7 @@ import { loadMcp, onMcpChange, stopMcp } from './mcp';
 import path from 'node:path';
 import { removeLeftoverReviews } from '../projects/review-checkout';
 import { agents, createAgents, desktopState, history, savedHistoryError, relay } from './agents';
-import { credentialPrompts, credentialWrite, manager, restoreExtensions, reviews, trust } from './extensions';
+import { pullRequests, reviews } from './git-providers';
 import { attachHost } from './host';
 import type { DesktopState, Host } from './host';
 import { launch } from './launch';
@@ -53,7 +53,6 @@ let unattended = false;
 export function startUnattended() {
   if (unattended) return;
   unattended = true;
-  void restoreExtensions().catch(() => log('Trusted extensions could not be loaded.'));
   watchForUpdates();
 }
 
@@ -69,13 +68,13 @@ export async function stop() {
   startQuitting();
   stopMcp();
   detachHost?.();
-  credentialPrompts.abort();
   terminals.dispose();
+  pullRequests.close();
   // Its agent is ended and its copy removed before the service goes, but quitting does not hang on it.
   const reviewsClosed = Promise.race([reviews.close(), new Promise((resolve) => { setTimeout(resolve, 5_000).unref(); })]);
   await Promise.allSettled([
-    reviewsClosed, cancelOperations(true), manager.shutdown(), setup.dispose().then(() => settings.flush()),
-    preferences.flush(), trust.flush(), credentialWrite, remote.close(), relay.close(),
+    reviewsClosed, cancelOperations(true), setup.dispose().then(() => settings.flush()),
+    preferences.flush(), remote.close(), relay.close(),
   ]);
   save();
 }

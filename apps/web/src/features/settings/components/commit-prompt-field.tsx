@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { defaultCommitPrompt, preferenceLimits } from '@yokai/workbench-contract';
 import { Button, Textarea, Notice, UndoIcon } from '@yokai/ui';
 import { usePreferences, useSetPreferences } from '../../../app/preferences';
-import { SettingSection } from './rows';
+import { SettingCard, SettingSection } from './rows';
 
 /** The default is shown as text to edit. Saving it unchanged, or nothing, keeps following the default. */
 export function CommitPromptField() {
@@ -19,11 +19,9 @@ export function CommitPromptField() {
 
   return <SettingSection label="Commit messages" id="settings-commit" note="Used when the agent writes one. Sent with the changes you checked."
     action={commitPrompt && <Button variant="secondary" onClick={() => { setDraft(undefined); save.mutate({ commitPrompt: '' }); }}><UndoIcon size={16} />Use the default</Button>}>
-    <div className="grid py-2">
-      <Textarea aria-label="Commit message prompt" rows={4} maxLength={preferenceLimits.commitPrompt} value={draft ?? saved} onValueChange={setDraft}
-        onBlur={() => { if (draft !== undefined) store(draft); }} />
-      {save.error ? <Notice form="line">{save.error.message}</Notice>
-        : <p role="status" className="text-xs not-empty:pt-1 text-subtle">{draft !== undefined && draft !== saved && 'Saved when you leave the field.'}</p>}
-    </div>
+    <SettingCard><Textarea aria-label="Commit message prompt" className="block w-full rounded-none! px-4!" rows={4} maxLength={preferenceLimits.commitPrompt} value={draft ?? saved} onValueChange={setDraft}
+      onBlur={() => { if (draft !== undefined) store(draft); }} /></SettingCard>
+    {save.error ? <Notice form="line">{save.error.message}</Notice>
+      : <p role="status" className="text-xs empty:absolute text-subtle">{draft !== undefined && draft !== saved && 'Saved when you leave the field.'}</p>}
   </SettingSection>;
 }

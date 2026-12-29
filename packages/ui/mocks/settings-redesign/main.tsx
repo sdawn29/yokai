@@ -1,4 +1,5 @@
-// Settings with 11 pages instead of 13 and flat groups. A keeps pages, with each group's name beside its rows. B is one page the sidebar outlines.
+// Settings with 11 pages instead of 13 and flat groups. A is what the app has, each group's name beside its rows.
+// C and D are one column of rounded cards. In C a provider opens in place; D keeps the provider list beside the details, in one card.
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { YokaiMark } from '../../../../apps/web/src/app/yokai-mark';
@@ -10,15 +11,14 @@ import {
 } from '../../src';
 import { changedValues, defaults, pages, sections, useContent } from './content';
 import type { Ask, PageId, Values } from './content';
-import { Groups } from './parts';
-import type { Group } from './parts';
+import { CardGroups, Groups } from './parts';
+import type { Design, Group } from './parts';
 import type { State } from './providers';
 import './style.css';
 
-const designs = [{ value: 'a', label: 'A · Pages' }, { value: 'b', label: 'B · One page' }] as const;
+const designs = [{ value: 'c', label: 'C · One column' }, { value: 'd', label: 'D · Cards, split providers' }, { value: 'a', label: 'A · Today' }] as const;
 const states = [{ value: 'normal', label: 'Normal' }, { value: 'first', label: 'First run' }, { value: 'failed', label: 'Failed' }] as const;
 const themes = [{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }] as const;
-type Design = (typeof designs)[number]['value'];
 const order = sections.flatMap(({ ids }) => ids);
 
 function find(content: Record<PageId, Group[]>, query: string) {
@@ -39,14 +39,13 @@ function Settings({ design, state, values, onValues, say }: { design: Design; st
   const [seeds, setSeeds] = useState({ dark: themePresets[0]!.dark, light: themePresets[0]!.light });
   const scroller = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
-  const jumped = useRef(false);
   const system: ThemeMode = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   const mode = values.theme === 'system' ? system : values.theme as ThemeMode;
   const seed = seeds[mode];
-  const content = useContent({ values, set: (patch) => onValues({ ...values, ...patch }), state, say, ask: setQuestion, mode, seed, setSeed: (next) => setSeeds({ ...seeds, [mode]: next }) });
+  const content = useContent({ design, values, set: (patch) => onValues({ ...values, ...patch }), state, say, ask: setQuestion, mode, seed, setSeed: (next) => setSeeds({ ...seeds, [mode]: next }) });
   const needle = query.trim();
   const found = needle ? find(content, needle) : undefined;
-  const shown = found ?? (design === 'a' ? [page] : order).map((id) => ({ page: id, groups: content[id] }));
+  const shown = found ?? [page].map((id) => ({ page: id, groups: content[id] }));
 
   useEffect(() => {
     document.documentElement.dataset.theme = mode;
@@ -61,39 +60,11 @@ function Settings({ design, state, values, onValues, say }: { design: Design; st
     window.addEventListener('keydown', focus);
     return () => window.removeEventListener('keydown', focus);
   }, []);
-  // Runs after the search has given the page back its sections.
-  useEffect(() => {
-    if (needle) return;
-    jumped.current = true;
-    if (design === 'a') scroller.current?.scrollTo(0, 0);
-    else jump(page);
-    const settled = setTimeout(() => { jumped.current = false; }, 100);
-    return () => clearTimeout(settled);
-    // Scrolling marks a page too, and must not scroll again.
-  }, [design, needle, open]);
-
-  /** Moves only the page's own scroller; scrollIntoView would move the window around it too. */
-  function jump(next: PageId) {
-    const box = scroller.current;
-    const target = box?.querySelector(`[data-page="${next}"]`);
-    if (box && target) box.scrollTop += target.getBoundingClientRect().top - box.getBoundingClientRect().top - 24;
-  }
   function go(next: PageId) {
     setPage(next);
     setQuery('');
     setOpen(undefined);
-    if (design === 'a') { scroller.current?.scrollTo(0, 0); return; }
-    jumped.current = true;
-    jump(next);
-    setTimeout(() => { jumped.current = false; }, 100);
-  }
-  function follow() {
-    const box = scroller.current;
-    if (design === 'a' || needle || jumped.current || !box) return;
-    const top = box.getBoundingClientRect().top + 96;
-    const passed = [...box.querySelectorAll<HTMLElement>('[data-page]')].filter((section) => section.getBoundingClientRect().top <= top);
-    const next = passed.at(-1)?.dataset.page as PageId | undefined;
-    if (next && next !== page) setPage(next);
+    scroller.current?.scrollTo(0, 0);
   }
 
   return <div className="settings-window" data-open={open}>
@@ -125,8 +96,8 @@ function Settings({ design, state, values, onValues, say }: { design: Design; st
         <span className="text-muted">Settings</span><ChevronRightIcon size={12} className="text-subtle" /><span className="font-semibold">{needle ? 'Search' : pages[page].title}</span>
       </header>
       {state === 'failed' && <Notice form="strip" title="Settings could not be saved." actions={<Button variant="secondary" onClick={() => say('Saves again')}>Try again</Button>}>Yokai could not write to its data folder.</Notice>}
-      <div ref={scroller} onScroll={follow} className="min-h-0 flex-1 overflow-y-auto">
-        <div className={`page-content @container ${design === 'b' ? 'gap-12!' : ''}`}>
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
+        <div className="page-content @container">
           {needle && <PageHeading title={`Results for “${needle}”`} />}
           {found?.length === 0 && <EmptyState icon={<SearchIcon size={16} />} title="No setting matches" description="Try a shorter word." />}
           {shown.map(({ page: id, groups }) => <div key={id} data-page={id} className="grid min-w-0 scroll-mt-6 gap-4">
@@ -134,7 +105,7 @@ function Settings({ design, state, values, onValues, say }: { design: Design; st
               <IconButton label={`Open ${pages[id].title}`} onClick={() => go(id)}><ChevronRightIcon size={16} /></IconButton></div>
               : <PageHeading title={pages[id].title} description={pages[id].about}
                 actions={id === 'projects' && <Button variant="secondary" onClick={() => say('Opens New project')}>New project</Button>} />}
-            <div className="settings-groups"><Groups groups={groups} beside={design === 'a'} prefix={id} /></div>
+            {design === 'a' ? <div className="settings-groups"><Groups groups={groups} prefix={id} /></div> : <div className="grid min-w-0 gap-6"><CardGroups groups={groups} prefix={id} /></div>}
           </div>)}
         </div>
       </div>
@@ -145,7 +116,7 @@ function Settings({ design, state, values, onValues, say }: { design: Design; st
 }
 
 function App() {
-  const [design, setDesign] = useState<Design>('a');
+  const [design, setDesign] = useState<Design>('c');
   const [state, setState] = useState<State>('normal');
   const [values, setValues] = useState(changedValues);
   const [said, setSaid] = useState('');

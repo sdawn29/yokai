@@ -2,7 +2,7 @@
 
 ## What the agent did
 
-Tool calls appear where they happened, folded into one line such as **Edited 2 files, ran 1 command, used Jira**. What changed comes first, and at most three things are named. Open a line for each call, its files, command, output or diff. Reasoning shows only when the agent reports it.
+Tool calls appear where they happened, folded into one line such as **Edited 2 files, ran 1 command, used Jira**. What changed comes first, and at most three things are named. Open a line for a card that lists each call, then open a call for its files, command, output or diff. Reasoning shows only when the agent reports it.
 
 Rows read the same for every agent: what it did, to what, where, and what came back, such as **Searched for** `shared.db` in src, 2 matches. A failed call shows its reason. Reads, searches and listings in a row fold into one row, as do three or more edits, commands or tool calls. Open the row to see each one.
 

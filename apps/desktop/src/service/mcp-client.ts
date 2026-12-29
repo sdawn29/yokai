@@ -8,14 +8,15 @@ import { ErrorCode, McpError, ToolListChangedNotificationSchema } from '@modelco
 import { fitsJsonBudget } from '../shared/validation';
 import { agentToolLimits } from '../config/constants';
 import { appLimits, jsonSchema, mcpApp, mcpFields, mcpVariables, resolveMcpValue } from '@yokai/workbench-contract';
-import type { McpRecord, Workbench } from '@yokai/workbench-contract';
+import type { McpRecord } from '@yokai/workbench-contract';
+import type { AgentTool } from '../agents/agent-tools';
 import { ToolError } from '../agents/agent-tools';
 import type { AppPage, ToolRegistry } from '../agents/agent-tools';
 import { account, guardedFetch, oauth, vault } from './mcp-auth';
 import { programPath } from './login-path';
 
 export type Scope = { project?: string; thread?: string };
-type Tool = Workbench['tools'][number] & { upstream: string; page?: string };
+type Tool = AgentTool & { upstream: string; page?: string };
 const appType = 'text/html;profile=mcp-app';
 /** What tells a server that its tools may bring a page with them. */
 const capabilities = { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [appType] } } };

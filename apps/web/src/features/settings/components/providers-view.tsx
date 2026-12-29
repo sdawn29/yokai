@@ -1,7 +1,9 @@
-import { Link } from '@tanstack/react-router';
+import { useNavigate } from '@tanstack/react-router';
 import { agentProviderNames, externalAgentProvider, offeredNativeAgents } from '@yokai/workbench-contract';
 import type { ProviderId, SettingsSnapshot } from '@yokai/workbench-contract';
-import { Button, PageHeading, StatusLabel, Notice } from '@yokai/ui';
+import {
+  Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger, Button, ChevronRightIcon, PageHeading, StatusLabel, Notice,
+} from '@yokai/ui';
 import { paths } from '../../../config/constants';
 import { AgentLogo } from '../../sessions';
 import { useSetup, useSetupAction } from '../data/settings-queries';
@@ -9,8 +11,8 @@ import type { SettingsChange } from '../data/settings-queries';
 import { isReady, providerStatus } from '../model/provider-status';
 import { checkedText } from '../model/checked-text';
 import { useSettingGroups } from '../data/use-setting-groups';
-import { SettingRows, SettingSection, SettingSections } from './rows';
-import { ProviderDetail } from './provider-detail';
+import { SettingCard, SettingRows, SettingSection, SettingSections } from './rows';
+import { about, ProviderDetail } from './provider-detail';
 
 const groups = [
   { label: 'Agents', panel: 'external', ids: externalAgentProvider.options },
@@ -18,15 +20,16 @@ const groups = [
 ] as const;
 const offered = groups.filter(({ ids }) => ids.length > 0);
 
-/** Every provider in one list, with the selected one beside it. */
+/** Every provider in one list. The one in the address is open in its place. */
 export function ProvidersView({ settings, selected, busy, saved, error, onChange }: {
   settings: SettingsSnapshot;
-  selected: ProviderId;
+  selected?: ProviderId;
   busy: boolean;
   saved: boolean;
   error?: string;
   onChange(change: SettingsChange): void;
 }) {
+  const navigate = useNavigate();
   const query = useSetup();
   const setup = query.data;
   const check = useSetupAction();
@@ -42,28 +45,35 @@ export function ProvidersView({ settings, selected, busy, saved, error, onChange
     {[error, query.error?.message, check.error?.message].map((message) => message &&
       <Notice key={message}>{message}</Notice>)}
     <SettingSections>
-      <SettingSection label="Agents and models" id="settings-providers" hideLabel>
-        <div className="grid min-w-0 @2xl:grid-cols-[12rem_minmax(0,1fr)]">
-          <nav aria-label="Providers" className="grid content-start -mx-2 gap-4 py-3 @2xl:me-0 @2xl:pe-4">
-            {offered.map(({ label, panel, ids }) => <div key={panel} className="grid gap-0.5">
-              {offered.length > 1 && <h3 className="ui-group-label px-2 py-1">{label}</h3>}
-              {ids.map((id) => {
-                const status = providerStatus(settings, setup, id);
-                return <Link key={id} to={paths.settings} search={{ panel, provider: id }} resetScroll={false}
-                  aria-current={selected === id ? 'true' : undefined}
-                  className="flex min-h-12 min-w-0 items-center gap-3 rounded-control px-2 py-1 text-ink no-underline hover:bg-raised aria-[current]:bg-selected">
-                  <AgentLogo provider={id} size={16} />
-                  <span className="grid min-w-0">
-                    <span className="text-ui font-medium">{agentProviderNames[id]}</span>
-                    <span aria-hidden="true" className="text-xs tabular-nums"><StatusLabel indicator={status.indicator}>{status.label}</StatusLabel></span>
-                  </span>
-                </Link>;
-              })}
-            </div>)}
-          </nav>
-          <ProviderDetail key={selected} provider={selected} settings={settings} setup={setup} busy={busy} saved={saved} onChange={onChange} />
-        </div>
-      </SettingSection>
+      {offered.map(({ label, panel, ids }) => <SettingSection key={panel} label={label} id={`settings-${panel}`} hideLabel={offered.length === 1}>
+        <SettingCard>
+          <Accordion value={selected ? [selected] : []} className="w-full max-w-none border-0" onValueChange={(open) => {
+            const provider = ids.find((id) => open.includes(id));
+            void navigate({ to: paths.settings, search: provider ? { panel, provider } : { panel: 'providers' }, resetScroll: false, replace: true });
+          }}>
+            {ids.map((id) => {
+              const status = providerStatus(settings, setup, id);
+              return <AccordionItem key={id} value={id} className="border-0 not-first:rule-t">
+                <AccordionHeader>
+                  <AccordionTrigger aria-label={agentProviderNames[id]} aria-description={status.label}
+                    className="group flex min-h-12 w-full min-w-0 items-center gap-3 rounded-none px-4 py-2 text-start text-ink hover:bg-raised after:hidden">
+                    <AgentLogo provider={id} size={16} />
+                    <span className="grid min-w-0 flex-1">
+                      <span className="text-ui font-medium">{agentProviderNames[id]}</span>
+                      <span className="text-xs font-normal text-muted">{about[id]}</span>
+                    </span>
+                    <span className="shrink-0 text-xs font-normal tabular-nums"><StatusLabel indicator={status.indicator}>{status.label}</StatusLabel></span>
+                    <ChevronRightIcon size={12} className="shrink-0 text-subtle transition-transform group-aria-expanded:rotate-90 motion-reduce:transition-none" />
+                  </AccordionTrigger>
+                </AccordionHeader>
+                <AccordionPanel className="p-0 text-ink">
+                  <ProviderDetail provider={id} settings={settings} setup={setup} busy={busy} saved={saved} onChange={onChange} />
+                </AccordionPanel>
+              </AccordionItem>;
+            })}
+          </Accordion>
+        </SettingCard>
+      </SettingSection>)}
       <SettingSection label="Updates" id="settings-updates">
         <SettingRows rows={[...updates, {
           id: 'versions', label: 'Provider versions', description: <span role="status">{checked}</span>,

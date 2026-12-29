@@ -46,7 +46,7 @@ import { launch } from './launch';
 import {
   dataFolder, ensureSettingsWritable, folderTrust, logFolder, preferences, projects, quitting, selectFolders, settings, storage, worktreeFolder, cloneFolder } from './runtime';
 import { manageMcp } from './mcp';
-import { enableGitLab, manager, removeExtension, setExtensionEnabled, savedTokens, updateExtensionCredential, readView, runViewAction } from './extensions';
+import { pullRequests, requestsFolder } from './git-providers';
 import { catalogs, knownCatalog, nativeProvider, requestedModel, requireExternalProvider } from './providers';
 import { loadCatalog } from './model-catalogs';
 import { agentFeed, agents, applyPreferences, history, showNotification, relay } from './agents';
@@ -117,7 +117,7 @@ const own: IpcHandlers = {
     await agents.releaseFolder(folder);
     return folderTrust.list();
   },
-  getAppInfo: async () => ({ version: launch().version, dataBytes: await folderBytes(dataFolder), savedTokens: await savedTokens() }),
+  getAppInfo: async () => ({ version: launch().version, dataBytes: await folderBytes(dataFolder) }),
   showFolder: async ({ target }) => {
     const folder = target === 'data' ? dataFolder : logFolder;
     await mkdir(folder, { recursive: true });
@@ -649,20 +649,10 @@ const own: IpcHandlers = {
   stopAgentTurn: async (args) => { agents.stop(args); return null; },
   answerAgentApproval: async (args) => { agents.answer(args); return null; },
   answerAgentQuestion: async (args) => { agents.answerQuestion(args); return null; },
-  snapshot: async () => manager.snapshot(),
   mcp: manageMcp,
-  enableGitLab,
-  setEnabled: async ({ id, enabled }) => {
-    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
-    await setExtensionEnabled(id, enabled);
-    return null;
-  },
-  removeExtension,
-  updateExtensionCredential,
-  command: ({ id, requestId }) => run(requestId, (signal) => manager.command(id, signal)),
-  view: ({ id, scope, requestId }) => run(requestId, (signal) => readView(id, scope, signal)),
-  viewAction: ({ id, scope, request, requestId }) => run(requestId, (signal) => runViewAction(id, scope, request, signal)),
-  tool: ({ id, requestId, input }) => run(requestId, (signal) => manager.tool(id, input, signal, 'workbench')),
+  readPullRequests: ({ scope, requestId }) => run(requestId, async (signal) => pullRequests.view(await requestsFolder(scope), signal)),
+  runPullRequestAction: ({ scope, request, requestId }) =>
+    run(requestId, async (signal) => pullRequests.action(await requestsFolder(scope), request, signal)),
   cancel: async ({ requestId }) => {
     operations.get(requestId)?.abort();
     return null;

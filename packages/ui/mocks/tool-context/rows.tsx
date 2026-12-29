@@ -1,4 +1,4 @@
-// The approved tool rows and groups (A · Phases).
+// The tool rows and groups the app has today (A · Phases). The cards reuse their words.
 import type { ReactNode } from 'react';
 import {
   ChevronRightIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, ComposeIcon, FileTextIcon, FileTypeIcon, FolderIcon, GlobeIcon, PlugIcon, SearchIcon,
@@ -34,35 +34,50 @@ export const Detail = ({ text }: { text?: string }) => text && <pre tabIndex={0}
 const files = ['read', 'edit', 'delete'];
 const plain = ['tool', 'agent', 'web'];
 
-/** What it did, to what, where, and what came back. The place gives way first, then the subject. */
-export function Row({ call }: { call: Call }) {
+/** What it did, to what and where. The place gives way first, then the subject. */
+export function RowLabel({ call }: { call: Call }) {
   const { say, status } = call;
   const Icon = icons[say.action];
-  const failed = status === 'failed';
-  const running = status === 'in_progress';
   const words = say.purpose ? sentence(say.purpose) : undefined;
-  return <Fold open={failed || (running && Boolean(call.command))} label={<>
-    <Icon size={16} className={`shrink-0 ${failed ? 'text-danger' : 'text-subtle'}`} />
-    <span className={`shrink-0 ${running ? 'activity-shimmer' : ''}`}>{words ?? verb(call)}</span>
+  return <>
+    <Icon size={16} className={`shrink-0 ${status === 'failed' ? 'text-danger' : 'text-subtle'}`} />
+    <span className={`shrink-0 ${status === 'in_progress' ? 'activity-shimmer' : ''}`}>{words ?? verb(call)}</span>
     {files.includes(say.action) && <FileTypeIcon path={say.subject} />}
     <span title={say.subject} className={`min-w-0 truncate ${words ? 'text-subtle' : 'text-ink'} ${plain.includes(say.action) ? '' : 'font-mono'}`}>{say.subject}</span>
     {say.place && <span title={say.place} className="min-w-0 shrink-[8] truncate text-subtle">{say.action === 'tool' ? 'from' : say.action === 'agent' ? 'with' : 'in'} {say.place}</span>}
-    <Counts calls={[call]} />
-    {failed ? <span className="min-w-0 max-w-[45%] shrink-0 truncate"><StatusLabel indicator="failed">{say.result}</StatusLabel></span>
-      : say.result && <span title={say.result} className="max-w-[35%] shrink-0 truncate tabular-nums text-subtle">{say.result}</span>}
-  </>}>{say.detail && <Detail text={say.detail} />}</Fold>;
+  </>;
 }
 
-export function Group({ calls, open }: { calls: Call[]; open?: boolean }) {
+/** What came back. */
+export function RowResult({ call }: { call: Call }) {
+  const { say, status } = call;
+  return <>
+    <Counts calls={[call]} />
+    {status === 'failed' ? <span className="min-w-0 max-w-[45%] shrink-0 truncate"><StatusLabel indicator="failed">{say.result}</StatusLabel></span>
+      : say.result && <span title={say.result} className="max-w-[35%] shrink-0 truncate tabular-nums text-subtle">{say.result}</span>}
+  </>;
+}
+
+/** A command that runs or failed starts open. */
+export const startsOpen = ({ status, command }: Call) => status === 'failed' || (status === 'in_progress' && Boolean(command));
+
+export function Row({ call }: { call: Call }) {
+  return <Fold open={startsOpen(call)} label={<><RowLabel call={call} /><RowResult call={call} /></>}>{call.say.detail && <Detail text={call.say.detail} />}</Fold>;
+}
+
+export function GroupLabel({ calls }: { calls: Call[] }) {
   const phase = phaseOf(calls[0]!);
   const Icon = phaseIcons[phase];
   const reads = calls.filter(({ say }) => say.action === 'read');
   const names = subjects(phase === 'explore' && reads.length ? reads : calls);
-  return <Fold open={open} label={<>
+  return <>
     <Icon size={16} className="shrink-0 text-subtle" />
     <span className="shrink-0">{sentence(phaseWords(phase, calls))}</span>
     <span className={`min-w-0 truncate text-subtle ${plain.includes(calls[0]!.say.action) ? '' : 'font-mono'}`}>{names.slice(0, 2).join(', ')}</span>
     {names.length > 2 && <span className="shrink-0 text-caption text-subtle">+{names.length - 2} more</span>}
-    <Counts calls={calls} />
-  </>}><ul className={thread}>{calls.map((call) => <li key={call.id}><Row call={call} /></li>)}</ul></Fold>;
+  </>;
+}
+
+export function Group({ calls }: { calls: Call[] }) {
+  return <Fold label={<><GroupLabel calls={calls} /><Counts calls={calls} /></>}><ul className={thread}>{calls.map((call) => <li key={call.id}><Row call={call} /></li>)}</ul></Fold>;
 }

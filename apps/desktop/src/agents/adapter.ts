@@ -8,8 +8,8 @@ import type { ApprovalSubject } from './access';
 export type ExternalTextTask = 'title' | 'summary' | 'review' | 'write';
 
 /**
- * How a one-off run is held back. `locked` turns off what a sandbox does not reach, as for text an extension
- * or someone else's code supplies. Only a review reads code.
+ * How a one-off run is held back. `locked` turns off what a sandbox does not reach, as for text
+ * someone else wrote. Only a review reads code.
  */
 export const lockdown = (purpose: ExternalTextTask | undefined) =>
   ({ textOnly: Boolean(purpose), locked: purpose === 'review' || purpose === 'write', readsCode: purpose === 'review' });

@@ -20,14 +20,9 @@ export const agentHistoryStorage = {
 
 export const desktopLimits = {
   rendererOperations: 32,
-  snapshotDelayMs: 25,
   agentUpdateDelayMs: 50,
-  hostCallMs: 5000,
-  /** A view may read from a network. */
+  /** The Pull requests tab may read from a network. */
   viewCallMs: 30_000,
-  credentialToolMs: 12_000,
-  credentialToolCalls: 3,
-  hostDisposalMs: 750,
 } as const;
 
 /** Hash routing changes the location within the trusted document. */

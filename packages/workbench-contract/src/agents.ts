@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { contributionId } from './basics';
 import { projectId } from './projects';
 import { workspaceBrowserTabs } from './browser';
 import { workspaceTerminalTabs } from './terminal';
@@ -38,7 +37,7 @@ export const workspacePaneWidth = { min: 214, max: 1600 } as const;
 /** The side pane can hold several Files tabs, each showing its own file. */
 export const workspaceFilesTabs = ['files', 'files-2', 'files-3', 'files-4', 'files-5', 'files-6', 'files-7', 'files-8'] as const;
 export type WorkspaceFilesTab = (typeof workspaceFilesTabs)[number];
-export const workspacePaneTabs = ['changes', 'subagents', ...workspaceFilesTabs, ...workspaceTerminalTabs, ...workspaceBrowserTabs] as const;
+export const workspacePaneTabs = ['changes', 'subagents', 'requests', ...workspaceFilesTabs, ...workspaceTerminalTabs, ...workspaceBrowserTabs] as const;
 export const viewedChangesLimit = 200;
 export function isFilesTab(tab: string | undefined): tab is WorkspaceFilesTab {
   return (workspaceFilesTabs as readonly (string | undefined)[]).includes(tab);
@@ -365,11 +364,11 @@ export type WorkspaceChanges = z.infer<typeof workspaceChanges>;
 const workspaceScroll = z.strictObject({ top: z.int().min(0).max(10_000_000), left: z.int().min(0).max(10_000_000) });
 export type WorkspaceScroll = z.infer<typeof workspaceScroll>;
 const workspaceSelection = z.strictObject({ path: workspacePath, line: fileLine.optional(), scroll: workspaceScroll.optional() });
-/** A pane tab is built in, or shows an extension's view. */
-export const workspacePaneTab = z.union([z.enum(workspacePaneTabs), z.templateLiteral(['view:', contributionId])]);
-export const paneViewLimit = 8;
-/** The view a pane tab shows, or nothing for a built-in tab. */
-export const viewOfTab = (tab: string) => tab.startsWith('view:') ? tab.slice(5) : undefined;
+export const workspacePaneTab = z.enum(workspacePaneTabs);
+/** Threads saved while Yokai had extensions name their tabs `view:`. The GitLab one is Pull requests now, and any other is gone. */
+const savedTab = (tab: unknown) => typeof tab !== 'string' || !tab.startsWith('view:') ? tab : tab === 'view:yokai.gitlab.requests' ? 'requests' : undefined;
+const savedTabs = (tabs: unknown) => Array.isArray(tabs) && tabs.some((tab) => savedTab(tab) !== tab)
+  ? [...new Set(tabs.map(savedTab).filter((tab) => tab !== undefined))] : tabs;
 export type WorkspacePaneTab = z.infer<typeof workspacePaneTab>;
 const changesSource = z.enum(['turn', 'uncommitted', 'base', 'history']).optional();
 /** `mark` stands for the file's diff as it was when read, so a further edit makes it unread again. */
@@ -379,9 +378,9 @@ const changesState = z.object({ source: changesSource, viewed: z.array(z.strictO
 export type ChangesState = z.infer<typeof changesState>;
 const workspaceFilesState = z.strictObject({
   open: z.boolean().optional(),
-  tab: workspacePaneTab.optional(),
-  tabs: z.array(workspacePaneTab).max(workspacePaneTabs.length + paneViewLimit)
-    .refine((tabs) => new Set(tabs).size === tabs.length).optional(),
+  tab: z.preprocess(savedTab, workspacePaneTab.optional()).optional(),
+  tabs: z.preprocess(savedTabs, z.array(workspacePaneTab).max(workspacePaneTabs.length)
+    .refine((tabs) => new Set(tabs).size === tabs.length).optional()).optional(),
   treeHidden: z.boolean().optional(),
   /** The files of the further Files tabs. The first tab's is `file`. */
   tabFiles: z.partialRecord(z.enum(workspaceFilesTabs), workspaceSelection).optional(),

@@ -8,7 +8,7 @@ import { summarizeCalls, tellingPhase } from '../call-groups';
 import { CallOutcome, Timeline } from './activity-timeline';
 import { Clock, formatDuration, isWaiting, Spirit } from './live-status';
 import { PlanSteps } from './plan-steps';
-import { Chevron, DetailsBlock, detailsBox, Disclosure, LineCounts, phaseIcons, thread, ToolLabel, ToolRow } from './tool-row';
+import { CardLine, cardList, Chevron, DetailsBlock, detailsCard, Disclosure, LineCounts, logCard, phaseIcons, ToolLabel, ToolRow } from './tool-row';
 import type { DisclosureTarget, OpenToolFile } from './tool-row';
 
 const approvalLabels = {
@@ -44,7 +44,7 @@ function describeTurn({ toolCalls, droppedToolCalls, plan, elapsedMs }: AgentTur
     : elapsedMs >= timedTurnMs ? `Thought for ${formatDuration(elapsedMs)}` : 'Thought briefly' };
 }
 
-/** The work between two pieces of a reply as one line, which opens to a bare log. */
+/** The work between two pieces of a reply as one line, which opens an outlined card under it. */
 export function TurnActivity({ sessionId, turn: source, part, first, only: alone, last, approvals, openFile }: {
   sessionId: string; turn: AgentTurnView; part: Activity; approvals: ReturnType<typeof approvalAnswers>; openFile: OpenToolFile;
   /** The turn's first line also has its plan, its other approvals and the calls it let go. */
@@ -119,22 +119,22 @@ export function TurnActivity({ sessionId, turn: source, part, first, only: alone
       {live && <Clock since={turn.startedAt} />}
     </CollapsibleTrigger>
     <CollapsiblePanel>
-      <div className={`${thread} grid grid-cols-[minmax(0,1fr)] text-xs`}>
-        {Boolean(plan?.length) && <section aria-label="Agent plan" className="min-w-0"><PlanSteps plan={plan!} /></section>}
+      <div className={`${logCard} grid grid-cols-[minmax(0,1fr)] text-xs [&>section+section]:rule-t`}>
+        {Boolean(plan?.length) && <section aria-label="Agent plan" className="min-w-0 px-1"><PlanSteps plan={plan!} /></section>}
         {Boolean(calls.length || thoughts.length) && <section className="min-w-0" aria-label={calls.length ? 'Tool calls' : 'Reasoning'}>
-          {turn.droppedToolCalls && <p className="px-2 py-1 text-subtle">
+          {turn.droppedToolCalls && <p className="rule-b px-3 py-2 text-subtle">
             {turn.droppedToolCalls === 1 ? '1 earlier call isn’t kept.' : `${turn.droppedToolCalls} earlier calls aren’t kept.`}
           </p>}
           <Timeline streaming={running} calls={calls} thoughts={thoughts} scope={scope} openFile={openFile} setDisclosure={setDisclosure} answers={answers} />
         </section>}
         {rest.length > 0 && <section aria-label="Approval decisions" className="min-w-0">
-          <ul>{rest.map((approval) => {
+          <ul className={cardList}>{rest.map((approval) => {
             const label = <><HandIcon size={16} className="shrink-0 text-subtle" /><span className="min-w-0 wrap-anywhere">{approval.description}</span></>;
             const answer = <span className="text-caption">{approvalLabels[approval.status]}</span>;
             return <li key={approval.id} className="min-w-0">
-              {approval.details ? <Disclosure label={label} summary={answer}>
-                <div className={`px-3 py-2 ${detailsBox}`}><DetailsBlock label="Operation details" text={approval.details} /></div>
-              </Disclosure> : <div className="flex min-h-7.5 items-center gap-2 px-2 py-1 text-muted">{label}<span className="shrink-0 text-subtle">{answer}</span></div>}
+              {approval.details ? <Disclosure card label={label} summary={answer}>
+                <div className={`px-3 py-2 ${detailsCard(true)}`}><DetailsBlock label="Operation details" text={approval.details} /></div>
+              </Disclosure> : <CardLine label={label} end={answer} />}
             </li>;
           })}</ul>
         </section>}

@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import { YokaiError } from '@yokai/workbench-contract';
 import type { Machine, MachinesStatus } from '@yokai/workbench-contract';
-import type { CredentialStore } from '../../extension/credential-broker';
+import type { CredentialStore } from '../../storage/keychain';
 import { ask, CertificateMismatch, parseLink } from './machine-client';
 import type { Peer } from './machine-client';
 
