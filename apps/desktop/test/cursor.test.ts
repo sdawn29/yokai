@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import type { TestContext } from 'node:test';
 import type { AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, AgentWork } from '@yokai/workbench-contract';
-import type { AgentThread, TurnContext } from '../src/agents/adapter';
+import type { AgentThread, ApprovalOutcome, TurnContext } from '../src/agents/adapter';
 import { cursorAgent, previewCursor } from '../src/agents/cursor-adapter';
 import { CursorWork } from '../src/agents/cursor-work';
 import { lineChanges } from '../src/agents/line-diff';
@@ -78,14 +78,16 @@ test('Cursor questions are answered with option IDs, or in the person’s own wo
 test('Cursor plans and checklists are shown, and no request is left unanswered', async (context) => {
   const thread = (await setup(context)).create();
   const plans: string[] = [];
-  const decide = (choice: 'approved' | 'denied') => run(thread, 'plan', { requestApproval: async (_title, plan, _signal, subject) => {
+  const decide = (choice: ApprovalOutcome) => run(thread, 'plan', { requestApproval: async (_title, plan, _signal, subject) => {
     assert.equal(subject, 'plan');
     plans.push(plan!);
     return choice;
   } });
   assert.deepEqual(JSON.parse(await decide('approved')), { outcome: { outcome: 'accepted' } });
   assert.deepEqual(JSON.parse(await decide('denied')), { outcome: { outcome: 'rejected', reason: 'The user rejected the plan.' } });
-  assert.deepEqual(plans, ['1. First\n2. Second', '1. First\n2. Second']);
+  assert.deepEqual(JSON.parse(await decide({ note: 'Test it first' })),
+    { outcome: { outcome: 'rejected', reason: 'The user wants changes to the plan: Test it first' } });
+  assert.deepEqual(plans, Array(3).fill('1. First\n2. Second'));
 
   let steps: AgentPlanStep[] = [];
   const todos = await run(thread, 'todos', { emitPlan: (next) => { steps = next; } });

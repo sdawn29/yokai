@@ -7,7 +7,7 @@ import { nextFilesPane } from './files-pane';
 import { instructionsText, withInstructions } from './instructions';
 import { shownView } from './approval-view';
 import type { ApprovalSubject } from './access';
-import type { AgentThread, ExternalAgentFactory, TurnBrowser } from './adapter';
+import type { AgentThread, ApprovalOutcome, ExternalAgentFactory, TurnBrowser } from './adapter';
 import { namesBrowserTool } from './browser-tools';
 import { interruptTurn, settleWork } from './history';
 import type { AgentResumeRecord, SavedAgentSession } from './history';
@@ -16,6 +16,8 @@ import { commitMessagePrompt, externalCommitMessage, externalThreadTitle, readCo
 import { conversationHandoff, promptWithSummary, promptWithTranscript } from './transcript-context';
 import type { ExternalContextSummary } from './transcript-context';
 import { ContextWindowError } from './context-window';
+import { withUndone } from './undo';
+import type { FileSnapshots } from '../projects/file-snapshots';
 import { answersFit, settleTools, withThought, withTool } from './turn-record';
 import type { nativeThread, NativeContextSummary, NativeModel } from './native-thread';
 import { removeThreadFolder } from '../projects/thread-folders';
@@ -24,7 +26,7 @@ import type { Worktree } from '../projects/worktree';
 import { sitesAllowedBy } from '../shared/browse';
 import type { BrowseRequest, BrowseResult } from '../shared/browse';
 
-type ApprovalDecision = 'approved' | 'denied' | 'expired' | 'cancelled';
+type ApprovalDecision = ApprovalOutcome | 'cancelled';
 
 const threadTitleTimeoutMs = 20_000;
 const writeTimeoutMs = 60_000;
@@ -40,7 +42,7 @@ interface Run {
   remoteTurnId?: string;
   steer?: (prompt: string) => Promise<void>;
   steering?: Promise<void>;
-  approval?: { id: string; allowsEdits?: true; finish(decision: ApprovalDecision): void };
+  approval?: { id: string; plan: boolean; allowsEdits?: true; finish(decision: ApprovalDecision): void };
   question?: { id: string; questions: AgentQuestion[]; finish(answers: AgentAnswer[] | null): void };
   /** The agent used the browser, which has to be told when the turn ends. */
   browsed?: true;
@@ -48,6 +50,8 @@ interface Run {
   browserCalls: Set<string>;
   /** What the agent is given in place of the message, when the conversation goes with it. */
   conversation?: string;
+  /** What was undone since the last message, for the agent to be told. */
+  undone?: AgentSession['undone'];
 }
 
 interface NativeProvider {
@@ -94,6 +98,7 @@ export class AgentSessions {
     private readonly native: Partial<Record<NativeAgentProvider, NativeProvider>> = {},
     private readonly preferences: () => Preferences = () => defaultPreferences,
     private readonly browse?: (request: BrowseRequest) => Promise<BrowseResult>,
+    private readonly snapshots?: Pick<FileSnapshots, 'before' | 'after' | 'prune'>,
   ) {
     const nativeModels: NativeModels = {};
     for (const provider of nativeAgentProvider.options) {
@@ -826,11 +831,13 @@ export class AgentSessions {
     if (planMode && session.provider !== 'codex') throw new YokaiError('INVALID_INPUT', 'Plan mode requires Codex.');
     const sessionId = session.id;
     const startedAt = Date.now();
-    const run: Run = { id: randomUUID(), controller: new AbortController(), startedTime: performance.now(), browserCalls: new Set(), conversation };
+    // A leading slash is a command, so the agent is told with the message after it.
+    const undone = prompt.startsWith('/') ? undefined : session.undone;
+    const run: Run = { id: randomUUID(), controller: new AbortController(), startedTime: performance.now(), browserCalls: new Set(), conversation, undone };
     this.running.set(sessionId, run);
     this.touch(sessionId);
     this.update(sessionId, (current) => ({
-      ...current, newAgentSession: undefined, handoff: undefined, modelSettings: undefined,
+      ...current, newAgentSession: undefined, handoff: undefined, modelSettings: undefined, ...(undone && { undone: undefined }),
       ...(transcriptPrompt && { forkableTurnIds: undefined, historyOnly: undefined, canResume: undefined, model: current.contextLimitReached || current.newAgentSession ? current.model : undefined, models: undefined }),
       archived: undefined,
       unread: undefined,
@@ -923,6 +930,7 @@ export class AgentSessions {
       // A forked thread shares its source's folder.
       const shared = new Set(this.state.sessions.map(({ id }) => this.workspace(id).standaloneRoot));
       for (const folder of folders) if (!shared.has(folder)) await removeThreadFolder(folder);
+      void this.pruneSnapshots();
     }
   }
 
@@ -968,7 +976,7 @@ export class AgentSessions {
     run.controller.abort();
   }
 
-  answer({ sessionId, turnId, approvalId, approve, acceptEdits }: Actions['answerAgentApproval']['args']) {
+  answer({ sessionId, turnId, approvalId, approve, acceptEdits, note }: Actions['answerAgentApproval']['args']) {
     const run = this.running.get(sessionId);
     if (run?.id !== turnId || run.approval?.id !== approvalId || run.controller.signal.aborted) {
       throw new YokaiError('NOT_FOUND', 'This approval is no longer pending.');
@@ -977,7 +985,26 @@ export class AgentSessions {
       if (!approve || !run.approval.allowsEdits) throw new YokaiError('INVALID_INPUT', 'This request cannot change the access level.');
       this.update(sessionId, (current) => ({ ...current, access: 'edit' }));
     }
+    if (note) {
+      if (approve || !run.approval.plan) throw new YokaiError('INVALID_INPUT', 'Only a plan can be answered with changes.');
+      const { steers } = this.state.sessions.find(({ id }) => id === sessionId)!.turns.at(-1)!;
+      if ((steers?.length ?? 0) >= agentLimits.steers) throw new YokaiError('INVALID_INPUT', 'This turn has reached its instruction limit.');
+      this.updateTurn(sessionId, run, (turn) => ({ ...turn, steers: [...(turn.steers ?? []), note] }));
+      return run.approval.finish({ note });
+    }
     run.approval.finish(approve ? 'approved' : 'denied');
+  }
+
+  /** Not awaited: the agent may take nothing until it has the answer to its plan. */
+  private followUp(sessionId: string, run: Run, note: string) {
+    const steer = run.steer ? run.steer(note) : Promise.reject(new YokaiError('CANCELLED', 'This turn cannot take instructions.'));
+    const sent = steer.catch(() => {
+      if (run.controller.signal.aborted) return;
+      this.updateTurn(sessionId, run, (turn) => ({ ...turn, steers: turn.steers?.filter((text) => text !== note) }));
+      this.update(sessionId, (current) => ({ ...current,
+        queued: (current.queued ? `${current.queued}\n\n${note}` : note).slice(0, agentLimits.prompt) }));
+    }).finally(() => { if (run.steering === sent) delete run.steering; });
+    run.steering = sent;
   }
 
   answerQuestion({ sessionId, turnId, questionId, answers }: Actions['answerAgentQuestion']['args']) {
@@ -1183,12 +1210,14 @@ export class AgentSessions {
         signal.throwIfAborted();
       }
       if (run.conversation !== undefined) input = { ...input, prompt: run.conversation };
+      if (run.undone) input = { ...input, prompt: withUndone(input.prompt, run.undone) };
       const instructions = instructionsText(this.preferences());
       // A local model is given the saved turns without them, so it needs them each time. A leading slash is a command.
       if (instructions && !input.prompt.startsWith('/') && (native || this.instructed.get(thread) !== instructions)) {
         input = { ...input, prompt: withInstructions(input.prompt, instructions) };
         this.instructed.set(thread, instructions);
       }
+      const copied = this.snapshots && roots.length > 0 && !native && await this.copyFiles(this.snapshots, sessionId, run, roots);
       await thread.run(input, {
         signal,
         browser: this.turnBrowser(sessionId, run),
@@ -1200,6 +1229,7 @@ export class AgentSessions {
         approves: (subject) => this.approves(sessionId, run, subject),
         requestApproval: (description, details, approvalSignal, subject, view) =>
           this.requestApproval(sessionId, run, description, details, approvalSignal, subject, view),
+        followUp: (note) => this.followUp(sessionId, run, note),
         requestAnswers: (questions, intro, questionSignal) => this.requestAnswers(sessionId, run, questions, intro, questionSignal),
         emitNotice: (text, title) => {
           const body = text.slice(0, agentActivityLimits.notice);
@@ -1254,6 +1284,11 @@ export class AgentSessions {
         delete run.steer;
         // A steer acknowledgement may follow the last update of the original prompt.
         await run.steering?.catch(() => {});
+        // Nobody waits for this copy: an undo and the next turn each take their turn at the folder after it.
+        if (copied) void this.snapshots?.after(roots, run.id).then((changed) => {
+          if (!changed) this.update(sessionId, (current) => ({ ...current,
+            turns: current.turns.map((turn) => turn.id === run.id ? { ...turn, snapshot: undefined } : turn) }));
+        });
       });
       signal.throwIfAborted();
       const remoteId = thread.resumableSession?.();
@@ -1309,6 +1344,45 @@ export class AgentSessions {
       if (this.outdated.has(sessionId)) this.retire(sessionId);
       this.closeIdle(sessionId);
     }
+  }
+
+  /** Copies the files the agent may change, so that the turn can be undone. */
+  private async copyFiles(snapshots: Pick<FileSnapshots, 'before'>, sessionId: string, run: Run, roots: readonly string[]) {
+    const copied = await snapshots.before(roots, run.id, run.controller.signal);
+    this.updateTurn(sessionId, run, (turn) => ({ ...turn, snapshot: copied ? 'saved' : 'missing' }));
+    return copied;
+  }
+
+  /** Changes a thread's files while no turn can start in it. */
+  async whileIdle<T>(sessionId: string, work: () => Promise<T>) {
+    if (this.running.has(sessionId) || this.configuring.has(sessionId)) throw new YokaiError('BUSY', 'The thread is busy.');
+    this.configuring.add(sessionId);
+    try {
+      return await work();
+    } finally {
+      this.configuring.delete(sessionId);
+    }
+  }
+
+  /** Records an undo, or that the last one was redone. */
+  setUndone(sessionId: string, undone: AgentSession['undone']) {
+    this.update(sessionId, (current) => {
+      const marks = undone ?? current.undone;
+      return { ...current, undone, turns: current.turns.map((turn) => {
+        const paths = marks?.turns.find(({ id }) => id === turn.id)?.paths;
+        if (!paths) return turn;
+        const next = undone ? [...turn.undone ?? [], ...paths] : turn.undone?.filter((name) => !paths.includes(name));
+        return { ...turn, undone: next?.length ? next : undefined };
+      }) };
+    });
+  }
+
+  /** Lets go of the copies of files that belong to no thread any more. */
+  async pruneSnapshots() {
+    await this.snapshots?.prune(() => ({
+      sessions: new Set(this.state.sessions.map(({ id }) => id)),
+      turns: new Set(this.state.sessions.flatMap(({ turns }) => turns.map(({ id }) => id))),
+    }));
   }
 
   /** The local model chosen for titles and summaries, while it is configured. */
@@ -1400,13 +1474,13 @@ export class AgentSessions {
         clearTimeout(timeout);
         signal.removeEventListener('abort', cancel);
         delete run.approval;
-        this.updateTurn(sessionId, run, (turn) => ({ ...turn, approval: { ...request, status: outcome } }));
+        this.updateTurn(sessionId, run, (turn) => ({ ...turn, approval: { ...request, status: typeof outcome === 'object' ? 'denied' : outcome } }));
         resolve(outcome);
       };
       const cancel = () => finish('cancelled');
       const timeout = setTimeout(() => finish('expired'), this.preferences().approvalMinutes * 60_000);
       signal.addEventListener('abort', cancel, { once: true });
-      run.approval = { id, allowsEdits, finish };
+      run.approval = { id, plan: kind === 'plan', allowsEdits, finish };
       this.updateTurn(sessionId, run, (turn) => ({
         ...turn,
         earlierApprovals: turn.approval

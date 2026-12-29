@@ -33,7 +33,7 @@ A card takes the place of the message box, showing the command, the changed line
 - **Deny** (Escape) refuses it.
 - **Allow all edits**, on a file edit, also switches the thread to Accept edits.
 
-The keys work when the card has focus. Your draft comes back afterwards. A request too large to show is refused.
+If you were writing a message, the card takes the focus and your draft comes back afterwards. It ignores answers until you stop typing for a moment, so a key meant for your message cannot answer it. If you were working elsewhere, click the card before using its keys. A [plan](composer.md#plan-mode) is reviewed above the message instead. A request too large to show is refused.
 
 Approvals and questions expire after 10 minutes. **Settings → Permissions** can make that 30 minutes or an hour.
 

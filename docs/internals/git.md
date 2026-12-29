@@ -78,6 +78,8 @@ Mock: [mocks/worktree-finish.html](../mocks/worktree-finish.html).
 - Undo is offered only for a commit that has not been pushed, and keeps the changes.
 - Force push and `reset --hard` are not offered.
 
+**Undoing a turn** is separate from all of this. It works on copies in a store of Yokai's own and never writes to the person's repository. See [Architecture](architecture.md#undoing-a-turn).
+
 ## Design
 
 - `apps/desktop/src/projects/workspace-git.ts` runs Git in the service. `workspace-changes.ts` stays read-only.

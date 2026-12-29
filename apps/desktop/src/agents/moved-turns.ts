@@ -8,7 +8,8 @@ const fits = (turns: AgentTurn[]) => Buffer.byteLength(JSON.stringify(turns)) <=
 /** Pictures of attachments stay behind, and in a long thread so do the tools' input, output and diffs. */
 export function movedTurns(turns: AgentTurn[]): AgentTurn[] {
   const bare = turns.map((turn) => ({
-    ...turn, canSteer: undefined,
+    // The copies of its files stay on this Mac.
+    ...turn, canSteer: undefined, snapshot: undefined, undone: undefined,
     attachments: turn.attachments?.map(({ kind, name, size }) => ({ kind, name, size })),
   }));
   const sent = fits(bare) ? bare : bare.map((turn) => ({

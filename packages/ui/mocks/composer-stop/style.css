@@ -1,0 +1,19 @@
+/* The app's own stylesheet, so tokens, rows and cards are the real ones. */
+@import "../../../../apps/web/src/app/style.css";
+@source ".";
+
+body { margin: 0; }
+
+@layer components {
+  .message { field-sizing: content; resize: none; max-height: 12rem; &[data-expanded] { height: 60dvh; max-height: 60dvh; } }
+  .message, .fades {
+    --above: 0rem;
+    --below: 0rem;
+    &[data-above] { --above: 2rem; }
+    &[data-below] { --below: 2rem; }
+    &:is([data-above], [data-below]) { mask-image: linear-gradient(to bottom, transparent, black var(--above), black calc(100% - var(--below)), transparent); }
+  }
+  @media (hover: hover) {
+    .tile:not(:hover, :focus-within) .tile-remove { opacity: 0; }
+  }
+}

@@ -112,10 +112,28 @@ test('Claude access levels, plan approval and the size notice work in a thread',
 
   await prompt('approve plan');
   const card = page.getByRole('region', { name: 'Approval required' });
-  await card.getByRole('heading', { name: 'Start on this plan?', exact: true }).waitFor();
-  await card.getByLabel('Plan', { exact: true }).getByRole('listitem').filter({ hasText: 'Second' }).waitFor();
-  await card.getByRole('button', { name: 'Keep planning', exact: true }).waitFor();
-  await card.getByRole('button', { name: 'Approve plan', exact: true }).click();
+  // A plan is no permission: it opens above the message, which stays there to say what to change.
+  const plan = page.getByRole('region', { name: 'Plan', exact: true });
+  await plan.getByText('2 steps', { exact: true }).waitFor();
+  await plan.getByRole('listitem').filter({ hasText: 'Second' }).waitFor();
+  assert.equal(await card.count(), 0);
+  await button('Start').and(page.locator(':not([aria-disabled="true"])')).waitFor();
+  const message = page.getByRole('textbox', { name: 'Message' });
+  await message.fill('Test it first');
+  await button('Start').waitFor({ state: 'detached' });
+  // Its shortcut starts nothing while a change is being written.
+  await message.press('ControlOrMeta+Enter');
+  await plan.waitFor();
+  await button('Revise').waitFor();
+  await message.press('Enter');
+  await log.getByText(/Permission outcome: deny\. .*Test it first/).waitFor();
+  await log.getByText('Test it first', { exact: true }).waitFor();
+  assert.equal(await message.innerText(), '');
+  await planChip.waitFor();
+
+  await prompt('approve plan');
+  await button('Start').and(page.locator(':not([aria-disabled="true"])')).waitFor();
+  await message.press('ControlOrMeta+Enter');
   await log.getByText(/Permission outcome: exit-plan-default/).waitFor();
   await planChip.waitFor({ state: 'detached' });
   await access.getByText('Ask', { exact: true }).waitFor();
@@ -323,7 +341,8 @@ test('Claude questions are answered or skipped from the card and kept in the rep
   await card.getByText('Claude Code has a question', { exact: true }).waitFor();
   await card.getByText('1 of 2', { exact: true }).waitFor();
   assert.equal(await card.getByRole('button', { name: 'Next', exact: true }).isDisabled(), true);
-  // A digit picks the option beside it.
+  // A digit picks the option beside it, once a key meant for the message can no longer be one.
+  await card.getByRole('button', { name: 'Skip', exact: true, disabled: false }).waitFor();
   await card.getByRole('radio', { name: /SQLite/ }).click();
   await page.keyboard.press('2');
   assert.equal(await card.getByRole('radio', { name: /SQLite/ }).getAttribute('aria-checked'), 'false');
@@ -343,6 +362,7 @@ test('Claude questions are answered or skipped from the card and kept in the rep
   await log.getByText('Models, Commands', { exact: true }).waitFor();
 
   await prompt('ask');
+  await card.getByRole('button', { name: 'Skip', exact: true, disabled: false }).waitFor();
   await card.getByRole('radio', { name: /SQLite/ }).press('Escape');
   await log.getByText('You skipped. Claude carries on without an answer.', { exact: true }).waitFor();
 

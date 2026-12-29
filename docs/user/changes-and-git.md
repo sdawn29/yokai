@@ -36,6 +36,8 @@ If a sign-in fails, Yokai shows the command to run in the [terminal](terminal.md
 
 ## Undo
 
+To put back what an agent changed in a turn, use [Undo on its reply](threads.md#undo-what-an-agent-changed). The actions here are Git's own:
+
 - **Discard changes** asks first. A file Git has no copy of goes to the Trash.
 - **Undo commit** is offered only before you push, and keeps the changes.
 - **Revert** makes a new commit that reverses one.

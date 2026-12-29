@@ -8,7 +8,7 @@ import {
   MessageCircle, Minimize2, Monitor, Moon, Move, NotepadText, Palette, PanelLeftClose, PanelLeftOpen,
   PanelRightClose, PanelRightOpen, Paperclip, Pencil, Pin, Play, Plug, Plus, RefreshCw, Rows2, Search, Settings,
   Shield, ShieldAlert, SlidersHorizontal, Split, Square, SquareCode, SquarePen, SquareTerminal, Sun, TextWrap,
-  Trash2, TriangleAlert, Type, Undo2, User, Users, Wrench, X, Zap, ZoomIn, ZoomOut,
+  Trash2, TriangleAlert, Type, Redo2, Undo2, User, Users, Wrench, X, Zap, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { SVGProps } from 'react';
@@ -55,6 +55,7 @@ export const ArchiveIcon = lucide(Archive);
 export const CollapseIcon = lucide(Minimize2);
 export const ExpandIcon = lucide(Maximize2);
 export const UndoIcon = lucide(Undo2);
+export const RedoIcon = lucide(Redo2);
 export const RetryIcon = lucide(RefreshCw);
 export const DiffIcon = lucide(FileDiff);
 export const FilesPanelIcon = lucide(Folders);

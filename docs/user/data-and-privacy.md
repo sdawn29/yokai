@@ -13,12 +13,15 @@ Yokai's data folder is `~/Library/Application Support/Yokai`. **Settings → Dat
 | Preferences | `workbench/preferences.json` |
 | MCP servers, without secrets | `mcp-servers.json` |
 | Trusted folders | `trusted-folders.json` |
+| Copies of project files, for [Undo](threads.md#undo-what-an-agent-changed) | `workbench/snapshots` |
 | Logs | `logs/main.log` |
 | Secrets and sign-ins for MCP servers, keys for paired Macs | macOS Keychain |
 | Folders for threads with no project | `~/.yokai/threads` |
 | Worktrees | `~/.yokai/worktrees` |
 
 Threads are saved as **readable text**: messages, replies, commands, file paths, diffs and tool activity. Avoid putting secrets in them. The database is readable only by your account.
+
+Before and after each turn, Yokai copies the thread's files so that the turn can be undone. The copies are compressed, and a file that did not change is kept once. They hold everything Git does not ignore, so a secret in a file that is not in `.gitignore` is copied too. They stay on this Mac, and go when you delete the thread.
 
 ## What leaves your Mac
 

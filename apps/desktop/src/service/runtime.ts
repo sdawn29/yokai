@@ -8,6 +8,7 @@ import { PreferencesStore } from '../config/preferences-store';
 import { createLog } from './log';
 import { WorkbenchDatabase } from '../storage/workbench-database';
 import { isThreadFolder } from '../projects/thread-folders';
+import { FileSnapshots } from '../projects/file-snapshots';
 import { FolderTrust } from '../projects/folder-trust';
 import { settingsStorage } from '../config/constants';
 import { withDialog } from './host';
@@ -17,6 +18,7 @@ const { profile } = launch();
 /** Outside the profile, so an agent working in a checkout is not working among Yokai's own files. */
 export const cloneFolder = path.join(homedir(), 'Developer');
 export const worktreeFolder = path.join(homedir(), '.yokai', 'worktrees');
+export const snapshots = new FileSnapshots(path.join(profile, 'workbench', 'snapshots'));
 export const storage = new WorkbenchDatabase(path.join(profile, 'workbench'));
 export const projects = new ProjectStore(storage);
 export const folderTrust = new FolderTrust(path.join(profile, 'trusted-folders.json'));

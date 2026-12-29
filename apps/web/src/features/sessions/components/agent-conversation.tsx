@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario, offeredNativeAgents, replyParts, YokaiError } from '@yokai/workbench-contract';
 import type { AccessLevel, AgentModelSettings, AgentSessionView, MockScenario, NativeModels, AgentAttachment } from '@yokai/workbench-contract';
-import { ArrowDownIcon, Button, IconButton, LaptopIcon, Loading, MoveIcon, Notice, Select, SlidersIcon, StopIcon, Widget, WorktreeIcon } from '@yokai/ui';
+import { ArrowDownIcon, Button, IconButton, LaptopIcon, Loading, MoveIcon, Notice, Select, SlidersIcon, Spinner, StopIcon, Widget, WorktreeIcon } from '@yokai/ui';
 import type { WhereView } from '@yokai/ui';
 import { useAgentSnapshot } from '../data/agent-queries';
 import { movesTo } from '../thread-moves';
 import { paths } from '../../../config/constants';
-import { usePhone, remote as fromDevice } from '../../../platform/client';
+import { usePhone, remote as fromDevice, workbenchClient } from '../../../platform/client';
 import { useHint, useShortcut } from '../../shortcuts';
 import { YokaiMark } from '../../../app/yokai-mark';
 import { cancelPreparing, isPreparing, useAgentAction, useForkAgentSession } from '../data/agent-mutations';
@@ -19,7 +20,7 @@ import { usePreferences } from '../../../app/preferences';
 import { ProposedPlan } from './plan-mode';
 import { catalogAsks } from './access-select';
 import { ModelPicker } from './model-picker';
-import { catalogFacts, handoffFact, machineFacts, planFact, workFact } from './composer-status';
+import { catalogFacts, handoffFact, machineFacts, planFact, undoneFact, workFact } from './composer-status';
 import type { Fact } from './composer-status';
 import { useMcpSignIn } from '../data/use-mcp-sign-in';
 import { WhereControl } from './git/where-control';
@@ -36,9 +37,12 @@ import { MarkdownReply } from './markdown/markdown-reply';
 import { TurnList } from './turn-list';
 import { PromptActions, ReplyActions } from './message-actions';
 import { PendingApproval } from './approval-card';
+import { fieldEnd } from './composer-lines';
+import { PlanReview } from './plan-review';
 import { AttachmentList } from './attachment-list';
 import { PendingQuestion, QuestionRecord } from './question-card';
 import { ChangedFiles } from './changed-files';
+import { UndoDialog, useRereadFiles } from './undo-dialog';
 import { TurnImages } from './turn-images';
 import { TurnVisual } from './turn-visuals';
 import { writingPage } from '../call-groups';
@@ -86,6 +90,9 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const actions = useAgentAction();
   const steering = useAgentAction();
   const fork = useForkAgentSession();
+  const [undoing, setUndoing] = useState<string>();
+  const rereadFiles = useRereadFiles();
+  const redo = useMutation({ mutationFn: () => workbenchClient.agents.redo(session.id), onSettled: rereadFiles });
   const navigate = useNavigate();
   const forkable = new Set(session.forkableTurnIds);
   const { isIdle, mutate } = actions;
@@ -135,20 +142,19 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   }, [decision]);
   const question = active?.questions?.find(({ status }) => status === 'pending');
   const plan = active?.plan?.length ? active.plan : undefined;
-  const asked = Boolean(approval ?? question);
-  const typing = useRef(false);
-  // The message box gives way to the card. Its focus waits in the conversation, never on the card, so what was being
-  // typed cannot answer a request, and goes back to the box afterwards.
+  // A plan is no permission: it opens over the message box, which stays to start it or change it.
+  const review = approval?.kind === 'plan' ? approval : undefined;
+  const asked = Boolean(approval && !review || question);
+  const answering = useRef(false);
+  // The message box gives way to the card, which takes the box's focus and gives it back once it leaves.
   useLayoutEffect(() => {
     const focused = document.activeElement;
-    if (asked && focused && focused === composerInput.current) {
-      typing.current = true;
-      log.current?.focus({ preventScroll: true });
-    } else if (!asked && typing.current) {
-      typing.current = false;
-      if (focused === log.current || focused === document.body) composerInput.current?.focus();
+    if (asked) answering.current = Boolean(focused?.closest('[data-dock]'));
+    else if (answering.current) {
+      answering.current = false;
+      if (!phone && composerInput.current && (!focused || focused === document.body)) fieldEnd(composerInput.current);
     }
-  }, [asked]);
+  }, [asked, phone]);
   const canReconnect = Boolean(session.historyOnly && session.canResume);
   const connectionError = actions.variables?.type === 'resume' ? actions.error : null;
   const isMock = session.provider === 'mock';
@@ -194,17 +200,23 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
     if (canReconnect && !gone && !providerUnavailable && isIdle) mutate({ type: 'resume', args: { sessionId: session.id } });
   }, [canReconnect, gone, providerUnavailable, isIdle, mutate, session.id]);
 
-  const stop = active && !actions.isPending
-    ? () => actions.mutate({ type: 'stop', args: { sessionId: session.id, turnId: active.id } }) : undefined;
+  const [stoppedTurn, setStoppedTurn] = useState<string>();
+  const stopping = Boolean(active && active.id === stoppedTurn);
+  const stop = active && !stopping && !actions.isPending ? () => {
+    setStoppedTurn(active.id);
+    actions.mutate({ type: 'stop', args: { sessionId: session.id, turnId: active.id } }, { onError: () => setStoppedTurn(undefined) });
+  } : undefined;
   useShortcut('composer.stop', stop);
   const stopHint = useHint('composer.stop');
   // Its tooltip opens downwards, clear of the status line right above it.
-  const stopButton = <IconButton danger side="bottom" className="composer-stop" label="Stop response" shortcut={stopHint.text} aria-keyshortcuts={stopHint.aria} disabled={!stop}
-    onClick={() => {
-      // The button leaves with the turn. The field is not there while a request is.
-      (asked ? log : composerInput).current?.focus();
+  const stopButton = <IconButton side="bottom" className="composer-stop" label={stopping ? 'Stopping' : 'Stop response'} shortcut={stopping ? undefined : stopHint.text} aria-keyshortcuts={stopHint.aria} disabled={!stop}
+    onClick={(event) => {
+      // The button turns off. The field is not there while a request is.
+      const card = event.currentTarget.closest<HTMLElement>('[data-dock]');
+      (card ?? composerInput.current)?.focus({ preventScroll: true });
+      if (card) answering.current = true;
       stop?.();
-    }}><StopIcon size={16} /></IconButton>;
+    }}>{stopping ? <Spinner /> : <StopIcon size={12} className="fill-current text-danger" />}</IconButton>;
 
   function jumpToLatest() {
     follow(true);
@@ -215,8 +227,19 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const { followUp } = usePreferences();
   // Queueing works for every agent and at any point of a turn. Steering needs one that takes instructions.
   const queueing = Boolean(active) && followUp === 'queue';
+  // The turns that can be undone, and whether a later one goes with them. One undo at a time, and never past a turn without a copy.
+  const undoable = new Map<string, boolean>();
+  if (!movedTo && !removed && !gone && !active && !session.undone) {
+    let later = false;
+    for (const turn of [...session.turns].reverse()) {
+      if (turn.snapshot === 'missing') break;
+      if (turn.snapshot !== 'saved') continue;
+      undoable.set(turn.id, later);
+      later ||= !turn.undone;
+    }
+  }
   const composerDisabled = Boolean(movedTo) || Boolean(removed) || gone || fork.isPending || steering.isPending || actions.isPending || summarizing || providerUnavailable ||
-    Boolean(active && ((!canSteer && !queueing) || attachments?.length)) || Boolean(session.historyOnly && !usingTranscript);
+    stopping || Boolean(active && ((!canSteer && !queueing && !review) || attachments?.length)) || Boolean(session.historyOnly && !usingTranscript);
 
   const canPlan = session.provider === 'codex' && !session.historyOnly && !providerUnavailable &&
     (session.models ?? catalog)?.supportsPlanMode;
@@ -249,6 +272,11 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       return sendPrompt(draft.trim(), attachments);
     }
     follow(true);
+    if (review) {
+      const note = draft.trim();
+      return steering.mutate({ type: 'answer', args: { sessionId: session.id, turnId: active.id, approvalId: review.id, approve: false, note } },
+        { onSuccess: () => useSessionPreview.getState().clearSentDraft(session.id, note) });
+    }
     if (queueing) {
       const text = draft.trim();
       const prompt = session.queued ? `${session.queued}\n\n${text}` : text;
@@ -354,8 +382,8 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
     ...(showConnectionOptions ? [connectionFact()]
       : providerUnavailable ? [{ id: 'provider', tone: 'caution' as const, text: `${providerName} is unavailable. Choose another model or check Settings → Providers.`, actions: [openProviders] }] : []),
     ...(actions.isPending && actions.variables?.type === 'resume' ? [{ id: 'resuming', tone: 'busy' as const, text: `Reconnecting to ${providerName}` }] : []),
-    ...(steering.error && (steering.variables?.type === 'steer' || steering.variables?.type === 'queue') ? [{ id: 'steering', tone: 'danger' as const, text: steering.error.message }] : []),
-    ...((canSteer || queueing) && attachments?.length ? [{ id: 'files', tone: 'caution' as const, text: 'Remove files to send a message now, or send them after this response.' }] : []),
+    ...(steering.error && ['steer', 'queue', 'answer'].includes(steering.variables?.type ?? '') ? [{ id: 'steering', tone: 'danger' as const, text: steering.error.message }] : []),
+    ...((canSteer || queueing || review) && attachments?.length ? [{ id: 'files', tone: 'caution' as const, text: 'Remove files to send a message now, or send them after this response.' }] : []),
     ...limits.flatMap((limit): Fact[] => {
       const warning = limitWarning(limit, providerName, now);
       const id = `limit:${elsewhere?.id ?? ''}:${session.provider}:${limit.id}`;
@@ -364,6 +392,8 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
         ? { tone: 'danger', ...(canChooseModel && { actions: [{ label: 'Switch agent', run: () => chooseAgent.current?.() }] }) }
         : { tone: 'caution', remove: { label: 'Dismiss', run: () => dismissLimit(id, limit.resetsAt ?? Infinity) } }) }];
     }),
+    ...(redo.error && session.undone ? [{ id: 'redo', tone: 'danger' as const, text: redo.error.message, remove: { label: 'Dismiss', run: redo.reset } }] : []),
+    ...(session.undone && !active ? [undoneFact(session.undone, providerName)] : []),
     ...(session.queued ? [{ id: 'queued', tone: 'queued' as const, name: active ? 'Queued' : 'Queued, not sent', text: session.queued,
       actions: [{ label: 'Edit', name: 'Edit queued message', run: () => {
         editPrompt(session.queued!);
@@ -454,8 +484,14 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
               {turn.status === 'interrupted' && <p className="text-xs text-muted">Response interrupted when Yokai closed.</p>}
               {turn.error && <Notice form="text" title="The turn failed">{turn.error}</Notice>}
               {/* Arrives once the text above has finished appearing. */}
-              {turn.status !== 'running' && <div className="after-reply min-w-0">
-                <ChangedFiles turn={turn} onViewChanges={() => viewChanges(turn.id)} />
+              {turn.status !== 'running' && <div className="after-reply @container min-w-0">
+                <ChangedFiles turn={turn} onViewChanges={() => viewChanges(turn.id)}
+                  undo={undoable.has(turn.id) ? { later: undoable.get(turn.id)!, run: () => setUndoing(turn.id) } : undefined}
+                  redo={session.undone?.turnId === turn.id && !movedTo && !removed && !gone && !active ? { pending: redo.isPending, run: () => {
+                    // The button leaves once it is done.
+                    log.current?.focus();
+                    redo.mutate();
+                  } } : undefined} />
               </div>}
               <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 empty:hidden">
                 {turn.status === 'running' ? !phone && <LiveStatus turn={turn} logged={end?.kind === 'activity' && Boolean(end.calls.length || end.thoughts.length)} /> : <div className="after-reply">
@@ -495,7 +531,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       </Button>
     </div>}
     <p role="status" className="sr-only">
-      {active ? approval ? 'Approval required.' : question ? 'The agent has a question.' : 'Agent is responding.'
+      {active ? review ? 'The agent has a plan to review.' : approval ? 'Approval required.' : question ? 'The agent has a question.' : 'Agent is responding.'
         : latest?.status === 'completed' ? 'Response complete.'
         : latest?.status === 'stopped' ? 'Response stopped.' : latest?.error}
     </p>
@@ -504,18 +540,22 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
     <SessionComposer history={prompts} modelOpener={chooseAgent}
       usage={session.usage && <UsageCircle usage={session.usage} limits={limits} now={now}
         onBreakdown={session.usage.parts && !elsewhere && (phone || !summaryOpen || !usageOpen) ? () => { setBreakdownOpen(true); setUsageOpen(true); openSummary(); } : undefined} />}
-      request={approval && active ? <PendingApproval key={approval.id} approval={approval} disabled={actions.isPending}
+      review={review && active ? { id: review.id, description: review.description, disabled: actions.isPending || steering.isPending || stopping,
+        plan: <PlanReview key={review.id} plan={review.details ?? ''} provider={active.provider ?? session.provider} />,
+        onStart: () => actions.mutate({ type: 'answer', args: { sessionId: session.id, turnId: active.id, approvalId: review.id, approve: true } },
+          { onSuccess: () => setDecision('Plan started') }) } : undefined}
+      request={approval && !review && active ? <PendingApproval key={approval.id} approval={approval} disabled={actions.isPending || stopping}
         provider={active.provider ?? session.provider} stop={stopButton} kept={kept}
         onAnswer={(approve, acceptEdits) => {
-          log.current?.focus();
+          answering.current = true;
           actions.mutate({ type: 'answer', args: {
             sessionId: session.id, turnId: active.id, approvalId: approval.id, approve, ...(acceptEdits && { acceptEdits }),
           } }, { onSuccess: () => setDecision(approve ? 'Request approved' : 'Request denied') });
         }} />
-        : question && active ? <PendingQuestion key={question.id} request={question} disabled={actions.isPending}
+        : question && active ? <PendingQuestion key={question.id} request={question} disabled={actions.isPending || stopping}
           provider={active.provider ?? session.provider} stop={stopButton} kept={kept}
           onAnswer={(answers) => {
-            log.current?.focus();
+            answering.current = true;
             actions.mutate({ type: 'question', args: { sessionId: session.id, turnId: active.id, questionId: question.id, answers } });
           }} /> : undefined}
       facts={facts} lead={phone && active ? <LiveStrip turn={active} onOpen={openSummary} /> : undefined} readOnly={Boolean(movedTo)}
@@ -533,9 +573,9 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       plan={planSwitch && { ...planSwitch, disabled: busy || (canPlan && configuringModel) }}
       ask={askSwitch && { ...askSwitch, disabled: busy }}
       draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput} files={removed || elsewhere && elsewhere.state !== 'connected' ? undefined : { kind: 'thread', sessionId: session.id }}
-      limit={agentLimits.prompt} disabled={composerDisabled} followUp={queueing ? 'queue' : canSteer ? 'steer' : undefined}
+      limit={agentLimits.prompt} disabled={composerDisabled} followUp={review ? 'revise' : queueing ? 'queue' : canSteer ? 'steer' : undefined}
       sending={steering.isPending}
-      placeholder={active ? canSteer || queueing ? 'Add to this while it works' : 'Write the next message' : askSwitch?.active ? 'Ask about the code' : planSwitch?.active ? 'Describe what to plan or revise' : session.turns.length ? 'Reply' : 'Describe a task'}
+      placeholder={review ? 'Ask for changes' : active ? canSteer || queueing ? 'Add to this while it works' : 'Write the next message' : askSwitch?.active ? 'Ask about the code' : planSwitch?.active ? 'Describe what to plan or revise' : session.turns.length ? 'Reply' : 'Describe a task'}
       where={<>
         {isMock && <Select label="Scenario" variant="chip" value={scenario} items={scenarios} disabled={busy}
           icon={<SlidersIcon size={16} />} side="top" onValueChange={(value) => setScenario(mockScenario.parse(value))} />}
@@ -559,5 +599,10 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
         onConfigureChange={setConfiguringModel} onValueChange={chooseModel} /> : undefined}
       stop={active && stopButton} />
     </div>
+    {undoing && undoable.has(undoing) && <UndoDialog key={undoing} session={session} turnId={undoing} onClose={() => setUndoing(undefined)} onUndone={() => {
+      setUndoing(undefined);
+      // The button it was opened from is gone.
+      log.current?.focus();
+    }} />}
   </>;
 }

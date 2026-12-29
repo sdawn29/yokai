@@ -89,11 +89,82 @@ test('a request takes the message box over and gives the draft back', { timeout:
   await plan.getByText('Check the fix').waitFor();
   const card = page.getByRole('region', { name: 'Approval required' });
   await card.getByText('Draft kept').waitFor();
+  // A key on its way when the card arrives answers nothing, and starts the wait again.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  assert.equal(await card.count(), 1);
   await shot(page, 'approval');
   await page.evaluate(() => { document.documentElement.removeAttribute('style'); document.documentElement.dataset.theme = 'light'; });
   await shot(page, 'approval-light');
   await card.getByRole('button', { name: 'Allow once' }).click();
   await message.waitFor();
   assert.equal(await message.innerText(), 'half a thought');
+  // The cursor is back at the end of it.
+  await message.and(page.locator(':focus')).waitFor();
+  await page.keyboard.type(' more');
+  assert.equal(await message.innerText(), 'half a thought more');
   await shot(page, 'draft-light');
+});
+
+test('a request leaves the focus of someone working elsewhere', { timeout: 40_000 }, async (context) => {
+  const { page } = await launchWorkbench(context);
+  const message = page.getByRole('textbox', { name: 'Message' });
+  await message.fill('First prompt');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await page.getByRole('status').filter({ hasText: 'Response complete.' }).waitFor();
+  await page.getByRole('combobox', { name: 'Scenario' }).click();
+  await page.getByRole('option', { name: 'Tool activity', exact: true }).click();
+  await message.fill('Fix the flaky test');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  await log.focus();
+  const card = page.getByRole('region', { name: 'Approval required' });
+  await card.waitFor();
+  assert.equal(await log.evaluate((element) => element === document.activeElement), true);
+  await card.getByRole('button', { name: 'Allow once' }).click();
+  await message.and(page.locator(':focus')).waitFor();
+});
+
+test('a message of several lines takes the whole width, and a long one opens up', { timeout: 40_000 }, async (context) => {
+  const { page } = await launchWorkbench(context);
+  const composer = page.getByRole('region', { name: 'Message composer' });
+  const message = page.getByRole('textbox', { name: 'Message' });
+  const send = page.getByRole('button', { name: 'Send message' });
+  const box = composer.locator('.composer-box');
+  const settled = () => page.waitForTimeout(300);
+  const place = async (target: typeof send) => (await target.boundingBox())!;
+  await message.click();
+  await page.keyboard.type('One line');
+  await settled();
+  assert.equal((await place(box)).height, 44);
+  assert.ok((await place(message)).x + (await place(message)).width <= (await place(send)).x);
+
+  // The same field in both shapes, so the cursor stays where it was. The box never shrinks as words are added.
+  let height = 44;
+  for (const words of ['and more words '.repeat(6), 'until they do not fit beside the buttons any longer '.repeat(2)]) {
+    await page.keyboard.type(words);
+    await settled();
+    const next = (await place(box)).height;
+    assert.ok(next >= height, `shrank from ${height} to ${next}`);
+    height = next;
+  }
+  const field = await place(message);
+  assert.ok(field.y + field.height <= (await place(send)).y, 'the buttons have a row of their own');
+  assert.ok(Math.abs(field.width - (await place(box)).width + 16) <= 1, 'the text has the whole width');
+  await message.and(page.locator(':focus')).waitFor();
+  await shot(page, 'stacked');
+
+  assert.equal(await page.getByRole('button', { name: 'Expand message' }).count(), 0);
+  await message.fill(Array.from({ length: 30 }, (_, line) => `Line ${line + 1}`).join('\n'));
+  await page.getByRole('button', { name: 'Expand message' }).click();
+  await settled();
+  assert.ok((await place(message)).height > 200);
+  await message.and(page.locator(':focus')).waitFor();
+  await shot(page, 'expanded');
+  await page.getByRole('button', { name: 'Collapse message' }).click();
+  await settled();
+  assert.equal((await place(message)).height, 192);
+  await message.fill('Short');
+  await settled();
+  assert.equal((await place(box)).height, 44);
 });

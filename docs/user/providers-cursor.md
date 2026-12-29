@@ -22,7 +22,7 @@ By default Cursor reads **and edits** project files without asking at any access
 
 ## How it works with Yokai
 
-- **Plan mode**: plans arrive as cards. Approving one leaves Plan mode; send a message to have it carried out.
+- **Plan mode**: plans open above your message. **Start** accepts one and leaves Plan mode; send a message to have it carried out.
 - **Q&A mode** is Cursor's read-only mode.
 - Subagents show every step and a transcript.
 - Pictures it generates show under the reply, and use your Cursor account.

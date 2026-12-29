@@ -12,6 +12,7 @@ Third-party tools connect over [MCP](mcp.md). GitHub and GitLab are [built in](g
 |---|---|
 | Workbench | Electron desktop app with threads, projects, Files, Changes, Terminal and a live [browser](architecture.md#browser) shared with agents |
 | Agents | Claude Code through the Claude Agent SDK, Codex through App Server, Grok Build and Cursor through ACP v1. Completed sessions resume after a restart when the agent kept them and the folders still match |
+| Undo | Files put back to [before a turn](architecture.md#undoing-a-turn), and brought back |
 | Tools | MCP servers through one session registry, shared by all agents, with approval for each call |
 | Local models | Ollama and LM Studio behind a bounded native loop. [Turned off](../user/providers-local-models.md) in the app |
 | Pull requests | Read, review with an agent, comment, approve, push and create on GitHub and GitLab |

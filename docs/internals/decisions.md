@@ -350,3 +350,27 @@ At the project owner's request, GitHub and GitLab became part of the service and
 - **Old data.** `trusted-extensions.json` and extension tokens in the Keychain are no longer read and are left in place. A thread's saved GitLab tab opens as Pull requests.
 
 Only fake tools were used in tests; no signed-in account was used to check this.
+
+## Undoing a turn from copies, not from the agents (December 29, 2026)
+
+An agent's edits could be undone only through Git, which mixes them with the person's own. Yokai now copies a thread's files around each turn. Mock: `docs/mocks/undo-turn.html`, design A.
+
+- **Copies, not reported diffs.** Agents report what their edit tools did, and leave out what a command changed. Applying their diffs backwards would miss a lockfile and fail wherever a line had moved.
+- **A store of Yokai's own.** Stashes, hidden refs or a second index in the person's repository would show in their tools, keep objects there and do nothing for a folder without Git. Its objects are not borrowed either, since cleaning up that repository could remove them.
+- **Git as the format.** It already stores each version once, skips unchanged files quickly and compares trees. `core.fsync` is off, because a copy lost in a power cut costs one undo and waiting for the disk would slow every turn.
+- **Going back to a point.** Undoing a middle turn alone would leave later edits on lines that no longer exist. One undo at a time keeps Redo's meaning plain.
+- **The person's edits win.** A file changed since starts unticked, and one that changes while the dialog is open is refused rather than overwritten.
+- **The agent waits for the copy,** at most 10 seconds. A copy made while it works would already hold its changes.
+
+Edits the person makes during a turn cannot be told from a command's and count as the turn's. A turn whose only changes came from commands has no card, and so no button of its own.
+
+`snapshot` and `undone` are new in the strict contract between Macs, so an older Yokai cannot read a thread that has them until it is updated.
+
+## A plan is not an approval (December 29, 2026)
+
+At the project owner's request the composer was redrawn. Mock: `docs/mocks/composer-stop.html`, design B1.
+
+- **A plan leaves the approval card.** It asks what to do next, not for permission, so it opens above the message. Writing says what to change, which **Keep planning** could not.
+- **A request takes focus.** It used to wait in the conversation, so that typing could not answer it. A pause of 600 ms without a key gives the same safety and lets the keys work at once after it. Focus is never taken from a terminal or a file.
+
+`note` is new in the strict contract between Macs, so a paired Mac with an older Yokai refuses **Revise**; **Start** still works.

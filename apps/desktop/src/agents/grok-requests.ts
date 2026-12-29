@@ -40,5 +40,7 @@ export async function reviewPlan({ planContent }: z.infer<typeof planRequest>, t
     return { outcome: 'cancelled' };
   }
   const choice = await turn.requestApproval(`${name} wants to start on this plan`, plan, signal, 'plan');
+  // Its answer has no room for words, so they follow as a message.
+  if (typeof choice === 'object') turn.followUp?.(choice.note);
   return { outcome: choice === 'approved' ? 'approved' : 'cancelled' };
 }

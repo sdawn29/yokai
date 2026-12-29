@@ -118,6 +118,9 @@ export interface WorkbenchClient {
     setAccess(args: Actions['setAgentAccess']['args']): Promise<Actions['setAgentAccess']['result']>;
     setModel(args: Actions['setAgentModel']['args']): Promise<Actions['setAgentModel']['result']>;
     switchAgent(args: Actions['switchAgent']['args']): Promise<null>;
+    previewUndo(args: Omit<Actions['previewUndo']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['previewUndo']['result']>;
+    undo(args: Omit<Actions['undoTurns']['args'], 'requestId'>, options?: RequestOptions): Promise<null>;
+    redo(sessionId: string, options?: RequestOptions): Promise<null>;
     stopWork(args: Actions['stopAgentWork']['args']): Promise<null>;
     steer(args: Actions['steerAgentTurn']['args']): Promise<null>;
     stop(args: Actions['stopAgentTurn']['args']): Promise<null>;

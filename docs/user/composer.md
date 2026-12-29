@@ -1,6 +1,6 @@
 # Writing messages
 
-Enter sends and Shift+Enter starts a new line. On a phone, Return starts a new line and the button sends. A message can hold 8,192 characters.
+Enter sends and Shift+Enter starts a new line. A message of several lines uses the full width of the box, and past 8 lines **Expand message** makes the box taller. On a phone, Return starts a new line and the button sends. A message can hold 8,192 characters.
 
 With an empty box, the Up Arrow brings back your earlier messages in this thread, and Down goes forward again.
 
@@ -45,13 +45,19 @@ Yokai reads files up to 16 KB, and the text must fit in one message. Names use l
 - **Steer** adds your message to the running turn. Codex, Claude Code and Grok Build support it, with text only. Cursor cannot be steered.
 - **Queue** holds your message until the turn ends. After a stop or a failure it stays above the box, to edit or remove.
 
-**Settings → General → A message sent during a turn** chooses between Steer and Queue. When an approval or a question is waiting, answer it first.
+**Settings → General → A message sent during a turn** chooses between Steer and Queue. When an approval or a question is waiting, answer it first. A plan can be answered by [writing what to change](#plan-mode).
 
 ## Plan mode
 
 Turn on **Plan mode** in the **+** menu to have the agent explore and propose a plan before it changes anything. All four agents offer it. Yokai approves nothing by itself while a plan is being made, and Codex runs read-only.
 
-The plan arrives as a card. Approve it to go on, or ask for changes. With Codex, **Implement plan** starts a normal turn at the thread's access level.
+With Claude Code, Grok Build and Cursor the plan opens above your message:
+
+- **Start** (Cmd+Enter), while the message is empty, accepts the plan.
+- Write what to change and choose **Revise** (Enter) to send it back. Remove attached files first.
+- **Stop** ends the turn.
+
+With Codex the plan is in the reply. **Request changes** goes on planning, and **Implement plan** starts a normal turn at the thread's access level.
 
 ## Q&A mode
 

@@ -151,7 +151,7 @@ test('a Cursor thread shows its plan for approval', { timeout: 40_000 }, async (
 
   await message.fill('plan');
   await send.click();
-  await page.getByRole('button', { name: 'Approve plan' }).click();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
   await log.getByText(/"outcome":"accepted"/).waitFor();
   if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.YOKAI_SCREENSHOTS, 'cursor-thread.png') });
   const reply = async (words: string, expected: RegExp) => {

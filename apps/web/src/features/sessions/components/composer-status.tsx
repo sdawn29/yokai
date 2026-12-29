@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
-import { Button, ChevronDownIcon, CircleXIcon, ClockIcon, IconButton, InfoIcon, ListChecksIcon, MessageIcon, Spinner, Popover, PopoverContent, PopoverTitle, PopoverTrigger, SubagentsIcon, TriangleAlertIcon, WorktreeIcon, XIcon } from '@yokai/ui';
+import { Button, ChevronDownIcon, CircleXIcon, ClockIcon, IconButton, InfoIcon, ListChecksIcon, MessageIcon, Spinner, Popover, PopoverContent, PopoverTitle, PopoverTrigger, SubagentsIcon, TriangleAlertIcon, UndoIcon, WorktreeIcon, XIcon } from '@yokai/ui';
 import type { AgentSessionView, AgentTurnView, AgentWork, ViewMachine } from '@yokai/workbench-contract';
 import type { useModelChoices } from '../data/model-choices';
 import { isActive } from './agent-work';
 import { PlanSteps } from './plan-steps';
 
 type Plan = NonNullable<AgentTurnView['plan']>;
-type FactTone = 'danger' | 'caution' | 'busy' | 'history' | 'queued' | 'plan' | 'agents' | 'info' | 'worktree';
+type FactTone = 'danger' | 'caution' | 'busy' | 'history' | 'queued' | 'plan' | 'agents' | 'info' | 'worktree' | 'undone';
 
 /** One thing the composer has to say. Everything it can say is one of these, so that only the most pressing shows. */
 export interface Fact {
@@ -23,11 +23,11 @@ export interface Fact {
   steps?: Plan;
 }
 
-const order: FactTone[] = ['danger', 'caution', 'busy', 'worktree', 'history', 'queued', 'plan', 'agents', 'info'];
+const order: FactTone[] = ['danger', 'caution', 'busy', 'worktree', 'undone', 'history', 'queued', 'plan', 'agents', 'info'];
 const glyphs: Record<FactTone, ReactNode> = {
   danger: <CircleXIcon size={16} className="text-danger" />, caution: <TriangleAlertIcon size={16} className="text-caution" />, busy: <Spinner />,
   history: <MessageIcon size={16} className="text-subtle" />, queued: <ClockIcon size={16} className="text-subtle" />, plan: <ListChecksIcon size={16} className="text-subtle" />,
-  agents: <SubagentsIcon size={16} className="text-subtle" />, worktree: <WorktreeIcon size={16} className="text-subtle" />, info: <InfoIcon size={16} className="text-info" />,
+  undone: <UndoIcon size={16} className="text-subtle" />, agents: <SubagentsIcon size={16} className="text-subtle" />, worktree: <WorktreeIcon size={16} className="text-subtle" />, info: <InfoIcon size={16} className="text-info" />,
 };
 const bars = { pending: 'bg-selected', in_progress: 'bg-ink', completed: 'bg-muted' };
 /** Your own words and the agent's are cut to one line. What went wrong is always read whole. */
@@ -56,11 +56,11 @@ export function ComposerStatus({ facts, open, onOpen }: {
   const more = sorted.length - 1;
   const folds = more > 0 || Boolean(sorted[0]?.steps);
   const shown = open && folds ? sorted : sorted.slice(0, 1);
-  return <div className="composer-status ui-squircle mb-2 max-h-64 overflow-y-auto rounded-field border border-solid border-line p-1 text-xs">
+  return <div className="composer-status max-h-64 overflow-y-auto px-2 pb-1 text-xs">
     {shown.map(({ id, tone, name, text, actions, details, remove, steps }, index) => {
       const line = <>
-        <div role={tone === 'danger' ? 'alert' : 'status'} className="flex min-h-control min-w-0 flex-wrap items-center gap-x-2 ps-3 pe-1">
-          <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center">{glyphs[tone]}</span>
+        <div role={tone === 'danger' ? 'alert' : 'status'} className="flex min-h-control min-w-0 flex-wrap items-center gap-x-1">
+          <span aria-hidden="true" className="grid w-control shrink-0 place-items-center">{glyphs[tone]}</span>
           <p title={cut.includes(tone) ? text : undefined} className={`min-w-0 flex-1 basis-40 py-1 ${open || !cut.includes(tone) ? 'wrap-anywhere' : 'truncate'}`}>
             {name && <><span className="text-subtle">{name}</span> </>}<span>{text}</span></p>
           <span className="ms-auto flex shrink-0 items-center gap-1">
@@ -78,7 +78,7 @@ export function ComposerStatus({ facts, open, onOpen }: {
             </Button>}
           </span>
         </div>
-        {steps && open && <div className="ps-7 pb-1"><PlanSteps plan={steps} running /></div>}
+        {steps && open && <div className="ps-6 pb-1"><PlanSteps plan={steps} running /></div>}
       </>;
       return steps ? <section key={id} aria-label="Agent plan">{line}</section> : <div key={id}>{line}</div>;
     })}
@@ -119,6 +119,12 @@ export function handoffFact(handoff: NonNullable<AgentSessionView['handoff']>, a
       ...(older ? [{ name: `Older ${count(older)}`, value: 'Summarized' }] : []),
       { name: 'Attached files', value: 'Names only' }, { name: 'Commands and tool output', value: 'Left out' },
     ] }, remove: { label: 'Leave conversation out', run: () => onInclude(false) } };
+}
+
+/** What the last undo did, which the agent does not know yet. */
+export function undoneFact(undone: NonNullable<AgentSessionView['undone']>, agent: string): Fact {
+  const count = new Set(undone.turns.flatMap(({ paths }) => paths)).size;
+  return { id: 'undone', tone: 'undone', text: `${count === 1 ? '1 file' : `${count} files`} undone. ${agent} is told with your next message.` };
 }
 
 /** Agents whose models could not be listed. */

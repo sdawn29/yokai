@@ -277,6 +277,9 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
   function showInChat() {
     const asked = document.querySelector<HTMLElement>('.session-composer [data-dock]');
     if (asked) return asked.focus();
+    // A plan is answered from the message under it.
+    const message = document.querySelector('.plan-review') && document.querySelector<HTMLElement>('.session-composer .composer-field');
+    if (message) return message.focus();
     const chat = document.querySelector<HTMLElement>('.conversation-scroll');
     chat?.scrollTo({ top: chat.scrollHeight, behavior: reducedMotion() ? 'auto' : 'smooth' });
     chat?.focus({ preventScroll: true });

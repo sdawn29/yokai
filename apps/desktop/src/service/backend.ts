@@ -36,6 +36,8 @@ export async function start(): Promise<DesktopState> {
   void relay.sync().catch(() => log('Paired machines could not be reached.'));
   if (savedHistoryError) agents.setHistoryError(savedHistoryError);
   agents.restore(savedThreads, savedProjects && new Set(savedProjects.map(({ id }) => id)));
+  // Never when the threads could not be read, as every copy would look unused.
+  if (!savedHistoryError) void agents.pruneSnapshots();
   return desktopState();
 }
 

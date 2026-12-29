@@ -160,7 +160,7 @@ test('Codex applies the chosen access level and steers only the running turn', {
   await input.pressSequentially('Second line');
   assert.equal(await input.innerText(), 'First line\nSecond line');
   await steer.waitFor();
-  // Whatever the width, the controls stay one line under the message, and Stop and Steer one line beside it.
+  // Whatever the width, the controls stay one line under the message, below the row of buttons that two lines of text get.
   for (const width of [1180, 460]) {
     await page.setViewportSize({ width, height: 770 });
     const field = (await input.boundingBox())!;
@@ -174,8 +174,9 @@ test('Codex applies the chosen access level and steers only the running turn', {
       assert.ok(Math.max(...centers) - Math.min(...centers) <= 1);
     };
     await line([access, page.getByRole('button', { name: /^Where it runs: / })], (box) => box.y >= field.y + field.height);
-    await line([button('Add')], (box) => box.x + box.width <= field.x && box.y < field.y + field.height);
-    await line([stop, steer], (box) => box.x >= field.x + field.width && box.y < field.y + field.height);
+    const buttons = (await button('Add').boundingBox())!;
+    await line([button('Add'), stop, steer], (box) => box.y >= field.y + field.height);
+    await line([access], (box) => box.y >= buttons.y + buttons.height);
   }
   await page.setViewportSize({ width: 1180, height: 770 });
   await input.fill('too late');

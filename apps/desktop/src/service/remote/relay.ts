@@ -18,6 +18,7 @@ const forwarded = new Set<keyof Actions>([
   'readRepositories', 'readGitBranches', 'readGitHistory', 'readGitCommit', 'runGitAction', 'writeCommitMessage',
   'readThreadWorktree', 'removeWorktree', 'restoreWorktree',
   'openTerminal', 'writeTerminal', 'resizeTerminal', 'closeTerminal', 'forkAgentSession',
+  'previewUndo', 'undoTurns', 'redoTurns',
 ]);
 /** Asked for a thread that does not exist yet, so the machine is named. */
 const byMachine = new Set<keyof Actions>(['createAgentSession', 'listAgentModels', 'previewAgentModel']);

@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import type { ApprovalSubject } from '../src/agents/access';
-import type { TurnContext } from '../src/agents/adapter';
+import type { ApprovalOutcome, TurnContext } from '../src/agents/adapter';
 import type { ToolRegistry } from '../src/agents/agent-tools';
 import { claudeOptions } from '../src/agents/claude-sdk';
 import { claudeAgent } from '../src/agents/claude-adapter';
@@ -227,13 +227,15 @@ async function asking(context: TestContext, overrides: Partial<TurnContext> = {}
 }
 
 test('Claude SDK asks before a tool runs and returns the answer', async (context) => {
-  const outcomes: ('approved' | 'denied')[] = ['approved', 'denied'];
+  const outcomes: ApprovalOutcome[] = ['approved', 'denied', { note: 'Test it first' }];
   const titles: string[] = [];
   const { ask, query, done } = await asking(context, { requestApproval: async (title) => { titles.push(title); return outcomes.shift()!; } });
   const input = { command: 'ls' };
   assert.deepEqual(await ask('Bash', input, { title: 'Claude wants to run ls' }), { behavior: 'allow', updatedInput: input });
   assert.equal((await ask('Bash', input))?.behavior, 'deny');
-  assert.deepEqual(titles, ['Claude wants to run ls', 'Claude Code wants to use Bash']);
+  assert.deepEqual(await ask('ExitPlanMode', { plan: '1. Do it' }),
+    { behavior: 'deny', message: 'The user wants changes to the plan before you start: Test it first' });
+  assert.deepEqual(titles, ['Claude wants to run ls', 'Claude Code wants to use Bash', 'Claude Code wants to use ExitPlanMode']);
   query.emit(result());
   await done;
   assert.equal((await ask('Bash', input))?.behavior, 'deny');

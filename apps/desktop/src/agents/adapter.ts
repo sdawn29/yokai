@@ -17,7 +17,8 @@ export const lockdown = (purpose: ExternalTextTask | undefined) =>
 export type ExternalAgentFactory = (workspace: string, additionalRoots: string[],
   modelsChanged: (models?: AgentModels) => void, initialModel?: string, purpose?: ExternalTextTask, initialSettings?: AgentModelSettings, scope?: { project?: string; thread?: string }) => AgentThread;
 
-export type ApprovalOutcome = 'approved' | 'denied' | 'expired';
+/** `note` is what the person wants changed about a plan they did not start. */
+export type ApprovalOutcome = 'approved' | 'denied' | 'expired' | { note: string };
 /** The pages in the thread's side pane. */
 export interface TurnBrowser {
   act(action: BrowseAction, signal: AbortSignal): Promise<BrowseResult>;
@@ -48,6 +49,8 @@ export interface TurnContext {
   approves?(subject?: ApprovalSubject): boolean;
   requestApproval(description: string, details?: string, signal?: AbortSignal, subject?: ApprovalSubject,
     view?: ApprovalView): Promise<ApprovalOutcome>;
+  /** Passes on a plan's `note` for an agent whose refusal has no room for one: into the turn, or queued when it takes nothing. */
+  followUp?(note: string): void;
 }
 
 export interface AgentThread {

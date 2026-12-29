@@ -67,7 +67,7 @@ export const browserClient: WorkbenchClient = {
     listAgentModels: desktopOnly,
     previewModel: desktopOnly,
     subscribe: () => () => {},
-    create: desktopOnly, fork: desktopOnly, resume: desktopOnly, previewMove: desktopOnly, move: desktopOnly, send: desktopOnly, setAccess: desktopOnly, setModel: desktopOnly, switchAgent: desktopOnly, stopWork: desktopOnly, steer: desktopOnly, stop: desktopOnly, answer: desktopOnly, answerQuestion: desktopOnly, delete: desktopOnly, update: desktopOnly, queue: desktopOnly,
+    create: desktopOnly, fork: desktopOnly, resume: desktopOnly, previewMove: desktopOnly, move: desktopOnly, send: desktopOnly, setAccess: desktopOnly, setModel: desktopOnly, switchAgent: desktopOnly, previewUndo: desktopOnly, undo: desktopOnly, redo: desktopOnly, stopWork: desktopOnly, steer: desktopOnly, stop: desktopOnly, answer: desktopOnly, answerQuestion: desktopOnly, delete: desktopOnly, update: desktopOnly, queue: desktopOnly,
   },
   mcp: desktopOnly,
   pullRequests: { read: desktopOnly, act: desktopOnly, subscribe: () => () => {} },

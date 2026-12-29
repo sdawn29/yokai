@@ -14,7 +14,7 @@ import { agentChanged } from '@yokai/workbench-contract/channels';
 import { machines, remote, machineThreads } from './remote-access';
 import { Relay } from './remote/relay';
 import { projectRemotes } from './project-remotes';
-import { folderTrust, log, preferences, storage } from './runtime';
+import { folderTrust, log, preferences, snapshots, storage } from './runtime';
 import { sourceFolder } from '../projects/worktree';
 import type { BrowseRequest, BrowseResult } from '../shared/browse';
 import { desktopHost, publish, publishToWindow } from './host';
@@ -60,7 +60,7 @@ export function createAgents(config: Awaited<ReturnType<SettingsStore['load']>>)
   }, {
     ollama: nativeProvider('ollama', config.local.ollama),
     lmstudio: nativeProvider('lmstudio', config.local.lmstudio),
-  }, preferences.get, browse);
+  }, preferences.get, browse, snapshots);
   // A thread's checkout is trusted through the folder it was made from.
   folderTrust.standsFor = (folder) => sourceFolder(folder, agents.worktrees());
 }

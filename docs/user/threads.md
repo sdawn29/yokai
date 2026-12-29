@@ -52,7 +52,7 @@ Nothing earlier is sent unless you choose it. The choice is for one message, and
 
 ## Fork a conversation
 
-With Codex, Claude Code and Grok Build, a finished reply offers **Fork conversation**. It opens a new thread with everything up to that reply, at the Ask access level. Later messages stay in the original. Both threads use the **same files**: a fork does not create a branch or bring back earlier files. Cursor cannot fork.
+With Codex, Claude Code and Grok Build, a finished reply offers **Fork conversation**. It opens a new thread with everything up to that reply, at the Ask access level. Later messages stay in the original. Both threads use the **same files**: a fork does not create a branch or bring back earlier files. To do that, use [Undo](#undo-what-an-agent-changed) in either one, which changes the files of both. Cursor cannot fork.
 
 ## Reopen an old thread
 
@@ -66,7 +66,25 @@ When an agent runs out of context, your next message has it summarize the older 
 
 ## Send again
 
-**Edit and resend** puts an earlier message back in the box. **Retry**, on the latest reply, sends the same message again. Neither undoes what the agent already did.
+**Edit and resend** puts an earlier message back in the box. **Retry**, on the latest reply, sends the same message again. Neither undoes what the agent already did. To put its files back first, use [Undo](#undo-what-an-agent-changed).
+
+## Undo what an agent changed
+
+**Undo**, on the **Changed files** card under a reply, puts files back to how they were before that turn. On an earlier reply it is **Undo from here**, and undoes the later turns too. The conversation stays, and the agent is told with your next message.
+
+A dialog lists each file and what happens to it. Untick what you want to keep. A file that you, or another thread, changed since starts unticked. If one file cannot be written, none is changed.
+
+**Redo** on the same card brings the changes back, until you send your next message. It leaves everything alone if one of the files was changed after the undo. While you can redo, no other turn can be undone.
+
+What it does not cover:
+
+- Anything a command did outside the thread's files, such as a package install, a database or a push. The dialog says when commands ran.
+- Commits and branches. Undo changes files only. See [Changes and Git](changes-and-git.md#undo).
+- Files Git ignores, such as `.env` and `node_modules`, and repositories inside the project's folders.
+- Files over 10 MB. They are listed as **Can't be undone**.
+- Edits you make while the agent works. They count as part of its turn, so check the list.
+
+Undo waits until no agent is working in the folder. If a reply has no **Undo**, see [Troubleshooting](troubleshooting.md#a-reply-has-no-undo).
 
 ## Delete and export
 

@@ -1,0 +1,13 @@
+/* The app's own stylesheet, so tokens, rows and cards are the real ones. */
+@import "../../../../apps/web/src/app/style.css";
+@source ".";
+
+body { margin: 0; }
+
+/* Design C: beside the conversation, or in its place when there is no room for both. */
+.thread-and-history { display: grid; grid-template-columns: minmax(0, 1fr); }
+@container (min-width: 44rem) {
+  .thread-and-history.has-history { grid-template-columns: minmax(0, 1fr) 22rem; }
+  .files-history { border-inline-start: 1px solid var(--color-line); }
+}
+@container (max-width: 43.99rem) { .has-history > .workspace-main { display: none; } }

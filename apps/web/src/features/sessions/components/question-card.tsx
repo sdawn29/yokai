@@ -2,25 +2,21 @@ import { useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { agentProviderNames, questionLimits } from '@yokai/workbench-contract';
 import type { AgentAnswer, AgentProvider, AgentQuestion, AgentQuestionRequest } from '@yokai/workbench-contract';
-import { Button, Card, Checkbox, CheckboxGroup, CheckboxIndicator, ChevronLeftIcon, CommandIcon, CornerDownLeftIcon, Input, PencilIcon, QuestionIcon, Radio,
-  RadioGroup, RadioIndicator, Textarea, Keycaps } from '@yokai/ui';
-import { nativeTrafficLights, usePhone } from '../../../platform/client';
-import { DraftKept } from './approval-card';
+import { Button, Card, Checkbox, CheckboxGroup, CheckboxIndicator, ChevronLeftIcon, Input, PencilIcon, QuestionIcon, Radio,
+  RadioGroup, RadioIndicator, Textarea } from '@yokai/ui';
+import { usePhone } from '../../../platform/client';
+import { AllowKeys, DraftKept, KeyHint } from './approval-card';
 import { Spirit } from './live-status';
+import { useAnswerCard } from './use-answer-card';
 
-const row = 'flex min-h-7.5 cursor-pointer items-start gap-2 rounded-control px-2 py-1 hover:bg-raised has-data-checked:bg-selected';
+const row = 'flex min-h-7.5 cursor-pointer items-start gap-1 rounded-control py-1 pe-2 hover:bg-selected has-data-checked:bg-selected';
 
 /** The one leading column, so every glyph, control and label lines up. */
 function Lead({ children }: { children: ReactNode }) {
-  return <span className="flex h-5 w-4 shrink-0 items-center justify-center">{children}</span>;
+  return <span className="flex h-5 w-control shrink-0 items-center justify-center">{children}</span>;
 }
 
-/** A key that answers, faint until the card has focus and the key works. */
-function Key({ children }: { children: string }) {
-  return <span aria-hidden="true" className="opacity-50 group-focus-within/card:opacity-100"><Keycaps keys={children} /></span>;
-}
-
-function Choices({ question, answer, onChange }: { question: AgentQuestion; answer: AgentAnswer; onChange(answer: AgentAnswer): void }) {
+function Choices({ question, answer, ready, onChange }: { question: AgentQuestion; answer: AgentAnswer; ready: boolean; onChange(answer: AgentAnswer): void }) {
   const items = question.options!.map(({ value, label, description }, index) => <label key={value} className={row}>
     <Lead>{question.multiple
       ? <Checkbox value={value} className="shrink-0">
@@ -32,7 +28,7 @@ function Choices({ question, answer, onChange }: { question: AgentQuestion; answ
       <span className="text-ui wrap-anywhere">{label}</span>
       {description && <span className="text-caption text-subtle wrap-anywhere">{description}</span>}
     </span>
-    {index < 9 && <Key>{String(index + 1)}</Key>}
+    {index < 9 && <KeyHint ready={ready}>{index + 1}</KeyHint>}
   </label>);
   return question.multiple
     ? <CheckboxGroup aria-label={question.prompt} value={answer.picks} className="grid gap-0"
@@ -61,16 +57,25 @@ export function PendingQuestion({ request, provider, disabled, stop, kept, onAns
   const answer = answers[step]!;
   const last = step === questions.length - 1;
   const typed = !question.options;
+  const { card, ready: settled, early } = useAnswerCard();
+  const waiting = disabled || !settled;
   const ready = !disabled && (answer.picks.length > 0 || Boolean(answer.text?.trim()) || (typed && !question.required));
   const change = (next: AgentAnswer) => setAnswers(answers.map((item, index) => index === step ? next : item));
-  const forward = () => last ? onAnswer(answers) : setStep(step + 1);
-  const keys = (event: KeyboardEvent) => {
+  function finish(result: AgentAnswer[] | null) {
+    if (waiting) return;
+    // Kept here while the answer is on its way, since the button it was on turns off.
+    card.current?.focus({ preventScroll: true });
+    onAnswer(result);
+  }
+  const forward = () => last ? finish(answers) : !waiting && setStep(step + 1);
+  const keys = (event: KeyboardEvent<HTMLElement>) => {
+    if (early(event)) return;
     const send = event.key === 'Enter' && (event.metaKey || event.ctrlKey);
     if (send || event.key === 'Escape') {
       // Also stops a focused button from clicking itself on the same key.
       event.preventDefault();
       if (disabled || event.repeat) return;
-      if (!send) onAnswer(null);
+      if (!send) finish(null);
       else if (ready) forward();
       return;
     }
@@ -86,34 +91,34 @@ export function PendingQuestion({ request, provider, disabled, stop, kept, onAns
   };
 
   // Focusable so that a click anywhere in it makes its keys work.
-  return <Card dock label="Question" tabIndex={-1} onKeyDown={keys} className="reveal-detail ui-focus-delegate min-h-0"
-    icon={phone ? <Spirit mood="needs" size={40} /> : <QuestionIcon size={16} className="shrink-0 text-caution" />} title={<span className="block max-h-24 overflow-auto">{question.prompt}</span>} actions={stop}
+  return <Card ref={card} dock label="Question" tabIndex={-1} onKeyDown={keys} className="reveal-detail ui-focus-delegate min-h-0"
+    icon={phone ? <Spirit mood="needs" size={40} /> : <QuestionIcon size={16} className="text-caution" />} title={<span className="block max-h-24 overflow-auto">{question.prompt}</span>} actions={stop}
     meta={<>
       {questions.length > 1 && <span className="tabular-nums">{step + 1} of {questions.length}</span>}
       <span className="sr-only">{agentProviderNames[provider]} has a question</span>
     </>}
     footer={<>
-      {kept && <DraftKept />}
-      {step > 0 && <Button variant="ghost" className="me-auto" onClick={() => setStep(step - 1)}><ChevronLeftIcon size={12} aria-hidden="true" />Back</Button>}
-      <Button variant="ghost" aria-keyshortcuts="Escape" disabled={disabled} onClick={() => onAnswer(null)}>Skip<Key>Esc</Key></Button>
+      {(kept || step > 0) && <span className="card-notes me-auto flex min-w-0 items-center gap-2 @max-md:basis-full">
+        {kept && <DraftKept />}
+        {step > 0 && <Button variant="ghost" className="enabled:hover:bg-selected!" onClick={() => setStep(step - 1)}><ChevronLeftIcon size={12} aria-hidden="true" />Back</Button>}
+      </span>}
+      <Button variant="ghost" aria-keyshortcuts="Escape" className="enabled:hover:bg-selected!" disabled={disabled} aria-disabled={waiting} onClick={() => finish(null)}>Skip<KeyHint ready={settled}>Esc</KeyHint></Button>
       <Button variant="primary" aria-keyshortcuts="Meta+Enter Control+Enter" disabled={!ready} onClick={forward}>
         {last ? questions.length > 1 ? 'Send answers' : 'Send answer' : 'Next'}
-        <span aria-hidden="true" className="key-hint flex items-center opacity-40 group-focus-within/card:opacity-70">
-          {nativeTrafficLights ? <CommandIcon size={12} /> : 'Ctrl'}<CornerDownLeftIcon size={12} />
-        </span>
+        <KeyHint ready={settled}><AllowKeys /></KeyHint>
       </Button>
     </>}>
-    {intro && <p className="max-h-20 shrink-0 overflow-auto px-3 pb-2 leading-5 text-muted wrap-anywhere">{intro}</p>}
+    {intro && <p className="max-h-20 shrink-0 overflow-auto py-1 ps-8 text-muted wrap-anywhere">{intro}</p>}
     {/* Gives up height in a short window, so the buttons never leave the card. */}
-    <div key={question.key} className="rule-t max-h-60 min-h-10 overflow-auto p-1">
-      {question.options && <Choices question={question} answer={answer} onChange={change} />}
-      {question.options && question.otherKey && <div className="ui-focus-proxy flex min-h-7.5 items-center gap-2 rounded-control px-2 has-[input:focus]:bg-raised">
+    <div key={question.key} className="max-h-60 min-h-10 overflow-auto">
+      {question.options && <Choices question={question} answer={answer} ready={settled} onChange={change} />}
+      {question.options && question.otherKey && <div className="ui-focus-proxy flex min-h-7.5 items-center gap-1 rounded-control pe-2 has-[input:focus]:bg-selected">
         <Lead><PencilIcon size={16} aria-hidden="true" className="text-subtle" /></Lead>
         <Input aria-label="Other" placeholder="Something else" value={answer.text ?? ''} maxLength={questionLimits.answer}
           className="ui-focus-delegate min-w-0 flex-1 border-0 bg-transparent px-0! py-1 text-ui placeholder:text-subtle"
           onChange={(event) => change({ picks: question.multiple ? answer.picks : [], text: event.currentTarget.value })} />
       </div>}
-      {typed && <div className="p-2">
+      {typed && <div className="py-1 ps-8">
         <Textarea aria-label={question.title ?? 'Answer'} rows={2} placeholder="Type your answer" value={answer.text ?? ''}
           maxLength={questionLimits.answer} onChange={(event) => change({ picks: [], text: event.currentTarget.value })} />
       </div>}

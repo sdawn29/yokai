@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import process from 'node:process';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -34,6 +35,39 @@ function tools() {
   notify('item/reasoning/summaryTextDelta', { ...scope, itemId: 'reason', delta: '**Checking hidden symlinks**' });
   for (const name of ['pnpm lint', 'pnpm test']) command('codex-' + name.replace(' ', '-'), name,
     { type: 'unknown' }, ['line 1 of ' + name + '\n', 'line 2 of ' + name + '\n']);
+}
+
+/** What a test said to write for a message, in `edits.json` beside this file. The message may follow what Yokai adds. */
+function edits(prompt) {
+  const file = path.join(path.dirname(process.argv[1]), 'edits.json');
+  const found = existsSync(file) && Object.entries(JSON.parse(readFileSync(file, 'utf8'))).find(([message]) => prompt.endsWith(message));
+  if (!found) return false;
+  const { files = {}, command, reply = '', hold } = found[1];
+  if (command) {
+    const item = { id: 'ran-' + count, command, commandActions: [{ type: 'unknown' }], type: 'commandExecution' };
+    notify('item/started', { ...scope, item: { ...item, status: 'inProgress' } });
+    notify('item/completed', { ...scope, item: { ...item, status: 'completed' } });
+  }
+  const changes = Object.entries(files).map(([name, contents]) => {
+    const target = path.resolve(name);
+    const old = path.join(path.dirname(process.argv[1]), 'old.txt');
+    const kind = existsSync(target) ? contents === null ? 'delete' : 'update' : 'add';
+    writeFileSync(old, kind === 'add' ? '' : readFileSync(target));
+    mkdirSync(path.dirname(target), { recursive: true });
+    if (contents === null) rmSync(target);
+    else writeFileSync(target, contents);
+    let diff = '';
+    try { execFileSync('git', ['diff', '--no-index', '-U0', old, contents === null ? '/dev/null' : target]); } catch (error) { diff = String(error.stdout); }
+    return { path: target, kind: { type: kind }, diff: kind === 'add' ? contents : diff.slice(diff.indexOf('@@')) };
+  });
+  if (changes.length) {
+    const item = { id: 'edits-' + count, type: 'fileChange', changes };
+    notify('item/started', { ...scope, item: { ...item, status: 'inProgress' } });
+    notify('item/completed', { ...scope, item: { ...item, status: 'completed' } });
+  }
+  text(reply + (prompt.startsWith('<undone_changes>') ? ' Told of an undo.' : ''));
+  if (!hold) finish();
+  return true;
 }
 
 /** What a turn says of its context and the account's plan. */
@@ -170,6 +204,7 @@ for await (const line of createInterface({ input: process.stdin })) {
         finish();
         continue;
       }
+      if (edits(prompt)) continue;
       if (prompt === 'Implement the plan.') {
         assert.equal(params.collaborationMode.mode, 'default');
         text('Implementation using ' + mode);

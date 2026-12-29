@@ -46,7 +46,7 @@ const actionIcons: Record<ActionId, typeof SearchIcon> = {
   'thread.copyReply': CopyIcon, 'thread.copyTitle': TitleIcon, 'thread.delete': TrashIcon,
   'thread.reply': CornerDownLeftIcon, 'thread.rename': PencilIcon, 'thread.pin': PinIcon, 'thread.unread': CircleIcon,
   'thread.archive': ArchiveIcon, 'thread.recent': ClockIcon, 'composer.focus': MessageIcon,
-  'composer.send': ArrowUpIcon, 'composer.model': SlidersIcon, 'composer.project': FolderIcon,
+  'composer.send': CornerDownLeftIcon, 'composer.model': SlidersIcon, 'composer.project': FolderIcon,
   'composer.stop': StopIcon,
 };
 

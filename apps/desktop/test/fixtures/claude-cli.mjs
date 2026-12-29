@@ -82,7 +82,7 @@ async function reply(text) {
       status();
     }
     toolResult(id, answer.behavior === 'allow' ? 'Plan approved' : 'Plan rejected');
-    outcome = `Permission outcome: ${answer.behavior === 'allow' ? 'exit-plan-default' : 'deny'}`;
+    outcome = `Permission outcome: ${answer.behavior === 'allow' ? 'exit-plan-default' : `deny. ${answer.message}`}`;
   } else if (lowered === 'approve edit') {
     const input = { file_path: path.join(process.cwd(), 'sample.txt'), old_string: 'first\nsecond', new_string: 'first\nchanged' };
     const id = toolUse('Edit', input);

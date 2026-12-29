@@ -65,6 +65,7 @@ async function reviewPlan({ plan, overview }: z.infer<typeof planRequest>, turn:
   }
   const choice = await turn.requestApproval(`${name} proposes this plan`, text, signal, 'plan');
   if (choice === 'approved') return { outcome: { outcome: 'accepted' } };
+  if (typeof choice === 'object') return { outcome: { outcome: 'rejected', reason: `The user wants changes to the plan: ${choice.note}` } };
   return choice === 'denied' ? { outcome: { outcome: 'rejected', reason: 'The user rejected the plan.' } } : cancelled;
 }
 

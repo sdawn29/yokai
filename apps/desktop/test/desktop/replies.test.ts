@@ -729,7 +729,10 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   await card.waitFor();
   assert.equal(await log.getByRole('region', { name: 'Approval required' }).count(), 0);
   assert.equal(await plan.count(), 0);
-  assert.equal(await card.evaluate((element) => element.contains(document.activeElement)), false);
+  // It takes the focus the message box had, on itself, so that a plain Enter answers nothing.
+  assert.equal(await card.evaluate((element) => element === document.activeElement), true);
+  await card.getByRole('button', { name: 'Allow once', disabled: false }).waitFor();
+  await card.press('Enter');
   await log.press('ControlOrMeta+Enter');
   assert.equal(await card.count(), 1);
   // A button's label and key hint sit together in the middle.
@@ -818,7 +821,7 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   await files.waitFor({ state: 'hidden' });
   await page.getByRole('textbox', { name: 'Message' }).fill('Fix it again');
   await page.getByRole('button', { name: 'Send message' }).click();
-  await card.getByRole('button', { name: 'Allow once' }).focus();
+  await card.getByRole('button', { name: 'Allow once', disabled: false }).focus();
   await page.keyboard.press('Escape');
   await log.getByText(/The simulated tests were not run/).waitFor();
 });

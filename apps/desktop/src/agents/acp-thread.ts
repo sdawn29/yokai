@@ -157,6 +157,7 @@ async function permission(
     const choice = await active.requestApproval(description.slice(0, 256), details, requestSignal, subject,
       view && { ...view, requester: subagent ? 'Subagent' : undefined });
     if (active.signal.aborted || requestSignal?.aborted) return cancelled;
+    if (typeof choice === 'object') active.followUp?.(choice.note);
     return choice === 'approved' ? { outcome: { outcome: 'selected', optionId: allow[0]!.optionId } } : reject;
   } catch {
     return active.signal.aborted ? cancelled : reject;

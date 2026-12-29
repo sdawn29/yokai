@@ -72,7 +72,8 @@ export function claudePermissions(turn: () => TurnContext | undefined) {
       blockedPath: options.blockedPath, requester: options.agentID ? 'Subagent' : undefined, title: options.title?.trim() || undefined,
     });
     const choice = await context.requestApproval(label.slice(0, 256), details, signal, subject, view);
-    return choice === 'approved' ? { behavior: 'allow', updatedInput: input } : deny(declined);
+    if (choice === 'approved') return { behavior: 'allow', updatedInput: input };
+    return deny(typeof choice === 'object' ? `The user wants changes to the plan before you start: ${choice.note}` : declined);
   });
 
   const onElicitation: OnElicitation = (request, options) => inTurn(options.signal, { action: 'cancel' as const }, async (context, signal) => {

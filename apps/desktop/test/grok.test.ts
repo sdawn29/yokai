@@ -92,6 +92,9 @@ test('Grok Build questions and plans are answered in Yokai', async (context) => 
     return 'denied';
   } });
   assert.match(kept, /"outcome":"cancelled"/);
+  const notes: string[] = [];
+  assert.match(await run(thread, 'exit plan', { requestApproval: async () => ({ note: 'Test it first' }), followUp: (note) => { notes.push(note); } }), /"outcome":"cancelled"/);
+  assert.deepEqual(notes, ['Test it first']);
   assert.equal(published.at(-1)?.planMode, true);
   assert.match(await run(thread, 'exit plan', { requestApproval: async () => 'approved' }), /"outcome":"approved"/);
   await until(() => published.at(-1)?.planMode === false);

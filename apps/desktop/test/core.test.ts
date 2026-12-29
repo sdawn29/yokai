@@ -22,7 +22,7 @@ import type { AgentTurn } from '@yokai/workbench-contract';
 import { defaultCommitPrompt, actionSchemas, viewContent, agentActivityLimits, agentLimits, agentSessionSchema, agentUpdateSchema, agentViewSchema, applyAgentUpdate, defaultPreferences, diffAgentSnapshot, openPaneTabs, retainTabFiles, agentSnapshotSchema, changedFiles, modelSettingsFromCatalog, projectSkillLimits, YokaiError } from '@yokai/workbench-contract';
 import { codexAgent } from '../src/agents/codex-adapter';
 import { previewCodex } from '../src/agents/codex-models';
-import type { TurnContext } from '../src/agents/adapter';
+import type { ApprovalOutcome, TurnContext } from '../src/agents/adapter';
 import { codexEvents } from '../src/agents/codex-events';
 import { CodexWork, terminal } from '../src/agents/codex-work';
 import { acpThread } from '../src/agents/acp-thread';
@@ -1082,8 +1082,8 @@ test('agent decisions bind to one turn, and stopping clears the pending approval
   const sessions = new AgentSessions(() => ({
     async run(_, { requestApproval, emitText }) {
       const decision = await requestApproval('Simulated check');
-      emitText(decision);
-      if (decision === 'approved') emitText(await requestApproval('Follow-up check'));
+      emitText(String(decision));
+      if (decision === 'approved') emitText(String(await requestApproval('Follow-up check')));
     },
     close() {},
   }), (snapshot) => { agentSnapshotSchema.parse(snapshot); });
@@ -1158,7 +1158,7 @@ test('a request is laid out with every argument, or shown as it arrived', () => 
 test('an edit inside the project can raise the thread to Accept edits, and a command cannot', async (context) => {
   const workspace = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-accept-')));
   context.after(() => rm(workspace, { recursive: true, force: true }));
-  const outcomes: string[] = [];
+  const outcomes: ApprovalOutcome[] = [];
   const sessions = new AgentSessions(() => assert.fail('Unused'), (snapshot) => { agentSnapshotSchema.parse(snapshot); }, {
     claude: () => ({
       async run(_, turn) {
@@ -1812,6 +1812,54 @@ test('a pending approval expires after ten minutes', async (context) => {
   context.mock.timers.tick(1);
   await settled;
   assert.equal(status(), 'expired');
+});
+
+test('changes to a plan reach the agent, or wait for the turn to end when it takes nothing', async (context) => {
+  const told: string[] = [];
+  const outcomes: unknown[] = [];
+  let takes = true;
+  const sessions = new AgentSessions(() => ({
+    async run({ prompt }, turn) {
+      if (prompt !== 'plan') return void told.push(prompt);
+      turn.enableSteering?.(async (text) => {
+        if (!takes) throw new Error('Nothing to steer');
+        told.push(text);
+      });
+      const first = await turn.requestApproval('Run a check');
+      const outcome = await turn.requestApproval('Start', '1. First', undefined, 'plan');
+      outcomes.push(first, outcome);
+      if (typeof outcome === 'object') turn.followUp?.(outcome.note);
+    },
+    close() {},
+  }), (snapshot) => { agentSnapshotSchema.parse(snapshot); });
+  context.after(() => sessions.stopAll());
+  const sessionId = sessions.create();
+  const turns = () => sessions.snapshot().sessions[0]!.turns;
+  const revise = async (note: string) => {
+    sessions.send({ sessionId, prompt: 'plan', scenario: 'reply' });
+    const turn = turns().at(-1)!;
+    const answer = (extra: object) => sessions.answer({ sessionId, turnId: turn.id, approvalId: turns().at(-1)!.approval!.id, approve: false, ...extra });
+    await waitFor(() => turns().at(-1)?.approval?.description === 'Run a check');
+    assert.throws(() => answer({ note }), { code: 'INVALID_INPUT' });
+    answer({ approve: true });
+    await waitFor(() => turns().at(-1)?.approval?.kind === 'plan');
+    assert.throws(() => answer({ note, approve: true }), { code: 'INVALID_INPUT' });
+    answer({ note });
+    await waitFor(() => told.includes(note));
+    return turns().find(({ id }) => id === turn.id)!;
+  };
+
+  const taken = await revise('Test it first');
+  assert.deepEqual([taken.steers, taken.approval?.status], [['Test it first'], 'denied']);
+  await waitFor(() => turns().at(-1)?.status === 'completed');
+  assert.equal(turns().length, 1);
+
+  // Refused mid-turn, it is sent as the next message instead of being lost.
+  takes = false;
+  const refused = await revise('Keep the API');
+  assert.deepEqual(refused.steers, []);
+  assert.equal(turns().at(-1)?.prompt, 'Keep the API');
+  assert.deepEqual(outcomes, ['approved', { note: 'Test it first' }, 'approved', { note: 'Keep the API' }]);
 });
 
 test('steering rejects stale or overlapping requests and keeps only confirmed instructions', async (context) => {
@@ -2601,7 +2649,7 @@ test('a thread is answered for only as far as its access level goes', async (con
   const workspace = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-levels-')));
   context.after(() => rm(workspace, { recursive: true, force: true }));
   let models: { planMode?: boolean; asksAt?: AccessLevel[] } = {};
-  const outcomes: string[] = [];
+  const outcomes: ApprovalOutcome[] = [];
   const sessions = new AgentSessions(mockAgent, (s) => { agentSnapshotSchema.parse(s); }, {
     claude: (_cwd, _roots, changed) => ({
       close() {},

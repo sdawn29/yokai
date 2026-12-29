@@ -203,6 +203,12 @@ The Changes tab runs the installed `git` in the service, only in the thread's or
 
 This narrows what reading a repository can do. It is not a sandbox: a flaw in Git itself would run with the desktop app's rights.
 
+## Copies for Undo
+
+Copies of a thread's files are in `workbench/snapshots` in the profile, in folders only the person's account can read. They hold every file Git does not ignore, including untracked ones, so a secret that is not ignored is in them until the thread is deleted. They never leave the Mac.
+
+The stores are read and written with the person's and the system's Git config, hooks, attributes and filters off, and inherited `GIT_*` variables dropped. The person's repository is only listed, under the rules in [Uncommitted changes](#uncommitted-changes). The renderer names a thread, a turn and absolute paths, and a path counts only if the plan made in the service has it. Nothing is written or deleted through a linked folder. No agent is offered undo.
+
 ## Git actions
 
 Initialize, commit, push, pull, fetch, switch, stash, discard, undo, revert and conflict steps run only when the person asks in the window. No agent is offered them. The renderer sends a thread or project, one of its repositories, a named action, file paths, branch names, commit hashes and a message, never Git arguments. Paths must be inside the repository and one of the workspace's folders and are read literally; branch names are checked by Git and cannot start with `-`.

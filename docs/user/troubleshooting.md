@@ -30,6 +30,17 @@ An approval, a question or a plan may be open. Threads that need you are at the 
 
 Grok Build and Cursor do not report files changed by shell commands. Look at **Uncommitted** in [Changes](changes-and-git.md).
 
+## A reply has no Undo
+
+[Undo](threads.md#undo-what-an-agent-changed) needs a copy of the files from before the turn. There is none when:
+
+- The turn ran before Yokai had Undo, or changed no files that Git would show.
+- The folder is your home folder, has over 50,000 files or 2 GB, or could not be copied in time. The turn then starts without a copy, after at most 10 seconds.
+- A later turn has no copy. Undo never goes back past one.
+- An undo can still be redone. **Redo** it, or send a message.
+
+The copies leave out what `.gitignore` names, so adding large generated folders to it makes copying possible and faster.
+
 ## An MCP server has no tools
 
 Choose **Test connection** in its menu. Then check:

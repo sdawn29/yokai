@@ -237,6 +237,9 @@ const agentAttachments = z.array(agentAttachment).min(1).max(attachmentLimits.co
 /** What a thread keeps of an attachment. The thumbnail is never saved. */
 const attached = z.strictObject({ kind: z.enum(['image', 'text']), name: attachmentName, size: z.number().int().nonnegative(), thumbnail });
 export type AttachedFile = z.infer<typeof attached>;
+/** The most files one undo changes. */
+export const undoLimits = { files: 1000 } as const;
+const undonePaths = z.array(z.string().min(1).max(4096)).min(1).max(undoLimits.files);
 const turn = z.strictObject({
   id: z.uuid(),
   provider: agentProvider.optional(),
@@ -281,6 +284,10 @@ const turn = z.strictObject({
     z.strictObject({ title: z.string().min(1).max(agentActivityLimits.label), text: z.string().min(1).max(agentActivityLimits.notice) }),
   ])).max(agentActivityLimits.notices).optional(),
   questions: z.array(questionRequest).max(agentActivityLimits.questions).optional(),
+  /** Whether Yokai has the files from before this turn. Absent where it changed none, or none were its to change. */
+  snapshot: z.enum(['saved', 'missing']).optional(),
+  /** Files whose change by this turn was undone. */
+  undone: undonePaths.optional(),
 });
 export const agentModelCatalogSchema = z.array(agentModel).min(1).max(1024);
 export type AgentModel = z.infer<typeof agentModel>;
@@ -509,6 +516,8 @@ export const agentSessionSchema = z.strictObject({
   queued: z.string().min(1).max(agentLimits.prompt).optional(),
   usage: agentUsageSchema.optional(),
   filesPane: workspaceFilesState.optional(),
+  /** The last undo, until the next message: the turn gone back to and what was undone of each. It can be redone. */
+  undone: z.strictObject({ turnId: z.uuid(), turns: z.array(z.strictObject({ id: z.uuid(), paths: undonePaths })).min(1) }).optional(),
   turns: z.array(turn),
 });
 
@@ -654,6 +663,19 @@ export type WorkspaceScope = z.infer<typeof workspaceScope>;
 const workspaceEntry = z.strictObject({ path: workspacePath, name: z.string().min(1).max(4096), kind: z.enum(['directory', 'file']) });
 export type WorkspaceEntry = z.infer<typeof workspaceEntry>;
 const workspaceFile = { path: workspacePath, text: z.string().max(activityFileBytes) };
+const undoVersion = z.string().min(1).max(80);
+const undoFile = z.strictObject({
+  path: workspacePath,
+  /** `none` is a file too large to have been copied. */
+  effect: z.enum(['restore', 'delete', 'none']),
+  /** What the file is now. An undo is refused if that has changed since it was shown. */
+  version: undoVersion,
+  added: z.int().nonnegative().optional(),
+  removed: z.int().nonnegative().optional(),
+  /** Changed by someone else since: the thread named, or else the person. */
+  since: z.strictObject({ thread: z.string().max(120).optional() }).optional(),
+});
+export type UndoFile = z.infer<typeof undoFile>;
 const message = z.string().trim().max(agentLimits.prompt);
 /** The largest work a move carries, before encoding. */
 export const movedWorkBytes = 6 * 1024 * 1024;
@@ -860,6 +882,18 @@ export const agentActions = {
       .refine((args) => !(args.modelId || args.modelSettings) || isExternalAgent(args.provider)),
     result: z.null(),
   },
+  /** What going back to before a turn would do to each file it and the later ones changed. */
+  previewUndo: { args: z.strictObject({ ...turnTarget, requestId: z.uuid() }), result: z.strictObject({
+    files: z.array(undoFile).max(undoLimits.files),
+    /** The title of a thread working in the same folder, which has to finish first. */
+    busy: z.string().max(120).optional(),
+  }) },
+  undoTurns: {
+    args: z.strictObject({ ...turnTarget, requestId: z.uuid(),
+      files: z.array(z.strictObject({ path: workspacePath, version: undoVersion })).min(1).max(undoLimits.files) }),
+    result: z.null(),
+  },
+  redoTurns: { args: z.strictObject({ sessionId: agentSessionId, requestId: z.uuid() }), result: z.null() },
   stopAgentWork: { args: z.strictObject({ sessionId: agentSessionId, workId: z.uuid() }), result: z.null() },
   steerAgentTurn: { args: z.strictObject({ ...turnTarget, prompt: message.min(1) }), result: z.null() },
   stopAgentTurn: { args: z.strictObject(turnTarget), result: z.null() },
@@ -869,7 +903,9 @@ export const agentActions = {
     result: z.null(),
   },
   answerAgentApproval: {
-    args: z.strictObject({ ...turnTarget, approvalId: z.uuid(), approve: z.boolean(), acceptEdits: z.literal(true).optional() }),
+    args: z.strictObject({ ...turnTarget, approvalId: z.uuid(), approve: z.boolean(), acceptEdits: z.literal(true).optional(),
+      /** What to change about a plan, sent instead of starting on it. */
+      note: message.min(1).optional() }),
     result: z.null(),
   },
 };

@@ -51,6 +51,7 @@ import { catalogs, knownCatalog, nativeProvider, requestedModel, requireExternal
 import { loadCatalog } from './model-catalogs';
 import { agentFeed, agents, applyPreferences, history, showNotification, relay } from './agents';
 import { operations, run, runExternal } from './operations';
+import { previewUndo, redoTurns, undoTurns } from './undo';
 import {
   agentRoots, gitRepository, requireTrustedRoots, runningRoots, terminalFolder, terminals, trustFolders, validateAgentRoots,
   withReadableRoots, withWorkspace, workspaceRoots,
@@ -633,6 +634,9 @@ const own: IpcHandlers = {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
     return agents.setModel(args);
   },
+  previewUndo: ({ sessionId, turnId, requestId }) => run(requestId, () => previewUndo(sessionId, turnId)),
+  undoTurns: ({ sessionId, turnId, files, requestId }) => run(requestId, () => undoTurns(sessionId, turnId, files)),
+  redoTurns: ({ sessionId, requestId }) => run(requestId, () => redoTurns(sessionId)),
   switchAgent: async (args) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
     const { signal } = requireHost();
