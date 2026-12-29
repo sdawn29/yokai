@@ -10,7 +10,7 @@ Yokai is a Mac app. Download it, build it yourself, or start it from its source 
 
 ## Download the app
 
-Get the disk image from [Releases](https://github.com/sdawn29/yokai/releases) on GitHub, open it and drag Yokai to **Applications**. It is for Macs with Apple silicon, and is signed and notarized. The repository is private, so you need access to it and must be signed in to GitHub.
+Get the disk image from [Releases](https://github.com/sdawn29/yokai/releases) on GitHub, open it and drag Yokai to **Applications**. It is for Macs with Apple silicon, and is signed and notarized.
 
 ## Build the app yourself
 

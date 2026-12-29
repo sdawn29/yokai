@@ -29,21 +29,15 @@ After the merge the checks run again on `beta`, with an unsigned build of the ap
 
 **Release** does nothing for a commit that did not come from merging `beta`, whose checks did not pass, or that holds something `beta` does not. If a run fails for a passing reason, choose **Re-run failed jobs**. If the fix needs a change, make it on `beta` and merge again.
 
-## Protect main
+## How main is protected
 
-GitHub protects branches of a private repository only on a paid plan. Until then nothing on GitHub stops a direct push to `main`; such a push is not released. This hook stops an accidental one, once turned on in each clone:
+GitHub takes changes to `main` only from pull requests with passing checks, merged with a merge commit. Nobody can push to it, force push or delete it, administrators included. The rules are in `.github/main-ruleset.json`, and on GitHub under **Settings → Rules → Rulesets**. Changing the file does not change the rules there.
+
+To be stopped before a push leaves your computer, turn on this hook once in each clone:
 
 ```bash
 git config core.hooksPath .githooks
 ```
-
-After upgrading to GitHub Pro, or making the repository public, turn on the real rules once:
-
-```bash
-gh api repos/sdawn29/yokai/rulesets --method POST --input .github/main-ruleset.json
-```
-
-They apply to administrators too: only pull requests with passing checks, merge commits, no force push and no deletion.
 
 ## Set it up once
 
@@ -73,7 +67,7 @@ The one in use since May 2026 ends on February 1, 2027, together with the Apple 
 
 ## Who can use the secrets
 
-Anyone who can push to the repository can change the workflow, and so could sign software as you. GitHub offers required approval for a private repository only on its Enterprise plan. Give write access only to people you trust with that. If a secret may have leaked, revoke the key in App Store Connect and the certificate with Apple.
+Anyone who can push to the repository can change the workflow, and so could sign software as you. A pull request from a fork gets no secrets. Give write access only to people you trust with that. If a secret may have leaked, revoke the key in App Store Connect and the certificate with Apple.
 
 The workflow limits the rest: the certificate is loaded only for a merge from `beta`, after its checks passed and the packages are installed, and the actions it uses are pinned to a commit.
 

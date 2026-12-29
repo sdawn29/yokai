@@ -20,7 +20,7 @@ jobs:
       pull-requests: read
       checks: read
     steps:
-      # Kept here too, as GitHub may not be enforcing the rules for main.
+      # Checked here too, in case the rules for main are turned off.
       - name: Release only what was checked on beta
         env:
           GH_TOKEN: ${{ github.token }}
