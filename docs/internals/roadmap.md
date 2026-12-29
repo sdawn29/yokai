@@ -22,7 +22,7 @@ Third-party tools connect over [MCP](mcp.md). GitHub and GitLab are [built in](g
 
 ## Gaps
 
-- **Platforms:** macOS only. Linux is the next one for the service. The [packaged app](../operations/development.md#package-the-app) is built by hand for one kind of Mac: not signed with a Developer ID, not notarized, with no download page and no updates.
+- **Platforms:** macOS only. Linux is the next one for the service. The [packaged app](../operations/development.md#package-the-app) is built and released by hand, for Apple silicon only, and does not update itself.
 - **Pull requests:** the `upstream` of a fork, a second folder of a project, replying to or resolving a thread, and merging. The built-in GitHub and GitLab versions are tested with fake tools only.
 - **Browser:** not available to local models or paired devices, and has no file uploads.
 - **Setting up a Mac over SSH** needs the source folder, so a packaged app cannot do it.

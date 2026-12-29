@@ -1,14 +1,18 @@
 # Install and start
 
-Yokai is a Mac app. There is no download yet: you build it once from its source folder, and the app then runs on its own. You can also start it from the source folder directly.
+Yokai is a Mac app. Download it, build it yourself, or start it from its source folder.
 
 ## Requirements
 
 - macOS. It is tested on Apple silicon; Windows and Linux are untested.
-- To build it: Node.js 24.14.1 or newer and pnpm 12.9.1. The finished app needs neither.
+- To build it or start it from source: Node.js 24.14.1 or newer and pnpm 12.9.1. The app itself needs neither.
 - A logged-in desktop session.
 
-## Build and install the app
+## Download the app
+
+Get the disk image from [Releases](https://github.com/sdawn29/yokai/releases) on GitHub, open it and drag Yokai to **Applications**. It is for Macs with Apple silicon, and is signed and notarized. The repository is private, so you need access to it and must be signed in to GitHub.
+
+## Build the app yourself
 
 From the Yokai folder:
 
@@ -22,7 +26,10 @@ pnpm package
 
 This makes `dist/Yokai.app` and a disk image, `dist/Yokai-0.1.0-arm64.dmg`, for the kind of Mac it is built on. Open the disk image and drag Yokai to **Applications**.
 
-Yokai is not signed by a known developer yet. The Mac that built it opens it as usual. On another Mac, macOS blocks a copy that was downloaded or sent there: open it once, then choose **System Settings → Privacy & Security → Open Anyway**. Do this only with a copy you built or trust.
+The Mac that built it opens it as usual. On another Mac it depends on how the copy was made:
+
+- **Notarized** (`pnpm package --notarize`, which needs an [Apple developer account](../operations/development.md#package-the-app)): macOS asks once whether to open an app from the internet.
+- **Built with plain `pnpm package`**: macOS blocks a copy that was downloaded or sent there. Open it once, then choose **System Settings → Privacy & Security → Open Anyway**. Do this only with a copy you built or trust.
 
 The app uses the same threads, projects and settings as Yokai started from source, so only one of the two runs at a time. macOS sees them as different apps. It may ask again before the app reads tokens in the Keychain, or reaches devices on your network. A newly built copy can be asked again too.
 
@@ -46,7 +53,7 @@ To look around without an agent, start a thread and choose **Mock agent** in the
 
 ## Update Yokai
 
-Yokai does not update itself. Update the source folder, build the app again and replace the one in **Applications**, or start it from source again. Quit Yokai first. Threads, projects and settings are kept.
+Yokai does not update itself. Download the newer disk image and replace the app in **Applications**. If you build it, update the source folder, build the app again and replace the one in **Applications**, or start it from source again. Quit Yokai first. Threads, projects and settings are kept.
 
 If Yokai also runs [in the background](cli.md), run its `install` command again after moving the app or the folder, or changing your `PATH`.
 

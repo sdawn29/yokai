@@ -383,4 +383,4 @@ Yokai ran only from its source folder. `pnpm package` now makes an app and a dis
 - **Packages from `pnpm deploy`,** as plain folders. pnpm's own layout is links into the checkout, which a bundle cannot hold.
 - **The source layout is kept,** so there is one set of paths. Only the docs lookup and the `yokai` command tell the two apart.
 - **Same profile as from source.** Threads carry over. The two cannot run together, which the profile lock already ensures.
-- **Unsigned for now.** Signing uses the owner's certificate and notarizing sends the app to Apple, so both wait for the owner to ask.
+- **Signing is asked for** with `--sign` or `--notarize`, as it uses the owner's certificate and sends the app to Apple. The signing tool's default entitlements include the camera, microphone, location and photos; Yokai has its own list of two.

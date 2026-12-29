@@ -1,10 +1,14 @@
-/** Builds dist/Yokai.app and a disk image of it at the repository root. Run it with `pnpm package`, which builds the code first. */
+/**
+ * Builds dist/Yokai.app and a disk image of it at the repository root. Run it with `pnpm package`, which builds the code first.
+ * `--sign` signs with the Developer ID in the Keychain. `--notarize` signs, sends both to Apple and attaches its answer.
+ */
 import { execFileSync } from 'node:child_process';
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import console from 'node:console';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
+import { parseArgs } from 'node:util';
 import { packager } from '@electron/packager';
 
 if (process.platform !== 'darwin') throw new Error('Yokai is packaged on a Mac.');
@@ -13,6 +17,12 @@ const root = path.resolve(desktop, '../..');
 const out = path.join(root, 'dist');
 const { version, devDependencies } = JSON.parse(readFileSync(path.join(desktop, 'package.json'), 'utf8'));
 const run = (file, ...args) => execFileSync(file, args, { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
+const { values: { sign, notarize } } = parseArgs({ options: { sign: { type: 'boolean' }, notarize: { type: 'boolean' } } });
+const signed = sign || notarize;
+/** Saved once by the person, with `xcrun notarytool store-credentials yokai-notary`. */
+const credentials = ['--keychain-profile', 'yokai-notary'];
+// Asked first, so that a missing sign-in is not found out after the build.
+if (notarize) run('/usr/bin/xcrun', 'notarytool', 'history', ...credentials);
 const work = mkdtempSync(path.join(tmpdir(), 'yokai-package-'));
 
 /** What the app does not read: sources, types, other systems' binaries and package documentation. */
@@ -24,6 +34,16 @@ const left = [
   /^\/node_modules\/node-pty\/(deps|scripts|src|third_party|binding\.gyp|node-addon-api)(\/|$)/,
   new RegExp(`^/node_modules/node-pty/prebuilds/(?!darwin-${process.arch}(/|$))[^/]+`),
 ];
+
+/** Has Apple check a file, and attaches the ticket to `target` so that it opens with no network. */
+function approve(file, target) {
+  const answer = execFileSync('/usr/bin/xcrun', ['notarytool', 'submit', file, ...credentials, '--wait', '--output-format', 'json'],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+  const { id, status } = JSON.parse(answer);
+  console.log(`${path.basename(file)}: ${status} (${id})`);
+  if (status !== 'Accepted') throw new Error(`Apple did not accept it. See: xcrun notarytool log ${id} ${credentials.join(' ')}`);
+  run('/usr/bin/xcrun', 'stapler', 'staple', target);
+}
 
 try {
   // The app with its packages as plain folders, holding no link back to this checkout.
@@ -63,13 +83,25 @@ ELECTRON_RUN_AS_NODE=1 exec "$contents/MacOS/Yokai" "$contents/Resources/app/dis
     prune: false, asar: false,
     ignore: (file) => left.some((pattern) => pattern.test(file)),
     extraResource: [web, docs, bin],
-    extendInfo: { NSLocalNetworkUsageDescription: 'Yokai connects to other Macs and phones you pair with it.' },
+    extendInfo: {
+      NSLocalNetworkUsageDescription: 'Yokai connects to other Macs and phones you pair with it.',
+      NSAppleEventsUsageDescription: 'A command in Yokai’s terminal, or run by an agent, wants to control another app.',
+    },
+    // The helpers keep Electron's own entitlements. The rest would get camera, location and more, which Yokai never uses.
+    ...(signed && { osxSign: { continueOnError: false, optionsForFile: (file) => file.includes(' Helper')
+      ? {} : { entitlements: path.join(desktop, 'scripts/entitlements.plist') } } }),
   });
 
   const made = path.join(folder, 'Yokai.app');
-  // Apple silicon runs nothing unsigned. This says nothing of who made it, so macOS still asks before a downloaded copy opens.
-  run('/usr/bin/codesign', '--force', '--deep', '--sign', '-', made);
+  // Apple silicon runs nothing unsigned. This says nothing of who made it, so macOS blocks a downloaded copy.
+  if (!signed) run('/usr/bin/codesign', '--force', '--deep', '--sign', '-', made);
   run('/usr/bin/codesign', '--verify', '--deep', '--strict', made);
+
+  if (notarize) {
+    const zip = path.join(work, 'Yokai.zip');
+    run('/usr/bin/ditto', '-c', '-k', '--keepParent', made, zip);
+    approve(zip, made);
+  }
 
   mkdirSync(out, { recursive: true });
   const image = path.join(out, `Yokai-${version}-${process.arch}.dmg`);
@@ -78,6 +110,8 @@ ELECTRON_RUN_AS_NODE=1 exec "$contents/MacOS/Yokai" "$contents/Resources/app/dis
   renameSync(made, path.join(disk, 'Yokai.app'));
   symlinkSync('/Applications', path.join(disk, 'Applications'));
   run('/usr/bin/hdiutil', 'create', '-volname', 'Yokai', '-srcfolder', disk, '-fs', 'APFS', '-format', 'ULFO', '-ov', image);
+  if (signed) run('/usr/bin/codesign', '--sign', 'Developer ID Application', '--timestamp', image);
+  if (notarize) approve(image, image);
   const kept = path.join(out, 'Yokai.app');
   rmSync(kept, { recursive: true, force: true });
   run('/usr/bin/ditto', path.join(disk, 'Yokai.app'), kept);

@@ -28,7 +28,27 @@ pnpm package
 
 `apps/desktop/scripts/package.mjs` writes `dist/Yokai.app` and a disk image, using `@electron/packager` 20.3.1 and macOS's own `sips`, `iconutil`, `codesign` and `hdiutil`. It runs on a Mac and builds for that Mac's processor. The signature is ad hoc: it lets the app run, and says nothing of who made it.
 
+To make a copy for other people, sign it with the **Developer ID Application** certificate in your Keychain, and have Apple notarize it:
+
+```bash
+pnpm package --notarize
+```
+
+It sends the app and then the disk image to Apple, waits for both answers and attaches them, so the app opens without a network. `--sign` only signs. Notarizing needs an Apple sign-in, saved once in the Keychain under the name `yokai-notary`. The command asks for an API key, or for an Apple ID with an [app-specific password](https://support.apple.com/102654):
+
+```bash
+xcrun notarytool store-credentials yokai-notary
+```
+
+A signed app runs under the hardened runtime. `scripts/entitlements.plist` lists the two things it is allowed on top: compiling JavaScript, and asking to control other apps, for commands in the terminal that use AppleScript.
+
 [Architecture](../internals/architecture.md#packaged-app) has the layout, and [Testing](testing.md#test-the-packaged-app) how to check it.
+
+To release it, raise `version` in `apps/desktop/package.json`, notarize, push the commit it was built from, and attach the disk image:
+
+```bash
+gh release create v0.1.0 dist/Yokai-0.1.0-arm64.dmg --target main --title "Yokai 0.1.0" --generate-notes
+```
 
 ## Where things are
 
