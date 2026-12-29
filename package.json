@@ -8,6 +8,7 @@
   "scripts": {
     "build": "pnpm --filter @yokai/web... --filter @yokai/desktop -r build",
     "start": "pnpm --filter @yokai/desktop start",
+    "package": "pnpm build && pnpm --filter @yokai/desktop run package",
     "yokai": "node apps/desktop/dist/compiled/src/cli/yokai.js",
     "typecheck": "pnpm --filter @yokai/workbench-contract... -r build && pnpm -r typecheck",
     "lint": "eslint . --max-warnings 0",

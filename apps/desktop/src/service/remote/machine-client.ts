@@ -26,7 +26,7 @@ export function parseLink(link: string): Peer & { code: string } {
   const fingerprint = (values.get('cert') ?? '').toUpperCase();
   if (url?.protocol !== 'https:' || url.pathname !== '/pair' || url.username || url.password
     || !/^[\w-]{10,100}$/.test(code) || !/^[0-9A-F]{64}$/.test(fingerprint)) {
-    throw new YokaiError('INVALID_INPUT', 'Paste the link for another Mac that pnpm yokai pair prints.');
+    throw new YokaiError('INVALID_INPUT', 'Paste the link for another Mac that yokai pair prints.');
   }
   return { host: url.hostname, port: Number(url.port || 443), fingerprint, code };
 }

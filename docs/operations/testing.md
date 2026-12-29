@@ -23,6 +23,20 @@ Add `--desktop side-pane,window` for some of the Electron tests, or `--desktop a
 - Electron tests live in `apps/desktop/test/desktop`, one file per area, and run one file at a time in a temporary profile. They use the real renderer, preload, main process and service.
 - A new unit test file must be added to the `test` script in its `package.json`, or it never runs. Electron test files are found by name.
 
+## Test the packaged app
+
+The Electron tests can drive a packaged app in place of the source. Copy it out of the repository first, so that it cannot lean on it:
+
+```bash
+ditto dist/Yokai.app /tmp/yokai-packaged/Yokai.app
+```
+
+```bash
+cd apps/desktop && YOKAI_APP=/tmp/yokai-packaged/Yokai.app node --test --test-concurrency=1 dist/compiled/test/desktop/{window,undo,codex,side-pane,devices,service}.test.js
+```
+
+Tests that replace the Keychain or `ssh` inside the service refuse to run this way, as a packaged app ignores the option that loads their stand-ins: `machines`, `remote-threads` and some of `settings`.
+
 ## Verified by hand
 
 Automated tests cannot show that a real agent works. These checks used signed-in accounts and disposable folders, on macOS arm64 with Node.js 24.14.1 and pnpm 12.9.1, on December 9, 2026:

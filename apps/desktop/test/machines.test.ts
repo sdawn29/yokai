@@ -36,7 +36,7 @@ async function settled(machines: Machines) {
 }
 
 test('a link must name a certificate', () => {
-  assert.throws(() => parseLink('https://mac.local:47821/pair#abcdefghij'), /pnpm yokai pair/);
+  assert.throws(() => parseLink('https://mac.local:47821/pair#abcdefghij'), /that yokai pair prints/);
   assert.throws(() => parseLink(`http://mac.local:47821/pair#code=abcdefghij&cert=${'A'.repeat(64)}`));
   assert.equal(parseLink(`https://mac.local:47821/pair#code=abcdefghij&cert=${'a'.repeat(64)}`).fingerprint, 'A'.repeat(64));
 });

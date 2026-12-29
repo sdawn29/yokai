@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
@@ -169,8 +169,9 @@ export function openDocs(root: string) {
   };
 }
 
-// Yokai runs from its source folder, and this file from apps/desktop/dist/compiled/src/agents.
-export const docsFolder = path.resolve(__dirname, '../../../../../../docs');
+/** Beside the app's own folder once packaged, and at the top of the source folder otherwise. */
+const packagedDocs = path.resolve(__dirname, '../../../../../docs');
+export const docsFolder = existsSync(packagedDocs) ? packagedDocs : path.resolve(packagedDocs, '../../docs');
 let opened: ReturnType<typeof openDocs> | undefined;
 
 export function callYokaiDocs(args: unknown, limitBytes: number): { text: string; error?: undefined } | { error: string; text?: undefined } {

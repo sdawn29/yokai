@@ -374,3 +374,13 @@ At the project owner's request the composer was redrawn. Mock: `docs/mocks/compo
 - **A request takes focus.** It used to wait in the conversation, so that typing could not answer it. A pause of 600 ms without a key gives the same safety and lets the keys work at once after it. Focus is never taken from a terminal or a file.
 
 `note` is new in the strict contract between Macs, so a paired Mac with an older Yokai refuses **Revise**; **Start** still works.
+
+## Packaged with Electron's own packager (December 29, 2026)
+
+Yokai ran only from its source folder. `pnpm package` now makes an app and a disk image.
+
+- **`@electron/packager`, not electron-builder or Forge.** It makes the bundle and can sign and notarize it later. The disk image is one `hdiutil` call. An updater can be chosen when there is somewhere to download from.
+- **Packages from `pnpm deploy`,** as plain folders. pnpm's own layout is links into the checkout, which a bundle cannot hold.
+- **The source layout is kept,** so there is one set of paths. Only the docs lookup and the `yokai` command tell the two apart.
+- **Same profile as from source.** Threads carry over. The two cannot run together, which the profile lock already ensures.
+- **Unsigned for now.** Signing uses the owner's certificate and notarizing sends the app to Apple, so both wait for the owner to ask.

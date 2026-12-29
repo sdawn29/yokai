@@ -1,4 +1,4 @@
-/** `pnpm yokai`: installs the background service and pairs devices with it. It never opens Yokai's data itself. */
+/** The `yokai` command: installs the background service and pairs devices with it. It never opens Yokai's data itself. */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
@@ -12,7 +12,11 @@ import { readLines, writeLine } from '../shared/control';
 import type { ControlRequest } from '../shared/control';
 import { controlSocket, profileFolder } from '../shared/profile';
 
-const usage = `Usage: pnpm yokai <command>
+/** Inside the app it runs on Yokai's own program, and from the source folder on Node. */
+const packaged = Boolean(process.versions.electron);
+const command = packaged ? 'yokai' : 'pnpm yokai';
+
+const usage = `Usage: ${command} <command>
   install              Run Yokai in the background, starting when you log in
   uninstall            Stop it. Threads and paired devices are kept
   status               Show whether it runs and where devices connect
@@ -34,7 +38,7 @@ type Reply = {
 async function connect() {
   const socket = net.connect(controlSocket(profileFolder()));
   await new Promise<void>((resolve, reject) => {
-    socket.once('error', () => reject(new Error('Yokai isn’t running in the background. Run: pnpm yokai install\nWith the desktop app open, use Settings → Devices.')));
+    socket.once('error', () => reject(new Error(`Yokai isn’t running in the background. Run: ${command} install\nWith the desktop app open, use Settings → Devices.`)));
     socket.once('connect', resolve);
   });
   socket.on('error', () => {});
@@ -118,13 +122,13 @@ async function pair() {
   console.log(`\n${code!.url}\n\nScan with your phone’s camera. The code works once, for 5 minutes.`);
   console.log('The first time, your phone warns about the connection. Continue to the site.');
   console.log(`\nOr, in Yokai on another Mac, open Settings → Devices → Add machine and paste:\n${code!.machineLink}`);
-  const expired = setTimeout(() => { console.log('This code no longer works. Run pnpm yokai pair again.'); process.exit(1); }, code!.expiresAt - Date.now());
+  const expired = setTimeout(() => { console.log(`This code no longer works. Run ${command} pair again.`); process.exit(1); }, code!.expiresAt - Date.now());
   const { ask } = await service.next();
   clearTimeout(expired);
   service.send({ allow: await confirm(`"${ask}" wants to pair. Allow it?`) });
   const { paired } = await service.next();
   service.close();
-  console.log(paired ? 'Paired. See it with: pnpm yokai devices' : 'Not paired.');
+  console.log(paired ? `Paired. See it with: ${command} devices` : 'Not paired.');
 }
 
 /** Pairing for the Mac that is setting this one up over SSH: one line of JSON at each turn, and `allow` to agree. */
@@ -168,7 +172,7 @@ function install() {
   const profile = profileFolder();
   // Yokai's own program, run as Node, so that the service is the same one the desktop app starts.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const electron = require('electron') as unknown as string;
+  const electron = packaged ? process.execPath : require('electron') as unknown as string;
   const script = path.join(__dirname, '../service/headless.js');
   const log = path.join(profile, 'logs', 'service-output.log');
   mkdirSync(path.dirname(log), { recursive: true });
@@ -190,11 +194,11 @@ function install() {
 `, { mode: 0o600 });
   stopService();
   launchctl('bootstrap', domain(), agentFile);
-  console.log('Yokai now runs in the background while you are logged in. Pair a phone with: pnpm yokai pair');
+  console.log(`Yokai now runs in the background while you are logged in. Pair a phone with: ${command} pair`);
 }
 
-async function main([command, argument, index]: string[]) {
-  switch (command) {
+async function main([action, argument, index]: string[]) {
+  switch (action) {
     case 'install': return install();
     case 'uninstall':
       stopService();

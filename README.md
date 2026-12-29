@@ -18,6 +18,8 @@ pnpm build
 pnpm start
 ```
 
+To make a Mac app that runs without this folder, use `pnpm package`.
+
 Then open **Settings → Providers**, choose an agent, and use **Install** and **Sign in**. [Install and start](docs/user/install.md) has the details.
 
 ## Documentation

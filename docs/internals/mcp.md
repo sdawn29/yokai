@@ -10,7 +10,7 @@ How Yokai connects MCP servers to agents. For adding, signing in to and using se
 - `${TOKEN}` and `${env:TOKEN}` name private values in the server's macOS Keychain namespace. Exported shell variables are not used for them. A reference can sit inside a longer value and can have a default, as in `${REGION:-eu}`.
 - A variable or header whose name ends in a word such as TOKEN, KEY, SECRET, PASSWORD or AUTHORIZATION must use a reference without a default, optionally after a scheme such as `Bearer`. The form saves such a value as a reference even if the secret itself was pasted. The check goes by name, so it cannot recognize a secret saved under another one.
 - OAuth needs a loopback callback, and dynamic registration unless a client is given under `oauth`. Omit `clientSecret` for a public client.
-- `pnpm yokai token github:TOKEN` saves a value through the local control socket. The name and variable must identify one server.
+- `yokai token github:TOKEN` saves a value through the local control socket. The name and variable must identify one server.
 - Editing creates a new server identity and clears its credentials and overrides. Removing one leaves the executable and any agent configuration in place.
 - Saving a server that an agent proposed requires the desktop host's confirmation.
 

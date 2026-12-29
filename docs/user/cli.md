@@ -2,14 +2,26 @@
 
 Yokai can run without its window, so phones and other Macs can reach it. macOS only.
 
-After installing and building, quit the desktop app and run:
+## Get the command
+
+The command is inside the app. With Yokai in **Applications**, link it once:
 
 ```bash
-pnpm yokai install
+sudo mkdir -p /usr/local/bin && sudo ln -sf /Applications/Yokai.app/Contents/Resources/bin/yokai /usr/local/bin/yokai
+```
+
+From the source folder, build and write `pnpm yokai` in place of `yokai`.
+
+## Start it
+
+Quit the desktop app and run:
+
+```bash
+yokai install
 ```
 
 ```bash
-pnpm yokai pair
+yokai pair
 ```
 
 It starts when you log in and keeps the Mac from sleeping. It uses the same data as the desktop app, so **only one of them runs at a time**.
@@ -18,16 +30,16 @@ It starts when you log in and keeps the Mac from sleeping. It uses the same data
 
 | Command | Does |
 |---|---|
-| `pnpm yokai install` | Run in the background, starting when you log in |
-| `pnpm yokai uninstall` | Stop it. Threads and paired devices are kept |
-| `pnpm yokai status` | Show whether it runs and where devices connect |
-| `pnpm yokai pair` | Show a code for a phone and a link for another Mac |
-| `pnpm yokai devices` | List paired devices |
-| `pnpm yokai devices remove <n>` | Remove one |
-| `pnpm yokai remote off` | Stop accepting connections |
-| `pnpm yokai token server:VARIABLE` | Save an [MCP server's](mcp-servers.md) secret |
+| `yokai install` | Run in the background, starting when you log in |
+| `yokai uninstall` | Stop it. Threads and paired devices are kept |
+| `yokai status` | Show whether it runs and where devices connect |
+| `yokai pair` | Show a code for a phone and a link for another Mac |
+| `yokai devices` | List paired devices |
+| `yokai devices remove <n>` | Remove one |
+| `yokai remote off` | Stop accepting connections |
+| `yokai token server:VARIABLE` | Save an [MCP server's](mcp-servers.md) secret |
 
-Run the commands from the Yokai folder. Run `install` again after moving the folder or changing your `PATH`.
+Run `install` again after moving or replacing Yokai, or changing your `PATH`.
 
 ## A Mac with no screen
 

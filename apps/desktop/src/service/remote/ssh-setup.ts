@@ -107,6 +107,9 @@ export class SshSetup {
       return output;
     };
 
+    if (!await access(path.join(this.source, '.git')).then(() => true, () => false)) {
+      throw new SetupError(`Setting up over SSH needs Yokai to run from its Git checkout. Install Yokai on ${host}, run yokai pair there and paste its link.`);
+    }
     const check = /yokai-check (\S+) (\S+) (\S+)/.exec(await run(scripts.check, step('connect')));
     if (!check) throw new SetupError(`${host} did not answer as expected.`);
     const [, system, node, pnpm] = check;

@@ -4,9 +4,9 @@ Run threads on another Mac from this one, on the same network.
 
 ## Pair a Mac
 
-**Over SSH**: choose **Settings → Devices → Add machine → Over SSH** and enter its address, such as `name@mac-mini.local`. Yokai copies its own source there, builds it, starts it in the background and pairs. The other Mac needs Remote Login, SSH key sign-in from this Mac, Node.js 24.14.1 or newer, pnpm and someone logged in.
+**Over SSH**: choose **Settings → Devices → Add machine → Over SSH** and enter its address, such as `name@mac-mini.local`. This works only when Yokai here runs [from its source folder](install.md#start-from-source). It copies that source there, builds it, starts it in the background and pairs. The other Mac needs Remote Login, SSH key sign-in from this Mac, Node.js 24.14.1 or newer, pnpm and someone logged in.
 
-**By hand**: on the other Mac, [start the background service](cli.md), run `pnpm yokai pair`, and paste the link it prints for a Mac into **Add machine** here. Treat that link as a key: take it only from that Mac's own screen.
+**By hand**: on the other Mac, [start the background service](cli.md), run `yokai pair`, and paste the link it prints for a Mac into **Add machine** here. Treat that link as a key: take it only from that Mac's own screen.
 
 ## Run a thread there
 

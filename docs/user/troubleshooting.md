@@ -77,7 +77,7 @@ The [tab](pull-requests.md) needs the project's first folder to be a Git reposit
 
 ## Yokai says it is already running
 
-The desktop app and the [background service](cli.md) cannot run together. Quit one, or run `pnpm yokai uninstall`.
+The desktop app and the [background service](cli.md) cannot run together. Quit one, or run `yokai uninstall`.
 
 ## Yokai does not start after an update
 

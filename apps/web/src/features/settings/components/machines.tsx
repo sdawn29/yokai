@@ -81,7 +81,7 @@ export function Machines() {
           <TextField autoFocus label="SSH address" placeholder="name@mac-mini.local" value={host} maxLength={200} spellCheck={false} autoCapitalize="off"
             onChange={(event) => setHost(event.currentTarget.value)} error={setUp.error ? 'Enter an address such as name@mac-mini.local.' : undefined} />
         </> : <>
-          <p className="text-ui text-muted">On the other Mac, run <code className="font-mono text-xs">pnpm yokai pair</code> and paste the link it prints for another Mac.</p>
+          <p className="text-ui text-muted">On the other Mac, run <code className="font-mono text-xs">yokai pair</code> and paste the link it prints for another Mac.</p>
           <TextField autoFocus label="Pairing link" value={link} maxLength={500} onChange={(event) => setLink(event.currentTarget.value)} error={pair.error?.message} />
         </>}
         <div className="grid gap-1">

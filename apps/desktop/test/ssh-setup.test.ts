@@ -76,6 +76,14 @@ test('setting up over SSH copies what Git keeps, builds, starts and pairs', asyn
   assert.match(asked[2]!, /pnpm install --frozen-lockfile && pnpm build/);
 });
 
+test('a packaged copy has nothing to send, and says so before it connects', async (context) => {
+  const { folder, setup, settled } = await otherMac(context);
+  await rm(path.join(folder, 'source', '.git'), { recursive: true });
+  setup.start('me@mac-mini');
+  assert.match((await settled())?.error ?? '', /Git checkout.*yokai pair/);
+  assert.equal(await exists(path.join(folder, 'asked')), false);
+});
+
 test('an unknown host key stops the setup and says what to do', async (context) => {
   const { setup, settled, paired } = await otherMac(context, 'Host key verification failed.');
   setup.start('mac-mini');

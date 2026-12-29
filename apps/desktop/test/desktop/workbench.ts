@@ -9,6 +9,9 @@ import { _electron as electron } from 'playwright-core';
 import type { ElectronApplication, Locator, Page } from 'playwright-core';
 import { claudeCli, codexCli, cursorAcp, grokAcp, lmStudioConfig, ollamaConfig, setupConfig } from '../../src/config/constants';
 
+/** A Yokai.app to test in place of the source, such as `dist/Yokai.app`. */
+const packagedApp = process.env.YOKAI_APP;
+
 export async function launchWorkbench(context: TestContext, useGrokFixture: boolean | 'mcp' = false, useCodexFixture = false, localModels: {
   ollamaPort?: number; lmStudioPort?: number; settingsMode?: boolean; editableLmStudio?: boolean; editableCodex?: boolean; editableClaude?: boolean; claude?: boolean; cursor?: boolean; askTrust?: boolean; toolsOnly?: boolean; terminal?: boolean;
   /** False leaves Home as a first launch has it, with the side pane shut. */
@@ -18,6 +21,8 @@ export async function launchWorkbench(context: TestContext, useGrokFixture: bool
 } = {},
 ) {
   const { ollamaPort, lmStudioPort, settingsMode, prepareProfile } = localModels;
+  // A packaged app ignores -r, and without its stand-ins such a test would reach the real Keychain.
+  if (packagedApp && localModels.service) throw new Error('This test cannot run against a packaged app.');
   const profile = await realpath(await mkdtemp(path.join(tmpdir(), 'yokai-desktop-')));
   const workspace = path.join(profile, 'workspace');
   const fixtures = [
@@ -101,7 +106,8 @@ export async function launchWorkbench(context: TestContext, useGrokFixture: bool
   await writeFile(path.join(profile, 'workbench', 'preferences.json'),
     JSON.stringify({ version: 1, preferences: { confirmQuit: false, keepAwake: false, notifyDone: 'never', notifyAsk: 'never' } }));
   const launch = () => electron.launch({
-    args: [`--user-data-dir=${profile}`, ...(localModels.service ? ['-r', setup] : []), '.'],
+    ...(packagedApp && { executablePath: path.join(packagedApp, 'Contents', 'MacOS', 'Yokai') }),
+    args: [`--user-data-dir=${profile}`, ...(localModels.service ? ['-r', setup] : []), ...(packagedApp ? [] : ['.'])],
     cwd: process.cwd(),
     env: launchEnv,
     timeout: 15_000,

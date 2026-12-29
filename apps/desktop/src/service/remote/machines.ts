@@ -83,7 +83,7 @@ export class Machines {
     try {
       const own = clean(`${hostname().replace(/\.local$/, '').slice(0, 33)}, Yokai`);
       const claim = await ask(peer, '/pair', { body: { code, name: own } });
-      if (claim.status === 403) throw new YokaiError('INVALID_INPUT', 'This link no longer works. Run pnpm yokai pair again.');
+      if (claim.status === 403) throw new YokaiError('INVALID_INPUT', 'This link no longer works. Run yokai pair again.');
       token = /__Host-yokai=([\w-]+)/.exec(claim.headers['set-cookie']?.join() ?? '')?.[1];
       if (claim.status !== 200 || !token) throw new Error('Refused');
       // Already refused: the wait below says so.

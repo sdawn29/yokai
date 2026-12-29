@@ -30,7 +30,7 @@ const quitQuestion = {
   title: 'Quit Yokai?', body: 'A turn is still running. Quitting stops it.', details: [], confirm: 'Quit', danger: true,
 };
 const failures = {
-  locked: ['Yokai is already running', 'Quit the other copy, then open Yokai again. If Yokai runs in the background, stop it with pnpm yokai uninstall.'],
+  locked: ['Yokai is already running', 'Quit the other copy, then open Yokai again. If Yokai runs in the background, stop it with yokai uninstall.'],
   start: ['Yokai could not start', 'Open Yokai again. If this keeps happening, check the log.'],
   crashed: ['Yokai stopped working', 'Your threads are saved. Open Yokai again to continue.'],
 } as const;

@@ -46,7 +46,7 @@ A project's setup script and actions are the person's own commands and run with 
 
 ## Remote access
 
-Remote access is off until turned on in **Settings → Devices** or by `pnpm yokai pair`, each after a question. While off, nothing listens.
+Remote access is off until turned on in **Settings → Devices** or by `yokai pair`, each after a question. While off, nothing listens.
 
 - A connection from a public address is closed before the TLS handshake, so a forwarded router port does not expose it. A laptop on another private network is reachable from that network.
 - The certificate is self-signed. The browser warns the first time, and someone already on the network could pose as the Mac to a person who accepts a new warning.
@@ -69,7 +69,7 @@ Remote access is off until turned on in **Settings → Devices** or by `pnpm yok
 This Mac can pair with Yokai on another Mac, which lists it as a paired device. Once paired, this Mac starts and drives threads there.
 
 - **Over SSH** does all of it from here, with your own `ssh`, keys and known hosts, in batch mode: it asks for no password and accepts no new host key. It copies this checkout's files that Git does not ignore (so no `.env`, but any other untracked file) to `~/.yokai/app`, replacing what an earlier setup put there, runs `pnpm install --frozen-lockfile`, which fetches packages and runs their allowed build scripts, builds, installs the background service and turns on remote access. The pairing link comes back over the same connection, so there is no link to carry, and the other Mac is told to allow only after this Mac has claimed the code.
-- The other Mac prints a link for this with `pnpm yokai pair`. It holds the one-time code and the SHA-256 fingerprint of that Mac's certificate. **The link is the trust**: take it from that Mac's own screen or a channel only you can write to. Someone who can swap the link can stand in for the Mac.
+- The other Mac prints a link for this with `yokai pair`. It holds the one-time code and the SHA-256 fingerprint of that Mac's certificate. **The link is the trust**: take it from that Mac's own screen or a channel only you can write to. Someone who can swap the link can stand in for the Mac.
 - Before anything is sent, the certificate must match the fingerprint and the address must be on a private network. A certificate that differs, at pairing or later, ends the connection, and there is no way to accept it: pair again.
 - The other Mac still asks before it allows this one, as for a phone. Over SSH, this Mac answers, having the right to do anything there already.
 - The token is kept in macOS Keychain. The address, name and fingerprint are kept in the profile, readable only by its owner, and so are the titles of that Mac's threads, which can echo prompts. Their conversations are not saved here. Removing the machine removes them.

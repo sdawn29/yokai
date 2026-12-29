@@ -20,6 +20,16 @@ Electron downloads its platform binary on first launch. Fetch it ahead of time w
 
 There is no watch mode for the app: build, then restart it to see a change.
 
+## Package the app
+
+```bash
+pnpm package
+```
+
+`apps/desktop/scripts/package.mjs` writes `dist/Yokai.app` and a disk image, using `@electron/packager` 20.3.1 and macOS's own `sips`, `iconutil`, `codesign` and `hdiutil`. It runs on a Mac and builds for that Mac's processor. The signature is ad hoc: it lets the app run, and says nothing of who made it.
+
+[Architecture](../internals/architecture.md#packaged-app) has the layout, and [Testing](testing.md#test-the-packaged-app) how to check it.
+
 ## Where things are
 
 | Folder | Holds |

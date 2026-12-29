@@ -107,7 +107,7 @@ Off by default. When on, the service holds an HTTPS listener on port 47821 (`ser
 
 The page has no preload, so `apps/web/src/platform/remote-bridge.ts` implements the same `DesktopApi`: each operation is a `POST /rpc`, and events arrive on `GET /events` as a server-sent stream. Each stream has a host of its own, carried through its requests by `AsyncLocalStorage`: confirmations, folder and file choices, copy and open-link are sent to that device and drawn by `features/remote`, so they work with the desktop window closed or with no desktop at all. On a device below 640 px the sidebar, page and right pane are three screens in a scroll-snap strip (`app/rooms.ts`). The setting, certificate and paired devices are in `remote/` in the profile. The window manages it through named operations like any other, and Electron main draws the approval question. While it listens, closing the window leaves Yokai running.
 
-`service/headless.ts` runs the same backend with no desktop app and no host, started by a login item that `pnpm yokai install` writes. The `yokai` command talks to it over a Unix socket in the profile's `control/` folder and never opens the data itself; `yokai token` sends a typed token this way, after the service has named where it goes. Both use one profile, so the lock lets only one run.
+`service/headless.ts` runs the same backend with no desktop app and no host, started by a login item that `yokai install` writes. The `yokai` command talks to it over a Unix socket in the profile's `control/` folder and never opens the data itself; `yokai token` sends a typed token this way, after the service has named where it goes. Both use one profile, so the lock lets only one run.
 
 ## Agent sessions
 
@@ -173,6 +173,12 @@ The composer lists direct `.agents/skills/<name>/SKILL.md` entries from the sele
 ## Terminal
 
 `Terminals` in the service owns the shells, one per thread and slot, started through `node-pty`. The contract has `openTerminal`, `writeTerminal`, `resizeTerminal` and `closeTerminal` and one output event. Each event carries a sequence number, and opening a running terminal returns its buffered output with the latest number, so a view that subscribes before it opens misses and repeats nothing. Output is batched every 12 ms, and the shell is paused while more than 64 KiB waits. The renderer draws with xterm.js and keeps no shell state.
+
+## Packaged app
+
+`Yokai.app/Contents/Resources` keeps the parts where the code finds them from source: `app` (the compiled code and its production packages), `web/dist` beside it, and `docs`. Nothing is in an asar archive, since the service, the terminal helper and native modules run from files. `bin/yokai` starts the app's own program as Node with the command's script, and follows a link to itself. The background service installed by it runs that same program.
+
+Electron's `RunAsNode` fuse must stay on: the service and the command depend on it. The bundle id is `com.yokai.app`; macOS keeps permissions by it, so it should not change.
 
 ## Later milestones
 
