@@ -24,7 +24,7 @@ pnpm install --frozen-lockfile
 pnpm package
 ```
 
-This makes `dist/Yokai.app` and a disk image, `dist/Yokai-0.1.0-arm64.dmg`, for the kind of Mac it is built on. Open the disk image and drag Yokai to **Applications**.
+This makes `dist/Yokai.app` and a disk image, `dist/Yokai-0.1.1-arm64.dmg`, for the kind of Mac it is built on. Open the disk image and drag Yokai to **Applications**.
 
 The Mac that built it opens it as usual. On another Mac it depends on how the copy was made:
 
