@@ -244,12 +244,12 @@ test('tool calls show where they happened in the reply, and each line stays as i
   await live.getByText('echo ok').waitFor();
   assert.equal(await live.count(), 1);
   assert.match((await order(page)).join(' | '),
-    /I’ll look first\. \| Read note.* \| Now I’ll change it\. \| Read 1 file, edited 3 files \+3 −3 \| Last, the check\. \| Run check Running echo ok/);
+    /I’ll look first\. \| Read note.* \| Now I’ll change it\. \| Edited 3 files, read list\.txt \+3 −3 \| Last, the check\. \| Run check Running echo ok/);
 
   // Opening the line leaves the group in it closed, and other lines as they were.
   const line = log.locator('[data-turn-summary]').first();
   await line.press('Enter');
-  const group = log.getByRole('button', { name: /^Edited 3 files/ });
+  const group = log.getByRole('button', { name: /^Edited 3 files one\.txt/ });
   await group.waitFor();
   assert.equal(await group.getAttribute('aria-expanded'), 'false');
   await writeFile(path.join(workspace, '.finish'), '');
@@ -259,7 +259,7 @@ test('tool calls show where they happened in the reply, and each line stays as i
   assert.equal(await line.getAttribute('aria-expanded'), 'true');
   await line.press('Enter');
   await group.waitFor({ state: 'detached' });
-  const finished = /I’ll look first\. \| Read note.* \| Now I’ll change it\. \| Read 1 file, edited 3 files \| Last, the check\. \| Run check .*echo ok.* \| All in order\.$/;
+  const finished = /I’ll look first\. \| Read note.* \| Now I’ll change it\. \| Edited 3 files, read list\.txt \| Last, the check\. \| Run check .*echo ok.* \| All in order\.$/;
   assert.match((await order(page)).join(' | '), finished);
   await line.press('Enter');
   await group.waitFor();
@@ -269,7 +269,7 @@ test('tool calls show where they happened in the reply, and each line stays as i
   const saved = restored.getByRole('log', { name: 'Agent conversation' }).locator('[data-turn-summary]');
   assert.equal(await saved.getAttribute('aria-expanded'), 'true');
   await saved.press('Enter');
-  await restored.getByRole('button', { name: /^Edited 3 files/ }).waitFor({ state: 'detached' });
+  await restored.getByRole('button', { name: /^Edited 3 files one\.txt/ }).waitFor({ state: 'detached' });
   assert.match((await order(restored)).join(' | '), finished);
 });
 
@@ -337,7 +337,7 @@ test('desktop can pick a catalog model before the first Grok ACP thread', { time
   const command = tools.getByRole('button', { name: /Run check.*echo Check complete.*Completed/ });
   const standaloneRead = tools.getByRole('button', { name: /^Read result\b.*Completed$/ });
   await standaloneRead.waitFor();
-  await tools.getByRole('button', { name: /^Read notes\b.*Failed$/ }).waitFor();
+  await tools.getByRole('button', { name: /^Read notes\b.*Failed: / }).waitFor();
   const tool = tools.getByRole('button', { name: /^Read sample\b.*Completed$/ });
   await tool.press('Space');
   await log.getByLabel('Input', { exact: true }).getByText(/sample.txt/).waitFor();

@@ -31,7 +31,8 @@ import { AgentLogo } from './agent-logo';
 import { PhoneThreads } from './phone-threads';
 import { noProject, SidebarOptions } from './sidebar-options';
 import { threadMenuItem } from './thread-menu';
-import { callTarget, LineCounts, toolVerbs } from './tool-row';
+import { callWords } from '../call-groups';
+import { LineCounts } from './tool-row';
 
 /** How many finished threads a project lists before the rest are behind Show more. */
 const shown = 3;
@@ -72,8 +73,8 @@ function threadLine(session: AgentSessionView, state: ThreadState | undefined) {
   if (state === 'running') {
     const call = [...turn?.toolCalls ?? []].reverse().find(({ status }) => status === 'in_progress');
     if (!call) return turn?.response ? lastLine(session) : 'Thinking';
-    const target = callTarget(call);
-    return call.kind && target ? `${toolVerbs[call.kind].active} ${target}` : call.title;
+    const { verb, subject, purpose } = callWords(call);
+    return subject && !purpose ? `${verb} ${subject}` : verb;
   }
   return lastLine(session);
 }

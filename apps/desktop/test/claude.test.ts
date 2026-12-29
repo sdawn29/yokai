@@ -415,6 +415,27 @@ test('Claude SDK shows reads, edits and new and replaced files', async (context)
   assert.equal(other!.title, 'jira · search');
 });
 
+test('Claude SDK says what each of its own tools did', async (context) => {
+  const { rows } = await activity(context, [
+    toolUse('g', 'Grep', { pattern: 'shared', path: '/work/src' }), toolResult('g', 'a', { output: { mode: 'files_with_matches', numFiles: 2, filenames: [] } }),
+    toolUse('f', 'Glob', { pattern: '**/*.ts' }), toolResult('f', 'a', { output: { numFiles: 100, truncated: true, filenames: [] } }),
+    toolUse('u', 'WebFetch', { url: 'https://user:pass@www.example.com/docs/?key=1', prompt: 'x' }),
+    toolUse('w', 'WebSearch', { query: 'node mkdtemp' }),
+    toolUse('t', 'Agent', { description: 'Check the suites', subagent_type: 'Explore', prompt: 'x' }),
+    toolUse('m', 'mcp__jira__get_issue', { apiKey: 'hidden', key: 'DESK-214' }),
+    toolUse('b', 'Bash', { command: 'pnpm test', description: 'Run the tests' }),
+    toolUse('o', 'KillShell', { shell_id: '1' }),
+  ]);
+  assert.deepEqual(rows.map(({ about }) => about), [
+    { action: 'search', subject: 'shared', place: '/work/src' }, { action: 'find', subject: '**/*.ts' },
+    { action: 'fetch', subject: 'example.com/docs' }, { action: 'web', subject: 'node mkdtemp' },
+    { action: 'agent', subject: 'Check the suites', place: 'Explore' }, { action: 'tool', subject: 'Get issue', place: 'Jira', argument: 'DESK-214' },
+    { action: 'run', subject: 'pnpm test', purpose: 'Run the tests' }, undefined,
+  ]);
+  // A search that stopped early has no true count.
+  assert.deepEqual(rows.slice(0, 2).map(({ result }) => result), ['2 files', undefined]);
+});
+
 test('Claude SDK shows to-do and task calls as the plan, not as tool rows', async (context) => {
   const { rows, plans } = await activity(context, [
     toolUse('t', 'TodoWrite', { todos: [{ content: 'Read', status: 'completed' }, { content: 'Fix', status: 'in_progress' }] }),

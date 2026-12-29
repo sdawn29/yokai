@@ -146,6 +146,10 @@ test('Cursor tool calls are shown as text, with failures marked and long edits c
   assert.equal(call('t-grep').title, 'Search for "needle"');
   assert.equal(call('t-grep').input, 'Pattern: needle\nPath: src');
   assert.equal(call('t-grep').output, '2 results');
+  assert.deepEqual(call('t-grep').about, { action: 'search', subject: 'needle', place: 'src' });
+  assert.equal(call('t-grep').result, '2 matches');
+  assert.deepEqual(call('t-mcp').about, { action: 'tool', subject: 'Find', place: 'Docs', argument: 'setup' });
+  assert.deepEqual(call('t-web').about, { action: 'fetch', subject: 'example.com' });
   assert.equal(call('t-read').output, 'one\ntwo\n');
   assert.equal(call('t-mcp').input, 'Topic: setup');
   assert.equal(call('t-mcp').output, undefined);

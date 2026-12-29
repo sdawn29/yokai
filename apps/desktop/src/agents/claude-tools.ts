@@ -4,6 +4,7 @@ import type { AgentPlanStep, AgentToolCall } from '@yokai/workbench-contract';
 import { outputPreview, toolPreview } from './adapter';
 import type { TurnContext } from './adapter';
 import { outputTail } from './tool-output';
+import { about, aboutPage, aboutPath, aboutTool, counted } from './tool-about';
 
 type Fields = Record<string, unknown>;
 const record = (value: unknown): Fields => value && typeof value === 'object' && !Array.isArray(value) ? value as Fields : {};
@@ -25,7 +26,8 @@ function started(tool: string, input: Fields): Omit<ToolRow, 'id'> {
   const base = file && path.basename(file);
   if (tool === 'Bash') {
     const command = string(input.command);
-    return { kind: 'execute', title: command, command: command ? toolPreview(command) : undefined };
+    return { kind: 'execute', title: command, command: command ? toolPreview(command) : undefined,
+      about: about('run', command, { purpose: input.description }) };
   }
   if (tool === 'Read') return { kind: 'read', title: base && `Read ${base}`, paths };
   if (tool === 'Edit' || tool === 'Write') {
@@ -34,9 +36,33 @@ function started(tool: string, input: Fields): Omit<ToolRow, 'id'> {
     return { kind: 'edit', title: base && `${tool} ${base}`, paths, diffs: file && after !== undefined ? diffs(file, before, after) : undefined };
   }
   const server = tool.match(/^mcp__(.+?)__(.+)$/s);
-  if (server) return { title: `${server[1]} · ${server[2]}` };
+  if (server) return { title: `${server[1]} · ${server[2]}`, about: aboutTool(server[1], server[2]!, input) };
   const query = string(input.pattern ?? input.query ?? input.url);
-  return { title: query ? `${tool} ${query}` : tool };
+  return { title: query ? `${tool} ${query}` : tool, about: built(tool, input) };
+}
+
+/** Claude's other tools by what they do. */
+function built(tool: string, input: Fields) {
+  switch (tool) {
+    case 'Grep': return about('search', input.pattern, { place: input.path });
+    case 'Glob': return about('find', input.pattern, { place: input.path });
+    case 'LS': return aboutPath('list', input.path);
+    case 'NotebookEdit': return aboutPath('edit', input.notebook_path);
+    case 'WebFetch': return aboutPage(input.url);
+    case 'WebSearch': return about('web', input.query);
+    case 'Agent': case 'Task': return about('agent', input.description, { place: input.subagent_type });
+    case 'Skill': return about('tool', string(input.skill) && `${string(input.skill)} skill`);
+    default: return undefined;
+  }
+}
+
+/** The count a finished call reports. A search that stopped at a limit has no true one. */
+function counts(tool: string, output: Fields) {
+  if (output.timedOut === true || output.truncated === true || output.appliedLimit !== undefined) return undefined;
+  if (tool === 'Read' && output.type === 'text') return counted(record(output.file).numLines, 'line');
+  if (tool === 'Glob') return counted(output.numFiles, 'file');
+  if (tool !== 'Grep') return undefined;
+  return output.mode === 'content' ? counted(output.numLines, 'line') : counted(output.numMatches, 'match', 'matches') ?? counted(output.numFiles, 'file');
 }
 
 /** The plan Claude keeps through its to-do or task tools, which spans turns. */
@@ -116,6 +142,7 @@ export function claudeTools(context: TurnContext, plan: ReturnType<typeof claude
         output: text ? outputPreview(text) : undefined,
         terminalOutput: call.tool === 'Bash' && text ? outputTail(text) : undefined,
         diffs: replaced,
+        result: failed ? undefined : counts(call.tool, written),
       });
     },
   };

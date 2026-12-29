@@ -2,9 +2,9 @@ import { Fragment, useState } from 'react';
 import type { AgentToolCallView, AgentTurnView } from '@yokai/workbench-contract';
 import { changedFiles } from '@yokai/workbench-contract';
 import { StatusLabel } from '@yokai/ui';
-import { callKind, groupCalls, summarizeCalls } from '../call-groups';
+import { callAction, callPhase, callSubject, groupCalls, summarizeCalls } from '../call-groups';
 import { MarkdownReply } from './markdown/markdown-reply';
-import { callTarget, Disclosure, LineCounts, thread, toolIcons, ToolRow } from './tool-row';
+import { Disclosure, LineCounts, phaseIcons, thread, ToolRow } from './tool-row';
 import type { OpenToolFile, SetDisclosure, TurnScope } from './tool-row';
 
 export function CallOutcome({ calls }: { calls: AgentToolCallView[] }) {
@@ -18,22 +18,29 @@ export function CallOutcome({ calls }: { calls: AgentToolCallView[] }) {
 
 type RowProps = { answers: Map<string, string>; scope: TurnScope; openFile: OpenToolFile; setDisclosure: SetDisclosure };
 
-/** Finished calls of one kind in a row. It names the first two things they touched, so it often need not be opened. */
+/** Finished calls with one purpose. It names the first two things they touched, so it often need not be opened. */
 function CallGroup({ calls, answers, setDisclosure, ...row }: RowProps & { calls: AgentToolCallView[] }) {
   const first = calls[0]!;
-  const Icon = toolIcons[callKind(first)];
+  const phase = callPhase(first);
+  const Icon = phaseIcons[phase];
   const open = Boolean(first.groupOpen);
-  const targets = [...new Set(calls.map((call) => callTarget(call) ?? call.title))];
+  // The files that were read say more than the searches that found them.
+  const reads = calls.filter((call) => callAction(call) === 'read');
+  const targets = [...new Set((phase === 'explore' && reads.length ? reads : calls).map((call) => callSubject(call) ?? call.title))];
+  const summary = summarizeCalls(calls);
+  // A lone file is already named.
+  const named = targets.length > 1 || !summary.includes(targets[0]!);
+  const prose = phase === 'tool' || phase === 'agent' || phase === 'page' || phase === 'browse' || phase === 'other';
   return <Disclosure open={open} onOpenChange={(next) => setDisclosure({ kind: 'group', toolCallId: first.id }, next)}
     label={<>
       <Icon size={16} className="shrink-0 text-subtle" />
-      <span className="shrink-0">{summarizeCalls(calls)}</span>
-      {!open && <span className="min-w-0 truncate font-mono text-subtle">{targets.slice(0, 2).join(', ')}</span>}
+      <span className="shrink-0">{summary}</span>
+      {!open && named && <span className={`min-w-0 truncate text-subtle ${prose ? '' : 'font-mono'}`}>{targets.slice(0, 2).join(', ')}</span>}
       {!open && targets.length > 2 && <span className="shrink-0 text-caption text-subtle">+{targets.length - 2} more</span>}
       <LineCounts files={changedFiles(calls)} />
     </>}>
     <ul className={thread}>{calls.map((call) => <li key={call.id} className="activity-step min-w-0">
-      <ToolRow within call={call} answer={answers.get(call.id)} setDisclosure={setDisclosure} {...row} />
+      <ToolRow call={call} answer={answers.get(call.id)} setDisclosure={setDisclosure} {...row} />
     </li>)}</ul>
   </Disclosure>;
 }

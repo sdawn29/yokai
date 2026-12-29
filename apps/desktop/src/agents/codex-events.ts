@@ -6,6 +6,7 @@ import { codexContext } from './codex-usage';
 import { toolPreview } from './adapter';
 import type { TurnContext } from './adapter';
 import type { CodexWork } from './codex-work';
+import { about, aboutPath, aboutTool } from './tool-about';
 import { codexChangesView, codexCommandView } from './approval-view';
 
 const id = z.string().min(1).max(limits.label);
@@ -18,7 +19,7 @@ const activity = z.discriminatedUnion('type', [
   z.object({ type: z.literal('commandExecution'), id, command: z.string(), aggregatedOutput: z.string().nullish(),
     status: z.string(), commandActions: z.array(z.object({ type: z.string(), path: z.string().nullish(), query: z.string().nullish() })) }),
   z.object({ type: z.literal('fileChange'), id, changes, status: z.string() }),
-  z.object({ type: z.literal('mcpToolCall'), id, server: id, tool: id, status: z.string() }),
+  z.object({ type: z.literal('mcpToolCall'), id, server: id, tool: id, status: z.string(), arguments: z.unknown() }),
   z.object({ type: z.literal('webSearch'), id, query: z.string() }),
 ]);
 
@@ -35,6 +36,21 @@ function diff({ path, kind, diff }: z.infer<typeof file>) {
   return { path, before: kind.type === 'add' ? null : toolPreview(before), after: toolPreview(after),
     ...(Math.max(before.length, after.length) > limits.toolDetails && { truncated: true as const }) };
 }
+
+type Action = { type: string; path?: string | null; query?: string | null };
+
+/** What a command only looked at, when Codex says that is all it did. */
+function looked(actions: Action[]) {
+  const reads = actions.filter(({ type, path: file }) => type === 'read' && file);
+  if (!actions.length || !actions.every(({ type }) => type === 'read' || type === 'search' || type === 'listFiles')) return undefined;
+  if (reads[0]) return aboutPath('read', reads[0].path);
+  const search = actions.find(({ type, query }) => type === 'search' && query);
+  return search ? about('search', search.query, { place: search.path }) : aboutPath('list', actions.find(({ type }) => type === 'listFiles')?.path ?? '.');
+}
+
+/** Every file such a command read, so a row and its group count them all. */
+const readFiles = (actions: Action[]) => [...new Set(actions.flatMap(({ type, path: file }) =>
+  type === 'read' && file && !file.includes('\0') && file.length <= limits.toolDetails ? [file] : []))].slice(0, limits.files).map((file) => ({ path: file }));
 
 const questions = z.array(z.object({ id, header: z.string(), question: z.string(), isSecret: z.literal(false),
   isOther: z.boolean(), options: z.array(z.object({ label: id, description: z.string() })).nullable() }));
@@ -105,7 +121,8 @@ export function codexEvents(context: TurnContext, work: CodexWork, usage?: (usag
       if (done) patches.delete(thread + ':' + item.id);
       else if (patches.size < limits.tools) patches.set(thread + ':' + item.id, item.changes);
       if (main) context.emitTool?.({ id: item.id, status, title: 'Edit files', kind: 'edit',
-        diffs: item.changes.slice(0, limits.files).map(diff) });
+        diffs: item.changes.slice(0, limits.files).map(diff),
+        about: item.changes.length === 1 && item.changes[0]!.kind.type === 'delete' ? aboutPath('delete', item.changes[0]!.path) : undefined });
     } else if (item.type === 'commandExecution') {
       const action = item.commandActions.length === 1 ? item.commandActions[0] : undefined;
       const target = action?.path && path.basename(action.path);
@@ -115,15 +132,19 @@ export function codexEvents(context: TurnContext, work: CodexWork, usage?: (usag
       if (item.aggregatedOutput) work.commandOutput(thread, item.id, item.aggregatedOutput, true);
       if (!main) return work.progress(thread, title);
       const command = title === item.command;
+      const seen = looked(item.commandActions);
       context.emitTool?.({ id: item.id, status, title: title.slice(0, limits.label) || 'Command',
+        about: seen ?? about('run', item.command),
         ...(command ? { kind: 'execute', name: 'exec_command', command: toolPreview(item.command) } as const
           : read && action?.path && !action.path.includes('\0') && action.path.length <= limits.toolDetails
             ? { kind: 'read', paths: [{ path: action.path }] } as const : {}),
+        ...(seen?.action === 'read' && command && { paths: readFiles(item.commandActions) }),
         terminalOutput: item.aggregatedOutput?.slice(-limits.toolOutput) || output.get(item.id) });
       if (done) output.delete(item.id);
     } else if (main) {
       const title = item.type === 'webSearch' ? 'Search ' + item.query : item.server + ' · ' + item.tool;
-      context.emitTool?.({ id: item.id, title: title.slice(0, limits.label), status });
+      context.emitTool?.({ id: item.id, title: title.slice(0, limits.label), status,
+        about: item.type === 'webSearch' ? about('web', item.query) : aboutTool(item.server, item.tool, item.arguments) });
     }
   }
 

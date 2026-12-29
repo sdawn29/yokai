@@ -13,6 +13,7 @@ import { interruptTurn, settleWork } from './history';
 import type { AgentResumeRecord, SavedAgentSession } from './history';
 import { externalText } from './external-text';
 import { commitMessagePrompt, externalCommitMessage, externalThreadTitle, readCommitMessage, readThreadTitle, shortThreadTitle, threadTitlePrompt } from './thread-title';
+import { describeCall } from './tool-about';
 import { promptWithSummary, promptWithTranscript } from './transcript-context';
 import type { ExternalContextSummary } from './transcript-context';
 import { ContextWindowError } from './context-window';
@@ -1140,6 +1141,7 @@ export class AgentSessions {
   private async execute(sessionId: string, thread: AgentThread, run: Run, input: Parameters<AgentThread['run']>[0],
     native?: NativeProvider, transcriptPrompt?: (signal: AbortSignal) => Promise<string>) {
     const { signal } = run.controller;
+    const roots = this.bindings.get(thread)?.roots ?? [];
     let remaining: number = agentLimits.response;
     let truncated = false;
     try {
@@ -1221,18 +1223,19 @@ export class AgentSessions {
             if (existing) {
               const { title = existing.title, name = existing.name, kind = existing.kind,
                 status = existing.status, input = existing.input, output = existing.output,
-                paths = existing.paths, command = existing.command, terminalOutput = existing.terminalOutput } = update;
+                paths = existing.paths, command = existing.command, terminalOutput = existing.terminalOutput,
+                about = existing.about, result = existing.result } = update;
               const diffs = update.diffs?.map((diff) => {
                 const previous = existing.diffs?.find(({ path }) => path === diff.path);
                 return { ...diff, expandedContext: previous?.expandedContext, position: previous?.position };
               }) ?? existing.diffs;
-              const updated = { ...existing, title, name, kind, status, input, output, paths, diffs, command, terminalOutput };
+              const updated = describeCall({ ...existing, title, name, kind, status, input, output, paths, diffs, command, terminalOutput, about, result }, roots);
               return { ...turn, toolCalls: calls.map((call) => call === existing ? updated : call) };
             }
             if (!update.title || !update.status) return turn;
             const previous = calls.at(-1);
-            const call = { ...update, ...activityPosition(turn), title: update.title, status: update.status,
-              startsGroup: previous && turn.thoughts?.some(({ after }) => after === previous.id) ? true as const : update.startsGroup };
+            const call = describeCall({ ...update, ...activityPosition(turn), title: update.title, status: update.status,
+              startsGroup: previous && turn.thoughts?.some(({ after }) => after === previous.id) ? true as const : update.startsGroup }, roots);
             const excess = Math.max(0, calls.length + 1 - agentActivityLimits.tools);
             return { ...turn, toolCalls: [...calls, call].slice(excess),
               ...(excess && { droppedToolCalls: (turn.droppedToolCalls ?? 0) + excess }) };

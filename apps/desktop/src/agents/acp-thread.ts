@@ -16,6 +16,7 @@ import { acpApprovalView } from './approval-view';
 import type { AgentThread, TurnContext } from './adapter';
 import { ContextWindowError, reportsContextOverflow } from './context-window';
 import { outputTail } from './tool-output';
+import { about, aboutPage, aboutPath, aboutTool, fields } from './tool-about';
 import { startAgentMcp } from './agent-mcp';
 import { namesBrowserTool } from './browser-tools';
 import type { ToolRegistry } from './agent-tools';
@@ -219,6 +220,27 @@ function toolIdentity({ title, name, kind }: ToolCallUpdate) {
   };
 }
 
+/** What a call did, from the kind and arguments the agent sent, or from its title where that says more. */
+function acpAbout({ title, kind, locations }: ToolCallUpdate, rawInput: unknown) {
+  const input = fields(rawInput);
+  const { providerIdentifier: server, toolName: tool } = input;
+  if (typeof server === 'string' && typeof tool === 'string') return aboutTool(server, tool, input.args);
+  const text = title?.replaceAll('`', '').trim() ?? '';
+  const own = text.match(/^([\w-]+?)__([\w-]+)$/);
+  if (own) return aboutTool(own[1], own[2]!, rawInput);
+  const file = input.path ?? input.file_path ?? input.filePath ?? input.target_file ?? locations?.[0]?.path;
+  const listed = text.match(/^List files in '?(.+?)'?$/s)?.[1] ?? text.match(/^List the (.+) directory's contents$/s)?.[1];
+  if (listed) return aboutPath('list', typeof file === 'string' ? file : listed);
+  const task = text.match(/^Task: (.+)$/s)?.[1];
+  if (task) return about('agent', task);
+  if (/^Web Search\b/i.test(text) || (kind === 'fetch' && !input.url && input.query)) return about('web', input.query ?? text.replace(/^Web Search:?\s*/i, ''));
+  if (kind === 'fetch') return aboutPage(input.url ?? text.match(/https?:\/\/\S+/)?.[0]);
+  if (kind === 'delete' || kind === 'move') return aboutPath(kind, file);
+  const pattern = input.pattern ?? input.query ?? input.glob_pattern ?? input.globPattern;
+  if (kind === 'search') return about(/^(Find|Glob)\b/i.test(text) || input.glob_pattern || input.globPattern ? 'find' : 'search', pattern, { place: file });
+  return kind === 'execute' ? about('run', input.command, { purpose: input.description }) : undefined;
+}
+
 /** One child and one remote session per Yokai thread. Context is lost if the child exits. */
 export function acpThread({ provider, workspace, additionalDirectories = [], launch, modelsChanged = () => {}, initialModel, initialSettings, tools, authMethods, promptMs = acpLimits.promptMs, review = false }: {
   provider: 'grok' | 'cursor';
@@ -241,7 +263,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
   const modeCommand = new RegExp(`^\\s*/(${permissionCommands[provider].join('|')})(\\s|$)`);
   let modeConfig: ReturnType<typeof cursorModeSelect>;
   /** What each Cursor tool call was given, since its permission request may leave that out. */
-  const calls = new Map<string, Pick<ToolCallUpdate, 'rawInput' | 'kind'>>();
+  const calls = new Map<string, Pick<ToolCallUpdate, 'title' | 'rawInput' | 'kind'>>();
   /** Cursor sends the text before and after a tool call as one run, so the break is put back. */
   let spoke = false;
   let broken = false;
@@ -478,7 +500,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
         const remember = () => {
           if (update.sessionUpdate !== 'tool_call' && update.sessionUpdate !== 'tool_call_update') return;
           const known = calls.get(update.toolCallId);
-          calls.set(update.toolCallId, { rawInput: update.rawInput ?? known?.rawInput, kind: update.kind ?? known?.kind });
+          calls.set(update.toolCallId, { title: update.title ?? known?.title, rawInput: update.rawInput ?? known?.rawInput, kind: update.kind ?? known?.kind });
         };
         const changes = () => {
           if ((update.sessionUpdate !== 'tool_call' && update.sessionUpdate !== 'tool_call_update') ||
@@ -555,6 +577,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
             input: update.rawInput == null ? undefined : outputPreview(JSON.stringify(update.rawInput, null, 2)),
             output: output === undefined ? undefined : outputPreview(output),
             ...details,
+            about: acpAbout({ ...update, ...calls.get(update.toolCallId) }, calls.get(update.toolCallId)?.rawInput),
             terminalOutput: streamed ?? details.terminalOutput ?? (contentText ? outputPreview(contentText) : undefined),
             ...(cursor && cursorToolView(update, update.rawInput ?? calls.get(update.toolCallId)?.rawInput, details)),
           });

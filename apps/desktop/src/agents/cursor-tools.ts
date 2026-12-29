@@ -3,6 +3,7 @@ import { agentActivityLimits } from '@yokai/workbench-contract';
 import type { AgentToolCall } from '@yokai/workbench-contract';
 import { outputPreview } from './adapter';
 import { outputTail, windowDiff } from './tool-output';
+import { counted } from './tool-about';
 
 /* Turns the fixed shapes release 2026.12.15 puts in `rawInput` and `rawOutput` into text to read. */
 
@@ -62,6 +63,12 @@ function readableOutput(output: Record<string, unknown>) {
   return fields(output);
 }
 
+/** The count a finished call reports. */
+function counts(output: Record<string, unknown>) {
+  if (output.truncated === true) return undefined;
+  return counted(output.totalMatches, 'match', 'matches') ?? counted(output.resultCount, 'result') ?? counted(output.totalFiles, 'file');
+}
+
 /** A title without Markdown ticks, worded so a search or a listing gets its icon. */
 function readableTitle(title: string, input: Record<string, unknown> | undefined) {
   const pattern = text(input?.pattern);
@@ -99,6 +106,7 @@ export function cursorToolView(update: ToolCallUpdate, rawInput: unknown, detail
       output: result === undefined ? undefined : outputPreview(result),
       terminalOutput: shell ? outputTail(streams.join('\n') || 'No output') : undefined,
     }),
+    ...(output && !failed && { result: counts(output) }),
     ...(details.diffs && { diffs: readableDiffs(update, details.diffs) }),
     ...(failed && { status: 'failed' as const }),
   };

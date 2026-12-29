@@ -4,11 +4,11 @@ import type { Activity, AgentTurnView } from '@yokai/workbench-contract';
 import { BrainIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, HandIcon, ListChecksIcon, Notice } from '@yokai/ui';
 import { usePhone, workbenchClient } from '../../../platform/client';
 import type { approvalAnswers } from '../data/approval-answers';
-import { callKind, summarizeCalls } from '../call-groups';
+import { summarizeCalls, tellingPhase } from '../call-groups';
 import { CallOutcome, Timeline } from './activity-timeline';
 import { Clock, formatDuration, isWaiting, Spirit } from './live-status';
 import { PlanSteps } from './plan-steps';
-import { Chevron, DetailsBlock, detailsBox, Disclosure, LineCounts, thread, toolIcons, ToolLabel, ToolRow } from './tool-row';
+import { Chevron, DetailsBlock, detailsBox, Disclosure, LineCounts, phaseIcons, thread, ToolLabel, ToolRow } from './tool-row';
 import type { DisclosureTarget, OpenToolFile } from './tool-row';
 
 const approvalLabels = {
@@ -23,13 +23,10 @@ const approvalLabels = {
 const timedTurnMs = 10_000;
 const plural = (value: number, noun: string) => `${value} ${noun}${value === 1 ? '' : 's'}`;
 
-/** The most telling thing a turn did gives its line the icon. */
-const telling = ['edit', 'execute', 'browse', 'other', 'read', 'list', 'search'] as const;
-
 /** What the closed line says a finished turn did, from the most telling thing it has. */
 function describeTurn({ toolCalls, droppedToolCalls, plan, elapsedMs }: AgentTurnView, approvals: NonNullable<AgentTurnView['approval']>[]) {
   if (toolCalls?.length) return {
-    Icon: toolIcons[telling.find((kind) => toolCalls.some((call) => callKind(call) === kind))!],
+    Icon: phaseIcons[tellingPhase(toolCalls)],
     label: summarizeCalls(toolCalls) + (droppedToolCalls ? `, and ${plural(droppedToolCalls, 'earlier call')}` : ''),
   };
   const [approval] = approvals;

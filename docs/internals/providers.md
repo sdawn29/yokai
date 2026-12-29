@@ -44,6 +44,15 @@ The Activity timeline shows reasoning only when an agent reports it: Codex reaso
 
 Native models and external agents use the same [MCP registry](mcp.md) and one-time approval flow. For Codex, Claude Code and ACP agents advertising HTTP MCP support, Yokai includes a session-scoped Streamable HTTP server in new, resumed and loaded sessions with eligible tools. Each call requires an active prompt, validated arguments and its own approval. Disabled tools are withdrawn from listings and execution. The service connects upstream using stdio or Streamable HTTP. Agent-managed servers are independent.
 
+## What a tool call did
+
+Agents title the same call differently, so the window never words a row from a title when it can help it. A call carries `about` (an action, its subject, and optionally a place, a first argument and a command's purpose) and `result` (a few words on what came back). `tool-about.ts` builds them:
+
+- **An adapter says what only it knows.** Claude Code: its built-in tools by name, the description of a Bash command, and counts from structured results. Codex: `commandActions`, when all of them only read, search or list, and deleted files. ACP agents: the kinds `search`, `fetch`, `delete` and `move`, the arguments, and otherwise known titles. Cursor: its reported totals. Local models: the server and title of the MCP tool.
+- **`describeCall` adds the rest for all of them** as `sessions.ts` stores each update: the file of a read or edit, folders relative to the thread's folders, the last line of a finished command, and the reason of a failure.
+- **Nothing is guessed.** A count from a search that stopped at a limit is left out. Without `about`, as in older threads and for unknown tools, the row shows the agent's title.
+- **Secrets.** The argument shown is the first short one whose name does not look like a secret. Addresses lose their sign-in and query. The full input is still in the call's details.
+
 ## Slash commands
 
 An external agent may advertise commands with ACP `available_commands_update`. Yokai keeps up to 512, removes a leading `/` from a name, drops names that are over 128 characters or contain spaces or another `/`, and cuts descriptions at 256 characters. A thread’s list lives only while its agent is connected and is not saved. Before a thread has a list (a new, reopened or just-switched thread), opening `/` starts a short agent session for the selected agent in the project folders, or an empty temporary folder, reads the list, sends no prompt and closes it. The result is cached for five minutes. A list too large for one 4 MiB ACP message cannot be read. Choosing a command puts `/name ` in the draft, and it reaches the agent as ordinary prompt text. Ollama and LM Studio threads offer none.

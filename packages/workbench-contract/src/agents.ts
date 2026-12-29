@@ -122,11 +122,26 @@ const activityPosition = {
   responseOffset,
   precedingPages: z.int().min(0).max(visualLimits.perTurn).optional(),
 };
+/** What a call did, in the same terms for every agent. Left out when an agent gives only a title. */
+const toolAbout = z.strictObject({
+  action: z.enum(['search', 'find', 'list', 'read', 'edit', 'delete', 'move', 'run', 'fetch', 'web', 'tool', 'agent', 'page']),
+  /** The file, words, command, address, tool or task. */
+  subject: z.string().min(1).max(agentActivityLimits.label),
+  /** The folder it was in, the server of a tool or the kind of subagent. */
+  place: z.string().min(1).max(agentActivityLimits.label).optional(),
+  /** The first short thing a tool was given. */
+  argument: z.string().min(1).max(agentActivityLimits.label).optional(),
+  /** What a command is for, in the agent's words. */
+  purpose: z.string().min(1).max(agentActivityLimits.label).optional(),
+});
 const toolCall = z.strictObject({
   id: z.string().min(1).max(agentActivityLimits.label),
   title: z.string().min(1).max(agentActivityLimits.label),
   name: z.string().min(1).max(agentActivityLimits.label).optional(),
   kind: z.enum(['read', 'edit', 'execute', 'browse']).optional(),
+  about: toolAbout.optional(),
+  /** What came back, in a few words, such as 2 matches. Only what the agent reported. */
+  result: z.string().min(1).max(agentActivityLimits.label).optional(),
   detailsOpen: z.boolean().optional(),
   groupOpen: z.literal(true).optional(),
   /** Whether the line of work that starts with this call is open. The turn's first line has `activityOpen`. */

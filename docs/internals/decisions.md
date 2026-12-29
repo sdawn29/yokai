@@ -325,3 +325,13 @@ A worktree starts without ignored files and dependencies, so each one had to be 
 - **Actions run in a terminal**, where they can be watched, answered and stopped.
 
 The database gained a nullable column without a new version, as an earlier Yokai names the columns it reads and still opens the file. Projects are not sent between Macs, so the stricter contract there is unaffected.
+
+## One wording for every agent's tool calls (December 29, 2026)
+
+Rows used each agent's titles, so a search was *Grep x*, *Search for 'x'* or *used 1 tool* depending on who ran it. Adapters now report what a call did as data and the window words it once. Rewriting titles in each adapter would have kept grouping and icons dependent on matching text.
+
+Calls are grouped by purpose rather than by kind, because agents alternate reads and searches and so rarely make three of one kind in a row. Looking around folds from two calls, as single reads matter least; a change or a command keeps its own row until there are three.
+
+A command's result is its last line, not parsed test counts, which would need a rule for every tool. Grok Build's own titles and arguments were taken from the ACP kinds and the test fixtures, not from a signed-in run.
+
+`about` and `result` are new in the strict contract between Macs, so an older Yokai cannot read a thread that has them until it is updated.

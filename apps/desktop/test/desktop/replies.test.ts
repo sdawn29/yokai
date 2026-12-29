@@ -762,7 +762,7 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   const timeline = log.getByRole('region', { name: 'Tool calls' });
   // One header stands for the finished calls. The one that waits is in the card.
   const header = log.locator('[data-turn-summary]').last();
-  assert.match(await header.innerText(), /^Read 1 file, edited 1 file\s+\+2 −1$/);
+  assert.match(await header.innerText(), /^Edited sample\.test\.ts, read sample\.test\.ts\s+\+2 −1$/);
   assert.equal(await header.getAttribute('aria-expanded'), 'false');
   assert.equal(await timeline.count(), 0);
   await header.press('Enter');
@@ -783,7 +783,7 @@ test('the mock activity scenario shows reasoning between tool calls on one timel
   await changed.getByText('1 file changed').waitFor();
   assert.match(await changed.getByRole('listitem').innerText(), /sample\.test\.ts\s*\+2\s*−1/);
   const activity = log.locator('[data-turn-summary]').last();
-  assert.match(await activity.innerText(), /^Read 1 file, edited 1 file, ran 1 command$/);
+  assert.match(await activity.innerText(), /^Edited sample\.test\.ts, ran 1 command, read sample\.test\.ts$/);
   assert.equal(await log.locator('[data-live]').count(), 0);
   assert.equal(await activity.getAttribute('aria-expanded'), 'true');
   const runRow = timeline.getByRole('button', { name: /^Run tests.*Completed$/ });

@@ -8,6 +8,7 @@ import { fitsJsonBudget } from '../shared/validation';
 import { outputPreview } from './adapter';
 import type { TurnContext } from './adapter';
 import { toolApprovalView } from './approval-view';
+import { aboutTool } from './tool-about';
 
 export type ToolDefinition = { name: string; description: string; schema: Workbench['tools'][number]['inputSchema'] };
 
@@ -107,7 +108,10 @@ export async function callAgentTool(target: ToolOption | undefined, args: unknow
   signal.throwIfAborted();
   if (decision !== 'approved') return { error: decision === 'expired' ? 'Tool approval expired.' : 'Tool call denied.' };
   const id = randomUUID();
-  context.emitTool?.({ id, name: target.tool.id, title: target.tool.title, status: 'in_progress' });
+  // A connected server's tools are titled `server / tool`.
+  const [, server, tool = target.tool.title] = target.tool.title.match(/^(.+?) \/ (.+)$/s) ?? [];
+  context.emitTool?.({ id, name: target.tool.id, title: target.tool.title, status: 'in_progress', about: aboutTool(server, tool, input.data),
+    input: outputPreview(JSON.stringify(input.data, null, 2)) });
   try {
     const result = await registry.invoke(target.tool.id, input.data, signal, (page) => context.emitVisual?.(page));
     signal.throwIfAborted();

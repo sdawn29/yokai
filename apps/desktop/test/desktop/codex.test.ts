@@ -438,10 +438,13 @@ test('Codex tool calls read as short rows with their output and formatted reason
   await page.getByRole('textbox', { name: 'Message' }).fill('codex tools');
   await page.getByRole('button', { name: 'Send message' }).click();
   const log = page.getByRole('log', { name: 'Agent conversation' });
+  await page.getByRole('status').filter({ hasText: 'Response complete.' }).waitFor({ state: 'attached' });
   await log.locator('[data-turn-summary]').click();
   const tools = log.getByRole('region', { name: 'Tool calls' });
 
-  await tools.getByRole('button', { name: /^List files in src/ }).or(tools.getByText('List files in src', { exact: true })).first().waitFor();
+  // What Codex only looked at is one row, which opens to each call in the same words as any agent's.
+  await tools.getByRole('button', { name: /^Read sample\.txt, searched 2 times, listed 1 folder/ }).press('Enter');
+  await tools.getByText('Listed', { exact: true }).waitFor();
   assert.equal(await tools.getByText('exec_command').count(), 0);
   const reasoning = tools.locator('strong', { hasText: 'Checking hidden symlinks' });
   await reasoning.waitFor();
@@ -450,7 +453,7 @@ test('Codex tool calls read as short rows with their output and formatted reason
   await tools.getByRole('button', { name: /pnpm test/ }).press('Enter');
   assert.equal((await tools.getByLabel('Command output', { exact: true }).textContent())?.trim(),
     'line 1 of pnpm test\nline 2 of pnpm test');
-  await tools.getByRole('button', { name: /^Search for 'alpha'/ }).press('Enter');
+  await tools.getByRole('button', { name: /^Searched for alpha in src/ }).press('Enter');
   await tools.getByLabel('Output', { exact: true }).getByText('src/a.ts:1:alpha').waitFor();
 });
 
