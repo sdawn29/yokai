@@ -604,7 +604,9 @@ const own: IpcHandlers = {
   },
   sendAgentPrompt: async (args) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
-    if (args.fromTranscript || agents.snapshot().sessions.some(({ id, contextLimitReached }) => id === args.sessionId && contextLimitReached)) {
+    if (args.includeConversation) {
+      await run(args.requestId!, (signal) => agents.sendWithConversation(args, (roots, projectId) => validateThread(args.sessionId, roots, projectId), signal));
+    } else if (args.fromTranscript || agents.snapshot().sessions.some(({ id, contextLimitReached }) => id === args.sessionId && contextLimitReached)) {
       const { signal } = requireHost();
       await agents.continueFromTranscript(args, async (provider, projectId, standaloneRoot) => {
         if (signal.aborted) throw new YokaiError('CANCELLED', 'Workbench is closing');

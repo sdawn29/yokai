@@ -6,7 +6,7 @@ import { useSessionPreview } from '../preview-state';
 
 type AgentAction =
   | { type: 'resume'; args: Actions['resumeAgentSession']['args'] }
-  | { type: 'send'; args: Actions['sendAgentPrompt']['args'] }
+  | { type: 'send'; args: Omit<Actions['sendAgentPrompt']['args'], 'requestId'> }
   | { type: 'access'; args: Actions['setAgentAccess']['args'] }
   | { type: 'model'; args: Actions['setAgentModel']['args'] }
   | { type: 'switch'; args: Actions['switchAgent']['args'] }
@@ -52,12 +52,25 @@ function resumeAgentSession(args: Actions['resumeAgentSession']['args']) {
   return request;
 }
 
+/** Messages waiting for the conversation to be summarized. They outlast the view of their thread. */
+const preparing = new Map<string, AbortController>();
+export const cancelPreparing = (sessionId: string) => preparing.get(sessionId)?.abort();
+export const isPreparing = (sessionId: string) => preparing.has(sessionId);
+
+function sendPrompt(args: Extract<AgentAction, { type: 'send' }>['args']) {
+  if (!args.includeConversation) return workbenchClient.agents.send(args);
+  const controller = new AbortController();
+  preparing.set(args.sessionId, controller);
+  return workbenchClient.agents.send(args, { signal: controller.signal })
+    .finally(() => { if (preparing.get(args.sessionId) === controller) preparing.delete(args.sessionId); });
+}
+
 export function useAgentAction() {
   return useMutation({
     mutationFn: (action: AgentAction) => {
       switch (action.type) {
         case 'resume': return resumeAgentSession(action.args);
-        case 'send': return workbenchClient.agents.send(action.args);
+        case 'send': return sendPrompt(action.args);
         case 'access': return workbenchClient.agents.setAccess(action.args);
         case 'model': return workbenchClient.agents.setModel(action.args);
         case 'switch': return workbenchClient.agents.switchAgent(action.args);
@@ -70,9 +83,10 @@ export function useAgentAction() {
     },
     onSuccess: (_, action) => {
       if (action.type !== 'send' && action.type !== 'steer') return;
-      const { clearSentDraft, setAttachments } = useSessionPreview.getState();
+      const { clearSentDraft, setAttachments, setIncluding } = useSessionPreview.getState();
       const { sessionId, prompt } = action.args;
       const attachments = action.type === 'send' ? action.args.attachments : undefined;
+      if (action.type === 'send') setIncluding(sessionId, false);
       clearSentDraft(sessionId, prompt);
       // Anything added while the message was on its way stays.
       if (attachments) setAttachments(sessionId, (items) => items.filter((item) => !attachments.includes(item)));

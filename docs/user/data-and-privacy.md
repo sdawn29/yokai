@@ -23,6 +23,7 @@ Threads are saved as **readable text**: messages, replies, commands, file paths,
 ## What leaves your Mac
 
 - Messages, attachments and whatever an agent reads go to **that agent's provider**, under your account and its policies.
+- After you switch agent, the earlier conversation goes to the new agent's provider only if you choose [Include it](threads.md#switch-agent-or-model).
 - Thread titles, summaries and commit messages written by an agent are extra requests to the same provider.
 - MCP servers receive the arguments of calls you approve.
 - Web pages you or an agent open, and pictures you choose to load.

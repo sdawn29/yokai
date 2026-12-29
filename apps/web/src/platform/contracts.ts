@@ -113,7 +113,8 @@ export interface WorkbenchClient {
     resume(args: Actions['resumeAgentSession']['args']): Promise<null>;
     previewMove(sessionId: string): Promise<Actions['previewThreadMove']['result']>;
     move(args: Actions['moveThread']['args']): Promise<Actions['moveThread']['result']>;
-    send(args: Actions['sendAgentPrompt']['args']): Promise<null>;
+    /** Only one that includes the conversation can be cancelled, as nothing else takes long. */
+    send(args: Omit<Actions['sendAgentPrompt']['args'], 'requestId'>, options?: RequestOptions): Promise<null>;
     setAccess(args: Actions['setAgentAccess']['args']): Promise<Actions['setAgentAccess']['result']>;
     setModel(args: Actions['setAgentModel']['args']): Promise<Actions['setAgentModel']['result']>;
     switchAgent(args: Actions['switchAgent']['args']): Promise<null>;

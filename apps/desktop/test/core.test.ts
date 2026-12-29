@@ -169,6 +169,105 @@ test('a thread continued from its transcript can pick another agent and model', 
   assert.deepEqual(sessions.snapshot().sessions[0]?.turns.map(({ provider }) => provider), ['grok', 'codex']);
 });
 
+/** A thread Grok Build answered and Codex took over. `codex` answers for the new agent, `summary` for its summaries. */
+async function switched(context: TestContext, texts: string[], codex: (prompt: string) => void, summary: (signal: AbortSignal) => Promise<string>) {
+  const fake = () => ({ async run() {}, close() {} });
+  const sessions = new AgentSessions(fake, (snapshot) => { agentSnapshotSchema.parse(snapshot); }, {
+    grok: () => ({ async run(_input, { emitText }) { emitText('Noted.'); }, close() {} }),
+    codex: (_workspace, _roots, _changed, _model, purpose) => ({
+      async run({ prompt }, { signal, emitText }) {
+        if (purpose) return emitText(await summary(signal));
+        codex(prompt);
+      },
+      close() {},
+    }),
+  });
+  context.after(() => sessions.stopAll());
+  const sessionId = sessions.create('grok', [tmpdir()]);
+  const thread = () => sessions.snapshot().sessions[0]!;
+  const settled = (count: number) => waitFor(() => thread().turns.length === count && thread().turns.at(-1)!.status !== 'running');
+  for (const [index, prompt] of texts.entries()) {
+    sessions.send({ sessionId, prompt, scenario: 'reply' });
+    await settled(index + 1);
+  }
+  await sessions.switchAgent({ sessionId, provider: 'codex' }, async () => ({ roots: [tmpdir()] }));
+  const include = (prompt: string, signal = new AbortController().signal) =>
+    sessions.sendWithConversation({ sessionId, prompt, scenario: 'reply' }, async () => {}, signal);
+  return { sessions, sessionId, thread, settled, include };
+}
+const noSummary = async () => assert.fail('Unexpected summary');
+
+test('a new agent is given the conversation only when asked, once, and the turn says so', async (context) => {
+  const prompts: string[] = [];
+  const { sessions, sessionId, thread, settled, include } = await switched(context, ['Use the violet key'], (prompt) => prompts.push(prompt), noSummary);
+  assert.deepEqual(thread().handoff, { recent: 2, older: 0 });
+  assert.equal(storedThread(thread()).handoff, undefined);
+  await include('Continue here');
+  await settled(2);
+  assert.match(prompts[0]!, /"user":"Use the violet key","assistant":"Noted\."/);
+  assert.ok(prompts[0]!.endsWith('Current user message:\nContinue here'));
+  assert.equal(thread().turns[1]!.prompt, 'Continue here');
+  assert.equal(thread().turns[1]!.conversationIncluded, true);
+  assert.equal(parseStoredThreads([storedThread(thread())])[0]!.turns[1]!.conversationIncluded, true);
+  assert.equal(thread().handoff, undefined);
+  await assert.rejects(include('Again'), /cannot be included/);
+  sessions.send({ sessionId, prompt: 'Next', scenario: 'reply' });
+  await settled(3);
+  assert.equal(prompts[1], 'Next');
+});
+
+test('a new agent sees nothing earlier when the conversation is left out', async (context) => {
+  const prompts: string[] = [];
+  const { sessions, sessionId, thread, settled } = await switched(context, ['Use the violet key'], (prompt) => prompts.push(prompt), noSummary);
+  sessions.send({ sessionId, prompt: 'Start over', scenario: 'reply' });
+  await settled(2);
+  assert.deepEqual(prompts, ['Start over']);
+  assert.equal(thread().turns[1]!.conversationIncluded, undefined);
+  assert.equal(thread().handoff, undefined);
+});
+
+test('older messages are summarized for a new agent, and a failed or cancelled summary sends nothing', async (context) => {
+  const prompts: string[] = [];
+  let answer: (signal: AbortSignal) => Promise<string> = async () => { throw new Error('Fixture cannot summarize'); };
+  const texts = Array.from({ length: 24 }, (_, index) => `Message ${index} ` + 'x'.repeat(5000));
+  const { sessions, sessionId, thread, settled, include } = await switched(context, texts, (prompt) => prompts.push(prompt), (signal) => answer(signal));
+  const { recent, older, shortened } = thread().handoff!;
+  assert.equal(recent + older, 48);
+  assert.ok(recent > 0 && older > 0);
+  assert.equal(shortened, true);
+
+  await assert.rejects(include('Continue here'), /could not summarize/);
+  assert.equal(thread().handoff?.state, 'failed');
+  assert.equal(thread().turns.length, 24);
+  assert.equal(thread().historyOnly, undefined);
+
+  answer = (signal) => new Promise((_, reject) => { signal.addEventListener('abort', () => reject(new Error('Stopped')), { once: true }); });
+  const controller = new AbortController();
+  const waiting = include('Continue here', controller.signal);
+  assert.equal(thread().handoff?.state, 'summarizing');
+  assert.throws(() => sessions.send({ sessionId, prompt: 'Meanwhile', scenario: 'reply' }));
+  controller.abort();
+  await assert.rejects(waiting, { code: 'CANCELLED' });
+  assert.equal(thread().handoff?.state, undefined);
+  assert.equal(thread().turns.length, 24);
+  assert.equal(prompts.length, 0);
+
+  answer = async () => 'The user chose violet.';
+  await include('Continue here');
+  await settled(25);
+  assert.match(prompts[0]!, /The user chose violet\./);
+  assert.equal(prompts[0]!.match(/"user":/g)?.length, recent / 2, 'as many newest turns as the details say');
+  assert.ok(prompts[0]!.endsWith('Current user message:\nContinue here'));
+});
+
+test('an agent that fails before answering is offered the conversation again', async (context) => {
+  const { thread, settled, include } = await switched(context, ['Use the violet key'], () => { throw new Error('Fixture cannot start'); }, noSummary);
+  await include('Continue here');
+  await settled(2);
+  assert.equal(thread().turns[1]!.status, 'failed');
+  assert.deepEqual(thread().handoff, { recent: 3, older: 0 });
+});
+
 test('disabling an external provider blocks new requests and lets the active turn finish', async (context) => {
   let finish: () => void = () => {};
   const pending = new Promise<void>((resolve) => { finish = resolve; });

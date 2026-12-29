@@ -10,7 +10,7 @@ import { externalSummaryChars } from './transcript-context';
 import type { ExternalContextSummary } from './transcript-context';
 import type { Worktree } from '../projects/worktree';
 
-const storedSession = agentSessionSchema.omit({ queued: true, forkableTurnIds: true, models: true, commands: true, newAgentSession: true, historyOnly: true, canResume: true });
+const storedSession = agentSessionSchema.omit({ queued: true, forkableTurnIds: true, models: true, commands: true, newAgentSession: true, handoff: true, historyOnly: true, canResume: true });
 const checkedOut = z.strictObject({ branch: z.string().min(1).max(256).optional(), commit: z.string().regex(/^[0-9a-f]{40,64}$/) });
 const resumeRecord = z.strictObject({
   sessionId: z.string().min(1).max(256),

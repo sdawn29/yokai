@@ -1,54 +1,31 @@
-# Implementation roadmap
+# Roadmap
 
-## Current integration direction
+What is built, what is missing and what comes later. The reasons are in [Decisions](decisions.md).
 
-[Third-party MCP servers](mcp.md) and built-in [Git providers](git-providers.md) replaced the extension platform, which was removed on December 29, 2026. The milestones below record the earlier plan and what was delivered at the time.
+## Direction
 
-## Milestone 1 — desktop + extension vertical slice (start here)
-- Initialize pnpm workspace with Electron, React, Vite, strict TS and tests. Keep package count small.
-- Build minimal workbench and command palette; secure typed preload IPC.
-- Define versioned manifest, command/view/tool contracts and RPC messages; validate at runtime.
-- Discover and explicitly trust a local sample extension; run it in a separate supervised process; activate on command or view access; dispose on disable.
-- Sample extension contributes a command, simple declarative view and deterministic echo tool. Core can invoke the tool without an LLM.
-- Tests: manifest invalidity, duplicate IDs, command execution, tool schema rejection, disable cleanup, host crash, IPC validation. Add smoke test for desktop if environment supports it.
-- Document setup, build/test commands and known trust limitations.
+Third-party tools connect over [MCP](mcp.md). GitHub and GitLab are [built in](git-providers.md) behind one interface. There is no extension system. Work goes one vertical slice at a time.
 
-Acceptance: app launches; sample command changes visible state; view is contributed from manifest; tool returns a validated result; disabling removes contributions; no rebuild of core required. Report any GUI smoke test not run.
+## Built
 
-## Milestone 2 — external agents
-Implement mock agent adapter first, then real ACP integration, local discovery, session UI, streaming, cancellation and permissions. Validate Claude Code, Codex, Grok Build and Cursor independently; retain optional capabilities. Introduce persistence as needed.
+| Area | State |
+|---|---|
+| Workbench | Electron desktop app with threads, projects, Files, Changes, Terminal and a live [browser](architecture.md#browser) shared with agents |
+| Agents | Claude Code through the Claude Agent SDK, Codex through App Server, Grok Build and Cursor through ACP v1. Completed sessions resume after a restart when the agent kept them and the folders still match |
+| Tools | MCP servers through one session registry, shared by all agents, with approval for each call |
+| Local models | Ollama and LM Studio behind a bounded native loop. [Turned off](../user/providers-local-models.md) in the app |
+| Pull requests | Read, review with an agent, comment, approve, push and create on GitHub and GitLab |
+| Skills | Found in a project and inserted into the draft |
+| Service | The backend runs in [its own process](architecture.md#service), started and restarted by the desktop app, or headless |
+| Remote access | Phones and other Macs on the local network, [paired by QR code](architecture.md#remote-access) |
 
-## Milestone 3 — native models and shared tools
-Native model adapter, bounded loop, tool registry policy, MCP bridge and credential broker. Test one tool across native and external agent. Add second model provider to validate abstraction.
+## Gaps
 
-## Milestone 4 — integrations
-GitHub, Jira, GitLab as first-party extensions. Read-only retrieval first. Support failures, pagination and retries safely.
+- **Platforms:** macOS only. Linux is the next one for the service. There is no packaged download.
+- **Pull requests:** the `upstream` of a fork, a second folder of a project, replying to or resolving a thread, and merging. The built-in GitHub and GitLab versions are tested with fake tools only.
+- **Browser:** not available to local models or paired devices, and has no file uploads.
+- **Phone:** files, Changes, Git and the terminal, and parts of the native-style layout, have not all been tried on a real phone. Sign-in and tokens have not been tried on a headless Mac.
 
-## Milestone 5 — ecosystem
-Skills, manual workflows, packaged extensions, dev tooling and documentation. Later add remote access to the Yokai service, scheduler, triggers, stronger isolation, registry and distribution. Design durable workflow runs and webhook security before enabling unattended actions.
+## Later
 
-## Milestone 1 delivery
-
-The Electron workbench, public SDK v1, local extension lifecycle and Hello Yokai are implemented. The sample runs through the same consent and SDK path as a third-party folder. Setup and verification commands are in the [README](../../README.md).
-
-Home runs mock sessions and connects Codex through App Server, Grok Build and Cursor through ACP v1, and Claude Code through the Claude Agent SDK. Cursor was checked against release 2026.12.15. Before the Codex migration, signed-in Cursor and Codex smoke tests verified model discovery, a plain-text turn from a disposable project, and transcript restoration after an Electron restart. Automated checks use fake ACP processes, a fake Codex server and a fake Agent SDK. Yokai can resume completed external-agent sessions after a restart when the provider retains the session and the original workspace roots still match. Signed-in Claude Code, Codex and Cursor smoke tests verified recall from the original provider session. Cursor has since become Grok Build, checked in part against a signed-in CLI. The first Milestone 3 slice adds an opt-in Ollama provider and a bounded native model loop. Hello Yokai Echo runs through the existing registry after explicit approval. LM Studio is the second provider under the same contract. The shared tool registry is available to external ACP agents that advertise HTTP MCP support through a per-session bridge. Calls use one-time approval and the same registry path as native calls. The first credential broker slice stores a token in macOS Keychain and supplies one scoped read-only HTTPS request to a declared extension command. Automated tests use an in-memory credential store and a simulated service.
-
-The side pane has a live browser that the person and external agents share, with one question for each site in a thread ([architecture](architecture.md#browser)). It is desktop only. Local models, paired devices and file uploads are not covered yet.
-
-## Milestone 4 delivery
-
-The **Pull requests** tab shows the open project's requests on GitHub or GitLab, read through the person's signed in `gh` or `glab`: the list, an **Overview** with what is left before the merge and the comments beside their code, and the **Changes**. One of the person's agents reviews a request in a clean copy, and the chosen findings go to the thread. A request can be commented on and approved, and the checked out branch can be pushed and opened as a new one ([Git providers](git-providers.md)).
-
-GitLab was used against a real host as an extension; the built-in version and GitHub are covered by tests with fake tools only. Not covered yet: the `upstream` of a fork, a second folder of a project, replying to or resolving a thread, and merging.
-
-## Milestone 5 delivery
-
-The first slice adds project-local skill discovery and explicit draft insertion in the desktop workbench. Manual workflows, packaged extensions and distribution remain separate slices.
-
-## Yokai service
-
-Step 1 is done on macOS: the backend runs in its own process, which the desktop app starts, restarts after a crash and stops ([architecture](architecture.md#service)). The desktop app is its only workbench client.
-
-Step 2 is built on macOS: remote access on the local network with QR pairing, in the desktop app or headless ([architecture](architecture.md#remote-access)). A real iPhone or Android phone has paired with it.
-
-Phone and web client: part 1 is built. A paired device runs the desktop app, with threads, projects, prompts, approvals and questions shaped for a phone; the owner has tried it on their phone. Part 2 is built: files, Changes, Git and the terminal on a phone, not yet tried on a real one. Part 3 is built: settings on a phone, Mac-only buttons left out, and `yokai token` for a Mac with no screen. The owner has tried it on their phone; sign-in and tokens have not been tried on a headless Mac. The native-style phone layout is being built one room at a time: the three rooms, the chat, the threads, the workspace and Settings are built, not yet all tried on a real phone. Linux follows.
+Manual workflows, a scheduler, triggers, stronger isolation and distribution. Durable workflow runs and webhook security have to be designed before any unattended action is allowed.

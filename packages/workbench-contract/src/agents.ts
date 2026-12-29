@@ -248,6 +248,8 @@ const turn = z.strictObject({
   attachments: z.array(attached).min(1).max(attachmentLimits.count).optional(),
   response: z.string().max(agentLimits.response),
   startsContext: z.literal(true).optional(),
+  /** The agent was given the conversation before this message, as another agent had answered it. */
+  conversationIncluded: z.literal(true).optional(),
   responseTruncated: z.boolean().optional(),
   startedAt: z.int().nonnegative().optional(),
   elapsedMs: z.int().nonnegative().optional(),
@@ -489,6 +491,16 @@ export const agentSessionSchema = z.strictObject({
   /** A reply finished that has not been looked at. */
   unread: z.literal(true).optional(),
   newAgentSession: z.literal(true).optional(),
+  /** The agent has not seen the conversation, and this is what it would be given of it. It is not saved. */
+  handoff: z.strictObject({
+    /** Messages given in their own words. */
+    recent: z.int().nonnegative(),
+    /** Messages before those, given as a summary. */
+    older: z.int().nonnegative(),
+    /** Some of the recent ones are too long to be given whole. */
+    shortened: z.literal(true).optional(),
+    state: z.enum(['summarizing', 'failed']).optional(),
+  }).optional(),
   historyOnly: z.literal(true).optional(),
   canResume: z.literal(true).optional(),
   forkableTurnIds: z.array(z.uuid()).optional(),
@@ -826,7 +838,10 @@ export const agentActions = {
     args: z.strictObject({
       sessionId: agentSessionId, prompt: message, attachments: agentAttachments.optional(),
       planMode: z.literal(true).optional(), scenario: mockScenario, fromTranscript: z.literal(true).optional(),
-    }).refine((args) => Boolean(args.prompt || args.attachments)),
+      /** Gives an agent new to the thread its conversation. The answer can take as long as a summary does. */
+      includeConversation: z.literal(true).optional(), requestId: z.uuid().optional(),
+    }).refine((args) => Boolean(args.prompt || args.attachments))
+      .refine((args) => !args.includeConversation || Boolean(args.requestId) && !args.fromTranscript),
     result: z.null(),
   },
   /** Changes only what it names. A thread that is running or asking cannot be archived. */

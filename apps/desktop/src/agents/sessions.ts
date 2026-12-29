@@ -13,10 +13,10 @@ import { interruptTurn, settleWork } from './history';
 import type { AgentResumeRecord, SavedAgentSession } from './history';
 import { externalText } from './external-text';
 import { commitMessagePrompt, externalCommitMessage, externalThreadTitle, readCommitMessage, readThreadTitle, shortThreadTitle, threadTitlePrompt } from './thread-title';
-import { describeCall } from './tool-about';
-import { promptWithSummary, promptWithTranscript } from './transcript-context';
+import { conversationHandoff, promptWithSummary, promptWithTranscript } from './transcript-context';
 import type { ExternalContextSummary } from './transcript-context';
 import { ContextWindowError } from './context-window';
+import { answersFit, settleTools, withThought, withTool } from './turn-record';
 import type { nativeThread, NativeContextSummary, NativeModel } from './native-thread';
 import { removeThreadFolder } from '../projects/thread-folders';
 import { baseBranch, dropWorktrees, removeWorktree, restoreWorktrees, worktreeRoots } from '../projects/worktree';
@@ -46,6 +46,8 @@ interface Run {
   browsed?: true;
   /** The agent's own reports of its browser calls, which are left out. */
   browserCalls: Set<string>;
+  /** What the agent is given in place of the message, when the conversation goes with it. */
+  conversation?: string;
 }
 
 interface NativeProvider {
@@ -57,28 +59,12 @@ interface NativeProvider {
   adapter?: NativeModel;
 }
 
-function activityPosition(turn: AgentTurn) {
-  return { responseOffset: turn.response.length, precedingPages: turn.visuals?.length ?? 0 };
-}
-
-function settleTools(calls: AgentToolCall[] | undefined): AgentToolCall[] | undefined {
-  return calls?.map((call) => call.status === 'pending' || call.status === 'in_progress'
-    ? { ...call, status: 'unconfirmed' } : call);
-}
-
 function clearWorkspacePaths(pane: AgentSession['filesPane']): AgentSession['filesPane'] {
   return pane && (pane.open !== undefined || pane.tab !== undefined || pane.tabs !== undefined || pane.width !== undefined)
     ? { open: pane.open, tab: pane.tab, tabs: pane.tabs, treeHidden: pane.treeHidden, width: pane.width, expanded: [] } : undefined;
 }
 
 /** Owns in-memory sessions and binds controls to the particular active turn and approval. */
-const answersFit = (questions: AgentQuestion[], answers: AgentAnswer[]) => answers.length === questions.length &&
-  questions.every(({ options, multiple, required, otherKey }, index) => {
-    const { picks, text } = answers[index]!;
-    return (multiple || picks.length <= 1) && picks.every((pick) => options?.some(({ value }) => value === pick)) &&
-      (!required || picks.length > 0 || Boolean((!options || otherKey) && text?.trim()));
-  });
-
 export class AgentSessions {
   /** The websites each thread's agent was allowed to use. */
   private readonly sites = new Map<string, Set<string>>();
@@ -632,6 +618,7 @@ export class AgentSessions {
       if (!session.projectId && setup.roots[0]) this.standaloneRoots.set(sessionId, setup.roots[0]);
       this.update(sessionId, (current) => ({
         ...current, provider, model, canResume: undefined, forkableTurnIds: undefined, models: undefined, work: undefined, commands: undefined, modelSettings, newAgentSession: true, contextLimitReached: undefined, usage: undefined,
+        handoff: isExternalAgent(provider) && !fromTranscript && current.turns.length ? conversationHandoff(current.turns) : undefined,
         turns: current.turns.map((turn) => turn.provider ? turn : { ...turn, provider: current.provider }),
       }));
       this.watchCommands(sessionId, this.threads.get(sessionId));
@@ -790,23 +777,67 @@ export class AgentSessions {
     }
   }
 
+  /**
+   * Sends a message to an agent new to the thread together with its conversation. Older messages are summarized first,
+   * and until that is done there is no turn: when it fails or is cancelled, the message has not been sent.
+   */
+  async sendWithConversation({ sessionId, prompt, scenario, attachments, planMode }: Actions['sendAgentPrompt']['args'],
+    validate: (roots: string[], projectId?: string) => Promise<void>, signal: AbortSignal) {
+    const session = this.state.sessions.find(({ id }) => id === sessionId);
+    const thread = this.threads.get(sessionId);
+    if (!session?.handoff || session.movedTo || session.historyOnly || !isExternalAgent(session.provider) || !thread) {
+      throw new YokaiError('FORBIDDEN', 'The conversation cannot be included in this message.');
+    }
+    this.requireExternalProvider(session.provider);
+    if (this.running.has(sessionId) || this.configuring.has(sessionId)) throw new YokaiError('BUSY', 'The thread is busy.');
+    const { provider, projectId, turns, model } = session;
+    const create = this.external[provider]!;
+    const mark = (state?: 'summarizing' | 'failed') => this.update(sessionId, (current) => (
+      { ...current, handoff: current.handoff && { ...current.handoff, state } }));
+    this.configuring.add(sessionId);
+    try {
+      let conversation: string;
+      if (session.handoff.older) {
+        mark('summarizing');
+        try {
+          conversation = await promptWithSummary(turns, prompt, create, model?.id, this.externalSummaries.get(sessionId),
+            (summary) => { this.externalSummaries.set(sessionId, summary); }, signal, this.helper(), false);
+          signal.throwIfAborted();
+          mark();
+        } catch (error) {
+          mark(signal.aborted ? undefined : 'failed');
+          throw signal.aborted ? new YokaiError('CANCELLED', 'The message was not sent.') : error;
+        }
+      } else conversation = promptWithTranscript(turns, prompt);
+      await validate(this.bindings.get(thread)?.roots ?? [], projectId);
+      signal.throwIfAborted();
+      const current = this.state.sessions.find(({ id }) => id === sessionId);
+      if (!current || current.projectId !== projectId || this.threads.get(sessionId) !== thread || this.external[provider] !== create) {
+        throw new YokaiError('CANCELLED', 'The thread workspace or provider changed. Try again.');
+      }
+      this.startTurn(current, thread, prompt, scenario, undefined, undefined, attachments, planMode, conversation);
+    } finally {
+      this.configuring.delete(sessionId);
+    }
+  }
+
   private startTurn(session: AgentSession, thread: AgentThread, prompt: string, scenario: Actions['sendAgentPrompt']['args']['scenario'],
-    native?: NativeProvider, transcriptPrompt?: (signal: AbortSignal) => Promise<string>, attachments?: AgentAttachment[], planMode?: true) {
+    native?: NativeProvider, transcriptPrompt?: (signal: AbortSignal) => Promise<string>, attachments?: AgentAttachment[], planMode?: true, conversation?: string) {
     if (planMode && session.provider !== 'codex') throw new YokaiError('INVALID_INPUT', 'Plan mode requires Codex.');
     const sessionId = session.id;
     const startedAt = Date.now();
-    const run: Run = { id: randomUUID(), controller: new AbortController(), startedTime: performance.now(), browserCalls: new Set() };
+    const run: Run = { id: randomUUID(), controller: new AbortController(), startedTime: performance.now(), browserCalls: new Set(), conversation };
     this.running.set(sessionId, run);
     this.touch(sessionId);
     this.update(sessionId, (current) => ({
-      ...current, newAgentSession: undefined, modelSettings: undefined,
+      ...current, newAgentSession: undefined, handoff: undefined, modelSettings: undefined,
       ...(transcriptPrompt && { forkableTurnIds: undefined, historyOnly: undefined, canResume: undefined, model: current.contextLimitReached || current.newAgentSession ? current.model : undefined, models: undefined }),
       archived: undefined,
       unread: undefined,
       title: current.turns.length === 0 ? shortThreadTitle(plainMentions(prompt) || attachments?.[0]?.name || '') || current.title : current.title,
       turns: [...current.turns, {
         id: run.id, provider: current.provider, model: transcriptPrompt && !current.contextLimitReached && !current.newAgentSession ? undefined : current.model,
-        prompt, response: '', status: 'running', startedAt, ...(planMode && { planMode }),
+        prompt, response: '', status: 'running', startedAt, ...(planMode && { planMode }), ...(conversation !== undefined && { conversationIncluded: true as const }),
         // The thread records what was attached; the files themselves only pass through.
         ...(attachments && { attachments: attachments.map((file) => ({
           kind: file.kind, name: file.name, size: attachmentBytes(file), ...(file.kind === 'image' && file.thumbnail && { thumbnail: file.thumbnail }),
@@ -1151,6 +1182,7 @@ export class AgentSessions {
         delete run.preparing;
         signal.throwIfAborted();
       }
+      if (run.conversation !== undefined) input = { ...input, prompt: run.conversation };
       const instructions = instructionsText(this.preferences());
       // A local model is given the saved turns without them, so it needs them each time. A leading slash is a command.
       if (instructions && !input.prompt.startsWith('/') && (native || this.instructed.get(thread) !== instructions)) {
@@ -1177,17 +1209,7 @@ export class AgentSessions {
         },
         emitThought: (chunk) => {
           if (signal.aborted || !chunk) return;
-          this.updateTurn(sessionId, run, (turn) => {
-            const thoughts = turn.thoughts ?? [];
-            const after = turn.toolCalls?.at(-1)?.id;
-            const last = thoughts.at(-1);
-            const position = activityPosition(turn);
-            const open = last && last.after === after && last.responseOffset === position.responseOffset &&
-              last.precedingPages === position.precedingPages ? last : undefined;
-            const text = ((open?.text ?? '') + chunk).slice(0, agentActivityLimits.thought);
-            if (!text.trim() || text === open?.text) return turn;
-            return { ...turn, thoughts: [...(open ? thoughts.slice(0, -1) : thoughts), { text, after, ...position }].slice(-agentActivityLimits.thoughts) };
-          });
+          this.updateTurn(sessionId, run, (turn) => withThought(turn, chunk));
         },
         emitProposedPlan: (proposedPlan) => {
           if (!signal.aborted) this.updateTurn(sessionId, run, (turn) => ({ ...turn, proposedPlan }));
@@ -1217,29 +1239,7 @@ export class AgentSessions {
           // The browser reports its own calls, in the person's words.
           if (run.browserCalls.has(update.id)) return;
           if (namesBrowserTool(update)) return void run.browserCalls.add(update.id);
-          this.updateTurn(sessionId, run, (turn) => {
-            const calls = turn.toolCalls ?? [];
-            const existing = calls.find(({ id }) => id === update.id);
-            if (existing) {
-              const { title = existing.title, name = existing.name, kind = existing.kind,
-                status = existing.status, input = existing.input, output = existing.output,
-                paths = existing.paths, command = existing.command, terminalOutput = existing.terminalOutput,
-                about = existing.about, result = existing.result } = update;
-              const diffs = update.diffs?.map((diff) => {
-                const previous = existing.diffs?.find(({ path }) => path === diff.path);
-                return { ...diff, expandedContext: previous?.expandedContext, position: previous?.position };
-              }) ?? existing.diffs;
-              const updated = describeCall({ ...existing, title, name, kind, status, input, output, paths, diffs, command, terminalOutput, about, result }, roots);
-              return { ...turn, toolCalls: calls.map((call) => call === existing ? updated : call) };
-            }
-            if (!update.title || !update.status) return turn;
-            const previous = calls.at(-1);
-            const call = describeCall({ ...update, ...activityPosition(turn), title: update.title, status: update.status,
-              startsGroup: previous && turn.thoughts?.some(({ after }) => after === previous.id) ? true as const : update.startsGroup }, roots);
-            const excess = Math.max(0, calls.length + 1 - agentActivityLimits.tools);
-            return { ...turn, toolCalls: [...calls, call].slice(excess),
-              ...(excess && { droppedToolCalls: (turn.droppedToolCalls ?? 0) + excess }) };
-          });
+          this.updateTurn(sessionId, run, (turn) => withTool(turn, update, roots));
         },
         emitText: (chunk) => {
           if (signal.aborted || truncated || !chunk) return;
@@ -1294,6 +1294,12 @@ export class AgentSessions {
         return signal.aborted || (error instanceof YokaiError && error.code === 'CANCELLED')
           ? { ...settled, status: 'stopped' }
           : { ...settled, status: 'failed', error: problem(error, { code: 'INTERNAL', message: 'Agent response failed.' }).message.slice(0, 256) };
+      });
+      // An agent that failed before it answered may not have the conversation, so it is offered again.
+      if (run.conversation !== undefined && !signal.aborted) this.update(sessionId, (current) => {
+        const turn = current.turns.at(-1);
+        return turn?.id === run.id && turn.status === 'failed' && !turn.response && !turn.toolCalls?.length && !current.historyOnly && !current.contextLimitReached
+          ? { ...current, handoff: conversationHandoff(current.turns) } : current;
       });
     } finally {
       if (run.browsed) void this.browse?.({ kind: 'end', sessionId }).catch(() => {});

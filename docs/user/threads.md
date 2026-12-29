@@ -40,7 +40,15 @@ Cmd+K searches threads (including what was said in them), projects, files and ac
 
 ## Switch agent or model
 
-Between turns, open **Model** and choose another agent's model. The thread, its transcript and your draft stay. The new agent starts a **fresh session** and does not know what was said before, so include what it needs in your next message.
+Between turns, open **Model** and choose another agent's model. The thread, its transcript and your draft stay. The new agent starts a **fresh session** and has not seen the conversation.
+
+To give it the conversation, choose **Include it** above the message box. It goes with your next message, which is then marked **Conversation included**. **What is sent** lists what the agent gets:
+
+- Messages, replies and proposed plans, as written. Long ones are cut short.
+- In a long thread, a summary of the older messages, written by the new agent as extra requests. This can take up to two minutes and can be cancelled. If it fails, your message is not sent: choose **Try again** or **Send without it**.
+- Names of attached files, not the files. Commands and tool output are left out.
+
+Nothing earlier is sent unless you choose it. The choice is for one message, and is offered until the agent's first message. If you quit before that, use **Continue from transcript** instead.
 
 ## Fork a conversation
 

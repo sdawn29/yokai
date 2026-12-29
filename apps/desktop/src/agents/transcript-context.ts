@@ -1,5 +1,5 @@
 import { YokaiError } from '@yokai/workbench-contract';
-import type { AgentTurn } from '@yokai/workbench-contract';
+import type { AgentSession, AgentTurn } from '@yokai/workbench-contract';
 import type { ExternalAgentFactory } from './adapter';
 import { externalText } from './external-text';
 
@@ -56,6 +56,17 @@ function recoveryPrompt(entries: string[], prompt: string, background?: string) 
   ].join('\n\n');
 }
 
+const messages = (turn: AgentTurn) => 1 + (turn.steers?.length ?? 0) + Number(Boolean(answered(turn)));
+
+/** What an agent new to a thread would be given of its conversation. */
+export function conversationHandoff(turns: readonly AgentTurn[]): NonNullable<AgentSession['handoff']> {
+  const { olderCount } = recentTranscript(turns);
+  const recent = turns.slice(olderCount);
+  const count = (items: readonly AgentTurn[]) => items.reduce((total, turn) => total + messages(turn), 0);
+  return { recent: count(recent), older: count(turns.slice(0, olderCount)),
+    ...(recent.some((turn) => asked(turn).length > maxMessageLength || answered(turn).length > maxMessageLength) && { shortened: true as const }) };
+}
+
 export function promptWithTranscript(turns: readonly AgentTurn[], prompt: string) {
   const { entries, olderCount } = recentTranscript(turns);
   return recoveryPrompt(entries, prompt, olderCount ? `Earlier turns outside the recent transcript: ${olderCount}.` : undefined);
@@ -92,8 +103,8 @@ function* summaryBatches(turns: readonly AgentTurn[], start: number, end: number
 
 export async function promptWithSummary(turns: readonly AgentTurn[], prompt: string, create: ExternalAgentFactory,
   modelId: string | undefined, previous: ExternalContextSummary | undefined, checkpoint: (summary: ExternalContextSummary) => void,
-  signal: AbortSignal, helper?: (prompt: string, signal: AbortSignal) => Promise<string | undefined>) {
-  const { entries, olderCount } = recentTranscript(turns, true);
+  signal: AbortSignal, helper?: (prompt: string, signal: AbortSignal) => Promise<string | undefined>, compact = true) {
+  const { entries, olderCount } = recentTranscript(turns, compact);
   const through = previous ? turns.findIndex(({ id }) => id === previous.through) : -1;
   const start = through < olderCount ? through + 1 : 0;
   let summary = start > 0 ? previous?.text : undefined;

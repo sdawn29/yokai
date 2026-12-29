@@ -10,7 +10,7 @@
 
 **Can I use local models?** Not at the moment. [Ollama and LM Studio are turned off](providers-local-models.md).
 
-**Can I change agent in the middle of a thread?** Yes, between turns. The new agent [starts fresh](threads.md#switch-agent-or-model).
+**Can I change agent in the middle of a thread?** Yes, between turns. The new agent starts fresh, and you can [include the conversation](threads.md#switch-agent-or-model) with your next message.
 
 **Can several agents work at once?** Yes, each in its own thread. Use [worktrees](worktrees.md) so they do not edit the same files.
 

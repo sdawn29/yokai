@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { Button, ChevronDownIcon, CircleXIcon, ClockIcon, IconButton, InfoIcon, ListChecksIcon, MessageIcon, Spinner, SubagentsIcon, TriangleAlertIcon, WorktreeIcon, XIcon } from '@yokai/ui';
-import type { AgentTurnView, AgentWork, ViewMachine } from '@yokai/workbench-contract';
+import { Button, ChevronDownIcon, CircleXIcon, ClockIcon, IconButton, InfoIcon, ListChecksIcon, MessageIcon, Spinner, Popover, PopoverContent, PopoverTitle, PopoverTrigger, SubagentsIcon, TriangleAlertIcon, WorktreeIcon, XIcon } from '@yokai/ui';
+import type { AgentSessionView, AgentTurnView, AgentWork, ViewMachine } from '@yokai/workbench-contract';
 import type { useModelChoices } from '../data/model-choices';
 import { isActive } from './agent-work';
 import { PlanSteps } from './plan-steps';
@@ -17,6 +17,8 @@ export interface Fact {
   text: string;
   /** The way on, most likely first. */
   actions?: { label: string; name?: string; run(): void }[];
+  /** What the line means in full, opened from its name. */
+  details?: { label: string; title: string; rows: readonly { name: string; value: string }[] };
   remove?: { label: string; run(): void };
   steps?: Plan;
 }
@@ -31,6 +33,19 @@ const bars = { pending: 'bg-selected', in_progress: 'bg-ink', completed: 'bg-mut
 /** Your own words and the agent's are cut to one line. What went wrong is always read whole. */
 const cut: FactTone[] = ['queued', 'plan', 'agents'];
 
+function Details({ label, title, rows }: NonNullable<Fact['details']>) {
+  return <Popover presentation="auto">
+    <PopoverTrigger render={<Button variant="ghost" className="min-h-6! text-xs">{label}</Button>} />
+    <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12}
+      className="ui-overlay-surface ui-popup-motion ui-edge z-50 grid w-80 max-w-[calc(100vw-1.5rem)] gap-2 rounded-overlay p-3 text-xs shadow-overlay">
+      <PopoverTitle className="m-0 text-ui font-semibold text-ink">{title}</PopoverTitle>
+      <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
+        {rows.map(({ name, value }) => <div key={name} className="contents"><dt className="text-ink">{name}</dt><dd className="m-0 text-end text-muted">{value}</dd></div>)}
+      </dl>
+    </PopoverContent>
+  </Popover>;
+}
+
 /** The composer's one status line. The rest, and a plan's steps, are one press behind it. */
 export function ComposerStatus({ facts, open, onOpen }: {
   facts: readonly Fact[];
@@ -42,7 +57,7 @@ export function ComposerStatus({ facts, open, onOpen }: {
   const folds = more > 0 || Boolean(sorted[0]?.steps);
   const shown = open && folds ? sorted : sorted.slice(0, 1);
   return <div className="composer-status ui-squircle mb-2 max-h-64 overflow-y-auto rounded-field border border-solid border-line p-1 text-xs">
-    {shown.map(({ id, tone, name, text, actions, remove, steps }, index) => {
+    {shown.map(({ id, tone, name, text, actions, details, remove, steps }, index) => {
       const line = <>
         <div role={tone === 'danger' ? 'alert' : 'status'} className="flex min-h-control min-w-0 flex-wrap items-center gap-x-2 ps-3 pe-1">
           <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center">{glyphs[tone]}</span>
@@ -51,6 +66,7 @@ export function ComposerStatus({ facts, open, onOpen }: {
           <span className="ms-auto flex shrink-0 items-center gap-1">
             {actions?.map((action, at) => <Button key={action.label} variant={at ? 'ghost' : 'secondary'} aria-label={action.name}
               className="min-h-6! text-xs" onClick={action.run}>{action.label}</Button>)}
+            {details && <Details {...details} />}
             {remove && <IconButton label={remove.label} onClick={remove.run}><XIcon size={16} /></IconButton>}
             {steps && !open && <span aria-hidden="true" className="flex gap-1 px-1 @max-md:hidden">
               {steps.map(({ content, status }, step) => <span key={`${step}:${content}`} className={`h-1 w-3 rounded-sm motion-safe:transition-colors ${bars[status]}`} />)}
@@ -78,6 +94,31 @@ export function machineFacts(machine?: Pick<ViewMachine, 'name' | 'state'>): Fac
   return [{ id: 'machine', tone: 'caution', text: state === 'offline' ? `${name} is offline. Wake it, or choose another machine.`
     : state === 'removed' ? `${name} no longer allows this Mac. Pair it again in Settings.`
       : `${name} shows a different certificate. Pair it again in Settings.` }];
+}
+
+/** An agent new to the thread, and whether it is given the conversation. */
+export function handoffFact(handoff: NonNullable<AgentSessionView['handoff']>, agent: string, { including, onInclude, onSend, onSendWithout, onCancel }: {
+  including: boolean;
+  onInclude(value: boolean): void;
+  /** Absent while there is nothing to send. */
+  onSend?(): void;
+  onSendWithout?(): void;
+  onCancel?(): void;
+}): Fact {
+  const { recent, older, shortened, state } = handoff;
+  if (state === 'summarizing') return { id: 'handoff', tone: 'busy', text: `Summarizing older messages for ${agent}`,
+    ...(onCancel && { actions: [{ label: 'Cancel', name: 'Cancel summarizing', run: onCancel }] }) };
+  if (state === 'failed' && including) return { id: 'handoff', tone: 'danger', text: 'The older messages could not be summarized. Your message was not sent.',
+    ...(onSend && onSendWithout && { actions: [{ label: 'Try again', run: onSend }, { label: 'Send without it', name: 'Send without the conversation', run: onSendWithout }] }) };
+  if (!including) return { id: 'handoff', tone: 'info', text: `${agent} has not seen this conversation.`,
+    actions: [{ label: 'Include it', name: 'Include this conversation', run: () => onInclude(true) }] };
+  const count = (total: number) => `${total} ${total === 1 ? 'message' : 'messages'}`;
+  return { id: 'handoff', tone: 'history', text: `${agent} gets this conversation with your next message.`,
+    details: { label: 'What is sent', title: `Sent to ${agent}`, rows: [
+      ...(recent ? [{ name: older ? `Newest ${count(recent)}` : count(recent), value: shortened ? 'As written, long ones cut short' : 'As written' }] : []),
+      ...(older ? [{ name: `Older ${count(older)}`, value: 'Summarized' }] : []),
+      { name: 'Attached files', value: 'Names only' }, { name: 'Commands and tool output', value: 'Left out' },
+    ] }, remove: { label: 'Leave conversation out', run: () => onInclude(false) } };
 }
 
 /** Agents whose models could not be listed. */

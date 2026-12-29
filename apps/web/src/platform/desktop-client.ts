@@ -141,7 +141,7 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       create: (args, options) => args.worktree ? run((requestId) => call('createAgentSession', { ...args, requestId }), options) : call('createAgentSession', args),
       fork: (args, options) => run((requestId) => call('forkAgentSession', { ...args, requestId }), options),
       resume: (args) => call('resumeAgentSession', args),
-      send: (args) => call('sendAgentPrompt', args),
+      send: (args, options) => args.includeConversation ? run((requestId) => call('sendAgentPrompt', { ...args, requestId }), options) : call('sendAgentPrompt', args),
       setAccess: (args) => call('setAgentAccess', args),
       setModel: (args) => call('setAgentModel', args),
       switchAgent: (args) => call('switchAgent', args),

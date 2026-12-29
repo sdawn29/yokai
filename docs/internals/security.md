@@ -20,7 +20,7 @@ Treat tool results, PR diffs, issues and documents as untrusted data, not instru
 
 Saved agent prompts, replies, plans, reasoning, tool call titles, file paths, commands and bounded edit diffs are readable text in the Electron profile. Tool input and output, and the subagent and background command log with its tasks and output, are saved too, so avoid putting secrets in command lines or tool arguments. Yokai creates the local workbench database with owner-only permissions on systems that support them. Approval arguments stay in memory. Restoring a transcript never sends a prompt or authorizes an operation. Previously pending approvals expire.
 
-Agent changes are allowed between turns. The service validates the model against the target provider's catalog and rechecks workspace access. A new provider session receives the next prompt and its authorized working directories. Past prompts, replies and approval decisions stay local unless the user includes their text in a new prompt.
+Agent changes are allowed between turns. The service validates the model against the target provider's catalog and rechecks workspace access. A new provider session receives the next prompt and its authorized working directories. Past prompts, replies and approval decisions stay local unless the user includes their text in a new prompt or chooses **Include it**, which sends prompts, replies, proposed plans and attachment names to the new agent's provider with that one message. The window sends only the choice; the service builds the text from its own record.
 
 ## Milestone 1 implementation and limits
 

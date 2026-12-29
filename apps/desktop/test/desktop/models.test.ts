@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdir, readdir, realpath } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { launchWorkbench, chooseEffort } from './workbench';
@@ -38,7 +39,16 @@ test('an idle thread switches agents and keeps its workspace, transcript, and tu
   await page.getByRole('option', { name: 'Fast', exact: true }).click();
   await chooseEffort(page.getByRole('slider', { name: 'Effort', exact: true }), 'Medium');
   await button('Use model').and(page.locator(':enabled')).press('Enter');
-  await page.getByText(/Codex will answer the next message in a fresh agent session/).waitFor();
+  await page.getByText('Codex has not seen this conversation.', { exact: true }).waitFor();
+  await button('Include this conversation').click();
+  await page.getByText('Codex gets this conversation with your next message.', { exact: true }).waitFor();
+  await button('What is sent').click();
+  const details = page.getByRole('dialog', { name: 'Sent to Codex' });
+  await details.getByText('2 messages', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await details.waitFor({ state: 'hidden' });
+  await button('Leave conversation out').click();
+  await page.getByText('Codex has not seen this conversation.', { exact: true }).waitFor();
   assert.equal(await composer.innerText(), 'workspace');
   await button('Send message').click();
   const reply = log.getByText(/Codex turn 1\. Workspace: \d{4}-\d{2}-\d{2}-\w+\. Model: fast\. Effort: medium/);
@@ -52,6 +62,8 @@ test('an idle thread switches agents and keeps its workspace, transcript, and tu
   await log.getByText(/Permission outcome: deny/).waitFor();
   await page.getByText('Response complete.', { exact: true }).waitFor();
 
+  assert.equal(await log.getByText('Conversation included', { exact: true }).count(), 0);
+
   await choose('Grok Build', 'Standard');
   await send('workspace');
   // The next agent works in the same folder.
@@ -63,6 +75,16 @@ test('an idle thread switches agents and keeps its workspace, transcript, and tu
   assert.equal(page.url(), threadUrl);
   assert.equal(await page.getByRole('heading', { name: 'Keep this reply', exact: true }).count(), 1);
   assert.equal(await log.getByRole('article').count(), 4);
+
+  await button('Model').click();
+  await page.getByRole('tab', { name: 'Codex', exact: true }).click();
+  await page.getByRole('option', { name: 'Fast', exact: true }).click();
+  await button('Use model').and(page.locator(':enabled')).press('Enter');
+  await button('Include this conversation').click();
+  await send('Carry on');
+  await log.getByText('Conversation included', { exact: true }).waitFor();
+  await page.getByText('Response complete.', { exact: true }).waitFor();
+  assert.equal(await page.getByText('Codex has not seen this conversation.', { exact: true }).count(), 0);
 });
 
 test('Home scopes threads to a whole project and supports the unified model picker', { timeout: 40_000 }, async (context) => {
@@ -387,4 +409,55 @@ test('a thread with no project starts in a folder of its own, removed with it wh
   const deadline = Date.now() + 5000;
   while ((await readdir(folders)).length && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
   assert.deepEqual(await readdir(folders), []);
+});
+
+test('a long conversation is summarized for a new agent, and nothing is sent until that works', { timeout: 60_000 }, async (context) => {
+  const turns = Array.from({ length: 30 }, (_, index) => ({
+    id: randomUUID(), prompt: `Question ${index}`, response: `Answer ${index}. ${'The checkout adds up the prices. '.repeat(110)}`, status: 'completed',
+  }));
+  const { page, profile } = await launchWorkbench(context, false, true, { prepareProfile: async (folder) => {
+    await mkdir(path.join(folder, 'workbench'), { recursive: true });
+    await writeFile(path.join(folder, 'workbench/threads.json'),
+      JSON.stringify({ version: 2, sessions: [{ id: randomUUID(), title: 'Long checkout talk', provider: 'mock', turns }] }));
+  } });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  const composer = page.getByRole('textbox', { name: 'Message' });
+  const executable = path.join(profile, 'codex-fixture.mjs');
+  const working = await readFile(executable, 'utf8');
+
+  await page.getByRole('link', { name: /Long checkout talk/ }).click();
+  await button('Model').click();
+  await page.getByRole('tab', { name: 'Codex', exact: true }).click();
+  await page.getByRole('option', { name: 'Fast', exact: true }).click();
+  await button('Use model').and(page.locator(':enabled')).press('Enter');
+  await button('Include this conversation').click();
+  await button('What is sent').click();
+  const details = page.getByRole('dialog', { name: 'Sent to Codex' });
+  await details.getByText(/^Newest \d+ messages$/).waitFor();
+  await details.getByText(/^Older \d+ messages$/).waitFor();
+  await page.keyboard.press('Escape');
+  await details.waitFor({ state: 'hidden' });
+
+  // The summary has an agent process of its own, so the thread's is not touched.
+  await writeFile(executable, '#!/usr/bin/env node\nsetInterval(() => {}, 1000);\n');
+  await composer.fill('Carry on');
+  await button('Send message').click();
+  await page.getByText('Summarizing older messages for Codex', { exact: true }).waitFor();
+  await button('Cancel summarizing').click();
+  await page.getByText('Codex gets this conversation with your next message.', { exact: true }).waitFor();
+  assert.equal(await composer.innerText(), 'Carry on');
+
+  await writeFile(executable, '#!/usr/bin/env node\nprocess.exit(1);\n');
+  await button('Send message').click();
+  await page.getByText('The older messages could not be summarized. Your message was not sent.', { exact: true }).waitFor();
+  assert.equal(await composer.innerText(), 'Carry on');
+  assert.equal(await log.getByText('Carry on', { exact: true }).count(), 0);
+  await button('Send without the conversation').waitFor();
+
+  await writeFile(executable, working);
+  await button('Try again').click();
+  await log.getByText('Conversation included', { exact: true }).waitFor();
+  await page.getByText('Response complete.', { exact: true }).waitFor();
+  assert.equal(await composer.innerText(), '');
 });

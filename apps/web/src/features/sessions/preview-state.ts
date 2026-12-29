@@ -7,6 +7,9 @@ interface SessionPreviewState {
   fileTarget?: { scope: WorkspaceScope; open(path: string): void };
   planning: Partial<Record<HomeSessionId, boolean>>;
   setPlanning(id: HomeSessionId, value?: boolean): void;
+  /** Threads whose conversation goes to a new agent with the next message. */
+  including: Partial<Record<string, boolean>>;
+  setIncluding(id: string, value: boolean): void;
   /** Q&A mode chosen for a thread that does not exist yet. */
   asking: boolean;
   setAsking(value: boolean): void;
@@ -47,6 +50,8 @@ interface SessionPreviewState {
 export const useSessionPreview = create<SessionPreviewState>()((set) => ({
   lastHome: {},
   planning: {},
+  including: {},
+  setIncluding: (id, value) => set(({ including }) => ({ including: { ...including, [id]: value } })),
   asking: false,
   setAsking: (asking) => set({ asking }),
   setPlanning: (id, value) => set(({ planning }) => ({ planning: { ...planning, [id]: value } })),

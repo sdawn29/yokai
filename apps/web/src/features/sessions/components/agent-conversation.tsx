@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario, offeredNativeAgents, replyParts } from '@yokai/workbench-contract';
+import { agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, mockScenario, offeredNativeAgents, replyParts, YokaiError } from '@yokai/workbench-contract';
 import type { AccessLevel, AgentModelSettings, AgentSessionView, MockScenario, NativeModels, AgentAttachment } from '@yokai/workbench-contract';
 import { ArrowDownIcon, Button, IconButton, LaptopIcon, Loading, MoveIcon, Notice, Select, SlidersIcon, StopIcon, Widget, WorktreeIcon } from '@yokai/ui';
 import type { WhereView } from '@yokai/ui';
@@ -10,7 +10,7 @@ import { paths } from '../../../config/constants';
 import { usePhone, remote as fromDevice } from '../../../platform/client';
 import { useHint, useShortcut } from '../../shortcuts';
 import { YokaiMark } from '../../../app/yokai-mark';
-import { useAgentAction, useForkAgentSession } from '../data/agent-mutations';
+import { cancelPreparing, isPreparing, useAgentAction, useForkAgentSession } from '../data/agent-mutations';
 import { approvalAnswers } from '../data/approval-answers';
 import { promptHistory } from '../data/prompt-history';
 import { findModelChoice, modelChoiceValue, useModelChoices } from '../data/model-choices';
@@ -19,7 +19,7 @@ import { usePreferences } from '../../../app/preferences';
 import { ProposedPlan } from './plan-mode';
 import { catalogAsks } from './access-select';
 import { ModelPicker } from './model-picker';
-import { catalogFacts, machineFacts, planFact, workFact } from './composer-status';
+import { catalogFacts, handoffFact, machineFacts, planFact, workFact } from './composer-status';
 import type { Fact } from './composer-status';
 import { useMcpSignIn } from '../data/use-mcp-sign-in';
 import { WhereControl } from './git/where-control';
@@ -174,7 +174,12 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const usingTranscript = noSavedSession || Boolean(canUseTranscript && connectionView === 'transcript');
   const showConnectionOptions = !movedTo && !removed && session.historyOnly && !usingTranscript &&
     (providerUnavailable || (!actions.isPending && (!canReconnect || connectionError)));
-  const busy = Boolean(active) || actions.isPending || fork.isPending;
+  // An agent new to the thread. What it is given is the person's choice, made anew after each switch.
+  const handoff = session.historyOnly || active ? undefined : session.handoff;
+  const including = useSessionPreview((state) => Boolean(state.including[session.id]));
+  const setIncluding = useSessionPreview((state) => state.setIncluding);
+  const summarizing = handoff?.state === 'summarizing';
+  const busy = Boolean(active) || summarizing || actions.isPending || fork.isPending;
   // While continuing from the transcript, any external agent can be the one that picks it up.
   const pickingContinuation = Boolean(canUseTranscript && (usingTranscript || providerUnavailable));
   const pickerLocked = Boolean(session.historyOnly && !pickingContinuation);
@@ -210,7 +215,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const { followUp } = usePreferences();
   // Queueing works for every agent and at any point of a turn. Steering needs one that takes instructions.
   const queueing = Boolean(active) && followUp === 'queue';
-  const composerDisabled = Boolean(movedTo) || Boolean(removed) || gone || fork.isPending || steering.isPending || actions.isPending || providerUnavailable ||
+  const composerDisabled = Boolean(movedTo) || Boolean(removed) || gone || fork.isPending || steering.isPending || actions.isPending || summarizing || providerUnavailable ||
     Boolean(active && ((!canSteer && !queueing) || attachments?.length)) || Boolean(session.historyOnly && !usingTranscript);
 
   const canPlan = session.provider === 'codex' && !session.historyOnly && !providerUnavailable &&
@@ -229,10 +234,10 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
     asks: session.models?.asksAt ?? catalogAsks(catalog, session.model?.id),
     onChange: (access: AccessLevel) => { if (access !== (session.access ?? 'ask')) actions.mutate({ type: 'access', args: { sessionId: session.id, access } }); },
   } : undefined;
-  function sendPrompt(prompt: string, files?: AgentAttachment[], plan = planMode) {
+  function sendPrompt(prompt: string, files?: AgentAttachment[], plan = planMode, include = Boolean(handoff && including)) {
     follow(true);
     actions.mutate({ type: 'send', args: {
-      sessionId: session.id, prompt, scenario, ...(plan && { planMode: true }), ...(usingTranscript && { fromTranscript: true }),
+      sessionId: session.id, prompt, scenario, ...(plan && { planMode: true }), ...(usingTranscript && { fromTranscript: true }), ...(include && { includeConversation: true }),
       ...(files?.length && { attachments: files }),
     } }, { onSuccess: () => setPlanning(session.id, undefined) });
   }
@@ -274,7 +279,10 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
     } else {
       const selection = findModelChoice(groups, value);
       if (!selection) return;
-      if (selection.provider !== session.provider) setPlanning(session.id, undefined);
+      if (selection.provider !== session.provider) {
+        setPlanning(session.id, undefined);
+        setIncluding(session.id, false);
+      }
       const settings = { ...modelSettings, ...(selection.provider === session.provider && sessionPlanning && { planMode: true }),
         ...(selection.provider === session.provider && sessionAsking && { askMode: true }) };
       actions.mutate({
@@ -368,7 +376,14 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
     ...(session.contextLimitReached && !active ? [{ id: 'context', tone: 'info' as const, text: `Your next message will start a fresh ${providerName} session with a shorter version of the saved context.` }] : []),
     ...(usingTranscript ? [{ id: 'transcript', tone: 'info' as const, text: `Your next message will send recent saved prompts and replies to a fresh ${providerName} session.`,
       ...(!noSavedSession && !busy && { actions: [{ label: 'Connection options', run: () => setConnectionView('options') }] }) }] : []),
-    ...(session.newAgentSession && !session.historyOnly ? [{ id: 'fresh', tone: 'info' as const, text: `${providerName} will answer the next message in a fresh agent session. Include any earlier context it needs.` }] : []),
+    ...(handoff ? [handoffFact(handoff, providerName, { including, onInclude: (value) => {
+      setIncluding(session.id, value);
+      // The button leaves with the line it was in.
+      composerInput.current?.focus();
+    }, ...(!composerDisabled && !configuringModel && (draft.trim() || attachments?.length) && {
+      onSend: send, onSendWithout: () => sendPrompt(draft.trim(), attachments, planMode, false),
+    }), ...(summarizing && isPreparing(session.id) && { onCancel: () => cancelPreparing(session.id) }) })]
+      : session.newAgentSession && !session.historyOnly && session.turns.length ? [{ id: 'fresh', tone: 'info' as const, text: `${providerName} will answer the next message in a fresh agent session. Include any earlier context it needs.` }] : []),
   ];
   const kept = Boolean(draft.trim() || attachments?.length);
 
@@ -400,7 +415,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
             !configuringModel && !actions.isPending && turn.status === 'completed' && forkable.has(turn.id);
           return <article key={turn.id} className="flex min-w-0 flex-col gap-4" aria-label="Conversation turn" data-turn={turn.id}>
             {turn.attachments && <AttachmentList items={turn.attachments} className="-mb-2 max-w-[80%] justify-end self-end" />}
-            {turn.prompt && <UserMessage find="prompt" fresh={!history.has(turn.id)}
+            {turn.prompt && <UserMessage find="prompt" withConversation={turn.conversationIncluded} fresh={!history.has(turn.id)}
               actions={<PromptActions prompt={turn.prompt} sentAt={turn.startedAt} onEdit={() => editPrompt(turn.prompt)} />}>
               {turn.prompt}
             </UserMessage>}
@@ -457,7 +472,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
                     onRetry={turn === latest && !turn.steers?.length && !turn.attachments && !composerDisabled && !configuringModel ? () => {
                       // The button leaves with this turn, so focus moves to the conversation.
                       log.current?.focus();
-                      sendPrompt(turn.prompt);
+                      sendPrompt(turn.prompt, undefined, planMode, Boolean(handoff && (including || turn.conversationIncluded)));
                     } : undefined}>
                     {turn === latest && <TurnReaction status={turn.status} />}
                   </ReplyActions>
@@ -467,7 +482,8 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
             </AgentReply>}
           </article>;
         }}</TurnList></ReplyContext>
-        {actions.error && !connectionError && <Notice>{actions.error.message}</Notice>}
+        {actions.error && !connectionError && !handoff?.state && !(actions.variables.type === 'send' && actions.variables.args.includeConversation
+          && actions.error instanceof YokaiError && actions.error.code === 'CANCELLED') && <Notice>{actions.error.message}</Notice>}
       </div>
     </div>
     </div>

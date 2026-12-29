@@ -247,6 +247,10 @@ test('project and scoped session IPC accepts IDs rather than renderer-supplied f
     await receive(handlers, 'sendAgentPrompt', {
       sessionId: randomUUID(), prompt: 'Continue', scenario: 'reply', fromTranscript: true, transcript: ['renderer-supplied history'],
     }),
+    await receive(handlers, 'sendAgentPrompt', { sessionId: randomUUID(), prompt: 'Continue', scenario: 'reply', includeConversation: true }),
+    await receive(handlers, 'sendAgentPrompt', {
+      sessionId: randomUUID(), prompt: 'Continue', scenario: 'reply', includeConversation: true, fromTranscript: true, requestId: randomUUID(),
+    }),
     await receive(handlers, 'switchAgent', { sessionId: randomUUID(), provider: 'mock', modelId: 'fast' }),
   ]) {
     assert.ok(!result.ok);
