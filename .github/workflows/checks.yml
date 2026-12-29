@@ -1,11 +1,11 @@
-# Checks a feature before it goes into beta, and beta after each merge. Releasing needs `check` to have passed on beta.
+# Checks a feature before it goes into dev, and dev after each merge. Releasing needs `check` to have passed on dev.
 name: Checks
 
 on:
   pull_request:
-    branches: [beta]
+    branches: [dev]
   push:
-    branches: [beta]
+    branches: [dev]
 
 permissions:
   contents: read

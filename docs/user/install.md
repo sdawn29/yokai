@@ -12,6 +12,12 @@ Yokai is a Mac app. Download it, build it yourself, or start it from its source 
 
 Get the disk image from [Releases](https://github.com/sdawn29/yokai/releases) on GitHub, open it and drag Yokai to **Applications**. It is for Macs with Apple silicon, and is signed and notarized.
 
+## Try Yokai Nightly
+
+**Yokai Nightly** is built from the newest changes, up to once a night, and may break. Get it from the newest [pre-release](https://github.com/sdawn29/yokai/releases), named **Yokai Nightly**. Its icon is dark.
+
+It is installed beside Yokai, and both can be open. It starts empty: threads, projects, settings, paired devices and MCP servers are its own. Agents and their sign-ins are the ones on your Mac, so they work in both. Both can work in the same project folder, where they see each other's file changes.
+
 ## Build the app yourself
 
 From the Yokai folder:
@@ -53,7 +59,7 @@ To look around without an agent, start a thread and choose **Mock agent** in the
 
 ## Update Yokai
 
-Yokai does not update itself. Download the newer disk image and replace the app in **Applications**. If you build it, update the source folder, build the app again and replace the one in **Applications**, or start it from source again. Quit Yokai first. Threads, projects and settings are kept.
+Yokai and Yokai Nightly do not update themselves. Download the newer disk image and replace the app in **Applications**. If you build it, update the source folder, build the app again and replace the one in **Applications**, or start it from source again. Quit Yokai first. Threads, projects and settings are kept.
 
 If Yokai also runs [in the background](cli.md), run its `install` command again after moving the app or the folder, or changing your `PATH`.
 

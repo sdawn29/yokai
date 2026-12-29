@@ -16,19 +16,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Only beta goes into main, with a new version
+      - name: Only dev goes into main, with a new version
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD: ${{ github.head_ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
-          if [ "$HEAD" != beta ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
-            echo "::error::Only beta is merged into main. Point this pull request at beta."
+          if [ "$HEAD" != dev ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::Only dev is merged into main. Point this pull request at dev."
             exit 1
           fi
           version="$(jq -r .version apps/desktop/package.json)"
           if [ -n "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$version" --jq ".[] | select(.ref == \"refs/tags/v$version\") | .ref")" ]; then
-            echo "::error::Yokai $version is already released. Raise version in apps/desktop/package.json on beta."
+            echo "::error::Yokai $version is already released. Raise version in apps/desktop/package.json on dev."
             exit 1
           fi
           echo "Merging this drafts Yokai $version."

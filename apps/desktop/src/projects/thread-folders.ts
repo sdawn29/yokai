@@ -3,9 +3,10 @@ import { mkdir, mkdtemp, realpath, rmdir } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { appId } from '../shared/app-name';
 
 /** Outside the profile, so an agent working here is not working among Yokai's own files. Tests move it. */
-const threadFolders = () => process.env.YOKAI_THREADS || path.join(homedir(), '.yokai', 'threads');
+const threadFolders = () => process.env.YOKAI_THREADS || path.join(homedir(), `.${appId}`, 'threads');
 
 /** A new, empty folder, named by the day so it can be found later. */
 export async function createThreadFolder() {

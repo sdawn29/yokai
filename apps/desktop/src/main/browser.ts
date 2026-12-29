@@ -73,7 +73,7 @@ function browsingData() {
   data.setPermissionCheckHandler(() => false);
   data.setDevicePermissionHandler(() => false);
   // Sites turn away a browser they do not know, and need not be told which app this is.
-  data.setUserAgent(data.getUserAgent().split(' ').filter((part) => !part.startsWith('Electron/') && !part.toLowerCase().startsWith(`${app.getName().toLowerCase()}/`)
+  data.setUserAgent(data.getUserAgent().split(' ').filter((part) => !part.startsWith('Electron/') && !part.toLowerCase().startsWith(`${app.getName().replaceAll(' ', '').toLowerCase()}/`)
     && !part.startsWith('@yokai/')).join(' '));
   return data;
 }

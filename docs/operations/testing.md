@@ -35,6 +35,8 @@ ditto dist/Yokai.app /tmp/yokai-packaged/Yokai.app
 cd apps/desktop && YOKAI_APP=/tmp/yokai-packaged/Yokai.app node --test --test-concurrency=1 dist/compiled/test/desktop/{window,undo,codex,side-pane,devices,service}.test.js
 ```
 
+It takes `Yokai Nightly.app` too.
+
 Tests that replace the Keychain or `ssh` inside the service refuse to run this way, as a packaged app ignores the option that loads their stand-ins: `machines`, `remote-threads` and some of `settings`.
 
 ## Verified by hand

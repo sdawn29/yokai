@@ -1,0 +1,66 @@
+name: Signed app
+description: Builds the checked out Yokai, signs and notarizes it, and checks it as macOS will. Leaves it in dist.
+
+inputs:
+  options:
+    description: More options for `pnpm package`
+    default: ''
+  certificate: { description: The Developer ID certificate and its key as Base64 text, required: true }
+  certificate-password: { description: Its password, required: true }
+  apple-key: { description: The text of the App Store Connect key, required: true }
+  apple-key-id: { description: The ID of that key, required: true }
+  apple-issuer: { description: Its issuer ID, required: true }
+
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+        package-manager-cache: false
+    - run: pnpm install --frozen-lockfile
+      shell: bash
+    # After the packages are installed, so that none of their scripts runs beside the certificate.
+    - name: Load the certificate and the Apple key
+      shell: bash
+      env:
+        MACOS_CERTIFICATE: ${{ inputs.certificate }}
+        MACOS_CERTIFICATE_PASSWORD: ${{ inputs.certificate-password }}
+        APPLE_API_KEY: ${{ inputs.apple-key }}
+        APPLE_API_KEY_ID: ${{ inputs.apple-key-id }}
+        APPLE_API_ISSUER: ${{ inputs.apple-issuer }}
+      run: |
+        for name in MACOS_CERTIFICATE MACOS_CERTIFICATE_PASSWORD APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER; do
+          if [ -z "${!name}" ]; then echo "::error::The secret $name is missing. See docs/operations/releasing.md"; exit 1; fi
+        done
+        keychain="$RUNNER_TEMP/signing.keychain-db"
+        password="$(uuidgen)"
+        security create-keychain -p "$password" "$keychain"
+        security set-keychain-settings -lut 7200 "$keychain"
+        security unlock-keychain -p "$password" "$keychain"
+        # The certificate alone does not say who issued it, and the runner may not know.
+        for authority in DeveloperIDCA DeveloperIDG2CA; do
+          curl -fsSL "https://www.apple.com/certificateauthority/$authority.cer" -o "$RUNNER_TEMP/$authority.cer"
+          security import "$RUNNER_TEMP/$authority.cer" -k "$keychain"
+        done
+        printf %s "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+        security import "$RUNNER_TEMP/certificate.p12" -P "$MACOS_CERTIFICATE_PASSWORD" -f pkcs12 -k "$keychain" -T /usr/bin/codesign
+        rm "$RUNNER_TEMP/certificate.p12"
+        security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+        security list-keychains -d user -s "$keychain" login.keychain-db
+        printf %s "$APPLE_API_KEY" > "$RUNNER_TEMP/notary.p8"
+    - name: Build, sign and notarize
+      shell: bash
+      env:
+        YOKAI_NOTARY_KEY: ${{ runner.temp }}/notary.p8
+        YOKAI_NOTARY_KEY_ID: ${{ inputs.apple-key-id }}
+        YOKAI_NOTARY_ISSUER: ${{ inputs.apple-issuer }}
+        OPTIONS: ${{ inputs.options }}
+      run: pnpm package --notarize $OPTIONS
+    - name: Check it as macOS will
+      shell: bash
+      run: |
+        spctl -a -t open --context context:primary-signature -vv dist/*.dmg
+        spctl -a -vv dist/*.app
+        xcrun stapler validate dist/*.app

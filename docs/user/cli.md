@@ -10,7 +10,7 @@ The command is inside the app. With Yokai in **Applications**, link it once:
 sudo mkdir -p /usr/local/bin && sudo ln -sf /Applications/Yokai.app/Contents/Resources/bin/yokai /usr/local/bin/yokai
 ```
 
-From the source folder, build and write `pnpm yokai` in place of `yokai`.
+From the source folder, build and write `pnpm yokai` in place of `yokai`. In [Yokai Nightly](install.md#try-yokai-nightly) the command is `yokai-nightly`, and it runs a background service of its own.
 
 ## Start it
 

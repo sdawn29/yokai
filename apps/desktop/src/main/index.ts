@@ -7,6 +7,7 @@ import { browserChannels, fullscreenChanged, workbenchChannels } from '@yokai/wo
 import { isWorkbenchDocument, workbenchOrigin, workbenchUrl } from '../config/constants';
 import type { DesktopState } from '../service/host';
 import { createLog } from '../service/log';
+import { appId, appName } from '../shared/app-name';
 import { eventChannels } from '../shared/service-messages';
 import { framePolicies, loadWorkbenchAssets } from './assets';
 import { appPageUrl } from '../config/pages';
@@ -19,7 +20,7 @@ import { startService } from './service-process';
 import type { Exit, ServiceProcess } from './service-process';
 
 // Before the lock: the profile, which the lock is for, is found by this name.
-app.setName('Yokai');
+app.setName(appName);
 const primary = app.requestSingleInstanceLock();
 if (!primary) app.exit(0);
 
@@ -27,10 +28,10 @@ const log = createLog(path.join(app.getPath('userData'), 'logs'));
 const appIcon = path.join(app.getAppPath(), 'assets', 'yokai.png');
 
 const quitQuestion = {
-  title: 'Quit Yokai?', body: 'A turn is still running. Quitting stops it.', details: [], confirm: 'Quit', danger: true,
+  title: `Quit ${appName}?`, body: 'A turn is still running. Quitting stops it.', details: [], confirm: 'Quit', danger: true,
 };
 const failures = {
-  locked: ['Yokai is already running', 'Quit the other copy, then open Yokai again. If Yokai runs in the background, stop it with yokai uninstall.'],
+  locked: [`${appName} is already running`, `Quit the other copy, then open it again. If it runs in the background, stop it with ${appId} uninstall.`],
   start: ['Yokai could not start', 'Open Yokai again. If this keeps happening, check the log.'],
   crashed: ['Yokai stopped working', 'Your threads are saved. Open Yokai again to continue.'],
 } as const;
@@ -121,7 +122,7 @@ async function createWindow() {
   if (quitting) return;
   const owner = new BrowserWindow({
     width: 1180, height: 770, minWidth: 720, minHeight: 520, backgroundColor: currentTheme().colors.canvas,
-    title: 'Yokai',
+    title: appName,
     icon: appIcon,
     ...(process.platform === 'darwin' && {
       titleBarStyle: 'hidden',
@@ -135,6 +136,8 @@ async function createWindow() {
       webviewTag: false,
     },
   });
+  // The page's own title is Yokai in either app.
+  owner.on('page-title-updated', (event) => event.preventDefault());
   window = owner;
   pages = browserPages(owner);
   // Before it loads: the page may ask for something that needs the host while it does.

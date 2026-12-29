@@ -106,7 +106,7 @@ export async function launchWorkbench(context: TestContext, useGrokFixture: bool
   await writeFile(path.join(profile, 'workbench', 'preferences.json'),
     JSON.stringify({ version: 1, preferences: { confirmQuit: false, keepAwake: false, notifyDone: 'never', notifyAsk: 'never' } }));
   const launch = () => electron.launch({
-    ...(packagedApp && { executablePath: path.join(packagedApp, 'Contents', 'MacOS', 'Yokai') }),
+    ...(packagedApp && { executablePath: path.join(packagedApp, 'Contents', 'MacOS', path.basename(packagedApp, '.app')) }),
     args: [`--user-data-dir=${profile}`, ...(localModels.service ? ['-r', setup] : []), ...(packagedApp ? [] : ['.'])],
     cwd: process.cwd(),
     env: launchEnv,

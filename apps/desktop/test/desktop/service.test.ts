@@ -147,7 +147,7 @@ test('a crash withdraws the quit question', { timeout: 40_000 }, async (context)
     const asked = application.waitForEvent('window');
     await application.evaluate(({ app }) => { setImmediate(() => app.quit()); });
     const question = await asked;
-    await question.getByRole('alertdialog', { name: 'Quit Yokai?' }).waitFor();
+    await question.getByRole('alertdialog', { name: /^Quit Yokai( Nightly)?\?$/ }).waitFor();
     const closed = question.waitForEvent('close');
     const loaded = page.waitForEvent('load');
     killService(application);

@@ -1,0 +1,87 @@
+# Every night, if dev changed and its checks passed, publishes Yokai Nightly from it. Setup: docs/operations/releasing.md
+# A schedule runs only from the default branch, so dev has to be that.
+name: Nightly
+
+on:
+  schedule:
+    - cron: '30 20 * * *' # 02:00 in India
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+
+jobs:
+  changed:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      build: ${{ steps.look.outputs.build }}
+      previous: ${{ steps.look.outputs.previous }}
+    steps:
+      - name: Look for changes that passed the checks
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          last="$(gh api "$repo/releases?per_page=100" --jq '[.[] | select(.prerelease and (.tag_name | test("-nightly\\.[0-9]+$")))] | sort_by(.created_at) | last // empty | "\(.tag_name) \(.target_commitish)"')"
+          if [ "${last#* }" = "$GITHUB_SHA" ]; then
+            echo "Nothing changed since ${last% *}."
+            exit 0
+          fi
+          if [ "$(gh api "$repo/commits/$GITHUB_SHA/check-runs?check_name=check&filter=latest" --jq '[.check_runs[].conclusion] | length > 0 and all(. == "success")')" != true ]; then
+            echo "::error::The checks have not passed on dev at $GITHUB_SHA."
+            exit 1
+          fi
+          # The first nightly lists what changed since the last release.
+          previous="${last% *}"
+          echo "previous=${previous:-$(gh api "$repo/releases/latest" --jq .tag_name)}" >> "$GITHUB_OUTPUT"
+          echo "build=true" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: changed
+    if: needs.changed.outputs.build == 'true'
+    # Holds the secrets, and only dev may use it.
+    environment: nightly
+    runs-on: macos-26
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      # Actions are pinned to a commit, since a tag can be moved to other code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/signed-app
+        with:
+          options: --nightly
+          certificate: ${{ secrets.MACOS_CERTIFICATE }}
+          certificate-password: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          apple-key: ${{ secrets.APPLE_API_KEY }}
+          apple-key-id: ${{ secrets.APPLE_API_KEY_ID }}
+          apple-issuer: ${{ secrets.APPLE_API_ISSUER }}
+      - name: Publish it as a pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ needs.changed.outputs.previous }}
+        run: |
+          image="$(ls dist/*.dmg)"
+          sum="$(shasum -a 256 "$image" | cut -d ' ' -f 1)"
+          version="$(plutil -extract CFBundleShortVersionString raw "dist/Yokai Nightly.app/Contents/Info.plist")"
+          gh release create "v$version" "$image" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "Yokai Nightly ${version#*-nightly.}" --generate-notes --notes-start-tag "$PREVIOUS" \
+            --notes "A test build of what comes next, installed beside Yokai with its own data. Signed and notarized, for Macs with Apple silicon. SHA-256 of the disk image: \`$sum\`"
+      - name: Keep the last seven
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '[.[] | select(.prerelease and (.tag_name | test("-nightly\\.[0-9]+$")))] | sort_by(.created_at) | reverse | .[7:] | .[].tag_name' |
+          while read -r tag; do gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes; done

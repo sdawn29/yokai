@@ -5,10 +5,11 @@ import { mkdir, mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { YokaiError } from '@yokai/workbench-contract';
+import { appId } from '../shared/app-name';
 import { git } from './workspace-changes';
 
 const run = promisify(execFile);
-const prefix = 'yokai-review-';
+const prefix = `${appId}-review-`;
 /** Settings and instructions the providers load from a folder. Compared in lower case. */
 const agentNames = new Set(['.git', '.claude', '.codex', '.cursor', '.grok', '.agents', '.mcp.json', '.cursorrules',
   'agents.md', 'agents.override.md', 'agents.local.md', 'agent.md', 'claude.md', 'claude.local.md', 'grok.md']);

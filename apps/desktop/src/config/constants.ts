@@ -1,3 +1,5 @@
+import { nightly } from '../shared/app-name';
+
 export const workbenchScheme = 'yokai';
 export const workbenchHost = 'workbench';
 export const workbenchOrigin = `${workbenchScheme}://${workbenchHost}`;
@@ -5,7 +7,7 @@ export const workbenchUrl = `${workbenchOrigin}/index.html`;
 export const confirmationUrl = `${workbenchOrigin}/confirm.html`;
 export const pointerUrl = `${workbenchOrigin}/pointer.html`;
 /** Where a phone connects. The environment variables keep a test off the real port and off the network. */
-export const remoteConfig = { port: 47821, portEnv: 'YOKAI_REMOTE_PORT', bindEnv: 'YOKAI_REMOTE_BIND' } as const;
+export const remoteConfig = { port: nightly ? 47822 : 47821, portEnv: 'YOKAI_REMOTE_PORT', bindEnv: 'YOKAI_REMOTE_BIND' } as const;
 export const mockAgentConfig = { chunkDelayMs: 400 } as const;
 export const projectStorage = {
   legacyFilename: 'projects.json',

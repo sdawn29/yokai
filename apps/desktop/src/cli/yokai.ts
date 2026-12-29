@@ -8,16 +8,17 @@ import { createInterface } from 'node:readline';
 import { Writable } from 'node:stream';
 import { renderUnicodeCompact } from 'uqr';
 import type { PairingCode, RemoteAccessStatus } from '@yokai/workbench-contract';
+import { appId, appName, nightly } from '../shared/app-name';
 import { readLines, writeLine } from '../shared/control';
 import type { ControlRequest } from '../shared/control';
 import { controlSocket, profileFolder } from '../shared/profile';
 
 /** Inside the app it runs on Yokai's own program, and from the source folder on Node. */
 const packaged = Boolean(process.versions.electron);
-const command = packaged ? 'yokai' : 'pnpm yokai';
+const command = packaged ? appId : 'pnpm yokai';
 
 const usage = `Usage: ${command} <command>
-  install              Run Yokai in the background, starting when you log in
+  install              Run ${appName} in the background, starting when you log in
   uninstall            Stop it. Threads and paired devices are kept
   status               Show whether it runs and where devices connect
   pair                 Show a code for a phone to scan, or a link for another Mac
@@ -26,7 +27,7 @@ const usage = `Usage: ${command} <command>
   remote off           Stop accepting connections
   token server:VARIABLE  Save an MCP secret on a Mac with no screen`;
 
-const label = 'com.yokai.service';
+const label = nightly ? 'com.yokai.nightly.service' : 'com.yokai.service';
 const agentFile = path.join(homedir(), 'Library', 'LaunchAgents', `${label}.plist`);
 const xml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -38,7 +39,7 @@ type Reply = {
 async function connect() {
   const socket = net.connect(controlSocket(profileFolder()));
   await new Promise<void>((resolve, reject) => {
-    socket.once('error', () => reject(new Error(`Yokai isn’t running in the background. Run: ${command} install\nWith the desktop app open, use Settings → Devices.`)));
+    socket.once('error', () => reject(new Error(`${appName} isn’t running in the background. Run: ${command} install\nWith the desktop app open, use Settings → Devices.`)));
     socket.once('connect', resolve);
   });
   socket.on('error', () => {});
@@ -194,7 +195,7 @@ function install() {
 `, { mode: 0o600 });
   stopService();
   launchctl('bootstrap', domain(), agentFile);
-  console.log(`Yokai now runs in the background while you are logged in. Pair a phone with: ${command} pair`);
+  console.log(`${appName} now runs in the background while you are logged in. Pair a phone with: ${command} pair`);
 }
 
 async function main([action, argument, index]: string[]) {
@@ -203,10 +204,10 @@ async function main([action, argument, index]: string[]) {
     case 'uninstall':
       stopService();
       rmSync(agentFile, { force: true });
-      return console.log('Yokai no longer runs in the background. Threads and paired devices are kept.');
+      return console.log(`${appName} no longer runs in the background. Threads and paired devices are kept.`);
     case 'status': {
       const status = await request({ op: 'status' });
-      console.log('Yokai is running.');
+      console.log(`${appName} is running.`);
       console.log(!status.enabled ? 'Remote access is off.' : status.address ? `Remote access is on: ${status.address}` : status.error);
       return console.log(`Paired devices: ${status.devices.length}`);
     }

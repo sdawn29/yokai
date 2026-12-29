@@ -44,7 +44,9 @@ A signed app runs under the hardened runtime. `scripts/entitlements.plist` lists
 
 [Architecture](../internals/architecture.md#packaged-app) has the layout, and [Testing](testing.md#test-the-packaged-app) how to check it.
 
-Merging `beta` into `main` does this at GitHub. See [Branches and releases](releasing.md).
+`--nightly` makes [Yokai Nightly](releasing.md#nightly-builds) instead, which can be combined with the others.
+
+GitHub does this for each nightly and each release. See [Branches and releases](releasing.md).
 
 ## Where things are
 

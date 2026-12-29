@@ -385,13 +385,23 @@ Yokai ran only from its source folder. `pnpm package` now makes an app and a dis
 - **Same profile as from source.** Threads carry over. The two cannot run together, which the profile lock already ensures.
 - **Signing is asked for** with `--sign` or `--notarize`, as it uses the owner's certificate and sends the app to Apple. The signing tool's default entitlements include the camera, microphone, location and photos; Yokai has its own list of two.
 
-## Features go to beta, and beta to main (December 29, 2026)
+## Features go to dev, and dev to main (December 29, 2026)
 
-At the project owner's request, `main` is no longer worked on directly. Features meet on `beta`, and [merging beta into main](../operations/releasing.md) starts a release.
+At the project owner's request, `main` is no longer worked on directly. Features meet on `dev` (called `beta` for its first day), and [merging dev into main](../operations/releasing.md) starts a release.
 
-- **The release checks where the commit came from.** GitHub's rules let any branch with passing checks into `main` once they are changed or turned off. The workflow itself refuses anything but a merge of a checked `beta` with the same files.
+- **The release checks where the commit came from.** GitHub's rules let any branch with passing checks into `main` once they are changed or turned off. The workflow itself refuses anything but a merge of a checked `dev` with the same files.
 - **A draft, not a release.** Publishing cannot be taken back once people have downloaded it, so a person takes that step.
-- **Tests run on beta and are not repeated on main.** The files are the same, so a second run would only delay the release.
+- **Tests run on dev and are not repeated on main.** The files are the same, so a second run would only delay the release.
 - **An API key for Apple,** not an Apple ID and password. It can be revoked by itself.
 - **The secrets are in the `release` environment,** which only `main` can use. As repository secrets, any branch could read them with a changed workflow.
 - **No Electron tests yet.** They need a desktop session and have not been tried on GitHub's Macs. A test that fails there now and then would block every merge.
+
+## Nightly is an app of its own (December 29, 2026)
+
+At the project owner's request, `dev` is built every night. Yokai Nightly is installed beside Yokai and shares no data with it, because every Yokai used one profile and a nightly bug or a changed database would have reached real threads.
+
+- **The version says which app it is.** No separate setting could disagree with it.
+- **A new pre-release each night, not one that is replaced.** A tester can go back to the night before. Seven are kept.
+- **`dev` is the default branch,** since GitHub runs a schedule only from there.
+- **Its own environment for the secrets.** `release` stays limited to `main`. The certificate is the same, so `dev` got the same protection as `main`.
+- **Signing steps are shared** by both workflows, in `.github/actions/signed-app`. A nightly that works says the release will sign too.
