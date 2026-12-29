@@ -393,5 +393,5 @@ At the project owner's request, `main` is no longer worked on directly. Features
 - **A draft, not a release.** Publishing cannot be taken back once people have downloaded it, so a person takes that step.
 - **Tests run on beta and are not repeated on main.** The files are the same, so a second run would only delay the release.
 - **An API key for Apple,** not an Apple ID and password. It can be revoked by itself.
-- **The certificate is in one job,** which no pull request can start.
+- **The secrets are in the `release` environment,** which only `main` can use. As repository secrets, any branch could read them with a changed workflow.
 - **No Electron tests yet.** They need a desktop session and have not been tried on GitHub's Macs. A test that fails there now and then would block every merge.

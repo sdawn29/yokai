@@ -48,6 +48,8 @@ jobs:
 
   release:
     needs: allowed
+    # Holds the secrets, and only main may use it.
+    environment: release
     runs-on: macos-26
     timeout-minutes: 90
     permissions:

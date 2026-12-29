@@ -41,7 +41,7 @@ git config core.hooksPath .githooks
 
 ## Set it up once
 
-Releasing needs five secrets, under the repository's **Settings → Secrets and variables → Actions**. The checks need none:
+Releasing needs five secrets. Add them under the repository's **Settings → Environments → release**, as **environment secrets**. Do not add them as repository secrets, which every branch can use. The checks need none:
 
 | Secret | Holds |
 |---|---|
@@ -67,7 +67,7 @@ The one in use since May 2026 ends on February 1, 2027, together with the Apple 
 
 ## Who can use the secrets
 
-Anyone who can push to the repository can change the workflow, and so could sign software as you. A pull request from a fork gets no secrets. Give write access only to people you trust with that. If a secret may have leaked, revoke the key in App Store Connect and the certificate with Apple.
+Only a workflow running on `main` gets them, as the `release` environment allows no other branch. A feature branch, `beta` or a pull request cannot read them, even with a changed workflow. Someone with write access could still get a change into `main` through `beta`, so give it only to people you trust with your signature. If a secret may have leaked, revoke the key in App Store Connect and the certificate with Apple.
 
 The workflow limits the rest: the certificate is loaded only for a merge from `beta`, after its checks passed and the packages are installed, and the actions it uses are pinned to a commit.
 
