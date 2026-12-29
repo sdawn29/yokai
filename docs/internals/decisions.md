@@ -384,3 +384,14 @@ Yokai ran only from its source folder. `pnpm package` now makes an app and a dis
 - **The source layout is kept,** so there is one set of paths. Only the docs lookup and the `yokai` command tell the two apart.
 - **Same profile as from source.** Threads carry over. The two cannot run together, which the profile lock already ensures.
 - **Signing is asked for** with `--sign` or `--notarize`, as it uses the owner's certificate and sends the app to Apple. The signing tool's default entitlements include the camera, microphone, location and photos; Yokai has its own list of two.
+
+## Features go to beta, and beta to main (December 29, 2026)
+
+At the project owner's request, `main` is no longer worked on directly. Features meet on `beta`, and [merging beta into main](../operations/releasing.md) starts a release.
+
+- **The release checks where the commit came from.** GitHub does not protect branches of this private repository on its current plan, so the workflow refuses anything but a merge of a checked `beta` with the same files.
+- **A draft, not a release.** Publishing cannot be taken back once people have downloaded it, so a person takes that step.
+- **Tests run on beta and are not repeated on main.** The files are the same, and a Mac at GitHub costs about ten times a Linux machine.
+- **An API key for Apple,** not an Apple ID and password. It can be revoked by itself.
+- **The certificate is in one job,** which no pull request can start.
+- **No Electron tests yet.** They need a desktop session and have not been tried on GitHub's Macs. A test that fails there now and then would block every merge.

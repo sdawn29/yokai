@@ -19,8 +19,11 @@ const { version, devDependencies } = JSON.parse(readFileSync(path.join(desktop, 
 const run = (file, ...args) => execFileSync(file, args, { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
 const { values: { sign, notarize } } = parseArgs({ options: { sign: { type: 'boolean' }, notarize: { type: 'boolean' } } });
 const signed = sign || notarize;
-/** Saved once by the person, with `xcrun notarytool store-credentials yokai-notary`. */
-const credentials = ['--keychain-profile', 'yokai-notary'];
+const { YOKAI_NOTARY_KEY, YOKAI_NOTARY_KEY_ID, YOKAI_NOTARY_ISSUER } = process.env;
+/** An App Store Connect API key where there is no one to sign in, or what `xcrun notarytool store-credentials yokai-notary` saved. */
+const credentials = YOKAI_NOTARY_KEY
+  ? ['--key', YOKAI_NOTARY_KEY, '--key-id', YOKAI_NOTARY_KEY_ID ?? '', '--issuer', YOKAI_NOTARY_ISSUER ?? '']
+  : ['--keychain-profile', 'yokai-notary'];
 // Asked first, so that a missing sign-in is not found out after the build.
 if (notarize) run('/usr/bin/xcrun', 'notarytool', 'history', ...credentials);
 const work = mkdtempSync(path.join(tmpdir(), 'yokai-package-'));
@@ -41,7 +44,7 @@ function approve(file, target) {
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
   const { id, status } = JSON.parse(answer);
   console.log(`${path.basename(file)}: ${status} (${id})`);
-  if (status !== 'Accepted') throw new Error(`Apple did not accept it. See: xcrun notarytool log ${id} ${credentials.join(' ')}`);
+  if (status !== 'Accepted') throw new Error(`Apple did not accept it. See: xcrun notarytool log ${id} --keychain-profile yokai-notary`);
   run('/usr/bin/xcrun', 'stapler', 'staple', target);
 }
 

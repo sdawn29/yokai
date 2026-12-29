@@ -1,0 +1,123 @@
+# Merging beta into main signs and notarizes Yokai and leaves a draft release to publish. Setup: docs/operations/releasing.md
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  allowed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    steps:
+      # Kept here too, as GitHub may not be enforcing the rules for main.
+      - name: Release only what was checked on beta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          # A merge can take a moment to be linked to its pull request.
+          for attempt in 1 2 3 4 5; do
+            head="$(gh api "$repo/commits/$GITHUB_SHA/pulls" --jq ".[] | select(.merged_at != null and .base.ref == \"main\" and .head.ref == \"beta\" and .head.repo.full_name == \"$GITHUB_REPOSITORY\" and .merge_commit_sha == \"$GITHUB_SHA\") | .head.sha")"
+            [ -n "$head" ] && break
+            sleep "${RETRY_SECONDS:-5}"
+          done
+          if [ -z "$head" ]; then
+            echo "::error::This commit did not come from merging beta into main, so it is not released."
+            exit 1
+          fi
+          if [ "$(gh api "$repo/commits/$head/check-runs?check_name=check&filter=latest" --jq '[.check_runs[].conclusion] | length > 0 and all(. == "success")')" != true ]; then
+            echo "::error::The checks have not passed on beta at $head. If they are still running, run this again when they finish."
+            exit 1
+          fi
+          tree() { gh api "$repo/git/commits/$1" --jq .tree.sha; }
+          if [ "$(tree "$GITHUB_SHA")" != "$(tree "$head")" ]; then
+            echo "::error::main holds changes that beta does not, so this was never checked. Merge main into beta first."
+            exit 1
+          fi
+
+  release:
+    needs: allowed
+    runs-on: macos-26
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check that the version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(jq -r .version apps/desktop/package.json)"
+          # Drafts too, which have no tag yet.
+          if gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name' | grep -qxF "v$version"; then
+            echo "::error::There is already a release or a draft of $version. Raise the version on beta, or delete the draft and run this again."
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      # After the packages are installed, so that none of their scripts runs beside the certificate.
+      - name: Load the certificate and the Apple key
+        env:
+          CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          for name in CERTIFICATE CERTIFICATE_PASSWORD APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            if [ -z "${!name}" ]; then echo "::error::The secret for $name is missing. See docs/operations/releasing.md"; exit 1; fi
+          done
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(uuidgen)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          # The certificate alone does not say who issued it, and the runner may not know.
+          for authority in DeveloperIDCA DeveloperIDG2CA; do
+            curl -fsSL "https://www.apple.com/certificateauthority/$authority.cer" -o "$RUNNER_TEMP/$authority.cer"
+            security import "$RUNNER_TEMP/$authority.cer" -k "$keychain"
+          done
+          printf %s "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$CERTIFICATE_PASSWORD" -f pkcs12 -k "$keychain" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          printf %s "$APPLE_API_KEY" > "$RUNNER_TEMP/notary.p8"
+      - name: Build, sign and notarize
+        env:
+          YOKAI_NOTARY_KEY: ${{ runner.temp }}/notary.p8
+          YOKAI_NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          YOKAI_NOTARY_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: pnpm package --notarize
+      - name: Check it as macOS will
+        run: |
+          spctl -a -t open --context context:primary-signature -vv dist/*.dmg
+          spctl -a -vv dist/Yokai.app
+          xcrun stapler validate dist/Yokai.app
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          image="$(ls dist/*.dmg)"
+          sum="$(shasum -a 256 "$image" | cut -d ' ' -f 1)"
+          gh release create "v$VERSION" "$image" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "Yokai $VERSION" --generate-notes \
+            --notes "Signed and notarized, for Macs with Apple silicon. SHA-256 of the disk image: \`$sum\`"

@@ -44,11 +44,7 @@ A signed app runs under the hardened runtime. `scripts/entitlements.plist` lists
 
 [Architecture](../internals/architecture.md#packaged-app) has the layout, and [Testing](testing.md#test-the-packaged-app) how to check it.
 
-To release it, raise `version` in `apps/desktop/package.json`, notarize, push the commit it was built from, and attach the disk image:
-
-```bash
-gh release create v0.1.0 dist/Yokai-0.1.0-arm64.dmg --target main --title "Yokai 0.1.0" --generate-notes
-```
+Merging `beta` into `main` does this at GitHub. See [Branches and releases](releasing.md).
 
 ## Where things are
 
