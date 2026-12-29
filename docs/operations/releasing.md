@@ -3,35 +3,35 @@
 | Branch | Holds | Changes by |
 |---|---|---|
 | A feature branch, such as `feature/undo` | One change | Commits |
-| `beta` | Finished features being tested together | Pull requests from feature branches |
-| `main` | What has been released | A pull request from `beta`, and nothing else |
+| `dev` | Finished features being tested together | Pull requests from feature branches |
+| `main` | What has been released | A pull request from `dev`, and nothing else |
 
 ## Work on a feature
 
-1. Branch from `beta`:
+1. Branch from `dev`:
 
    ```bash
-   git switch beta && git pull && git switch -c feature/name
+   git switch dev && git pull && git switch -c feature/name
    ```
 
-2. Push the branch and open a pull request to `beta`, not `main`.
+2. Push the branch and open a pull request to `dev`, not `main`.
 3. **Checks** runs lint, types and unit tests. Merge once it passes.
 
-After the merge the checks run again on `beta`, with an unsigned build of the app, since two features can each work and break together.
+After the merge the checks run again on `dev`, since two features can each work and break together. The app itself is built only for a release.
 
 ## Make a release
 
-1. On `beta`, try the app and run the Electron tests with `pnpm test:desktop`. They are not part of the checks.
+1. On `dev`, try the app with `pnpm package`, and run the Electron tests with `pnpm test:desktop`. They are not part of the checks.
 2. Raise `version` in `apps/desktop/package.json`, through a feature branch like any change.
-3. Open a pull request from `beta` to `main`. **Ready for main** refuses any other branch, and a version that is already released.
-4. Merge it with **Create a merge commit**. Squashing or rebasing would make the two branches drift apart. Do not delete `beta`.
+3. Open a pull request from `dev` to `main`. **Ready for main** refuses any other branch, and a version that is already released.
+4. Merge it with **Create a merge commit**. Squashing or rebasing would make the two branches drift apart. Do not delete `dev`.
 5. **Release** then signs, notarizes and leaves a **draft** release. Nobody sees it until you open it under **Releases**, try the disk image and choose **Publish release**, which also makes the tag.
 
-**Release** does nothing for a commit that did not come from merging `beta`, whose checks did not pass, or that holds something `beta` does not. If a run fails for a passing reason, choose **Re-run failed jobs**. If the fix needs a change, make it on `beta` and merge again.
+**Release** does nothing for a commit that did not come from merging `dev`, whose checks did not pass, or that holds something `dev` does not. If a run fails for a passing reason, choose **Re-run failed jobs**. If the fix needs a change, make it on `dev` and merge again.
 
-## How main is protected
+## How the branches are protected
 
-GitHub takes changes to `main` only from pull requests with passing checks, merged with a merge commit. Nobody can push to it, force push or delete it, administrators included. The rules are in `.github/main-ruleset.json`, and on GitHub under **Settings → Rules → Rulesets**. Changing the file does not change the rules there.
+GitHub takes changes to `main` and `dev` only from pull requests with passing checks. Nobody can push to them, force push or delete them, administrators included. `main` also takes only merge commits. The rules are in `.github/main-ruleset.json` and `.github/dev-ruleset.json`, and on GitHub under **Settings → Rules → Rulesets**. Changing a file does not change the rules there.
 
 To be stopped before a push leaves your computer, turn on this hook once in each clone:
 
@@ -67,9 +67,9 @@ The one in use since May 2026 ends on February 1, 2027, together with the Apple 
 
 ## Who can use the secrets
 
-Only a workflow running on `main` gets them, as the `release` environment allows no other branch. A feature branch, `beta` or a pull request cannot read them, even with a changed workflow. Someone with write access could still get a change into `main` through `beta`, so give it only to people you trust with your signature. If a secret may have leaked, revoke the key in App Store Connect and the certificate with Apple.
+Only a workflow running on `main` gets them, as the `release` environment allows no other branch. A feature branch, `dev` or a pull request cannot read them, even with a changed workflow. Someone with write access could still get a change into `main` through `dev`, so give it only to people you trust with your signature. If a secret may have leaked, revoke the key in App Store Connect and the certificate with Apple.
 
-The workflow limits the rest: the certificate is loaded only for a merge from `beta`, after its checks passed and the packages are installed, and the actions it uses are pinned to a commit.
+The workflow limits the rest: the certificate is loaded only for a merge from `dev`, after its checks passed and the packages are installed, and the actions it uses are pinned to a commit.
 
 ## By hand
 
