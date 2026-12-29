@@ -32,4 +32,5 @@ Start at the [user guide](user/README.md), which lists every page.
 - [Development](operations/development.md): set up, run and find your way around.
 - [Testing](operations/testing.md): what each check covers, and what was verified by hand.
 - [Branches and releases](operations/releasing.md): from a pull request to a release, and signing at GitHub.
+- [Download page](operations/site.md): build the public website and renew its version and pictures.
 - [Writing documentation](operations/documentation.md): where a fact goes and how to write it.

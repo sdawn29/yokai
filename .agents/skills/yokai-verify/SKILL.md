@@ -35,6 +35,7 @@ Start with `git diff --name-only`, then pick by what changed:
 | Pull requests, agent reviews | `pull-requests` |
 | Service, IPC, preload | `service,window` |
 | `packages/ui` components | the areas that use them, and `--storybook` |
+| `apps/site` | none; the site's own tests build it |
 | Only docs or mocks | none; run `pnpm lint` and `pnpm typecheck` |
 
 Not sure? Search `apps/desktop/test/desktop` for the label or role you changed. Run `--desktop all` for changes to shared contracts, `agents/sessions.ts`, the test launcher or the app shell, and before a large commit.

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Yokai: all your agents in one quiet window</title>
+    <meta name="description" content="A Mac app for Claude Code, Codex, Grok Build and Cursor, with your files, Git changes, terminal and browser beside the conversation.">
+    <meta property="og:title" content="Yokai: all your agents in one quiet window">
+    <meta property="og:description" content="A Mac app for Claude Code, Codex, Grok Build and Cursor.">
+    <meta property="og:type" content="website">
+    <meta name="color-scheme" content="dark light">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <script>
+      // The shared theme reads an attribute, so it is set from the system's choice before anything is drawn.
+      (() => {
+        const light = matchMedia('(prefers-color-scheme: light)');
+        const apply = () => { document.documentElement.dataset.theme = light.matches ? 'light' : 'dark'; };
+        apply();
+        light.addEventListener('change', apply);
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"><!--page--></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

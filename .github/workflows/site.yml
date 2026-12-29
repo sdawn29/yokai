@@ -1,0 +1,32 @@
+# Has Dokploy build the download page again when a release is published, as the page names the newest version.
+name: Site
+
+on:
+  release:
+    types: [released]
+
+permissions: {}
+
+concurrency: site
+
+jobs:
+  deploy:
+    # Off until the address is set. See docs/operations/site.md.
+    if: vars.DOKPLOY_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Holds the token, and is open only to version tags.
+    environment: site
+    steps:
+      # GitHub may give out its earlier answer about the newest release for a minute.
+      - run: sleep 90
+      - name: Ask Dokploy to deploy
+        env:
+          DOKPLOY_URL: ${{ vars.DOKPLOY_URL }}
+          APPLICATION: ${{ vars.DOKPLOY_APPLICATION_ID }}
+          TOKEN: ${{ secrets.DOKPLOY_TOKEN }}
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 60 --proto '=https' \
+            -X POST "${DOKPLOY_URL%/}/api/application.deploy" \
+            -H "x-api-key: $TOKEN" -H 'Content-Type: application/json' \
+            -d "$(jq -n --arg id "$APPLICATION" '{applicationId: $id}')"

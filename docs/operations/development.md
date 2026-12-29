@@ -54,6 +54,7 @@ A version tag does all this at GitHub. See [Branches and releases](releasing.md)
 |---|---|
 | `apps/desktop` | Electron main process, preload, the Node service, agent adapters and the `yokai` command |
 | `apps/web` | The React interface, drawn by the desktop app and served to paired devices |
+| `apps/site` | The public [download page](site.md), a static website that the app does not use |
 | `packages/workbench-contract` | The types and validation shared by the service and the interface |
 | `packages/ui` | Shared components and the theme |
 | `docs` | This documentation and the design mocks |
