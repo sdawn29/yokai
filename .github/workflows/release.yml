@@ -1,4 +1,4 @@
-# Merging beta into main signs and notarizes Yokai and leaves a draft release to publish. Setup: docs/operations/releasing.md
+# Merging dev into main signs and notarizes Yokai and leaves a draft release to publish. Setup: docs/operations/releasing.md
 name: Release
 
 on:
@@ -21,28 +21,28 @@ jobs:
       checks: read
     steps:
       # Checked here too, in case the rules for main are turned off.
-      - name: Release only what was checked on beta
+      - name: Release only what was checked on dev
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           repo="repos/$GITHUB_REPOSITORY"
           # A merge can take a moment to be linked to its pull request.
           for attempt in 1 2 3 4 5; do
-            head="$(gh api "$repo/commits/$GITHUB_SHA/pulls" --jq ".[] | select(.merged_at != null and .base.ref == \"main\" and .head.ref == \"beta\" and .head.repo.full_name == \"$GITHUB_REPOSITORY\" and .merge_commit_sha == \"$GITHUB_SHA\") | .head.sha")"
+            head="$(gh api "$repo/commits/$GITHUB_SHA/pulls" --jq ".[] | select(.merged_at != null and .base.ref == \"main\" and .head.ref == \"dev\" and .head.repo.full_name == \"$GITHUB_REPOSITORY\" and .merge_commit_sha == \"$GITHUB_SHA\") | .head.sha")"
             [ -n "$head" ] && break
             sleep "${RETRY_SECONDS:-5}"
           done
           if [ -z "$head" ]; then
-            echo "::error::This commit did not come from merging beta into main, so it is not released."
+            echo "::error::This commit did not come from merging dev into main, so it is not released."
             exit 1
           fi
           if [ "$(gh api "$repo/commits/$head/check-runs?check_name=check&filter=latest" --jq '[.check_runs[].conclusion] | length > 0 and all(. == "success")')" != true ]; then
-            echo "::error::The checks have not passed on beta at $head. If they are still running, run this again when they finish."
+            echo "::error::The checks have not passed on dev at $head. If they are still running, run this again when they finish."
             exit 1
           fi
           tree() { gh api "$repo/git/commits/$1" --jq .tree.sha; }
           if [ "$(tree "$GITHUB_SHA")" != "$(tree "$head")" ]; then
-            echo "::error::main holds changes that beta does not, so this was never checked. Merge main into beta first."
+            echo "::error::main holds changes that dev does not, so this was never checked. Merge main into dev first."
             exit 1
           fi
 
@@ -65,7 +65,7 @@ jobs:
           version="$(jq -r .version apps/desktop/package.json)"
           # Drafts too, which have no tag yet.
           if gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name' | grep -qxF "v$version"; then
-            echo "::error::There is already a release or a draft of $version. Raise the version on beta, or delete the draft and run this again."
+            echo "::error::There is already a release or a draft of $version. Raise the version on dev, or delete the draft and run this again."
             exit 1
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
