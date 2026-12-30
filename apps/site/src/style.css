@@ -1,0 +1,68 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+@import "@yokai/ui/theme.css";
+@source "../../../packages/ui/src/button";
+
+@font-face {
+  font-family: Outfit;
+  src: url("./assets/outfit-bold-latin.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+body { margin: 0; }
+/* Marks drawn in one color are inverted on the ground they were not made for. */
+:root:not([data-theme="light"]) .logo-dark, :root[data-theme="light"] .logo-light { filter: invert(1); }
+
+@layer components {
+  .site-width { width: 100%; max-width: 75rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 2rem); }
+
+  /* The wordmark's own face, so headings and the name read as one voice. */
+  .display { font-family: Outfit, var(--font-sans); font-weight: 700; letter-spacing: -0.02em; text-wrap: balance; margin-bottom: 0; }
+  h1.display, h2.display { line-height: 1.05; }
+  .hero-type { font-size: clamp(2.5rem, 7.2vw, 5.5rem); }
+  .section-type { font-size: clamp(2rem, 4.4vw, 3.25rem); }
+  .lead { font-size: clamp(1.0625rem, 1.7vw, 1.25rem); line-height: 1.5; color: var(--color-muted); text-wrap: pretty; }
+
+  .quiet-link { color: var(--color-muted); font-size: 0.875rem; text-decoration: none; }
+  .quiet-link:hover { color: var(--color-ink); text-decoration: underline; text-underline-offset: 4px; }
+
+  .shot { position: relative; overflow: hidden; border: 1px solid var(--color-line); border-radius: var(--radius-surface); background: var(--color-canvas); }
+  .shot img { display: block; max-width: none; width: 100%; height: auto; }
+  /* A whole window is unreadable on a phone, so a narrow page shows its first part. */
+  @media (width < 40rem) {
+    .hero-shot { aspect-ratio: 4 / 5; }
+    .hero-shot img { width: auto; height: 100%; translate: -19.4% 0; }
+  }
+  .mood-list { display: grid; gap: 0.25rem; margin-inline: -0.75rem; padding: 0; border: 0; background: none; height: auto; }
+  .mood { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1rem; align-items: start; height: auto; padding: 1rem 0.75rem; border: 0; border-radius: var(--radius-surface); background: none; white-space: normal; color: inherit; }
+  .mood:hover { background: var(--color-sidebar); }
+  .mood[aria-selected="true"] { background: var(--color-raised); }
+  .mood::after, .mood::before { display: none; }
+  .mood-panel { margin: 0; padding: 0; }
+
+  .fact { padding-block: 1.25rem; border-top: 1px solid var(--color-line); }
+
+  .eyes { opacity: 0; transform: scaleY(0.1); transform-origin: 12px 11.5px; }
+  .eyes[data-on] { opacity: 1; transform: none; }
+  .eyes-look, .eyes-blink { transform-origin: 12px 11.5px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .eyes { transition: transform 120ms var(--ease-out), opacity 1ms 60ms; }
+    .eyes[data-on] { transition: transform 200ms 120ms var(--ease-out), opacity 1ms 120ms; }
+    .gaze { transition: transform 160ms var(--ease-out); }
+    .eyes-look { animation: spirit-look 4s ease-in-out infinite; }
+    .eyes-blink { animation: spirit-idle-blink 5s linear infinite; }
+  }
+}
+
+@keyframes spirit-look {
+  0%, 18%, 90%, 100% { transform: translateX(0); }
+  28%, 48% { transform: translateX(-2.2px); }
+  60%, 80% { transform: translateX(2.2px); }
+}
+
+@keyframes spirit-idle-blink {
+  0%, 93%, 99%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.12); }
+}

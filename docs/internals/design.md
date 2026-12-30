@@ -96,6 +96,7 @@ Yokai are small spirits that live in tools. The brand is one quiet spirit beside
 - **Wordmark.** Lowercase `yokai`, system font, weight 600, tight tracking. Lockups: horizontal (mark left, gap of one eye width) and stacked. The wordmark is not used alone unless the mark is already on the page.
 - **Color.** The brand has no accent. It uses `canvas`, `ink` and the face and eye values above; tones stay reserved for state.
 - **Use.** Empty thread, splash and loading (the working face replaces a spinner), the dock badge and notifications (the needs-you face), README and release banners. Keep one eye width of clear space; minimum 16 px for the mark and 64 px for the lockup.
+- **Download page.** `apps/site` is the one place with larger type: headings in Outfit, the wordmark's font, from 32 to 88 px, and a 44 px download button. Colors, radii and voice are the ones here. Mock: `docs/mocks/marketing-site.html`, design A.
 - **Voice.** Plain, quiet, honest: say what happened and what to do, no exclamation marks, and call MCP servers trusted code, never safe.
 
 ### Color themes

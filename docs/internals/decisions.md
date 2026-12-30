@@ -396,3 +396,12 @@ At the project owner's request, every pull request goes to `main` and [a version
 - **An API key for Apple,** not an Apple ID and password. It can be revoked by itself.
 - **The secrets are in the `release` environment,** which only version tags can use, and only an administrator can make those. As repository secrets, any branch could read them with a changed workflow.
 - **No Electron tests yet.** They need a desktop session and have not been tried on GitHub's Macs. A test that fails there now and then would block every merge.
+
+## A download page of its own (December 29, 2026)
+
+At the project owner's request, `apps/site` is a static [download page](../operations/site.md). Mock: `docs/mocks/marketing-site.html`, design A.
+
+- **Prerendered React,** so it uses the app's own button and colors, and still reads and downloads without a script.
+- **The version is read when it is built,** not in the visitor's browser. The page then sends nothing about a visitor to GitHub and cannot fail on its limits. The cost is building it again after each release.
+- **On the owner's Dokploy server,** from a Dockerfile, so its build does not depend on what Dokploy guesses about a workspace. A workflow asks for a new build when a release is published, not when it is tagged, as a tag only makes a draft.
+- **Outside `pnpm build`.** Packaging the app must not wait for, or fail on, a website.

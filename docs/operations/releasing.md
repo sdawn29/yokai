@@ -26,6 +26,7 @@ Anything on `main` may be in the next release, so leave unfinished work on its b
 
 3. **Release** runs the checks on that commit, builds, signs and notarizes the app, and leaves a **draft** release.
 4. Under **Releases**, download the disk image and try it, edit the notes and choose **Publish release**. Nobody sees the draft before that.
+5. Check that the [download page](site.md) offers the new version. The **Site** workflow has it built again, once that is set up.
 
 The tag is the version. `version` in `apps/desktop/package.json` stays `0.0.0`, which is what a copy built without a tag calls itself.
 

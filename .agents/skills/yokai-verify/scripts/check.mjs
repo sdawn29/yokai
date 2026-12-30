@@ -63,7 +63,7 @@ const built = await pnpm('build', 'build');
 await lint;
 if (built) {
   if (quick) {
-    await Promise.all([pnpm('ui tests', '--filter', '@yokai/ui', 'test'), pnpm('web tests', '--filter', '@yokai/web', 'test'),
+    await Promise.all([pnpm('ui tests', '--filter', '@yokai/ui', 'test'), pnpm('web tests', '--filter', '@yokai/web', 'test'), pnpm('site tests', '--filter', '@yokai/site', 'test'),
       pnpm('desktop unit tests', '--filter', '@yokai/desktop', 'test')]);
   }
   // On their own, as they share the screen and their short waits would fail on a busy computer.
