@@ -398,7 +398,7 @@ At the project owner's request the composer was redrawn. Mock: `docs/mocks/compo
 
 Yokai ran only from its source folder. `pnpm package` now makes an app and a disk image.
 
-- **`@electron/packager`, not electron-builder or Forge.** It makes the bundle and can sign and notarize it later. The disk image is one `hdiutil` call. An updater can be chosen when there is somewhere to download from.
+- **`@electron/packager`, not electron-builder or Forge.** It makes the bundle and can sign and notarize it later. The disk image is one `hdiutil` call. Its updater came [later](#yokai-updates-itself-december-30-2026).
 - **Packages from `pnpm deploy`,** as plain folders. pnpm's own layout is links into the checkout, which a bundle cannot hold.
 - **The source layout is kept,** so there is one set of paths. Only the docs lookup and the `yokai` command tell the two apart.
 - **Same profile as from source.** Threads carry over. The two cannot run together, which the profile lock already ensures.
@@ -435,3 +435,14 @@ The owner chose tools for asking about an error over agent control of the termin
 - **bash 3.2, which macOS ships, is left out.** It has no `PS0`, and a `DEBUG` trap would take the place of the person's.
 - **What is sent is saved**, unlike other attachments: without it, a thread opened later has the question and not the error.
 - **`@xterm/addon-search` 0.16.0**, released with xterm.js 6.0.0, finds text. It sets the color of a match inline, which the content security policy blocks, so a class in `style.css` does it.
+
+## Yokai updates itself (December 30, 2026)
+
+At the project owner's request, Yokai finds and installs its own updates. Mock: `docs/mocks/app-updates.html`, design B, chosen over a sidebar row and a dot on Settings.
+
+- **Electron's own `autoUpdater`, with no package added.** It replaces the app only with one signed by the same developer. electron-updater and update.electronjs.org were not needed for one platform and one public repository.
+- **Yokai downloads, Squirrel installs.** `autoUpdater` downloads as soon as it finds an update and reports no progress. Giving it a `file://` feed leaves asking, progress, cancelling and the checksum to Yokai.
+- **A ZIP beside the disk image,** in each release, as Squirrel opens nothing else.
+- **In main, not the service,** as only Electron can install, and a paired device must not restart the Mac's app.
+- **Quitting also installs.** Squirrel does so once it has the update, and Yokai says it. Nothing reaches Squirrel before the person chooses **Update**.
+- **Verified on Electron 45.6.1** with a packaged 0.1.1 that updated to 0.2.0 and opened again. Both were signed for the test only and the release was made up. An update between two notarized releases from GitHub has not been tried.

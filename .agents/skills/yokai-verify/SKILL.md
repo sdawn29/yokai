@@ -8,10 +8,10 @@ description: Run Yokai's lint, typecheck, build and tests, choosing the desktop 
 Lint, typecheck, build and unit tests are quick. The full Electron suite takes 2 to 5 minutes, so run only the areas you changed while working, and the full suite at most once, at the end.
 
 ```bash
-node .agents/skills/yokai-verify/scripts/check.mjs                                # lint, typecheck, build, unit tests
-node .agents/skills/yokai-verify/scripts/check.mjs --desktop side-pane,window     # and these Electron test files
-node .agents/skills/yokai-verify/scripts/check.mjs --desktop-only --desktop side-pane --name "Changes reviews"
-node .agents/skills/yokai-verify/scripts/check.mjs --desktop all --storybook      # everything
+node .claude/skills/yokai-verify/scripts/check.mjs                                # lint, typecheck, build, unit tests
+node .claude/skills/yokai-verify/scripts/check.mjs --desktop side-pane,window     # and these Electron test files
+node .claude/skills/yokai-verify/scripts/check.mjs --desktop-only --desktop side-pane --name "Changes reviews"
+node .claude/skills/yokai-verify/scripts/check.mjs --desktop all --storybook      # everything
 ```
 
 It always builds first, prints one line per check, and on failure prints the failing tests and the path of the full log. Do not pipe it through `grep` or `tail`. For the full suite, use a 10-minute timeout or run it in the background.
@@ -28,6 +28,7 @@ Start with `git diff --name-only`, then pick by what changed:
 | Replies, tool calls, approvals, attachments | `replies` |
 | Sidebar, window, navigation | `window,history` |
 | Settings, provider setup | `settings` |
+| Updates of Yokai itself | `app-updates` |
 | Codex, Claude, or Grok and Cursor adapters | `codex`, `claude` or `acp` |
 | Ollama or LM Studio | `local-models` |
 | Worktrees | `worktree` |

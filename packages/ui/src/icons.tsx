@@ -6,7 +6,7 @@ import {
   FileText, Folder, FolderGit2, FolderOpen, FolderPlus, FolderTree, Folders, Ghost, GitBranch, GitMerge, GitPullRequest, Globe,
   Hand, House, Image, Info, Laptop, Layers, Layers2, List, ListChecks, LockKeyhole, Maximize2,
   MessageCircle, Minimize2, Monitor, Moon, Move, MoveHorizontal, NotepadText, Palette, PanelLeftClose, PanelLeftOpen,
-  PanelRightClose, PanelRightOpen, Paperclip, Pencil, Pin, Play, Plug, Plus, RefreshCw, RotateCwSquare, Rows2, Search, Settings,
+  PanelRightClose, PanelRightOpen, Paperclip, Pencil, Pin, Play, Plug, Plus, Power, RefreshCw, RotateCwSquare, Rows2, Search, Settings,
   Shield, ShieldAlert, SlidersHorizontal, Smartphone, Split, Square, SquareCode, Server, SquareMousePointer, SquarePen, SquareTerminal, Sun, Tablet, TextWrap,
   Trash2, TriangleAlert, Type, Redo2, Undo2, User, Users, Wrench, X, Zap, ZoomIn, ZoomOut,
 } from 'lucide-react';
@@ -66,6 +66,8 @@ export const PickElementIcon = lucide(SquareMousePointer);
 export const ServerIcon = lucide(Server);
 export const RedoIcon = lucide(Redo2);
 export const RetryIcon = lucide(RefreshCw);
+/** Closes Yokai and opens it again. */
+export const RestartIcon = lucide(Power);
 export const DiffIcon = lucide(FileDiff);
 export const FilesPanelIcon = lucide(Folders);
 export const ListIcon = lucide(List);

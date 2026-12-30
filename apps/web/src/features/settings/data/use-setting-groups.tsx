@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { Button, CopyButton, Notice, BellIcon, FolderIcon, ExportIcon, UndoIcon, TrashIcon, MoonIcon, SunIcon, MonitorIcon, UnifiedViewIcon, SplitViewIcon } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import { usePreferences, useSetPreferences } from '../../../app/preferences';
-import { remote, workbenchClient } from '../../../platform/client';
+import { appUpdateClient, remote, workbenchClient } from '../../../platform/client';
 import { useProjects } from '../../projects';
 import { useAgentSnapshot } from '../../sessions';
 import { useShortcutGroups } from './use-shortcut-groups';
@@ -16,6 +16,7 @@ import type { Option, SettingGroup, SettingRow } from '../components/rows';
 import { useThemeRows } from '../components/theme-rows';
 import type { PageId } from '../model/pages';
 import { useAppAction, useAppInfo } from './app-queries';
+import { useVersionRow } from '../components/app-update';
 
 type Key = keyof Preferences;
 type Of<T> = { [K in Key]: Preferences[K] extends T ? K : never }[Key];
@@ -102,7 +103,7 @@ export function useSettingGroups(page: PageId | 'search') {
   // A saved agent that is no longer offered is not used, so it is not shown as the choice.
   const startAgent = agentOptions.some(({ value }) => value === preferences.agent) ? preferences.agent : 'last';
   const helperMissing = preferences.helperModel !== 'thread' && !nativeModels?.[preferences.helperModel];
-  const version = info.data?.version;
+  const versionRow = useVersionRow(info.data?.version);
   const dataText = `${info.data ? megabytes(info.data.dataBytes) + ' of readable text' : 'Readable text'}: prompts, replies, commands and diffs.`;
 
   const groups: Partial<Record<PageId, SettingGroup[]>> = {
@@ -217,6 +218,10 @@ export function useSettingGroups(page: PageId | 'search') {
       ] },
     ],
     data: [
+      { label: 'Version', rows: [
+        versionRow,
+        ...(appUpdateClient ? [toggle('checkAppUpdates', 'Check for updates automatically', 'When Yokai starts and once a day. Nothing is downloaded until you choose Update.')] : []),
+      ] },
       { label: 'Your data', rows: [
         remote ? { id: 'data', label: 'Threads and settings', description: dataText }
           : button('data', 'Threads and settings', dataText, <FolderIcon size={16} />, 'Show folder', async () => {
@@ -229,8 +234,6 @@ export function useSettingGroups(page: PageId | 'search') {
         }),
       ] },
       { label: 'Support', rows: [
-        { id: 'version', label: 'Version', description: version ? `Yokai ${version}` : 'Web preview',
-          control: version && <CopyButton label="Copy version" onCopy={() => workbenchClient.agents.copyReplyCode(version)} /> },
         { id: 'diagnostics', label: 'Diagnostics', description: 'Versions and provider status. No paths, prompts or tokens.',
           control: <CopyButton label="Copy diagnostics" onCopy={() => workbenchClient.app.copyDiagnostics()} /> },
         ...(remote ? [] : [button('logs', 'Logs', 'Starts and failures, for bug reports.', <FolderIcon size={16} />, 'Show folder', async () => {

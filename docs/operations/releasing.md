@@ -24,8 +24,8 @@ Anything on `main` may be in the next release, so leave unfinished work on its b
    git tag v0.1.1 && git push origin v0.1.1
    ```
 
-3. **Release** runs the checks on that commit, builds, signs and notarizes the app, and leaves a **draft** release.
-4. Under **Releases**, download the disk image and try it, edit the notes and choose **Publish release**. Nobody sees the draft before that.
+3. **Release** runs the checks on that commit, builds, signs and notarizes the app, and leaves a **draft** release with a disk image and a ZIP. An installed Yokai updates itself from the ZIP, so keep both, with their names.
+4. Under **Releases**, download the disk image and try it, edit the notes and choose **Publish release**. Nobody sees the draft before that. Installed copies then offer the version and show its notes, without the checksum line and GitHub's credits and links.
 5. Check that the [download page](site.md) offers the new version. The **Site** workflow has it built again, once that is set up.
 
 The tag is the version. `version` in `apps/desktop/package.json` stays `0.0.0`, which is what a copy built without a tag calls itself.
@@ -68,6 +68,8 @@ base64 -i certificate.p12 | pbcopy
 Delete both files afterwards, or keep them in a password manager.
 
 ## The certificate expires
+
+An installed Yokai accepts an update only from the same Apple developer team. A new certificate must belong to that team, or everyone has to download the app again by hand.
 
 The one in use since May 2026 ends on February 1, 2027, together with the Apple authority that issued it. Copies signed before then keep opening. Make the next certificate with Apple's **G2 Sub-CA** and replace the first two secrets.
 
