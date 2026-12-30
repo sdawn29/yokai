@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { CommandPalette } from '../features/command-palette';
 import { createRedraw, requestKeys } from '../features/pull-requests';
 import { useAgentUpdates } from '../features/sessions';
+import { useAppUpdateEvents } from '../features/settings/data/app-update';
 import { RemoteHost } from '../features/remote/remote-host';
 import { remote, workbenchClient } from '../platform/client';
 import { AppShortcuts } from './app-shortcuts';
@@ -13,6 +14,7 @@ export function WorkbenchRoot() {
   const cache = useQueryClient();
   useAgentUpdates();
   useAppearance();
+  useAppUpdateEvents();
   useEffect(() => {
     const redraw = createRedraw(cache);
     return workbenchClient.pullRequests.subscribe(() => redraw(requestKeys.all()));

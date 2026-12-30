@@ -54,7 +54,7 @@ export {
   ArrowDownIcon, ArrowUpIcon, BlocksIcon, BrainIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon,
   CircleDashedIcon, CircleIcon, CircleXIcon, CollapseIcon, CommandIcon, ComposeIcon, CopyIcon, CornerDownLeftIcon, DiffIcon, EllipsisIcon, EraserIcon, ExpandIcon, FileTextIcon, ImageIcon, PaperclipIcon,
   FolderAddIcon, FolderIcon, FolderOpenIcon, GhostIcon, GitlabIcon, GlobeIcon, UserIcon, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon,
-  PanelRightOpenIcon, PlusIcon, RedoIcon, RetryIcon, SearchIcon, SettingsIcon, SlidersIcon, StopIcon, TerminalIcon, TitleIcon, TrashIcon, UndoIcon, FitWidthIcon, PhoneIcon, TabletIcon, WindowIcon, RotateIcon, PickElementIcon, ServerIcon, TreeViewIcon, TriangleAlertIcon,
+  PanelRightOpenIcon, PlusIcon, RedoIcon, RestartIcon, RetryIcon, SearchIcon, SettingsIcon, SlidersIcon, StopIcon, TerminalIcon, TitleIcon, TrashIcon, UndoIcon, FitWidthIcon, PhoneIcon, TabletIcon, WindowIcon, RotateIcon, PickElementIcon, ServerIcon, TreeViewIcon, TriangleAlertIcon,
   FoldAllIcon, PullIcon, PushIcon, UnfoldAllIcon, UnstashIcon, WrapIcon, WrenchIcon, XIcon,
   ExportIcon, MonitorIcon, MoonIcon, PlayIcon, SplitViewIcon, SunIcon, UnifiedViewIcon,
   ArchiveIcon, ArrowLeftIcon, ArrowRightIcon, BranchIcon, ForkIcon, LayersIcon, LockIcon, PaletteIcon, ShieldIcon, SubagentsIcon, LaptopIcon, SummaryIcon, FilesPanelIcon, ListIcon,

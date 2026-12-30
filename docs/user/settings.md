@@ -31,7 +31,7 @@ Open Settings with Cmd+comma. **Search settings** at the top (press `/`) finds a
 ## System
 
 - **Devices**: [phones](devices.md) and [other Macs](machines.md).
-- **Data and support**: show the data folder, export threads, version, diagnostics and logs. At the end, **Reset all settings** keeps threads, projects, provider setup and tokens, and **Delete all threads** cannot be undone.
+- **Data and support**: Yokai's version and [its updates](install.md#update-yokai), show the data folder, export threads, diagnostics and logs. At the end, **Reset all settings** keeps threads, projects, provider setup and tokens, and **Delete all threads** cannot be undone.
 
 ## Where settings are kept
 

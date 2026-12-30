@@ -7,6 +7,7 @@ import { BlocksIcon, ChevronLeftIcon, ChevronRightIcon, ComposeIcon, PanelLeftCl
 import { paths, sidebarLayout } from '../config/constants';
 import { SidebarExtras, useOthersWaiting } from '../features/sessions';
 import { useSessionPreview } from '../features/sessions/preview-state';
+import { AppUpdateChip, AppUpdateDialog } from '../features/settings/components/app-update';
 import { UpdatesDialog } from '../features/settings/components/provider-updates';
 import { useHint, useShortcut } from '../features/shortcuts';
 import { nativeTrafficLights, onPhone, remote, subscribeToFullscreen, usePhone, workbenchClient } from '../platform/client';
@@ -317,6 +318,7 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
             <Tooltip text="Home" shortcut={homeHint.text} side="top"><Link to={paths.home} search={lastHome} className="sidebar-home" aria-label="Home" aria-keyshortcuts={homeHint.aria}>
               <span role="img" aria-label="Yokai" className="sidebar-brand"><YokaiMark size={16} />yokai</span>
             </Link></Tooltip>
+            <AppUpdateChip />
             <nav aria-label="App sections" className="flex gap-1">
                 <Tooltip text="Tools" shortcut={toolsHint.text} side="top"><Link to={paths.settings} search={{ panel: 'tools' }} className="section-nav-link" aria-label="Tools"
                   aria-keyshortcuts={toolsHint.aria} activeProps={{ 'aria-current': 'page' }}><BlocksIcon size={16} /></Link></Tooltip>
@@ -374,5 +376,6 @@ export function WorkspaceFrame({ section, title, parent, heading = true, actions
     {drag?.armed && <div className="pane-fill-hint" role="status">Release for full view</div>}
     <SidebarExtras />
     <UpdatesDialog />
+    <AppUpdateDialog />
   </div>;
 }

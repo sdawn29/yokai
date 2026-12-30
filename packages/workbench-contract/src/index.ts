@@ -13,6 +13,7 @@ import { devServerActions } from './dev-server';
 import { terminalActions } from './terminal';
 import type { TerminalOutput } from './terminal';
 import type { BrowserActions, BrowserEvent } from './browser';
+import type { AppUpdate, AppUpdateActions } from './app-updates';
 import { z } from 'zod';
 import { json } from './basics';
 import { viewActionRequest, viewOutcome, viewShown } from './views';
@@ -111,6 +112,8 @@ export { localLinks } from './local-links';
 export type { LocalLink } from './local-links';
 export { browserActions, browserEventSchema, browserLimits, elementLimits, isBrowserTab, isLocalAddress, pageErrorLimits, pageSizes, sizeOf, webAddress, workspaceBrowserTabs } from './browser';
 export type { BrowserActions, BrowserEvent, BrowserPage, PageError, PageSize, PageSizeName, PickedElement, WorkspaceBrowserTab } from './browser';
+export { appUpdateActions, appUpdateLimits, appUpdateSchema } from './app-updates';
+export type { AppUpdate, AppUpdateActions } from './app-updates';
 export { pressedChord } from './chord';
 export type { Chord, KeyPress } from './chord';
 
@@ -157,11 +160,17 @@ export type BrowserApi = {
   [K in keyof BrowserActions]: (args: BrowserActions[K]['args']) => Promise<Result<BrowserActions[K]['result']>>;
 } & { onEvent: (listener: (event: BrowserEvent) => void) => () => void };
 
+/** Electron main answers these itself. A paired device has none of them. */
+export type AppUpdateApi = {
+  [K in keyof AppUpdateActions]: (args: AppUpdateActions[K]['args']) => Promise<Result<AppUpdateActions[K]['result']>>;
+} & { onChange: (listener: (update: AppUpdate) => void) => () => void };
+
 export type DesktopApi = {
   [K in keyof Actions]: (args: Actions[K]['args']) => Promise<Result<Actions[K]['result']>>;
 } & {
   readonly nativeTrafficLights: boolean;
   readonly browser: BrowserApi;
+  readonly appUpdates: AppUpdateApi;
   onFullscreenChanged: (listener: (fullscreen: boolean) => void) => () => void;
   onAgentChanged: (listener: (update: AgentUpdate) => void) => () => void;
   onTerminalOutput: (listener: (event: TerminalOutput) => void) => () => void;

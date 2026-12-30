@@ -34,7 +34,7 @@ To make a copy for other people, sign it with the **Developer ID Application** c
 pnpm package --notarize
 ```
 
-It sends the app and then the disk image to Apple, waits for both answers and attaches them, so the app opens without a network. `--sign` only signs. Notarizing needs an Apple sign-in, saved once in the Keychain under the name `yokai-notary`. The command asks for an API key, or for an Apple ID with an [app-specific password](https://support.apple.com/102654):
+It sends the app and then the disk image to Apple, waits for both answers and attaches them, so the app opens without a network. Either one also makes the ZIP that [updates](../internals/architecture.md#updating-yokai) are installed from. `--sign` only signs. Notarizing needs an Apple sign-in, saved once in the Keychain under the name `yokai-notary`. The command asks for an API key, or for an Apple ID with an [app-specific password](https://support.apple.com/102654):
 
 ```bash
 xcrun notarytool store-credentials yokai-notary

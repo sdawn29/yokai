@@ -80,7 +80,7 @@ export function Page() {
 
 function Footer() {
   return <footer className="rule-t"><div className="site-width flex min-h-16 flex-wrap items-center gap-x-6 gap-y-2 py-4 text-xs text-subtle">
-    <span className="me-auto">Signed, and notarized by Apple. To update, download the newer version.</span><Links />
+    <span className="me-auto">Signed, and notarized by Apple. It updates from inside the app.</span><Links />
   </div></footer>;
 }
 

@@ -32,6 +32,7 @@ Before and after each turn, Yokai copies the thread's files so that the turn can
 - Thread titles, summaries and commit messages written by an agent are extra requests to the same provider.
 - MCP servers receive the arguments of calls you approve.
 - Web pages you or an agent open, and pictures you choose to load.
+- Checks for a newer Yokai, and its download when you choose **Update**, from GitHub. Turn the checks off with **Check for updates automatically**.
 - Checks for agent updates, from each vendor. Turn them off with **Notify me about updates**.
 - GitHub or GitLab, through `gh` or `glab`, when you open the [Pull requests](pull-requests.md) tab, when a reply links to one of the project's requests, and in the background while [a thread's own request](pull-requests.md#follow-a-threads-requests) is open. An agent's draft or review sends the change to that agent's provider.
 
