@@ -20,7 +20,7 @@
 
 **Does it run on Windows or Linux?** It is built and tested on macOS only.
 
-**Can an agent see my terminal?** No. See [Terminal](terminal.md).
+**Can an agent see my terminal?** No, only the output you put in a message and send. See [Terminal](terminal.md).
 
 **Can an agent see my browser sign-ins?** It can use sites you signed in to in Yokai's own [browser](browser.md#sign-ins), after you allow the site. It cannot use Chrome's or Safari's.
 

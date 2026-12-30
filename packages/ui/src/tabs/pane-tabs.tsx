@@ -35,10 +35,11 @@ export function PaneTabs<Value extends string>({ label, tabs, value, onChange, o
   const root = useRef<HTMLDivElement>(null);
   const closing = useRef(false);
   const open = tabs.map((tab) => tab.value).join(' ');
+  const shown = tabs.find((tab) => tab.value === value)?.label;
 
   useEffect(() => {
     root.current?.querySelector('[data-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [value, open]);
+  }, [value, open, shown]);
 
   // The closed tab took focus with it. Hand it to the next tab, or to the first choice.
   useEffect(() => {

@@ -606,6 +606,10 @@ const own: IpcHandlers = {
     else terminals.resize({ ...args, slot });
     return null;
   },
+  clearTerminal: async ({ slot, sessionId }) => {
+    if (slot !== 'server') terminals.clear({ sessionId, slot });
+    return null;
+  },
   // Closing the dev server's tab leaves it running.
   closeTerminal: async ({ slot, ...args }) => slot === 'server' ? {} : terminals.close({ ...args, slot }),
   readDevServer: async ({ sessionId }) => devServers.state((await devServerPlace(sessionId)).key),

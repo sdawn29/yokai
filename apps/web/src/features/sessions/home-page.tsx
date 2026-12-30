@@ -11,7 +11,7 @@ import { inputLimits, paths } from '../../config/constants';
 import { pageClient, workbenchClient, onPhone, usePhone } from '../../platform/client';
 import { useProjects } from '../projects';
 import { useShortcut } from '../shortcuts';
-import { focusTerminal } from '../terminal';
+import { focusTerminal, forgetShell } from '../terminal';
 import { focusAddress, readPages, setPage, usePages } from './components/browser';
 import { isWaiting } from './components/live-status';
 import { AgentConversation } from './components/agent-conversation';
@@ -337,7 +337,10 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     try {
       const { busy } = await workbenchClient.terminals.close({ sessionId: terminalSessionId, slot: closed, force });
       setBusyTerminal(busy ? { sessionId: terminalSessionId, slot: closed } : undefined);
-      if (!busy) removeTab(closed);
+      if (!busy) {
+        forgetShell(terminalSessionId, closed);
+        removeTab(closed);
+      }
     } catch (error) {
       setPaneError({ sessionId: terminalSessionId, message: error instanceof Error ? error.message : 'Could not close the terminal.' });
     }
@@ -437,7 +440,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       content: (view) => (sidebarOpen || view.peeking) && <HomeUtility view={view} key={workspaceProjectId ?? (workspaceSessionId && `${workspaceSessionId}:${agent?.projectId ?? agent?.provider}`)}
         elsewhere={agent?.machine?.state} scope={scope} savedFilesPane={savedPane} turn={earlierTurn ?? latestTurn}
         earlierTurn={Boolean(earlierTurn)} onLatestTurn={() => setViewedTurn(undefined)} onOpenActivity={openActivityFile} tabs={utilityTabs} tab={utilityTab} onPaneChange={(patch) => void updateUtility(patch)} onCloseTab={(closed) => void closeTab(closed)} onOpenPage={browses ? openLocalPage : undefined} work={agent?.work}
-        project={browses ? sessionProject : undefined} sharing={sharing} projectId={agent?.projectId} worktree={workspaceSessionId ? agent?.worktree : undefined}
+        project={browses ? sessionProject : undefined} sharing={sharing} projectId={agent?.projectId} worktree={workspaceSessionId ? agent?.worktree : undefined} provider={agent?.provider}
         onActivityHandled={onActivityHandled} onLinkedHandled={onLinkedHandled}
         linkedFile={scope && linkedFile?.scope === scope ? linkedFile : undefined} activityFile={agent && activityFile?.request.sessionId === agent.id ? activityFile : undefined}
         onClose={async () => {

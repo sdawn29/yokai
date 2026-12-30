@@ -625,6 +625,10 @@
 
 /* xterm.js paints this black, which shows as a line beside the terminal in a light theme. */
 .xterm .xterm-viewport { background-color: transparent; }
+/* A match of Find in terminal. The search addon would set its color inline, which the content security policy blocks. */
+.xterm-find-result-decoration { background-color: color-mix(in srgb, var(--color-caution) 30%, transparent); pointer-events: none; }
+/* The one being looked at lies over its text as well, so it adds a border and no second fill. */
+.xterm-find-result-decoration[style*="outline"] { background-color: transparent; }
 
 /* Outside the layers, so that these beat the utilities on the elements themselves, menus and dialogs included. */
 @media (pointer: coarse) {

@@ -9,12 +9,13 @@ import { findRepository } from '../projects/workspace-git';
 import { sourceFolder, worktreeRoots } from '../projects/worktree';
 import type { Worktree } from '../projects/worktree';
 import { spawn as spawnPty } from 'node-pty';
+import { reportingEnv } from '../terminal/shell-hooks';
 import { shellEnv, Terminals, userShell } from '../terminal/terminals';
 import type { WorkspaceScope, AgentProvider } from '@yokai/workbench-contract';
 import { agentProviderNames, isExternalAgent, YokaiError } from '@yokai/workbench-contract';
 import { publish, withDialog } from './host';
 import { terminalOutput } from '@yokai/workbench-contract/channels';
-import { folderTrust, ownFolders, projects, quitting, selectFolders } from './runtime';
+import { dataFolder, folderTrust, ownFolders, projects, quitting, selectFolders } from './runtime';
 import { agents } from './agents';
 
 /** A project's folders as one thread sees them. A checkout that was removed is reported, not replaced. */
@@ -99,7 +100,7 @@ export async function validateAgentRoots(roots: readonly string[], projectId?: s
 }
 
 export const terminals = new Terminals({
-  spawn: (file, args, options) => spawnPty(file, args, options),
+  spawn: (file, args, options) => spawnPty(file, args, { ...options, env: reportingEnv(file, options.env, path.join(dataFolder, 'shell')) }),
   publish: (event) => publish.event(terminalOutput, event),
   shell: userShell(process.platform, process.env),
   env: shellEnv(process.env, process.platform),

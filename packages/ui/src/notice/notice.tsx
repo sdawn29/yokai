@@ -32,7 +32,8 @@ export function Notice({ tone = 'danger', form = 'block', title, children, detai
   </div>;
   if (form === 'strip') return <div role={role} className={`flex min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 text-ui ${fill} ${className}`}>
     <Icon className={`shrink-0 ${text}`} />
-    <p className="min-w-0 flex-1 wrap-anywhere">{title && <span className={`font-semibold ${text}`}>{title}{children ? ' ' : ''}</span>}{children}</p>
+    {/* Actions go under the words before they squeeze them. */}
+    <p className="min-w-0 flex-[1_1_10rem] wrap-anywhere">{title && <span className={`font-semibold ${text}`}>{title}{children ? ' ' : ''}</span>}{children}</p>
     {actions}
   </div>;
   const plain = form === 'text';

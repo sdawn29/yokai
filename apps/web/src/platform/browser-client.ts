@@ -31,6 +31,7 @@ export const browserClient: WorkbenchClient = {
     open: desktopOnly,
     write: desktopOnly,
     resize: desktopOnly,
+    clear: desktopOnly,
     close: desktopOnly,
     subscribe: () => () => {},
   },

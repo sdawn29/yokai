@@ -108,6 +108,24 @@ test('keeps an ended shell until it is restarted', () => {
   assert.equal(shells.length, 2);
 });
 
+test('clears what a view opened later would show, but not how to paste or which command runs', () => {
+  const { terminals, shells, events } = service();
+  const at = target();
+  terminals.open(at, '/work');
+  shells[0]!.print('\u001b[?2004hold\u001b]6973;D;1\u0007$ ');
+  terminals.clear(at);
+  assert.deepEqual(events.at(-1), { sessionId: at.sessionId, slot: 'terminal', sequence: 2, data: '\u001b[H\u001b[2J\u001b[3J' });
+  // The shell draws its prompt again.
+  assert.deepEqual(shells[0]!.calls.written, ['\f']);
+  assert.deepEqual(terminals.open(at, '/work'), { data: '\u001b[?2004h', sequence: 2 });
+  // A program that runs is not typed into.
+  shells[0]!.pty.process = 'node';
+  shells[0]!.print('\u001b[?2004l\u001b]6973;C;pnpm dev\u0007ready');
+  terminals.clear(at);
+  assert.deepEqual(shells[0]!.calls.written, ['\f']);
+  assert.equal(terminals.open(at, '/work').data, '\u001b]6973;C;pnpm dev\u0007');
+});
+
 test('ends a thread\'s shells without touching the others', () => {
   const { terminals, shells } = service();
   const first = target();

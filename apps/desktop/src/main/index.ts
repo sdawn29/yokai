@@ -146,6 +146,12 @@ async function createWindow() {
       if (!contents.isDestroyed() && isWorkbenchDocument(contents.getURL())) contents.send(fullscreenChanged, fullscreen);
     };
     contents.on('did-finish-load', () => publishFullscreen(owner.isFullScreen()));
+    // Pastes as plain text, as in a browser. Electron's own menu has it only with Option too.
+    contents.on('before-input-event', (_event, input) => {
+      if (input.type !== 'keyDown' || input.key.toLowerCase() !== 'v' || !input.meta || !input.shift || input.alt || input.control) return;
+      // After the page has seen the key, by which the message box knows not to make an attachment of it.
+      setImmediate(() => { if (!contents.isDestroyed()) contents.pasteAndMatchStyle(); });
+    });
     owner.on('enter-full-screen', () => publishFullscreen(true));
     owner.on('leave-full-screen', () => publishFullscreen(false));
   }

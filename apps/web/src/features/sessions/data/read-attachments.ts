@@ -3,6 +3,7 @@ import type { AgentAttachment } from '@yokai/workbench-contract';
 
 export interface AttachmentProblem { title: string; text: string }
 export type ErrorAttachment = Extract<AgentAttachment, { kind: 'text' }> & Required<Pick<Extract<AgentAttachment, { kind: 'text' }>, 'errors'>>;
+export type OutputAttachment = Extract<AgentAttachment, { kind: 'text' }> & Required<Pick<Extract<AgentAttachment, { kind: 'text' }>, 'terminal'>>;
 type Image = Extract<AgentAttachment, { kind: 'image' }>;
 
 const textNames = /\.(txt|md|mdx|json|jsonl|ya?ml|toml|ini|csv|log|diff|patch|[cm]?[jt]sx?|css|scss|html|xml|svg|py|rb|go|rs|java|kt|swift|c|h|cpp|hpp|sh|zsh|sql)$/i;
@@ -88,4 +89,11 @@ export function placeErrors(items: AgentAttachment[], added: ErrorAttachment) {
   if (at < 0) return addAttachments(items, [added]);
   const { items: rest, problem } = addAttachments(items.filter((_, index) => index !== at), [added]);
   return problem ? { items, problem } : { items: [...rest.slice(0, at), added, ...rest.slice(at, -1)], problem };
+}
+
+/** Puts terminal output with what waits in a message. The same output goes once. */
+export function placeOutput(items: AgentAttachment[], added: OutputAttachment): { items: AgentAttachment[]; problem?: AttachmentProblem } {
+  if (items.some((item) => item.kind === 'text' && item.terminal && item.name === added.name && item.text === added.text)) return { items };
+  if (attachmentBytes(added) > attachmentLimits.text) return { items, problem: { title: 'Output not attached', text: `Text can be up to ${attachmentLimits.text / 1024} KB. Select less of it.` } };
+  return addAttachments(items, [added]);
 }

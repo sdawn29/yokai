@@ -2,7 +2,7 @@ import catppuccin from '@iconify-json/catppuccin/icons.json';
 import {
   AppWindow, Archive, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpToLine, Bell, BellOff, Blocks, Brain,
   Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Circle, CircleCheck, CircleDashed,
-  CircleQuestionMark, CircleX, Clock, Columns2, Command, Copy, CornerDownLeft, Download, Ellipsis, Eye, FileDiff,
+  CircleQuestionMark, CircleX, Clock, Columns2, Command, Copy, CornerDownLeft, Download, Ellipsis, Eraser, Eye, FileDiff,
   FileText, Folder, FolderGit2, FolderOpen, FolderPlus, FolderTree, Folders, Ghost, GitBranch, GitMerge, GitPullRequest, Globe,
   Hand, House, Image, Info, Laptop, Layers, Layers2, List, ListChecks, LockKeyhole, Maximize2,
   MessageCircle, Minimize2, Monitor, Moon, Move, MoveHorizontal, NotepadText, Palette, PanelLeftClose, PanelLeftOpen,
@@ -140,6 +140,8 @@ export const MonitorIcon = lucide(Monitor);
 export const UnifiedViewIcon = lucide(Rows2);
 export const SplitViewIcon = lucide(Columns2);
 export const TrashIcon = lucide(Trash2);
+/** Empties what is shown. TrashIcon deletes something for good. */
+export const EraserIcon = lucide(Eraser);
 
 /** Commits that leave for the remote, or arrive from it, rest against its line. */
 export const PushIcon = lucide(ArrowUpToLine);

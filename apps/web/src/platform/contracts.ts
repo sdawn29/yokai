@@ -71,6 +71,7 @@ export interface WorkbenchClient {
     open(args: Actions['openTerminal']['args']): Promise<Actions['openTerminal']['result']>;
     write(args: Actions['writeTerminal']['args']): Promise<null>;
     resize(args: Actions['resizeTerminal']['args']): Promise<null>;
+    clear(args: Actions['clearTerminal']['args']): Promise<null>;
     close(args: Actions['closeTerminal']['args']): Promise<Actions['closeTerminal']['result']>;
     subscribe(listener: (event: TerminalOutput) => void): () => void;
   };
