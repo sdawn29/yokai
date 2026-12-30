@@ -218,6 +218,13 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     showFilesTab();
   }
 
+  /** A pull request opens in its tab, or in the browser when the tab cannot show it. */
+  async function openRequest(url: string) {
+    const shown = scope && !agent?.machine && await workbenchClient.pullRequests.show({ scope, url }).catch(() => false);
+    if (!shown) return workbenchClient.agents.openReplyLink(url);
+    addTab('requests');
+  }
+
   const openFile = useRef(openLinkedFile);
   useLayoutEffect(() => { openFile.current = openLinkedFile; });
   useLayoutEffect(() => {
@@ -469,7 +476,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       : sample ? <Conversation key={sample} sessionId={sample} />
       : agent ? <AgentConversation key={agent.id} session={agent} grokAvailable={grokAvailable} cursorAvailable={cursorAvailable}
         codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}
-        openFile={openActivityFile} viewChanges={viewChanges} openPath={openLinkedFile} openPage={browses ? openLocalPage : undefined}
+        openFile={openActivityFile} viewChanges={viewChanges} openPath={openLinkedFile} openPage={browses ? openLocalPage : undefined} openRequest={openRequest}
         openSubagents={() => addTab('subagents')} openSummary={() => setSummaryOpen(true)} summaryOpen={summaryOpen}
         runCommand={desktop ? (command) => runInTerminal(agent.id, command) : undefined} />
       : <div className="page-content">

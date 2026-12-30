@@ -2,6 +2,7 @@
 import type { ViewBlock, ViewFact, ViewRow } from '@yokai/workbench-contract';
 import type { Acting } from './act';
 import type { Known } from './cache';
+import type { Merges } from './merge';
 import type { Data, ProjectData } from './data';
 import { ProviderProblem } from './provider';
 import type { Approvals, Check, Checks, Comments, Diffs, GitProvider, Project, Request, Thread } from './provider';
@@ -18,7 +19,7 @@ export type Place = { whose: 'review' | 'yours'; tab: 'overview' | 'changes'; op
   created?: number;
 };
 export type Creating = { blocks(folder: string, branch: string): ViewBlock[] | undefined };
-type Parts = { data: Data; review: Reviewing; act: Acting; create: Creating };
+type Parts = { data: Data; review: Reviewing; act: Acting; merge: Merges; create: Creating };
 
 /** As many items as fit in a screen beside everything else on it. */
 function fitting<T>(items: T[], bytes: number) {
@@ -149,7 +150,7 @@ export async function about(data: Data, folder: string, number: number, signal: 
   return [...(diffs ? [{ text: size(diffs), icon: 'diff' as const }] : []), { text: `Commit ${request.sha.slice(0, 7)}`, icon: 'branch' }];
 }
 
-async function detail(project: Open, place: Place, number: number, folder: string, signal: AbortSignal, { review, act }: Parts): Promise<ViewBlock[]> {
+async function detail(project: Open, place: Place, number: number, folder: string, signal: AbortSignal, { review, act, merge }: Parts): Promise<ViewBlock[]> {
   const { data } = project;
   const own = data.request(number);
   const { provider } = project.value;
@@ -169,8 +170,9 @@ async function detail(project: Open, place: Place, number: number, folder: strin
   if (changing) place.sha = sha;
   const diffs = data.diffs(number, sha).peek();
   const checks = changing ? undefined : data.checks(number).peek();
+  const merging = changing || !opened ? undefined : data.merging(number).peek();
   // Neither approvals nor checks are offered everywhere, so a request is shown without them.
-  const { refresh } = together(provider, [project, head, approvals, comments, ...(checks ? [checks] : [])]);
+  const { refresh } = together(provider, [project, head, approvals, comments, ...(checks ? [checks] : []), ...(merging ? [merging] : [])]);
   const old = late(provider, [project, head, changing ? diffs : comments]);
   const link = request.link;
   const state: ViewFact = request.state === 'merged' ? { text: 'Merged', state: 'on' } : { text: opened ? 'Open' : 'Closed', state: 'off' };
@@ -181,7 +183,7 @@ async function detail(project: Open, place: Place, number: number, folder: strin
   const top: ViewBlock[] = [
     { type: 'heading', title: `${mark}${number}`, back: { id: 'back' }, refresh, ...(link && { link }) },
     ...(place.created === number ? [{ type: 'notice' as const, tone: 'info' as const, title: `Created ${mark}${number}`, text: 'Reviewers can see it now.' }] : []),
-    ...old, ...act.problem(folder, number),
+    ...old, ...act.problem(folder, number), ...merge.problem(folder, number),
     column([{ type: 'text', text: request.title, strong: true },
       { type: 'facts', items: [state, { text: request.author, icon: 'user' }, { text: age(request.created), icon: 'clock' }] },
       { type: 'branches', source: named(request.source, 'unknown', 256), target: named(request.target, 'unknown', 256) }]),
@@ -189,8 +191,17 @@ async function detail(project: Open, place: Place, number: number, folder: strin
       { value: 'overview', label: 'Overview', bones: 'text' }, { value: 'changes', label: 'Changes', bones: 'list', ...(files && { suffix: files }) }] },
   ];
   if (!changing) {
-    return [...top, ...overview(provider, request, { approvals: approvals.value, comments, diffs: diffs.value, checks: checks?.value, me: me.value }, folder, act),
-      ...(approve ? [{ type: 'footer' as const, ...approve }] : [])];
+    const status = standing(request, { approvals: approvals.value, comments: comments.value, checks: checks?.value, me: me.value });
+    const foot = opened ? merge.footer(folder, number, provider, request, merging?.value, { count: status.left.length, running: Boolean(checks?.value?.state === 'running') }) : undefined;
+    const approval = foot?.busy ? undefined : approve;
+    // What can be done now is the one that stands out: the merge when it is ready, and the approval before that.
+    const actions = [...approval?.actions.map((item) => foot?.ready ? { ...item, style: undefined } : item) ?? [], ...foot?.actions ?? []];
+    // One that is being sent says so. Then comes what the merge is at, unless an approval is what it waits for.
+    const words = !act.approving(folder, number) && (foot?.busy || foot?.ready || foot && 'first' in foot) ? foot.text : (approval ?? foot)?.text ?? '';
+    const stands = merging?.value && ['ready', 'optional'].includes(merging.value.state);
+    return [...top, ...overview(provider, request, status, Boolean(stands), merge.branch(folder, number),
+      { comments, diffs: diffs.value, me: me.value }, folder, act),
+    ...(approve || foot ? [{ type: 'footer' as const, text: words, actions }] : [])];
   }
   const start = opened && !review.running(folder, number)
     ? [{ id: 'ask', label: review.reviewed(folder, number) ? 'Review again' : 'Review with agent', ...(mine && { style: 'primary' as const }) }] : [];
@@ -213,11 +224,8 @@ function approving({ name, mark, revokes }: GitProvider, request: Request, { nee
       confirm: { title: `Approve ${mark}${request.number}?`, details: [`Your approval is posted on ${name}, where others can see it.`], button: 'Approve' } }] };
 }
 
-type Shown = { approvals?: Approvals; comments: Known<Comments>; diffs?: Diffs; checks?: Checks | null; me?: string };
-
-/** What stops the merge comes first, each with its next step. What is fine is one quiet line. */
-function overview(provider: GitProvider, request: Request, { approvals, comments, diffs, checks, me }: Shown, folder: string, act: Acting): ViewBlock[] {
-  const opened = request.state === 'opened';
+/** What stops the merge, each with its next step, and what is fine. */
+function standing(request: Request, { approvals, comments, checks, me }: { approvals?: Approvals; comments?: Comments; checks?: Checks | null; me?: string }) {
   const left: ViewRow[] = [];
   const fine: ViewFact[] = [];
   if (checks?.state === 'on') fine.push(fact(checks));
@@ -238,7 +246,7 @@ function overview(provider: GitProvider, request: Request, { approvals, comments
     }
     if (approvals.by.length) fine.push({ text: named(`Approved by ${and(you(approvals.by))}`, 'Approved', 256), state: 'on' });
   }
-  const unresolved = comments.value?.threads.filter((thread) => thread.resolved === false) ?? [];
+  const unresolved = comments?.threads.filter((thread) => thread.resolved === false) ?? [];
   if (unresolved.length) {
     const [first] = unresolved;
     left.push({ id: 'threads', icon: 'comment', title: many(unresolved.length, 'unresolved thread'), ...(first?.file && { meta: clip(place(first), 512) }),
@@ -247,13 +255,24 @@ function overview(provider: GitProvider, request: Request, { approvals, comments
   if (request.conflicts) left.push({ id: 'conflicts', icon: 'branch', title: named(`Conflicts with ${request.target}`, 'Conflicts', 256), meta: 'Resolve them in the branch' });
   else if (request.conflicts === false) fine.push({ text: 'No conflicts', state: 'on' });
   if (request.draft) left.push({ id: 'draft', icon: 'edit', title: 'Marked as draft' });
+  return { left, fine };
+}
+
+/** What stops the merge comes first. What is fine is one quiet line. `stands` is when the host would merge it all the same. */
+function overview(provider: GitProvider, request: Request, { left, fine }: ReturnType<typeof standing>, stands: boolean, branch: 'deleted' | 'left' | undefined,
+  { comments, diffs, me }: { comments: Known<Comments>; diffs?: Diffs; me?: string }, folder: string, act: Acting): ViewBlock[] {
+  const opened = request.state === 'opened';
+  const { merged } = request;
 
   const details: ViewFact[] = [...(diffs ? [{ text: size(diffs), icon: 'diff' as const }] : []),
     ...(request.labels.length ? [{ text: named(`Labels: ${request.labels.join(', ')}`, 'Labels', 256) }] : []),
     ...(request.updated ? [{ text: `Updated ${age(request.updated)}`, icon: 'clock' as const }] : [])];
   const status = opened ? [
-    ...(left.length ? [{ type: 'list' as const, id: 'left', label: `${many(left.length, 'thing')} left before it can merge`, rows: left }] : []),
-    ...(fine.length ? [{ type: 'facts' as const, items: fine }] : [])] : [];
+    ...(left.length ? [{ type: 'list' as const, id: 'left', label: stands ? 'Does not stop the merge' : `${many(left.length, 'thing')} left before it can merge`, rows: left }] : []),
+    ...(fine.length ? [{ type: 'facts' as const, items: fine }] : [])]
+    : merged ? [{ type: 'facts' as const, items: [{ text: named(`Merged by ${merged.by === me ? 'you' : merged.by} ${age(merged.at)}`, 'Merged', 256), icon: 'user' as const },
+      ...(merged.commit ? [{ text: named(`${merged.commit} on ${request.target}`, merged.commit, 256), icon: 'branch' as const }] : []),
+      ...(branch === 'deleted' ? [{ text: `Branch deleted on ${provider.name}` }] : [])] }] : [];
   const about = [
     ...(request.description ? [column([{ type: 'text' as const, label: true, text: 'Description' }, { type: 'text' as const, text: request.description, markdown: true },
       ...(request.cut ? [{ type: 'text' as const, quiet: true, text: `The rest is on ${provider.name}.` }] : [])])] : []),

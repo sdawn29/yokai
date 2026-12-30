@@ -26,6 +26,8 @@ Yokai names the thread from your first words. After the first reply, the agent c
 
 Hover over a row for the state in words, what the agent is doing, its branch and line counts.
 
+A pull request icon with a number at the end of a row means the thread opened that many. See [Follow a thread's requests](pull-requests.md#follow-a-threads-requests).
+
 ## Organise the sidebar
 
 Pinned threads come first. In a project, threads that need you are at the top, then failed ones, new replies, working ones and finished ones. Only the newest three finished threads show until you choose **Show N more**.

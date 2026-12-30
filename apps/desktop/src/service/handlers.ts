@@ -47,7 +47,7 @@ import { launch } from './launch';
 import {
   dataFolder, ensureSettingsWritable, folderTrust, logFolder, preferences, projects, quitting, selectFolders, settings, storage, worktreeFolder, cloneFolder } from './runtime';
 import { manageMcp } from './mcp';
-import { pullRequests, requestsFolder } from './git-providers';
+import { pullRequests, requestsFolder, threadRequests } from './git-providers';
 import { catalogs, knownCatalog, nativeProvider, requestedModel, requireExternalProvider } from './providers';
 import { loadCatalog } from './model-catalogs';
 import { agentFeed, agents, applyPreferences, history, showNotification, relay } from './agents';
@@ -690,7 +690,15 @@ const own: IpcHandlers = {
   mcp: manageMcp,
   readPullRequests: ({ scope, requestId }) => run(requestId, async (signal) => pullRequests.view(await requestsFolder(scope), signal)),
   runPullRequestAction: ({ scope, request, requestId }) =>
-    run(requestId, async (signal) => pullRequests.action(await requestsFolder(scope), request, signal)),
+    run(requestId, async (signal) => pullRequests.action(await requestsFolder(scope), request, signal, scope?.kind === 'thread' ? scope.sessionId : undefined)),
+  readPullRequestLink: ({ scope, url, requestId }) => run(requestId, async (signal) => threadRequests.describe(await requestsFolder(scope), url, signal)),
+  showPullRequest: ({ scope, url, requestId }) => run(requestId, async (signal) => {
+    const folder = await requestsFolder(scope);
+    const number = folder && await threadRequests.numberOf(folder, url, signal);
+    if (!number) return false;
+    pullRequests.show(folder, number);
+    return true;
+  }),
   cancel: async ({ requestId }) => {
     operations.get(requestId)?.abort();
     return null;

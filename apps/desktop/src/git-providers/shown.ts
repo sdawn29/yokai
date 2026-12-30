@@ -41,7 +41,7 @@ export class Screens {
       : all.flatMap((block) => block.type === 'actions' || block.type === 'notice' || block.type === 'empty' || block.type === 'text' || block.type === 'footer' ? block.actions ?? []
         : block.type === 'heading' ? [...block.back ? [block.back] : [], ...block.refresh ? [{ id: block.refresh.id }] : []] : []);
     // A link or a jump is the window's own and never the service's to run.
-    const button = buttons.find((item) => item.id === id && !item.link && !item.jump);
+    const button = buttons.find((item) => item.id === id && !item.link && !item.jump && !item.disabled);
     if (!button && (row || !fields.get(id)?.changes)) throw refuse();
 
     for (const [field, value] of Object.entries(request.values)) {

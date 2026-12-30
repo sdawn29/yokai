@@ -143,6 +143,10 @@ export interface WorkbenchClient {
   pullRequests: {
     read(options?: PullRequestOptions): Promise<Actions['readPullRequests']['result']>;
     act(request: Actions['runPullRequestAction']['args']['request'], options?: PullRequestOptions): Promise<Actions['runPullRequestAction']['result']>;
+    /** What an address in a thread leads to, when it is a request of the thread's own project. */
+    describe(args: Omit<Actions['readPullRequestLink']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readPullRequestLink']['result']>;
+    /** Turns the tab to a request. False when the tab cannot show it. */
+    show(args: Omit<Actions['showPullRequest']['args'], 'requestId'>): Promise<boolean>;
     /** Called when what the tab shows changed, in some project. */
     subscribe(listener: () => void): () => void;
   };

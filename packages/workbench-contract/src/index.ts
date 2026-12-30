@@ -16,9 +16,12 @@ import type { BrowserActions, BrowserEvent } from './browser';
 import { z } from 'zod';
 import { json } from './basics';
 import { viewActionRequest, viewOutcome, viewShown } from './views';
+import { threadRequest } from './pull-requests';
 import { workspaceScope } from './agents';
 export { json, message, title } from './basics';
 export type { Json } from './basics';
+export { requestAddress, requestStates, sameRequest, threadRequestLimit } from './pull-requests';
+export type { RequestAddress, RequestState, ThreadRequest } from './pull-requests';
 export { flatBlocks, viewActionInput, viewActionRef, viewActionRequest, viewActionResult, viewContent, viewFields, viewLimits, viewOutcome, viewShown, viewTicks } from './views';
 export type { ViewOutcome, ViewAction, ViewActionInput, ViewActionRef, ViewActionRequest, ViewActionResult, ViewBlock, ViewContent, ViewFact, ViewNote, ViewRow, ViewState } from './views';
 import { agentActions } from './agents';
@@ -131,6 +134,10 @@ const actions = {
     args: z.strictObject({ requestId: z.uuid(), scope: workspaceScope.optional(), request: viewActionRequest }),
     result: viewOutcome,
   },
+  /** What an address in a reply leads to, when it is a request of the thread's own project. */
+  readPullRequestLink: { args: z.strictObject({ requestId: z.uuid(), scope: workspaceScope, url: z.string().max(2048) }), result: threadRequest.nullable() },
+  /** Turns the Pull requests tab to a request. False when it is not one of the thread's own project. */
+  showPullRequest: { args: z.strictObject({ requestId: z.uuid(), scope: workspaceScope, url: z.string().max(2048) }), result: z.boolean() },
   cancel: { args: z.strictObject({ requestId: z.uuid() }), result: z.null() },
 };
 

@@ -25,14 +25,14 @@ if (state.signedOut) fail('To get started with GitHub CLI, please run: gh auth l
 else if (args[1] === 'graphql') {
   const query = args.find((arg) => arg.startsWith('query='));
   const number = (args.find((arg) => arg.startsWith('number=')) || '').slice(7);
-  const part = query.includes('headRefName: $branch') ? 'from' : query.includes('pullRequests(') ? (query.includes('after: $after') ? 'list2' : 'list')
+  const part = query.includes('mergeStateStatus') ? 'merging' : query.includes('headRefName: $branch') ? 'from' : query.includes('pullRequests(') ? (query.includes('after: $after') ? 'list2' : 'list')
     : query.includes('reviewDecision') ? 'approvals' : query.includes('reviewThreads') ? 'comments' : query.includes('contexts(') ? 'checks'
     : query.includes('mergeable') ? 'request' : query.includes('pullRequest(') ? 'head' : 'main';
   const answer = state.graph[number ? part + number : part];
   if (answer === undefined) fail('gh: fixture-token Could not resolve (HTTP 404)');
   else { say({ data: { repository: answer }, ...(state.partial && { errors: [{ message: 'fixture-token' }] }) }); if (state.partial) fail('gh: refused'); }
 } else {
-  const answer = state.rest[(args.includes('--method') ? 'POST ' : '') + args[1]];
+  const answer = state.rest[(args.includes('--method') ? args[args.indexOf('--method') + 1] + ' ' : '') + args[1]];
   if (answer === undefined) fail(state.stderr || 'gh: fixture-token Unprocessable (HTTP 422)'); else say(answer);
 }
 `;
@@ -49,6 +49,11 @@ function pull(number: number, author: string, more: object = {}) {
 }
 
 const remark = (author: string | null, body: string, more: object = {}) => ({ body, createdAt: '2026-12-20T10:00:00Z', ...who(author), ...more });
+
+const merging = (request: object = {}, repository: object = {}) => ({ defaultBranchRef: { name: 'main' }, squashMergeAllowed: true, mergeCommitAllowed: true, rebaseMergeAllowed: false,
+  viewerDefaultMergeMethod: 'SQUASH', deleteBranchOnMerge: false, viewerPermission: 'WRITE', ...repository,
+  pullRequest: { mergeStateStatus: 'BLOCKED', isMergeQueueEnabled: false, headRefOid: 'sha17', headRefName: 'branch-17', isCrossRepository: false, commits: { totalCount: 3 },
+    viewerMergeHeadlineText: 'Request 17 (#17)', viewerMergeBodyText: '* one', ...request } });
 
 function answers(graph: object = {}, rest: object = {}) {
   const pulls = [pull(17, 'alex'), pull(19, 'you', { headRefName: 'token-counts' })];
@@ -70,6 +75,7 @@ function answers(graph: object = {}, rest: object = {}) {
           { isResolved: false, isOutdated: false, path: 'src/cache.ts', line: 2, diffSide: 'RIGHT', subjectType: 'LINE', comments: { nodes: [remark('you', 'Not sent yet', { state: 'PENDING' })] } },
         ] } } },
       comments19: { pullRequest: { comments: { pageInfo: page, nodes: [] }, reviews: { pageInfo: page, nodes: [] }, reviewThreads: { pageInfo: page, nodes: [] } } },
+      merging17: merging(), merging19: merging({ headRefOid: 'sha19', headRefName: 'token-counts' }),
       ...graph,
     },
     rest: {
@@ -182,7 +188,10 @@ test('an approval names the commit shown, and one that moved on is not approved'
   assert.ok(text(await press({ action: 'approve' })).includes('New commits arrived. Read them, then approve again.'));
   assert.equal((await writes()).length, 0);
   await set(answers({}, done));
+  await set(answers({ merging17: merging({ mergeStateStatus: 'CLEAN' }) }, done));
   await press({ action: 'approve' });
+  // It was what the merge waited for.
+  assert.deepEqual(foot(await read()), ['Ready to merge', true]);
   assert.deepEqual(asked.confirmed, ['Approve #17?', 'Approve #17?']);
   assert.deepEqual(await writes(), [['api', 'repos/group/repo/pulls/17/reviews', '--hostname', 'github.com', '--method', 'POST', '-f', 'event=APPROVE', '-f', 'commit_id=sha17']]);
 });
@@ -271,4 +280,78 @@ test('the tools get no token from the environment', async () => {
   const env = await toolEnvironment({ HOME: '/home', GH_TOKEN: 'fixture', GITHUB_TOKEN: 'fixture', GITLAB_TOKEN: 'fixture', GH_DEBUG: 'api', GH_CONFIG_DIR: '/config' });
   assert.ok(!JSON.stringify(env).includes('fixture'));
   assert.deepEqual([env.HOME, env.GH_CONFIG_DIR, env.GH_DEBUG, env.GH_PROMPT_DISABLED], ['/home', '/config', undefined, '1']);
+});
+
+/** What the footer says and whether Merge can be pressed. */
+const foot = (blocks: Awaited<ReturnType<Awaited<ReturnType<typeof pane>>['read']>>) => {
+  const last = blocks.at(-1);
+  const merge = actions(blocks).find((item) => item.id === 'merge');
+  return [last?.type === 'footer' ? last.text : undefined, merge && !merge.disabled];
+};
+const merges = 'PUT repos/group/repo/pulls/17/merge';
+const branch = 'DELETE repos/group/repo/git/refs/heads/branch-17';
+
+test('merging asks how, sends the commit shown and deletes the branch', async (context) => {
+  const all = answers({ merging17: merging({ mergeStateStatus: 'CLEAN' }) }, { [merges]: { merged: true }, [branch]: {} });
+  const { read, press, answer, set, writes, result, asked } = await pane(context, all);
+  await read();
+  assert.deepEqual(foot(await press(openRow('requests', 'r17'))), ['Ready to merge', true]);
+  await press({ action: 'merge', args: 'sha17' } as never);
+  const dialog = result().dialog!;
+  assert.equal(dialog.title, 'Merge #17 into main');
+  assert.deepEqual(rows(dialog.blocks, 'what').map((row) => [row.title, row.meta]), [['branch-17', '3 commits'], ['Checks failed', undefined]]);
+  assert.ok(text(dialog.blocks).includes('3 commits become one on main.') && text(dialog.blocks).includes('Request 17 (#17)'));
+  // The other way has no commit of its own to name.
+  await answer('method', { method: 'merge' });
+  assert.ok(text(result().dialog!.blocks).includes('3 commits are kept and joined to main.') && !text(result().dialog!.blocks).includes('Commit title'));
+  await answer('method', { method: 'squash' });
+  const done = { ...pull(17, 'alex'), state: 'MERGED', mergedAt: '2026-12-29T10:00:00Z', mergedBy: { login: 'you' }, mergeCommit: { abbreviatedOid: 'abc1234' } };
+  await set({ ...all, graph: { ...all.graph, request17: { pullRequest: done } } });
+  const blocks = await answer('merge-now', { method: 'squash', subject: 'Keep the list', message: 'Between launches.', remove: true as never });
+  assert.equal(result().close, true);
+  assert.deepEqual(asked.confirmed, []);
+  assert.ok(/Merged by you/.test(text(blocks)) && text(blocks).includes('abc1234 on main'));
+  assert.deepEqual(await writes(), [
+    ['api', 'repos/group/repo/pulls/17/merge', '--hostname', 'github.com', '--method', 'PUT', '-f', 'sha=sha17', '-f', 'merge_method=squash', '-f', 'commit_title=Keep the list', '-f', 'commit_message=Between launches.'],
+    ['api', 'repos/group/repo/git/refs/heads/branch-17', '--hostname', 'github.com', '--method', 'DELETE']]);
+});
+
+test('a branch that stays, a refusal, new commits and silence are told apart', async (context) => {
+  const ready = (rest = {}) => answers({ merging17: merging({ mergeStateStatus: 'CLEAN' }) }, rest);
+  const all = ready({ [merges]: { merged: true } });
+  const { read, press, answer, set } = await pane(context, all);
+  await read();
+  await press(openRow('requests', 'r17'));
+  const merge = async (state: object) => {
+    await press({ action: 'merge' });
+    await set(state);
+    return text(await answer('merge-now', { method: 'squash', subject: 'T', message: '', remove: true as never }));
+  };
+  assert.ok((await merge(all)).includes('Merged, but the branch is still there'));
+  const refused = await merge({ ...ready(), stderr: 'gh: fixture-token not allowed (HTTP 405)' });
+  assert.ok(refused.includes('GitHub refused the merge.') && !refused.includes('fixture-token'));
+  assert.ok((await merge({ ...ready(), stderr: 'gh: bad gateway (HTTP 502)' })).includes('It may have been merged. Check before trying again.'));
+  await merge({ ...ready(), stderr: 'gh: Head branch was modified (HTTP 409)' });
+  const moved = await read();
+  assert.deepEqual(foot(moved), ['Read the new commits first', false]);
+  await press({ action: 'merge-read' });
+  assert.deepEqual(foot(await read()), ['Ready to merge', true]);
+});
+
+test('merging is offered only when it can be done, and says why not', async (context) => {
+  const { read, press, refresh, set, writes } = await pane(context);
+  await read();
+  await press(openRow('requests', 'r17'));
+  const said = async (request: object, repository: object = {}) => {
+    await set(answers({ merging17: merging(request, repository) }));
+    await refresh();
+    return foot(await read());
+  };
+  assert.deepEqual(await said({ mergeStateStatus: 'UNSTABLE' }), ['Can be merged', true]);
+  assert.equal((await said({ mergeStateStatus: 'BLOCKED' }))[1], false);
+  // The page and the merge are read apart, so one of an older commit waits for the other.
+  assert.equal((await said({ headRefOid: 'older' }))[1], undefined);
+  assert.deepEqual((await said({ mergeStateStatus: 'CLEAN' }, { viewerPermission: 'READ' }))[1], undefined);
+  assert.deepEqual((await said({ mergeStateStatus: 'CLEAN', isMergeQueueEnabled: true }))[1], undefined);
+  assert.equal((await writes()).length, 0);
 });

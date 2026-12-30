@@ -24,6 +24,7 @@ Replies render Markdown with tables, callouts, math and highlighted code.
 - A `mermaid` block is drawn as a diagram when the reply ends. Zoom, pan, or choose **Expand diagram**.
 - A link to a file opens it in **Files** at its line.
 - A `localhost` link opens in the [browser](browser.md) beside the chat, and a link to a website in your default browser.
+- A link to one of the project's own [pull requests](pull-requests.md) shows its title and number. Hover for its state and branches; it opens in the **Pull requests** tab. A link with words of its own keeps them. One from another project stays an address and opens in your browser.
 - A picture from the project shows in place. One from the web waits for **Load picture**.
 
 ## Pages and charts

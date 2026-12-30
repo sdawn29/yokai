@@ -701,7 +701,7 @@ test('Home streams mock agent turns, persists across navigation, and supports ap
   await log.getByText(/Prompt: Try again/).waitFor();
   await complete.waitFor();
   await secondThread.and(page.locator(':not([aria-description])')).waitFor();
-  // A finished thread shows only its title and age.
+  // A finished thread shows only its title.
   assert.equal(await secondThread.locator('[data-status], svg').count(), 0);
   await page.reload();
   await heading('Second thread').waitFor();

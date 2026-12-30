@@ -129,6 +129,8 @@ function handler(runPullRequestAction: IpcHandlers['runPullRequestAction']): Ipc
     readPullRequests: async () => ({ blocks: [], revision: 1 }),
     cancel: async () => null,
     runPullRequestAction,
+    readPullRequestLink: async () => null,
+    showPullRequest: async () => false,
   };
 }
 

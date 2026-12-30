@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { projectId } from './projects';
+import { threadRequest, threadRequestLimit } from './pull-requests';
 import { browserLimits, elementLimits, workspaceBrowserTabs } from './browser';
 import { devServerTab, workspaceTerminalTabs } from './terminal';
 
@@ -529,6 +530,8 @@ export const agentSessionSchema = z.strictObject({
   /** A message waiting for the running turn to end. It is not saved. */
   queued: z.string().min(1).max(agentLimits.prompt).optional(),
   usage: agentUsageSchema.optional(),
+  /** The pull requests opened in this thread, the first one first. */
+  requests: z.array(threadRequest).max(threadRequestLimit).optional(),
   filesPane: workspaceFilesState.optional(),
   /** The last undo, until the next message: the turn gone back to and what was undone of each. It can be redone. */
   undone: z.strictObject({ turnId: z.uuid(), turns: z.array(z.strictObject({ id: z.uuid(), paths: undonePaths })).min(1) }).optional(),

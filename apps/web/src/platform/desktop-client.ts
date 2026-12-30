@@ -171,6 +171,8 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
     pullRequests: {
       read: (options) => run((requestId) => call('readPullRequests', { requestId, ...(options?.scope && { scope: options.scope }) }), options),
       act: (request, options) => run((requestId) => call('runPullRequestAction', { requestId, ...(options?.scope && { scope: options.scope }), request }), options),
+      describe: (args, options) => run((requestId) => call('readPullRequestLink', { ...args, requestId }), options),
+      show: (args) => run((requestId) => call('showPullRequest', { ...args, requestId })),
       subscribe: (listener) => api.onPullRequestsChanged(listener),
     },
   };

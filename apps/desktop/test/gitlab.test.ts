@@ -28,7 +28,7 @@ else if (state.hang) setInterval(() => {}, 1000);
 else if (args[0] === 'auth' && state.killed) process.kill(process.pid, 'SIGKILL');
 else if (args[0] === 'auth') setTimeout(() => process.exit(state.signedOut ? 1 : 0), state.slowAuth || 0);
 else if (args.includes('--method')) setTimeout(() => {
-  const answer = (state.responses || {})['POST ' + args[1]];
+  const answer = (state.responses || {})[args[args.indexOf('--method') + 1] + ' ' + args[1]];
   if (state.dies) process.kill(process.pid, 'SIGKILL');
   else if (answer !== undefined) process.stdout.write(JSON.stringify(answer));
   else { process.stderr.write(state.stderr || 'glab: 400 fixture-token (HTTP 400)'); process.exit(1); }
@@ -892,4 +892,32 @@ test('cutting or old line endings cannot leave a command behind', () => {
   assert.doesNotMatch(draft.readDraft(`T\n\n${'d'.repeat(7_993)}\n/merge.x`)!.description, /\/merge/);
   // A commit message reaches this with its line endings as they were.
   assert.equal(draft.withoutCommands('Text\r/merge\rMore'), 'Text\nMore');
+});
+
+test('a merge request is merged from its dialog, and GitLab deletes the branch', async (context) => {
+  const ready = request(17, 'alex', { detailed_merge_status: 'mergeable', user: { can_merge: true }, squash: false });
+  const all = answers(undefined, ready, { ...approvals(), [api('').slice(0, -1)]: { default_branch: 'main', squash_option: 'default_off', merge_method: 'merge' }, [`PUT ${api(`${at(17)}/merge`)}`]: {} });
+  const { read, press, answer, set, log, result } = await pane(context, all);
+  await read();
+  assert.ok(actions(await press(openRow('requests', 'r17'))).some((item) => item.id === 'merge' && !item.disabled));
+  await press({ action: 'merge' });
+  assert.equal(result().dialog!.title, 'Merge !17 into main');
+  assert.equal(values(result().dialog!.blocks).method, 'merge');
+  await set({ responses: { ...all, [api(at(17))]: { ...ready, state: 'merged', merged_at: '2026-12-29T10:00:00Z', merge_user: { username: 'you' }, merge_commit_sha: 'abcdef0123' } } });
+  const merged = await answer('merge-now', { method: 'merge', remove: true as never });
+  assert.ok(/Merged by you/.test(text(merged)) && text(merged).includes('abcdef01 on main'));
+  assert.deepEqual((await writes(log)).map((args) => args.slice(1)), [[api(`${at(17)}/merge`), '--method', 'PUT', '-f', 'sha=sha17', '-f', 'squash=false', '-f', 'should_remove_source_branch=true', '--hostname', 'gitlab.example.com']]);
+});
+
+test('a project that always squashes has one way, and one you may not merge has no button', async (context) => {
+  const ready = (can: boolean) => request(17, 'alex', { detailed_merge_status: 'mergeable', user: { can_merge: can } });
+  const project = { [api('').slice(0, -1)]: { default_branch: 'main', squash_option: 'always', merge_method: 'ff' } };
+  const { read, press, refresh, set, result } = await pane(context, answers(undefined, ready(true), { ...approvals(), ...project }));
+  await read();
+  await press(openRow('requests', 'r17'));
+  await press({ action: 'merge' });
+  assert.deepEqual(Object.keys(values(result().dialog!.blocks)), ['subject', 'message', 'remove']);
+  await set({ responses: answers(undefined, ready(false), { ...approvals(), ...project }) });
+  const denied = await refresh();
+  assert.ok(!actions(denied).some((item) => item.id === 'merge'));
 });

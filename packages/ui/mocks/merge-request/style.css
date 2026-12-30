@@ -1,0 +1,5 @@
+/* The app's own stylesheet, so tokens, rows and cards are the real ones. */
+@import "../../../../apps/web/src/app/style.css";
+@source "."; @source "../gitlab-redesign";
+
+body { margin: 0; }

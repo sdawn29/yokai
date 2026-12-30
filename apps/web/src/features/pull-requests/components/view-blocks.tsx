@@ -4,7 +4,7 @@ import { turnPatches } from '@yokai/workbench-contract';
 import type { ViewAction, ViewBlock } from '@yokai/workbench-contract';
 import {
   ArrowRightIcon, BranchIcon, Button, Card, Checkbox, CheckboxIndicator, Chevron, ChevronLeftIcon, ClockIcon, CopyButton, FilesPanelIcon,
-  FolderIcon, ListChecksIcon, MessageIcon, PencilIcon, RetryIcon, UserIcon, DiffIcon, EmptyState, FileTypeIcon, FlatTabs, GlobeIcon, IconButton,
+  FolderIcon, ListChecksIcon, MessageIcon, PencilIcon, RetryIcon, UserIcon, DiffIcon, EmptyState, FileTypeIcon, FlatTabs, GlobeIcon, IconButton, MergeIcon,
   Loading, Notice, PageGroup, PageHeading, SearchField, Segments, Select, Spinner, StatusLabel, SwitchRow, TextareaField, TextField, Collapsible,
   CollapsiblePanel, CollapsibleTrigger, PlainButton,
 } from '@yokai/ui';
@@ -18,7 +18,7 @@ type Of<Type extends ViewBlock['type']> = Extract<ViewBlock, { type: Type }>;
 const variants = { primary: 'primary', secondary: 'secondary', danger: 'danger' } as const;
 
 const icons = { branch: BranchIcon, checks: ListChecksIcon, user: UserIcon, folder: FolderIcon, refresh: RetryIcon, edit: PencilIcon,
-  comment: MessageIcon, clock: ClockIcon, diff: DiffIcon };
+  comment: MessageIcon, clock: ClockIcon, diff: DiffIcon, merge: MergeIcon };
 
 /** Where a `jump` lands. */
 const place = (id: string | undefined) => id === undefined ? undefined : `block ${id}`;
@@ -46,19 +46,19 @@ function Facts({ items }: { items: readonly Fact[] }) {
 function Actions({ actions, screen, row }: { actions?: ViewAction[]; screen: Screen; row?: { list: string; id: string } }) {
   if (!actions?.length) return null;
   return <div className="flex flex-wrap gap-2">
-    {actions.map(({ id, label, style, link, icon, jump }) => {
+    {actions.map(({ id, label, style, link, icon, jump, labelled, disabled: off }) => {
       const press = (detail: number, target: Element) => {
         if (detail > 1) return;
         if (jump) jumpTo(target, jump);
         else if (link) screen.open(link);
         else screen.act({ action: id, ...(row && { row }) });
       };
-      const disabled = !link && !jump && screen.pending;
+      const disabled = off || (!link && !jump && screen.pending);
       const Icon = icon && icons[icon];
-      return Icon
+      return Icon && !labelled
         ? <IconButton key={id} label={label} disabled={disabled} onClick={(event) => press(event.detail, event.currentTarget)}>
           {icon === 'refresh' && screen.spinning ? <Spinner /> : <Icon size={16} />}</IconButton>
-        : <Button key={id} variant={variants[style ?? 'secondary']} disabled={disabled} onClick={(event) => press(event.detail, event.currentTarget)}>{label}</Button>;
+        : <Button key={id} variant={variants[style ?? 'secondary']} disabled={disabled} onClick={(event) => press(event.detail, event.currentTarget)}>{Icon && <Icon size={16} />}{label}</Button>;
     })}
   </div>;
 }
@@ -190,7 +190,7 @@ function Thread({ block }: { block: Of<'thread'> }) {
 function Field({ block, screen }: { block: Of<'field'>; screen: Screen }) {
   const value = screen.values[block.id] ?? block.value;
   const change = (next: string | boolean) => screen.setValue(block.id, next);
-  if (block.kind === 'switch') return <SwitchRow label={block.label} checked={value === true} onChange={change} />;
+  if (block.kind === 'switch') return <SwitchRow label={block.label} description={block.description} checked={value === true} onChange={change} />;
   const text = String(value);
   if (block.kind === 'text') return <TextField label={block.label} value={text} onChange={(event) => change(event.target.value)} />;
   if (block.kind === 'textarea') {

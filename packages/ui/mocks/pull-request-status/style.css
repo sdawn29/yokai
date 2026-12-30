@@ -1,0 +1,18 @@
+/* The app's own stylesheet, so tokens, rows and cards are the real ones. */
+@import "../../../../apps/web/src/app/style.css";
+@source "."; @source "../gitlab-redesign"; @source "../merge-request";
+
+body { margin: 0; }
+
+@layer components {
+  /* As a file link in a reply: an icon on the text's line, then words in the link color that wrap with the text. */
+  .pr-link { @apply inline border-0 bg-transparent p-0 text-start text-link no-underline underline-offset-2 hover:underline; font: inherit; }
+  .pr-link svg { @apply relative -top-px inline-block align-middle; }
+  /* The requests keep the row's end. The menu shows beside them while the row is pointed at, and the name makes room. */
+  .pr-row[data-requests] > .section-link { @apply pe-14; }
+  .pr-row[data-requests] > .thread-row-actions { @apply end-13; }
+  .pr-row:is(:hover, :focus-within, :has([data-popup-open])) > .section-link { @apply pe-9; }
+  .pr-row[data-requests]:is(:hover, :focus-within, :has([data-popup-open])) > .section-link { @apply pe-20; }
+  .pr-row:hover > .section-link:not([aria-current]) { @apply bg-raised; }
+  .row-requests { @apply absolute end-0 top-px flex h-control items-center gap-1 rounded-control px-2 text-xs text-subtle tabular-nums hover:bg-selected hover:text-ink; }
+}

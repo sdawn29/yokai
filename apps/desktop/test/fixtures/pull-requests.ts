@@ -51,7 +51,7 @@ export function openPane<Fixture extends { folder: string }>(fixture: Fixture, {
 }
 
 export const waiting = (blocks: ViewBlock[]) => flatBlocks(blocks).some((block) => (block.type === 'loading' && block.bones) || (block.type === 'heading' && block.refresh?.busy)
-  || (block.type === 'thread' && block.comments.some((comment) => comment.sending)) || (block.type === 'footer' && block.text?.startsWith('Sending to ')));
+  || (block.type === 'thread' && block.comments.some((comment) => comment.sending)) || (block.type === 'footer' && /^(?:Sending to|Merging into) /.test(block.text ?? '')));
 export const threads = (blocks: ViewBlock[]) => flatBlocks(blocks).flatMap((block) => block.type === 'thread' ? [block] : []);
 export const tab = (value: string) => [{ action: 'tab' }, { tab: value }] as const;
 export const rows = (blocks: ViewBlock[], id: string) => flatBlocks(blocks).flatMap((block) => block.type === 'list' && block.id === id ? block.rows : []);

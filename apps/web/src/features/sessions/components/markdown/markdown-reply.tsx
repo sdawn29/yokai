@@ -16,10 +16,12 @@ import { ReplyImage } from './images';
 import { fileTarget } from './links';
 import { prepareText } from './prepare-text';
 import { parseMarkdown } from './parse';
+import { RequestLink, useLinkedRequest } from './request-link';
 
 function ReplyLink({ href, id, children }: { href?: string; id?: string; children?: ReactNode }) {
   const [failed, setFailed] = useState(false);
-  const { openFile, openPage } = use(ReplyContext) ?? {};
+  const { openFile, openPage, openRequest } = use(ReplyContext) ?? {};
+  const request = useLinkedRequest(href);
   if (href?.startsWith('#')) return <a id={id} href={href} onClick={(event) => {
     event.preventDefault();
     const fragment = href.slice(1);
@@ -29,11 +31,12 @@ function ReplyLink({ href, id, children }: { href?: string; id?: string; childre
   }}>{children}</a>;
   const url = href ? URL.parse(href) : null;
   if (url && (url.protocol === 'http:' || url.protocol === 'https:') && !url.username && !url.password) return <>
-    <a href={url.href} onClick={(event) => {
+    {request ? <RequestLink request={request} href={url.href}
+      onOpen={() => void openRequest!(url.href).then(() => setFailed(false), () => setFailed(true))}>{children}</RequestLink> : <a href={url.href} onClick={(event) => {
       event.preventDefault();
       if (openPage && isLocalAddress(url.href)) return openPage(url.href);
       void workbenchClient.agents.openReplyLink(url.href).then(() => setFailed(false), () => setFailed(true));
-    }}>{children}</a>
+    }}>{children}</a>}
     {failed && <span role="status" className="ms-1 text-xs text-muted">Could not open link.</span>}
   </>;
   const file = href && openFile ? fileTarget(href) : undefined;

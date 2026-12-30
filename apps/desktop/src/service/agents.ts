@@ -81,8 +81,13 @@ const noticeText: Record<Notice['kind'], string> = {
   done: 'The agent finished.', failed: 'The turn failed.', ask: 'The agent needs your answer.',
 };
 
+let watcher: ((sessions: readonly AgentSession[]) => void) | undefined;
+/** Tells of every change to the threads of this Mac. */
+export function watchThreads(changed: NonNullable<typeof watcher>) { watcher = changed; }
+
 function react(sessions: AgentSession[]) {
   if (sessions === seen) return;
+  watcher?.(sessions);
   const fresh = notices(seen, sessions);
   seen = sessions;
   publish.desktop(desktopState(sessions));

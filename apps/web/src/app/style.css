@@ -130,6 +130,13 @@
   .thread-row:is(:hover, :focus-within, :has([data-popup-open])) > .thread-row-actions { @apply opacity-100; }
   .thread-row:is(:hover, :focus-within) .thread-meta { @apply invisible; }
   .thread-meta { @apply max-w-16 shrink-0 truncate text-xs text-subtle tabular-nums; }
+  /* The pull requests keep the row's end. The menu shows beside them while the row is pointed at, and the name makes room. */
+  .thread-row[data-requests] > .section-link { @apply pe-14; }
+  .thread-row[data-requests] > .thread-row-actions { @apply end-13; }
+  .thread-row[data-thread]:is(:hover, :focus-within, :has([data-popup-open])) > .section-link { @apply pe-9; }
+  .thread-row[data-requests]:is(:hover, :focus-within, :has([data-popup-open])) > .section-link { @apply pe-20; }
+  .thread-row[data-requests]:hover > .section-link:not([aria-current]) { @apply bg-raised; }
+  .row-requests { @apply absolute end-0 top-px flex h-control items-center gap-1 rounded-control px-2 text-xs text-subtle tabular-nums hover:bg-selected hover:text-ink; }
   .thread-notices { @apply w-80; }
   .section-nav-link {
     @apply grid size-control shrink-0 place-items-center rounded-control border-0 bg-transparent p-0 text-muted no-underline hover:bg-raised hover:text-ink
@@ -225,6 +232,8 @@
   .markdown-reply mark { @apply rounded-md bg-ink/16 px-1 text-ink; }
   .markdown-reply ins { @apply underline; }
   .markdown-reply del { @apply text-muted; }
+  /* As a file link: an icon on the text's line, then words that wrap with the text. */
+  .markdown-reply .pr-link svg { @apply relative -top-px inline-block align-middle; }
   .markdown-reply abbr[title] { @apply cursor-help underline decoration-dotted underline-offset-2; }
   .markdown-reply dt { @apply font-semibold; }
   .markdown-reply dd { @apply ps-5 text-muted; }
