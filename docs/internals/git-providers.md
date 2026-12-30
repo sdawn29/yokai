@@ -75,6 +75,7 @@ What was read is shown at once and, after 30 seconds, read again behind the scre
 | Operation | Does |
 |---|---|
 | `readPullRequests` | Returns the blocks of the tab for a project or thread, and their revision |
+| `readFailedRequests` | Returns up to three open requests of the person's own whose checks failed, for the new thread page. It is empty when the host cannot be read |
 | `runPullRequestAction` | Runs a button, with the typed values and ticks |
 | `readPullRequestLink` | The title, branches and state of an address, or nothing when it is not this project's |
 | `showPullRequest` | Turns the tab to the request of an address; `false` when it is not this project's |

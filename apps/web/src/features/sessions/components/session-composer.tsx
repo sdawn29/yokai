@@ -32,7 +32,7 @@ import { reducedMotion } from '../../../app/motion';
  * The box holds only the message, with + and Send. Above it are what there is to say and where a new thread will run, and under it one row of what the thread is set to.
  * A request to answer takes the box over, and the draft waits behind it.
  */
-export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, setup, where, openProject, access, usage, options, modelOpener, plan, ask, facts: given, lead, request, review, stop, readOnly, followUp, sending, focusOnMount, inputRef, slash, attachments, files, history }: {
+export function SessionComposer({ draft, onDraft, onSend, disabled, limit, placeholder, setup, where, openProject, access, usage, options, modelOpener, plan, ask, facts: given, lead, request, review, stop, readOnly, followUp, sending, focusOnMount, inputRef, slash, attachments, files, onStartAnother, history }: {
   draft: string;
   onDraft(value: string): void;
   onSend(): void;
@@ -78,6 +78,8 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   files?: WorkspaceScope;
   /** Earlier prompts of this thread, newest first. Up in an empty field brings them back. */
   history?: readonly string[];
+  /** Sends and stays on the page. The field takes this key for a line of its own, so the box handles it. */
+  onStartAnother?: () => void;
   slash?: Omit<SlashContext, 'plan' | 'access'>;
   attachments?: {
     items: AgentAttachment[];
@@ -320,6 +322,12 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
                     event.preventDefault();
                     event.stopPropagation();
                     if (!event.repeat) start();
+                    return;
+                  }
+                  if (onStartAnother && isShortcut('composer.startAnother', event.nativeEvent)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (canSend && !event.repeat) onStartAnother();
                     return;
                   }
                   if (isShortcut('composer.send', event.nativeEvent)) {

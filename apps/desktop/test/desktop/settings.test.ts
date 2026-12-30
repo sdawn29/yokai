@@ -298,7 +298,7 @@ test('shortcuts run actions, show as hints and can be changed in Settings', { ti
   await search.waitFor({ state: 'hidden' });
   await message.and(page.locator(':focus')).waitFor();
   await press('n');
-  await page.getByRole('heading', { name: 'Start a conversation' }).waitFor();
+  await page.getByRole('heading', { name: /^What’s next/ }).waitFor();
   await press('Shift+m');
   await page.getByRole('combobox', { name: 'Search agents or models' }).waitFor();
   await page.keyboard.press('Escape');
@@ -309,7 +309,7 @@ test('shortcuts run actions, show as hints and can be changed in Settings', { ti
   await press('Shift+BracketRight');
   await message.waitFor();
   await press('BracketLeft');
-  await page.getByRole('heading', { name: 'Start a conversation' }).waitFor();
+  await page.getByRole('heading', { name: /^What’s next/ }).waitFor();
 
   await press('Slash');
   await page.getByRole('heading', { name: 'Shortcuts', exact: true }).waitFor();

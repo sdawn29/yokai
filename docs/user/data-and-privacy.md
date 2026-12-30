@@ -33,7 +33,7 @@ Before and after each turn, Yokai copies the thread's files so that the turn can
 - MCP servers receive the arguments of calls you approve.
 - Web pages you or an agent open, and pictures you choose to load.
 - Checks for agent updates, from each vendor. Turn them off with **Notify me about updates**.
-- GitHub or GitLab, through `gh` or `glab`, when you open the [Pull requests](pull-requests.md) tab, when a reply links to one of the project's requests, and in the background while [a thread's own request](pull-requests.md#follow-a-threads-requests) is open. An agent's draft or review sends the change to that agent's provider.
+- GitHub or GitLab, through `gh` or `glab`, when you open the [Pull requests](pull-requests.md) tab, when you open a new thread, which looks for [failed checks](threads.md#pick-up-what-was-left-open), when a reply links to one of the project's requests, and in the background while [a thread's own request](pull-requests.md#follow-a-threads-requests) is open. An agent's draft or review sends the change to that agent's provider.
 
 **Copy diagnostics** holds versions and provider status, with no paths, messages or tokens.
 

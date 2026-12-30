@@ -464,4 +464,14 @@ test('a project’s dev server is set up, watched and stopped from its page, and
   await log.getByText('Browsing over.').nth(1).waitFor({ timeout: 20_000 });
   assert.match(await log.innerText(), /running at http:\/\/localhost:4999/);
   assert.doesNotMatch(await log.innerText(), /yokai__dev_server/);
+
+  // One that stops by itself is something to pick up in the project's next thread.
+  await page.keyboard.press('ControlOrMeta+Alt+o');
+  await menu(/^Stop/);
+  await writeFile(path.join(workspace, 'dev.cjs'), 'process.exit(1);');
+  await menu(/^Start/);
+  await until(async () => /Failed/.test(await page.getByRole('button', { name: 'Dev server', exact: true }).innerText()), 'the failure shows');
+  await page.keyboard.press('ControlOrMeta+n');
+  await page.getByRole('button', { name: /^Fix the dev server/ }).click();
+  assert.match(await page.getByRole('textbox', { name: 'Message' }).innerText(), /^The dev server stopped with an error\./);
 });

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import type { GitAction } from '@yokai/workbench-contract';
+import { countChanges } from '../src/projects/open-work';
 import { readWorkspaceChanges } from '../src/projects/workspace-changes';
 import { commitDiff, findRepository, pullRequestUrl, readBranches, readCommit, readHistory, readRepositories, runGitAction } from '../src/projects/workspace-git';
 
@@ -231,4 +232,15 @@ test('a file staged and then edited again is marked, and a new one is untracked'
   const { files } = await readWorkspaceChanges([root], signal);
   assert.deepEqual(files.map(({ path: file, untracked, partlyStaged }) => [path.basename(file), untracked, partlyStaged]),
     [['new.txt', true, undefined], ['one.txt', undefined, true]]);
+});
+
+test('what is not committed is counted in files and lines, and a file that cannot be read makes the count partial', async (context) => {
+  const { root, write, file } = await repository(context);
+  assert.equal(await countChanges([root], signal), undefined);
+  await Promise.all([write('one.txt', 'edited\nadded\n'), write('new.txt', 'a\nb\nc\n')]);
+  assert.deepEqual(await countChanges([root], signal), { files: 2, added: 5, removed: 1 });
+  await writeFile(file('image.bin'), Buffer.from([0, 1, 2, 0]));
+  assert.equal((await countChanges([root], signal))?.partial, true);
+  // A folder without Git has nothing to count.
+  assert.equal(await countChanges([await temporary(context)], signal), undefined);
 });

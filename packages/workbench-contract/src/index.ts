@@ -10,6 +10,7 @@ export type { DefaultAccessLevel, Preferences, PreferencesPatch, ProjectOverride
 export { contrastRatio, createTheme, formatTheme, parseTheme, readableOn, sameTheme, themePresets, toHex, toLch } from './theme';
 export type { Theme, ThemeMode, ThemeSeed } from './theme';
 import { devServerActions } from './dev-server';
+import { openWorkActions } from './open-work';
 import { terminalActions } from './terminal';
 import type { TerminalOutput } from './terminal';
 import type { BrowserActions, BrowserEvent } from './browser';
@@ -107,6 +108,8 @@ export type { ProviderId, ProviderSetupState, ProviderUpdates, SettingsSnapshot,
 export { devServerTab, isTerminalTab, shellReport, terminalLimits, terminalOutputSchema, workspaceTerminalTabs } from './terminal';
 export type { TerminalOutput, TerminalSlot, WorkspaceTerminalTab } from './terminal';
 export type { DevServerState } from './dev-server';
+export { openWorkLimits } from './open-work';
+export type { FailedRequest, OpenWork } from './open-work';
 export { localLinks } from './local-links';
 export type { LocalLink } from './local-links';
 export { browserActions, browserEventSchema, browserLimits, elementLimits, isBrowserTab, isLocalAddress, pageErrorLimits, pageSizes, sizeOf, webAddress, workspaceBrowserTabs } from './browser';
@@ -128,6 +131,7 @@ const actions = {
   ...remoteSchemas,
   ...terminalActions,
   ...devServerActions,
+  ...openWorkActions,
   /** The Pull requests tab of a project or thread. */
   readPullRequests: { args: z.strictObject({ requestId: z.uuid(), scope: workspaceScope.optional() }), result: viewShown },
   runPullRequestAction: {

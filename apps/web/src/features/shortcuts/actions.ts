@@ -52,6 +52,7 @@ export const actions = [
   { id: 'thread.recent', group: 'Threads', label: 'Recent threads', chord: 'mod+e' },
   { id: 'composer.focus', group: 'Composer', label: 'Focus message box', chord: 'mod+l' },
   { id: 'composer.send', group: 'Composer', label: 'Send message', chord: 'enter' },
+  { id: 'composer.startAnother', group: 'Composer', label: 'Start and write another', chord: 'mod+enter' },
   { id: 'composer.model', group: 'Composer', label: 'Choose model', chord: 'mod+shift+m' },
   { id: 'composer.project', group: 'Composer', label: 'Choose project', chord: 'mod+shift+o' },
   { id: 'composer.stop', group: 'Composer', label: 'Stop response', chord: 'mod+.' },

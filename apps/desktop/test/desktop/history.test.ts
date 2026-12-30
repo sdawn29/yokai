@@ -35,7 +35,7 @@ test('Yokai reopens the thread that was last open', { timeout: 45_000 }, async (
   await threads(page).filter({ hasText: 'First thread' }).click();
   // Looking around elsewhere keeps the thread that was open.
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
-  await page.getByRole('heading', { name: 'Start a conversation' }).waitFor();
+  await page.getByRole('heading', { name: /^What’s next/ }).waitFor();
 
   const restored = await relaunch();
   await restored.getByRole('log', { name: 'Agent conversation' }).getByText(/Prompt: First thread/).waitFor();

@@ -47,7 +47,8 @@ export function openPane<Fixture extends { folder: string }>(fixture: Fixture, {
     return read();
   };
   const refresh = () => press({ action: 'refresh' });
-  return { ...fixture, look, read, press, tap, answer, refresh, asked, result: () => last };
+  const failed = (folder?: string) => requests.failed(folder, signal());
+  return { ...fixture, failed, look, read, press, tap, answer, refresh, asked, result: () => last };
 }
 
 export const waiting = (blocks: ViewBlock[]) => flatBlocks(blocks).some((block) => (block.type === 'loading' && block.bones) || (block.type === 'heading' && block.refresh?.busy)

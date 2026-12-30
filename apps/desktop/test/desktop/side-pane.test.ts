@@ -700,7 +700,7 @@ test('Summary on a new thread shows where the agent would work', { timeout: 60_0
   const { application, page } = await launchWorkbench(context, false, false, { prepareProfile: filesProfile(projectId, sessionId, secondId) });
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1280, 800));
   await page.locator('#workbench-sidebar').getByRole('button', { name: 'New thread', exact: true }).click();
-  await page.getByRole('heading', { name: 'Start a conversation' }).waitFor();
+  await page.getByRole('heading', { name: /^What’s next/ }).waitFor();
   await page.getByRole('button', { name: 'Summary', exact: true }).click();
   const card = page.getByRole('region', { name: 'Summary', exact: true });
   await card.getByText('Mock', { exact: true }).waitFor();

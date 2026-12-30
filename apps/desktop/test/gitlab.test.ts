@@ -169,6 +169,23 @@ test('requests that wait for your review come first', async (context) => {
   assert.deepEqual(rows(await read(), 'requests').map((row) => [row.group, row.id]), [['Waiting for your review', 'r18'], ['Others', 'r17']]);
 });
 
+test('your own requests whose checks failed are found, and a folder that cannot be read has none', async (context) => {
+  const pipelines = [{ id: 5, sha: 'sha17', status: 'failed' }, { id: 6, sha: 'sha19', status: 'failed' }, { id: 7, sha: 'sha20', status: 'success' }];
+  const responses = answers(undefined, undefined, {
+    [list()]: [request(17, 'alex'), request(19, 'you'), request(20, 'you')], [api('pipelines?per_page=100')]: pipelines,
+  });
+  const { failed, folder, root, set } = await pane(context, responses);
+  assert.deepEqual(await failed(folder), [{ number: 19, label: '!19', noun: 'merge request', title: 'Request 19', state: 'Pipeline failed' }]);
+  assert.deepEqual(await failed(undefined), []);
+  assert.deepEqual(await failed(root), []);
+  await set({ signedOut: true });
+  const signedOut = openPane({ folder });
+  assert.deepEqual(await signedOut.failed(folder), []);
+  // Signed in since, so the tab does not repeat what failed before it was opened.
+  await set({ responses });
+  assert.deepEqual(rows(await signedOut.read(), 'requests').map((row) => row.title), ['Request 17']);
+});
+
 test('an open request shows its overview, one diff and its comments, and Back returns', async (context) => {
   const { read, press } = await pane(context);
   await read();

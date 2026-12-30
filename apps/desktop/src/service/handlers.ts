@@ -17,6 +17,7 @@ import { readWorkspaceChanges } from '../projects/workspace-changes';
 import {
   blockedWhileRunning, commitDiff, exclusive, findRepository, pullRequestUrl, readBranches, readCommit, readHistory, readRepositories, runGitAction, within, workDiff,
 } from '../projects/workspace-git';
+import { countChanges } from '../projects/open-work';
 import { searchWorkspaceFiles } from '../projects/workspace-search';
 import { createWorktrees, packWork, removeWorktree, uncommittedFiles, unpackWork, worktreeRoots, worktreeState } from '../projects/worktree';
 import type { Worktree } from '../projects/worktree';
@@ -688,6 +689,12 @@ const own: IpcHandlers = {
   answerAgentApproval: async (args) => { agents.answer(args); return null; },
   answerAgentQuestion: async (args) => { agents.answerQuestion(args); return null; },
   mcp: manageMcp,
+  readOpenWork: ({ projectId, requestId }) => run(requestId, async (signal) => {
+    const roots = await workspaceRoots({ kind: 'project', projectId });
+    const changes = await countChanges(roots, signal);
+    return { ...(changes && { changes }), serverFailed: devServers.state(`${projectId}:${roots[0]}`).status === 'failed' };
+  }),
+  readFailedRequests: ({ projectId, requestId }) => run(requestId, async (signal) => pullRequests.failed(await requestsFolder({ kind: 'project', projectId }), signal)),
   readPullRequests: ({ scope, requestId }) => run(requestId, async (signal) => pullRequests.view(await requestsFolder(scope), signal)),
   runPullRequestAction: ({ scope, request, requestId }) =>
     run(requestId, async (signal) => pullRequests.action(await requestsFolder(scope), request, signal, scope?.kind === 'thread' ? scope.sessionId : undefined)),

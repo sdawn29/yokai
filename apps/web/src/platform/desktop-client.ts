@@ -87,6 +87,7 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       add: (args) => call('addProject', args),
       update: (args) => call('updateProject', args),
       remove: (id) => call('removeProject', { id }),
+      readOpenWork: (projectId, options) => run((requestId) => call('readOpenWork', { projectId, requestId }), options),
       listSkills: (projectId, options) => run((requestId) => call('listProjectSkills', { projectId, requestId }), options),
       readSkill: (args, options) => run((requestId) => call('readProjectSkill', { ...args, requestId }), options),
     },
@@ -173,6 +174,7 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       act: (request, options) => run((requestId) => call('runPullRequestAction', { requestId, ...(options?.scope && { scope: options.scope }), request }), options),
       describe: (args, options) => run((requestId) => call('readPullRequestLink', { ...args, requestId }), options),
       show: (args) => run((requestId) => call('showPullRequest', { ...args, requestId })),
+      readFailed: (projectId, options) => run((requestId) => call('readFailedRequests', { projectId, requestId }), options),
       subscribe: (listener) => api.onPullRequestsChanged(listener),
     },
   };

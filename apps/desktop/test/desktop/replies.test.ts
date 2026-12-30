@@ -538,7 +538,7 @@ test('overflowing conversations keep space above the composer at the bottom', { 
 
   // Leaving a thread mid-read should keep its position and following mode.
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
-  await page.getByRole('heading', { name: 'Start a conversation' }).waitFor();
+  await page.getByRole('heading', { name: /^What’s next/ }).waitFor();
   await page.locator('[data-thread] [data-row]').first().click();
   await jump.waitFor();
   assert.equal(await log.evaluate((element) => element.scrollTop), 0);

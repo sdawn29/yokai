@@ -127,6 +127,8 @@ function handler(runPullRequestAction: IpcHandlers['runPullRequestAction']): Ipc
     answerAgentApproval: async () => null,
     answerAgentQuestion: async () => null,
     readPullRequests: async () => ({ blocks: [], revision: 1 }),
+    readOpenWork: async () => ({ serverFailed: false }),
+    readFailedRequests: async () => [],
     cancel: async () => null,
     runPullRequestAction,
     readPullRequestLink: async () => null,

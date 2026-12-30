@@ -12,7 +12,22 @@ Press Cmd+N or choose **New thread**. Above the message box, choose:
 
 Pick a model below the box, then send your first message. The thread is created when you send.
 
+To start several, press Cmd+Enter or choose **Start and write another** instead of sending. The thread starts, the box empties and you stay on the page. **Open** above the box goes to the thread you just started. The access level goes back to your default for the next one.
+
 Yokai names the thread from your first words. After the first reply, the agent can write a better title; that is one extra request, and **Settings → General → Thread titles** turns it off.
+
+### Pick up what was left open
+
+Under the box, **Pick up** lists what the project was left with:
+
+- Threads that need you. Choosing one opens it.
+- The dev server, when it stopped by itself. This is the one of the project's own folder, not of a worktree.
+- Your own open pull requests or merge requests whose checks failed, up to three in a project. This needs the same [sign-in](pull-requests.md) as the Pull requests tab.
+- Changes you have not committed, with their line counts. The counts are left out when there are too many files to read, or one that is not text.
+
+Choosing any of the last three writes a message for you to change. Nothing is sent until you send it, and it is set to run in Local, where the changes are. In an empty box, Down goes into the list and Up comes back.
+
+With **No project**, the list covers the five projects you worked in last, and choosing something also chooses its project. It shows at most eight things, and is not there when nothing is open, while you write, on a phone, or when the thread will run on a paired Mac.
 
 ## What the icons mean
 

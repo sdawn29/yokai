@@ -41,8 +41,8 @@ const dialogOpen = () => Boolean(document.querySelector('[role="dialog"][aria-mo
 function usePageShortcuts() {
   const overrides = useShortcuts((state) => state.overrides);
   useEffect(() => {
-    // Deleting a thread shares its key with deleting a line of text, which a page needs.
-    const chords = actionList.flatMap(({ id }) => chordOf(id, overrides) ?? []).filter((chord) => chord.includes('+') && chord !== 'mod+backspace');
+    // Deleting a thread shares its key with deleting a line of text, which a page needs. So does starting a thread with sending a form.
+    const chords = actionList.flatMap(({ id }) => id === 'composer.startAnother' ? [] : chordOf(id, overrides) ?? []).filter((chord) => chord.includes('+') && chord !== 'mod+backspace');
     void pageClient?.call('setPageShortcuts', { chords }).catch(() => {});
   }, [overrides]);
   useEffect(() => pageClient?.subscribe((event) => {

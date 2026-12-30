@@ -229,7 +229,7 @@ test('the thread menu sits before the header panels and reaches the thread from 
   await sidebar.getByRole('region', { name: 'Pinned' }).getByRole('link', { name: 'Renamed thread', exact: true }).waitFor();
 
   await choose('New thread');
-  await page.getByRole('heading', { name: 'Start a conversation' }).waitFor();
+  await page.getByRole('heading', { name: /^What’s next/ }).waitFor();
 });
 
 test('sidebar movement follows the motion preference without delaying focus', { timeout: 30_000 }, async (context) => {
@@ -263,7 +263,7 @@ test('the eyes on a new conversation follow the pointer and blink', { timeout: 4
   const { page } = await launchWorkbench(context);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
-  await page.getByRole('heading', { name: 'Start a conversation' }).waitFor();
+  await page.getByRole('heading', { name: /^What’s next/ }).waitFor();
   const eyes = page.locator('[data-gaze]');
   const mark = (await page.locator('svg:has([data-gaze])').boundingBox())!;
   const middle = { x: mark.x + mark.width / 2, y: mark.y + mark.height / 2 };

@@ -64,6 +64,8 @@ export interface WorkbenchClient {
     add(args: Actions['addProject']['args']): Promise<Project>;
     update(args: Actions['updateProject']['args']): Promise<Project>;
     remove(id: string): Promise<null>;
+    /** What is not committed in it, and whether its dev server stopped by itself. */
+    readOpenWork(projectId: string, options?: RequestOptions): Promise<Actions['readOpenWork']['result']>;
     listSkills(projectId: string, options?: RequestOptions): Promise<Actions['listProjectSkills']['result']>;
     readSkill(args: Omit<Actions['readProjectSkill']['args'], 'requestId'>, options?: RequestOptions): Promise<string>;
   };
@@ -147,6 +149,8 @@ export interface WorkbenchClient {
     describe(args: Omit<Actions['readPullRequestLink']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readPullRequestLink']['result']>;
     /** Turns the tab to a request. False when the tab cannot show it. */
     show(args: Omit<Actions['showPullRequest']['args'], 'requestId'>): Promise<boolean>;
+    /** The person's own requests in a project whose checks failed. */
+    readFailed(projectId: string, options?: RequestOptions): Promise<Actions['readFailedRequests']['result']>;
     /** Called when what the tab shows changed, in some project. */
     subscribe(listener: () => void): () => void;
   };

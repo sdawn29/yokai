@@ -170,6 +170,10 @@ GitHub and GitLab requests are [built in](git-providers.md). Every other service
 
 The composer lists direct `.agents/skills/<name>/SKILL.md` entries from the selected project's registered source folders. The service resolves the project and folder UUIDs and reads only the selected skill file. The renderer previews the returned text and inserts it into the existing draft on request. The normal send path carries the edited text to the current agent and stores it as a regular turn.
 
+## Open work
+
+The new thread page asks for two things about a project, each with only a `projectId`, and shows each as it arrives. `readOpenWork` counts the changed files and lines in its folders and says whether the dev server of its first folder failed; only numbers leave the service. `readFailedRequests` asks the Git host ([contract](git-providers.md#contract)). Without a project, the window asks for the five worked on last, as every read starts Git and may contact a host.
+
 ## Dev server
 
 `DevServers` (`terminal/dev-servers.ts`) runs a project's saved command, `environment.devServer`, once for each folder its threads work in, so the key is the project and the thread's first folder. `service/dev-servers.ts` finds that folder and command for a thread. The contract has `readDevServer`, `startDevServer`, which also restarts, and `stopDevServer`, each with only a `sessionId`, and an event without content, `devServerChanged`, after which a window reads the state again.
