@@ -22,15 +22,16 @@ New threads use the changed list. A thread that has started keeps the folders it
 
 ## Set up an environment
 
-An environment readies the project's [worktrees](worktrees.md) and keeps the commands you run often. Set it in **New project**, or later in **Settings → Projects**, where each field is saved as you leave it. All three parts are optional:
+An environment readies the project's [worktrees](worktrees.md) and keeps the commands you run often. Set it in **New project**, or later in **Settings → Projects**, where each field is saved as you leave it. All four parts are optional:
 
 | Part | What it does |
 |---|---|
+| **Dev server** | The command that starts the project, such as `pnpm dev`, run from the [browser](browser.md#run-the-projects-dev-server) |
 | **Setup script** | Shell commands that run in each new worktree before the agent starts, such as `pnpm install`. The first command that fails stops it |
 | **Files to copy** | Files that Git ignores, such as `.env`, copied from your project folder into each new worktree. Separate several with commas |
-| **Actions** | Up to 16 named commands, such as a dev server. Run one from the play button at the top of a thread |
+| **Actions** | Up to 16 named commands, such as running the tests. Run one from the play button at the top of a thread |
 
-- The setup script and the copied files apply only to worktrees. A thread that runs in **Local** uses your folder as it is.
+- The setup script and the copied files apply only to worktrees, and the dev server gets a port in `$PORT` only there. A thread that runs in **Local** uses your folder as it is.
 - With several folders, the script runs once, in the primary folder. Files are looked for in every folder, and a missing one is skipped.
 - List files, not folders, by their path from the project folder. Up to 32 can be copied. A file the worktree already has is not replaced.
 - The script runs with `sh`, with your login shell's `PATH`, and cannot ask you anything. It may take up to 15 minutes.

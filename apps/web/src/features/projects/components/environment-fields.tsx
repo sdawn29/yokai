@@ -36,12 +36,16 @@ export function EnvironmentFields({ value, disabled = false, onChange, onDone }:
     focus(`[data-add=${next}]`);
   }
   /** Adds the part, or takes it away, from the same place. */
-  const toggle = (key: 'setup' | 'files', name: string) => value[key] === undefined
+  const toggle = (key: 'devServer' | 'setup' | 'files', name: string) => value[key] === undefined
     ? <Button type="button" variant="secondary" data-add={key} disabled={disabled} aria-label={`Add ${name}`}
       onClick={() => { change({ [key]: '' }); focus(`[data-field=${key}]`); }}><PlusIcon size={16} />Add</Button>
     : <IconButton label={`Remove ${name}`} disabled={disabled} onClick={() => remove({ [key]: undefined }, key)}><XIcon size={16} /></IconButton>;
 
   return <ul ref={list} role="list" aria-label="Environment" className="ui-dividers m-0 list-none p-0" onBlur={() => onDone?.(value)}>
+    <Part label="Dev server" description="Starts this project. Worktrees get a free port in $PORT" control={toggle('devServer', 'dev server')}>
+      {value.devServer !== undefined && <Input data-field="devServer" aria-label="Dev server" maxLength={environmentLimits.command} value={value.devServer} disabled={disabled} spellCheck={false} autoComplete="off" placeholder="pnpm dev"
+        className="ui-input min-h-8 w-full px-3 py-1 font-mono! text-xs!" onValueChange={(devServer) => change({ devServer })} />}
+    </Part>
     <Part label="Setup script" description="Runs in each new worktree" control={toggle('setup', 'setup script')}>
       {value.setup !== undefined && <Textarea data-field="setup" aria-label="Setup script" rows={2} maxLength={environmentLimits.setup} value={value.setup} disabled={disabled}
         spellCheck={false} placeholder="pnpm install" className="min-h-0! max-h-40 overflow-y-auto field-sizing-content font-mono! text-xs!" onValueChange={(setup) => change({ setup })} />}
@@ -59,9 +63,9 @@ export function EnvironmentFields({ value, disabled = false, onChange, onDone }:
       {value.actions.length > 0 && <div className="grid gap-2">
         {value.actions.map(({ id, name, command }) => <div key={id} role="group" aria-label={name || 'New action'}
           className="grid min-w-0 grid-cols-[minmax(0,1fr)_--spacing(7)] items-center gap-2 @md:grid-cols-[--spacing(36)_minmax(0,1fr)_--spacing(7)]">
-          <Input data-field={`action-${id}`} aria-label="Action name" placeholder="Dev server" maxLength={environmentLimits.actionName} value={name} disabled={disabled} autoComplete="off"
+          <Input data-field={`action-${id}`} aria-label="Action name" placeholder="Test" maxLength={environmentLimits.actionName} value={name} disabled={disabled} autoComplete="off"
             className="ui-input min-h-8 w-full px-3 py-1" onValueChange={(next) => edit(id, { name: next })} />
-          <Input aria-label="Command" placeholder="pnpm dev" maxLength={environmentLimits.command} value={command} disabled={disabled} spellCheck={false} autoComplete="off"
+          <Input aria-label="Command" placeholder="pnpm test" maxLength={environmentLimits.command} value={command} disabled={disabled} spellCheck={false} autoComplete="off"
             className="ui-input min-h-8 w-full px-3 py-1 font-mono! text-xs! @max-md:row-start-2" onValueChange={(next) => edit(id, { command: next })} />
           <IconButton label={`Remove ${name || 'action'}`} disabled={disabled}
             onClick={() => remove({ actions: value.actions.filter((action) => action.id !== id) }, 'action')}><XIcon size={16} /></IconButton>

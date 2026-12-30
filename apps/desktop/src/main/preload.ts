@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { agentChanged, browserChannels, browserEvent, fullscreenChanged, pullRequestsChanged, terminalOutput, workbenchBridge, workbenchChannels } from '@yokai/workbench-contract/channels';
+import { agentChanged, browserChannels, browserEvent, devServerChanged, fullscreenChanged, pullRequestsChanged, terminalOutput, workbenchBridge, workbenchChannels } from '@yokai/workbench-contract/channels';
 import type { Actions, AgentUpdate, BrowserActions, BrowserApi, BrowserEvent, DesktopApi, TerminalOutput } from '@yokai/workbench-contract';
 import type { Result } from '@yokai/workbench-contract';
 
@@ -13,10 +13,14 @@ function callPage<K extends keyof BrowserActions>(action: K, args: BrowserAction
 
 const browser: BrowserApi = {
   openPage: (args) => callPage('openPage', args),
+  listPages: (args) => callPage('listPages', args),
   goToPage: (args) => callPage('goToPage', args),
   placePage: (args) => callPage('placePage', args),
   runPage: (args) => callPage('runPage', args),
   capturePage: (args) => callPage('capturePage', args),
+  sizePage: (args) => callPage('sizePage', args),
+  pickElement: (args) => callPage('pickElement', args),
+  pageErrors: (args) => callPage('pageErrors', args),
   closePage: (args) => callPage('closePage', args),
   clearBrowsingData: () => callPage('clearBrowsingData', undefined),
   setPageShortcuts: (args) => callPage('setPageShortcuts', args),
@@ -160,6 +164,15 @@ const api: DesktopApi = {
   writeTerminal: (args) => call('writeTerminal', args),
   resizeTerminal: (args) => call('resizeTerminal', args),
   closeTerminal: (args) => call('closeTerminal', args),
+  readDevServer: (args) => call('readDevServer', args),
+  readDevServerOutput: (args) => call('readDevServerOutput', args),
+  startDevServer: (args) => call('startDevServer', args),
+  stopDevServer: (args) => call('stopDevServer', args),
+  onDevServerChanged(listener) {
+    const receive = () => listener();
+    ipcRenderer.on(devServerChanged, receive);
+    return () => ipcRenderer.removeListener(devServerChanged, receive);
+  },
   onTerminalOutput(listener) {
     const receive = (_event: Electron.IpcRendererEvent, value: TerminalOutput) => listener(value);
     ipcRenderer.on(terminalOutput, receive);

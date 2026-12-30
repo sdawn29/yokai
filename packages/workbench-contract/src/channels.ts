@@ -114,15 +114,23 @@ export const workbenchChannels = {
   writeTerminal: 'yokai:writeTerminal',
   resizeTerminal: 'yokai:resizeTerminal',
   closeTerminal: 'yokai:closeTerminal',
+  readDevServer: 'yokai:readDevServer',
+  readDevServerOutput: 'yokai:readDevServerOutput',
+  startDevServer: 'yokai:startDevServer',
+  stopDevServer: 'yokai:stopDevServer',
 } as const satisfies Record<keyof Actions, string>;
 
 /** Between the workbench page and Electron main alone. */
 export const browserChannels = {
   openPage: 'yokai:openPage',
+  listPages: 'yokai:listPages',
   goToPage: 'yokai:goToPage',
   placePage: 'yokai:placePage',
   runPage: 'yokai:runPage',
   capturePage: 'yokai:capturePage',
+  sizePage: 'yokai:sizePage',
+  pickElement: 'yokai:pickElement',
+  pageErrors: 'yokai:pageErrors',
   closePage: 'yokai:closePage',
   clearBrowsingData: 'yokai:clearBrowsingData',
   setPageShortcuts: 'yokai:setPageShortcuts',
@@ -132,5 +140,6 @@ export const browserEvent = 'yokai:browserEvent';
 export const fullscreenChanged = 'yokai:fullscreenChanged';
 export const agentChanged = 'yokai:agentChanged';
 export const terminalOutput = 'yokai:terminalOutput';
+export const devServerChanged = 'yokai:devServerChanged';
 export const pullRequestsChanged = 'yokai:pullRequestsChanged';
 export const workbenchBridge = 'yokai';

@@ -17,6 +17,7 @@ import { projectRemotes } from './project-remotes';
 import { folderTrust, log, preferences, snapshots, storage } from './runtime';
 import { sourceFolder } from '../projects/worktree';
 import type { BrowseRequest, BrowseResult } from '../shared/browse';
+import { agentDevServer } from './dev-servers';
 import { desktopHost, publish, publishToWindow } from './host';
 import type { DesktopState } from './host';
 import { configureExternalProvider, nativeProvider } from './providers';
@@ -60,7 +61,7 @@ export function createAgents(config: Awaited<ReturnType<SettingsStore['load']>>)
   }, {
     ollama: nativeProvider('ollama', config.local.ollama),
     lmstudio: nativeProvider('lmstudio', config.local.lmstudio),
-  }, preferences.get, browse, snapshots);
+  }, preferences.get, browse, snapshots, agentDevServer);
   // A thread's checkout is trusted through the folder it was made from.
   folderTrust.standsFor = (folder) => sourceFolder(folder, agents.worktrees());
 }

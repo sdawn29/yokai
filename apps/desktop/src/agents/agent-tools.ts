@@ -32,6 +32,8 @@ export interface ToolRegistry {
   invoke(id: string, input: Json, signal: AbortSignal, show?: (page: AppPage) => void): Promise<unknown>;
   /** Whether there is a window to browse in. */
   browser?(): boolean;
+  /** Whether the thread has a project, whose dev server it may use. */
+  devServer?(): boolean;
 }
 
 const search = 'yokai.tools.search';

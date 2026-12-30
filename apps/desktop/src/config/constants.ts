@@ -96,6 +96,13 @@ export const lmStudioConfig = {
   defaultPort: 1234,
 } as const;
 
+export const devServerToolLimits = {
+  /** Characters of the newest output an agent is given. */
+  output: 12_000,
+  /** How long starting it waits for an address or a failure. */
+  startMs: 25_000,
+} as const;
+
 export const browserToolLimits = {
   /** Uses of the browser in one turn. Trying out a page takes many small steps. */
   calls: 100,
@@ -106,6 +113,7 @@ export const browserToolLimits = {
   answerMs: 10_000,
   typed: 16_384,
   console: 100,
+  requests: 200,
   pictureWidth: 1280,
 } as const;
 

@@ -23,6 +23,7 @@ Replies render Markdown with tables, callouts, math and highlighted code.
 - A `bash` block has **Run in a new terminal**. It runs at once, so read it first.
 - A `mermaid` block is drawn as a diagram when the reply ends. Zoom, pan, or choose **Expand diagram**.
 - A link to a file opens it in **Files** at its line.
+- A `localhost` link opens in the [browser](browser.md) beside the chat, and a link to a website in your default browser.
 - A picture from the project shows in place. One from the web waits for **Load picture**.
 
 ## Pages and charts

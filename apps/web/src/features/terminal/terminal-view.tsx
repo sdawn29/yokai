@@ -4,7 +4,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import type { ITheme } from '@xterm/xterm';
 import { readableOn, terminalLimits } from '@yokai/workbench-contract';
-import type { TerminalOutput, Theme, WorkspaceTerminalTab } from '@yokai/workbench-contract';
+import type { TerminalOutput, TerminalSlot, Theme } from '@yokai/workbench-contract';
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, Button, Notice, RetryIcon } from '@yokai/ui';
 import { onPhone, workbenchClient } from '../../platform/client';
 import { keyData, terminalKeys, withCtrl } from './keys';
@@ -12,6 +12,7 @@ import type { TerminalKey } from './keys';
 import { usePreferences, useTheme } from '../../app/preferences';
 import { isShortcut, mac, runAction, useHint } from '../shortcuts';
 import { takeFocusRequest } from './focus';
+import { linkLocalAddresses } from './link-provider';
 import { openWithStyles } from './open-with-styles';
 
 /** The Catppuccin Latte colors used for code in light themes. */
@@ -59,7 +60,13 @@ const keyFaces: Record<TerminalKey, ReactNode> = { escape: 'Esc', tab: 'Tab', le
   down: <ArrowDownIcon size={16} />, right: <ArrowRightIcon size={16} /> };
 
 /** One shell of a thread. The shell lives in the desktop process, so leaving this view does not end it. */
-export function TerminalView({ sessionId, slot }: { sessionId: string; slot: WorkspaceTerminalTab }) {
+export function TerminalView({ sessionId, slot, label = 'Terminal', onOpenPage }: {
+  sessionId: string; slot: TerminalSlot; label?: string;
+  /** Opens an address of this computer beside the chat. */
+  onOpenPage?(url: string): void;
+}) {
+  const openPage = useRef(onOpenPage);
+  openPage.current = onOpenPage;
   const host = useRef<HTMLDivElement>(null);
   const restart = useRef(false);
   const [run, setRun] = useState(0);
@@ -95,11 +102,12 @@ export function TerminalView({ sessionId, slot }: { sessionId: string; slot: Wor
       // so the names go before the generic family. Bundling one is a separate decision.
       fontFamily: (getComputedStyle(document.documentElement).getPropertyValue('--font-mono') || 'monospace')
         .replace(/,?\s*monospace\s*$/, ", 'Symbols Nerd Font Mono', 'JetBrainsMono Nerd Font Mono', 'MesloLGS NF', monospace"),
-      // Output must not open links.
+      // A link in the output can say one thing and lead to another, so none of those open.
       linkHandler: { activate: () => {} },
     });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
+    const links = linkLocalAddresses(terminal, () => openPage.current);
     const removeStyles = openWithStyles(terminal, element);
     fit.fit();
     shell.current = { terminal, fit };
@@ -172,6 +180,7 @@ export function TerminalView({ sessionId, slot }: { sessionId: string; slot: Wor
       live = false;
       unsubscribe();
       observer.disconnect();
+      links.dispose();
       input.dispose();
       resized.dispose();
       shell.current = undefined;
@@ -180,7 +189,7 @@ export function TerminalView({ sessionId, slot }: { sessionId: string; slot: Wor
     };
   }, [sessionId, slot, run]);
 
-  return <section aria-label="Terminal" aria-describedby={describedBy} data-terminal={slot} className="flex h-full min-w-0 flex-col bg-canvas"
+  return <section aria-label={label} aria-describedby={describedBy} data-terminal={slot} className="flex h-full min-w-0 flex-col bg-canvas"
     onKeyDown={(event) => {
       // Pressed inside the terminal, its key goes back to the message box.
       if (!isShortcut('side.terminal', event.nativeEvent)) return;

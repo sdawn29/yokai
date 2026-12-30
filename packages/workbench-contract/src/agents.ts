@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { projectId } from './projects';
-import { workspaceBrowserTabs } from './browser';
-import { workspaceTerminalTabs } from './terminal';
+import { browserLimits, elementLimits, workspaceBrowserTabs } from './browser';
+import { devServerTab, workspaceTerminalTabs } from './terminal';
 
 // `response` is only a backstop against a runaway agent: a turn spans many model requests, so it sits well above any one request's output.
 export const agentLimits = { steers: 16, prompt: 8192, response: 4_000_000,proposedPlan: 32768, approvalDetails: 4096, agentApprovalDetails: 65536 } as const;
@@ -37,7 +37,7 @@ export const workspacePaneWidth = { min: 214, max: 1600 } as const;
 /** The side pane can hold several Files tabs, each showing its own file. */
 export const workspaceFilesTabs = ['files', 'files-2', 'files-3', 'files-4', 'files-5', 'files-6', 'files-7', 'files-8'] as const;
 export type WorkspaceFilesTab = (typeof workspaceFilesTabs)[number];
-export const workspacePaneTabs = ['changes', 'subagents', 'requests', ...workspaceFilesTabs, ...workspaceTerminalTabs, ...workspaceBrowserTabs] as const;
+export const workspacePaneTabs = ['changes', 'subagents', 'requests', ...workspaceFilesTabs, ...workspaceTerminalTabs, ...workspaceBrowserTabs, devServerTab] as const;
 export const viewedChangesLimit = 200;
 export function isFilesTab(tab: string | undefined): tab is WorkspaceFilesTab {
   return (workspaceFilesTabs as readonly (string | undefined)[]).includes(tab);
@@ -221,10 +221,14 @@ const agentAttachment = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('image'), name: attachmentName, mimeType: z.enum(imageTypes), thumbnail,
     data: z.string().min(1).max(Math.ceil(attachmentLimits.image / 3) * 4).regex(/^[A-Za-z0-9+/]*={0,2}$/),
+    /** The picture is of this element of a web page. The agent is given the note with it. */
+    element: z.strictObject({ selector: z.string().max(elementLimits.selector), note: z.string().max(elementLimits.note) }).optional(),
   }),
   z.strictObject({
     kind: z.literal('text'), name: attachmentName,
     text: z.string().refine((text) => new TextEncoder().encode(text).length <= attachmentLimits.text),
+    /** The text is what went wrong in a web page or the dev server, which `from` names, or what a dev server that has not failed prints. */
+    errors: z.strictObject({ of: z.enum(['page', 'server', 'output']), from: z.string().max(browserLimits.address), count: z.int().positive() }).optional(),
   }),
 ]);
 export type AgentAttachment = z.infer<typeof agentAttachment>;

@@ -45,19 +45,64 @@ function tail(text: string) {
   return cut.slice(cut.indexOf('\n') + 1);
 }
 
+/** Empties a terminal and puts it back as it started. */
+export const clearScreen = '\u001bc';
+
+/** What one program prints: sent in batches, with the newest kept for a view that opens later. */
+export class PtyOutput {
+  buffer = '';
+  sequence = 0;
+  private pending = '';
+  private paused?: PtyProcess;
+  private timer?: ReturnType<typeof setTimeout>;
+
+  constructor(private readonly send: (event: { sequence: number; data: string }) => void) {}
+
+  add(data: string, pty: PtyProcess) {
+    this.pending += data;
+    if (this.pending.length >= pendingLimit && !this.paused) {
+      this.paused = pty;
+      pty.pause();
+    }
+    this.timer ??= setTimeout(() => this.flush(), flushDelayMs);
+  }
+
+  flush() {
+    this.close();
+    const data = this.pending;
+    if (!data) return;
+    this.pending = '';
+    this.buffer = tail(this.buffer + data);
+    this.send({ sequence: ++this.sequence, data });
+    const { paused } = this;
+    this.paused = undefined;
+    paused?.resume();
+  }
+
+  /** Starts again on an empty screen, in every view that shows it. */
+  restart(data: string) {
+    this.flush();
+    this.buffer = clearScreen + data;
+    this.send({ sequence: ++this.sequence, data: this.buffer });
+  }
+
+  close() {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+}
+
 interface Terminal {
   pty: PtyProcess;
   cols: number;
   rows: number;
-  buffer: string;
-  pending: string;
-  sequence: number;
-  paused: boolean;
-  timer?: ReturnType<typeof setTimeout>;
+  output: PtyOutput;
   exit?: { code: number };
 }
 
 type Target = { sessionId: string; slot: WorkspaceTerminalTab };
+/** The dev server's own tab is not one of these. */
+type Own<Args> = Omit<Args, 'slot'> & Target;
 
 export class Terminals {
   private readonly terminals = new Map<string, Terminal & Target>();
@@ -71,28 +116,28 @@ export class Terminals {
   }) {}
 
   /** Starts the slot's shell, or returns what the running one has printed. */
-  open({ sessionId, slot, cols, rows, restart }: Actions['openTerminal']['args'], cwd: string): Actions['openTerminal']['result'] {
+  open({ sessionId, slot, cols, rows, restart }: Own<Actions['openTerminal']['args']>, cwd: string): Actions['openTerminal']['result'] {
     let terminal = this.find({ sessionId, slot });
     if (terminal?.exit && restart) {
       this.forget(terminal);
       terminal = undefined;
     }
     if (terminal) {
-      this.flush(terminal);
+      terminal.output.flush();
       this.resize({ sessionId, slot, cols, rows });
     } else {
       terminal = this.start({ sessionId, slot }, cols, rows, cwd);
     }
-    return { data: terminal.buffer, sequence: terminal.sequence, ...(terminal.exit ? { exit: terminal.exit } : {}) };
+    return { data: terminal.output.buffer, sequence: terminal.output.sequence, ...(terminal.exit ? { exit: terminal.exit } : {}) };
   }
 
-  write({ sessionId, slot, data }: Actions['writeTerminal']['args']) {
+  write({ sessionId, slot, data }: Own<Actions['writeTerminal']['args']>) {
     const terminal = this.find({ sessionId, slot });
     if (!terminal || terminal.exit) return;
     terminal.pty.write(data);
   }
 
-  resize({ sessionId, slot, cols, rows }: Actions['resizeTerminal']['args']) {
+  resize({ sessionId, slot, cols, rows }: Own<Actions['resizeTerminal']['args']>) {
     const terminal = this.find({ sessionId, slot });
     if (!terminal || terminal.exit || (terminal.cols === cols && terminal.rows === rows)) return;
     terminal.pty.resize(cols, rows);
@@ -100,7 +145,7 @@ export class Terminals {
     terminal.rows = rows;
   }
 
-  close({ sessionId, slot, force }: Actions['closeTerminal']['args']): Actions['closeTerminal']['result'] {
+  close({ sessionId, slot, force }: Own<Actions['closeTerminal']['args']>): Actions['closeTerminal']['result'] {
     const terminal = this.find({ sessionId, slot });
     if (!terminal) return {};
     if (!force && this.busy(terminal)) return { busy: true };
@@ -142,44 +187,26 @@ export class Terminals {
     } catch {
       throw new YokaiError('INTERNAL', 'The shell could not be started.');
     }
-    const terminal: Terminal & Target = { ...target, pty, cols, rows, buffer: '', pending: '', sequence: 0, paused: false };
+    const terminal: Terminal & Target = {
+      ...target, pty, cols, rows, output: new PtyOutput((event) => this.options.publish({ ...target, ...event })),
+    };
     const key = this.key(target);
     this.terminals.set(key, terminal);
     pty.onData((data) => {
       if (this.terminals.get(key) !== terminal) return;
-      terminal.pending += data;
-      if (terminal.pending.length >= pendingLimit && !terminal.paused) {
-        terminal.paused = true;
-        pty.pause();
-      }
-      terminal.timer ??= setTimeout(() => this.flush(terminal), flushDelayMs);
+      terminal.output.add(data, pty);
     });
     pty.onExit(({ exitCode }) => {
       if (this.terminals.get(key) !== terminal) return;
-      this.flush(terminal);
+      terminal.output.flush();
       terminal.exit = { code: exitCode };
-      this.options.publish({ ...target, sequence: ++terminal.sequence, exit: terminal.exit });
+      this.options.publish({ ...target, sequence: ++terminal.output.sequence, exit: terminal.exit });
     });
     return terminal;
   }
 
-  private flush(terminal: Terminal & Target) {
-    clearTimeout(terminal.timer);
-    terminal.timer = undefined;
-    const data = terminal.pending;
-    if (!data) return;
-    terminal.pending = '';
-    terminal.buffer = tail(terminal.buffer + data);
-    const { sessionId, slot } = terminal;
-    this.options.publish({ sessionId, slot, sequence: ++terminal.sequence, data });
-    if (terminal.paused) {
-      terminal.paused = false;
-      terminal.pty.resume();
-    }
-  }
-
   private forget(terminal: Terminal & Target) {
-    clearTimeout(terminal.timer);
+    terminal.output.close();
     this.terminals.delete(this.key(terminal));
     if (!terminal.exit) {
       try {

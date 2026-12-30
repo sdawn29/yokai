@@ -59,7 +59,7 @@ const scenarios = [
   { value: 'failure', label: 'Simulate failure' },
 ];
 
-export function AgentConversation({ session, grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, openFile, viewChanges, openPath, openSubagents, openSummary, summaryOpen, runCommand }: {
+export function AgentConversation({ session, grokAvailable, codexAvailable, claudeAvailable, cursorAvailable, nativeModels, openFile, viewChanges, openPath, openPage, openSubagents, openSummary, summaryOpen, runCommand }: {
   session: AgentSessionView;
   grokAvailable: boolean;
   codexAvailable: boolean;
@@ -70,6 +70,8 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   viewChanges(turnId: string): void;
   /** Opens a file a reply links to. */
   openPath(path: string, line?: number): void;
+  /** Opens an address of this computer beside the chat. Absent where there is no browser. */
+  openPage?(url: string): void;
   openSummary(): void;
   summaryOpen: boolean;
   /** Shows the Subagents tab. */
@@ -112,12 +114,14 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const prompts = useMemo(() => promptHistory(session.turns), [session.turns]);
   const find = useThreadFind(session.turns, log, follow);
   // Every reply reads this, so it stays one object while the callbacks behind it change.
-  const actionsForReplies = useRef({ openPath, runCommand });
-  useLayoutEffect(() => { actionsForReplies.current = { openPath, runCommand }; });
+  const actionsForReplies = useRef({ openPath, openPage, runCommand });
+  useLayoutEffect(() => { actionsForReplies.current = { openPath, openPage, runCommand }; });
   const canRun = Boolean(runCommand);
+  const canBrowse = Boolean(openPage);
   const reply = useMemo(() => ({
     sessionId: session.id,
     openFile: (path: string, line?: number) => actionsForReplies.current.openPath(path, line),
+    ...(canBrowse && { openPage: (url: string) => actionsForReplies.current.openPage!(url) }),
     ...(canRun && { run: (command: string) => actionsForReplies.current.runCommand!(command) }),
   }), [session.id, canRun]);
   const [history] = useState(() => new Map(session.turns.map((turn) => [turn.id, turn.steers?.length ?? 0])));

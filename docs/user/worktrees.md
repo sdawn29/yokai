@@ -17,6 +17,10 @@ The agent, Files, Changes and the terminal all use the copy.
 
 Set up the project's [environment](projects.md#set-up-an-environment) once, and every new worktree gets the files you list and then runs your setup script. The agent starts when it is done. **Cancel** stops it. If it fails or is cancelled, the worktree is removed and your message stays in the box.
 
+## Run its dev server
+
+Each worktree can run the project's [dev server](browser.md#run-the-projects-dev-server) beside the others, on a free port it gets in `$PORT`.
+
 ## Merge the work
 
 1. Commit in the **Changes** tab.

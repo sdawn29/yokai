@@ -7,8 +7,8 @@ import { nextFilesPane } from './files-pane';
 import { instructionsText, withInstructions } from './instructions';
 import { shownView } from './approval-view';
 import type { ApprovalSubject } from './access';
-import type { AgentThread, ApprovalOutcome, ExternalAgentFactory, TurnBrowser } from './adapter';
-import { namesBrowserTool } from './browser-tools';
+import type { AgentThread, ApprovalOutcome, DevServerReport, ExternalAgentFactory, TurnBrowser, TurnDevServer } from './adapter';
+import { namesOwnCall } from './own-calls';
 import { interruptTurn, settleWork } from './history';
 import type { AgentResumeRecord, SavedAgentSession } from './history';
 import { externalText } from './external-text';
@@ -46,8 +46,8 @@ interface Run {
   question?: { id: string; questions: AgentQuestion[]; finish(answers: AgentAnswer[] | null): void };
   /** The agent used the browser, which has to be told when the turn ends. */
   browsed?: true;
-  /** The agent's own reports of its browser calls, which are left out. */
-  browserCalls: Set<string>;
+  /** The agent's own reports of its calls to the browser and the dev server, which are left out. */
+  ownCalls: Set<string>;
   /** What the agent is given in place of the message, when the conversation goes with it. */
   conversation?: string;
   /** What was undone since the last message, for the agent to be told. */
@@ -99,6 +99,10 @@ export class AgentSessions {
     private readonly preferences: () => Preferences = () => defaultPreferences,
     private readonly browse?: (request: BrowseRequest) => Promise<BrowseResult>,
     private readonly snapshots?: Pick<FileSnapshots, 'before' | 'after' | 'prune'>,
+    private readonly devServers?: {
+      read(sessionId: string): Promise<DevServerReport>;
+      start(sessionId: string, command: string, signal: AbortSignal): Promise<DevServerReport>;
+    },
   ) {
     const nativeModels: NativeModels = {};
     for (const provider of nativeAgentProvider.options) {
@@ -833,7 +837,7 @@ export class AgentSessions {
     const startedAt = Date.now();
     // A leading slash is a command, so the agent is told with the message after it.
     const undone = prompt.startsWith('/') ? undefined : session.undone;
-    const run: Run = { id: randomUUID(), controller: new AbortController(), startedTime: performance.now(), browserCalls: new Set(), conversation, undone };
+    const run: Run = { id: randomUUID(), controller: new AbortController(), startedTime: performance.now(), ownCalls: new Set(), conversation, undone };
     this.running.set(sessionId, run);
     this.touch(sessionId);
     this.update(sessionId, (current) => ({
@@ -855,8 +859,9 @@ export class AgentSessions {
     const access: AccessLevel | undefined = this.state.sessions.find(({ id }) => id === sessionId)?.access;
     void this.execute(sessionId, thread, run, {
       prompt, scenario, ...(planMode && { planMode }), ...(access && { access }),
-      ...(attachments && { attachments: attachments.map((file) => file.kind === 'image'
-        ? { kind: file.kind, name: file.name, mimeType: file.mimeType, data: file.data } : file) }),
+      ...(attachments && { attachments: attachments.flatMap((file): AgentAttachment[] => file.kind === 'image'
+        ? [{ kind: file.kind, name: file.name, mimeType: file.mimeType, data: file.data },
+          ...(file.element ? [{ kind: 'text' as const, name: file.name, text: file.element.note }] : [])] : [{ kind: file.kind, name: file.name, text: file.text }]) }),
     }, native, transcriptPrompt);
   }
 
@@ -1188,6 +1193,13 @@ export class AgentSessions {
     };
   }
 
+  private turnDevServer(sessionId: string): TurnDevServer | undefined {
+    const { devServers } = this;
+    const session = this.state.sessions.find(({ id }) => id === sessionId);
+    if (!devServers || !session?.projectId || !isExternalAgent(session.provider)) return undefined;
+    return { read: () => devServers.read(sessionId), start: (command, signal) => devServers.start(sessionId, command, signal) };
+  }
+
   /** Gives the agent's page a tab, and brings it forward when it was just opened. */
   private showPage(sessionId: string, slot: WorkspaceBrowserTab, opened: boolean) {
     const session = this.state.sessions.find(({ id }) => id === sessionId);
@@ -1221,6 +1233,7 @@ export class AgentSessions {
       await thread.run(input, {
         signal,
         browser: this.turnBrowser(sessionId, run),
+        devServer: this.turnDevServer(sessionId),
         recordTurnId: (id) => { run.remoteTurnId = id; },
         enableSteering: (steer) => {
           run.steer = steer;
@@ -1266,9 +1279,9 @@ export class AgentSessions {
         },
         emitTool: (update) => {
           if (signal.aborted) return;
-          // The browser reports its own calls, in the person's words.
-          if (run.browserCalls.has(update.id)) return;
-          if (namesBrowserTool(update)) return void run.browserCalls.add(update.id);
+          // These report themselves, in the person's words.
+          if (run.ownCalls.has(update.id)) return;
+          if (namesOwnCall(update)) return void run.ownCalls.add(update.id);
           this.updateTurn(sessionId, run, (turn) => withTool(turn, update, roots));
         },
         emitText: (chunk) => {

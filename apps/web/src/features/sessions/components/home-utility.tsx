@@ -1,4 +1,4 @@
-import { Button, CollapseIcon, DiffIcon, ExpandIcon, FilesPanelIcon, FolderIcon, GhostIcon, GlobeIcon, PanelRightCloseIcon, PaneTabs, PullRequestIcon, Spinner, StatusLabel, TerminalIcon,
+import { Button, CollapseIcon, DiffIcon, ExpandIcon, FilesPanelIcon, FolderIcon, GhostIcon, GlobeIcon, PanelRightCloseIcon, PaneTabs, PullRequestIcon, ServerIcon, Spinner, StatusLabel, TerminalIcon,
   Toggle, FileTypeIcon, IconButton, Keycaps, SubagentsIcon, XIcon } from '@yokai/ui';
 import type { PaneTab } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
@@ -7,12 +7,13 @@ import { workspace } from '../../../config/constants';
 import { pageClient, usePhone, workbenchClient } from '../../../platform/client';
 import { sampleFiles, samplePreviewUrl } from '../session-preview';
 import { useEffect, useRef, useState } from 'react';
-import { isBrowserTab, isFilesTab, isTerminalTab, workspaceBrowserTabs, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
+import { devServerTab, isBrowserTab, isFilesTab, isTerminalTab, workspaceBrowserTabs, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
 import { PullRequests } from '../../pull-requests';
-import type { AgentSessionView, AgentTurnView, AgentWork, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope, ViewMachine } from '@yokai/workbench-contract';
+import type { Project, AgentSessionView, AgentTurnView, AgentWork, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope, ViewMachine } from '@yokai/workbench-contract';
 import { useHint } from '../../shortcuts';
 import { focusTerminal, TerminalView } from '../../terminal';
 import { AgentWorkPanel } from './agent-work';
+import { DevServerOutput, SetupDialog, useDevServer } from './dev-server';
 import { focusAddress, pageName, usePages, WebPage } from './browser';
 import { PhoneBranch } from './git/phone-branch';
 import { PhoneTabs, PhoneWorkspace } from './phone-workspace';
@@ -71,7 +72,7 @@ const kinds = {
 
 const nameOf = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
 
-export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile, scope, savedFilesPane, turn, earlierTurn, onLatestTurn, onOpenActivity, onActivityHandled, tabs, tab, onPaneChange, onCloseTab, work, elsewhere, projectId, worktree, view: { full, setFull } }: {
+export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile, scope, savedFilesPane, turn, earlierTurn, onLatestTurn, onOpenActivity, onActivityHandled, tabs, tab, onPaneChange, onCloseTab, onOpenPage, work, elsewhere, project, sharing, projectId, worktree, view: { full, setFull } }: {
   view: PaneView;
   onClose(): void;
   activityFile?: ActivitySelection;
@@ -90,8 +91,13 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   tab: WorkspacePaneTab;
   onPaneChange(patch: { tab?: WorkspacePaneTab; tabs?: WorkspacePaneTab[] }): void;
   onCloseTab(tab: WorkspacePaneTab): void;
+  /** Opens an address of this computer in a Browser tab. Absent where there is no browser. */
+  onOpenPage?(url: string): void;
   /** The connection to the paired Mac the thread runs on. Its pull requests are not shown here. */
   elsewhere?: ViewMachine['state'];
+  /** For the dev server: the project, and how many other threads work in the same folder. */
+  project?: Project;
+  sharing: number;
   /** The thread's project, and its own checkout when it has one. */
   projectId?: string;
   worktree?: AgentSessionView['worktree'];
@@ -130,11 +136,14 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   // So do its web pages, which only this window can draw.
   const browses = Boolean(sessionId && pageClient && !elsewhere);
   const pages = usePages((state) => state.pages);
+  const [settingUp, setSettingUp] = useState(false);
+  const dev = useDevServer({ sessionId: browses ? sessionId : undefined, project: worktree?.removed ? undefined : project, shared: sharing, onOpenPage,
+    onShowOutput: () => { focusTerminal(devServerTab); show(devServerTab); }, onEdit: () => setSettingUp(true) });
   const offered = preview ? ['browser', 'files'] as const : browses ? ['subagents', 'browser', 'changes', 'files', 'terminal'] as const
     : sessionId ? ['subagents', 'changes', 'files', 'terminal'] as const : ['changes', 'files'] as const;
   /** The service reads them from the folder on this computer. */
   const requestScope = preview || elsewhere ? undefined : scope;
-  const open = tabs.filter((value) => isFilesTab(value) || (value === 'requests' ? Boolean(requestScope) : value === 'subagents' ? Boolean(sessionId) : isTerminalTab(value) ? Boolean(sessionId) : isBrowserTab(value) ? preview ? value === 'browser' : browses : !preview && value === 'changes'));
+  const open = tabs.filter((value) => isFilesTab(value) || (value === 'requests' ? Boolean(requestScope) : value === 'subagents' ? Boolean(sessionId) : isTerminalTab(value) ? Boolean(sessionId) : isBrowserTab(value) ? preview ? value === 'browser' : browses : value === devServerTab ? Boolean(dev) : !preview && value === 'changes'));
   const active = open.includes(tab) ? tab : open[0];
   // Every Files tab shows through one view, so the tree stays as it is from tab to tab.
   const filesTab = isFilesTab(active) ? active : open.find(isFilesTab) ?? 'files';
@@ -181,14 +190,17 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
     if (value === 'subagents') return { value, content: <AgentWorkPanel sessionId={sessionId!} work={work ?? []} />, ...kinds.subagents };
     if (isTerminalTab(value)) {
       const number = workspaceTerminalTabs.indexOf(value);
-      return { value, content: <TerminalView key={`${value}:${elsewhere}`} sessionId={sessionId!} slot={value} />, icon: kinds.terminal.icon,
+      return { value, content: <TerminalView key={`${value}:${elsewhere}`} sessionId={sessionId!} slot={value} onOpenPage={onOpenPage} />, icon: kinds.terminal.icon,
         label: kinds.terminal.label, ...(number ? { suffix: String(number + 1) } : {}) };
     }
     if (preview && value === 'browser') return { value, content: browser, ...kinds.browser };
     if (isBrowserTab(value)) {
       const page = pages[`${sessionId}:${value}`];
-      return { value, content: <WebPage key={value} sessionId={sessionId!} slot={value} />, label: pageName(page),
+      return { value, content: <WebPage key={value} sessionId={sessionId!} slot={value} dev={dev} />, label: pageName(page),
         icon: page?.loading || page?.agent?.working ? <Spinner /> : kinds.browser.icon };
+    }
+    if (value === devServerTab && dev) {
+      return { value, label: 'Dev server', icon: <ServerIcon size={16} />, content: <DevServerOutput dev={dev} sessionId={sessionId!} onOpenPage={onOpenPage} /> };
     }
     if (!isFilesTab(value)) return { value, content: changes, ...kinds.changes };
     const path = paths[value];
@@ -240,7 +252,9 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
     </PhoneWorkspace>;
   }
 
-  return <PaneTabs label="Open tabs" value={active}
+  // Shown in the page it was asked from, else only started.
+  const from = isBrowserTab(active) ? active : undefined;
+  return <><PaneTabs label="Open tabs" value={active}
     tabs={open.map(pane)}
     onChange={(tab) => onPaneChange({ tab })}
     onClose={onCloseTab}
@@ -253,5 +267,7 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
     </Button> : <>{setFull && <IconButton id="home-utility-full" label="Full view" shortcut={fullHint.text} side="bottom" aria-keyshortcuts={fullHint.aria}
       onClick={(event) => setFull(true, event.detail > 0)}><ExpandIcon size={16} /></IconButton>}
       <IconButton id="home-utility-close" label="Collapse right sidebar" shortcut={closeHint.text} side="bottom" aria-keyshortcuts={closeHint.aria}
-        aria-expanded="true" aria-controls="home-utility" onClick={onClose}><PanelRightCloseIcon size={16} /></IconButton></>} />;
+        aria-expanded="true" aria-controls="home-utility" onClick={onClose}><PanelRightCloseIcon size={16} /></IconButton></>} />
+    {settingUp && dev && <SetupDialog project={dev.project} onClose={() => setSettingUp(false)} onStart={() => dev.start(from)} />}
+  </>;
 }

@@ -24,6 +24,8 @@ export const projectEnvironment = z.strictObject({
   setup: z.string().trim().min(1).max(environmentLimits.setup).optional(),
   /** Copied from each folder that has them, as Git leaves ignored files behind. */
   files: z.array(environmentFile).min(1).max(environmentLimits.files, `Copy up to ${environmentLimits.files} files`).optional(),
+  /** Starts the project, once for each folder threads work in. */
+  devServer: z.string().trim().min(1).max(environmentLimits.command).optional(),
   actions: z.array(z.strictObject({
     name: z.string().trim().min(1).max(environmentLimits.actionName),
     command: z.string().trim().min(1).max(environmentLimits.command),

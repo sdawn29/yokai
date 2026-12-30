@@ -1,2 +1,2 @@
-export { focusAddress, pageName, setPage, usePages } from './pages';
+export { focusAddress, pageName, readPages, setPage, usePages } from './pages';
 export { WebPage } from './web-page';

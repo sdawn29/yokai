@@ -1,4 +1,4 @@
-import type { Actions, AgentView, AgentUpdate, Preferences, PreferencesPatch, Project, TerminalOutput } from '@yokai/workbench-contract';
+import type { Actions, AgentView, AgentUpdate, DevServerState, Preferences, PreferencesPatch, Project, TerminalOutput } from '@yokai/workbench-contract';
 
 export interface RequestOptions {
   signal?: AbortSignal;
@@ -73,6 +73,13 @@ export interface WorkbenchClient {
     resize(args: Actions['resizeTerminal']['args']): Promise<null>;
     close(args: Actions['closeTerminal']['args']): Promise<Actions['closeTerminal']['result']>;
     subscribe(listener: (event: TerminalOutput) => void): () => void;
+  };
+  devServer: {
+    read(sessionId: string): Promise<DevServerState>;
+    readOutput(sessionId: string): Promise<string>;
+    start(sessionId: string): Promise<null>;
+    stop(sessionId: string): Promise<null>;
+    subscribe(listener: () => void): () => void;
   };
   agents: {
     getSnapshot(): Promise<AgentView>;

@@ -7,6 +7,8 @@ import { createContext } from 'react';
 export type ReplyActions = {
   sessionId: string;
   openFile?(path: string, line?: number): void;
+  /** Opens an address of this computer in a Browser tab of the thread. */
+  openPage?(url: string): void;
   /** Runs a command in a new terminal of the thread. Rejects when it cannot. */
   run?(command: string): Promise<void>;
 };
