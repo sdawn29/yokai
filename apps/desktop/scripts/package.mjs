@@ -53,6 +53,8 @@ try {
   // The app with its packages as plain folders, holding no link back to this checkout.
   const app = path.join(work, 'app');
   run('pnpm', '--filter', '@yokai/desktop', 'deploy', '--prod', '--legacy', '--config.node-linker=hoisted', app);
+  // Deploying takes node-pty from pnpm's store again, where its helper may not be executable, and then no terminal opens.
+  run(process.execPath, path.join(app, 'scripts/fix-pty.mjs'));
 
   // Read from here by the background service, which has no Electron to ask.
   const manifest = path.join(app, 'package.json');
