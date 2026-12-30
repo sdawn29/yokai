@@ -154,6 +154,8 @@ const api: DesktopApi = {
   mcp: (args) => call('mcp', args),
   readPullRequests: (args) => call('readPullRequests', args),
   runPullRequestAction: (args) => call('runPullRequestAction', args),
+  readPullRequestLink: (args) => call('readPullRequestLink', args),
+  showPullRequest: (args) => call('showPullRequest', args),
   onPullRequestsChanged(listener) {
     const receive = () => listener();
     ipcRenderer.on(pullRequestsChanged, receive);

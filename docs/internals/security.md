@@ -297,9 +297,10 @@ Saved instructions are added to prompts sent to the chosen provider. Notificatio
 The [Pull requests tab](git-providers.md) acts on GitHub and GitLab with the person's own account, through `gh` and `glab`.
 
 - **Sign-in.** The tools hold it. Yokai never reads, asks for or passes a token: variables such as `GH_TOKEN` are left out of what the tools are started with, so a sign-in that exists only there is not used.
-- **Writes** are a comment, an approval, a revoked approval and a new request. Each needs a press by the person. Approving and revoking bind the request and commit from the service's copy of the screen, not from the window, and approving asks first. A write is never tried again by itself.
+- **Writes** are a comment, an approval, a revoked approval, a merge and a new request. Each needs a press by the person. Approving, revoking and merging bind the request and commit from the service's copy of the screen, not from the window. Approving asks first. Merging asks in its own dialog, drawn in the window, which names the request, its target and whether the branch on the host is deleted; the service keeps what the dialog was about and takes only the method, message and switch from the window. A write is never tried again by itself.
 - **Pushing** and fetching a request's commits run the person's Git with the repository's hooks, so the folder must be trusted. A push names one branch, is never forced and sends no tags. A fetched commit must be the one the host named.
 - **What the host sends** is untrusted text. It is checked and cut to size in the service, drawn as text or cleaned markdown, and its pictures are never fetched.
+- **Background reads.** A thread's open requests are read every minute or every five, without a press, from the host of its folder's `origin`. This starts only after the thread opened a request or, in a worktree, ran a turn. An address in a reply is read only when it belongs to that same project.
 - **What the tools print** as an error can hold addresses or tokens, so it is neither shown nor logged.
 - `origin` decides which host is asked. A repository from someone else can name any host, and opening the tab then has the tool contact it. The tools send a sign-in only to a host the person signed in to.
 - No agent is offered any of this. An agent with a terminal can still run `gh` itself, under its access level.

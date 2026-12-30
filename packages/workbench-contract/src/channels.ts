@@ -109,6 +109,8 @@ export const workbenchChannels = {
   mcp: 'yokai:mcp',
   readPullRequests: 'yokai:readPullRequests',
   runPullRequestAction: 'yokai:runPullRequestAction',
+  readPullRequestLink: 'yokai:readPullRequestLink',
+  showPullRequest: 'yokai:showPullRequest',
   cancel: 'yokai:cancel',
   openTerminal: 'yokai:openTerminal',
   writeTerminal: 'yokai:writeTerminal',

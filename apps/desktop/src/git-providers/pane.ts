@@ -7,6 +7,7 @@ import { fitsJsonBudget } from '../shared/validation';
 import { acts } from './act';
 import { creating } from './create';
 import { createData } from './data';
+import { mergeActions, merges } from './merge';
 import { reviews } from './review';
 import { about, screen } from './screens';
 import type { Place } from './screens';
@@ -16,10 +17,14 @@ import { Screens } from './shown';
 const runsGit: Record<string, GitAction> = { create: { type: 'push' }, submit: { type: 'push' }, review: { type: 'fetch' } };
 const refreshMs = 250;
 
-export function createPullRequests({ agents, changed, trusted, confirm }: {
+export function createPullRequests({ agents, changed, created, outdated, trusted, confirm }: {
   agents: Reviews;
   /** Says that what is shown changed, so an open tab reads it again. */
   changed(): void;
+  /** Says that a request was opened with the form, and in which thread. */
+  created?(folder: string, number: number, thread: string | undefined): void;
+  /** Says that what the host said of a folder is old, as after a write. */
+  outdated?(folder: string): void;
   /** Asks the person to trust the folder when they have not. */
   trusted(folder: string, action: GitAction): Promise<boolean>;
   confirm(question: Confirmation): Promise<boolean>;
@@ -40,24 +45,33 @@ export function createPullRequests({ agents, changed, trusted, confirm }: {
   };
 
   const closing = new AbortController();
-  const data = createData(refresh, closing.signal);
+  const kept = createData(refresh, closing.signal);
+  const data = { ...kept, expire(folder: string) {
+    kept.expire(folder);
+    outdated?.(folder);
+  } };
   const review = reviews(agents, data, refresh);
   const act = acts(data, refresh);
+  const merge = merges(data, refresh);
   const shown = new Screens();
   /** Where the person is, in each project. */
   const places = new Map<string, Place>();
   const place = (folder: string) => places.get(folder) ?? { whose: 'review', tab: 'overview' };
-  const create = creating(agents, refresh, (folder, branch, number) => {
+  const create = creating(agents, refresh, (folder, branch, number, thread) => {
     data.expire(folder);
+    created?.(folder, number, thread);
     // Someone who has left the form is not pulled away from what they are reading.
     if (place(folder).create === branch) places.set(folder, { whose: 'yours', tab: 'overview', open: number, created: number });
   });
 
-  async function press(folder: string, { id, args, values, selected }: ViewActionInput, signal: AbortSignal): Promise<ViewActionResult> {
+  async function press(folder: string, { id, args, values, selected }: ViewActionInput, signal: AbortSignal, thread?: string): Promise<ViewActionResult> {
     const now = place(folder);
-    if (now.open) act.keep(folder, now.open, values);
+    if (now.open) {
+      act.keep(folder, now.open, values);
+      merge.clear(folder, now.open);
+    }
     if (now.create) {
-      const { leave, ...result } = create.action(folder, now.create, id, values);
+      const { leave, ...result } = create.action(folder, now.create, id, values, thread);
       if (leave) places.set(folder, { whose: now.whose, tab: 'overview' });
       return result;
     }
@@ -74,6 +88,7 @@ export function createPullRequests({ agents, changed, trusted, confirm }: {
     if (id === 'show') places.set(folder, { ...now, sha: undefined });
     if (id === 'file' && typeof args === 'string') places.set(folder, { ...now, file: now.file === args ? undefined : args });
     if (!now.open) return {};
+    if (mergeActions.includes(id)) return merge.action(folder, now.open, id, args, values, signal);
     if (['post', 'repost', 'discard', 'approve', 'unapprove'].includes(id)) return act.action(folder, now.open, id, args);
     const facts = id === 'ask' || id === 'agent' ? await about(data, folder, now.open, signal).catch(() => []) : [];
     const { value: { provider } } = await data.open(folder, signal);
@@ -96,10 +111,16 @@ export function createPullRequests({ agents, changed, trusted, confirm }: {
     /** Stops what is being read. What is being sent goes on, since stopping it would not say whether it arrived. */
     close: () => closing.abort(),
 
+    /** Turns the tab to a request, as when a link to it is pressed. */
+    show(folder: string, number: number) {
+      places.set(folder, { whose: place(folder).whose, tab: 'overview', open: number });
+      changed();
+    },
+
     /** Without a folder the screen asks for a project. */
     async view(folder: string | undefined, signal: AbortSignal) {
       const key = folder ?? '';
-      const blocks = await limited(signal, (each) => screen(folder, place(key), each, { data, review, act, create }));
+      const blocks = await limited(signal, (each) => screen(folder, place(key), each, { data, review, act, merge, create }));
       // A host's text can be anything, so a screen is checked before the window gets it.
       const content = viewContent.safeParse({ blocks });
       if (!content.success) throw new YokaiError('INVALID_OUTPUT', 'This screen could not be shown.');
@@ -107,7 +128,7 @@ export function createPullRequests({ agents, changed, trusted, confirm }: {
     },
 
     /** Questions are asked before the time an action has starts. */
-    async action(folder: string | undefined, request: ViewActionRequest, signal: AbortSignal) {
+    async action(folder: string | undefined, request: ViewActionRequest, signal: AbortSignal, thread?: string) {
       const key = folder ?? '';
       const { input, confirmation } = shown.resolve(key, request);
       if (!fitsJsonBudget(input, 126_976)) throw new YokaiError('INVALID_REQUEST', 'This is too much to send at once.');
@@ -115,7 +136,7 @@ export function createPullRequests({ agents, changed, trusted, confirm }: {
       const git = runsGit[input.id];
       if (folder && git && !await trusted(folder, git)) throw new YokaiError('FORBIDDEN', 'Yokai fetches and pushes only in folders you trust.');
       signal.throwIfAborted();
-      const result = viewActionResult.safeParse(await limited(signal, (each) => press(key, input, each)));
+      const result = viewActionResult.safeParse(await limited(signal, (each) => press(key, input, each, thread)));
       if (!result.success) throw new YokaiError('INVALID_OUTPUT', 'This screen could not be shown.');
       const { dialog, ...rest } = result.data;
       if (rest.close) shown.closeDialog(key);

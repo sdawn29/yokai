@@ -2,8 +2,8 @@
 import { loadMcp, onMcpChange, stopMcp } from './mcp';
 import path from 'node:path';
 import { removeLeftoverReviews } from '../projects/review-checkout';
-import { agents, createAgents, desktopState, history, savedHistoryError, relay } from './agents';
-import { pullRequests, reviews } from './git-providers';
+import { agents, createAgents, desktopState, history, savedHistoryError, relay, watchThreads } from './agents';
+import { pullRequests, reviews, threadRequests } from './git-providers';
 import { attachHost } from './host';
 import type { DesktopState, Host } from './host';
 import { launch } from './launch';
@@ -33,10 +33,12 @@ export async function start(): Promise<DesktopState> {
   const savedThreads = history.load();
   const savedProjects = await projects.list().catch(() => undefined);
   createAgents(providers);
+  watchThreads(threadRequests.seen);
   onMcpChange(() => agents.reloadTools());
   void relay.sync().catch(() => log('Paired machines could not be reached.'));
   if (savedHistoryError) agents.setHistoryError(savedHistoryError);
   agents.restore(savedThreads, savedProjects && new Set(savedProjects.map(({ id }) => id)));
+  threadRequests.tick();
   // Never when the threads could not be read, as every copy would look unused.
   if (!savedHistoryError) void agents.pruneSnapshots();
   return desktopState();
@@ -74,6 +76,7 @@ export async function stop() {
   terminals.dispose();
   const serversEnded = devServers.dispose();
   pullRequests.close();
+  threadRequests.close();
   // Its agent is ended and its copy removed before the service goes, but quitting does not hang on it.
   const reviewsClosed = Promise.race([reviews.close(), new Promise((resolve) => { setTimeout(resolve, 5_000).unref(); })]);
   await Promise.allSettled([

@@ -59,6 +59,8 @@ export function acts(data: Data, refresh: () => void) {
       host = at.provider.name;
       await (id === 'approve' ? at.provider.approve(at, number, String(commit), signal) : at.provider.revoke(at, number, signal));
       await known.approvals(number).renew();
+      // It may be what a merge was waiting for.
+      data.expire(folder);
     } catch (error) {
       now.problem = error instanceof WriteProblem && error.why === 'conflict' && id === 'approve' ? 'New commits arrived. Read them, then approve again.'
         : reason(error, host, id === 'approve' ? `${host} refused the approval.` : `${host} refused to revoke the approval.`);

@@ -1,6 +1,6 @@
 # Pull requests on GitHub and GitLab
 
-The **Pull requests** tab shows a project's GitHub pull requests or GitLab merge requests beside the thread. You can read them, have an agent review one, comment, approve, and create a new one from your branch.
+The **Pull requests** tab shows a project's GitHub pull requests or GitLab merge requests beside the thread. You can read them, have an agent review one, comment, approve, merge, and create a new one from your branch.
 
 ## Set up
 
@@ -59,10 +59,43 @@ On GitLab, **Revoke approval** takes it back. GitHub offers no way to take back 
 
 If the host does not answer, Yokai says that the comment or approval may have gone through. Check before you try again.
 
+## Merge
+
+**Merge** is at the bottom of an open request. When it cannot be pressed, the text beside it says why, such as **2 things left** or **Waiting for required checks**; the Overview lists what is in the way.
+
+It opens a dialog that shows what is merged and asks:
+
+- **How**: the methods the project allows, such as squash, a merge commit or a rebase.
+- **Commit title** and **Description**, when squashing.
+- **Delete branch after merging**: the branch on the host. Your local branch stays. If the project always deletes it, the dialog only says so.
+
+Nothing is merged until you choose **Merge** in the dialog. It merges the commit you read: if new commits arrived, nothing is merged and you are asked to read them first. If the host does not answer, choose **Check again** before you retry.
+
+- You need write access to the project.
+- When not every check has passed but the target branch does not require them, you can still merge, and the dialog says so.
+- A branch that merges through a queue has **Open in browser** instead. Yokai does not add to a queue or merge later by itself.
+
+Closing a request without merging is done on GitHub or GitLab.
+
+## Follow a thread's requests
+
+A thread that opened a pull request has a pull request icon at the end of its row in the sidebar, with the number of requests it opened. The color follows the most urgent one:
+
+| Color | Most urgent request |
+|---|---|
+| Red | A check failed |
+| Green | Ready to merge |
+| Blue | Checks are running |
+| Gray | In review, a draft, merged or closed |
+
+Point at the icon to list them all with their state, and choose one to open it beside the thread. Pressing the icon opens the most urgent.
+
+Yokai finds a request when the agent ran `gh pr create` or `glab mr create`, when it used an MCP tool that creates one, and when you used **Create pull request** in the thread. In a [worktree](worktrees.md) it also finds one you opened yourself from the thread's branch, up to a day after the last reply. A request opened by a subagent, or in a project folder other than the first, is not found.
+
+Yokai asks the host again every minute while checks run and every five minutes otherwise, until the request is merged or closed. Archived threads are not asked about. The icon is not shown on a phone, and a thread on a [paired Mac](machines.md) opens its requests in your browser.
+
 ## Create a pull request
 
 On a branch without a request, choose **Create pull request**, or **Create merge request** on GitLab. Your agent drafts the title and description; change what you like, pick the target branch, and choose **Push and create**. Nothing leaves your Mac before that, except what the agent reads to write the draft.
 
 Fetching a request's commits and pushing your branch run your own Git with this project's hooks, so Yokai asks you to [trust the folder](projects.md#trust-a-folder) first.
-
-Merging and closing are done on GitHub or GitLab.

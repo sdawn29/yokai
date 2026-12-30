@@ -10,6 +10,8 @@ export type Request = {
   conflicts?: boolean;
   /** How many files change. Only a request read by itself says. */
   files?: string;
+  /** Once it is merged. Only a request read by itself says. */
+  merged?: { by: string; at: string; commit: string };
   link?: string; labels: string[]; reviewers: string[]; fork: boolean;
 };
 /** How the automatic checks of a commit went, in the host's own word for them. */
@@ -36,7 +38,27 @@ export type Approvals = {
 export type Checks = Check & { failed: string[]; link?: string };
 export type NewRequest = { source: string; target: string; title: string; description: string; draft: boolean };
 
-/** Reads are cut to what is shown. Only the four at the end write, and none is tried again. */
+/** `squash` makes one commit, `merge` keeps them and joins them, and `rebase` adds them to the end. */
+export type MergeMethod = 'squash' | 'merge' | 'rebase';
+export type Merging = {
+  /**
+   * What the host says of a merge now. `optional` can be merged though a check it does not require is not green,
+   * `denied` is a person who may not merge, and `queue` a branch that takes requests through one.
+   */
+  state: 'ready' | 'optional' | 'blocked' | 'running' | 'unknown' | 'denied' | 'queue';
+  /** The commit this was said of. */
+  sha: string;
+  /** The ways it allows here, the usual one first. */
+  methods: MergeMethod[];
+  commits?: number;
+  /** The words it would give the one commit. */
+  title: string; description: string;
+  /** Whether the branch can be deleted with it, or is by the host in any case. */
+  branch: 'ask' | 'deleted' | 'kept';
+};
+export type MergeRequest = { sha: string; method: MergeMethod; title: string; description: string; /** The branch to delete with it. */ remove?: string };
+
+/** Reads are cut to what is shown. Only the five at the end write, and none is tried again. */
 export interface GitProvider {
   readonly id: 'github' | 'gitlab';
   readonly name: string;
@@ -47,6 +69,7 @@ export interface GitProvider {
   readonly mark: string;
   /** Whether an approval can be taken back. */
   readonly revokes: boolean;
+  readonly methods: Record<MergeMethod, string>;
   /** Why the request's commits can be gone from the remote. */
   readonly gone: string;
   /** Where the remote keeps the commits of a request. */
@@ -67,10 +90,17 @@ export interface GitProvider {
   /** The first 100. */
   files(at: Project, number: number, signal: AbortSignal): Promise<Diffs>;
   comments(at: Project, number: number, signal: AbortSignal): Promise<Comments>;
+  /** What a merge needs to be asked about, and whether the host takes it now. */
+  merging(at: Project, number: number, signal: AbortSignal): Promise<Merging>;
   comment(at: Project, number: number, text: string, signal: AbortSignal): Promise<void>;
   /** Approves `sha`, and says `conflict` when the request has moved on from it. */
   approve(at: Project, number: number, sha: string, signal: AbortSignal): Promise<void>;
   revoke(at: Project, number: number, signal: AbortSignal): Promise<void>;
+  /**
+   * Merges `sha`, and says `conflict` when the request has moved on from it.
+   * Returns whether the branch that was to go with it is still there.
+   */
+  merge(at: Project, number: number, request: MergeRequest, signal: AbortSignal): Promise<{ left: boolean }>;
   /** Returns the number of the new request. */
   create(at: Project, request: NewRequest, signal: AbortSignal): Promise<number>;
 }

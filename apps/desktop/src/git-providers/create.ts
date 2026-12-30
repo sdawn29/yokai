@@ -27,12 +27,14 @@ type Form = {
   targetNote?: string;
   /** Stops the draft. */
   controller: AbortController;
+  /** The thread it was sent from. */
+  thread?: string;
 };
 
 const titleLength = 255;
 const descriptionBytes = 8_000;
 
-export function creating(agents: Reviews, refresh: () => void, opened: (folder: string, branch: string, number: number) => void) {
+export function creating(agents: Reviews, refresh: () => void, opened: (folder: string, branch: string, number: number, thread?: string) => void) {
   const forms = new Map<string, Form>();
   const key = (folder: string, branch: string) => `${folder}\n${branch}`;
 
@@ -79,7 +81,7 @@ export function creating(agents: Reviews, refresh: () => void, opened: (folder: 
       const { branch: source, target, title, description, draft: asDraft } = form;
       const made = await project.provider.create(project, { source, target, title, description, draft: asDraft }, signal);
       forms.delete(key(folder, form.branch));
-      opened(folder, form.branch, made);
+      opened(folder, form.branch, made, form.thread);
     } catch (error) {
       form.status = 'ready';
       form.problem = error instanceof WriteProblem
@@ -122,7 +124,7 @@ export function creating(agents: Reviews, refresh: () => void, opened: (folder: 
     },
 
     /** Returns `leave` when the person is done with the form's screen. */
-    action(folder: string, branch: string, id: string, values: Values): ViewActionResult & { leave?: boolean } {
+    action(folder: string, branch: string, id: string, values: Values, thread?: string): ViewActionResult & { leave?: boolean } {
       const form = forms.get(key(folder, branch));
       if (id === 'cancel') {
         form?.controller.abort();
@@ -134,6 +136,7 @@ export function creating(agents: Reviews, refresh: () => void, opened: (folder: 
       if (id === 'submit' && form?.status === 'ready') {
         if (!form.title.trim()) return { message: 'Write a title first.' };
         form.status = 'sending';
+        form.thread = thread;
         form.problem = undefined;
         // Not awaited: a push takes longer than an action may.
         void submit(folder, form);

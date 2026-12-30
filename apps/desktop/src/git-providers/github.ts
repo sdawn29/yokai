@@ -1,5 +1,6 @@
 /** GitHub and GitHub Enterprise, through the person's signed in `gh`. */
-import type { Check, Comments, File, GitProvider, Project, Request, Thread } from './provider';
+import { setTimeout as wait } from 'node:timers/promises';
+import type { Check, Comments, File, GitProvider, MergeMethod, Merging, Project, Request, Thread } from './provider';
 import { WriteProblem } from './provider';
 import { ask, created, parse, readProblem, writeProblem } from './tool';
 import { clip, fits, list, named, number, optional, record, records, string, webLink } from './text';
@@ -15,9 +16,9 @@ async function get(at: Project, endpoint: string, signal: AbortSignal) {
   return parse(answer.out, github, at.host);
 }
 
-/** One POST under the repository, never tried again. `-f` sends text as it is, and `-F` a yes or no. */
-async function send(at: Project, endpoint: string, fields: Record<string, string | boolean>, signal: AbortSignal) {
-  const answer = await ask('gh', ['api', `repos/${at.path}/${endpoint}`, '--hostname', at.host, '--method', 'POST',
+/** One write under the repository, never tried again. `-f` sends text as it is, and `-F` a yes or no. */
+async function send(at: Project, endpoint: string, fields: Record<string, string | boolean>, signal: AbortSignal, method: 'POST' | 'PUT' | 'DELETE' = 'POST') {
+  const answer = await ask('gh', ['api', `repos/${at.path}/${endpoint}`, '--hostname', at.host, '--method', method,
     ...Object.entries(fields).flatMap(([name, value]) => [typeof value === 'string' ? '-f' : '-F', `${name}=${value}`])], signal);
   if (!answer.ok) throw writeProblem(answer, github, at.host);
   return answer.out;
@@ -50,7 +51,7 @@ async function pull(at: Project, number: number, fields: string, signal: AbortSi
 const base = `number title state isDraft url body createdAt updatedAt headRefName headRefOid baseRefName isCrossRepository totalCommentsCount
   author { login } reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }`;
 // Asked for on its own page only: working out conflicts for a whole list is slow.
-const whole = `${base} mergeable changedFiles labels(first: 20) { nodes { name } }`;
+const whole = `${base} mergeable changedFiles mergedAt mergedBy { login } mergeCommit { abbreviatedOid } labels(first: 20) { nodes { name } }`;
 const rollup = 'commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }';
 
 function request(item: Record_): Request {
@@ -58,6 +59,7 @@ function request(item: Record_): Request {
   const description = string(item.body).trim();
   const shown = clip(description, 4096);
   const link = webLink(item.url);
+  const mergedAt = string(item.mergedAt);
   return {
     number: id, title: named(item.title, `#${id}`, 256), author: named(user(item.author), 'ghost'),
     state: item.state === 'MERGED' ? 'merged' : item.state === 'CLOSED' ? 'closed' : 'opened', sha: string(item.headRefOid),
@@ -65,6 +67,7 @@ function request(item: Record_): Request {
     comments: number(item.totalCommentsCount), description: shown, cut: shown !== description, draft: item.isDraft === true,
     ...((item.mergeable === 'CONFLICTING' || item.mergeable === 'MERGEABLE') && { conflicts: item.mergeable === 'CONFLICTING' }),
     ...(typeof item.changedFiles === 'number' && { files: String(item.changedFiles) }), ...(link && { link }),
+    ...(mergedAt && { merged: { at: mergedAt, by: named(user(item.mergedBy), 'ghost'), commit: string(optional(item.mergeCommit).abbreviatedOid).slice(0, 12) } }),
     labels: nodes(item.labels).map(({ name }) => string(name)).filter(Boolean),
     // A team asked for a review has no login.
     reviewers: nodes(item.reviewRequests).map(({ requestedReviewer }) => string(optional(requestedReviewer).login)).filter(Boolean),
@@ -108,8 +111,16 @@ function thread(item: Record_): Thread | undefined {
     ...(path && { file: clip(path, 1024), ...(line && { line }), ...(line && item.diffSide === 'LEFT' && { old: true }) }) };
 }
 
+/** `HAS_HOOKS` is ready too. One that is behind has to take in its target first. */
+const mergeStates: Record<string, Merging['state']> = { CLEAN: 'ready', HAS_HOOKS: 'ready', UNSTABLE: 'optional', UNKNOWN: 'unknown' };
+const mayMerge = new Set(['WRITE', 'MAINTAIN', 'ADMIN']);
+const mergeFields = `defaultBranchRef { name } squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed viewerDefaultMergeMethod deleteBranchOnMerge viewerPermission
+  pullRequest(number: $number) { mergeStateStatus isMergeQueueEnabled headRefOid headRefName isCrossRepository commits { totalCount }
+    viewerMergeHeadlineText(mergeType: SQUASH) viewerMergeBodyText(mergeType: SQUASH) }`;
+
 export const github: GitProvider = {
   id: 'github', name: 'GitHub', tool: 'gh', noun: 'pull request', mark: '#', revokes: false,
+  methods: { squash: 'Squash', merge: 'Merge commit', rebase: 'Rebase' },
   gone: 'GitHub no longer keeps this change.',
   headRef: (id) => `refs/pull/${id}/head`,
 
@@ -177,11 +188,41 @@ export const github: GitProvider = {
     };
   },
 
+  async merging(at, id, signal) {
+    // GitHub works the answer out when it is first asked, which takes a moment.
+    for (let tries = 0; ; tries++) {
+      const answer = await query(at, mergeFields, { number: id }, signal);
+      const item = record(answer.pullRequest);
+      const said = mergeStates[string(item.mergeStateStatus)] ?? 'blocked';
+      if (said === 'unknown' && tries < 3) {
+        await wait(1500, undefined, { signal });
+        continue;
+      }
+      const usual = string(answer.viewerDefaultMergeMethod).toLowerCase();
+      const allowed: MergeMethod[] = [...(answer.squashMergeAllowed === true ? ['squash' as const] : []), ...(answer.mergeCommitAllowed === true ? ['merge' as const] : []),
+        ...(answer.rebaseMergeAllowed === true ? ['rebase' as const] : [])];
+      const source = string(item.headRefName);
+      return {
+        state: !mayMerge.has(string(answer.viewerPermission)) ? 'denied' : item.isMergeQueueEnabled === true ? 'queue' : allowed.length ? said : 'blocked',
+        sha: string(item.headRefOid), methods: allowed.sort((a, b) => Number(b === usual) - Number(a === usual)),
+        commits: number(optional(item.commits).totalCount), title: string(item.viewerMergeHeadlineText), description: string(item.viewerMergeBodyText),
+        // A fork's branch is its owner's, and a default branch is not one to lose.
+        branch: item.isCrossRepository === true || source === string(optional(answer.defaultBranchRef).name) ? 'kept' : answer.deleteBranchOnMerge === true ? 'deleted' : 'ask',
+      };
+    }
+  },
+
   async comment(at, id, text, signal) { await send(at, `issues/${id}/comments`, { body: text }, signal); },
   /** GitHub takes an approval of an older commit, so the newest is asked for first. */
   async approve(at, id, sha, signal) {
     if (string((await pull(at, id, 'headRefOid', signal)).headRefOid) !== sha) throw new WriteProblem('conflict');
     await send(at, `pulls/${id}/reviews`, { event: 'APPROVE', commit_id: sha }, signal);
+  },
+  async merge(at, id, { sha, method, title, description, remove }, signal) {
+    await send(at, `pulls/${id}/merge`, { sha, merge_method: method, ...(method === 'squash' && { commit_title: title, commit_message: description }) }, signal, 'PUT');
+    if (!remove) return { left: false };
+    // It is merged by now, so a branch that stays is no failure of that.
+    return send(at, `git/refs/heads/${remove.split('/').map(encodeURIComponent).join('/')}`, {}, signal, 'DELETE').then(() => ({ left: false }), () => ({ left: true }));
   },
   /** Only a dismissal takes one back, which needs rights over the repository. The screen offers none. */
   async revoke() { throw new WriteProblem('refused'); },

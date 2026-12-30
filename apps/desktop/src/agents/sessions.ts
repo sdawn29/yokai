@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { randomUUID } from 'node:crypto';
-import { plainMentions, defaultPreferences, visualLimits, agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, openPaneTabs, problem, YokaiError, attachmentBytes } from '@yokai/workbench-contract';
-import type { AccessLevel, AgentAnswer, AgentAttachment, AgentQuestion, AgentQuestionRequest, ApprovalView, Actions, AgentModel, AgentModelSettings, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels, Preferences, WorkspaceBrowserTab } from '@yokai/workbench-contract';
+import { plainMentions, defaultPreferences, visualLimits, agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, openPaneTabs, problem, sameRequest, threadRequestLimit, YokaiError, attachmentBytes } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentAnswer, AgentAttachment, AgentQuestion, AgentQuestionRequest, ApprovalView, Actions, AgentModel, AgentModelSettings, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels, Preferences, ThreadRequest, WorkspaceBrowserTab } from '@yokai/workbench-contract';
 import { approvesWithoutAsking } from './access';
 import { nextFilesPane } from './files-pane';
 import { instructionsText, withInstructions } from './instructions';
@@ -347,6 +347,14 @@ export class AgentSessions {
     const { worktree } = this.state.sessions.find(({ id }) => id === sessionId) ?? {};
     if (!worktree || worktree.removed || worktree.branch === branch) return;
     for (const id of this.sharingWorktree(sessionId)) this.update(id, (session) => ({ ...session, worktree: { branch } }));
+  }
+
+  /** What a host now says of a request opened in this thread. */
+  noteRequest(sessionId: string, request: ThreadRequest) {
+    const requests = this.state.sessions.find(({ id }) => id === sessionId)?.requests ?? [];
+    const known = requests.find(({ url }) => sameRequest(url, request.url));
+    if (isDeepStrictEqual(known, request) || (!known && requests.length >= threadRequestLimit)) return;
+    this.update(sessionId, (session) => ({ ...session, requests: known ? requests.map((item) => item === known ? request : item) : [...requests, request] }));
   }
 
   /** Closes the agents in a checkout, then replaces its record with what `change` makes of it. Nothing starts there meanwhile. */

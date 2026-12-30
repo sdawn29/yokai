@@ -23,13 +23,13 @@ import { sampleSessions, sessionThreads } from '../session-preview';
 import type { HomeSessionId } from '../session-preview';
 import { threadCommands, useThreadCommands } from '../thread-commands';
 import type { ThreadCommand } from '../thread-commands';
-import { useNow } from '../use-now';
-import { isAsking, lastLine, threadActivity, threadAge, threadStatus } from '../thread-status';
+import { isAsking, lastLine, threadActivity, threadStatus } from '../thread-status';
 import type { ThreadState } from '../thread-status';
 import { AgentLogo } from './agent-logo';
 import { PhoneThreads } from './phone-threads';
 import { noProject, SidebarOptions } from './sidebar-options';
 import { threadMenuItem } from './thread-menu';
+import { ThreadRequests } from './thread-requests';
 import { callWords } from '../call-groups';
 import { LineCounts } from './tool-row';
 
@@ -82,12 +82,11 @@ interface RowProps {
   session: AgentSessionView;
   current: boolean;
   project?: string;
-  age?: string;
   thread: ReturnType<typeof useThreadCommands>;
 }
 
-/** One line: the status, the name and the age. What the thread is doing is in the card that hovering opens. */
-function ThreadRow({ session, current, project, age, thread }: RowProps) {
+/** One line: the status, the name and the pull requests it opened. What the thread is doing is in the card that hovering opens. */
+function ThreadRow({ session, current, project, thread }: RowProps) {
   const status = threadStatus(session);
   const turn = session.turns.at(-1);
   const last = turn?.response || (turn?.prompt && plainMentions(turn.prompt));
@@ -96,8 +95,9 @@ function ThreadRow({ session, current, project, age, thread }: RowProps) {
   const files = turn?.patches?.length ? turn.patches : changedFiles(turn?.toolCalls ?? []);
   const counted = files.some(({ added }) => added !== undefined);
   const branch = session.worktree?.branch;
+  const requests = session.requests?.length ? session.requests : undefined;
 
-  return <li className="thread-row" data-thread={session.id}>
+  return <li className="thread-row" data-thread={session.id} data-requests={requests ? '' : undefined}>
     <HoverCard delay={450} closeDelay={160}>
       <HoverCardTrigger render={<Link to={paths.home} search={{ session: session.id }} activeOptions={{ exact: true }} data-row=""
         aria-current={current ? 'page' : undefined} aria-description={status?.label} className="section-link section-item w-full">
@@ -105,8 +105,7 @@ function ThreadRow({ session, current, project, age, thread }: RowProps) {
         <span data-title="" className={`min-w-0 flex-1 truncate text-left${status ? ' text-ink' : ''}`}>{session.title}</span>
         {session.machine && <span role="img" aria-label={`On ${session.machine.name}`} title={`On ${session.machine.name}`}
           className="shrink-0 text-subtle"><LaptopIcon size={12} /></span>}
-        {session.movedTo ? <span className="thread-meta">Moved</span> : session.machine?.state === 'offline' ? <span className="thread-meta">Offline</span>
-          : age && <span aria-hidden="true" className="thread-meta">{age}</span>}
+        {session.movedTo ? <span className="thread-meta">Moved</span> : session.machine?.state === 'offline' ? <span className="thread-meta">Offline</span> : null}
       </Link>} />
       <HoverCardContent>
         <div className="grid gap-2 px-3 py-2 text-xs">
@@ -133,6 +132,7 @@ function ThreadRow({ session, current, project, age, thread }: RowProps) {
         items={threadCommands(session).map((command) => threadMenuItem(session, command, thread))}
         onAction={(value) => thread.run(session, value as ThreadCommand)} />
     </span>
+    {requests && <ThreadRequests session={session} requests={requests} />}
   </li>;
 }
 
@@ -239,7 +239,6 @@ export function SessionNavigation(props: NavigationProps) {
 function SidebarNavigation({ sessionId, sessions, projects, projectId, projectsError }: NavigationProps) {
   const navigate = useNavigate();
   const desktop = workbenchClient.mode === 'desktop';
-  const now = useNow();
   const thread = useThreadCommands();
   const sort = useLayout((state) => state.sidebarSort);
   const projectExpansion = useSessionPreview((state) => state.projectExpansion);
@@ -250,10 +249,6 @@ function SidebarNavigation({ sessionId, sessions, projects, projectId, projectsE
   const archived = sessions.filter((session) => session.archived);
   const knownProjects = new Set(projects.map(({ id }) => id));
   const projectName = (session: AgentSessionView) => projects.find(({ id }) => id === session.projectId)?.name;
-  const age = (session: AgentSessionView) => {
-    const at = threadActivity(session);
-    return at === undefined ? undefined : threadAge(at, now);
-  };
   const selected = sessions.find(({ id }) => id === sessionId);
   const activeProjectId = projectId ?? (selected?.projectId && knownProjects.has(selected.projectId) ? selected.projectId : undefined);
   const groupIds = [...projects.map(({ id }) => id), noProject];
@@ -307,7 +302,7 @@ function SidebarNavigation({ sessionId, sessions, projects, projectId, projectsE
   useShortcut('thread.delete', has ? () => onTarget('delete') : undefined);
 
   const row = (session: AgentSessionView) => <ThreadRow key={session.id} session={session} current={session.id === sessionId}
-    project={projectName(session)} age={age(session)} thread={thread} />;
+    project={projectName(session)} thread={thread} />;
   const list = (items: AgentSessionView[], children?: ReactNode) =>
     <ul role="list" className="grid grid-cols-[minmax(0,1fr)] gap-0.5">{items.map(row)}{children}</ul>;
   const samples = desktop ? null : sessionThreads.map((id) => <li key={id}>

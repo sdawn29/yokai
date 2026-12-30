@@ -2,7 +2,7 @@
 import { createCache } from './cache';
 import type { Known, Load } from './cache';
 import { ProviderProblem } from './provider';
-import type { Approvals, Check, Checks, Comments, Diffs, Project, Request } from './provider';
+import type { Approvals, Check, Checks, Comments, Diffs, Merging, Project, Request } from './provider';
 import { ahead, openProject } from './repository';
 
 export type List = {
@@ -55,6 +55,7 @@ export function createData(changed: () => void, closing: AbortSignal) {
         };
       },
       approvals: (id: number) => part<Approvals>(`${own}approvals ${id}`, (signal) => provider.approvals(at, id, signal)),
+      merging: (id: number) => part<Merging>(`${own}merging ${id}`, (signal) => provider.merging(at, id, signal)),
       /** Null when none ran. */
       checks: (id: number) => part<Checks | null>(`${own}checks ${id}`, (signal) => provider.checks(at, id, signal)),
       // Kept for the commit, which never changes. ponytail: the host does not say which commit it answered for,

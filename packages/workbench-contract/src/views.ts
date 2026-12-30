@@ -16,7 +16,7 @@ const link = z.string().max(2048).refine((value) => {
   return !!url && url.protocol === 'https:' && !url.username && !url.password;
 }, 'Expected an https link without credentials');
 /** The window's own glyphs, by what they stand for. */
-const icon = z.enum(['branch', 'checks', 'user', 'folder', 'refresh', 'edit', 'comment', 'clock', 'diff']);
+const icon = z.enum(['branch', 'checks', 'user', 'folder', 'refresh', 'edit', 'comment', 'clock', 'diff', 'merge']);
 const press = z.strictObject({ id, args: json.optional() });
 /** A row that leads to another page says what that page is called and how to leave it, so both work while it loads. */
 const open = press.extend({ page: z.strictObject({ title: longTitle, back: id, link: link.optional() }).optional() });
@@ -28,6 +28,10 @@ const action = z.strictObject({
   confirm: confirmation.optional(), link: link.optional(),
   /** Draws the button as its icon alone; the label is its name and tooltip. */
   icon: icon.optional(),
+  /** Keeps the label beside the icon. */
+  labelled: z.boolean().optional(),
+  /** Shown but not pressable. The words beside it say why. */
+  disabled: z.boolean().optional(),
   /** Scrolls to the block with this id. The service is not called. */
   jump: id.optional(),
 }).refine((item) => !item.link || !item.jump, 'A button opens a link or jumps, not both');
@@ -118,6 +122,8 @@ const leaves = [
       bones: z.enum(['text', 'list', 'comments']).optional(),
     })).max(64).optional(),
     changes: z.boolean().optional(),
+    /** What a switch does, under its label. */
+    description: z.string().max(512).optional(),
   }),
   z.strictObject({
     type: z.literal('diff'), file: z.string().min(1).max(1024), line: z.int().positive().optional(),
