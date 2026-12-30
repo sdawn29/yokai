@@ -11,6 +11,7 @@ Yokai's data folder is `~/Library/Application Support/Yokai`. **Settings → Dat
 | Projects with their environments, threads and search | `workbench/workbench.sqlite` |
 | Provider settings | `workbench/settings.json` |
 | Preferences | `workbench/preferences.json` |
+| Addresses and titles of open [browser](browser.md) tabs | `workbench/browser-pages.json` |
 | MCP servers, without secrets | `mcp-servers.json` |
 | Trusted folders | `trusted-folders.json` |
 | Copies of project files, for [Undo](threads.md#undo-what-an-agent-changed) | `workbench/snapshots` |
@@ -27,6 +28,7 @@ Before and after each turn, Yokai copies the thread's files so that the turn can
 
 - Messages, attachments and whatever an agent reads go to **that agent's provider**, under your account and its policies.
 - After you switch agent, the earlier conversation goes to the new agent's provider only if you choose [Include it](threads.md#switch-agent-or-model).
+- What your project's dev server printed last, when an agent [reads it](browser.md#let-an-agent-use-the-dev-server).
 - Thread titles, summaries and commit messages written by an agent are extra requests to the same provider.
 - MCP servers receive the arguments of calls you approve.
 - Web pages you or an agent open, and pictures you choose to load.

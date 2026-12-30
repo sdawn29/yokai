@@ -20,6 +20,7 @@ import {
 import { searchWorkspaceFiles } from '../projects/workspace-search';
 import { createWorktrees, packWork, removeWorktree, uncommittedFiles, unpackWork, worktreeRoots, worktreeState } from '../projects/worktree';
 import type { Worktree } from '../projects/worktree';
+import { devServerPlace, devServers, pruneDevServers, startDevServer, stopInWorktree } from './dev-servers';
 import { prepareWorktrees } from '../projects/worktree-environment';
 import { shellEnv } from '../terminal/terminals';
 import { programPath } from './login-path';
@@ -39,7 +40,7 @@ import { exportThreads } from '../storage/thread-export';
 import { installedEditors, openInEditor } from './editor';
 import { desktopHost, requireHost, withDialog } from './host';
 import { machines, remote, sshSetup } from './remote-access';
-import { cursorAcp, setupConfig, downloadPages } from '../config/constants';
+import { cursorAcp, devServerToolLimits, setupConfig, downloadPages } from '../config/constants';
 import type { IpcHandlers } from './receive';
 import type { AgentProvider } from '@yokai/workbench-contract';
 import { launch } from './launch';
@@ -151,6 +152,7 @@ const own: IpcHandlers = {
     });
     if (!agreed || quitting) return null;
     busy();
+    await devServers.drop(() => false);
     await agents.deleteMany(agents.snapshot().sessions.map(({ id }) => id), (id) => {
       history.remove(id);
       closePanes(id);
@@ -223,6 +225,7 @@ const own: IpcHandlers = {
   settleMovedThread: async ({ sessionId, to, turns }) => {
     await agents.markMoved(sessionId, to, turns);
     closePanes(sessionId);
+    void pruneDevServers();
     return null;
   },
   moveThread: (args) => relay.move(args, { ...own, name: hostname().replace(/\.local$/, '').slice(0, 80) || 'another Mac' }),
@@ -425,6 +428,7 @@ const own: IpcHandlers = {
     const threads = agents.sharingWorktree(sessionId);
     await exclusive(worktrees.flatMap(({ source, checkout }) => [source, checkout]), async () => {
       // A dev server left running would write into the folder as it goes.
+      if (!agents.runningSessions().some((id) => threads.includes(id))) await stopInWorktree(sessionId);
       await agents.removeWorktree(sessionId, () => { for (const id of threads) terminals.closeSession(id); });
     });
     return null;
@@ -522,8 +526,10 @@ const own: IpcHandlers = {
   updateProject: async ({ id, folderIds, environment }) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
     const saved = environment && await projects.setEnvironment(id, environment);
+    if (environment && !environment.devServer) await devServers.drop(({ projectId }) => projectId !== id);
     if (!folderIds) return saved!;
     const project = await projects.update(id, folderIds, (roots) => agents.keepFolders(id, roots));
+    void pruneDevServers();
     for (const { models } of Object.values(catalogs)) models.delete(id);
     return project;
   },
@@ -531,6 +537,7 @@ const own: IpcHandlers = {
     await projects.remove(id);
     for (const { models } of Object.values(catalogs)) models.delete(id);
     agents.detachProject(id);
+    void pruneDevServers();
     // What was chosen for the project goes with it.
     const { projects: overrides, newThreadProject } = preferences.get();
     if (overrides[id] || newThreadProject === id) {
@@ -583,24 +590,45 @@ const own: IpcHandlers = {
   },
   openTerminal: async (args) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
-    return terminals.open(args, await terminalFolder(args.sessionId));
+    const { slot } = args;
+    if (slot === 'server') return devServers.open(await devServerPlace(args.sessionId), args);
+    return terminals.open({ ...args, slot }, await terminalFolder(args.sessionId));
   },
   writeTerminal: async (args) => {
-    terminals.write(args);
+    const { slot } = args;
+    if (slot === 'server') devServers.write((await devServerPlace(args.sessionId)).key, args.data);
+    else terminals.write({ ...args, slot });
     return null;
   },
   resizeTerminal: async (args) => {
-    terminals.resize(args);
+    const { slot } = args;
+    if (slot === 'server') devServers.resize((await devServerPlace(args.sessionId)).key, args.cols, args.rows);
+    else terminals.resize({ ...args, slot });
     return null;
   },
-  closeTerminal: async (args) => terminals.close(args),
+  // Closing the dev server's tab leaves it running.
+  closeTerminal: async ({ slot, ...args }) => slot === 'server' ? {} : terminals.close({ ...args, slot }),
+  readDevServer: async ({ sessionId }) => devServers.state((await devServerPlace(sessionId)).key),
+  readDevServerOutput: async ({ sessionId }) => devServers.text((await devServerPlace(sessionId)).key, devServerToolLimits.output),
+  startDevServer: async ({ sessionId }) => {
+    if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    await startDevServer(sessionId);
+    return null;
+  },
+  stopDevServer: async ({ sessionId }) => {
+    await devServers.stop((await devServerPlace(sessionId)).key);
+    return null;
+  },
   deleteAgentSession: async ({ sessionId }) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
+    const last = agents.sharingWorktree(sessionId).length === 1;
+    if (last && !agents.runningSessions().includes(sessionId)) await stopInWorktree(sessionId);
     await agents.delete(sessionId, () => {
       history.remove(sessionId);
       // A shell in the worktree would be left in a folder that is gone.
       closePanes(sessionId);
     });
+    void pruneDevServers();
     return null;
   },
   sendAgentPrompt: async (args) => {

@@ -10,7 +10,7 @@ Third-party tools connect over [MCP](mcp.md). GitHub and GitLab are [built in](g
 
 | Area | State |
 |---|---|
-| Workbench | Electron desktop app with threads, projects, Files, Changes, Terminal and a live [browser](architecture.md#browser) shared with agents |
+| Workbench | Electron desktop app with threads, projects, Files, Changes, Terminal, a live [browser](architecture.md#browser) shared with agents, and the project's [dev server](architecture.md#dev-server) |
 | Agents | Claude Code through the Claude Agent SDK, Codex through App Server, Grok Build and Cursor through ACP v1. Completed sessions resume after a restart when the agent kept them and the folders still match |
 | Undo | Files put back to [before a turn](architecture.md#undoing-a-turn), and brought back |
 | Tools | MCP servers through one session registry, shared by all agents, with approval for each call |
@@ -25,6 +25,7 @@ Third-party tools connect over [MCP](mcp.md). GitHub and GitLab are [built in](g
 - **Platforms:** macOS only. Linux is the next one for the service. The [packaged app](../operations/development.md#package-the-app) is for Apple silicon only and does not update itself.
 - **Pull requests:** the `upstream` of a fork, a second folder of a project, replying to or resolving a thread, and merging. The built-in GitHub and GitLab versions are tested with fake tools only.
 - **Browser:** not available to local models or paired devices, and has no file uploads.
+- **Dev server:** one command for each project, and no button on a phone or for a thread on a paired Mac.
 - **Setting up a Mac over SSH** needs the source folder, so a packaged app cannot do it.
 - **Phone:** files, Changes, Git and the terminal, and parts of the native-style layout, have not all been tried on a real phone. Sign-in and tokens have not been tried on a headless Mac.
 

@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { actionSchemas, preferencesSchema, problemSchema } from '@yokai/workbench-contract';
 import type { Actions, Confirmation, ConfirmationIcon, ConfirmationRow, Result } from '@yokai/workbench-contract';
-import { agentChanged, pullRequestsChanged, terminalOutput } from '@yokai/workbench-contract/channels';
+import { agentChanged, devServerChanged, pullRequestsChanged, terminalOutput } from '@yokai/workbench-contract/channels';
 import type { DesktopState, Host } from '../service/host';
 import { browseRequest, browseResult } from './browse';
 
@@ -82,7 +82,7 @@ const state = z.strictObject({
 
 /** The backend publishes on the workbench's channels; between the processes each has a name. */
 export const eventChannels = {
-  requests: pullRequestsChanged, agent: agentChanged, terminal: terminalOutput,
+  requests: pullRequestsChanged, agent: agentChanged, terminal: terminalOutput, server: devServerChanged,
 } as const;
 export type EventName = keyof typeof eventChannels;
 

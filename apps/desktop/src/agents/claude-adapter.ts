@@ -244,7 +244,7 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
       options: {
         ...claudeOptions({ executable, workspace, additionalDirectories }),
         ...(!ephemeral && { systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const,
-          append: yokaiContext({ agent: name, visuals: Boolean(server), browser: Boolean(server && tools?.browser?.()), folders: [workspace, ...additionalDirectories] }) } }),
+          append: yokaiContext({ agent: name, visuals: Boolean(server), browser: Boolean(server && tools?.browser?.()), devServer: Boolean(server && tools?.devServer?.()), folders: [workspace, ...additionalDirectories] }) } }),
         ...permissions,
         ...server,
         ...(sessionId && { resume: sessionId }),

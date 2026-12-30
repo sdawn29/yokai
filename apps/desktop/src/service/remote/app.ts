@@ -14,7 +14,7 @@ import { desktopHost, runWithHost, subscribe } from '../host';
 import type { Host } from '../host';
 import { receive } from '../receive';
 import type { IpcHandlers } from '../receive';
-import { agentChanged, pullRequestsChanged, terminalOutput } from '@yokai/workbench-contract/channels';
+import { agentChanged, devServerChanged, pullRequestsChanged, terminalOutput } from '@yokai/workbench-contract/channels';
 
 import { deviceEvent } from './device-view';
 
@@ -29,7 +29,7 @@ export const installFiles = ['manifest.webmanifest', 'apple-touch-icon.png', 'ic
  */
 const installTags = (icon: Buffer) => '<link rel="manifest" href="/manifest.webmanifest">'
   + `<link rel="apple-touch-icon" href="data:image/png;base64,${icon.toString('base64')}"><meta name="mobile-web-app-capable" content="yes">`;
-const eventNames = [agentChanged, pullRequestsChanged, terminalOutput];
+const eventNames = [agentChanged, pullRequestsChanged, terminalOutput, devServerChanged];
 /** An attachment is the largest thing sent; `receive` holds each operation to its own budget. */
 const bodyBytes = 13 * 1024 * 1024;
 /** A device this far behind is cut off, and reads everything again when it comes back. */

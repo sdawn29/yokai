@@ -37,6 +37,15 @@ test('a thread starts in its own worktree, and deleting it warns about work left
 
   const checkouts = path.join(profile, '.yokai', 'worktrees', path.basename(workspace));
   const [id] = await readdir(checkouts);
+  // Its dev server runs in the copy, on a port of its own.
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Alt+o' : 'Control+Alt+o');
+  await button('Set up dev server').click();
+  await page.getByRole('textbox', { name: 'Command' }).fill(`"${process.execPath}" -e "require('http').createServer((_, r) => r.end(process.cwd())).listen(process.env.PORT, '127.0.0.1', () => console.log('http://127.0.0.1:' + process.env.PORT))"`);
+  await button('Save and start').click();
+  const server = button('Dev server');
+  await server.getByText(/^\d+$/).waitFor({ timeout: 10_000 });
+  const address = `http://127.0.0.1:${await server.innerText()}`;
+  assert.equal(path.basename(await (await fetch(address)).text()), id);
   await writeFile(path.join(checkouts, id!, 'two.txt'), 'two\n');
   await page.locator('#thread-actions').click();
   await page.getByRole('menuitem', { name: 'Delete thread' }).click();
@@ -46,6 +55,7 @@ test('a thread starts in its own worktree, and deleting it warns about work left
   await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
   await confirm.waitFor({ state: 'hidden' });
   assert.deepEqual(await readdir(checkouts), [id]);
+  await assert.rejects(fetch(address), 'The server went with the thread');
 });
 
 test('a worktree is merged, removed and restored from its thread', { timeout: 90_000 }, async (context) => {

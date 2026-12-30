@@ -2,6 +2,7 @@ import { attachmentBytes, attachmentLimits, imageTypes } from '@yokai/workbench-
 import type { AgentAttachment } from '@yokai/workbench-contract';
 
 export interface AttachmentProblem { title: string; text: string }
+export type ErrorAttachment = Extract<AgentAttachment, { kind: 'text' }> & Required<Pick<Extract<AgentAttachment, { kind: 'text' }>, 'errors'>>;
 type Image = Extract<AgentAttachment, { kind: 'image' }>;
 
 const textNames = /\.(txt|md|mdx|json|jsonl|ya?ml|toml|ini|csv|log|diff|patch|[cm]?[jt]sx?|css|scss|html|xml|svg|py|rb|go|rs|java|kt|swift|c|h|cpp|hpp|sh|zsh|sql)$/i;
@@ -79,4 +80,12 @@ export function addAttachments(items: AgentAttachment[], read: (AgentAttachment 
     } else next.push(item);
   }
   return { items: next, problem };
+}
+
+/** Errors of the same page, or of the server, take the place of those already waiting, so none go twice. */
+export function placeErrors(items: AgentAttachment[], added: ErrorAttachment) {
+  const at = items.findIndex((item) => item.kind === 'text' && item.errors && (added.errors.of === 'page' ? item.errors.of === 'page' && item.errors.from === added.errors.from : item.errors.of !== 'page'));
+  if (at < 0) return addAttachments(items, [added]);
+  const { items: rest, problem } = addAttachments(items.filter((_, index) => index !== at), [added]);
+  return problem ? { items, problem } : { items: [...rest.slice(0, at), added, ...rest.slice(at, -1)], problem };
 }

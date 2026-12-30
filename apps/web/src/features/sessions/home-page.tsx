@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { isBrowserTab, isFilesTab, isTerminalTab, openPaneTabs, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
+import { devServerTab, isBrowserTab, isFilesTab, isTerminalTab, openPaneTabs, workspaceBrowserTabs, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
 import type { AgentProvider, AgentSessionView, WorkspaceFilesState, WorkspacePaneTab, WorkspaceScope, WorkspaceTerminalTab } from '@yokai/workbench-contract';
 import { Button, CheckIcon, ChevronDownIcon, Modal, StatusLabel, TerminalIcon, Disclosure, Notice, ConfirmDialog } from '@yokai/ui';
 import { useLayout } from '../../app/layout-state';
@@ -12,7 +12,7 @@ import { pageClient, workbenchClient, onPhone, usePhone } from '../../platform/c
 import { useProjects } from '../projects';
 import { useShortcut } from '../shortcuts';
 import { focusTerminal } from '../terminal';
-import { focusAddress, setPage } from './components/browser';
+import { focusAddress, readPages, setPage, usePages } from './components/browser';
 import { isWaiting } from './components/live-status';
 import { AgentConversation } from './components/agent-conversation';
 import { ThreadActions } from './components/thread-actions';
@@ -304,11 +304,15 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
 
   const terminalSessionId = desktop ? workspaceSessionId : undefined;
   const browses = Boolean(terminalSessionId && pageClient && !agent?.machine);
+  useEffect(() => { if (browses && terminalSessionId) readPages(terminalSessionId); }, [browses, terminalSessionId]);
+  // Threads in Local work in the project's own folder, and so share its dev server.
+  const sharing = agent?.worktree ? 0 : agents.data?.sessions.filter(({ id, projectId: at, worktree, movedTo, archived, machine }) =>
+    id !== agent?.id && at === agent?.projectId && !worktree && !movedTo && !archived && !machine).length ?? 0;
   const offersRequests = desktop && Boolean(scope) && !agent?.machine;
   // The same tabs the pane lists, so a key and a click agree.
   const openTabs = utilityTabs.filter((value) => isFilesTab(value) || (value === 'requests' ? offersRequests
     : value === 'subagents' ? Boolean(terminalSessionId)
-    : isTerminalTab(value) ? Boolean(terminalSessionId) : isBrowserTab(value) ? desktop ? browses : value === 'browser' : desktop && value === 'changes'));
+    : isTerminalTab(value) ? Boolean(terminalSessionId) : isBrowserTab(value) ? desktop ? browses : value === 'browser' : value === devServerTab ? browses && Boolean(sessionProject) && !agent?.worktree?.removed : desktop && value === 'changes'));
   const activeTab = openTabs.includes(utilityTab) ? utilityTab : openTabs[0];
   function stepTab(by: 1 | -1) {
     const next = openTabs[(openTabs.indexOf(activeTab!) + by + openTabs.length) % openTabs.length];
@@ -347,6 +351,21 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
     const target = isBrowserTab(activeTab) ? activeTab : openTabs.find(isBrowserTab) ?? 'browser';
     focusAddress(target);
     addTab(target);
+  }
+  /** Shows an address of this computer: in the tab that has it, else in a blank or new one. */
+  function openLocalPage(url: string) {
+    if (!terminalSessionId) return;
+    const { pages } = usePages.getState();
+    const at = (slot: string) => pages[`${terminalSessionId}:${slot}`];
+    const shown = openTabs.filter(isBrowserTab);
+    const same = shown.find((slot) => at(slot)?.url === url);
+    const slot = same ?? shown.find((value) => at(value)?.url === '') ?? workspaceBrowserTabs.find((value) => !utilityTabs.includes(value))
+      ?? (isBrowserTab(activeTab) ? activeTab : workspaceBrowserTabs.at(-1)!);
+    setPaneError(undefined);
+    // The server may have started since the page failed to open.
+    if (!same || at(same)?.failure) void pageClient?.call('goToPage', { sessionId: terminalSessionId, slot, address: url }).catch((error: unknown) =>
+      setPaneError({ sessionId: terminalSessionId, message: error instanceof Error ? error.message : 'Could not open the page.' }));
+    addTab(slot);
   }
   // A page can open another one, or close itself.
   const pageTabs = useRef<Record<'opened' | 'closed', (slot: WorkspacePaneTab) => void>>({ opened: () => {}, closed: () => {} });
@@ -417,8 +436,8 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       size: workspaceSessionId ? { sessionId: workspaceSessionId, width: savedPane?.width, onCommit: (width) => updateUtility({ width }) } : undefined,
       content: (view) => (sidebarOpen || view.peeking) && <HomeUtility view={view} key={workspaceProjectId ?? (workspaceSessionId && `${workspaceSessionId}:${agent?.projectId ?? agent?.provider}`)}
         elsewhere={agent?.machine?.state} scope={scope} savedFilesPane={savedPane} turn={earlierTurn ?? latestTurn}
-        earlierTurn={Boolean(earlierTurn)} onLatestTurn={() => setViewedTurn(undefined)} onOpenActivity={openActivityFile} tabs={utilityTabs} tab={utilityTab} onPaneChange={(patch) => void updateUtility(patch)} onCloseTab={(closed) => void closeTab(closed)} work={agent?.work}
-        projectId={agent?.projectId} worktree={workspaceSessionId ? agent?.worktree : undefined}
+        earlierTurn={Boolean(earlierTurn)} onLatestTurn={() => setViewedTurn(undefined)} onOpenActivity={openActivityFile} tabs={utilityTabs} tab={utilityTab} onPaneChange={(patch) => void updateUtility(patch)} onCloseTab={(closed) => void closeTab(closed)} onOpenPage={browses ? openLocalPage : undefined} work={agent?.work}
+        project={browses ? sessionProject : undefined} sharing={sharing} projectId={agent?.projectId} worktree={workspaceSessionId ? agent?.worktree : undefined}
         onActivityHandled={onActivityHandled} onLinkedHandled={onLinkedHandled}
         linkedFile={scope && linkedFile?.scope === scope ? linkedFile : undefined} activityFile={agent && activityFile?.request.sessionId === agent.id ? activityFile : undefined}
         onClose={async () => {
@@ -447,7 +466,7 @@ export function HomePage({ sessionId, projectId, draftAgent }: { sessionId: Home
       : sample ? <Conversation key={sample} sessionId={sample} />
       : agent ? <AgentConversation key={agent.id} session={agent} grokAvailable={grokAvailable} cursorAvailable={cursorAvailable}
         codexAvailable={codexAvailable} claudeAvailable={claudeAvailable} nativeModels={agents.data?.nativeModels}
-        openFile={openActivityFile} viewChanges={viewChanges} openPath={openLinkedFile}
+        openFile={openActivityFile} viewChanges={viewChanges} openPath={openLinkedFile} openPage={browses ? openLocalPage : undefined}
         openSubagents={() => addTab('subagents')} openSummary={() => setSummaryOpen(true)} summaryOpen={summaryOpen}
         runCommand={desktop ? (command) => runInTerminal(agent.id, command) : undefined} />
       : <div className="page-content">

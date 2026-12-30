@@ -313,6 +313,25 @@ Codex 0.180.0 asks through `mcpServer/elicitation/request` before a tool that is
 
 A window opened by a page becomes a tab and the opener gets nothing back, so sign-ins that report through a popup may not finish. A tool call of the kind `browse` and an approval of the kind `site` are new in the contract between Macs, so an older Yokai cannot read a thread that has them until it is updated.
 
+## Browser for local development (December 30, 2026)
+
+- **Only this computer's own links open beside the chat.** A website's link still goes to the default browser, where the person is signed in.
+- **Saved tabs load when shown,** not at start, so opening Yokai does not send a request to every site. Electron main keeps them, as it owns the pages and the service holds none of it.
+- **The terminal finds addresses itself** through xterm's link provider rather than its web links addon, which would make every website in the output clickable.
+- **Requests come from `webRequest`,** not the DevTools protocol, which would have to be attached to a page before an agent uses it. The cost is no bodies.
+
+## A managed dev server (December 30, 2026)
+
+The owner asked for what makes the browser useful for building any web app, and chose this first. A server started in a terminal tab was unknown to the rest of Yokai: the browser could not start it, a worktree's took the same port, and no agent could see why a page failed.
+
+- **One command for each project.** A command that starts several servers covers most projects. Several named services would need a list, a port for each and a choice of page.
+- **One server for each folder,** not for each thread. Threads in Local edit the same files, and a second server would fight over the port.
+- **`$PORT` only in worktrees.** Local keeps the port that sign-in callbacks and bookmarks already use.
+- **The address is read from the output,** as no convention says where a server listens. One that prints none has no page to open.
+- **In the browser's row, set up in a dialog.** The mock first had it in the thread's header and in Settings; the owner moved both next to the page they are about.
+- **Agents may read the output and start the saved command.** Reading saves them starting a second server to see an error. The command itself stays the person's.
+- **No restart after a crash.** It would hide the error and could loop.
+
 ## Agents answer from the documentation (December 28, 2026)
 
 `docs/` is split by reader into `user/`, `internals/` and `operations/`, and agents search it with one built-in tool, `yokai_docs`. A tool, rather than text in the briefing, costs a thread nothing until someone asks about Yokai. It reads the files in the checkout, so an answer matches the version that is running and needs no network. Search is SQLite's own full-text index, which `node:sqlite` already provides; embeddings would add a model and a download for a few dozen pages. One tool with two optional inputs, rather than separate search and read tools, keeps the list every agent carries short. Grok Build and Cursor decide for themselves whether to ask before it runs, as for `show_html`.

@@ -34,6 +34,7 @@ export const browserClient: WorkbenchClient = {
     close: desktopOnly,
     subscribe: () => () => {},
   },
+  devServer: { read: desktopOnly, readOutput: desktopOnly, start: desktopOnly, stop: desktopOnly, subscribe: () => () => {} },
   agents: {
     getSnapshot: async () => ({ revision: 0, sessions: [], grokAvailable: false, codexAvailable: false, claudeAvailable: false, cursorAvailable: false }),
     searchConversations: desktopOnly,

@@ -1,13 +1,13 @@
 import catppuccin from '@iconify-json/catppuccin/icons.json';
 import {
-  Archive, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpToLine, Bell, BellOff, Blocks, Brain,
+  AppWindow, Archive, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpToLine, Bell, BellOff, Blocks, Brain,
   Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Circle, CircleCheck, CircleDashed,
   CircleQuestionMark, CircleX, Clock, Columns2, Command, Copy, CornerDownLeft, Download, Ellipsis, Eye, FileDiff,
   FileText, Folder, FolderGit2, FolderOpen, FolderPlus, FolderTree, Folders, Ghost, GitBranch, GitMerge, GitPullRequest, Globe,
   Hand, House, Image, Info, Laptop, Layers, Layers2, List, ListChecks, LockKeyhole, Maximize2,
-  MessageCircle, Minimize2, Monitor, Moon, Move, NotepadText, Palette, PanelLeftClose, PanelLeftOpen,
-  PanelRightClose, PanelRightOpen, Paperclip, Pencil, Pin, Play, Plug, Plus, RefreshCw, Rows2, Search, Settings,
-  Shield, ShieldAlert, SlidersHorizontal, Split, Square, SquareCode, SquarePen, SquareTerminal, Sun, TextWrap,
+  MessageCircle, Minimize2, Monitor, Moon, Move, MoveHorizontal, NotepadText, Palette, PanelLeftClose, PanelLeftOpen,
+  PanelRightClose, PanelRightOpen, Paperclip, Pencil, Pin, Play, Plug, Plus, RefreshCw, RotateCwSquare, Rows2, Search, Settings,
+  Shield, ShieldAlert, SlidersHorizontal, Smartphone, Split, Square, SquareCode, Server, SquareMousePointer, SquarePen, SquareTerminal, Sun, Tablet, TextWrap,
   Trash2, TriangleAlert, Type, Redo2, Undo2, User, Users, Wrench, X, Zap, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -55,6 +55,15 @@ export const ArchiveIcon = lucide(Archive);
 export const CollapseIcon = lucide(Minimize2);
 export const ExpandIcon = lucide(Maximize2);
 export const UndoIcon = lucide(Undo2);
+/** The size a web page is shown at: as wide as its pane, or as another screen. */
+export const FitWidthIcon = lucide(MoveHorizontal);
+export const PhoneIcon = lucide(Smartphone);
+export const TabletIcon = lucide(Tablet);
+export const WindowIcon = lucide(AppWindow);
+export const RotateIcon = lucide(RotateCwSquare);
+/** Part of a web page, chosen by clicking it. */
+export const PickElementIcon = lucide(SquareMousePointer);
+export const ServerIcon = lucide(Server);
 export const RedoIcon = lucide(Redo2);
 export const RetryIcon = lucide(RefreshCw);
 export const DiffIcon = lucide(FileDiff);

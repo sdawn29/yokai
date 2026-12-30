@@ -100,6 +100,13 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
         if (parsed.success) listener(parsed.data);
       }),
     },
+    devServer: {
+      read: (sessionId) => call('readDevServer', { sessionId }),
+      readOutput: (sessionId) => call('readDevServerOutput', { sessionId }),
+      start: (sessionId) => call('startDevServer', { sessionId }),
+      stop: (sessionId) => call('stopDevServer', { sessionId }),
+      subscribe: (listener) => api.onDevServerChanged(listener),
+    },
     agents: {
       getSnapshot: () => call('agentSnapshot', undefined),
       copyReplyCode: (code) => call('copyReplyCode', { code }),

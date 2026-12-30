@@ -333,6 +333,11 @@ lines.on('line', (line) => {
         reply(id, { stopReason: 'end_turn' });
         break;
       }
+      if (text.startsWith('Say ')) {
+        update('\n\n' + text.slice('Say '.length));
+        reply(id, { stopReason: 'end_turn' });
+        break;
+      }
       if (text.startsWith('Browse ')) {
         // Each step is a tool and its input. A ref of `name:Apply` is looked up in what was last read.
         void (async () => {

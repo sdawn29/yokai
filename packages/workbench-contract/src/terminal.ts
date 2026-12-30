@@ -15,7 +15,12 @@ export const terminalLimits = {
   maxRows: 500,
 } as const;
 
-const target = { sessionId: z.uuid(), slot: z.enum(workspaceTerminalTabs) };
+/** The tab with what the dev server prints. It is a terminal whose program Yokai starts and ends. */
+export const devServerTab = 'server';
+const slot = z.enum([...workspaceTerminalTabs, devServerTab]);
+export type TerminalSlot = z.infer<typeof slot>;
+
+const target = { sessionId: z.uuid(), slot };
 const size = {
   cols: z.number().int().min(2).max(terminalLimits.maxColumns),
   rows: z.number().int().min(1).max(terminalLimits.maxRows),

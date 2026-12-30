@@ -20,6 +20,14 @@ pageClient?.subscribe((event) => {
   else if (event.kind === 'closed') setPage(event.sessionId, event.slot, undefined);
 });
 
+/** Names a thread's tabs before their pages load, which each does when it is first shown. */
+export function readPages(sessionId: string) {
+  pageClient?.call('listPages', { sessionId }).then((list) => {
+    const { pages } = usePages.getState();
+    for (const { slot, page } of list) if (!pages[keyOf(sessionId, slot)]) setPage(sessionId, slot, page);
+  }, () => {});
+}
+
 export const usePage = (sessionId: string, slot: string) => usePages(({ pages }) => pages[keyOf(sessionId, slot)]);
 
 /** A tab is named for its page. */

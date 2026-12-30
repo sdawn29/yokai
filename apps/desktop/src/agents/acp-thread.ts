@@ -18,7 +18,7 @@ import { ContextWindowError, reportsContextOverflow } from './context-window';
 import { outputTail } from './tool-output';
 import { about, aboutPage, aboutPath, aboutTool, fields } from './tool-about';
 import { startAgentMcp } from './agent-mcp';
-import { namesBrowserTool } from './browser-tools';
+import { namesOwnCall } from './own-calls';
 import type { ToolRegistry } from './agent-tools';
 import { GrokTurnDiff } from './grok-diff';
 import { grokModelState, grokModeCommands, grokSessionModels } from './grok-models';
@@ -131,8 +131,8 @@ async function permission(
   const uniqueOptionIds = new Set(params.options.map(({ optionId }) => optionId)).size === params.options.length;
   if (!hasDetails || allow.length !== 1 || !deny || !uniqueOptionIds) return reject;
 
-  // Yokai's browser asks about each site itself, so its calls are not asked about twice.
-  if (toolKind !== 'execute' && toolKind !== 'edit' && active.browser && (namesBrowserTool(params.toolCall) || namesBrowserTool({ name: mcpCall(rawInput) }))) {
+  // These tools ask for themselves where they need to, so their calls are not asked about twice.
+  if (toolKind !== 'execute' && toolKind !== 'edit' && (active.browser || active.devServer) && (namesOwnCall(params.toolCall) || namesOwnCall({ name: mcpCall(rawInput) }))) {
     return { outcome: { outcome: 'selected', optionId: allow[0]!.optionId } };
   }
   const { details, kind } = approvalDetails(params.toolCall);
@@ -295,7 +295,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
 
   function brief(): ContentBlock {
     briefed = sessionId;
-    return { type: 'text', text: yokaiContext({ agent: cursor ? 'Cursor' : 'Grok Build', visuals: Boolean(mcp), browser: Boolean(mcp && tools?.browser?.()),
+    return { type: 'text', text: yokaiContext({ agent: cursor ? 'Cursor' : 'Grok Build', visuals: Boolean(mcp), browser: Boolean(mcp && tools?.browser?.()), devServer: Boolean(mcp && tools?.devServer?.()),
       folders: [workspace, ...additionalDirectories] }) };
   }
 

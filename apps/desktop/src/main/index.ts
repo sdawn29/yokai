@@ -15,6 +15,7 @@ import type { BrowserPages } from './browser';
 import { confirmOver } from './confirmation-view';
 import { applyDesktopState, currentTheme, desktopHost } from './desktop-host';
 import { relay } from './ipc';
+import { SavedPages } from './saved-pages';
 import { startService } from './service-process';
 import type { Exit, ServiceProcess } from './service-process';
 
@@ -136,7 +137,7 @@ async function createWindow() {
     },
   });
   window = owner;
-  pages = browserPages(owner);
+  pages = browserPages(owner, new SavedPages(path.join(app.getPath('userData'), 'workbench', 'browser-pages.json')));
   // Before it loads: the page may ask for something that needs the host while it does.
   attach(owner);
   const contents = owner.webContents;

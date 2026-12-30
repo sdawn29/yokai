@@ -6,6 +6,8 @@
 /** Characters of one page the agent is given at a time. */
 export const pageTextLimit = 16_000;
 
+export const quotedText = (text: string, length: number) => text.length > length ? `${text.slice(0, length - 1)}…` : text;
+
 const helpers = String.raw`
 const state = globalThis.yokaiPage ??= { refs: new Map(), names: new WeakMap(), last: 0 };
 const squeeze = (value) => (value ?? '').replace(/\s+/g, ' ').trim();
@@ -112,7 +114,9 @@ export const locateScript = (ref: string) => String.raw`(async () => {${helpers}
   const within = (outer, inner) => { for (let at = inner; at; at = at.parentNode ?? at.host) if (at === outer) return true; return false; };
   const related = hit && (within(target, hit) || within(hit, target) && !hit.matches('dialog,[role=dialog]') || within(element, hit) || [...element.labels ?? []].some((label) => within(label, hit)));
   if (!related) return { name, problem: 'covered', by: hit ? nameOf(hit) || hit.localName : '' };
-  return { name, x, y };
+  // From the edge of what is in view, which a phone may draw smaller than it is laid out.
+  const { scale: zoom, offsetLeft, offsetTop } = visualViewport;
+  return { name, x: x - offsetLeft, y: y - offsetTop, zoom };
 })()`;
 
 /** Gets a field ready to type into, with what it holds selected. A choice is made here, as there is nothing to type. */

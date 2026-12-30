@@ -1,7 +1,7 @@
 /** The browser as agents have it: tools offered over the Yokai MCP server that act on the pages in the thread's side pane. */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { browserLimits, webAddress } from '@yokai/workbench-contract';
+import { browserLimits, pageSizes, webAddress } from '@yokai/workbench-contract';
 import { browserToolLimits as limits } from '../config/constants';
 import { siteOf } from '../shared/browse';
 import type { BrowseAction, BrowseResult } from '../shared/browse';
@@ -20,7 +20,9 @@ const inputs = {
   browser_type: z.strictObject({ ref: refInput, text: z.string().max(limits.typed), submit: z.boolean().optional() }),
   browser_scroll: z.strictObject({ to: z.enum(['up', 'down', 'top', 'bottom']) }),
   browser_picture: z.strictObject({}),
-  browser_console: z.strictObject({}),
+  browser_size: z.strictObject({ size: z.enum(['fit', 'phone', 'tablet', 'desktop']), turned: z.boolean().optional() }),
+  browser_console: z.strictObject({ all: z.boolean().optional() }),
+  browser_requests: z.strictObject({ all: z.boolean().optional() }),
 };
 type ToolName = keyof typeof inputs;
 
@@ -40,28 +42,28 @@ export const browserTools = [
     description: 'Scroll the open page by most of a screen, or to its top or bottom.', inputSchema: object({ to: { type: 'string', enum: ['up', 'down', 'top', 'bottom'] } }, ['to']) },
   { name: 'browser_picture', title: 'Take a picture', annotations: looks,
     description: 'See the part of the open page that is in view, as a picture. Use it to check how something looks; browser_read is better for finding and reading things.', inputSchema: object({}) },
+  { name: 'browser_size', title: 'Change the page size', annotations: looks,
+    description: `Show the open page as wide as a phone (${pageSizes.phone.width}), a tablet (${pageSizes.tablet.width}) or a desktop window (${pageSizes.desktop.width}), to check its layout, or fit it to the side pane again. A phone and a tablet also have touch, no hover, and the user agent of Chrome on Android. It stays until it is changed.`,
+    inputSchema: object({ size: { type: 'string', enum: ['fit', 'phone', 'tablet', 'desktop'] }, turned: { type: 'boolean', description: 'A phone or tablet on its side.' } }, ['size']) },
   { name: 'browser_console', title: 'Read the console', annotations: looks,
-    description: 'Read the warnings and errors the open page has logged.', inputSchema: object({}) },
+    description: 'Read the warnings and errors the open page has logged since it opened.',
+    inputSchema: object({ all: { type: 'boolean', description: 'Everything it logged, not only warnings and errors.' } }) },
+  { name: 'browser_requests', title: 'Read the requests', annotations: looks,
+    description: 'List the network requests of the open page that failed, with method, address and status. Use it when a page does not load its data or a form does not save. Bodies are not included.',
+    inputSchema: object({ all: { type: 'boolean', description: 'Every request it finished, not only those that failed.' } }) },
 ] as const satisfies readonly { name: ToolName; [key: string]: unknown }[];
 
 export const isBrowserTool = (name: string): name is ToolName => Object.hasOwn(inputs, name);
 
-const toolNames = Object.keys(inputs).map((name) => name.replace('_', '[ _]')).join('|');
-/** How agents name a call to one of these: `yokai · browser_open`, `mcp__yokai__browser_open`, `yokai: browser_open`. */
-const ownCall = new RegExp(`^(?:mcp__)?yokai(?:__| · |: |[./-])(?:${toolNames})$`, 'i');
-
-/** Whether an agent's own report of a call is of one of these tools, whose calls Yokai reports and asks about itself. */
-export function namesBrowserTool({ title, name }: { title?: string | null; name?: string | null }) {
-  return [title, name].some((text) => Boolean(text && ownCall.test(text.trim())));
-}
-
 const started: Record<ToolName, string> = {
   browser_open: 'Opening a page', browser_read: 'Reading the page', browser_click: 'Clicking on the page', browser_type: 'Typing on the page',
-  browser_scroll: 'Scrolling the page', browser_picture: 'Taking a picture of the page', browser_console: 'Reading the console',
+  browser_scroll: 'Scrolling the page', browser_picture: 'Taking a picture of the page', browser_size: 'Changing the page size', browser_console: 'Reading the console',
+  browser_requests: 'Reading the requests',
 };
 const missed: Record<ToolName, string> = {
   browser_open: 'Could not open the page', browser_read: 'Could not read the page', browser_click: 'Could not click', browser_type: 'Could not type',
-  browser_scroll: 'Could not scroll', browser_picture: 'Could not take a picture', browser_console: 'Could not read the console',
+  browser_scroll: 'Could not scroll', browser_picture: 'Could not take a picture', browser_size: 'Could not change the page size', browser_console: 'Could not read the console',
+  browser_requests: 'Could not read the requests',
 };
 const shown = (url: string) => url.replace(/^https?:\/\/(?:www\.)?/, '').replace(/\/$/, '').slice(0, 160);
 

@@ -233,18 +233,26 @@ The workbench sends project and folder IDs plus a single skill directory name. T
 
 ## Terminal
 
-The Terminal tab is the one place where the renderer sends text that runs: keystrokes go to a shell with the user's own account and environment. Code that took over the workbench window could therefore run commands as the user. It is limited as follows.
+The Terminal tab is the main place where the renderer sends text that runs: keystrokes go to a shell with the user's own account and environment. Code that took over the workbench window could therefore run commands as the user. It is limited as follows.
 
 - Only the workbench window's main frame can call the operations, under the same checks and size limits as other calls.
 - The renderer names a thread and one of four slots. The service chooses the program from the launch environment and the folder from its own records; no path, program, argument or variable is accepted.
 - Output is drawn as text by xterm.js. Links in output do not open, and escape sequences cannot write the clipboard.
-- Output stays in memory, at most 256 KB per shell. It is not saved, logged or sent to a model. Agents have no access to terminals.
+- Output stays in memory, at most 256 KB per shell. It is not saved, logged or sent to a model. Agents have no access to terminals, except to the output of the [dev server](#dev-server).
 - The shell receives the launch environment without `ELECTRON_*`, `YOKAI_*`, `npm_*` and `NODE_OPTIONS`.
 - The content security policy is unchanged. xterm.js's own style elements are applied as constructed stylesheets while it opens.
 
 A shell is not sandboxed, and a program it leaves running in the background can outlive Yokai.
 
 **Run** on a shell code block in a reply opens a new terminal and runs the block at once, with no further confirmation. The text comes from an agent and may have been steered by what it read, so read it before pressing. The button appears only in a finished reply, and refuses a block holding control characters or marks that reorder text.
+
+## Dev server
+
+A project's dev server is a command the person saved, and runs with their account and without a sandbox. It comes only from the project's settings in the app profile, never from the repository. Starting it names a thread and nothing else; the service finds the command and the folder. It gets the same cleaned environment as a shell, and its output tab has a terminal's limits. A paired device could change and start it, as it can already use a terminal.
+
+- `dev_server_read` gives an agent the state and at most 12,000 characters of the newest output, without asking. The output can hold what the project prints, secrets included, and goes to the agent's provider. It is marked as information, not instructions, which a model may still disregard.
+- `dev_server_start` takes no input. It is approved as a command, so only Full access starts it without a card. The card shows the command, and the start is refused if the saved command has changed since.
+- An agent that can edit the project can change what the command runs, such as a script in `package.json`. The approval is for the command, not for what is behind it.
 
 ## Agent replies
 
@@ -265,6 +273,10 @@ A picture in the thread's folders is read by the service under the file preview 
 Pages in a Browser tab are untrusted. Each runs sandboxed and context isolated, with no Node, no preload and no link to the workbench.
 
 - Every permission a site can ask for is refused: camera, microphone, location, notifications, devices and the rest. Downloads are refused, and a page can go only to http and https addresses. A page may open another tab only just after a click or a key.
+- Open tabs' addresses are kept in the profile, readable only by the person's account, and never one with a user name or password in it. An address can still hold a token a site put there.
+- An agent may read the method, address and status of a page's requests on a site it may use, without headers or bodies. The query of an address on another computer is left out, as it may hold keys.
+- A picked element is the page's own content, marked so for the agent. It is read in a world of Yokai's own, without the values of password and hidden fields, scripts or styles, and goes nowhere until the message is sent.
+- Terminal output can make only this computer's own addresses clickable, and a link goes where its text says. Links hidden behind other text do nothing.
 - Pages share one persistent session, apart from the workbench's. Sign-ins last across threads and restarts until **Clear browsing data**. Yokai never reads cookies or passwords from another browser. The session's files are protected as the rest of the profile is, by the person's account on the Mac.
 - An agent may use a site only after the person allows it, once for each site in each thread. A site is a scheme, host and port; with or without `www.` is the same one, and allowing its http address allows its https one. The answer lasts until Yokai quits. A redirect or a link to another site asks again. A refusal holds for the rest of the turn. Full access does not ask, and this computer's own addresses are never asked about, so an agent can use whatever runs there.
 - The question comes before an agent is told anything of a site, but a link it clicks or a redirect it meets has by then been requested, with the person's cookies.

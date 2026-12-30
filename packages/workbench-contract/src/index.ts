@@ -9,6 +9,7 @@ export { defaultAccessLevel, defaultCommitPrompt, defaultPreferences, preference
 export type { DefaultAccessLevel, Preferences, PreferencesPatch, ProjectOverride } from './preferences';
 export { contrastRatio, createTheme, formatTheme, parseTheme, readableOn, sameTheme, themePresets, toHex, toLch } from './theme';
 export type { Theme, ThemeMode, ThemeSeed } from './theme';
+import { devServerActions } from './dev-server';
 import { terminalActions } from './terminal';
 import type { TerminalOutput } from './terminal';
 import type { BrowserActions, BrowserEvent } from './browser';
@@ -100,10 +101,13 @@ export function problem(error: unknown, fallback: Problem): Problem {
 export const jsonSchema = z.union([z.boolean(), z.record(z.string(), json)]);
 export { configuredModelName, executablePath, localModelPort, localProviderSettings, settingsLimits } from './settings';
 export type { ProviderId, ProviderSetupState, ProviderUpdates, SettingsSnapshot, SetupJobKind, SetupSnapshot } from './settings';
-export { isTerminalTab, terminalLimits, terminalOutputSchema, workspaceTerminalTabs } from './terminal';
-export type { TerminalOutput, WorkspaceTerminalTab } from './terminal';
-export { browserActions, browserEventSchema, browserLimits, isBrowserTab, isLocalAddress, webAddress, workspaceBrowserTabs } from './browser';
-export type { BrowserActions, BrowserEvent, BrowserPage, WorkspaceBrowserTab } from './browser';
+export { devServerTab, isTerminalTab, terminalLimits, terminalOutputSchema, workspaceTerminalTabs } from './terminal';
+export type { TerminalOutput, TerminalSlot, WorkspaceTerminalTab } from './terminal';
+export type { DevServerState } from './dev-server';
+export { localLinks } from './local-links';
+export type { LocalLink } from './local-links';
+export { browserActions, browserEventSchema, browserLimits, elementLimits, isBrowserTab, isLocalAddress, pageErrorLimits, pageSizes, sizeOf, webAddress, workspaceBrowserTabs } from './browser';
+export type { BrowserActions, BrowserEvent, BrowserPage, PageError, PageSize, PageSizeName, PickedElement, WorkspaceBrowserTab } from './browser';
 export { pressedChord } from './chord';
 export type { Chord, KeyPress } from './chord';
 
@@ -120,6 +124,7 @@ const actions = {
   ...preferenceActions,
   ...remoteSchemas,
   ...terminalActions,
+  ...devServerActions,
   /** The Pull requests tab of a project or thread. */
   readPullRequests: { args: z.strictObject({ requestId: z.uuid(), scope: workspaceScope.optional() }), result: viewShown },
   runPullRequestAction: {
@@ -153,6 +158,8 @@ export type DesktopApi = {
   onFullscreenChanged: (listener: (fullscreen: boolean) => void) => () => void;
   onAgentChanged: (listener: (update: AgentUpdate) => void) => () => void;
   onTerminalOutput: (listener: (event: TerminalOutput) => void) => () => void;
+  /** A dev server started, stopped or found its address, in some project. */
+  onDevServerChanged: (listener: () => void) => () => void;
   /** What the Pull requests tab shows changed, in some project. */
   onPullRequestsChanged: (listener: () => void) => () => void;
 };

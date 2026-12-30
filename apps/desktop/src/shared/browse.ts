@@ -13,7 +13,9 @@ export const browseAction = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('type'), ref, text, submit: z.boolean().optional() }),
   z.strictObject({ type: z.literal('scroll'), to: z.enum(['up', 'down', 'top', 'bottom']) }),
   z.strictObject({ type: z.literal('picture') }),
-  z.strictObject({ type: z.literal('console') }),
+  z.strictObject({ type: z.literal('size'), size: z.enum(['fit', 'phone', 'tablet', 'desktop']), turned: z.boolean().optional() }),
+  z.strictObject({ type: z.literal('console'), all: z.boolean().optional() }),
+  z.strictObject({ type: z.literal('requests'), all: z.boolean().optional() }),
 ]);
 export type BrowseAction = z.infer<typeof browseAction>;
 

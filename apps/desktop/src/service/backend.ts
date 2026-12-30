@@ -15,6 +15,7 @@ import { cancelOperations } from './operations';
 import { setup, watchForUpdates } from './provider-settings';
 import { folderTrust, log, preferences, projects, settings, startQuitting, storage } from './runtime';
 import { terminals } from './workspaces';
+import { devServers } from './dev-servers';
 
 export { handlers } from './handlers';
 export { cancelOperations };
@@ -71,11 +72,12 @@ export async function stop() {
   stopMcp();
   detachHost?.();
   terminals.dispose();
+  const serversEnded = devServers.dispose();
   pullRequests.close();
   // Its agent is ended and its copy removed before the service goes, but quitting does not hang on it.
   const reviewsClosed = Promise.race([reviews.close(), new Promise((resolve) => { setTimeout(resolve, 5_000).unref(); })]);
   await Promise.allSettled([
-    reviewsClosed, cancelOperations(true), setup.dispose().then(() => settings.flush()),
+    reviewsClosed, serversEnded, cancelOperations(true), setup.dispose().then(() => settings.flush()),
     preferences.flush(), remote.close(), relay.close(),
   ]);
   save();

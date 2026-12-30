@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -8,8 +12,10 @@ import { approvesWithoutAsking } from '../src/agents/access';
 import type { ApprovalSubject } from '../src/agents/access';
 import type { TurnContext } from '../src/agents/adapter';
 import { startAgentMcp } from '../src/agents/agent-mcp';
-import { browserTools, callBrowserTool, namesBrowserTool } from '../src/agents/browser-tools';
+import { browserTools, callBrowserTool } from '../src/agents/browser-tools';
+import { namesOwnCall } from '../src/agents/own-calls';
 import { yokaiContext } from '../src/agents/yokai-context';
+import { SavedPages } from '../src/main/saved-pages';
 import { sitesAllowedBy, siteOf } from '../src/shared/browse';
 import type { BrowseAction, BrowseResult } from '../src/shared/browse';
 
@@ -40,8 +46,34 @@ test('a site is asked about unless the thread has full access', () => {
 });
 
 test('an agent’s own report of a browser call is known by its whole name', () => {
-  for (const title of ['yokai__browser_open', 'mcp__yokai__browser_read', 'yokai · browser_click', 'yokai: browser_type']) assert.ok(namesBrowserTool({ title }), title);
-  for (const title of ['browser_open', 'yokai__browser_open; rm -rf /', 'evil: yokai: browser_open', 'yokai__show_html', 'yokai__browser_launch', '']) assert.ok(!namesBrowserTool({ title }), title);
+  for (const title of ['yokai__browser_open', 'mcp__yokai__browser_read', 'yokai · browser_click', 'yokai: browser_type', 'mcp__yokai__dev_server_start']) assert.ok(namesOwnCall({ title }), title);
+  for (const title of ['browser_open', 'yokai__browser_open; rm -rf /', 'evil: yokai: browser_open', 'yokai__show_html', 'yokai__browser_launch', '']) assert.ok(!namesOwnCall({ title }), title);
+});
+
+test('open pages are saved for the next start, and nothing unsafe is', (context) => {
+  const folder = mkdtempSync(path.join(tmpdir(), 'yokai-pages-'));
+  context.after(() => rmSync(folder, { recursive: true, force: true }));
+  const file = path.join(folder, 'workbench', 'browser-pages.json');
+  const [one, two] = [randomUUID(), randomUUID()];
+  const pages = new SavedPages(file);
+  pages.set({ sessionId: one, slot: 'browser', url: 'http://localhost:5173/', title: 'Shop' });
+  pages.set({ sessionId: one, slot: 'browser-2', url: 'https://example.com/', title: '' });
+  pages.set({ sessionId: two, slot: 'browser', url: 'https://example.com/', title: 'Example' });
+  pages.set({ sessionId: two, slot: 'browser-3', url: 'https://me:secret@example.com/', title: '' });
+  pages.remove(one, 'browser-2');
+  pages.flush();
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /secret/);
+  const next = new SavedPages(file);
+  assert.deepEqual(next.of(one), [{ sessionId: one, slot: 'browser', url: 'http://localhost:5173/', title: 'Shop' }]);
+  // A page that moved to an address that is not kept must not return as the one before it.
+  next.set({ sessionId: one, slot: 'browser', url: 'https://me:secret@example.com/', title: '' });
+  assert.deepEqual(next.of(one), []);
+  next.remove(two);
+  next.flush();
+  assert.deepEqual(new SavedPages(file).of(two), []);
+  writeFileSync(file, '{"version":1,"pages":[{"url":"file:///etc/passwd"}]}');
+  assert.deepEqual(new SavedPages(file).of(one), []);
 });
 
 /** A turn whose pages give these answers in order. */

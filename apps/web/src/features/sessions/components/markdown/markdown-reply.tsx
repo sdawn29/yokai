@@ -3,6 +3,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { toJsxRuntime } from 'hast-util-to-jsx-runtime';
 import type { Components } from 'hast-util-to-jsx-runtime';
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
+import { isLocalAddress } from '@yokai/workbench-contract';
 import { CheckIcon, ChevronRightIcon, FileTypeIcon, InfoIcon, TriangleAlertIcon, PlainButton } from '@yokai/ui';
 import { workbenchClient } from '../../../../platform/client';
 import { useStreamedText } from '../streamed-text';
@@ -18,7 +19,7 @@ import { parseMarkdown } from './parse';
 
 function ReplyLink({ href, id, children }: { href?: string; id?: string; children?: ReactNode }) {
   const [failed, setFailed] = useState(false);
-  const openFile = use(ReplyContext)?.openFile;
+  const { openFile, openPage } = use(ReplyContext) ?? {};
   if (href?.startsWith('#')) return <a id={id} href={href} onClick={(event) => {
     event.preventDefault();
     const fragment = href.slice(1);
@@ -30,6 +31,7 @@ function ReplyLink({ href, id, children }: { href?: string; id?: string; childre
   if (url && (url.protocol === 'http:' || url.protocol === 'https:') && !url.username && !url.password) return <>
     <a href={url.href} onClick={(event) => {
       event.preventDefault();
+      if (openPage && isLocalAddress(url.href)) return openPage(url.href);
       void workbenchClient.agents.openReplyLink(url.href).then(() => setFailed(false), () => setFailed(true));
     }}>{children}</a>
     {failed && <span role="status" className="ms-1 text-xs text-muted">Could not open link.</span>}

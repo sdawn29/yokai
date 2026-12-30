@@ -9,6 +9,7 @@ import { useFileMentions } from '../data/use-file-mentions';
 import { stepHistory } from '../data/prompt-history';
 import { addAttachments, readAttachments } from '../data/read-attachments';
 import type { AttachmentProblem } from '../data/read-attachments';
+import { AttachmentTextDialog } from './attachment-text-dialog';
 import { AttachmentList } from './attachment-list';
 import { isShortcut, useHint, useShortcut } from '../../shortcuts';
 import { AccessSelect } from './access-select';
@@ -151,6 +152,8 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
     review.onStart();
   };
   const items = attachments?.items ?? [];
+  const [readingAt, setReadingAt] = useState<number>();
+  const read = readingAt === undefined ? undefined : items[readingAt];
   const previousCount = useRef(items.length);
   useLayoutEffect(() => {
     const start = previousCount.current;
@@ -250,7 +253,8 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
           <div ref={setSurface} className="composer-box ui-squircle ui-focus-proxy relative rounded-surface bg-raised">
             {review?.plan}
             {items.length > 0 && <div className="px-2 pt-2">
-              <AttachmentList items={items.map((item) => ({ kind: item.kind, name: item.name, size: attachmentBytes(item), ...(item.kind === 'image' && { thumbnail: item.thumbnail }) }))}
+              <AttachmentList items={items.map((item) => ({ kind: item.kind, name: item.name, size: attachmentBytes(item), ...(item.kind === 'image' && { thumbnail: item.thumbnail, selector: item.element?.selector }), ...(item.kind === 'text' && { errorsFrom: item.errors?.from, output: item.errors?.of === 'output' }) }))}
+                onOpen={setReadingAt}
                 onRemove={(index) => {
                   setProblem(undefined);
                   attachments!.onChange((current) => current.filter((_, at) => at !== index));
@@ -345,5 +349,10 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
       </form>
       </SlashMenu>
     </section>
+    {/* Outside the form, which would take its Save for sending. */}
+    {read?.kind === 'text' && <AttachmentTextDialog name={read.name} text={read.text} onClose={() => setReadingAt(undefined)} onSave={(text) => {
+      attachments!.onChange((current) => current.map((item) => item === read ? { ...read, text } : item));
+      setReadingAt(undefined);
+    }} />}
   </div>;
 }
