@@ -68,6 +68,7 @@ function handler(runPullRequestAction: IpcHandlers['runPullRequestAction']): Ipc
     openTerminal: async () => assert.fail('Unexpected terminal start'),
     writeTerminal: async () => assert.fail('Unexpected terminal input'),
     resizeTerminal: async () => assert.fail('Unexpected terminal resize'),
+    clearTerminal: async () => assert.fail('Unexpected terminal clear'),
     closeTerminal: async () => assert.fail('Unexpected terminal close'),
     readDevServer: async () => assert.fail('Unexpected dev server read'),
     readDevServerOutput: async () => assert.fail('Unexpected dev server output read'),

@@ -1994,6 +1994,30 @@ test('a thread keeps what was attached, not the files', async (context) => {
   assert.throws(() => sessions.send({ sessionId: mock, prompt: 'No', scenario: 'reply', attachments: [notes] }), { code: 'INVALID_INPUT' });
 });
 
+test('terminal output is explained to the agent and stays with the thread, up to its last 32,768 characters', async (context) => {
+  const inputs: { attachments?: AgentAttachment[] }[] = [];
+  const fake = () => ({ async run(input: { attachments?: AgentAttachment[] }) { inputs.push(input); }, close() {} });
+  const sessions = new AgentSessions(fake, (snapshot) => { agentSnapshotSchema.parse(snapshot); }, { claude: fake });
+  context.after(() => sessions.stopAll());
+  const sessionId = sessions.create('claude', [tmpdir()]);
+  const text = `first\n${'x'.repeat(40_000)}\nlast`;
+  sessions.send({ sessionId, prompt: 'Fix this error', scenario: 'reply', attachments: [
+    { kind: 'text', name: 'pnpm test', text, terminal: { command: 'pnpm test', code: 1 } },
+    { kind: 'text', name: 'Terminal output', text: 'ready', terminal: {} },
+  ] });
+  const session = () => sessions.snapshot().sessions[0]!;
+  await waitFor(() => session().turns[0]!.status === 'completed');
+  assert.deepEqual(inputs[0]!.attachments!.map((file) => file.kind === 'text' && file.text), [
+    `This is output from the user's terminal.\nCommand: pnpm test\nIt failed with exit code 1.\n\n${text}`,
+    "This is output from the user's terminal.\n\nready",
+  ]);
+  const [saved] = parseStoredThreads([storedThread(session())]);
+  const [failed, plain] = saved!.turns[0]!.attachments!;
+  assert.equal(failed!.terminal!.text, text.slice(-32_768));
+  assert.deepEqual({ ...failed!.terminal, text: '' }, { command: 'pnpm test', code: 1, lines: 3, text: '' });
+  assert.deepEqual(plain!.terminal, { lines: 1, text: 'ready' });
+});
+
 test('a saved thread keeps its tool call bodies and subagent log, and nothing it saved is still running', () => {
   const id = randomUUID();
   const call = { id: 'c1', title: 'Run ls', status: 'in_progress' as const, input: '{"cmd":"ls"}', output: 'a.txt', terminalOutput: 'a.txt\n', responseOffset: 0, precedingPages: 0 };

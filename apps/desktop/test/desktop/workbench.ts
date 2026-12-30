@@ -14,6 +14,8 @@ const packagedApp = process.env.YOKAI_APP;
 
 export async function launchWorkbench(context: TestContext, useGrokFixture: boolean | 'mcp' = false, useCodexFixture = false, localModels: {
   ollamaPort?: number; lmStudioPort?: number; settingsMode?: boolean; editableLmStudio?: boolean; editableCodex?: boolean; editableClaude?: boolean; claude?: boolean; cursor?: boolean; askTrust?: boolean; toolsOnly?: boolean; terminal?: boolean;
+  /** A real shell for terminals, with an empty home, in place of the plain one that says nothing of its commands. */
+  shell?: string;
   /** False leaves Home as a first launch has it, with the side pane shut. */
   paneOpen?: boolean; prepareProfile?: (profile: string) => Promise<void>;
   /** Code for `inService`, run in the service before it starts, as a test cannot reach into that process. */
@@ -93,7 +95,8 @@ export async function launchWorkbench(context: TestContext, useGrokFixture: bool
   if (localModels.editableCodex) delete launchEnv[codexCli.executableEnv];
   if (localModels.editableClaude) delete launchEnv[claudeCli.executableEnv];
   // A plain shell with an empty home, so no startup files or secrets of the person running the tests reach it.
-  if (localModels.terminal) launchEnv.HOME = profile;
+  if (localModels.terminal || localModels.shell) launchEnv.HOME = profile;
+  if (localModels.shell) launchEnv.SHELL = localModels.shell;
   // Keeps a real npm off PATH, so install tests only ever reach their fake.
   if (localModels.toolsOnly) launchEnv.PATH = [path.join(profile, 'tools'), '/usr/bin', '/bin'].join(path.delimiter);
   await mkdir(path.dirname(shell), { recursive: true });

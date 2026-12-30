@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { terminalLimits, YokaiError } from '@yokai/workbench-contract';
+import { shellReport, terminalLimits, YokaiError } from '@yokai/workbench-contract';
 import type { Actions, TerminalOutput, WorkspaceTerminalTab } from '@yokai/workbench-contract';
 
 /** The part of a node-pty process the service uses, so tests can stand one in. */
@@ -48,6 +48,12 @@ function tail(text: string) {
 /** Empties a terminal and puts it back as it started. */
 export const clearScreen = '\u001bc';
 
+/** Empties the screen and what scrolled off it, and leaves the modes a program has set. */
+const eraseAll = '\u001b[H\u001b[2J\u001b[3J';
+const reports = new RegExp(`\\u001b\\]${shellReport};[^\\u0007]*\\u0007`, 'g');
+/** Marks what is pasted, so that a shell does not run it line by line. */
+const [markPastes, plainPastes] = ['\u001b[?2004h', '\u001b[?2004l'];
+
 /** What one program prints: sent in batches, with the newest kept for a view that opens later. */
 export class PtyOutput {
   buffer = '';
@@ -84,6 +90,15 @@ export class PtyOutput {
     this.flush();
     this.buffer = clearScreen + data;
     this.send({ sequence: ++this.sequence, data: this.buffer });
+  }
+
+  /** Forgets what was printed, except what a view opened later must know: how to paste, and the command that runs. */
+  clear() {
+    this.flush();
+    const report = this.buffer.match(reports)?.at(-1);
+    const marks = this.buffer.lastIndexOf(markPastes) > this.buffer.lastIndexOf(plainPastes);
+    this.buffer = `${marks ? markPastes : ''}${report?.includes(';C;') ? report : ''}`;
+    this.send({ sequence: ++this.sequence, data: eraseAll });
   }
 
   close() {
@@ -143,6 +158,14 @@ export class Terminals {
     terminal.pty.resize(cols, rows);
     terminal.cols = cols;
     terminal.rows = rows;
+  }
+
+  clear(target: Target) {
+    const terminal = this.find(target);
+    if (!terminal) return;
+    terminal.output.clear();
+    // Ctrl+L, on which a shell draws its prompt again. A running program would take it as typed.
+    if (!terminal.exit && !this.busy(terminal)) terminal.pty.write('\f');
   }
 
   close({ sessionId, slot, force }: Own<Actions['closeTerminal']['args']>): Actions['closeTerminal']['result'] {

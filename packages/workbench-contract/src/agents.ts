@@ -214,9 +214,13 @@ export type AgentQuestionRequest = z.infer<typeof questionRequest>;
 /** One ACP message cannot pass `maxMessageBytes` (4 MiB), so an image is smaller than that once encoded. */
 export const attachmentLimits = {
   count: 8, image: 2_621_440, text: 262_144, total: 8_388_608, source: 20_971_520, name: 255, thumbnail: 32_768,
+  /** Characters of terminal output a thread keeps, from its end. */
+  savedOutput: 32_768,
 } as const;
 const attachmentName = z.string().min(1).max(attachmentLimits.name).regex(/^\P{Cc}+$/u);
 const thumbnail = z.string().max(attachmentLimits.thumbnail).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/).optional();
+/** The command that printed some terminal output, and the code it failed with, where the shell tells. */
+const printedBy = { command: z.string().min(1).max(512).regex(/^\P{Cc}+$/u).optional(), code: z.number().int().optional() };
 export const imageTypes = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const;
 const agentAttachment = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -230,6 +234,8 @@ const agentAttachment = z.discriminatedUnion('kind', [
     text: z.string().refine((text) => new TextEncoder().encode(text).length <= attachmentLimits.text),
     /** The text is what went wrong in a web page or the dev server, which `from` names, or what a dev server that has not failed prints. */
     errors: z.strictObject({ of: z.enum(['page', 'server', 'output']), from: z.string().max(browserLimits.address), count: z.int().positive() }).optional(),
+    /** The text is what a terminal shows. */
+    terminal: z.strictObject(printedBy).optional(),
   }),
 ]);
 export type AgentAttachment = z.infer<typeof agentAttachment>;
@@ -239,8 +245,12 @@ export function attachmentBytes(attachment: AgentAttachment) {
 }
 const agentAttachments = z.array(agentAttachment).min(1).max(attachmentLimits.count)
   .refine((items) => items.reduce((total, item) => total + attachmentBytes(item), 0) <= attachmentLimits.total);
-/** What a thread keeps of an attachment. The thumbnail is never saved. */
-const attached = z.strictObject({ kind: z.enum(['image', 'text']), name: attachmentName, size: z.number().int().nonnegative(), thumbnail });
+/** What a thread keeps of an attachment. The thumbnail is never saved, and only of terminal output is the text. */
+const attached = z.strictObject({
+  kind: z.enum(['image', 'text']), name: attachmentName, size: z.number().int().nonnegative(), thumbnail,
+  /** `lines` counts all that was sent, of which `text` may be the end. */
+  terminal: z.strictObject({ ...printedBy, text: z.string().max(attachmentLimits.savedOutput), lines: z.int().positive() }).optional(),
+});
 export type AttachedFile = z.infer<typeof attached>;
 /** The most files one undo changes. */
 export const undoLimits = { files: 1000 } as const;

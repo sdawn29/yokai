@@ -115,6 +115,7 @@ export const workbenchChannels = {
   openTerminal: 'yokai:openTerminal',
   writeTerminal: 'yokai:writeTerminal',
   resizeTerminal: 'yokai:resizeTerminal',
+  clearTerminal: 'yokai:clearTerminal',
   closeTerminal: 'yokai:closeTerminal',
   readDevServer: 'yokai:readDevServer',
   readDevServerOutput: 'yokai:readDevServerOutput',

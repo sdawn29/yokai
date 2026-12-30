@@ -181,7 +181,11 @@ The composer lists direct `.agents/skills/<name>/SKILL.md` entries from the sele
 
 ## Terminal
 
-`Terminals` in the service owns the shells, one per thread and slot, started through `node-pty`. The contract has `openTerminal`, `writeTerminal`, `resizeTerminal` and `closeTerminal` and one output event. Each event carries a sequence number, and opening a running terminal returns its buffered output with the latest number, so a view that subscribes before it opens misses and repeats nothing. Output is batched every 12 ms, and the shell is paused while more than 64 KiB waits. The renderer draws with xterm.js and keeps no shell state.
+`Terminals` in the service owns the shells, one per thread and slot, started through `node-pty`. The contract has `openTerminal`, `writeTerminal`, `resizeTerminal`, `clearTerminal` and `closeTerminal` and one output event. Each event carries a sequence number, and opening a running terminal returns its buffered output with the latest number, so a view that subscribes before it opens misses and repeats nothing. Output is batched every 12 ms, and the shell is paused while more than 64 KiB waits. The renderer draws with xterm.js. `clearTerminal` empties the buffer and every view, and asks the shell for its prompt only when nothing runs in it.
+
+**What a shell reports.** `terminal/shell-hooks.ts` starts zsh and bash with a small hook that prints a private sequence, OSC 6973: `C;<command>` when a command starts and `D;<code>` before each prompt. It travels in the output, so replay carries it and there is no other channel. zsh gets it through `ZDOTDIR`, whose `.zshenv` puts the person's own back before anything of theirs runs. bash, from 4.4, gets it through `PROMPT_COMMAND`, and still reads its login files. A command left out of history is not named. The hook files are in `workbench/shell` in the app profile and written each time a shell starts. In the renderer, `features/terminal/shells.ts` follows every shell of the window for tab names and failures, since a tab that is not shown has no view.
+
+**Output in a message** is a text attachment with a `terminal` note of its command and exit code (`agents/terminal-attachment.ts`). The agent is told where it came from. The thread keeps its last 32,768 characters, unlike any other file.
 
 ## Packaged app
 

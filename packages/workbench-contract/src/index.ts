@@ -104,7 +104,7 @@ export function problem(error: unknown, fallback: Problem): Problem {
 export const jsonSchema = z.union([z.boolean(), z.record(z.string(), json)]);
 export { configuredModelName, executablePath, localModelPort, localProviderSettings, settingsLimits } from './settings';
 export type { ProviderId, ProviderSetupState, ProviderUpdates, SettingsSnapshot, SetupJobKind, SetupSnapshot } from './settings';
-export { devServerTab, isTerminalTab, terminalLimits, terminalOutputSchema, workspaceTerminalTabs } from './terminal';
+export { devServerTab, isTerminalTab, shellReport, terminalLimits, terminalOutputSchema, workspaceTerminalTabs } from './terminal';
 export type { TerminalOutput, TerminalSlot, WorkspaceTerminalTab } from './terminal';
 export type { DevServerState } from './dev-server';
 export { localLinks } from './local-links';

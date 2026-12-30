@@ -94,6 +94,7 @@ export function createDesktopClient(api: DesktopApi): WorkbenchClient {
       open: (args) => call('openTerminal', args),
       write: (args) => call('writeTerminal', args),
       resize: (args) => call('resizeTerminal', args),
+      clear: (args) => call('clearTerminal', args),
       close: (args) => call('closeTerminal', args),
       subscribe: (listener) => api.onTerminalOutput((value) => {
         const parsed = terminalOutputSchema.safeParse(value);

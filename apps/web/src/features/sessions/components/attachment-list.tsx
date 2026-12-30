@@ -2,6 +2,8 @@ import { CircleXIcon, FileTypeIcon, IconButton, PickElementIcon, PlainButton, Se
 import type { AttachedFile } from '@yokai/workbench-contract';
 import type { MouseEvent } from 'react';
 import { reducedMotion } from '../../../app/motion';
+import { lineCount } from '../data/output-attachments';
+import { OutputIcon } from './sent-output';
 
 const size = (bytes: number) => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
@@ -24,26 +26,28 @@ function shrinkPreview(button: HTMLElement) {
 
 /** The files waiting in the composer are tiles of one height, each with its remove button in the same corner. The ones a message took with it are smaller. */
 export function AttachmentList({ items, onRemove, onOpen, className = '' }: {
-  /** `selector` is of an element picked on a web page, which is named rather than shown. `errorsFrom` says where errors are from, which can be read, and `output` that they are what the dev server prints. */
-  items: (AttachedFile & { selector?: string; errorsFrom?: string; output?: boolean })[]; onRemove?(index: number): void; onOpen?(index: number): void; className?: string }) {
+  /** `selector` is of an element picked on a web page, which is named rather than shown. `errorsFrom` says where errors are from, which can be read, and `output` that they are what the dev server prints. `printed` is of terminal output, which can be read too. */
+  items: (Omit<AttachedFile, 'terminal'> & { selector?: string; errorsFrom?: string; output?: boolean; printed?: { command?: string; code?: number; lines: number } })[]; onRemove?(index: number): void; onOpen?(index: number): void; className?: string }) {
   return <ul aria-label="Attachments" className={`m-0 flex list-none flex-wrap gap-2 p-0 ${className}`}>
     {items.map((item, index) => {
       const remove = (event: MouseEvent<HTMLElement>) => {
         if (event.detail > 0) shrinkPreview(event.currentTarget);
         onRemove!(index);
       };
-      const title = `${item.name} · ${item.selector ?? item.errorsFrom ?? size(item.size)}`;
+      const about = item.selector ?? item.errorsFrom ?? (item.printed ? lineCount(item.printed.lines) : size(item.size));
+      const readable = item.errorsFrom !== undefined || Boolean(item.printed);
+      const title = `${item.name} · ${about}`;
       const pictured = item.thumbnail && item.selector === undefined;
       const words = <>
-        {item.output ? <ServerIcon size={16} className="shrink-0 text-subtle" /> : item.errorsFrom !== undefined ? <CircleXIcon size={16} className="shrink-0 text-danger" />
+        {item.printed ? <OutputIcon code={item.printed.code} /> : item.output ? <ServerIcon size={16} className="shrink-0 text-subtle" /> : item.errorsFrom !== undefined ? <CircleXIcon size={16} className="shrink-0 text-danger" />
           : item.selector === undefined ? <FileTypeIcon path={item.name} /> : <PickElementIcon size={16} className="shrink-0 text-subtle" />}
-        <span className="grid min-w-0 flex-1"><span className="truncate">{item.name}</span>
-          <span className={`truncate text-subtle ${item.selector === undefined ? '' : 'font-mono'}`}>{item.selector ?? item.errorsFrom ?? size(item.size)}</span></span>
+        <span className="grid min-w-0 flex-1"><span className={`truncate ${item.printed?.command ? 'font-mono' : ''}`}>{item.name}</span>
+          <span className={`truncate text-subtle ${item.selector === undefined ? '' : 'font-mono'}`}>{about}</span></span>
       </>;
       if (onRemove) return <li key={`${index} ${item.name}`} title={title}
-        className={`attachment-chip ui-squircle relative h-14 min-w-0 overflow-hidden rounded-field bg-selected ${pictured ? 'w-20' : `flex max-w-48 grow basis-36 items-center gap-1 pe-1 ${item.errorsFrom === undefined ? 'ps-3' : ''}`}`}>
+        className={`attachment-chip ui-squircle relative h-14 min-w-0 overflow-hidden rounded-field bg-selected ${pictured ? 'w-20' : `flex max-w-48 grow basis-36 items-center gap-1 pe-1 ${readable ? '' : 'ps-3'}`}`}>
         {pictured ? <img src={item.thumbnail} alt={item.name} className="block size-full object-cover" />
-          : item.errorsFrom !== undefined && onOpen ? <PlainButton aria-label={`Read ${item.name}`} className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-field ps-3 text-start text-xs" onClick={() => onOpen(index)}>{words}</PlainButton>
+          : readable && onOpen ? <PlainButton aria-label={`Read ${item.name}`} className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-field ps-3 text-start text-xs" onClick={() => onOpen(index)}>{words}</PlainButton>
           : <span className="flex min-w-0 flex-1 items-center gap-2 text-xs">{words}</span>}
         <span className={`attachment-remove ${pictured ? 'ui-squircle absolute end-1 top-1 rounded-control bg-panel' : 'self-start pt-1'}`}>
           <IconButton label={`Remove ${item.name}`} onClick={remove}><XIcon size={12} /></IconButton>

@@ -238,7 +238,9 @@ The Terminal tab is the main place where the renderer sends text that runs: keys
 - Only the workbench window's main frame can call the operations, under the same checks and size limits as other calls.
 - The renderer names a thread and one of four slots. The service chooses the program from the launch environment and the folder from its own records; no path, program, argument or variable is accepted.
 - Output is drawn as text by xterm.js. Links in output do not open, and escape sequences cannot write the clipboard.
-- Output stays in memory, at most 256 KB per shell. It is not saved, logged or sent to a model. Agents have no access to terminals, except to the output of the [dev server](#dev-server).
+- Output stays in memory, at most 256 KB per shell. It is not saved, logged or sent to a model until the person puts it in a message and sends it. Then the text and its command line go to that agent's provider, and stay with the thread as readable text, so a secret in either does too. Agents have no access to terminals, except to the output of the [dev server](#dev-server).
+- The shell hook reports commands and exit codes inside the output, so any program can print a false report. A report is only shown: it names a tab or offers **Explain** and **Fix**, which fill the message box. It never runs, opens or sends anything.
+- The hook changes the start of a zsh or bash through its environment, and edits none of the person's files.
 - The shell receives the launch environment without `ELECTRON_*`, `YOKAI_*`, `npm_*` and `NODE_OPTIONS`.
 - The content security policy is unchanged. xterm.js's own style elements are applied as constructed stylesheets while it opens.
 
@@ -276,7 +278,7 @@ Pages in a Browser tab are untrusted. Each runs sandboxed and context isolated, 
 - Open tabs' addresses are kept in the profile, readable only by the person's account, and never one with a user name or password in it. An address can still hold a token a site put there.
 - An agent may read the method, address and status of a page's requests on a site it may use, without headers or bodies. The query of an address on another computer is left out, as it may hold keys.
 - A picked element is the page's own content, marked so for the agent. It is read in a world of Yokai's own, without the values of password and hidden fields, scripts or styles, and goes nowhere until the message is sent.
-- Terminal output can make only this computer's own addresses clickable, and a link goes where its text says. Links hidden behind other text do nothing.
+- Terminal output can make only this computer's own addresses clickable, and a link goes where its text says. Links hidden behind other text do nothing. Text shaped like a file path is a link too. It opens in Files, which reads only the thread's folders and refuses any other path.
 - Pages share one persistent session, apart from the workbench's. Sign-ins last across threads and restarts until **Clear browsing data**. Yokai never reads cookies or passwords from another browser. The session's files are protected as the rest of the profile is, by the person's account on the Mac.
 - An agent may use a site only after the person allows it, once for each site in each thread. A site is a scheme, host and port; with or without `www.` is the same one, and allowing its http address allows its https one. The answer lasts until Yokai quits. A redirect or a link to another site asks again. A refusal holds for the rest of the turn. Full access does not ask, and this computer's own addresses are never asked about, so an agent can use whatever runs there.
 - The question comes before an agent is told anything of a site, but a link it clicks or a redirect it meets has by then been requested, with the person's cookies.

@@ -17,7 +17,7 @@ export function inTerminalOrder(send: Send): Send {
   }
 
   return (action, args) => {
-    if (action !== 'writeTerminal' && action !== 'resizeTerminal' && action !== 'closeTerminal') return send(action, args);
+    if (action !== 'writeTerminal' && action !== 'resizeTerminal' && action !== 'clearTerminal' && action !== 'closeTerminal') return send(action, args);
     const { sessionId, slot } = args as Target;
     const terminal = `${sessionId}:${slot}`;
     if (action !== 'writeTerminal') {

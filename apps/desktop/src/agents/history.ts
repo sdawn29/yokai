@@ -135,7 +135,7 @@ export function storedThread({ id, title, provider, projectId, model, access, tu
   nativeSummary, externalSummary, contextLimitReached, usage, pinned, archived, unread, movedTo, requests, worktree, worktreeFolders, projectFolders }: SavedAgentSession): SavedAgentSession {
   const savedTurns = turns.map((turn) => ({
     ...turn, canSteer: undefined, toolCalls: storedCalls(turn.toolCalls),
-    attachments: turn.attachments?.map(({ kind, name, size }) => ({ kind, name, size })),
+    attachments: turn.attachments?.map(({ kind, name, size, terminal }) => ({ kind, name, size, ...(terminal && { terminal }) })),
     approval: turn.approval && { ...turn.approval, ...unsaved },
     earlierApprovals: turn.earlierApprovals?.map((approval) => ({ ...approval, ...unsaved })),
   }));

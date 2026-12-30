@@ -1,5 +1,5 @@
 import { Button, CollapseIcon, DiffIcon, ExpandIcon, FilesPanelIcon, FolderIcon, GhostIcon, GlobeIcon, PanelRightCloseIcon, PaneTabs, PullRequestIcon, ServerIcon, Spinner, StatusLabel, TerminalIcon,
-  Toggle, FileTypeIcon, IconButton, Keycaps, SubagentsIcon, XIcon } from '@yokai/ui';
+  Toggle, CircleXIcon, FileTypeIcon, IconButton, Keycaps, SubagentsIcon, XIcon } from '@yokai/ui';
 import type { PaneTab } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import type { PaneView } from '../../../app/workspace-frame';
@@ -9,9 +9,11 @@ import { sampleFiles, samplePreviewUrl } from '../session-preview';
 import { useEffect, useRef, useState } from 'react';
 import { devServerTab, isBrowserTab, isFilesTab, isTerminalTab, workspaceBrowserTabs, workspaceFilesTabs, workspaceTerminalTabs } from '@yokai/workbench-contract';
 import { PullRequests } from '../../pull-requests';
-import type { Project, AgentSessionView, AgentTurnView, AgentWork, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope, ViewMachine } from '@yokai/workbench-contract';
+import type { AgentProvider, Project, AgentSessionView, AgentTurnView, AgentWork, WorkspaceFilesState, WorkspaceFilesTab, WorkspacePaneTab, WorkspaceScope, ViewMachine } from '@yokai/workbench-contract';
 import { useHint } from '../../shortcuts';
-import { focusTerminal, TerminalView } from '../../terminal';
+import { focusTerminal, TerminalView, useShell } from '../../terminal';
+import { attachOutput } from '../data/attach-output';
+import { AgentLogo } from './agent-logo';
 import { AgentWorkPanel } from './agent-work';
 import { DevServerOutput, SetupDialog, useDevServer } from './dev-server';
 import { focusAddress, pageName, usePages, WebPage } from './browser';
@@ -72,7 +74,13 @@ const kinds = {
 
 const nameOf = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
 
-export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile, scope, savedFilesPane, turn, earlierTurn, onLatestTurn, onOpenActivity, onActivityHandled, tabs, tab, onPaneChange, onCloseTab, onOpenPage, work, elsewhere, project, sharing, projectId, worktree, view: { full, setFull } }: {
+/** What the thread's shells are doing, which their tabs are named for. */
+function useThreadShells(sessionId?: string) {
+  const [first, second, third, fourth] = workspaceTerminalTabs;
+  return { [first]: useShell(sessionId, first), [second]: useShell(sessionId, second), [third]: useShell(sessionId, third), [fourth]: useShell(sessionId, fourth) };
+}
+
+export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile, scope, savedFilesPane, turn, earlierTurn, onLatestTurn, onOpenActivity, onActivityHandled, tabs, tab, onPaneChange, onCloseTab, onOpenPage, work, elsewhere, project, sharing, projectId, worktree, provider, view: { full, setFull } }: {
   view: PaneView;
   onClose(): void;
   activityFile?: ActivitySelection;
@@ -101,6 +109,8 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   /** The thread's project, and its own checkout when it has one. */
   projectId?: string;
   worktree?: AgentSessionView['worktree'];
+  /** Who a failed command in a terminal can be handed to. */
+  provider?: AgentProvider;
   /** What the thread's agent started, shown in the Subagents tab. */
   work?: AgentWork[];
 }) {
@@ -136,6 +146,7 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   // So do its web pages, which only this window can draw.
   const browses = Boolean(sessionId && pageClient && !elsewhere);
   const pages = usePages((state) => state.pages);
+  const shells = useThreadShells(sessionId);
   const [settingUp, setSettingUp] = useState(false);
   const dev = useDevServer({ sessionId: browses ? sessionId : undefined, project: worktree?.removed ? undefined : project, shared: sharing, onOpenPage,
     onShowOutput: () => { focusTerminal(devServerTab); show(devServerTab); }, onEdit: () => setSettingUp(true) });
@@ -161,8 +172,8 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
   const filesView = <section aria-label="Files" className={`flex h-full min-w-0 flex-col overflow-y-auto overscroll-contain ${scope ? '' : 'p-2'}`}>{files}</section>;
 
   /** Shows a workspace file in the Files tab being read, else the first one. */
-  function openWorkspaceFile(path: string) {
-    setOpened((current) => ({ path, revision: (current?.revision ?? 0) + 1 }));
+  function openWorkspaceFile(path: string, line?: number) {
+    setOpened((current) => ({ path, ...(line !== undefined && { line }), revision: (current?.revision ?? 0) + 1 }));
     show(filesTab);
   }
   const changes = scope?.kind === 'thread' && worktree?.removed
@@ -189,9 +200,18 @@ export function HomeUtility({ linkedFile, onLinkedHandled, onClose, activityFile
     if (value === 'changes') return { value, content: changes, ...kinds.changes };
     if (value === 'subagents') return { value, content: <AgentWorkPanel sessionId={sessionId!} work={work ?? []} />, ...kinds.subagents };
     if (isTerminalTab(value)) {
-      const number = workspaceTerminalTabs.indexOf(value);
-      return { value, content: <TerminalView key={`${value}:${elsewhere}`} sessionId={sessionId!} slot={value} onOpenPage={onOpenPage} />, icon: kinds.terminal.icon,
-        label: kinds.terminal.label, ...(number ? { suffix: String(number + 1) } : {}) };
+      const shell = shells[value];
+      const number = workspaceTerminalTabs.filter((slot) => slot === value || !shells[slot]?.program).indexOf(value);
+      return { value, content: <TerminalView key={`${value}:${elsewhere}`} sessionId={sessionId!} slot={value} onOpenPage={onOpenPage} onOpenFile={openWorkspaceFile}
+        agent={provider && provider !== 'mock' ? <AgentLogo provider={provider} size={16} /> : undefined}
+        onAdd={(printed, words) => {
+          const problem = attachOutput(sessionId!, printed, words);
+          // On a phone the pane is over the message box.
+          if (phone && !problem) onClose();
+          return problem;
+        }} />,
+        icon: shell?.exit ? <CircleXIcon size={16} className="text-danger" /> : kinds.terminal.icon,
+        ...(shell?.program ? { label: shell.program } : { label: kinds.terminal.label, ...(number ? { suffix: String(number + 1) } : {}) }) };
     }
     if (preview && value === 'browser') return { value, content: browser, ...kinds.browser };
     if (isBrowserTab(value)) {

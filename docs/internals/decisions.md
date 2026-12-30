@@ -179,7 +179,7 @@ Move Claude Code from the ACP bridge to `@anthropic-ai/claude-agent-sdk` 0.3.346
 
 ## Terminal
 
-The terminal is a right pane tab rather than a bottom panel, chosen by the project owner. It is for the user only; agent access is a later decision with its own permission rule.
+The terminal is a right pane tab rather than a bottom panel, chosen by the project owner. It is for the user only; that was confirmed in [Terminal output in messages](#terminal-output-in-messages-december-30-2026).
 
 Use `node-pty` 1.1.0, `@xterm/xterm` 6.0.0 and `@xterm/addon-fit` 0.11.0, checked against their shipped typings under Electron 45.6.1 on macOS arm64. `node-pty` ships prebuilt binaries for macOS and Windows and builds from source elsewhere; its macOS `spawn-helper` lacks the execute bit, which `apps/desktop/scripts/fix-pty.mjs` sets after install. xterm.js styles itself with `<style>` elements and `style` attributes, which the content security policy blocks. The elements are replaced with constructed stylesheets; the attributes, used for 24-bit color, stay blocked, so shells get `TERM=xterm-256color` without `COLORTERM`. Windows and Linux are unverified.
 
@@ -424,3 +424,14 @@ At the project owner's request, `apps/site` is a static [download page](../opera
 - **The version is read when it is built,** not in the visitor's browser. The page then sends nothing about a visitor to GitHub and cannot fail on its limits. The cost is building it again after each release.
 - **On the owner's Dokploy server,** from a Dockerfile, so its build does not depend on what Dokploy guesses about a workspace. A workflow asks for a new build when a release is published, not when it is tagged, as a tag only makes a draft.
 - **Outside `pnpm build`.** Packaging the app must not wait for, or fail on, a website.
+
+## Terminal output in messages (December 30, 2026)
+
+The owner chose tools for asking about an error over agent control of the terminal.
+
+- **Agents get no access.** Reading and typing were designed and turned down. An agent sees what the person sends.
+- **Buttons fill the message box and never send**, so the output can be read and cut first, and words added.
+- **A shell hook tells when a command fails.** Guessing from the words in the output is wrong too often. The sequence is Yokai's own, OSC 6973, not iTerm's 133 or VS Code's 633, so that a person's integration for those is neither read nor broken.
+- **bash 3.2, which macOS ships, is left out.** It has no `PS0`, and a `DEBUG` trap would take the place of the person's.
+- **What is sent is saved**, unlike other attachments: without it, a thread opened later has the question and not the error.
+- **`@xterm/addon-search` 0.16.0**, released with xterm.js 6.0.0, finds text. It sets the color of a match inline, which the content security policy blocks, so a class in `style.css` does it.
