@@ -1,14 +1,19 @@
 import type { IBufferCellPosition, Terminal } from '@xterm/xterm';
 import { localLinks } from '@yokai/workbench-contract';
+import { fileLinks } from './file-links';
+
+/** Where a link leads. Each kind is one only while there is somewhere to open it. */
+export interface LinkOpeners { page?(url: string): void; file?(path: string, line?: number): void }
 
 /** Rows an address may wrap over. */
 const maxRows = 16;
 
-/** Makes this computer's own addresses in the output open where the thread's pages do, while there is somewhere to open them. */
-export function linkLocalAddresses(terminal: Terminal, opener: () => ((url: string) => void) | undefined) {
+/** Makes this computer's own addresses in the output open where the thread's pages do, and the paths of files in Files. */
+export function linkOutput(terminal: Terminal, openers: () => LinkOpeners) {
   return terminal.registerLinkProvider({
     provideLinks(row, callback) {
-      if (!opener()) return callback(undefined);
+      const { page, file } = openers();
+      if (!page && !file) return callback(undefined);
       const buffer = terminal.buffer.active;
       let first = row - 1;
       while (first > 0 && row - first < maxRows && buffer.getLine(first)?.isWrapped) first--;
@@ -26,9 +31,13 @@ export function linkLocalAddresses(terminal: Terminal, opener: () => ((url: stri
           for (let at = 0; at < characters.length; at++) cells.push({ x: x + 1, y: y + 1 });
         }
       }
-      callback(localLinks(text).map(({ start, end, url }) => ({
+      const found = [
+        ...(page ? localLinks(text).map(({ start, end, url }) => ({ start, end, open: () => openers().page?.(url) })) : []),
+        ...(file ? fileLinks(text).map(({ start, end, path, line }) => ({ start, end, open: () => openers().file?.(path, line) })) : []),
+      ];
+      callback(found.map(({ start, end, open }) => ({
         text: text.slice(start, end), range: { start: cells[start]!, end: cells[end - 1]! },
-        activate: (event: MouseEvent) => { if (event.button === 0) opener()?.(url); },
+        activate: (event: MouseEvent) => { if (event.button === 0) open(); },
       })).filter(({ range }) => range.start.y <= row && range.end.y >= row));
     },
   });

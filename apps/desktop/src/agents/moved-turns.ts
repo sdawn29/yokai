@@ -10,7 +10,7 @@ export function movedTurns(turns: AgentTurn[]): AgentTurn[] {
   const bare = turns.map((turn) => ({
     // The copies of its files stay on this Mac.
     ...turn, canSteer: undefined, snapshot: undefined, undone: undefined,
-    attachments: turn.attachments?.map(({ kind, name, size }) => ({ kind, name, size })),
+    attachments: turn.attachments?.map(({ kind, name, size, terminal }) => ({ kind, name, size, ...(terminal && { terminal }) })),
   }));
   const sent = fits(bare) ? bare : bare.map((turn) => ({
     ...turn, toolCalls: turn.toolCalls?.map((call) => ({ ...call, input: undefined, output: undefined, terminalOutput: undefined, diffs: undefined })),

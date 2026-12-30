@@ -163,6 +163,7 @@ const api: DesktopApi = {
   openTerminal: (args) => call('openTerminal', args),
   writeTerminal: (args) => call('writeTerminal', args),
   resizeTerminal: (args) => call('resizeTerminal', args),
+  clearTerminal: (args) => call('clearTerminal', args),
   closeTerminal: (args) => call('closeTerminal', args),
   readDevServer: (args) => call('readDevServer', args),
   readDevServerOutput: (args) => call('readDevServerOutput', args),

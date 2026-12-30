@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { randomUUID } from 'node:crypto';
-import { plainMentions, defaultPreferences, visualLimits, agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, openPaneTabs, problem, YokaiError, attachmentBytes } from '@yokai/workbench-contract';
+import { plainMentions, defaultPreferences, visualLimits, agentActivityLimits, activityDiffLineLimit, agentLimits, agentProviderNames, isExternalAgent, isNativeAgent, nativeAgentProvider, openPaneTabs, problem, YokaiError } from '@yokai/workbench-contract';
 import type { AccessLevel, AgentAnswer, AgentAttachment, AgentQuestion, AgentQuestionRequest, ApprovalView, Actions, AgentModel, AgentModelSettings, AgentProvider, AgentSession, AgentSnapshot, AgentToolCall, AgentTurn, ExternalAgentProvider, NativeAgentProvider, NativeModels, Preferences, WorkspaceBrowserTab } from '@yokai/workbench-contract';
 import { approvesWithoutAsking } from './access';
 import { nextFilesPane } from './files-pane';
@@ -16,6 +16,7 @@ import { commitMessagePrompt, externalCommitMessage, externalThreadTitle, readCo
 import { conversationHandoff, promptWithSummary, promptWithTranscript } from './transcript-context';
 import type { ExternalContextSummary } from './transcript-context';
 import { ContextWindowError } from './context-window';
+import { recorded, toldOutput } from './terminal-attachment';
 import { withUndone } from './undo';
 import type { FileSnapshots } from '../projects/file-snapshots';
 import { answersFit, settleTools, withThought, withTool } from './turn-record';
@@ -850,9 +851,7 @@ export class AgentSessions {
         id: run.id, provider: current.provider, model: transcriptPrompt && !current.contextLimitReached && !current.newAgentSession ? undefined : current.model,
         prompt, response: '', status: 'running', startedAt, ...(planMode && { planMode }), ...(conversation !== undefined && { conversationIncluded: true as const }),
         // The thread records what was attached; the files themselves only pass through.
-        ...(attachments && { attachments: attachments.map((file) => ({
-          kind: file.kind, name: file.name, size: attachmentBytes(file), ...(file.kind === 'image' && file.thumbnail && { thumbnail: file.thumbnail }),
-        })) }),
+        ...(attachments && { attachments: attachments.map(recorded) }),
         ...(isNativeAgent(current.provider) && current.newAgentSession ? { startsContext: true } : {}),
       }],
     }));
@@ -861,7 +860,7 @@ export class AgentSessions {
       prompt, scenario, ...(planMode && { planMode }), ...(access && { access }),
       ...(attachments && { attachments: attachments.flatMap((file): AgentAttachment[] => file.kind === 'image'
         ? [{ kind: file.kind, name: file.name, mimeType: file.mimeType, data: file.data },
-          ...(file.element ? [{ kind: 'text' as const, name: file.name, text: file.element.note }] : [])] : [{ kind: file.kind, name: file.name, text: file.text }]) }),
+          ...(file.element ? [{ kind: 'text' as const, name: file.name, text: file.element.note }] : [])] : [{ kind: file.kind, name: file.name, text: toldOutput(file) }]) }),
     }, native, transcriptPrompt);
   }
 

@@ -40,6 +40,7 @@ import { PendingApproval } from './approval-card';
 import { fieldEnd } from './composer-lines';
 import { PlanReview } from './plan-review';
 import { AttachmentList } from './attachment-list';
+import { SentOutput } from './sent-output';
 import { PendingQuestion, QuestionRecord } from './question-card';
 import { ChangedFiles } from './changed-files';
 import { UndoDialog, useRereadFiles } from './undo-dialog';
@@ -448,7 +449,10 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
           const canFork = isExternalAgent(session.provider) && available[session.provider] && !session.historyOnly && !active &&
             !configuringModel && !actions.isPending && turn.status === 'completed' && forkable.has(turn.id);
           return <article key={turn.id} className="flex min-w-0 flex-col gap-4" aria-label="Conversation turn" data-turn={turn.id}>
-            {turn.attachments && <AttachmentList items={turn.attachments} className="-mb-2 max-w-[80%] justify-end self-end" />}
+            {turn.attachments?.some(({ terminal }) => !terminal) && <AttachmentList items={turn.attachments.filter(({ terminal }) => !terminal)} className="-mb-2 max-w-[80%] justify-end self-end" />}
+            {turn.attachments?.some(({ terminal }) => terminal) && <div className="-mb-2 grid min-w-0 justify-items-end gap-2">
+              {turn.attachments.map(({ name, terminal }, index) => terminal && <SentOutput key={index} name={name} output={terminal} />)}
+            </div>}
             {turn.prompt && <UserMessage find="prompt" withConversation={turn.conversationIncluded} fresh={!history.has(turn.id)}
               actions={<PromptActions prompt={turn.prompt} sentAt={turn.startedAt} onEdit={() => editPrompt(turn.prompt)} />}>
               {turn.prompt}

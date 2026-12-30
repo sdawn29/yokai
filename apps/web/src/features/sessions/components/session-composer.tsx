@@ -7,7 +7,9 @@ import type { AgentAttachment, WorkspaceScope } from '@yokai/workbench-contract'
 import { mentionCodec } from '../data/mention-codec';
 import { useFileMentions } from '../data/use-file-mentions';
 import { stepHistory } from '../data/prompt-history';
-import { addAttachments, readAttachments } from '../data/read-attachments';
+import { copiedFromTerminal } from '../../terminal';
+import { countLines, outputAttachment } from '../data/output-attachments';
+import { addAttachments, placeOutput, readAttachments } from '../data/read-attachments';
 import type { AttachmentProblem } from '../data/read-attachments';
 import { AttachmentTextDialog } from './attachment-text-dialog';
 import { AttachmentList } from './attachment-list';
@@ -106,6 +108,8 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   const mentions = useFileMentions(files);
   const [problem, setProblem] = useState<AttachmentProblem>();
   const [reading, setReading] = useState(0);
+  // Shift with the paste key keeps terminal output as text.
+  const plain = useRef(false);
   const [recalled, setRecalled] = useState(-1);
   const [over, setOver] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
@@ -253,7 +257,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
           <div ref={setSurface} className="composer-box ui-squircle ui-focus-proxy relative rounded-surface bg-raised">
             {review?.plan}
             {items.length > 0 && <div className="px-2 pt-2">
-              <AttachmentList items={items.map((item) => ({ kind: item.kind, name: item.name, size: attachmentBytes(item), ...(item.kind === 'image' && { thumbnail: item.thumbnail, selector: item.element?.selector }), ...(item.kind === 'text' && { errorsFrom: item.errors?.from, output: item.errors?.of === 'output' }) }))}
+              <AttachmentList items={items.map((item) => ({ kind: item.kind, name: item.name, size: attachmentBytes(item), ...(item.kind === 'image' && { thumbnail: item.thumbnail, selector: item.element?.selector }), ...(item.kind === 'text' && { errorsFrom: item.errors?.from, output: item.errors?.of === 'output', ...(item.terminal && { printed: { ...item.terminal, lines: countLines(item.text) } }) }) }))}
                 onOpen={setReadingAt}
                 onRemove={(index) => {
                   setProblem(undefined);
@@ -279,13 +283,25 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
                 onPasteCapture={(event) => {
                   const files = Array.from(event.clipboardData.files);
                   const words = event.clipboardData.getData('text/plain');
+                  const printed = attachable && !plain.current && copiedFromTerminal(words);
+                  if (printed) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const added = outputAttachment(printed);
+                    const placed = placeOutput(items, added);
+                    setProblem(placed.problem);
+                    if (!placed.problem) attachments.onChange((current) => placeOutput(current, added).items);
+                    return;
+                  }
                   // Some apps put a picture of the copied text beside it. A copied file only brings its own name.
                   if (!attachments || !files.length || (words && !files.some(({ name }) => words.includes(name)))) return;
                   event.preventDefault();
                   event.stopPropagation();
                   void attach(files);
                 }}
+                onKeyUpCapture={(event) => { if (event.key === 'Shift') plain.current = false; }}
                 onKeyDownCapture={(event) => {
+                  plain.current = event.shiftKey;
                   if (event.defaultPrevented || event.nativeEvent.isComposing || (commands.open && event.key === 'Enter')) return;
                   if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && history?.length && !commands.open
                     && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {

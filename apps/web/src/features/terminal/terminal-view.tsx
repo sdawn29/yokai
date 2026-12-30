@@ -1,18 +1,28 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useNavigate } from '@tanstack/react-router';
 import { FitAddon } from '@xterm/addon-fit';
+import { SearchAddon } from '@xterm/addon-search';
 import { Terminal } from '@xterm/xterm';
 import type { ITheme } from '@xterm/xterm';
 import { readableOn, terminalLimits } from '@yokai/workbench-contract';
 import type { TerminalOutput, TerminalSlot, Theme } from '@yokai/workbench-contract';
-import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, Button, Notice, RetryIcon } from '@yokai/ui';
+import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, Button, IconButton, Notice, RetryIcon, XIcon } from '@yokai/ui';
 import { onPhone, workbenchClient } from '../../platform/client';
+import { paths } from '../../config/constants';
+import { noteCopied } from './copied';
+import { readPrinted } from './printed';
+import type { Printed } from './printed';
+import type { PrintedText } from './shell-reports';
+import { dismissFailure, openShell, useShell } from './shells';
+import { TerminalFind, TerminalTools } from './terminal-tools';
 import { keyData, terminalKeys, withCtrl } from './keys';
 import type { TerminalKey } from './keys';
 import { usePreferences, useTheme } from '../../app/preferences';
 import { isShortcut, mac, runAction, useHint } from '../shortcuts';
 import { takeFocusRequest } from './focus';
-import { linkLocalAddresses } from './link-provider';
+import { linkOutput } from './link-provider';
+import type { LinkOpeners } from './link-provider';
 import { openWithStyles } from './open-with-styles';
 
 /** The Catppuccin Latte colors used for code in light themes. */
@@ -38,6 +48,9 @@ function terminalTheme({ mode, colors }: Theme): ITheme {
   return { ...read, cursor, selectionBackground, black, brightBlack, background: colors.canvas, foreground: colors.ink, cursorAccent: colors.canvas };
 }
 
+/** Characters of a failed command, whose whole text is a line above in the output. */
+const shownCommand = 80;
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const size = ({ cols, rows }: { cols: number; rows: number }) => ({
   cols: clamp(cols, 2, terminalLimits.maxColumns), rows: clamp(rows, 1, terminalLimits.maxRows),
@@ -60,13 +73,24 @@ const keyFaces: Record<TerminalKey, ReactNode> = { escape: 'Esc', tab: 'Tab', le
   down: <ArrowDownIcon size={16} />, right: <ArrowRightIcon size={16} /> };
 
 /** One shell of a thread. The shell lives in the desktop process, so leaving this view does not end it. */
-export function TerminalView({ sessionId, slot, label = 'Terminal', onOpenPage }: {
+export function TerminalView({ sessionId, slot, label = 'Terminal', agent, onAdd, onOpenPage, onOpenFile }: {
   sessionId: string; slot: TerminalSlot; label?: string;
+  /** The logo of who a failed command can be handed to. */
+  agent?: ReactNode;
+  /** Puts output in the message box, with words to go with it, and never sends it. Says why when it cannot. Without it the terminal has no tools. */
+  onAdd?(printed: PrintedText, words?: string): string | undefined;
   /** Opens an address of this computer beside the chat. */
   onOpenPage?(url: string): void;
+  onOpenFile?(path: string, line?: number): void;
 }) {
-  const openPage = useRef(onOpenPage);
-  openPage.current = onOpenPage;
+  const openers = useRef<LinkOpeners>({});
+  openers.current = { page: onOpenPage, file: onOpenFile };
+  const navigate = useNavigate();
+  const failed = useShell(sessionId, slot)?.failed;
+  const [finding, setFinding] = useState(false);
+  const [selected, setSelected] = useState(false);
+  const [clears, setClears] = useState(true);
+  const [refused, setRefused] = useState<string>();
   const host = useRef<HTMLDivElement>(null);
   const restart = useRef(false);
   const [run, setRun] = useState(0);
@@ -81,7 +105,8 @@ export function TerminalView({ sessionId, slot, label = 'Terminal', onOpenPage }
   const { terminalFontSize: fontSize, terminalScrollback: scrollback, terminalBlink: cursorBlink } = usePreferences();
   const appTheme = useTheme();
   const theme = useMemo(() => terminalTheme(appTheme), [appTheme]);
-  const shell = useRef<{ terminal: Terminal; fit: FitAddon }>(undefined);
+  const shell = useRef<{ terminal: Terminal; fit: FitAddon; printed: Printed }>(undefined);
+  const [search, setSearch] = useState<SearchAddon>();
   const options = useRef({ theme, fontSize, scrollback, cursorBlink });
   options.current = { theme, fontSize, scrollback, cursorBlink };
   // A change in Settings shows in the open terminal without starting its view again.
@@ -104,15 +129,28 @@ export function TerminalView({ sessionId, slot, label = 'Terminal', onOpenPage }
         .replace(/,?\s*monospace\s*$/, ", 'Symbols Nerd Font Mono', 'JetBrainsMono Nerd Font Mono', 'MesloLGS NF', monospace"),
       // A link in the output can say one thing and lead to another, so none of those open.
       linkHandler: { activate: () => {} },
+      // Find marks its matches with decorations, which xterm.js still calls proposed.
+      allowProposedApi: true,
     });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
-    const links = linkLocalAddresses(terminal, () => openPage.current);
+    const searching = new SearchAddon();
+    terminal.loadAddon(searching);
+    setSearch(searching);
+    const links = linkOutput(terminal, () => openers.current);
+    const printed = readPrinted(terminal);
     const removeStyles = openWithStyles(terminal, element);
     fit.fit();
-    shell.current = { terminal, fit };
+    shell.current = { terminal, fit, printed };
     setExit(undefined);
     setError(undefined);
+    setSelected(false);
+    setClears(true);
+    terminal.onSelectionChange(() => setSelected(terminal.hasSelection()));
+    terminal.buffer.onBufferChange((buffer) => setClears(buffer.type === 'normal'));
+    // Before xterm.js puts it on the clipboard and leaves the selection as it was.
+    const copied = () => { const chosen = terminal.hasSelection() && printed.chosen(); if (chosen) noteCopied(chosen); };
+    element.addEventListener('copy', copied, true);
 
     terminal.attachCustomKeyEventHandler((event) => {
       // The terminal's own key leaves the terminal, so the keyboard is never held here.
@@ -148,7 +186,7 @@ export function TerminalView({ sessionId, slot, label = 'Terminal', onOpenPage }
     });
     const restarting = restart.current;
     restart.current = false;
-    void terminals.open({ ...target, ...size(terminal), ...(restarting ? { restart: true } : {}) }).then((state) => {
+    void openShell({ ...target, ...size(terminal), ...(restarting ? { restart: true } : {}) }).then((state) => {
       if (!live) return;
       // Old output can hold questions for the terminal; answering them again would type into the shell.
       replaying = true;
@@ -181,6 +219,10 @@ export function TerminalView({ sessionId, slot, label = 'Terminal', onOpenPage }
       unsubscribe();
       observer.disconnect();
       links.dispose();
+      printed.dispose();
+      element.removeEventListener('copy', copied, true);
+      setSearch(undefined);
+      setFinding(false);
       input.dispose();
       resized.dispose();
       shell.current = undefined;
@@ -189,8 +231,37 @@ export function TerminalView({ sessionId, slot, label = 'Terminal', onOpenPage }
     };
   }, [sessionId, slot, run]);
 
+  const focus = () => shell.current?.terminal.focus();
+  function add(printed: PrintedText | undefined, words?: string) {
+    if (!printed) return focus();
+    const problem = onAdd!(printed, words);
+    setRefused(problem);
+    if (words && !problem) dismissFailure(sessionId, slot);
+  }
+  function copy(printed: PrintedText | undefined) {
+    focus();
+    if (!printed?.text) return;
+    void navigator.clipboard.writeText(printed.text).then(() => noteCopied(printed), () => setRefused('The output could not be copied.'));
+  }
+  function clear() {
+    dismissFailure(sessionId, slot);
+    void workbenchClient.terminals.clear({ sessionId, slot }).catch(() => setRefused('The terminal could not be cleared.'));
+    focus();
+  }
+  function closeFind() {
+    setFinding(false);
+    shell.current?.terminal.clearSelection();
+    focus();
+  }
+  const again = () => { restart.current = true; setRun((value) => value + 1); };
+
   return <section aria-label={label} aria-describedby={describedBy} data-terminal={slot} className="flex h-full min-w-0 flex-col bg-canvas"
     onKeyDown={(event) => {
+      if (onAdd && mac && !error && isShortcut('thread.find', event.nativeEvent)) {
+        event.preventDefault();
+        event.stopPropagation();
+        return setFinding(true);
+      }
       // Pressed inside the terminal, its key goes back to the message box.
       if (!isShortcut('side.terminal', event.nativeEvent)) return;
       event.preventDefault();
@@ -198,9 +269,13 @@ export function TerminalView({ sessionId, slot, label = 'Terminal', onOpenPage }
       runAction('composer.focus');
     }}>
     <p id={describedBy} className="sr-only">{hint ? `${hint} returns to the message box.` : ''}</p>
-    {error && <Notice form="strip">{error}</Notice>}
-    <div className={`min-h-0 flex-1 overflow-hidden py-1 ps-2 ${error ? 'hidden' : ''}`}>
+    {error && <Notice form="strip" actions={<Button variant="secondary" onClick={() => setRun((value) => value + 1)}><RetryIcon size={16} />Try again</Button>}>{error}</Notice>}
+    <div className={`relative min-h-0 flex-1 overflow-hidden py-1 ps-2 ${error ? 'hidden' : ''}`}>
       <div ref={host} className="size-full" />
+      {onAdd && (finding && search ? <TerminalFind search={search} border={appTheme.colors.ink} onClose={closeFind} />
+        : <TerminalTools selected={selected} clears={clears && exit === undefined} onAdd={() => add(shell.current?.printed.chosen())} onFind={() => setFinding(true)}
+          onCopy={() => copy(shell.current?.printed.chosen())} onCopyAll={() => copy({ text: shell.current?.printed.all() ?? '' })} onClear={clear}
+          onSettings={() => { void navigate({ to: paths.settings, search: { panel: 'editor' } }); }} />)}
     </div>
     {onPhone() && <div role="group" aria-label="Terminal keys" className="phone-keys"
       // Taking the focus would put the phone's keyboard away.
@@ -214,9 +289,13 @@ export function TerminalView({ sessionId, slot, label = 'Terminal', onOpenPage }
           terminal?.input(keyData(key, terminal.modes.applicationCursorKeysMode));
         }}>{key === 'ctrl' ? 'Ctrl' : keyFaces[key]}</Button>)}
     </div>}
-    {exit !== undefined && <div className="rule-t flex shrink-0 items-center justify-between gap-2 px-3 py-2">
-      <p role="status" className="text-xs text-muted">The shell exited{exit ? ` with code ${exit}` : ''}.</p>
-      <Button variant="secondary" onClick={() => { restart.current = true; setRun((value) => value + 1); }}><RetryIcon size={16} />Restart</Button>
-    </div>}
+    {refused && <Notice form="strip" actions={<IconButton label="Dismiss" onClick={() => { setRefused(undefined); focus(); }}><XIcon size={16} /></IconButton>}>{refused}</Notice>}
+    {exit !== undefined ? <Notice form="strip" tone={exit ? 'danger' : 'info'} role="status" actions={<Button variant="secondary" onClick={again}><RetryIcon size={16} />Restart</Button>}>
+      {`The shell exited${exit ? ` with code ${exit}` : ''}.`}</Notice>
+      : onAdd && failed && !error && <Notice form="strip" role="status" actions={<span className="flex flex-wrap items-center gap-1">
+        {['Explain', 'Fix'].map((verb) => <Button key={verb} variant="secondary" onClick={() => add(shell.current?.printed.failed(failed), `${verb} this error`)}>{agent}{verb}</Button>)}
+        <IconButton label="Dismiss" onClick={() => { dismissFailure(sessionId, slot); focus(); }}><XIcon size={16} /></IconButton>
+      </span>}>
+        {failed.command ? <code className="font-mono text-xs">{failed.command.length > shownCommand ? `${failed.command.slice(0, shownCommand)}…` : failed.command}</code> : 'The last command'} failed with code {failed.code}.</Notice>}
   </section>;
 }

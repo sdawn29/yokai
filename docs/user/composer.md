@@ -10,7 +10,8 @@ Use **Attach files** in the **+** menu, paste, or drop files on the box. Claude 
 
 - Up to 8 files and 8 MB in one message; a text file up to 256 KB.
 - Large images are made smaller.
-- Yokai keeps the name and size with the thread, not the file. The thumbnail is gone after a restart, and a message with files has no **Retry**.
+- Several lines copied from the [terminal](terminal.md#add-output-to-a-message) become a tile when you paste them. Cmd+Shift+V pastes them as text.
+- Yokai keeps the name and size with the thread, not the file. Terminal output is the exception: its last 32,768 characters stay with the message. The thumbnail is gone after a restart, and a message with files has no **Retry**.
 
 ## Mention a file with @
 

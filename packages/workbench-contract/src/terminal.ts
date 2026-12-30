@@ -15,6 +15,9 @@ export const terminalLimits = {
   maxRows: 500,
 } as const;
 
+/** The escape sequence, `OSC 6973`, in which Yokai's shell hook reports: `C;<command>` as one starts, `D;<code>` before each prompt. */
+export const shellReport = 6973;
+
 /** The tab with what the dev server prints. It is a terminal whose program Yokai starts and ends. */
 export const devServerTab = 'server';
 const slot = z.enum([...workspaceTerminalTabs, devServerTab]);
@@ -35,6 +38,8 @@ export const terminalActions = {
   },
   writeTerminal: { args: z.strictObject({ ...target, data: z.string().min(1).max(terminalLimits.input) }), result: z.null() },
   resizeTerminal: { args: z.strictObject({ ...target, ...size }), result: z.null() },
+  /** Empties the screen and what is kept of it. A shell at its prompt draws that again. */
+  clearTerminal: { args: z.strictObject(target), result: z.null() },
   /** Without `force`, a shell with a program running in it is left alone and reported as busy. */
   closeTerminal: {
     args: z.strictObject({ ...target, force: z.boolean().optional() }),

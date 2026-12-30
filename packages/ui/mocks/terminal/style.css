@@ -1,0 +1,23 @@
+/* The app's own stylesheet, so tokens, rows and cards are the real ones. */
+@import "../../../../apps/web/src/app/style.css";
+@source ".";
+
+body { margin: 0; }
+
+.stage { display: grid; min-height: 0; grid-template-columns: minmax(0, 1fr) auto; }
+/* Drag the pane's lower left corner to check its widths. */
+.pane { min-width: 288px; width: 52vw; max-width: 80vw; overflow: hidden; resize: horizontal; direction: rtl; border-inline-start: 1px solid var(--color-line); }
+.pane > * { direction: ltr; }
+@media (width < 700px) {
+  .stage { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 2fr) minmax(0, 3fr); }
+  .pane { width: 100%; max-width: none; resize: none; border: 0; border-top: 1px solid var(--color-line); }
+}
+
+/* Stands in for xterm: 13 px monospace on the canvas, in the Catppuccin colors the app gives it. */
+.screen { font: 13px/1.25 ui-monospace, 'SF Mono', Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; --red: #f38ba8; --green: #a6e3a1; --yellow: #f9e2af; --blue: #89b4fa; }
+[data-theme="light"] .screen { --red: #d20f39; --green: #2f7d1f; --yellow: #8f6400; --blue: #1e66f5; }
+.screen .red { color: var(--red); } .screen .green { color: var(--green); } .screen .yellow { color: var(--yellow); } .screen .blue { color: var(--blue); }
+.screen .dim { color: var(--color-subtle); }
+.screen mark { background: var(--color-selected); color: inherit; }
+.screen mark[data-now] { background: var(--yellow); color: var(--color-canvas); }
+.screen input { flex: 1; min-width: 0; border: 0; padding: 0; background: transparent; color: inherit; font: inherit; outline: none; caret-color: var(--color-ink); }
