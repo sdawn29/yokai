@@ -1,0 +1,22 @@
+/* The app's own stylesheet, so tokens, rows and cards are the real ones. */
+@import "../../../../apps/web/src/app/style.css";
+@source ".";
+
+body { margin: 0; }
+
+.window-grid { display: grid; grid-template-columns: 260px minmax(0, 1fr); }
+.startup { display: grid; place-items: center; background: var(--color-canvas); }
+.startup[data-design="b"] { inset-inline-start: 260px; }
+.startup-name { font: 600 28px/1 Outfit, var(--font-sans); letter-spacing: -0.02em; }
+.startup-words { min-height: 20px; }
+.startup[data-leaving] { visibility: hidden; opacity: 0; pointer-events: none; }
+@media (max-width: 640px) {
+  .window-grid { grid-template-columns: minmax(0, 1fr); }
+  .window-sidebar { display: none; }
+  .startup[data-design="b"] { inset-inline-start: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .startup[data-leaving] { transition: opacity 160ms var(--ease-out), visibility 0s 160ms; }
+  .startup-words[data-shown] { animation: startup-in 220ms var(--ease-out); }
+}
+@keyframes startup-in { from { opacity: 0; } }

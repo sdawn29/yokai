@@ -39,7 +39,7 @@ TanStack Query owns async data and mutation state. Feature key factories define 
 | File | Holds |
 |---|---|
 | `preload.ts` | The typed bridge of the workbench page |
-| `assets.ts` | The `yokai://` protocol and the content security policy of each page |
+| `assets.ts` | The `yokai://` protocol, the content security policy of each page and `startup.css`, the loading screen's colors |
 | `app-updates.ts`, `update-installer.ts` | [Updating Yokai](#updating-yokai): finding and downloading a release, and handing it to macOS's updater |
 | `ipc.ts` | The check on who calls, before a call is forwarded |
 | `confirmation-view.ts` | The question over the window, and reading its answer |
@@ -85,7 +85,7 @@ The backend is a Node process of its own that never imports Electron. Main start
 
 **Messages.** `shared/service-messages.ts` defines what crosses the channel: calls and results, events, host requests and results, and lifecycle messages. Each side validates the shape of every message with a strict schema. A malformed one that names its request fails that request, and any other is ignored. The page validates the content of events and results. The service asks the desktop through the eleven methods of `Host`, whose arguments and results are validated too. Only main reads the answer to a confirmation, and one that is missing or malformed fails the question: nothing is agreed to, and it is not taken for a no. Closing the window answers no.
 
-**Starting.** The service locks the profile, waiting up to 10 seconds for an earlier one to finish, and only then opens its stores, restores threads and sends `ready` with the preferences main needs to color the window. Main then opens the window. Calls that arrive earlier wait. The lock is an open transaction on `service.lock`, a small SQLite file in the profile, so the system releases it after a crash.
+**Starting.** The service locks the profile, waiting up to 10 seconds for an earlier one to finish, and only then opens its stores, restores threads and sends `ready` with the preferences and what is running. The window does not wait for this: main reads the theme from `workbench/preferences.json`, which only the service writes, and opens the window with the [loading screen](design.md#loading). Calls that arrive before `ready` wait. The lock is an open transaction on `service.lock`, a small SQLite file in the profile, so the system releases it after a crash.
 
 **Stopping.** On quit, main asks the service to stop and ends it after 10 seconds. The service stops its work, saves and exits, and after 9 seconds saves and exits regardless. It does the same when the channel to main closes and on `SIGINT`, `SIGTERM` and `SIGHUP`.
 

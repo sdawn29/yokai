@@ -63,21 +63,31 @@ export function currentTheme() {
   return createTheme((themed ?? defaultPreferences).themes[mode], mode);
 }
 
+/** The saved theme for the page's loading screen, which is drawn before the page has the preferences. */
+export function startupStyle() {
+  const { canvas, ink, muted } = currentTheme().colors;
+  return `.startup { --color-canvas: ${canvas}; --color-ink: ${ink}; --color-muted: ${muted}; }`
+    + (themed?.motion === 'reduced' ? ' .startup * { animation-duration: 1ms !important; animation-iteration-count: 1 !important; }' : '');
+}
+
 /** Whether movement should be left out: chosen in Settings, or asked for by the system. */
 export const reducedMotion = () => themed?.motion === 'reduced' || systemPreferences.getAnimationSettings().prefersReducedMotion;
 
 let awake: number | undefined;
 let badge = 0;
 
+export function applyTheme(preferences: Preferences) {
+  // Sent on every change to a turn, so the theme is only redone when a preference changed.
+  if (isDeepStrictEqual(themed, preferences)) return;
+  themed = preferences;
+  nativeTheme.themeSource = preferences.theme;
+  const { canvas } = currentTheme().colors;
+  for (const open of BrowserWindow.getAllWindows()) open.setBackgroundColor(canvas);
+}
+
 /** Keeps the theme, the badge and the computer's sleep in step with the service. */
 export function applyDesktopState({ preferences, running, needingAnswer }: DesktopState) {
-  // Sent on every change to a turn, so the theme is only redone when a preference changed.
-  if (!isDeepStrictEqual(themed, preferences)) {
-    themed = preferences;
-    nativeTheme.themeSource = preferences.theme;
-    const { canvas } = currentTheme().colors;
-    for (const open of BrowserWindow.getAllWindows()) open.setBackgroundColor(canvas);
-  }
+  applyTheme(preferences);
   const busy = preferences.keepAwake && running > 0;
   if (busy && awake === undefined) awake = powerSaveBlocker.start('prevent-app-suspension');
   else if (!busy && awake !== undefined) {

@@ -9,12 +9,14 @@ import { RemoteHost } from '../features/remote/remote-host';
 import { remote, workbenchClient } from '../platform/client';
 import { AppShortcuts } from './app-shortcuts';
 import { useAppearance } from './preferences';
+import { endStartup } from './startup';
 
 export function WorkbenchRoot() {
   const cache = useQueryClient();
   useAgentUpdates();
   useAppearance();
   useAppUpdateEvents();
+  useEffect(endStartup, []);
   useEffect(() => {
     const redraw = createRedraw(cache);
     return workbenchClient.pullRequests.subscribe(() => redraw(requestKeys.all()));
