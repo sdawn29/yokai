@@ -53,7 +53,22 @@ To look around without an agent, start a thread and choose **Mock agent** in the
 
 ## Update Yokai
 
-Yokai does not update itself. Download the newer disk image and replace the app in **Applications**. If you build it, update the source folder, build the app again and replace the one in **Applications**, or start it from source again. Quit Yokai first. Threads, projects and settings are kept.
+Yokai can update itself. When a newer version is out, **Update** appears beside its name at the bottom of the left sidebar.
+
+1. Choose it to read what is new, then **Update**. The download goes on if you close the dialog, and **Cancel download** stops it.
+2. When it is ready, choose **Restart**. Yokai asks first while a turn runs, unless **Confirm before quitting** is off. If you do not restart, the new version installs when you quit.
+
+Yokai looks for a new version when it starts and once a day. **Settings → Data and support → Version** has **Check for updates**, to look now, and **Check for updates automatically**, to stop looking. Nothing is downloaded until you choose **Update**.
+
+Yokai cannot replace itself in these cases, and offers **Open download page** instead:
+
+- It was opened from its disk image or from **Downloads**. Move it to **Applications** and open it again.
+- Your account may not change the app where it is installed.
+- The release has nothing for this Mac.
+
+Versions 0.1.0 and 0.1.1 cannot update themselves. Download the newer disk image once and replace the app in **Applications**. A phone or another Mac that is connected cannot start an update.
+
+A copy you built yourself is not updated either. Update the source folder, build the app again and replace the one in **Applications**, or start it from source again. Quit Yokai first. Threads, projects and settings are kept.
 
 If Yokai also runs [in the background](cli.md), run its `install` command again after moving the app or the folder, or changing your `PATH`.
 
@@ -66,7 +81,7 @@ These take precedence over saved settings. Settings marks the fields they contro
 | Variable | Sets |
 |---|---|
 | `YOKAI_CLAUDE`, `YOKAI_CODEX`, `YOKAI_GROK`, `YOKAI_CURSOR_AGENT` | The full path of an agent's program |
-| `YOKAI_UPDATE_CHECKS=off` | Stops the automatic checks for agent updates |
+| `YOKAI_UPDATE_CHECKS=off` | Stops the automatic checks for updates to Yokai and to agents |
 | `YOKAI_OLLAMA_MODEL`, `YOKAI_OLLAMA_PORT` | Ollama, while [local models](providers-local-models.md) are on |
 | `YOKAI_LM_STUDIO_MODEL`, `YOKAI_LM_STUDIO_PORT` | LM Studio, while local models are on |
 

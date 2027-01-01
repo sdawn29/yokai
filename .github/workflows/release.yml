@@ -92,12 +92,16 @@ jobs:
           spctl -a -t open --context context:primary-signature -vv dist/*.dmg
           spctl -a -vv dist/Yokai.app
           xcrun stapler validate dist/Yokai.app
+          # What an installed Yokai updates itself from.
+          ditto -x -k dist/*.zip "$RUNNER_TEMP/update"
+          codesign --verify --deep --strict "$RUNNER_TEMP/update/Yokai.app"
+          xcrun stapler validate "$RUNNER_TEMP/update/Yokai.app"
       - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           image="$(ls dist/*.dmg)"
           sum="$(shasum -a 256 "$image" | cut -d ' ' -f 1)"
-          gh release create "$GITHUB_REF_NAME" "$image" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+          gh release create "$GITHUB_REF_NAME" "$image" dist/*.zip --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
             --title "Yokai ${GITHUB_REF_NAME#v}" --generate-notes \
             --notes "Signed and notarized, for Macs with Apple silicon. SHA-256 of the disk image: \`$sum\`"

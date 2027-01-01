@@ -61,6 +61,8 @@ const fields = {
   notifySound: z.boolean(),
   dockBadge: z.boolean(),
   notifyUpdates: z.boolean(),
+  /** Of Yokai itself. `notifyUpdates` is about agents. */
+  checkAppUpdates: z.boolean(),
   agent: z.union([z.literal('last'), agentProvider]),
   planMode: z.boolean(),
   runIn: z.enum(['local', 'worktree']),
@@ -122,7 +124,7 @@ export const defaultPreferences: Preferences = {
   theme: 'dark', themes: pair(themePresets[0]!), textSize: 'default', fadeReplies: true, motion: 'system',
   uiFont: '', codeFont: '', codeSize: 13, conversationWidth: 'standard', messageTimes: 'hover', timeFormat: 'age', activity: 'closed', spelling: true,
   doNotDisturb: false,
-  notifyDone: 'unfocused', notifyAsk: 'unfocused', notifySound: false, dockBadge: true, notifyUpdates: true,
+  notifyDone: 'unfocused', notifyAsk: 'unfocused', notifySound: false, dockBadge: true, notifyUpdates: true, checkAppUpdates: true,
   agent: 'last', planMode: false, runIn: 'local', models: {}, helperModel: 'thread',
   access: 'ask', approvalMinutes: 10, shareTools: true, localTools: true,
   instructions: '', commitPrompt: '', replyStyle: 'default', projects: {},

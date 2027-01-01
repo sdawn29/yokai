@@ -28,6 +28,7 @@ Start with `git diff --name-only`, then pick by what changed:
 | Replies, tool calls, approvals, attachments | `replies` |
 | Sidebar, window, navigation | `window,history` |
 | Settings, provider setup | `settings` |
+| Updates of Yokai itself | `app-updates` |
 | Codex, Claude, or Grok and Cursor adapters | `codex`, `claude` or `acp` |
 | Ollama or LM Studio | `local-models` |
 | Worktrees | `worktree` |

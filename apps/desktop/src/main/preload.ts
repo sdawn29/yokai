@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { agentChanged, browserChannels, browserEvent, devServerChanged, fullscreenChanged, pullRequestsChanged, terminalOutput, workbenchBridge, workbenchChannels } from '@yokai/workbench-contract/channels';
-import type { Actions, AgentUpdate, BrowserActions, BrowserApi, BrowserEvent, DesktopApi, TerminalOutput } from '@yokai/workbench-contract';
+import { agentChanged, appUpdateChanged, appUpdateChannels, browserChannels, browserEvent, devServerChanged, fullscreenChanged, pullRequestsChanged, terminalOutput, workbenchBridge, workbenchChannels } from '@yokai/workbench-contract/channels';
+import type { Actions, AgentUpdate, AppUpdate, AppUpdateActions, AppUpdateApi, BrowserActions, BrowserApi, BrowserEvent, DesktopApi, TerminalOutput } from '@yokai/workbench-contract';
 import type { Result } from '@yokai/workbench-contract';
 
 function call<K extends keyof Actions>(action: K, args: Actions[K]['args']): Promise<Result<Actions[K]['result']>> {
@@ -31,6 +31,24 @@ const browser: BrowserApi = {
   },
 };
 
+function callUpdate<K extends keyof AppUpdateActions>(action: K): Promise<Result<AppUpdateActions[K]['result']>> {
+  return ipcRenderer.invoke(appUpdateChannels[action], undefined) as Promise<Result<AppUpdateActions[K]['result']>>;
+}
+
+const appUpdates: AppUpdateApi = {
+  getAppUpdate: () => callUpdate('getAppUpdate'),
+  checkAppUpdate: () => callUpdate('checkAppUpdate'),
+  startAppUpdate: () => callUpdate('startAppUpdate'),
+  cancelAppUpdate: () => callUpdate('cancelAppUpdate'),
+  restartToUpdate: () => callUpdate('restartToUpdate'),
+  openReleasePage: () => callUpdate('openReleasePage'),
+  onChange(listener) {
+    const receive = (_event: Electron.IpcRendererEvent, value: AppUpdate) => listener(value);
+    ipcRenderer.on(appUpdateChanged, receive);
+    return () => ipcRenderer.removeListener(appUpdateChanged, receive);
+  },
+};
+
 let fullscreen = false;
 const fullscreenListeners = new Set<(value: boolean) => void>();
 ipcRenderer.on(fullscreenChanged, (_event, value: unknown) => {
@@ -42,6 +60,7 @@ ipcRenderer.on(fullscreenChanged, (_event, value: unknown) => {
 const api: DesktopApi = {
   nativeTrafficLights: process.platform === 'darwin',
   browser,
+  appUpdates,
   onFullscreenChanged(listener) {
     fullscreenListeners.add(listener);
     listener(fullscreen);

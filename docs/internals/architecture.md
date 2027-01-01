@@ -40,11 +40,25 @@ TanStack Query owns async data and mutation state. Feature key factories define 
 |---|---|
 | `preload.ts` | The typed bridge of the workbench page |
 | `assets.ts` | The `yokai://` protocol and the content security policy of each page |
+| `app-updates.ts`, `update-installer.ts` | [Updating Yokai](#updating-yokai): finding and downloading a release, and handing it to macOS's updater |
 | `ipc.ts` | The check on who calls, before a call is forwarded |
 | `confirmation-view.ts` | The question over the window, and reading its answer |
 | `desktop-host.ts` | Dialogs, clipboard, links, Trash, notifications, theme, badge and keep-awake |
 | `service-process.ts` | Starting, restarting and stopping the service |
 | `index.ts` | The window, startup and quitting |
+
+## Updating Yokai
+
+Main does all of it, over its own channels (`appUpdateChannels`), so neither the service nor a paired device has any part in it. `AppUpdates` holds one state, sent to the page as `AppUpdate` on each change:
+
+`idle` → `checking` → `idle`, with a `release` when one is newer → `downloading` → `preparing` → `ready`
+
+1. **Check.** It reads GitHub's latest published release, which leaves out drafts and prereleases, and looks for `Yokai-<version>-<arch>.zip`. When there is none, or the app cannot be replaced where it is, the release is marked `manual` and only its page is offered.
+2. **Download.** It writes the ZIP to `updates` in the profile, and compares its size and SHA-256 with what GitHub published.
+3. **Prepare.** Electron's `autoUpdater` (Squirrel.Mac) gets a feed file that points to the ZIP on disk. It unpacks the app and checks that it is signed as the running one is. The download is then deleted.
+4. **Restart.** Main stops the service as for quitting, then calls `quitAndInstall`. If the person quits instead, Squirrel installs the update then.
+
+`YOKAI_UPDATE_CHECKS=off` stops the automatic checks. A copy whose version is `0.0.0` never asks.
 
 ## Service
 

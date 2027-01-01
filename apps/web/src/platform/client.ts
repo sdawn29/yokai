@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { DesktopApi } from '@yokai/workbench-contract';
 import { workbenchBridge } from '@yokai/workbench-contract/channels';
 import { phoneQuery } from '../config/constants';
+import { createAppUpdateClient } from './app-updates';
 import { browserClient } from './browser-client';
 import { createDesktopClient } from './desktop-client';
 import { createPageClient } from './pages';
@@ -34,4 +35,6 @@ export function subscribeToFullscreen(listener: (value: boolean) => void) {
 }
 /** Web pages in the side pane. Only the desktop window can draw them. */
 export const pageClient = window[workbenchBridge] && createPageClient(window[workbenchBridge].browser);
+/** Updates of Yokai itself, which only the window on its own Mac can start. */
+export const appUpdateClient = window[workbenchBridge] && createAppUpdateClient(window[workbenchBridge].appUpdates);
 export const workbenchClient = bridge ? createDesktopClient(bridge) : browserClient;

@@ -40,7 +40,7 @@ Yokai never reads or stores an agent's credentials, and passes on no API-key var
 
 ## Update an agent
 
-Yokai checks for new versions at start and once a day, and never updates by itself. Choose **Update** in Settings to run the agent's own update command. Turn the checks off with **Notify me about updates**.
+Yokai checks for new versions of the agents at start and once a day, and never updates one by itself. Choose **Update** in Settings to run the agent's own update command. Turn the checks off with **Notify me about updates**.
 
 ## Turn one off
 

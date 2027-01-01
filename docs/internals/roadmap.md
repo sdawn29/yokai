@@ -22,7 +22,7 @@ Third-party tools connect over [MCP](mcp.md). GitHub and GitLab are [built in](g
 
 ## Gaps
 
-- **Platforms:** macOS only. Linux is the next one for the service. The [packaged app](../operations/development.md#package-the-app) is for Apple silicon only and does not update itself.
+- **Platforms:** macOS only. Linux is the next one for the service. The [packaged app](../operations/development.md#package-the-app) is for Apple silicon only, and so are [its updates](architecture.md#updating-yokai).
 - **Pull requests:** the `upstream` of a fork, a second folder of a project, replying to or resolving a thread, closing, merge queues and merging later. A thread's requests are not shown on a phone, and those of a thread on a paired Mac open in the browser. The built-in GitHub and GitLab versions are tested with fake tools only.
 - **Browser:** not available to local models or paired devices, and has no file uploads.
 - **Dev server:** one command for each project, and no button on a phone or for a thread on a paired Mac.

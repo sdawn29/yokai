@@ -1,4 +1,4 @@
-import type { Actions, BrowserActions } from './index';
+import type { Actions, AppUpdateActions, BrowserActions } from './index';
 
 /** Wire names shared by Electron main and the sandboxed preload. */
 export const workbenchChannels = {
@@ -144,6 +144,17 @@ export const browserChannels = {
   setPageShortcuts: 'yokai:setPageShortcuts',
 } as const satisfies Record<keyof BrowserActions, string>;
 export const browserEvent = 'yokai:browserEvent';
+
+/** Between the workbench page and Electron main alone. */
+export const appUpdateChannels = {
+  getAppUpdate: 'yokai:getAppUpdate',
+  checkAppUpdate: 'yokai:checkAppUpdate',
+  startAppUpdate: 'yokai:startAppUpdate',
+  cancelAppUpdate: 'yokai:cancelAppUpdate',
+  restartToUpdate: 'yokai:restartToUpdate',
+  openReleasePage: 'yokai:openReleasePage',
+} as const satisfies Record<keyof AppUpdateActions, string>;
+export const appUpdateChanged = 'yokai:appUpdateChanged';
 
 export const fullscreenChanged = 'yokai:fullscreenChanged';
 export const agentChanged = 'yokai:agentChanged';

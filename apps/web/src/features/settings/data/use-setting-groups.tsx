@@ -8,7 +8,7 @@ import type { PeekTrigger } from '../../../app/layout-state';
 import { usePreferences, useSetPreferences } from '../../../app/preferences';
 import { useQuiet } from '../../../app/quiet';
 import { sidebarWidthChoices } from '../../../config/constants';
-import { remote, workbenchClient } from '../../../platform/client';
+import { appUpdateClient, remote, workbenchClient } from '../../../platform/client';
 import { useProjects } from '../../projects';
 import { triggerNames, useAgentSnapshot, widthNames } from '../../sessions';
 import { useShortcutGroups } from './use-shortcut-groups';
@@ -21,6 +21,7 @@ import type { PageId } from '../model/pages';
 import { GitAccounts, GitOnThisMac } from '../components/git-status';
 import { PromptField } from '../components/prompt-field';
 import { useAppAction, useAppInfo, useInstalledFonts } from './app-queries';
+import { useVersionRow } from '../components/app-update';
 
 type Key = keyof Preferences;
 type NumberKey = 'approvalMinutes' | 'codeSize' | 'tabWidth' | 'terminalFontSize' | 'terminalScrollback' | 'fetchMinutes';
@@ -128,7 +129,7 @@ export function useSettingGroups(page: PageId | 'search') {
   // A saved agent that is no longer offered is not used, so it is not shown as the choice.
   const startAgent = agentOptions.some(({ value }) => value === preferences.agent) ? preferences.agent : 'last';
   const helperMissing = preferences.helperModel !== 'thread' && !nativeModels?.[preferences.helperModel];
-  const version = info.data?.version;
+  const versionRow = useVersionRow(info.data?.version);
   const dataText = `${info.data ? megabytes(info.data.dataBytes) + ' of readable text' : 'Readable text'}: prompts, replies, commands and diffs.`;
 
   const sidebarWidth = widthNames.find((name) => sidebarWidthChoices[name] === layout.sidebarWidths.left) ?? (layout.sidebarWidths.left === undefined ? 'regular' : '');
@@ -325,6 +326,10 @@ export function useSettingGroups(page: PageId | 'search') {
       ] },
     ],
     data: [
+      { label: 'Version', rows: [
+        versionRow,
+        ...(appUpdateClient ? [toggle('checkAppUpdates', 'Check for updates automatically', 'When Yokai starts and once a day. Nothing is downloaded until you choose Update.')] : []),
+      ] },
       { label: 'Your data', rows: [
         remote ? { id: 'data', label: 'Threads and settings', description: dataText }
           : button('data', 'Threads and settings', dataText, <FolderIcon size={16} />, 'Show folder', async () => {
@@ -337,8 +342,6 @@ export function useSettingGroups(page: PageId | 'search') {
         }),
       ] },
       { label: 'Support', rows: [
-        { id: 'version', label: 'Version', description: version ? `Yokai ${version}` : 'Web preview',
-          control: version && <CopyButton label="Copy version" onCopy={() => workbenchClient.agents.copyReplyCode(version)} /> },
         { id: 'diagnostics', label: 'Diagnostics', description: 'Versions and provider status. No paths, prompts or tokens.',
           control: <CopyButton label="Copy diagnostics" onCopy={() => workbenchClient.app.copyDiagnostics()} /> },
         ...(remote ? [] : [button('logs', 'Logs', 'Starts and failures, for bug reports.', <FolderIcon size={16} />, 'Show folder', async () => {

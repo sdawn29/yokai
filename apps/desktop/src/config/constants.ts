@@ -194,8 +194,24 @@ export const setupConfig = {
   latestMs: 15_000,
   latestBytes: 1024 * 1024,
   checkEveryMs: 24 * 60 * 60 * 1000,
-  /** `off` stops the automatic update check, for tests and offline use. */
+  /** `off` stops the automatic update checks, of agents and of Yokai, for tests and offline use. */
   checkEnv: 'YOKAI_UPDATE_CHECKS',
+} as const;
+
+/** Yokai's own releases, which its update check reads and downloads from. */
+export const appUpdateConfig = {
+  latest: 'https://api.github.com/repos/sdawn29/yokai/releases/latest',
+  repository: 'https://github.com/sdawn29/yokai',
+  /** What a copy built without a version tag calls itself. */
+  unreleased: '0.0.0',
+  checkMs: 15_000,
+  answerBytes: 1024 * 1024,
+  /** A download with nothing arriving for this long has stopped. */
+  stalledMs: 60_000,
+  progressMs: 250,
+  /** Unpacking the app and checking its signature. */
+  prepareMs: 5 * 60_000,
+  checkEveryMs: 24 * 60 * 60 * 1000,
 } as const;
 
 /** Local model servers are apps the person downloads; Yokai does not install them. */

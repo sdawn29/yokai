@@ -1,0 +1,11 @@
+/* The app's own stylesheet, so tokens, rows and cards are the real ones. */
+@import "../../../../apps/web/src/app/style.css";
+@source ".";
+@source "../../../../apps/web/src";
+
+body { margin: 0; }
+.stage { container: stage / inline-size; }
+.stage-window { display: flex; height: 100%; }
+.stage-sidebar { display: flex; width: 16.5rem; flex-shrink: 0; flex-direction: column; background: var(--color-sidebar); border-inline-end: var(--ui-rule-width) solid var(--color-line); }
+.stage-main { display: flex; min-width: 0; flex: 1; flex-direction: column; }
+@container stage (width < 40rem) { .stage-window { flex-direction: column-reverse; } .stage-sidebar { width: auto; border: 0; } .stage-list { display: none; } .stage-main { min-height: 0; } }

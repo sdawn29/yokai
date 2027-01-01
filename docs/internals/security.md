@@ -183,6 +183,17 @@ Yokai installs or updates only on request, after a [confirmation](#confirmations
 
 These processes have no terminal, run in their own process group, and receive a short environment list that omits API keys. Their output is never shown; failures report an exit code. Cancelling or quitting terminates the group, and files already written can remain. Tests use a fake `curl`, fake agents and a fake version source.
 
+## Updates of Yokai
+
+[Updating](architecture.md#updating-yokai) replaces the program that everything else trusts, so:
+
+- The addresses are fixed in the code: GitHub's API for this repository's latest release, and that release's own ZIP. The page sends no address, version or file name, and the requests say nothing about the person or this copy.
+- The size and SHA-256 must match what GitHub published, which catches a damaged download. The signature is what protects against someone who can change the release: Squirrel refuses an app that does not meet the running one's signing requirement, which names the bundle and the Apple developer team.
+- Nothing is downloaded, installed or restarted without the person choosing it. The question about a running turn is main's own.
+- The release notes are drawn like a reply: no scripts, and links open in the browser.
+
+Automatic checks stop with **Check for updates automatically** or `YOKAI_UPDATE_CHECKS=off`. Tests use a made-up release and updater.
+
 ## Native models
 
 The native adapter sends chat only to an explicitly configured IPv4 loopback port and does not follow HTTP redirects or use API keys. Ollama and LM Studio run independently of Yokai and control how they serve their configured models. Enable Ollama's local-only mode if prompts must stay on the machine. The model receives recent conversation text and schemas for enabled tools declared side-effect-free. Tool approval lists exact validated arguments and targets one invocation. The session registry checks that the tool is still available before dispatch, and validates its input. The model receives tool results only after approved execution. Project association grants no filesystem or terminal capabilities. [Ollama local-only mode](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)

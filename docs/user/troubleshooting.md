@@ -79,9 +79,17 @@ The [tab](pull-requests.md) needs the project's first folder to be a Git reposit
 
 The desktop app and the [background service](cli.md) cannot run together. Quit one, or run `yokai uninstall`.
 
+## Yokai does not update
+
+**Settings → Data and support → Version** says why.
+
+- **Yokai could not reach GitHub**: check your connection, then **Check for updates**.
+- **The download stopped**, or is not the file that was published: **Try again**. The Yokai you have is not changed.
+- **The new version could not be prepared**: download it from [Releases](https://github.com/sdawn29/yokai/releases) and replace the app in **Applications**.
+
 ## Yokai does not start after an update
 
-Install and build again, as in [Update Yokai](install.md#update-yokai).
+If you downloaded the app, download it again and replace it in **Applications**. If you start it from source, install and build again, as in [Update Yokai](install.md#update-yokai).
 
 ## Report a problem
 

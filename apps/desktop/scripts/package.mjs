@@ -1,6 +1,7 @@
 /**
  * Builds dist/Yokai.app and a disk image of it at the repository root. Run it with `pnpm package`, which builds the code first.
  * `--version 0.1.1` names the version, which a release takes from its tag.
+ * A signed copy also gets a ZIP, which is what an older Yokai updates itself from.
  * `--sign` signs with the Developer ID in the Keychain. `--notarize` signs, sends both to Apple and attaches its answer.
  */
 import { execFileSync } from 'node:child_process';
@@ -126,6 +127,13 @@ ELECTRON_RUN_AS_NODE=1 exec "$contents/MacOS/Yokai" "$contents/Resources/app/dis
   rmSync(kept, { recursive: true, force: true });
   run('/usr/bin/ditto', path.join(disk, 'Yokai.app'), kept);
   console.log(`${kept}\n${image}`);
+  if (signed) {
+    // Named as `readRelease` in src/main/app-updates.ts looks for it. macOS's updater opens no disk image.
+    const zip = path.join(out, `Yokai-${version}-${process.arch}.zip`);
+    rmSync(zip, { force: true });
+    run('/usr/bin/ditto', '-c', '-k', '--keepParent', kept, zip);
+    console.log(zip);
+  }
 } finally {
   rmSync(work, { recursive: true, force: true });
 }
