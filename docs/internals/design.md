@@ -113,7 +113,7 @@ A theme is three values, a **base color**, an **accent color** and a **contrast*
 
 ## Typography
 
-The system font stack throughout, with the system monospace stack for code, paths, IDs and commands.
+The system font stack throughout, with the system monospace stack for code, paths, IDs and commands. A person can choose other fonts and a code size of 12, 14 or 16 px in Settings: use `font-sans`, `font-mono` and the code surfaces' classes, never a font of your own, so that a screen follows.
 
 | Role | Size / line | Weight | Color | Use |
 |---|---|---|---|---|

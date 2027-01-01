@@ -33,6 +33,7 @@ Claude Code, Codex, Grok Build and Cursor take output this way. The message you 
 
 - **Find in terminal** (Cmd+F on a Mac) searches everything the terminal keeps. Enter goes to the next match, Shift+Enter to the one before, and Escape closes it.
 - With text selected, **Copy selection** takes its place.
+- To copy text as soon as you select it with the mouse, turn on **Copy on select** in Settings.
 - **Terminal options** has **Copy all output**, **Clear** and **Terminal settings**. Clear removes the output for good, and leaves a running program alone.
 
 ## Links and limits
@@ -43,4 +44,4 @@ A path of a file in the thread's folders, such as `src/total.ts:12`, opens in [F
 
 An address of this Mac in the output, such as `http://localhost:5173`, opens in the [browser](browser.md) beside the chat when you click it. Other links in the output do not open.
 
-Font size, scrollback and the blinking cursor are in **Settings → Editor and terminal**.
+Font size, scrollback, the cursor's shape and blink, **Copy on select** and **Use Option as Meta** (for shell and editor shortcuts; Option then no longer types special characters) are in **Settings → Editor and terminal**. The font is the **Code font** in **Settings → Appearance**.

@@ -217,14 +217,48 @@ export function failure(error: unknown, signal: AbortSignal): GitResult {
 }
 
 const writing = new Set<string>();
+/** The one fetch that runs by itself, and when each repository was last fetched so. */
+let background: { controller: AbortController; done: Promise<unknown> } | undefined;
+const fetched = new Map<string, number>();
 /** One write at a time in each of these repositories. */
 export async function exclusive<T>(folders: readonly string[], run: () => Promise<T>) {
   if (folders.some((folder) => writing.has(folder))) throw new YokaiError('BUSY', 'Another Git action is running in this repository.');
   for (const folder of folders) writing.add(folder);
   try {
+    // What the person asked for does not wait for a fetch they did not, nor fail on its lock.
+    background?.controller.abort();
+    await background?.done;
     return await run();
   } finally {
     for (const folder of folders) writing.delete(folder);
+  }
+}
+
+/**
+ * Fetches the workspace's repositories that are due, one after the other. A failure says nothing and waits for the next
+ * time, as nobody asked. Checkouts of one repository share its time.
+ */
+export async function fetchDue(roots: readonly string[], minutes: number, trusted: (folder: string) => boolean, signal: AbortSignal, now = Date.now()) {
+  if (background) return false;
+  const controller = new AbortController();
+  const stop = AbortSignal.any([signal, controller.signal]);
+  const work = async () => {
+    let any = false;
+    for (const { folder, repository } of await group(roots, stop)) {
+      if (!repository || writing.has(folder) || !trusted(folder) || !await maybe(folder, ['remote'], stop)) continue;
+      const key = await read(folder, ['rev-parse', '--path-format=absolute', '--git-common-dir'], stop);
+      if (now - (fetched.get(key) ?? -Infinity) < minutes * 60_000) continue;
+      fetched.set(key, now);
+      await write(folder, ['fetch', '--all', '--prune', '--quiet'], stop, networkTimeout).then(() => { any = true; }, () => stop.throwIfAborted());
+    }
+    return any;
+  };
+  const running = work().catch(() => false);
+  background = { controller, done: running };
+  try {
+    return await running;
+  } finally {
+    background = undefined;
   }
 }
 

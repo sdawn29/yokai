@@ -1,3 +1,4 @@
+// E and F add more to customise to design C, which the app has: see more.tsx.
 // Settings with 11 pages instead of 13 and flat groups. A is what the app has, each group's name beside its rows.
 // C and D are one column of rounded cards. In C a provider opens in place; D keeps the provider list beside the details, in one card.
 import { useEffect, useRef, useState } from 'react';
@@ -7,16 +8,17 @@ import { createTheme, themePresets } from '../../../workbench-contract/src/theme
 import type { ThemeMode } from '../../../workbench-contract/src/theme';
 import {
   ArrowLeftIcon, ArrowUpIcon, BlocksIcon, Button, ChevronRightIcon, ConfirmDialog, EmptyState, IconButton, Notice, PageHeading, PanelLeftCloseIcon, PanelLeftOpenIcon,
-  PlainButton, SearchField, SearchIcon, Segments, SettingsIcon,
+  PlainButton, SearchField, SearchIcon, Segments, SettingsIcon, Switch,
 } from '../../src';
 import { changedValues, defaults, pages, sections, useContent } from './content';
 import type { Ask, PageId, Values } from './content';
+import { fontStyle, newRows } from './more';
 import { CardGroups, Groups } from './parts';
 import type { Design, Group } from './parts';
 import type { State } from './providers';
 import './style.css';
 
-const designs = [{ value: 'c', label: 'C · One column' }, { value: 'd', label: 'D · Cards, split providers' }, { value: 'a', label: 'A · Today' }] as const;
+const designs = [{ value: 'e', label: 'E · With preview' }, { value: 'f', label: 'F · Same pages' }, { value: 'c', label: 'C · Today' }, { value: 'd', label: 'D · Split' }, { value: 'a', label: 'A · First' }] as const;
 const states = [{ value: 'normal', label: 'Normal' }, { value: 'first', label: 'First run' }, { value: 'failed', label: 'Failed' }] as const;
 const themes = [{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }] as const;
 const order = sections.flatMap(({ ids }) => ids);
@@ -32,7 +34,10 @@ function find(content: Record<PageId, Group[]>, query: string) {
 }
 
 function Settings({ design, state, values, onValues, say }: { design: Design; state: State; values: Values; onValues(values: Values): void; say(text: string): void }) {
-  const [page, setPage] = useState<PageId>('general');
+  const [chosen, setPage] = useState<PageId>('git');
+  const more = design === 'e' || design === 'f';
+  const offered = (id: PageId) => id === 'conversation' ? design === 'e' : id !== 'git' || more;
+  const page = offered(chosen) ? chosen : chosen === 'git' ? 'projects' : 'appearance';
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<boolean>();
   const [question, setQuestion] = useState<Ask>();
@@ -51,6 +56,10 @@ function Settings({ design, state, values, onValues, say }: { design: Design; st
     document.documentElement.dataset.theme = mode;
     for (const [name, color] of Object.entries(createTheme(seed, mode).colors)) document.documentElement.style.setProperty(`--color-${name}`, color);
   }, [mode, seed]);
+  useEffect(() => {
+    const { style } = document.documentElement;
+    for (const [name, font] of Object.entries(fontStyle(more ? values : defaults))) style.setProperty(name, font);
+  }, [more, values]);
   useEffect(() => {
     const focus = (event: KeyboardEvent) => {
       if (event.key !== '/' || event.metaKey || (event.target as Element).closest('input, textarea, [role="dialog"], [role="alertdialog"]')) return;
@@ -75,7 +84,7 @@ function Settings({ design, state, values, onValues, say }: { design: Design; st
         <nav aria-label="Settings pages" className="grid gap-0.5">
           {sections.map(({ label, ids }) => <div key={label} className="grid gap-0.5">
             <div className="section-heading"><h2 className="ui-group-label m-0">{label}</h2></div>
-            {ids.map((id) => {
+            {ids.filter(offered).map((id) => {
               const Icon = pages[id].icon;
               const updates = id === 'providers' && state !== 'first';
               return <PlainButton key={id} aria-current={!needle && id === page ? 'page' : undefined} onClick={() => go(id)} className="section-link section-item w-full justify-start text-start">
@@ -116,19 +125,22 @@ function Settings({ design, state, values, onValues, say }: { design: Design; st
 }
 
 function App() {
-  const [design, setDesign] = useState<Design>('c');
+  const [design, setDesign] = useState<Design>('e');
   const [state, setState] = useState<State>('normal');
   const [values, setValues] = useState(changedValues);
   const [said, setSaid] = useState('');
+  const [mark, setMark] = useState(true);
   const theme = values.theme === 'light' ? 'light' : 'dark';
-  return <main className="grid h-dvh grid-rows-[auto_minmax(0,1fr)] bg-canvas text-ink">
-    <header className="rule-b flex flex-wrap items-center gap-2 px-4 py-2">
+  return <main className="grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] bg-canvas text-ink">
+    <header className="rule-b flex flex-wrap items-center gap-2 overflow-x-auto px-4 py-2">
       <h1 className="m-0 text-ui font-semibold">Settings</h1>
       <p role="status" className="m-0 me-auto text-xs text-muted">{said}</p>
       <Segments label="Design" value={design} options={designs} onChange={(next) => setDesign(next)} />
       <Segments label="State" value={state} options={states} onChange={(next) => { setState(next); setSaid(''); setValues({ ...(next === 'first' ? defaults : changedValues), theme }); }} />
+      <span className="flex items-center gap-2 text-xs text-muted">Mark new<Switch aria-label="Mark new" checked={mark} onCheckedChange={setMark} /></span>
       <Segments label="Theme" value={theme} options={themes} onChange={(next) => setValues({ ...values, theme: next })} />
     </header>
+    {mark && <style>{`${newRows.map((id) => `[data-setting="${id}"]`).join(',')}{box-shadow:inset 2px 0 var(--color-info)}`}</style>}
     {/* Drag the lower right corner to check that one layout reflows at every width. */}
     <div className="min-h-0 overflow-hidden"><div className="settings-stage h-full max-w-full min-w-80 resize-x overflow-hidden">
       <Settings key={state} design={design} state={state} values={values} onValues={setValues} say={setSaid} /></div></div>

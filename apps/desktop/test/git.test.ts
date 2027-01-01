@@ -6,8 +6,10 @@ import path from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import type { GitAction } from '@yokai/workbench-contract';
+import { countChanges } from '../src/projects/open-work';
 import { readWorkspaceChanges } from '../src/projects/workspace-changes';
-import { commitDiff, findRepository, pullRequestUrl, readBranches, readCommit, readHistory, readRepositories, runGitAction } from '../src/projects/workspace-git';
+import { commitDiff, exclusive, fetchDue, findRepository, pullRequestUrl, readBranches, readCommit, readHistory, readRepositories, runGitAction } from '../src/projects/workspace-git';
+import { readGitSetup } from '../src/projects/git-setup';
 
 const signal = new AbortController().signal;
 const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'init.defaultBranch=main'];
@@ -231,4 +233,57 @@ test('a file staged and then edited again is marked, and a new one is untracked'
   const { files } = await readWorkspaceChanges([root], signal);
   assert.deepEqual(files.map(({ path: file, untracked, partlyStaged }) => [path.basename(file), untracked, partlyStaged]),
     [['new.txt', true, undefined], ['one.txt', undefined, true]]);
+});
+
+test('what is not committed is counted in files and lines, and a file that cannot be read makes the count partial', async (context) => {
+  const { root, write, file } = await repository(context);
+  assert.equal(await countChanges([root], signal), undefined);
+  await Promise.all([write('one.txt', 'edited\nadded\n'), write('new.txt', 'a\nb\nc\n')]);
+  assert.deepEqual(await countChanges([root], signal), { files: 2, added: 5, removed: 1 });
+  await writeFile(file('image.bin'), Buffer.from([0, 1, 2, 0]));
+  assert.equal((await countChanges([root], signal))?.partial, true);
+  // A folder without Git has nothing to count.
+  assert.equal(await countChanges([await temporary(context)], signal), undefined);
+});
+
+test('a background fetch waits until it is due, leaves untrusted folders alone and gives way to the person', async (context) => {
+  const { root, other } = await withRemote(context);
+  const behind = async () => (await state(root)).behind;
+  const commit = (name: string) => {
+    git(other, 'commit', '--quiet', '--allow-empty', '-m', name);
+    git(other, 'push', '--quiet');
+  };
+  commit('two');
+  const start = Date.now();
+  assert.equal(await fetchDue([root], 5, () => false, signal, start), false);
+  assert.equal(await behind(), 0);
+  assert.equal(await fetchDue([root], 5, () => true, signal, start), true);
+  assert.equal(await behind(), 1);
+  commit('three');
+  assert.equal(await fetchDue([root], 5, () => true, signal, start + 4 * 60_000), false);
+  assert.equal(await behind(), 1);
+  assert.equal(await fetchDue([root], 5, () => true, signal, start + 5 * 60_000), true);
+  assert.equal(await behind(), 2);
+  // A remote that never answers does not hold up what the person asks for.
+  git(root, 'remote', 'set-url', 'origin', 'ssh://host.invalid/a');
+  git(root, 'config', 'core.sshCommand', 'sleep 30 #');
+  const waiting = fetchDue([root], 5, () => true, signal, start + 60 * 60_000);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const began = Date.now();
+  assert.equal(await exclusive([root], async () => 'done'), 'done');
+  assert.ok(Date.now() - began < 10_000);
+  assert.equal(await waiting, false);
+});
+
+test('Git says its version and who it commits as, from the person’s own configuration', async (context) => {
+  const home = await temporary(context);
+  const { HOME, XDG_CONFIG_HOME } = process.env;
+  context.after(() => { if (XDG_CONFIG_HOME) process.env.XDG_CONFIG_HOME = XDG_CONFIG_HOME; process.env.HOME = HOME; });
+  process.env.HOME = home;
+  delete process.env.XDG_CONFIG_HOME;
+  await writeFile(path.join(home, '.gitconfig'), '[user]\n\tname = Mika Tanaka\n\temail = mika@example.invalid\n');
+  const { git: found, name, email } = await readGitSetup(signal, home);
+  assert.match(found!.version, /^\d+\.\d+/);
+  assert.equal(path.isAbsolute(found!.path), true);
+  assert.deepEqual({ name, email }, { name: 'Mika Tanaka', email: 'mika@example.invalid' });
 });

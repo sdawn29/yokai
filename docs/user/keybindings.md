@@ -77,6 +77,7 @@ Every shortcut except **Send message** needs Cmd, Ctrl or Option. A key another 
 |---|---|
 | Focus message box | Cmd+L |
 | Send message | Enter |
+| Start and write another | Cmd+Enter |
 | Choose model | Cmd+Shift+M |
 | Choose project | Cmd+Shift+O |
 | Stop response | Cmd+. |
@@ -87,6 +88,6 @@ Every shortcut except **Send message** needs Cmd, Ctrl or Option. A key another 
 - **Questions**: 1 to 9 picks an option, Cmd+Enter goes on and Escape skips.
 - **Changes**, when the tab has focus: J and K move between files, X includes or excludes, C writes the message, T shows the tree and / filters it.
 - **Search**: Up and Down move, Enter opens and Cmd+P pins.
-- **Message box**: Shift+Enter starts a new line. Cmd+Shift+V pastes as plain text. In an empty box, Up brings back an earlier message.
+- **Message box**: Shift+Enter starts a new line. Cmd+Shift+V pastes as plain text. In an empty box, Up brings back an earlier message. In a new thread these are the first messages of the project's threads, and Down goes into **Pick up**.
 - **Browser**, when the page has focus: Cmd+R reloads, Cmd+[ goes back and Cmd+] goes forward.
 - **Terminal**: it keeps the keys you type. On a Mac, Cmd shortcuts still work, and the key of Find in thread searches the terminal.

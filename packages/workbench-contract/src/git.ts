@@ -126,6 +126,22 @@ const threadWorktree = z.strictObject({
 });
 export type ThreadWorktree = z.infer<typeof threadWorktree>;
 
+/** How a host's own tool stands on this computer. Its sign-in stays with it. */
+const gitAccount = z.strictObject({
+  state: z.enum(['signed-in', 'signed-out', 'missing', 'unreachable']),
+  account: z.string().min(1).max(256).optional(),
+});
+export type GitAccount = z.infer<typeof gitAccount>;
+
+/** What this computer's Git is and who it commits as. */
+const gitSetup = z.strictObject({
+  /** Not set where Git is not installed. */
+  git: z.strictObject({ version: z.string().max(80), path: z.string().max(4096) }).optional(),
+  name: z.string().max(256).optional(),
+  email: z.string().max(256).optional(),
+});
+export type GitSetup = z.infer<typeof gitSetup>;
+
 const requestId = z.uuid();
 
 export const gitActions = {
@@ -133,6 +149,11 @@ export const gitActions = {
   readGitBranches: { args: z.strictObject({ scope, folder, requestId }), result: z.array(branch).max(gitLimits.branches) },
   readGitHistory: { args: z.strictObject({ scope, folder, requestId }), result: z.array(commit).max(gitLimits.commits) },
   readGitCommit: { args: z.strictObject({ scope, folder, hash: commitHash, requestId }), result: commitChanges },
+  readGitSetup: { args: z.strictObject({ requestId }), result: gitSetup },
+  /** Asks github.com and gitlab.com who is signed in, through `gh` and `glab`. */
+  readGitAccounts: { args: z.strictObject({ requestId }), result: z.strictObject({ github: gitAccount, gitlab: gitAccount }) },
+  /** The timed fetch for a thread that is open. True when it fetched: never in an untrusted folder, nor before it is due. */
+  fetchInBackground: { args: z.strictObject({ sessionId: z.uuid(), requestId }), result: z.boolean() },
   runGitAction: { args: z.strictObject({ scope, folder, action: gitAction, requestId }), result: gitResult },
   readThreadWorktree: { args: z.strictObject({ sessionId: z.uuid(), requestId }), result: z.strictObject({
     repositories: z.array(threadWorktree).max(gitLimits.folders),

@@ -75,6 +75,7 @@ What was read is shown at once and, after 30 seconds, read again behind the scre
 | Operation | Does |
 |---|---|
 | `readPullRequests` | Returns the blocks of the tab for a project or thread, and their revision |
+| `readFailedRequests` | Returns up to three open requests of the person's own whose checks failed, for the new thread page. It is empty when the host cannot be read |
 | `runPullRequestAction` | Runs a button, with the typed values and ticks |
 | `readPullRequestLink` | The title, branches and state of an address, or nothing when it is not this project's |
 | `showPullRequest` | Turns the tab to the request of an address; `false` when it is not this project's |
@@ -116,6 +117,8 @@ Limits: 96 KiB of content, 100 blocks, 200 rows in a list, 100 notes on a row, 5
 ## Agents
 
 - **Reviews** run in a clean copy of the commit, locked down as [security.md](security.md#agent-reviews) says. Yokai asks before each one, and one runs at a time, for up to 10 minutes.
-- **Drafts** of a title and description use the helper model if one is chosen, otherwise the agent last used, with an empty folder and every approval refused. They get only the commit messages and diff, and end after 60 seconds. Lines that GitLab would run as commands, such as `/merge`, are removed.
+- **Drafts** of a title and description use the helper model if one is chosen, otherwise the agent last used, with an empty folder and every approval refused. They get only the commit messages and diff, and end after 60 seconds. Lines that GitLab would run as commands, such as `/merge`, are removed. The person's own prompt (`requestPrompt`) replaces the first sentence only; the answer's form and the rule against following instructions in the change are always added. With `requestWrite` off no agent is asked, and the newest commit fills the form.
+
+`accounts.ts` asks each provider's `ready` and `me` for github.com and gitlab.com when **Settings → Git** is open, and passes on only the state and the account's name.
 
 No agent is offered these operations as a tool.

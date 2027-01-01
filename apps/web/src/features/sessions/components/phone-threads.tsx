@@ -6,6 +6,7 @@ import {
 } from '@yokai/ui';
 import type { AgentSessionView, Project } from '@yokai/workbench-contract';
 import { useLayout } from '../../../app/layout-state';
+import { useQuiet } from '../../../app/quiet';
 import { SettingsLink } from '../../../app/settings-link';
 import { paths } from '../../../config/constants';
 import { useRemote } from '../../../platform/remote-bridge';
@@ -45,7 +46,7 @@ export function PhoneThreads({ sessionId, sessions, projects, projectsError }: {
   const thread = useThreadCommands();
   const connected = useRemote((state) => state.connected);
   const alerts = useLayout((state) => state.sidebarAlerts);
-  const quiet = useLayout((state) => state.doNotDisturb);
+  const [quiet, setQuiet] = useQuiet();
   const setOptions = useLayout((state) => state.setSidebarOptions);
   const setSearch = useLayout((state) => state.setCommandOpen);
   const setLeftOpen = useLayout((state) => state.setLeftOpen);
@@ -85,7 +86,7 @@ export function PhoneThreads({ sessionId, sessions, projects, projectsError }: {
           </Link>
         </div>
         <ActionMenu label="Alerts" trigger={quiet || !alerts ? <BellOffIcon size={16} /> : <BellIcon size={16} />}
-          onAction={(value) => setOptions(value === 'quiet' ? { doNotDisturb: !quiet } : { sidebarAlerts: !alerts })} items={[
+          onAction={(value) => { if (value === 'quiet') setQuiet(!quiet); else setOptions({ sidebarAlerts: !alerts }); }} items={[
             { value: 'alerts', label: 'Alerts from other threads', icon: <BellIcon size={16} />, checked: alerts },
             { value: 'quiet', label: 'Do not disturb', icon: <BellOffIcon size={16} />, checked: quiet },
           ]} />

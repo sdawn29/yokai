@@ -91,11 +91,11 @@ function react(sessions: AgentSession[]) {
   const fresh = notices(seen, sessions);
   seen = sessions;
   publish.desktop(desktopState(sessions));
-  const { notifyDone, notifyAsk } = preferences.get();
+  const { notifyDone, notifyAsk, doNotDisturb } = preferences.get();
   for (const notice of fresh) {
     if (notice.kind === 'failed') log('An agent turn failed.');
     const when = notice.kind === 'ask' ? notifyAsk : notifyDone;
-    if (when === 'never') continue;
+    if (when === 'never' || doNotDisturb) continue;
     // With no window there is nobody to tell.
     void showNotification(notice.title, noticeText[notice.kind], when === 'unfocused').catch(() => {});
   }

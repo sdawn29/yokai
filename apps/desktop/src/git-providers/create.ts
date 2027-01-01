@@ -1,6 +1,6 @@
 /** The new request form. Kept per project and branch while Yokai runs; nothing leaves before Push and create. */
 import { YokaiError } from '@yokai/workbench-contract';
-import type { ViewActionResult, ViewBlock } from '@yokai/workbench-contract';
+import type { Preferences, ViewActionResult, ViewBlock } from '@yokai/workbench-contract';
 import type { Reviews } from '../agents/review-run';
 import { draftInstructions, readDraft, withoutCommands } from './draft';
 import { ProviderProblem, WriteProblem } from './provider';
@@ -23,6 +23,8 @@ type Form = {
   problem?: string;
   /** Why the fields hold the newest commit and no draft. */
   note?: string;
+  /** An agent is asked for the title and description. */
+  written: boolean;
   /** What to check about the list of targets. */
   targetNote?: string;
   /** Stops the draft. */
@@ -34,7 +36,7 @@ type Form = {
 const titleLength = 255;
 const descriptionBytes = 8_000;
 
-export function creating(agents: Reviews, refresh: () => void, opened: (folder: string, branch: string, number: number, thread?: string) => void) {
+export function creating(agents: Reviews, refresh: () => void, opened: (folder: string, branch: string, number: number, thread?: string) => void, preferences: () => Preferences) {
   const forms = new Map<string, Form>();
   const key = (folder: string, branch: string) => `${folder}\n${branch}`;
 
@@ -44,7 +46,7 @@ export function creating(agents: Reviews, refresh: () => void, opened: (folder: 
       form.unpushed = found.unpushed;
       form.title = named(found.newest.title, form.branch, titleLength);
       form.description = withoutCommands(clip(found.newest.body, descriptionBytes));
-      if (found.count) await draft(folder, form);
+      if (found.count && form.written) await draft(folder, form);
       form.status = found.count ? 'ready' : 'empty';
     } catch {
       form.status = 'ready';
@@ -59,7 +61,7 @@ export function creating(agents: Reviews, refresh: () => void, opened: (folder: 
     const { signal } = form.controller;
     try {
       const change = await changeText(folder, form.branch, form.target, signal);
-      const written = readDraft(await agents.write(draftInstructions(form.provider.noun, change.log, change.diff), signal));
+      const written = readDraft(await agents.write(draftInstructions(form.provider.noun, change.log, change.diff, preferences().requestPrompt), signal));
       if (!written) throw new Error('No title');
       form.title = written.title;
       form.description = written.description;
@@ -115,7 +117,8 @@ export function creating(agents: Reviews, refresh: () => void, opened: (folder: 
       const all = main && main !== branch ? [main, ...names.filter((name) => name !== main)] : names;
       const targets = all.slice(0, 64);
       if (!targets.length || cancelled.aborted) return undefined;
-      const form: Form = { provider, branch, targets, target: targets[0]!, title: '', description: '', draft: false, unpushed: 0, status: 'preparing', controller: new AbortController(),
+      const { requestDraft, requestWrite } = preferences();
+      const form: Form = { provider, branch, targets, target: targets[0]!, title: '', description: '', draft: requestDraft, written: requestWrite, unpushed: 0, status: 'preparing', controller: new AbortController(),
         ...(!main ? { targetNote: `${provider.name} did not name the default branch. Check the target.` }
           : all.length > targets.length ? { targetNote: 'Only the most recently changed branches are listed.' } : {}) };
       forms.set(key(folder, branch), form);
@@ -163,7 +166,7 @@ export function creating(agents: Reviews, refresh: () => void, opened: (folder: 
           ...(form.targetNote ? [{ type: 'text' as const, quiet: true, text: form.targetNote }] : [])] },
           { type: 'column', blocks: [{ type: 'field', id: 'draft', label: 'Mark as draft', kind: 'switch', value: form.draft }] },
         ] },
-        ...(drafting ? [{ type: 'loading' as const, text: 'Your agent is writing the title and description' }] : [
+        ...(drafting ? [{ type: 'loading' as const, text: form.written ? 'Your agent is writing the title and description' : 'Reading the commits' }] : [
           { type: 'field' as const, id: 'title', label: 'Title', kind: 'text' as const, value: form.title },
           { type: 'field' as const, id: 'description', label: 'Description', kind: 'textarea' as const, value: form.description },
           ...(form.note ? [{ type: 'text' as const, quiet: true, text: form.note }] : []),

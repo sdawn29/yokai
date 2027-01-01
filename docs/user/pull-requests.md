@@ -26,7 +26,7 @@ brew install glab
 glab auth login --hostname gitlab.com
 ```
 
-Name your company's own host if you use one. Then open a project whose `origin` remote is on GitHub or GitLab, and choose **Pull requests** from the side pane's **+** menu. If a tool or a sign-in is missing, the tab shows the command to run and **Check again**.
+Name your company's own host if you use one. Then open a project whose `origin` remote is on GitHub or GitLab, and choose **Pull requests** from the side pane's **+** menu. If a tool or a sign-in is missing, the tab shows the command to run and **Check again**. **Settings → Git → Accounts** shows the same for github.com and gitlab.com.
 
 Yokai stores no token. It uses the account you signed in to the tool with, and what that account may do.
 
@@ -69,6 +69,8 @@ It opens a dialog that shows what is merged and asks:
 - **Commit title** and **Description**, when squashing.
 - **Delete branch after merging**: the branch on the host. Your local branch stays. If the project always deletes it, the dialog only says so.
 
+**Settings → Git → Pull requests** sets the method and the branch choice it starts with. A method the project does not allow is passed over for the project's own.
+
 Nothing is merged until you choose **Merge** in the dialog. It merges the commit you read: if new commits arrived, nothing is merged and you are asked to read them first. If the host does not answer, choose **Check again** before you retry.
 
 - You need write access to the project.
@@ -96,6 +98,6 @@ Yokai asks the host again every minute while checks run and every five minutes o
 
 ## Create a pull request
 
-On a branch without a request, choose **Create pull request**, or **Create merge request** on GitLab. Your agent drafts the title and description; change what you like, pick the target branch, and choose **Push and create**. Nothing leaves your Mac before that, except what the agent reads to write the draft.
+On a branch without a request, choose **Create pull request**, or **Create merge request** on GitLab. Your agent drafts the title and description, or they come from your newest commit if you turn **Agent writes the title and description** off in **Settings → Git**. Change what you like, pick the target branch, and choose **Push and create**. Nothing leaves your Mac before that, except what the agent reads to write the draft.
 
 Fetching a request's commits and pushing your branch run your own Git with this project's hooks, so Yokai asks you to [trust the folder](projects.md#trust-a-folder) first.

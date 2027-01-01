@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import type { Page } from 'playwright-core';
@@ -167,4 +167,84 @@ test('a message of several lines takes the whole width, and a long one opens up'
   await message.fill('Short');
   await settled();
   assert.equal((await place(box)).height, 44);
+});
+
+test('a new thread lists what to pick up, by key or pointer, and starts one while the next is written', { timeout: 60_000 }, async (context) => {
+  const { application, page, profile, workspace } = await launchWorkbench(context);
+  const git = (...args: string[]) => execFileSync('git', ['-C', workspace, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', ...args]);
+  await mkdir(workspace, { recursive: true });
+  git('init', '--quiet', '-b', 'main');
+  await writeFile(path.join(workspace, 'one.txt'), 'one\n');
+  git('add', '.');
+  git('commit', '--quiet', '-m', 'first');
+  await writeFile(path.join(workspace, 'one.txt'), 'edited\nadded\n');
+  git('remote', 'add', 'origin', 'git@gitlab.example.com:shop/storefront.git');
+  // A `glab` that answers from here, with one request of the person's whose pipeline failed.
+  const answers = {
+    'projects/shop%2Fstorefront/merge_requests?state=opened&per_page=100&page=1': [{ iid: 42, title: 'Add discount codes', author: { username: 'you' }, state: 'opened',
+      source_branch: 'codes', target_branch: 'main', created_at: '2026-12-19T10:00:00Z', sha: 'sha42', web_url: 'https://gitlab.example.com/shop/storefront/-/merge_requests/42' }],
+    'projects/shop%2Fstorefront/pipelines?per_page=100': [{ id: 5, sha: 'sha42', status: 'failed' }],
+    user: { username: 'you' },
+  };
+  await mkdir(path.join(profile, 'tools'), { recursive: true });
+  await writeFile(path.join(profile, 'tools', 'glab'), `#!${process.execPath}
+const args = process.argv.slice(2), answers = ${JSON.stringify(answers)};
+if (args[0] === 'api') { if (!(args[1] in answers)) process.exit(1); process.stdout.write(JSON.stringify(answers[args[1]])); }
+`, { mode: 0o700 });
+  await application.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, workspace);
+  const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
+  const message = page.getByRole('textbox', { name: 'Message' });
+  const focused = (name: RegExp) => button(name).and(page.locator(':focus')).waitFor();
+  await addProject(page, 'Storefront');
+  await button('New thread').click();
+  await message.fill('First prompt');
+  await button('Send message').click();
+  await page.getByRole('status').filter({ hasText: 'Response complete.' }).waitFor();
+  await page.getByRole('combobox', { name: 'Scenario' }).click();
+  await page.getByRole('option', { name: 'Tool activity', exact: true }).click();
+  await message.fill('Fix the flaky test');
+  await button('Send message').click();
+  await page.getByRole('region', { name: 'Approval required' }).waitFor();
+
+  await page.keyboard.press('ControlOrMeta+n');
+  await page.getByRole('heading', { name: 'What’s next in Storefront?' }).waitFor();
+  await button(/Needs you$/).waitFor();
+  await button(/^Fix the checks on !42/).waitFor();
+  assert.match(await button(/^Review 1 changed file/).innerText(), /\+2\s*−1/);
+  await shot(page, 'pick-up');
+
+  // Down goes from the empty box through the list, and Up back to it.
+  await message.press('ArrowDown');
+  await focused(/Needs you$/);
+  await page.keyboard.press('ArrowUp');
+  await message.and(page.locator(':focus')).waitFor();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await focused(/^Fix the checks/);
+  await page.keyboard.press('Enter');
+  await message.and(page.locator(':focus')).waitFor();
+  assert.equal(await message.innerText(), 'The checks failed on merge request !42, Add discount codes. Find out why and fix them.');
+  // The list is out of reach while there is a message, and nothing was sent.
+  assert.equal(await page.locator('.open-work').evaluate((list) => list.matches('[inert]')), true);
+
+  // Up in an empty box recalls what threads here began with.
+  await message.fill('');
+  await message.press('ArrowUp');
+  assert.equal(await message.innerText(), 'First prompt');
+  await message.press('ArrowDown');
+  assert.equal(await message.innerText(), '');
+
+  await message.fill('Explain the checkout');
+  await message.press('ControlOrMeta+Enter');
+  await button('Open the started thread').waitFor();
+  await message.and(page.locator(':focus')).waitFor();
+  assert.equal(await message.innerText(), '');
+  await page.getByRole('heading', { name: 'What’s next in Storefront?' }).waitFor();
+  await page.keyboard.type('Another one');
+  await button('Start and write another').click();
+  await page.getByText('Another one').first().waitFor();
+  await button('Open the started thread').click();
+  await page.getByRole('log', { name: 'Agent conversation' }).getByText('Another one').first().waitFor();
 });

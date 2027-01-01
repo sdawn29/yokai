@@ -26,7 +26,7 @@ export const browserClient: WorkbenchClient = {
     setExternalEnabled: desktopOnly, saveLocal: desktopOnly, getSetup: desktopOnly, installProvider: desktopOnly,
     signInProvider: desktopOnly, installModel: desktopOnly, updateProviders: desktopOnly, cancelSetup: desktopOnly,
     checkProviderUpdates: desktopOnly, getProviderUpdates: desktopOnly, copyInstallCommand: desktopOnly, openDownloadPage: desktopOnly },
-  projects: { list: async () => [], pickFolders: desktopOnly, add: desktopOnly, update: desktopOnly, remove: desktopOnly, listSkills: desktopOnly, readSkill: desktopOnly },
+  projects: { list: async () => [], pickFolders: desktopOnly, add: desktopOnly, update: desktopOnly, remove: desktopOnly, readOpenWork: desktopOnly, listSkills: desktopOnly, readSkill: desktopOnly },
   terminals: {
     open: desktopOnly,
     write: desktopOnly,
@@ -57,6 +57,9 @@ export const browserClient: WorkbenchClient = {
     readBranches: desktopOnly,
     readHistory: desktopOnly,
     readCommit: desktopOnly,
+    readGitSetup: desktopOnly,
+    readGitAccounts: desktopOnly,
+    fetchInBackground: desktopOnly,
     runGit: desktopOnly,
     readWorktree: desktopOnly,
     removeWorktree: desktopOnly,
@@ -72,5 +75,5 @@ export const browserClient: WorkbenchClient = {
     create: desktopOnly, fork: desktopOnly, resume: desktopOnly, previewMove: desktopOnly, move: desktopOnly, send: desktopOnly, setAccess: desktopOnly, setModel: desktopOnly, switchAgent: desktopOnly, previewUndo: desktopOnly, undo: desktopOnly, redo: desktopOnly, stopWork: desktopOnly, steer: desktopOnly, stop: desktopOnly, answer: desktopOnly, answerQuestion: desktopOnly, delete: desktopOnly, update: desktopOnly, queue: desktopOnly,
   },
   mcp: desktopOnly,
-  pullRequests: { read: desktopOnly, act: desktopOnly, describe: desktopOnly, show: desktopOnly, subscribe: () => () => {} },
+  pullRequests: { read: desktopOnly, readFailed: desktopOnly, act: desktopOnly, describe: desktopOnly, show: desktopOnly, subscribe: () => () => {} },
 };

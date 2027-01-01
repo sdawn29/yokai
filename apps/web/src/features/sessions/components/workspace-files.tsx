@@ -383,7 +383,7 @@ export function WorkspaceFiles({ scope, elsewhere, tab, openTabs, activity, open
         {workbenchClient.mode === 'desktop' && !remote && !elsewhere && shown?.file && <EditorMenu
           open={(editor) => { setEditorError(undefined); return workbenchClient.app.openInEditor({ scope, path: shown.file!.path, editor }); }}
           onError={(error) => setEditorError(error instanceof Error ? error.message : 'Could not open the file.')} />}
-        <CopyButton label="Copy path" onCopy={() => navigator.clipboard.writeText(shown?.file?.path ?? previewPath)} />
+        <CopyButton label="Copy path" onCopy={() => workbenchClient.agents.copyReplyCode(shown?.file?.path ?? previewPath)} />
         {!phone && treeToggle}
       </>} />
       : !phone && <div className="rule-b flex h-9 shrink-0 items-center justify-end px-2">{treeToggle}</div>}

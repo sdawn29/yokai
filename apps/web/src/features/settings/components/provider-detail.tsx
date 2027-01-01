@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { agentProviderNames, externalAgentProvider } from '@yokai/workbench-contract';
 import type { ExternalAgentProvider, NativeAgentProvider, ProviderId, ProviderSetupState, SettingsSnapshot, SetupSnapshot } from '@yokai/workbench-contract';
 import { Button, CopyButton, Switch, Notice, RetryIcon } from '@yokai/ui';
-import { remote } from '../../../platform/client';
+import { remote, workbenchClient } from '../../../platform/client';
 import { useSetupAction } from '../data/settings-queries';
 import type { SettingsChange } from '../data/settings-queries';
 import { useUpdatesDialog } from '../data/updates-dialog';
@@ -114,7 +114,7 @@ function useNextStep(settings: SettingsSnapshot, setup: SetupSnapshot | undefine
     label = 'Sign in';
     // The agent's sign-in opens the browser on the Mac, which a device never sees.
     text = `${name} is installed. Sign in on your Mac. With no screen on it, run “${signInCommands[external]}” in a thread’s Terminal tab.`;
-    button = <CopyButton label="Copy sign-in command" onCopy={() => navigator.clipboard.writeText(signInCommands[external])} />;
+    button = <CopyButton label="Copy sign-in command" onCopy={() => workbenchClient.agents.copyReplyCode(signInCommands[external])} />;
   } else if (external) {
     label = 'Sign in';
     text = `${name} is installed. Sign in happens in your browser; Yokai does not keep your account details.`;

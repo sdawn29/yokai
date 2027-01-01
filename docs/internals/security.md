@@ -24,7 +24,7 @@ Agent changes are allowed between turns. The service validates the model against
 
 ## Milestone 1 implementation and limits
 
-The workbench uses Electron context isolation, a sandboxed renderer, disabled Node integration and disabled webviews. The preload exposes named workbench operations and strips the Electron event from snapshot notifications. Main checks the owning window and main frame, exact workbench document URL and origin, allowing the navigation fragment, and the service validates payload shape and size before dispatch. A local protocol serves only built assets under a restrictive CSP. Unexpected navigation, windows, requests and browser permissions are denied.
+The workbench uses Electron context isolation, a sandboxed renderer, disabled Node integration and disabled webviews. The preload exposes named workbench operations and strips the Electron event from snapshot notifications. Main checks the owning window and main frame, exact workbench document URL and origin, allowing the navigation fragment, and the service validates payload shape and size before dispatch. A local protocol serves only built assets under a restrictive CSP. Unexpected navigation, windows, requests and browser permissions are denied, except the names of [installed fonts](#preferences-and-app-actions).
 
 The web workbench uses separate desktop and browser-preview clients. Electron assets come from the Vite build. Browser and Files in the preview use local fixture content. The desktop app's web pages are described under [Web pages](#web-pages).
 
@@ -222,7 +222,7 @@ The stores are read and written with the person's and the system's Git config, h
 
 ## Git actions
 
-Initialize, commit, push, pull, fetch, switch, stash, discard, undo, revert and conflict steps run only when the person asks in the window. No agent is offered them. The renderer sends a thread or project, one of its repositories, a named action, file paths, branch names, commit hashes and a message, never Git arguments. Paths must be inside the repository and one of the workspace's folders and are read literally; branch names are checked by Git and cannot start with `-`.
+Initialize, commit, push, pull, fetch, switch, stash, discard, undo, revert and conflict steps run only when the person asks in the window. The one exception is the timed fetch of **Settings → Git**: it is off by default, runs only in folders already trusted and changes no branch or file. No agent is offered these actions. The renderer sends a thread or project, one of its repositories, a named action, file paths, branch names, commit hashes and a message, never Git arguments. Paths must be inside the repository and one of the workspace's folders and are read literally; branch names are checked by Git and cannot start with `-`.
 
 These actions run with the person's own Git config, so the repository's hooks, filters and remote helpers run with their account. Every action but `init` needs the folder to be trusted. Git never prompts, and Yokai stores no credentials. Actions that change files are refused while an agent turn runs in the repository; commit, push and fetch are not. Discarding a file Git has no copy of moves it to the Trash first and then has Git forget it, so an interruption never leaves it in neither place. Force push and `reset --hard` are not offered. **Open pull request** opens a compare page built from the remote's host and path, without any credentials in the remote URL.
 
@@ -305,6 +305,8 @@ The renderer can list trusted folders and revoke trust, which stops that folder'
 
 Saved instructions are added to prompts sent to the chosen provider. Notifications carry thread titles. Diagnostics hold versions and provider status, without paths, prompts or tokens. `logs/main.log` records starts and failures and rotates at 512 KB.
 
+**Installed fonts.** Main refuses every web permission of the workbench's session except `local-fonts`, and that only to the main window's own page, so that Settings can list font families. Web pages use another session and get none. The names stay in the window; only the chosen one is saved, checked so that it cannot leave its quotes in the style sheet.
+
 ## Git providers
 
 The [Pull requests tab](git-providers.md) acts on GitHub and GitLab with the person's own account, through `gh` and `glab`.
@@ -345,6 +347,6 @@ A review reads someone else's code. The service asks the person each time, namin
 
 ## Agent text
 
-Opening the form for a new pull request sends the branch's commit messages and diff to the person's helper model, or the agent last used, which drafts the title and description. There is no separate question for it. The run is locked down as a review is, in an empty folder: every approval refused, a time limit, one at a time. Claude Code and local models are offered no tools; Codex has its read-only sandbox without network and the person's MCP servers, apps, plugins and web search off; Grok Build and Cursor start in the sandbox they review in, without folder trust for Grok Build.
+With **Agent writes the title and description** on, as it is by default, opening the form for a new pull request sends the branch's commit messages and diff to the person's helper model, or the agent last used, which drafts the title and description. There is no separate question for it. The run is locked down as a review is, in an empty folder: every approval refused, a time limit, one at a time. Claude Code and local models are offered no tools; Codex has its read-only sandbox without network and the person's MCP servers, apps, plugins and web search off; Grok Build and Cursor start in the sandbox they review in, without folder trust for Grok Build.
 
 **What this does not cover.** Cursor and Grok Build keep the person's own settings, including commands and MCP servers already allowed, so text in what is sent could try to use them. The text leaves this computer unless a local model is used.

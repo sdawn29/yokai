@@ -48,7 +48,7 @@ export function ActivityFilePreview({ path, file, error, focusPreview, scroll, o
   const filename = file?.path ?? path;
   const tokens = useMemo(() => fileSyntax(filename, text), [filename, text]);
   const lines = useMemo(() => text.split('\n'), [text]);
-  const { wrapLines } = usePreferences();
+  const { wrapLines, lineNumbers } = usePreferences();
   // Wrapped, a line is as tall as it needs, so its number has to share a row with it. Tokens are cut at line ends once.
   const rows = useMemo(() => {
     if (!wrapLines) return [];
@@ -93,8 +93,8 @@ export function ActivityFilePreview({ path, file, error, focusPreview, scroll, o
         className="file-source dock-space relative min-h-0 flex-1 overflow-auto overscroll-contain [overflow-anchor:none] font-mono text-xs leading-5">
         <code key={file.path} className="motion-change hljs block min-h-full py-2">
           {rows.map((row, index) => <span key={index} ref={index + 1 === selected ? target : undefined}
-            className={`grid grid-cols-[3rem_minmax(0,1fr)] ${index + 1 === selected ? 'bg-selected' : ''}`}>
-            <span aria-hidden="true" data-line-numbers className="border-e border-line px-2 text-end text-subtle tabular-nums select-none">{index + 1}</span>
+            className={`grid ${lineNumbers ? 'grid-cols-[3rem_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]'} ${index + 1 === selected ? 'bg-selected' : ''}`}>
+            {lineNumbers && <span aria-hidden="true" data-line-numbers className="border-e border-line px-2 text-end text-subtle tabular-nums select-none">{index + 1}</span>}
             <span className="ps-3 pe-3 whitespace-pre-wrap wrap-anywhere">{row.length ? row : ' '}</span>
           </span>)}
         </code>
@@ -104,15 +104,15 @@ export function ActivityFilePreview({ path, file, error, focusPreview, scroll, o
         className="file-source dock-space relative min-h-0 flex-1 overflow-auto overscroll-contain [overflow-anchor:none]
           font-mono text-xs leading-5 whitespace-pre">
         <span key={file.path} className="motion-change grid w-max min-w-full grid-cols-[auto_1fr]">
-          <span aria-hidden="true" data-line-numbers
+          {lineNumbers && <span aria-hidden="true" data-line-numbers
             className="sticky start-0 z-10 min-w-9 border-e border-line bg-canvas px-2 py-2 text-end text-subtle tabular-nums select-none">
             {selected ? <>
               {selected > 1 && numbers.slice(0, selected - 1).join('\n') + '\n'}
               <span className="inline-block w-full bg-selected font-semibold text-ink">{selected}</span>
               {selected < numbers.length && '\n' + numbers.slice(selected).join('\n')}
             </> : numbers.join('\n')}
-          </span>
-          <code className="hljs min-w-full py-2 ps-3 pe-3">
+          </span>}
+          <code className={`hljs min-w-full py-2 ps-3 pe-3 ${lineNumbers ? '' : 'col-span-2'}`}>
             {selected ? <>
               {source(0, start)}
               <mark ref={target} className="inline-block min-w-full bg-selected text-ink">

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ActionMenu, BellIcon, BellOffIcon, ClockIcon, CollapseIcon, CommandIcon, ExpandIcon, EyeIcon, FolderIcon, MoveIcon, PanelLeftOpenIcon, SlidersIcon } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
 import type { PeekTrigger } from '../../../app/layout-state';
+import { useQuiet } from '../../../app/quiet';
 import { sidebarWidthChoices } from '../../../config/constants';
 import { useProjects } from '../../projects';
 import { useHint, useShortcut } from '../../shortcuts';
@@ -11,10 +12,10 @@ import { useSessionPreview } from '../preview-state';
 export const noProject = 'none';
 
 const next = <Value,>(values: readonly Value[], value: Value) => values[(values.indexOf(value) + 1) % values.length]!;
-const widthNames = ['narrow', 'regular', 'wide'] as const;
+export const widthNames = ['narrow', 'regular', 'wide'] as const;
 const widthIcons = { narrow: <CollapseIcon size={16} />, regular: <PanelLeftOpenIcon size={16} />, wide: <ExpandIcon size={16} /> };
 const triggerIcons: Record<PeekTrigger, ReactNode> = { edge: <MoveIcon size={16} />, button: <PanelLeftOpenIcon size={16} />, keys: <CommandIcon size={16} /> };
-const triggerNames: Record<PeekTrigger, string> = { edge: 'Edge and button', button: 'Button only', keys: 'Keyboard only' };
+export const triggerNames: Record<PeekTrigger, string> = { edge: 'Edge and button', button: 'Button only', keys: 'Keyboard only' };
 
 /** How the thread list is sorted, sized and peeked at: a button on the heading of the thread list. */
 export function SidebarOptions() {
@@ -22,7 +23,7 @@ export function SidebarOptions() {
   const sort = useLayout((state) => state.sidebarSort);
   const peekTrigger = useLayout((state) => state.peekTrigger);
   const alerts = useLayout((state) => state.sidebarAlerts);
-  const quiet = useLayout((state) => state.doNotDisturb);
+  const [quiet, setQuiet] = useQuiet();
   const width = useLayout((state) => state.sidebarWidths.left);
   const setOptions = useLayout((state) => state.setSidebarOptions);
   const setWidth = useLayout((state) => state.setSidebarWidth);
@@ -40,7 +41,7 @@ export function SidebarOptions() {
     width: () => chooseWidth(next(widthNames, currentWidth ?? 'wide')),
     collapse: () => setProjectExpansion(Object.fromEntries(groups.map((id) => [id, allShut]))),
     alerts: () => setOptions({ sidebarAlerts: !alerts }),
-    quiet: () => setOptions({ doNotDisturb: !quiet }),
+    quiet: () => setQuiet(!quiet),
   };
   useShortcut('sidebar.sortRecent', runs.recent);
   useShortcut('sidebar.peekMode', runs.peek);

@@ -23,6 +23,7 @@ import { ModelPicker } from './model-picker';
 import { catalogFacts, handoffFact, machineFacts, planFact, undoneFact, workFact } from './composer-status';
 import type { Fact } from './composer-status';
 import { useMcpSignIn } from '../data/use-mcp-sign-in';
+import { useBackgroundFetch } from './git/use-git';
 import { WhereControl } from './git/where-control';
 import { useRestoreWorktree } from './worktree-dialogs';
 import { SessionComposer } from './session-composer';
@@ -170,6 +171,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const providerName = agentProviderNames[session.provider];
   // A thread on a paired Mac has that Mac's agents, and can be asked nothing while it is away.
   const elsewhere = session.machine;
+  useBackgroundFetch(elsewhere ? undefined : session.id);
   const machines = useAgentSnapshot().data?.machines;
   const there = machines?.find(({ id }) => id === elsewhere?.id);
   const agentsThere = elsewhere ? there : { grokAvailable, codexAvailable, claudeAvailable, cursorAvailable };

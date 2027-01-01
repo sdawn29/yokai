@@ -2,12 +2,14 @@ import { useState } from 'react';
 import type { GitRepository, WorkspaceScope } from '@yokai/workbench-contract';
 import { Button, Modal } from '@yokai/ui';
 import type { BranchChoice } from '@yokai/ui';
+import { usePreferences } from '../../../../app/preferences';
 import { age, branchLabel, useBranches } from './use-git';
 import type { useGitActions } from './use-git';
 
 /** One repository's branches and how to change them, asking what to do with uncommitted files before a switch. */
 export function useBranchSwitch(scope: WorkspaceScope, repository: GitRepository | undefined, actions: ReturnType<typeof useGitActions>, open: boolean) {
   const [asked, setAsked] = useState<{ repository: GitRepository; branch: BranchChoice }>();
+  const { branchSwitch } = usePreferences();
   const branches = useBranches(scope, repository?.repository ? repository.folder : undefined, open);
   const switchTo = (target: GitRepository, branch: BranchChoice, stash?: boolean) =>
     actions.run(target.folder, { type: 'switch', branch: branch.name, remote: branch.remote, stash });
@@ -19,8 +21,8 @@ export function useBranchSwitch(scope: WorkspaceScope, repository: GitRepository
       unavailable: branch.elsewhere ? 'In another worktree' : undefined,
     })),
     pick(target: GitRepository, branch: BranchChoice) {
-      if (target.changes) setAsked({ repository: target, branch });
-      else void switchTo(target, branch);
+      if (target.changes && branchSwitch === 'ask') setAsked({ repository: target, branch });
+      else void switchTo(target, branch, target.changes > 0 && branchSwitch === 'stash' || undefined);
     },
     create: (target: GitRepository, name: string) => void actions.run(target.folder, { type: 'createBranch', branch: name }),
     init: (folder: string) => void actions.run(folder, { type: 'init' }),

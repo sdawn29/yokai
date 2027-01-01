@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { Button, LaptopIcon, Modal, PlusIcon, Notice, WorktreeIcon } from '@yokai/ui';
+import { BaseButton, Button, ComposeIcon, Keycaps, LaptopIcon, Modal, PlusIcon, Notice, Tooltip, WorktreeIcon } from '@yokai/ui';
 import type { WhereView } from '@yokai/ui';
 import { NewProjectDialog } from '../../projects';
 import { agentLimits, isExternalAgent, agentProviderNames, YokaiError } from '@yokai/workbench-contract';
@@ -23,6 +24,12 @@ import { copies, useRepositories } from './git/use-git';
 import { WhereSetup } from './git/where-control';
 import type { SummaryStart } from './summary-panel';
 import { SessionComposer } from './session-composer';
+import { OpenWork } from './open-work';
+import { fieldEnd } from './composer-lines';
+import { promptHistory } from '../data/prompt-history';
+import type { OpenItem } from '../data/open-work';
+import { useOpenWork } from '../data/use-open-work';
+import { useHint, useShortcut } from '../../shortcuts';
 
 const noProject = 'standalone';
 
@@ -74,9 +81,11 @@ export function NewThread({ onCreated, onStart, projects, projectId, draftAgent,
   }, [takesProject, loading, projectId, projects, startProject, draftAgent, navigate]);
   const [where, setWhere] = useState<WhereView>();
   const [adding, setAdding] = useState(false);
-  const [runIn, setRunIn] = useState<'local' | 'worktree'>('local');
+  const [runIn = preferences.runIn, setRunIn] = useState<'local' | 'worktree'>();
   const project = projects.find(({ id }) => id === projectId);
-  const machines = useAgentSnapshot().data?.machines ?? [];
+  const snapshot = useAgentSnapshot().data;
+  const machines = snapshot?.machines ?? [];
+  const sessions = snapshot?.sessions ?? [];
   const [machineId, setMachineId] = useState<string>();
   const machine = machines.find(({ id }) => id === machineId);
   const connected = machine?.state === 'connected';
@@ -131,11 +140,35 @@ export function NewThread({ onCreated, onStart, projects, projectId, draftAgent,
   const accessChoice = external && !loading
     ? { value: access, asks: catalogAsks(catalog, selection?.modelId), disabled: create.isPending, onChange: setAccess } : undefined;
 
+  const page = useRef<HTMLDivElement>(null);
+  const field = () => page.current?.querySelector<HTMLElement>('.composer-field');
+  const writing = Boolean(draft.trim() || attachments?.length);
+  // Another Mac's folders are not the ones read here, and a phone keeps its page to the message.
+  const open = useOpenWork({ projects, sessions, projectId, enabled: !loading && !phone && !machine });
+  // What threads here began with, oldest first, as the history takes them.
+  const prompts = promptHistory(sessions.filter((session) => session.projectId === projectId && !session.machine && session.turns[0])
+    .map(({ turns }) => turns[0]!).sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0)));
+  // Sent without leaving this page, which is then ready for the next one.
+  const [started, setStarted] = useState<{ id: string; prompt: string }>();
+  const staying = useRef(false);
+  const anotherHint = useHint('composer.startAnother');
+  const startsAnother = writing && !disabled && !configuringModel;
+  function startAnother() {
+    staying.current = true;
+    // The box has the last word on whether it can be sent, and answers at once.
+    page.current?.querySelector<HTMLFormElement>('.composer-form')?.requestSubmit();
+    staying.current = false;
+  }
+  useShortcut('composer.startAnother', startsAnother ? startAnother : undefined);
+
   const facts: Fact[] = [
     ...(create.isPending && worktree ? [{ id: 'worktree', tone: 'busy' as const, text: project?.environment ? 'Setting up worktree' : 'Creating worktree',
       actions: [{ label: 'Cancel', name: 'Cancel new thread', run: () => creating.current?.abort() }] }] : []),
     ...(create.error && !(create.error instanceof YokaiError && create.error.code === 'CANCELLED') ? [{ id: 'create', tone: 'danger' as const, text: create.error.message }] : []),
     ...machineFacts(machine),
+    ...(started ? [{ id: 'started', tone: 'info' as const, name: 'Started', text: sessions.find(({ id }) => id === started.id)?.title ?? started.prompt,
+      actions: [{ label: 'Open', name: 'Open the started thread', run: () => { void navigate({ to: paths.home, search: { session: started.id } }); } }],
+      remove: { label: 'Dismiss', run: () => { setStarted(undefined); field()?.focus(); } } }] : []),
     ...(machine && connected ? [
       ...(project && found.data?.state === 'missing' ? [clone.isPending
         ? { id: 'clone', tone: 'busy' as const, text: `Cloning ${project.name} to ${machine.name}` }
@@ -169,7 +202,7 @@ export function NewThread({ onCreated, onStart, projects, projectId, draftAgent,
   function setProject(project?: string) {
     setPlanning('new', undefined);
     setAsking(false);
-    setRunIn('local');
+    setRunIn(undefined);
     // A level chosen for one project is not carried into another.
     setAccess(undefined);
     setTakesProject(false);
@@ -185,8 +218,31 @@ export function NewThread({ onCreated, onStart, projects, projectId, draftAgent,
     setSelectedModel({ value, settings });
   }
 
+  function pickUp(item: OpenItem) {
+    if (item.kind === 'thread') return void navigate({ to: paths.home, search: { session: item.sessionId } });
+    if (item.project && item.project.id !== projectId) setProject(item.project.id);
+    // A new worktree has none of what is meant.
+    setRunIn('local');
+    setDraft('new', item.prompt);
+    requestAnimationFrame(() => { const input = field(); if (input) fieldEnd(input); });
+  }
+
+  /** Down goes from the empty box into the list, and Up from its top back. */
+  function moveThrough(event: KeyboardEvent) {
+    if (writing || event.key !== 'ArrowDown' && event.key !== 'ArrowUp' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+    const rows = [...page.current?.querySelectorAll<HTMLElement>('[data-open-work]') ?? []];
+    const at = rows.indexOf(event.target as HTMLElement);
+    const inField = event.target instanceof Element && Boolean(event.target.closest('.composer-field'));
+    if (!rows.length || at < 0 && !(inField && event.key === 'ArrowDown')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (at === 0 && event.key === 'ArrowUp') field()?.focus();
+    else rows[at + (event.key === 'ArrowDown' ? 1 : -1)]?.focus();
+  }
+
   function send() {
     if (disabled || !selection || configuringModel) return;
+    const stay = staying.current;
     const firstPrompt = draft.trim();
     const sessionPlans = Boolean(planSwitch?.active && external !== 'codex');
     const settings = { ...chosenSettings, ...(sessionPlans && { planMode: true }), ...(askSwitch?.active && { askMode: true }) };
@@ -197,12 +253,18 @@ export function NewThread({ onCreated, onStart, projects, projectId, draftAgent,
     }, {
       onSuccess: (id) => {
         if (!id) return;
-        onCreated(id);
+        if (!stay) onCreated(id);
         useLayout.getState().setLastStart(selection.provider, project?.id);
         setPlanning('new', undefined);
         setAsking(false);
         clearDraft('new', firstPrompt);
         if (files) setAttachments('new', (items) => items.filter((item) => !files.includes(item)));
+        if (stay) {
+          setStarted({ id, prompt: firstPrompt || files?.[0]?.name || 'New thread' });
+          // Chosen for that thread alone, so a level that asks less is not carried into the next.
+          setAccess(undefined);
+          return;
+        }
         // Tabs opened beside the draft stay open in the thread it became.
         const tabs = useLayout.getState().utilityTabs;
         if (tabs.length) void workbenchClient.agents.setWorkspaceFilesState({ sessionId: id, tabs }).catch(() => undefined);
@@ -211,10 +273,12 @@ export function NewThread({ onCreated, onStart, projects, projectId, draftAgent,
     });
   }
 
-  return <>
-    <div className="welcome-mark flex min-h-28 flex-1 flex-col items-center justify-end gap-2 px-4 pb-6 text-center">
+  const heading = project && !phone ? `What’s next in ${project.name}?` : !loading && !groups.length && !projects.length ? 'Welcome to Yokai' : 'What’s next?';
+  return <div ref={page} className="contents" onKeyDownCapture={moveThrough}>
+    {/* The box keeps its place on the page, and grows only downwards. */}
+    <div className={`welcome-mark flex min-h-28 flex-col items-center justify-end gap-2 px-4 pb-6 text-center ${phone ? 'flex-1' : 'h-[32%] shrink-0'}`}>
       <WatchingYokaiMark size={phone ? 88 : 40} />
-      <h2 className="ui-page-title">{phone ? 'What’s next?' : 'Start a conversation'}</h2>
+      <h2 className="ui-page-title wrap-anywhere">{heading}</h2>
     </div>
     <SessionComposer attachments={{
         items: attachments ?? [], onChange: (change) => setAttachments('new', change),
@@ -227,7 +291,11 @@ export function NewThread({ onCreated, onStart, projects, projectId, draftAgent,
       files={project && !machine ? { kind: 'project', projectId: project.id } : undefined}
       draft={draft} onDraft={(value) => setDraft('new', value)} onSend={send}
       disabled={disabled || configuringModel} limit={agentLimits.prompt} placeholder={askSwitch?.active ? "Ask about the code" : planSwitch?.active ? "Describe what to plan" : "Describe a task"} focusOnMount={!phone}
-      facts={facts} sending={create.isPending} openProject={() => setWhere('project')}
+      facts={facts} history={prompts} onStartAnother={startsAnother ? startAnother : undefined} sending={create.isPending} openProject={() => setWhere('project')}
+      where={startsAnother && !phone && <Tooltip text="Start it and stay here"><BaseButton type="button" aria-label="Start and write another" aria-keyshortcuts={anotherHint.aria}
+        className="ui-chip ui-press shrink-0 hover:bg-raised hover:text-ink" onClick={startAnother}>
+        <ComposeIcon size={16} /><span className="ui-chip-words">Start and write another</span>{anotherHint.text && <Keycaps keys={anotherHint.text} className="key-hint" />}
+      </BaseButton></Tooltip>}
       setup={<WhereSetup scope={project && !machine ? { kind: 'project', projectId: project.id } : undefined} view={where} onView={setWhere}
         worktree={worktree} machine={machine?.name} disabled={loading || create.isPending}
         project={{ name: project?.name ?? (projectId ? 'Unavailable project' : 'No project'), projects, value: projectId, onChoose: setProject,
@@ -243,7 +311,10 @@ export function NewThread({ onCreated, onStart, projects, projectId, draftAgent,
       options={<ModelPicker key={`${machine?.id ?? ''}:${projectId ?? noProject}`} scope={projectId && !machine ? { kind: 'project', projectId } : undefined} machineId={machine?.id} disabled={loading || create.isPending}
           value={choice} agents={groups} settings={chosenSettings} onConfigureChange={setConfiguringModel}
           onValueChange={chooseModel} />} />
-    {!phone && <div aria-hidden="true" className="min-h-0 flex-1" />}
+    {/* It leaves while you write, and keeps its room. */}
+    {!phone && <div inert={writing} data-no-scrollbar="" className={`open-work min-h-0 flex-1 overflow-y-auto ${writing ? 'opacity-0' : ''}`}>
+      {open.length > 0 && <div className="conversation-column pt-3 pb-6"><OpenWork items={open} named={!projectId} onPick={pickUp} /></div>}
+    </div>}
     <NewProjectDialog control={{ open: adding, onClose: () => setAdding(false) }} onCreated={({ id }) => setProject(id)} />
     {machine && project && found.data?.state === 'missing' && <Modal title={`Clone to ${machine.name}`} open={cloning && !clone.isPending} onOpenChange={setCloning}>
       <div className="mt-3 grid gap-3">
@@ -256,5 +327,5 @@ export function NewThread({ onCreated, onStart, projects, projectId, draftAgent,
         </div>
       </div>
     </Modal>}
-  </>;
+  </div>;
 }

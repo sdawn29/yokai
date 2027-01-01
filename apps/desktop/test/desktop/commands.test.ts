@@ -129,7 +129,7 @@ test('the slash menu inserts skills and agent commands and runs app commands', {
   assert.equal(await message.innerText(), '');
 
   await choose('/new', 'new');
-  await page.getByRole('heading', { name: 'Start a conversation' }).waitFor();
+  await page.getByRole('heading', { name: /^What’s next/ }).waitFor();
 });
 
 test('Command palette opens projects and files, shares thread pins and restores saved choices', { timeout: 40_000 }, async context => {

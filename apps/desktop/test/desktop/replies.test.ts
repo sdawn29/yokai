@@ -101,7 +101,7 @@ fetch('${address}/fetch').then(() => 'network reached', () => 'network refused')
   // Wider than the thread, so it is scaled down, and it grows when used.
   const wide = `<div style="width:1400px;height:100px"><button onclick="this.parentElement.style.height='400px'">Grow</button>
 <input aria-label="Name"><table><tr><td>cell</td></tr></table></div>`;
-  const { page } = await launchWorkbench(context, false, false, { prepareProfile: async (profile) => {
+  const { application, page } = await launchWorkbench(context, false, false, { prepareProfile: async (profile) => {
     await filesProfile(projectId, sessionId, secondId)(profile);
     const file = path.join(profile, 'workbench', 'threads.json');
     const saved = JSON.parse(await readFile(file, 'utf8')) as { sessions: { turns: unknown[] }[] };
@@ -116,6 +116,10 @@ fetch('${address}/fetch').then(() => 'network reached', () => 'network refused')
   await drawn.getByText('script ran').waitFor();
   await drawn.getByText('network refused, app hidden, no bridge').waitFor();
   await page.waitForFunction(() => document.querySelector('figure iframe')!.getBoundingClientRect().height >= 300);
+  await figure.getByRole('button', { name: 'Copy source' }).click();
+  const clipboard = () => application.evaluate(({ clipboard }) => clipboard.readText());
+  for (let attempt = 0; attempt < 50 && await clipboard() !== html; attempt++) await page.waitForTimeout(50);
+  assert.equal(await clipboard(), html);
   // A page taller than the cap is cut off, and its button shows the whole page.
   const tall = page.getByRole('figure', { name: 'Long page' });
   await tall.getByRole('button', { name: 'Show full page' }).waitFor();
@@ -538,7 +542,7 @@ test('overflowing conversations keep space above the composer at the bottom', { 
 
   // Leaving a thread mid-read should keep its position and following mode.
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
-  await page.getByRole('heading', { name: 'Start a conversation' }).waitFor();
+  await page.getByRole('heading', { name: /^What’s next/ }).waitFor();
   await page.locator('[data-thread] [data-row]').first().click();
   await jump.waitFor();
   assert.equal(await log.evaluate((element) => element.scrollTop), 0);

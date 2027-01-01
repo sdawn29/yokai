@@ -13,7 +13,7 @@ Drag the divider to resize. **Full view** (Cmd+Shift+F) lays the pane over the c
 
 Browse and read the files of the thread's folders. **Search files** finds them by name or path. It skips `.git`, `node_modules`, caches and build output, and shows at most 100 matches.
 
-Previews are read-only, highlighted, and limited to text files of 256 KB. Pictures an agent links to show in the reply instead.
+Previews are read-only, highlighted, and limited to text files of 256 KB. Line numbers, wrapping and tab width are in **Settings → Editor and terminal**. Pictures an agent links to show in the reply instead.
 
 To edit a file, open it in your own editor from its menu. Choose which one in **Settings → Editor and terminal**: VS Code, Cursor, Zed, Windsurf, Sublime Text, Xcode or the system default.
 

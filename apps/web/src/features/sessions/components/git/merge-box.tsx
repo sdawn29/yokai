@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { GitRepository, WorkspaceScope } from '@yokai/workbench-contract';
 import { Button, Loading, Notice, Segments, StatusLabel, SwitchRow, MergeIcon } from '@yokai/ui';
+import { usePreferences } from '../../../../app/preferences';
 import { workbenchClient } from '../../../../platform/client';
 import { CommitBox, useCommit } from './commit-box';
 import type { useGitActions } from './use-git';
@@ -14,7 +15,8 @@ export const unfinished = ({ copied, changes, base }: GitRepository) => Boolean(
 
 /** Whether the worktree goes once all of it is merged, chosen once for every folder, and its removal. */
 export function useRemoveAfterMerge(scope: WorkspaceScope) {
-  const [chosen, setChosen] = useState(true);
+  const { removeMergedWorktree } = usePreferences();
+  const [chosen = removeMergedWorktree, setChosen] = useState<boolean>();
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string>();
   async function remove() {
@@ -35,7 +37,8 @@ export function useRemoveAfterMerge(scope: WorkspaceScope) {
 /** One repository's merge into the branch its worktree was made from. What was typed is kept until it is done. */
 export function useMerge(scope: WorkspaceScope, repo: GitRepository | undefined, git: ReturnType<typeof useGitActions>, after: ReturnType<typeof useRemoveAfterMerge>, last: boolean) {
   const [open, setOpen] = useState(false);
-  const [squash, setSquash] = useState(false);
+  const { worktreeMerge } = usePreferences();
+  const [squash = worktreeMerge === 'squash', setSquash] = useState<boolean>();
   const commit = useCommit(scope, repo?.folder, git.run);
   const base = repo?.base;
   const one = squash && (base?.ahead ?? 0) > 1;

@@ -86,9 +86,30 @@ export function useTheme() {
   return useMemo(() => createTheme(seed, mode), [seed, mode]);
 }
 
+/** A chosen font leads, and the default ones draw what it lacks or stand in where it is not installed. UI SDK has a variable of its own. */
+function useFont(kind: 'sans' | 'mono', family: string) {
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const names = [`--font-${kind}`, `--ui-font-${kind}`];
+    for (const name of names) root.style.removeProperty(name);
+    if (!family) return;
+    const stack = `"${family}", ${getComputedStyle(root).getPropertyValue(names[0]!)}`;
+    for (const name of names) root.style.setProperty(name, stack);
+  }, [kind, family]);
+}
+
 /** Puts the appearance choices on the document, where the stylesheet reads them. */
 export function useAppearance() {
-  const { textSize, motion } = usePreferences();
+  const { textSize, motion, uiFont, codeFont, codeSize, conversationWidth, tabWidth } = usePreferences();
+  useFont('sans', uiFont);
+  useFont('mono', codeFont);
+  useLayoutEffect(() => {
+    const { style, dataset } = document.documentElement;
+    dataset.width = conversationWidth;
+    dataset.codeSize = String(codeSize);
+    style.setProperty('--code-size', `${codeSize / 16}rem`);
+    style.setProperty('--tab-width', String(tabWidth));
+  }, [conversationWidth, codeSize, tabWidth]);
   const theme = useTheme();
   useLayoutEffect(() => {
     const root = document.documentElement;

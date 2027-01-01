@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import { IconButton, PlainButton, Select, Switch, Segments, UndoIcon } from '@yokai/ui';
 
@@ -23,6 +24,8 @@ export interface SettingGroup {
   rows: SettingRow[];
   /** Content that is not rows. Search finds it by `words`. */
   body?: ReactNode;
+  /** A section that draws its own heading and card. Search finds it by `words`. */
+  section?: ReactNode;
   words?: string;
   /** Many one-line rows, closer together. */
   tight?: boolean;
@@ -94,7 +97,7 @@ export function SettingEmpty({ children }: { children: ReactNode }) {
 }
 
 export function SettingGroups({ groups, prefix = 'settings' }: { groups: SettingGroup[]; prefix?: string }) {
-  return groups.map(({ label, note, rows, body, tight }) => (rows.length > 0 || body) &&
+  return groups.map(({ label, note, rows, body, section, tight }) => section ? <Fragment key={label}>{section}</Fragment> : (rows.length > 0 || body) &&
     <SettingSection key={label} id={`${prefix}-${label.replace(/\W+/g, '-')}`} label={label} note={note}>
       {rows.length > 0 && <SettingRows rows={rows} tight={tight} />}
       {body && <SettingCard className="px-4">{body}</SettingCard>}

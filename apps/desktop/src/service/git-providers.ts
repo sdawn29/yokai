@@ -7,6 +7,7 @@ import type { Confirmation, WorkspaceScope } from '@yokai/workbench-contract';
 import { pullRequestsChanged } from '@yokai/workbench-contract/channels';
 import { agents } from './agents';
 import { publish, withDialog } from './host';
+import { preferences } from './runtime';
 import { reviewModels } from './model-catalogs';
 import { trustFolders, workspaceRoots } from './workspaces';
 
@@ -36,6 +37,7 @@ export const pullRequests = createPullRequests({
   outdated: (folder) => void threadRequests.outdated(folder),
   trusted: (folder, action) => trustFolders([folder], { action }),
   confirm,
+  preferences: preferences.get,
 });
 
 /** The first folder of the project or thread. One that cannot be read is as good as none. */

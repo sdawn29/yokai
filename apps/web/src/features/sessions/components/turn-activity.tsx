@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { changedFiles } from '@yokai/workbench-contract';
 import type { Activity, AgentTurnView } from '@yokai/workbench-contract';
 import { BrainIcon, Collapsible, CollapsiblePanel, CollapsibleTrigger, HandIcon, ListChecksIcon, Notice } from '@yokai/ui';
+import { usePreferences } from '../../../app/preferences';
+import { useSessionPreview } from '../preview-state';
 import { usePhone, workbenchClient } from '../../../platform/client';
 import type { approvalAnswers } from '../data/approval-answers';
 import { summarizeCalls, tellingPhase } from '../call-groups';
@@ -61,6 +63,10 @@ export function TurnActivity({ sessionId, turn: source, part, first, only: alone
   const [thoughtOpen, setThoughtOpen] = useState(false);
   const [disclosureError, setDisclosureError] = useState<string>();
   const running = turn.status === 'running';
+  const { activity } = usePreferences();
+  const line = `${source.id}:${part.key}`;
+  const shut = useSessionPreview((state) => state.shutWork.has(line));
+  const setShut = useSessionPreview((state) => state.setShutWork);
   // The call an approval is about shows in its card until it is answered.
   const calls = turn.toolCalls.filter(({ id }) => id !== approvals.waiting);
   const { thoughts } = turn;
@@ -91,8 +97,10 @@ export function TurnActivity({ sessionId, turn: source, part, first, only: alone
   const current = running && !isWaiting(turn) ? [...calls].reverse().find(({ status }) => status === 'in_progress') : undefined;
   const live = !phone && (Boolean(current) || (running && last && !isWaiting(turn) && Boolean(calls.length || thoughts.length)));
   const head = turn.toolCalls[0];
-  const open = Boolean(first ? turn.activityOpen : head ? head.lineOpen : thoughtOpen);
+  const opened = Boolean(first ? turn.activityOpen : head ? head.lineOpen : thoughtOpen);
+  const open = opened || !shut && (activity === 'open' || activity === 'running' && running);
   function setOpen(next: boolean) {
+    setShut(line, !next);
     if (first) setDisclosure({ kind: 'activity' }, next);
     else if (head) setDisclosure({ kind: 'line', toolCallId: head.id }, next);
     else setThoughtOpen(next);

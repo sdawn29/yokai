@@ -2,8 +2,8 @@ import { actionSchemas, problem, YokaiError } from '@yokai/workbench-contract';
 import type { Actions, Result } from '@yokai/workbench-contract';
 import { fitsJsonBudget } from '../shared/validation';
 
-/** Only a message with attachments and a moved thread may be larger than the default budget. */
-const budgets: Partial<Record<keyof Actions, number>> = { sendAgentPrompt: 12 * 1024 * 1024, createAgentSession: 12 * 1024 * 1024, importThread: 12 * 1024 * 1024, runPullRequestAction: 131_072, undoTurns: 6 * 1024 * 1024 };
+/** What may be larger than the default budget: a message with attachments, a moved thread, and text to copy, of up to three bytes a character. */
+const budgets: Partial<Record<keyof Actions, number>> = { sendAgentPrompt: 12 * 1024 * 1024, createAgentSession: 12 * 1024 * 1024, importThread: 12 * 1024 * 1024, runPullRequestAction: 131_072, undoTurns: 6 * 1024 * 1024, copyReplyCode: 12 * 1024 * 1024 };
 
 export type IpcHandlers = { [K in keyof Actions]: (args: Actions[K]['args']) => Promise<Actions[K]['result']> };
 

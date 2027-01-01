@@ -94,6 +94,9 @@ function handler(runPullRequestAction: IpcHandlers['runPullRequestAction']): Ipc
     readGitBranches: async () => assert.fail('Unexpected Git read'),
     readGitHistory: async () => assert.fail('Unexpected Git read'),
     readGitCommit: async () => assert.fail('Unexpected Git read'),
+    readGitSetup: async () => assert.fail('Unexpected Git read'),
+    readGitAccounts: async () => assert.fail('Unexpected account read'),
+    fetchInBackground: async () => assert.fail('Unexpected fetch'),
     runGitAction: async () => assert.fail('Unexpected Git action'),
     readThreadWorktree: async () => assert.fail('Unexpected worktree request'),
     removeWorktree: async () => assert.fail('Unexpected worktree request'),
@@ -127,6 +130,8 @@ function handler(runPullRequestAction: IpcHandlers['runPullRequestAction']): Ipc
     answerAgentApproval: async () => null,
     answerAgentQuestion: async () => null,
     readPullRequests: async () => ({ blocks: [], revision: 1 }),
+    readOpenWork: async () => ({ serverFailed: false }),
+    readFailedRequests: async () => [],
     cancel: async () => null,
     runPullRequestAction,
     readPullRequestLink: async () => null,
@@ -171,7 +176,7 @@ test('reply actions accept only bounded plain text and HTTP or HTTPS links', asy
     assert.ok(!result.ok);
     assert.equal(result.error.code, 'INVALID_REQUEST');
   }
-  for (const args of [{ code: 1 }, { code: 'x'.repeat(agentLimits.proposedPlan + 2) }, { code: 'test', html: '<b>test</b>' }]) {
+  for (const args of [{ code: 1 }, { code: 'x'.repeat(agentLimits.copy + 1) }, { code: 'test', html: '<b>test</b>' }]) {
     const result = await receive(handlers, 'copyReplyCode', args);
     assert.ok(!result.ok);
     assert.equal(result.error.code, 'INVALID_REQUEST');
@@ -180,6 +185,8 @@ test('reply actions accept only bounded plain text and HTTP or HTTPS links', asy
   handlers.copyReplyCode = async () => null;
   assert.deepEqual(await receive(handlers, 'openReplyLink', { url: 'https://example.com/' }), { ok: true, value: null });
   assert.deepEqual(await receive(handlers, 'copyReplyCode', { code: 'const x = 1;\n' }), { ok: true, value: null });
+  // All a terminal holds is copied at once, whatever the script it is in.
+  assert.deepEqual(await receive(handlers, 'copyReplyCode', { code: '語'.repeat(agentLimits.copy) }), { ok: true, value: null });
 });
 
 test('conversation search IPC accepts a bounded query with no additional fields', async () => {

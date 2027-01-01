@@ -13,7 +13,7 @@ Git is part of the **Changes** tab. The desktop has one layout at every width; a
 - **Several folders, none in Git:** **Uncommitted** and **Commits** show **No Git repositories** and list each folder with its own **Initialize Git**. There is no button to initialize them all. The composer shows no branch, and its panel lists the folders.
 - **Composer:** the button for where a thread runs names the branch when every repository is on the same one, or the number of folders (**4 folders**) when they differ. Its panel lists the folders, each with its branch and changed count, leading to that repository's branches, or **Initialize Git**. While an agent runs the panel still opens but nothing is switched. With **New worktree** chosen, and in a thread that runs in one, a folder without a copy is marked **Edited in place**; before the first message the status line names those folders too. A worktree goes by its name. Folders inside one repository share a row. Mocks: [mocks/composer-one.html](../mocks/composer-one.html), [mocks/project-folders.html](../mocks/project-folders.html).
 - **Heading:** the branch and how far it is ahead or behind, and one button for the next step (**Commit**, **Push**, **Pull**, **Continue**, **Open pull request**). Every other action (fetch, pull, push, open pull request, stash, apply stash, commit to a new branch, commit and push) is an icon button beside it, shown when it applies. On a tree with uncommitted files, **Apply latest stash** is in the three-dot menu.
-- **Files:** an accordion, each row with a checkbox that includes the file in the commit. All files start included except new files nothing tracks yet.
+- **Files:** an accordion, each row with a checkbox that includes the file in the commit. All files start included except new files nothing tracks yet, which `includeNewFiles` includes too.
 - **Compared with main:** only in a thread that runs in a worktree. It shows all the thread's work since it left the branch it started from, and opens by default once everything is committed. See [Finishing a worktree](#finishing-a-worktree).
 - **Commits:** an accordion too. Opening a commit shows the files it changed, for a merge against its first parent, and only those in the workspace's folders. Its menu copies the hash and undoes or reverts it.
 - **File tree:** on the right, beside the files or over them in a narrow pane. Folders nest and collapse, and a folder holding only one folder shares its row. A filter box matches anywhere in the path; / focuses it, Enter opens the first match and Escape clears it.
@@ -21,7 +21,7 @@ Git is part of the **Changes** tab. The desktop has one layout at every width; a
 - **Commit:** the button opens the message under the heading, with **Cancel** and **Commit**.
 - **Keys**, only while the tab has focus and never while typing: J and K move between files, X includes or excludes, C writes the message, T shows the tree.
 
-An empty message asks the thread's agent to write one, and **Write the message now** puts it in the box to read or change first. What the agent is asked can be changed in **Settings → Instructions → Commit message prompt**. With no thread, the message is required.
+An empty message asks the thread's agent to write one, and **Write the message now** puts it in the box to read or change first. What the agent is asked can be changed in **Settings → Git → Commit messages**. With no thread, the message is required.
 
 There is no staging area. Each changed file has a checkbox, and **Commit** records the checked files as they are on disk. A file that was partly staged elsewhere is marked, because committing it includes all of it.
 
@@ -86,15 +86,18 @@ Mock: [mocks/worktree-finish.html](../mocks/worktree-finish.html).
 - Each action is a typed, validated IPC call. The renderer sends a repository, file paths and names, never Git arguments.
 - Paths must sit inside the repository and one of the workspace's folders, follow `--` and are read literally. Branch names pass `git check-ref-format`.
 - One write runs per repository at a time.
-- A finished action answers `done`, `rejected`, `sign-in`, `conflict`, `dirty` or `failed`, with what Git or a hook printed. Diverged branches are read from the repository, and the person picks rebase or merge each time.
+- A finished action answers `done`, `rejected`, `sign-in`, `conflict`, `dirty` or `failed`, with what Git or a hook printed. Diverged branches are read from the repository, and the person picks rebase or merge each time unless `divergedPull` says which.
 - An agent-written commit message sends the diff of the checked files to the thread's provider, only when you commit with the message empty or choose **Write the message now**. For a squash it sends the diff of all the thread's commits.
+- **Defaults** come from the preferences (**Settings → Git**): the renderer starts forms and picks modes from them, and the service reads `branchPrefix` and `fetchMinutes`. A prefix passes `isBranchPrefix` in the contract. When a branch already has the name of one of the prefix's folders, its slashes become dashes, as Git cannot hold both.
+- **Background fetch** (`fetchDue`) is asked for each minute by the open thread and decided in the service: off by default, only folders already trusted, without asking, once per interval for all checkouts of a repository, and one at a time. It takes no write lock; an action the person starts stops it and goes first. Threads on a paired Mac are not fetched.
+- `git-setup.ts` reads Git's version, path, `user.name` and `user.email` from the home folder for Settings. It writes no Git configuration.
 - Tests use temporary repositories and a local bare remote. No network.
 
 ## Branch selector in the composer
 
 - In a new thread the button above the message box lists the branches, or the folders first when there are several. In a started thread they are under each folder in the composer's **Where it runs** panel. A folder outside Git offers **Initialize Git** instead. On a phone the branch is in the Workspace header.
 - It opens a search list of local and remote branches. Typing a new name offers to create it from the current branch.
-- Switching with uncommitted changes asks: **Bring changes**, **Stash and switch** or **Cancel**.
+- Switching with uncommitted changes asks: **Bring changes**, **Stash and switch** or **Cancel**, unless `branchSwitch` answers it.
 - It is disabled while an agent runs in the folder. A branch checked out in another worktree cannot be picked.
 - With several repositories on different branches the button counts the folders, and each folder in the panel leads to its own branches.
 - A detached HEAD shows the short hash and **detached**.

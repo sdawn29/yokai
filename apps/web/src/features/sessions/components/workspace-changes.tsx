@@ -11,6 +11,7 @@ import { ChevronDownIcon, ActionMenu, ArrowDownIcon, ArrowRightIcon, ArrowUpIcon
   SplitViewIcon,
 } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
+import { usePreferences } from '../../../app/preferences';
 import { paths } from '../../../config/constants';
 import { onPhone, workbenchClient } from '../../../platform/client';
 import { useSessionPreview } from '../preview-state';
@@ -28,7 +29,7 @@ import { BaseState, FinishProgress, MergeBox, mergeTitle, unfinished, useMerge, 
 import { RepoNotices } from './git/repo-notices';
 import { filesLabel } from './git/types';
 import type { ChangedFile } from './git/types';
-import { age, branchLabel, useGitActions, useHistory, useRepositories } from './git/use-git';
+import { age, branchLabel, mustChoosePull, pullOf, useGitActions, useHistory, useRepositories } from './git/use-git';
 
 /** From this many pixels the file tree stands beside the files. Narrower, it lies over them until a file is chosen. */
 const columnsFrom = 576;
@@ -121,6 +122,7 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
     return measure(element);
   }, [measure]);
   const git = useGitActions(scope);
+  const preferences = usePreferences();
   /** Folder sections shut by hand, and the one whose commit is being written. */
   const [shutFolders, setShutFolders] = useState<ReadonlySet<string>>(new Set());
   const [writingFolder, setWritingFolder] = useState<string>();
@@ -137,7 +139,8 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
   const bases = [...new Set(repositories?.flatMap(({ base }) => base ? [base.branch] : []))];
   // Once a worktree's work is all committed, what is left is to take it back.
   const finished = bases.length > 0 && !repositories!.some(({ changes, operation }) => changes || operation) && repositories!.some(({ base }) => base?.ahead || base?.merged);
-  const wanted: Source = chosenSource ?? (noneHaveGit && scope.kind === 'thread' ? 'turn' : finished ? 'base' : 'uncommitted');
+  const wanted: Source = chosenSource ?? (noneHaveGit && scope.kind === 'thread' ? 'turn' : finished ? 'base'
+    : preferences.changesOpen === 'turn' && scope.kind === 'thread' && turn ? 'turn' : 'uncommitted');
   const source: Source = wanted === 'base' && repositories && !bases.length ? 'uncommitted' : wanted;
   const comparedWith = `Compared with ${bases.length === 1 ? bases[0] : 'base'}`;
   const roots = useQuery({
@@ -208,7 +211,7 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
   const merging = merge.open && !sectioned;
   const busy = Boolean(git.running) || Boolean(repo?.busy) || after.removing;
   const writing = !sectioned && source === 'uncommitted' && Boolean(repo?.repository) && !repo?.operation && !repo?.conflicts && files.length > 0;
-  const includedIn = (entry: ChangedFile, hasCommits?: boolean) => includedChoice.get(entry.path) ?? onlyThese?.has(entry.path) ?? !(entry.untracked && hasCommits);
+  const includedIn = (entry: ChangedFile, hasCommits?: boolean) => includedChoice.get(entry.path) ?? onlyThese?.has(entry.path) ?? (preferences.includeNewFiles || !(entry.untracked && hasCommits));
   const included = (entry: ChangedFile) => includedIn(entry, repo?.hasCommits);
   const chosen = writing ? files.filter(included) : [];
   const commit = useCommit(scope, repo?.folder, git.run);
@@ -286,9 +289,10 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
     return next;
   });
   const chosenPaths = () => chosen.map(({ path }) => path);
+  const pushes = preferences.pushAfterCommit && Boolean(repo?.hasRemote);
   const canCommit = chosen.length > 0 && !commit.pending && !git.running && (commit.canWrite || Boolean(commit.message.trim()));
   async function submit(options?: CommitOptions) {
-    if (!canCommit || !await commit.commit(chosenPaths(), options)) return;
+    if (!canCommit || !await commit.commit(chosenPaths(), { ...options, push: options?.push ?? pushes })) return;
     setOnlyThese(undefined);
     setIncludedChoice(new Map());
     setSelected(undefined);
@@ -354,8 +358,8 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
       } }
     : waiting && source !== 'uncommitted' ? { label: `Review ${filesLabel(waiting)}`, icon: <DiffIcon size={16} />, run: () => choose('uncommitted') }
     : repo.base?.merged ? { label: 'Remove worktree', icon: <TrashIcon size={16} />, disabled: busy, run: askRemove }
-    : repo.ahead && repo.behind ? undefined
-    : repo.behind ? { id: 'pull', label: `Pull ${counted(repo.behind, 'commit')}`, icon: <ArrowDownIcon size={16} />, disabled: busy, run: () => run({ type: 'pull', mode: 'ff' }) }
+    : mustChoosePull(repo, preferences.divergedPull) ? undefined
+    : repo.behind ? { id: 'pull', label: `Pull ${counted(repo.behind, 'commit')}`, icon: <ArrowDownIcon size={16} />, disabled: busy, run: () => run(pullOf(repo, preferences.divergedPull)) }
     : repo.base?.ahead ? { id: 'merge', label: `Merge into ${repo.base.branch}`, icon: <MergeIcon size={16} />, disabled: busy, expanded: merge.open, run: () => merge.setOpen(!merge.open) }
     : repo.ahead || unpublished ? { id: 'push', label: repo.ahead ? `Push ${counted(repo.ahead, 'commit')}` : 'Publish branch', icon: <ArrowUpIcon size={16} />, disabled: Boolean(git.running), run: () => run({ type: 'push' }) }
     : pullRequest ? { id: 'openPullRequest', label: 'Open pull request', icon: <GlobeIcon size={16} />, disabled: Boolean(git.running), run: () => run({ type: 'openPullRequest' }) }
@@ -365,14 +369,15 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
   // Every Git action beside the next step.
   const steps = !repo?.repository ? [] : [
     ...(repo.hasRemote ? [step('Fetch', <ArrowDownIcon size={16} />, () => run({ type: 'fetch' }), Boolean(git.running))] : []),
-    ...(next?.id !== 'pull' && Boolean(repo.upstream) && repo.behind > 0 ? [step('Pull', <PullIcon size={16} />, () => run({ type: 'pull', mode: 'ff' }), busy)] : []),
+    ...(next?.id !== 'pull' && Boolean(repo.upstream) && repo.behind > 0 ? [step('Pull', <PullIcon size={16} />, () => run(pullOf(repo, preferences.divergedPull)), busy)] : []),
     ...(next?.id !== 'push' && repo.hasRemote && repo.hasCommits && (repo.ahead > 0 || unpublished) ? [step('Push', <PushIcon size={16} />, () => run({ type: 'push' }), Boolean(git.running))] : []),
     ...(next?.id !== 'openPullRequest' && pullRequest ? [step('Open pull request', <GlobeIcon size={16} />, () => run({ type: 'openPullRequest' }), Boolean(git.running))] : []),
     ...(repo.hasCommits && !repo.changes ? [step('Apply latest stash', <UnstashIcon size={16} />, () => run({ type: 'unstash' }), busy)] : []),
     ...(repo.hasCommits && repo.changes > 0 ? [step('Stash changes', <LayersIcon size={16} />, () => run({ type: 'stash' }), busy)] : []),
     ...(writing ? [
       step('Commit to a new branch', <ForkIcon size={16} />, () => setNamingBranch(true), !canCommit),
-      step('Commit and push', <ArrowUpIcon size={16} />, () => void submit({ push: true }), !canCommit || !repo.hasRemote),
+      pushes ? step('Commit without pushing', <CheckIcon size={16} />, () => void submit({ push: false }), !canCommit)
+        : step('Commit and push', <ArrowUpIcon size={16} />, () => void submit({ push: true }), !canCommit || !repo.hasRemote),
     ] : []),
   ];
   const primary = next && <Button variant="primary" className={phone ? 'flex-1' : ''} aria-expanded={next.expanded} disabled={next.disabled} onClick={next.run}>{next.icon}{next.label}</Button>;
@@ -497,7 +502,7 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
       <CommitBox commit={commit} disabled={!chosen.length} onWrite={() => void commit.write(chosenPaths())} onCommit={() => void submit()} />
       <div className="flex justify-end gap-2">
         <Button type="button" onClick={closeForm}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={!canCommit}><CheckIcon size={16} />Commit</Button>
+        <Button type="submit" variant="primary" disabled={!canCommit}><CheckIcon size={16} />{pushes ? 'Commit and push' : 'Commit'}</Button>
       </div>
     </form>}
     {merging && <MergeBox merge={merge} onCancel={() => { merge.setOpen(false); section.current?.focus({ preventScroll: true }); }} />}
@@ -625,8 +630,9 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
       <Modal title={`Commit ${filesLabel(chosen.length)}`} open={writingMessage} onOpenChange={(open) => { if (!open) setCommitting(false); }}>
         <form aria-label="Commit" className="mt-3 grid gap-2" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
           <CommitBox tall commit={commit} disabled={!chosen.length} onWrite={() => void commit.write(chosenPaths())} onCommit={() => void submit()} />
-          <Button type="submit" variant="primary" className="min-h-11!" disabled={!canCommit}><CheckIcon size={16} />Commit</Button>
-          <Button type="button" variant="secondary" className="min-h-11!" disabled={!canCommit || !repo?.hasRemote} onClick={() => void submit({ push: true })}><ArrowUpIcon size={16} />Commit and push</Button>
+          <Button type="submit" variant="primary" className="min-h-11!" disabled={!canCommit}><CheckIcon size={16} />{pushes ? 'Commit and push' : 'Commit'}</Button>
+          <Button type="button" variant="secondary" className="min-h-11!" disabled={!canCommit || !repo?.hasRemote} onClick={() => void submit({ push: !pushes })}>
+            {pushes ? <><CheckIcon size={16} />Commit without pushing</> : <><ArrowUpIcon size={16} />Commit and push</>}</Button>
         </form>
       </Modal>
       <Modal title={repo?.base ? mergeTitle(repo.base) : 'Merge'} open={merge.open} onOpenChange={(open) => { if (!open) merge.setOpen(false); }}>

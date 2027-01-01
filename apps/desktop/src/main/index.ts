@@ -244,7 +244,9 @@ void app.whenReady().then(async () => {
   service = launchService();
   await Promise.all([service.ready, loadWorkbenchAssets()]);
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-  session.defaultSession.setPermissionCheckHandler(() => false);
+  // The names of the installed fonts, for Yokai's own page to offer in Settings. Nothing else is allowed, and web pages have a session of their own.
+  session.defaultSession.setPermissionCheckHandler((contents, permission, origin) =>
+    permission === 'local-fonts' && contents === window?.webContents && origin.replace(/\/$/, '') === workbenchOrigin);
   const senderOf = ({ senderFrame: frame, sender }: IpcMainInvokeEvent) => ({
     matchesWindow: window?.webContents === sender,
     isMainFrame: frame !== null && frame === sender.mainFrame,

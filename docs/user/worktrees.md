@@ -4,9 +4,9 @@ A worktree gives a thread its own copy of the project on its own branch. Several
 
 ## Start one
 
-Before the first message, choose **New worktree** where the thread runs. The project needs a Git repository with at least one commit.
+Before the first message, choose **New worktree** where the thread runs. To start there every time, set **Settings → New threads → Run in**. The project needs a Git repository with at least one commit.
 
-- Every repository in the project is copied, on one branch named `yokai/` and a few words of your message.
+- Every repository in the project is copied, on one branch named `yokai/` and a few words of your message. Change `yokai/` in **Settings → Git → Branch prefix**.
 - Copies live in `~/.yokai/worktrees`.
 - They start from the current **commit**. Uncommitted and ignored files, such as `.env` and `node_modules`, stay behind, unless the project's environment brings them.
 - A folder outside Git is marked **Edited in place**: the agent works on the original.
@@ -25,7 +25,7 @@ Each worktree can run the project's [dev server](browser.md#run-the-projects-dev
 
 1. Commit in the **Changes** tab.
 2. Choose **Merge into main** (or the branch it started from).
-3. Pick **Keep commits** or **Squash**, and whether to remove the worktree afterwards.
+3. Pick **Keep commits** or **Squash**, and whether to remove the worktree afterwards. **Settings → Git → Worktrees** sets what is picked first.
 
 If main has moved, it is merged into the worktree first, so conflicts are solved there and main changes only when the result is ready. If your project folder has uncommitted edits the merge would overwrite, nothing is written and the files are named.
 
