@@ -6,10 +6,23 @@
   <meta name="color-scheme" content="dark" />
   <!-- Without a nonce in it, the UI SDK adds its styles as style sheets, which the policy allows, not as style elements, which it blocks. -->
   <meta property="csp-nonce" />
+  <link rel="preload" href="/src/app/assets/outfit-bold-latin.woff2" as="font" type="font/woff2" crossorigin />
   <title>Yokai</title>
 </head>
 <body>
   <div id="root"></div>
+  <!-- On screen before any script has run, and taken away by startup.ts. The face is WorkingYokaiMark's. -->
+  <div id="startup" class="startup" role="status" aria-label="Starting Yokai">
+    <svg aria-hidden="true" focusable="false" width="64" height="64" viewBox="0 0 24 24">
+      <mask id="startup-eyes">
+        <rect width="24" height="24" fill="white" />
+        <g class="spirit-look"><g class="spirit-blink" fill="black"><ellipse cx="9" cy="11.5" rx="1.4" ry="2.8" /><ellipse cx="15" cy="11.5" rx="1.4" ry="2.8" /></g></g>
+      </mask>
+      <path mask="url(#startup-eyes)" fill="currentColor" d="M12 2C20 2 22 4 22 12S20 22 12 22 2 20 2 12 4 2 12 2Z" />
+    </svg>
+    <span class="startup-name" aria-hidden="true">yokai</span>
+    <span class="startup-words">Opening your threads</span>
+  </div>
   <script type="module" src="/src/app/main.tsx"></script>
 </body>
 </html>

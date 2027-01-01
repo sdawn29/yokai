@@ -6,6 +6,7 @@ import { macWindowChrome } from '@yokai/workbench-contract';
 import type { Actions, AppUpdateActions, BrowserActions } from '@yokai/workbench-contract';
 import { appUpdateChanged, appUpdateChannels, browserChannels, fullscreenChanged, workbenchChannels } from '@yokai/workbench-contract/channels';
 import { isWorkbenchDocument, workbenchOrigin, workbenchUrl, setupConfig } from '../config/constants';
+import { PreferencesStore } from '../config/preferences-store';
 import type { DesktopState } from '../service/host';
 import { createLog } from '../service/log';
 import { eventChannels } from '../shared/service-messages';
@@ -15,7 +16,7 @@ import { appPageUrl } from '../config/pages';
 import { browserPages } from './browser';
 import type { BrowserPages } from './browser';
 import { confirmOver } from './confirmation-view';
-import { applyDesktopState, currentTheme, desktopHost } from './desktop-host';
+import { applyDesktopState, applyTheme, currentTheme, desktopHost } from './desktop-host';
 import { relay } from './ipc';
 import { SavedPages } from './saved-pages';
 import { startService } from './service-process';
@@ -242,7 +243,11 @@ void app.whenReady().then(async () => {
   // Left by a download that Yokai did not live to finish.
   void rm(updateFolder, { recursive: true, force: true }).catch(() => {});
   service = launchService();
-  await Promise.all([service.ready, loadWorkbenchAssets()]);
+  // The window does not wait for the service, which holds what the page asks until it is ready. Only the service writes this file.
+  const saved = new PreferencesStore(path.join(app.getPath('userData'), 'workbench', 'preferences.json')).load();
+  const [preferences] = await Promise.all([saved, loadWorkbenchAssets()]);
+  // The service may have been quicker, and then it knows better.
+  if (!desktop) applyTheme(preferences);
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   // The names of the installed fonts, for Yokai's own page to offer in Settings. Nothing else is allowed, and web pages have a session of their own.
   session.defaultSession.setPermissionCheckHandler((contents, permission, origin) =>

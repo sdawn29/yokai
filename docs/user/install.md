@@ -47,6 +47,8 @@ Electron downloads its program for your Mac on the first start. To fetch it ahea
 
 ## First launch
 
+While Yokai starts, its window shows the Yokai face and name. This is usually over in a moment. With a slow start, such as when another copy is still closing, **Opening your threads** appears below them.
+
 Yokai opens on **Home** with an empty draft. Connect an agent next: open **Settings → Providers**, choose one, then **Install** and **Sign in**. See [Providers](providers.md).
 
 To look around without an agent, start a thread and choose **Mock agent** in the **Model** menu. It answers with fixed text, runs nothing and needs no account. Its **Scenario** menu simulates an approval or a failure.

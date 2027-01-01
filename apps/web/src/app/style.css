@@ -27,6 +27,22 @@
   --part-messages: #257de0; --part-system-tools: #00b894; --part-mcp-tools: #f47230; --part-system-prompt: #6a4ce2; --part-memory-files: #ee7fac; --part-skills: #008a17;
 }
 
+/* The loading screen of index.html. The desktop serves its saved colors after this sheet (main/assets.ts); a paired device starts in Ink. */
+.startup {
+  position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 16px;
+  background: var(--color-canvas); color: var(--color-ink); -webkit-app-region: drag;
+}
+@media (prefers-color-scheme: light) { .startup { --color-canvas: #fbfbfb; --color-ink: #161616; --color-muted: #4a4a4a; } }
+.startup-name { font: 700 28px/1 Outfit, var(--font-sans); letter-spacing: -0.02em; }
+/* Only a slow start needs words. They keep their place, so that the face does not move. */
+.startup-words { color: var(--color-muted); font: var(--text-ui)/var(--text-ui--line-height) var(--font-sans); animation: startup-words 1ms 2s both; }
+.startup[data-leaving] { opacity: 0; pointer-events: none; -webkit-app-region: no-drag; }
+@keyframes startup-words { from { visibility: hidden; opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .startup-words { animation-duration: 220ms; }
+  .startup[data-leaving] { transition: opacity var(--motion-normal) var(--ease-out); }
+}
+
 /* Scroll bars float over the content and take no room: the native ones are off and overlayScrollbars draws a pill while an area scrolls. */
 * { scrollbar-width: none; }
 .scroll-layer {

@@ -4,6 +4,10 @@
 
 Open **Settings → Providers**. It must be **Ready** and switched on. If it is installed but shows **Not installed**, choose its program under **Executable**.
 
+## Yokai stays on the loading screen
+
+The face with **Opening your threads** means that Yokai is still starting. It waits up to 10 seconds for another copy to finish, and after 30 seconds without an answer it says **Yokai could not start** and quits. If **Yokai is already running** appears, quit the other copy, or stop the [background service](cli.md), and open Yokai again.
+
 ## An agent will not start or answer
 
 - Check that it works by itself in a terminal, with the same account.

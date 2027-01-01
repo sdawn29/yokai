@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { ElectronApplication, Page } from 'playwright-core';
 import { createTheme, defaultPreferences } from '@yokai/workbench-contract';
-import { filesProfile, launchWorkbench, openThread, sidePane, addProject } from './workbench';
+import { filesProfile, inService, launchWorkbench, openThread, sidePane, addProject } from './workbench';
 
 /** Every process as [pid, parent, command]. */
 function processes() {
@@ -233,6 +233,61 @@ test('the window has the saved theme from the start', { timeout: 40_000 }, async
   await workbench.relaunch();
   const color = await workbench.current().evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getBackgroundColor());
   assert.equal(color.toLowerCase(), createTheme(dark, 'dark').colors.canvas);
+});
+
+/** Keeps the service from starting for this long, as a large history or a locked profile does. */
+const slowStart = (ms: number) => inService((ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }, ms);
+
+test('the loading screen is up before the service, in the saved theme, and leaves with the first page', { timeout: 60_000 }, async (context) => {
+  const workbench = await launchWorkbench(context, false, false, { paneOpen: false, service: slowStart(4_000) });
+  const ready = (page: Page) => page.getByRole('heading', { name: 'New thread', exact: true });
+  const check = async (page: Page, theme: 'dark' | 'light', colors: { canvas: string; ink: string }) => {
+    const screen = page.getByRole('status', { name: 'Starting Yokai' });
+    await screen.waitFor();
+    assert.equal(await ready(page).count(), 0);
+    const words = screen.getByText('Opening your threads');
+    assert.equal(await words.isVisible(), false);
+    const drawn = await screen.evaluate((element) => {
+      const { backgroundColor, color } = getComputedStyle(element);
+      return [backgroundColor, color].map((value) => '#' + value.match(/\d+/g)!.map((part) => Number(part).toString(16).padStart(2, '0')).join(''));
+    });
+    assert.deepEqual(drawn, [colors.canvas, colors.ink], theme);
+    await words.waitFor();
+    await ready(page).waitFor({ timeout: 15_000 });
+    await screen.waitFor({ state: 'detached' });
+  };
+  const mode = await workbench.application.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors ? 'dark' as const : 'light' as const);
+  await check(workbench.page, mode, createTheme(defaultPreferences.themes[mode], mode).colors);
+  await workbench.application.close();
+  const light = { ...defaultPreferences.themes.light, base: '#fff0e0' };
+  await writeFile(path.join(workbench.profile, 'workbench', 'preferences.json'), JSON.stringify({
+    version: 1, preferences: { theme: 'light', themes: { ...defaultPreferences.themes, light }, confirmQuit: false },
+  }));
+  await check(await workbench.relaunch(), 'light', createTheme(light, 'light').colors);
+});
+
+test('a service that cannot start says so over the loading screen and quits', { timeout: 30_000 }, async (context) => {
+  const { application, page, profile } = await launchWorkbench(context, false, false, {
+    paneOpen: false, service: inService((ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); process.exit(1); }, 3_000),
+  });
+  const shown = path.join(profile, 'shown.json');
+  const exited = once(application.process(), 'exit');
+  await application.evaluate(({ dialog }, file) => {
+    dialog.showErrorBox = (...said) => { process.getBuiltinModule('node:fs')!.writeFileSync(file, JSON.stringify(said)); };
+  }, shown);
+  await page.getByRole('status', { name: 'Starting Yokai' }).waitFor();
+  assert.deepEqual(await exited, [1, null]);
+  assert.deepEqual(JSON.parse(await readFile(shown, 'utf8')), ['Yokai could not start', 'Open Yokai again. If this keeps happening, check the log.']);
+});
+
+test('closing the window while Yokai starts quits it', { timeout: 30_000 }, async (context) => {
+  const { application, page } = await launchWorkbench(context, false, false, { paneOpen: false, service: slowStart(3_000) });
+  await page.getByRole('status', { name: 'Starting Yokai' }).waitFor();
+  const started = services(application);
+  const exited = once(application.process(), 'exit');
+  await application.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.close(); });
+  assert.deepEqual(await exited, [0, null]);
+  assert.deepEqual(running(started), []);
 });
 
 test('a second copy on the same profile leaves the first working', { timeout: 30_000 }, async (context) => {

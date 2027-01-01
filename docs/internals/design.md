@@ -109,7 +109,7 @@ A theme is three values, a **base color**, an **accent color** and a **contrast*
 - **Tones and code colors** keep their hue in every theme and move in lightness only when a surface needs it. Provider marks and file icons never change.
 - **Presets** are pairs of the same three values, one for each mode: Ink (the default; the tables above are its fallback in `theme.css`, and the generated text grays differ from them by a few steps), Ruri, Matcha, Kaki, Sumire and Yoru. A preset shows as chosen when the values match, so changing one makes a theme of your own.
 - **Settings, Appearance, Theme** has the mode, the presets, the three values, and a field to copy or paste a theme as text, such as `#15100d,#f0875a,30`. Dark and light mode each have their own, saved as the `themes` preference.
-- The renderer sets the tokens on the document in one frame, without fading. What cannot read them, the terminal, diagrams, confirmation page and window background, is given the same theme. `theme.css` holds Ink only, for Storybook and until the app has read the preferences.
+- The renderer sets the tokens on the document in one frame, without fading. What cannot read them, the terminal, diagrams, confirmation page and window background, is given the same theme. `theme.css` holds Ink only, for Storybook and until the app has read the preferences; the loading screen gets its colors from main.
 
 ## Typography
 
@@ -249,6 +249,8 @@ An approval is not a tinted notice. It is the message box's own `raised` fill, w
 ### Loading
 
 `Loading` takes the size of what is missing: `area` (words and three quiet bars) for a pane or group, `line` (`Spinner` and words) for a list, row or control. A whole page uses `PageLoading`, the working face with one line. The words are **Loading** and the thing.
+
+While Yokai starts, the window has one loading screen: the working face at 64 px over the wordmark, centred on the canvas. It is part of `index.html`, so it is drawn before any script runs, and `endStartup` fades it in 160 ms once the first page is there. It never holds the app back. **Opening your threads** appears under it after two seconds, in room kept for it. The desktop draws it in the saved theme and motion choice, and a paired device in Ink, light or dark as the device is. Mock: `docs/mocks/startup.html`, design A.
 
 ### Overlays
 
