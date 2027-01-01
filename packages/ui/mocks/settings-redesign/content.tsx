@@ -8,10 +8,11 @@ import { defaultCommitPrompt } from '../../../workbench-contract/src/preferences
 import { createTheme, formatTheme, parseTheme, sameTheme, themePresets } from '../../../workbench-contract/src/theme';
 import type { ThemeMode, ThemeSeed } from '../../../workbench-contract/src/theme';
 import {
-  Button, CheckIcon, ChevronRightIcon, ColorField, CommandIcon, CopyButton, Disclosure, FileTextIcon, FolderIcon, GlobeIcon, HandIcon, IconButton, Input,
-  Keycaps, LaptopIcon, LayersIcon, LightningIcon, LockIcon, Notice, PaletteIcon, PencilIcon, PlugIcon, Radio, RadioGroup, RangeSlider, Segments,
+  BranchIcon, Button, CheckIcon, ChevronRightIcon, ColorField, CommandIcon, CopyButton, Disclosure, FileTextIcon, FolderIcon, GlobeIcon, HandIcon, IconButton, Input,
+  Keycaps, LaptopIcon, LayersIcon, LightningIcon, LockIcon, MessageIcon, Notice, PaletteIcon, PencilIcon, PlugIcon, Radio, RadioGroup, RangeSlider, Segments,
   ShieldIcon, SlidersIcon, StatusLabel, Switch, TerminalIcon, Textarea, TrashIcon,
 } from '../../src';
+import { withMore } from './more';
 import { Choice, Rows } from './parts';
 import type { Design, Group, Row } from './parts';
 import { Logo, Providers, agents } from './providers';
@@ -24,29 +25,36 @@ export const defaults = {
   notifyUpdates: true, agent: 'last', project: 'last', planMode: false, claude: 'default', codex: 'default', cursor: 'default', grok: 'default',
   access: 'ask', approvalMinutes: '10', shareTools: true, instructions: '', replyStyle: 'default', commitPrompt: defaultCommitPrompt,
   editor: 'system', wrapLines: false, terminalFontSize: '13', terminalScrollback: '10000', terminalBlink: true, remote: false,
+  uiFont: 'system', codeFont: 'system', codeSize: '13', width: 'standard', times: 'hover', timeFormat: 'age', work: 'closed', spelling: true, diffWrap: true,
+  sidebarSort: 'projects', sidebarWidth: 'regular', peek: 'edge', sidebarAlerts: true, quiet: false, runIn: 'local', branchPrefix: 'yokai/',
+  tabWidth: '4', lineNumbers: true, cursorShape: 'block', copyOnSelect: false, optionMeta: false,
+  diverged: 'ask', switching: 'ask', fetchEvery: 'never', newFiles: false, pushAfter: false, changesOpen: 'uncommitted', worktreeMerge: 'keep', removeWorktree: true,
+  requestDraft: false, requestText: true, requestPrompt: 'Write the title and description of a pull request for the change below. Keep the description short and in Markdown.', requestMethod: 'first', deleteBranch: true,
 };
 export type Values = typeof defaults;
 export const changedValues: Values = { ...defaults, followUp: 'queue', notifySound: true, claude: 'opus', access: 'edit', editor: 'zed', remote: true,
   instructions: 'Keep replies short. Ask before adding a dependency, and run the tests that cover a change before saying it is done.' };
 
-export type PageId = 'general' | 'appearance' | 'shortcuts' | 'providers' | 'threads' | 'permissions' | 'instructions' | 'projects' | 'editor' | 'devices' | 'data';
+export type PageId = 'general' | 'appearance' | 'conversation' | 'shortcuts' | 'providers' | 'threads' | 'permissions' | 'instructions' | 'projects' | 'git' | 'editor' | 'devices' | 'data';
 export const pages: Record<PageId, { title: string; icon: typeof CommandIcon; about?: string }> = {
   general: { title: 'General', icon: SlidersIcon },
   appearance: { title: 'Appearance', icon: PaletteIcon, about: 'Saved on this device.' },
+  conversation: { title: 'Conversation', icon: MessageIcon, about: 'How messages, replies and agent work look.' },
   shortcuts: { title: 'Shortcuts', icon: CommandIcon, about: 'Select a key to change it. Escape cancels and Delete removes it.' },
   providers: { title: 'Providers', icon: PlugIcon, about: 'Agents that can answer in a thread.' },
   threads: { title: 'New threads', icon: LayersIcon, about: 'What a thread starts with. Each thread can still change it.' },
   permissions: { title: 'Permissions', icon: ShieldIcon, about: 'What agents may do before asking. Agents also apply their own rules.' },
   instructions: { title: 'Instructions', icon: FileTextIcon, about: 'Added for every agent. Project files such as AGENTS.md still apply.' },
   projects: { title: 'Projects', icon: FolderIcon, about: 'Open a project to override the defaults for it.' },
+  git: { title: 'Git', icon: BranchIcon, about: 'What the buttons in Changes and Pull requests do. Your own Git configuration still applies.' },
   editor: { title: 'Editor and terminal', icon: TerminalIcon },
   devices: { title: 'Devices', icon: LaptopIcon, about: 'Use this Mac from a phone or browser, or pair it with other Macs.' },
   data: { title: 'Data and support', icon: LockIcon, about: 'Threads and settings are stored on this computer.' },
 };
 export const sections: { label: string; ids: PageId[] }[] = [
-  { label: 'App', ids: ['general', 'appearance', 'shortcuts'] },
+  { label: 'App', ids: ['general', 'appearance', 'conversation', 'shortcuts'] },
   { label: 'Agents', ids: ['providers', 'threads', 'permissions', 'instructions'] },
-  { label: 'Workspace', ids: ['projects', 'editor'] },
+  { label: 'Workspace', ids: ['projects', 'git', 'editor'] },
   { label: 'System', ids: ['devices', 'data'] },
 ];
 
@@ -88,8 +96,8 @@ export function useContent(context: Context): Record<PageId, Group[]> {
     row(key, label, text, <Switch aria-label={label} checked={values[key]} onCheckedChange={(on) => set({ [key]: on })} />);
   const choice = (key: KeyOf<string>, label: string, text: string | undefined, options: readonly (readonly [string, string])[]) =>
     row(key, label, text, <Choice label={label} value={values[key]} options={options} onChange={(value) => set({ [key]: value })} />);
-  const segments = (key: KeyOf<string>, label: string, text: string | undefined, options: readonly (readonly [string, string])[]) =>
-    row(key, label, text, <Segments label={label} value={values[key]} options={options.map(([value, name]) => ({ value, label: name }))} onChange={(value) => set({ [key]: value })} />);
+  const segments = (key: KeyOf<string>, label: string, text: string | undefined, options: readonly (readonly [string, string])[], icons?: { value: string; label: string; icon: ReactNode }[]) =>
+    row(key, label, text, <Segments label={label} value={values[key]} options={icons ?? options.map(([value, name]) => ({ value, label: name }))} onChange={(value) => set({ [key]: value })} />);
   const button = (id: string, label: string, text: string, action: string, result: string, danger?: Omit<Ask, 'done'>): Row => ({
     id, label, text: done[id] ? <span role="status">{done[id]}</span> : text,
     control: <Button variant={danger ? 'danger' : 'secondary'} aria-label={`${action}: ${label}`}
@@ -115,7 +123,9 @@ export function useContent(context: Context): Record<PageId, Group[]> {
     setChords({ ...chords, [id]: chord });
   }
 
-  return {
+  const content: Record<PageId, Group[]> = {
+    conversation: [],
+    git: [],
     general: [
       { label: 'Startup', rows: [segments('openOnLaunch', 'Open on launch', undefined, [['last', 'Last thread'], ['draft', 'New draft']])] },
       { label: 'While an agent works', rows: [
@@ -182,7 +192,7 @@ export function useContent(context: Context): Record<PageId, Group[]> {
       }),
     })),
     providers: [
-      { label: 'Agents', full: true, words: agents.map(({ name }) => name).join(' ') + ' executable install sign in version', body: <Providers key={state} design={design} state={state} say={say} /> },
+      { label: 'Agents', full: true, words: agents.map(({ name }) => name).join(' ') + ' executable install sign in version', body: <Providers key={state} design={design === 'e' || design === 'f' ? 'c' : design} state={state} say={say} /> },
       { label: 'Updates', rows: [
         toggle('notifyUpdates', 'Notify me about updates', 'Checks when Yokai starts and once a day.'),
         button('check', 'Provider versions', first ? 'Not checked for updates yet.' : 'Checked 2 hours ago.', 'Check now', 'Checked just now.'),
@@ -272,6 +282,7 @@ export function useContent(context: Context): Record<PageId, Group[]> {
       ] },
     ],
   };
+  return design === 'e' || design === 'f' ? withMore(content, { design, values, set, row, toggle, choice, segments, state, say }) : content;
 }
 
 const previews = new Map(themePresets.flatMap((preset) => (['dark', 'light'] as const).map((mode) => [preset.id + mode,

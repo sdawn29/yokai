@@ -1,11 +1,12 @@
 export { HomePage } from './home-page';
 export { HomeSidebar } from './components/session-navigation';
 export { SidebarExtras, useOthersWaiting } from './components/sidebar-extras';
-export { SidebarOptions } from './components/sidebar-options';
+export { SidebarOptions, triggerNames, widthNames } from './components/sidebar-options';
 export { useSessionPreview } from './preview-state';
 export { homeSessionSchema } from './session-preview';
 export type { HomeSearch } from './session-preview';
 export { resetProviderModels, useAgentUpdates } from './data/agent-queries';
+export { SampleConversation } from './components/sample-conversation';
 export { AgentLogo } from './components/agent-logo';
 export { Spirit } from './components/live-status';
 export { useLastThread } from './data/last-thread';

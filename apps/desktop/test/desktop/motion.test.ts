@@ -118,7 +118,7 @@ test('a segmented choice slides its highlight for a pointer only', { timeout: 60
   const { page } = await launchWorkbench(context);
   const motion = await watch(page);
   await page.getByRole('link', { name: 'Settings' }).click();
-  await page.getByRole('link', { name: 'Appearance' }).or(page.getByRole('button', { name: 'Appearance' })).first().click();
+  await page.getByRole('link', { name: 'Conversation' }).or(page.getByRole('button', { name: 'Conversation' })).first().click();
   // Not Mode, which holds every transition while the theme changes.
   const group = page.getByRole('radiogroup', { name: 'Diff layout' });
   await group.waitFor();

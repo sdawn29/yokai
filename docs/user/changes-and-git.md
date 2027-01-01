@@ -17,9 +17,9 @@ With the tab focused: J and K move between files, X includes or excludes one, C 
 
 ## Commit
 
-There is no staging area. Tick the files to include and choose **Commit**; they are recorded as they are on disk. New files start unticked.
+There is no staging area. Tick the files to include and choose **Commit**; they are recorded as they are on disk. New files start unticked, unless you turn on **Include new files** in **Settings → Git**. With **Push after committing** on, the button is **Commit and push**, and **Commit without pushing** is beside it.
 
-Leave the message empty and the thread's agent writes it from the ticked files. **Write the message now** puts it in the box to read first. Change what it is asked in **Settings → Instructions → Commit messages**.
+Leave the message empty and the thread's agent writes it from the ticked files. **Write the message now** puts it in the box to read first. Change what it is asked in **Settings → Git → Commit messages**.
 
 You can commit while an agent is working, with a warning that it may still be editing.
 
@@ -28,8 +28,9 @@ You can commit while an agent is working, with a warning that it may still be ed
 The heading offers the next step: **Commit**, **Push**, **Pull**, **Publish branch**, **Continue** or **Open pull request**. The chevron beside it holds the rest, such as fetch and stash.
 
 - **Open pull request** opens your Git host's page in the browser. To create one inside Yokai, on GitHub or GitLab, use the [Pull requests tab](pull-requests.md#create-a-pull-request).
-- If branches have diverged, Yokai asks whether to rebase or merge.
-- Switch or create a branch from the picker above the message box or in the heading. With uncommitted changes it asks to bring them or stash them.
+- If branches have diverged, Yokai asks whether to rebase or merge, or does what you chose in **Settings → Git**.
+- Switch or create a branch from the picker above the message box or in the heading. With uncommitted changes it asks to bring them or stash them, unless you chose one in **Settings → Git**.
+- To see new commits without pressing **Fetch**, turn on [Fetch in the background](settings.md#git-settings).
 - Switching, pulling, discarding, stashing and undoing wait until agents in that folder finish.
 
 If a sign-in fails, Yokai shows the command to run in the [terminal](terminal.md). It never stores Git credentials.

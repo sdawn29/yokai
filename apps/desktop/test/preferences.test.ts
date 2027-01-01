@@ -5,7 +5,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
-import { defaultPreferences, readPreferences } from '@yokai/workbench-contract';
+import { defaultPreferences, isBranchPrefix, readPreferences } from '@yokai/workbench-contract';
 import type { AgentSession, Preferences } from '@yokai/workbench-contract';
 import { AgentSessions } from '../src/agents/sessions';
 import { needingAnswer, notices } from '../src/agents/attention';
@@ -159,4 +159,13 @@ test('a file opens in an editor, never however the system would open it', () => 
   assert.deepEqual(editorCommand('vscode', ['/p/a.ts'], 'linux'), { file: 'code', args: ['/p/a.ts'] });
   // Folders of one project open together.
   assert.deepEqual(editorCommand('zed', ['/p', '/q'], 'darwin'), { file: '/usr/bin/open', args: ['-a', 'Zed', '/p', '/q'] });
+});
+
+test('a branch prefix is only what Git takes at the start of a name', () => {
+  for (const good of ['', 'yokai/', 'me/feature-', 'team/me/', 'x.y-', 'jp/機能-']) assert.equal(isBranchPrefix(good), true, good);
+  for (const bad of ['a b', '/a', '-a', '.a', 'a/.b', 'a//', 'a..b', 'a~', 'a^', 'a:', 'a?', 'a*', 'a[', 'a\\', 'a@{', 'x.lock/', 'a\n', 'a'.repeat(41)]) {
+    assert.equal(isBranchPrefix(bad), false, bad);
+  }
+  const { branchPrefix, uiFont, codeFont } = readPreferences({ branchPrefix: '-x', uiFont: 'Inter"; }', codeFont: 'Menlo' });
+  assert.deepEqual({ branchPrefix, uiFont, codeFont }, { branchPrefix: 'yokai/', uiFont: '', codeFont: 'Menlo' });
 });

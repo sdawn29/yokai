@@ -81,7 +81,7 @@ export function NewThread({ onCreated, onStart, projects, projectId, draftAgent,
   }, [takesProject, loading, projectId, projects, startProject, draftAgent, navigate]);
   const [where, setWhere] = useState<WhereView>();
   const [adding, setAdding] = useState(false);
-  const [runIn, setRunIn] = useState<'local' | 'worktree'>('local');
+  const [runIn = preferences.runIn, setRunIn] = useState<'local' | 'worktree'>();
   const project = projects.find(({ id }) => id === projectId);
   const snapshot = useAgentSnapshot().data;
   const machines = snapshot?.machines ?? [];
@@ -202,7 +202,7 @@ export function NewThread({ onCreated, onStart, projects, projectId, draftAgent,
   function setProject(project?: string) {
     setPlanning('new', undefined);
     setAsking(false);
-    setRunIn('local');
+    setRunIn(undefined);
     // A level chosen for one project is not carried into another.
     setAccess(undefined);
     setTakesProject(false);

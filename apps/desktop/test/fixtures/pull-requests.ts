@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { flatBlocks } from '@yokai/workbench-contract';
-import type { ViewActionRef, ViewBlock } from '@yokai/workbench-contract';
+import { defaultPreferences, flatBlocks } from '@yokai/workbench-contract';
+import type { Preferences, ViewActionRef, ViewBlock } from '@yokai/workbench-contract';
 import type { Reviews } from '../../src/agents/review-run';
 import { createPullRequests } from '../../src/git-providers/pane';
 import type { PullRequests } from '../../src/git-providers/pane';
@@ -9,9 +9,9 @@ const signal = () => new AbortController().signal;
 const noAgents: Reviews = { list: async () => [], close: async () => {}, review: async () => assert.fail('Unexpected review'), write: async () => assert.fail('Unexpected text') };
 
 /** The tab over a folder, driven as the window drives it. */
-export function openPane<Fixture extends { folder: string }>(fixture: Fixture, { agents = noAgents, changed = () => {}, trusts = true }: { agents?: Reviews; changed?: () => void; trusts?: boolean } = {}) {
+export function openPane<Fixture extends { folder: string }>(fixture: Fixture, { agents = noAgents, changed = () => {}, trusts = true, preferences = {} }: { agents?: Reviews; changed?: () => void; trusts?: boolean; preferences?: Partial<Preferences> } = {}) {
   const asked: { confirmed: string[]; trusted: string[] } = { confirmed: [], trusted: [] };
-  const requests = createPullRequests({ agents, changed,
+  const requests = createPullRequests({ agents, changed, preferences: () => ({ ...defaultPreferences, ...preferences }),
     trusted: async (_folder, action) => { asked.trusted.push(action.type); return trusts; },
     confirm: async (question) => { asked.confirmed.push(question.title); return true; } });
   let revision = 0;

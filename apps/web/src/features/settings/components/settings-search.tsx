@@ -15,9 +15,9 @@ export function SettingsSearch({ query, onOpen }: { query: string; onOpen(page: 
   const matches = (...texts: unknown[]) => texts.some((text) => typeof text === 'string' && text.toLowerCase().includes(needle));
   const results = pageSections.flatMap(({ ids }) => ids).flatMap((page) => {
     const found = (groups[page] ?? []).flatMap((group): SettingGroup[] => {
-      if (matches(pages[page].title, group.label) || (group.body && matches(group.words, group.note))) return [group];
+      if (matches(pages[page].title, group.label) || ((group.body || group.section) && matches(group.words, group.note))) return [group];
       const rows = group.rows.filter((row) => matches(row.label, row.description, row.words));
-      return rows.length ? [{ ...group, rows, body: undefined }] : [];
+      return rows.length ? [{ ...group, rows, body: undefined, section: undefined }] : [];
     });
     return found.length ? [{ page, groups: found }] : [];
   });
@@ -26,7 +26,8 @@ export function SettingsSearch({ query, onOpen }: { query: string; onOpen(page: 
     ...[...externalAgentProvider.options, ...offeredNativeAgents].map((id) => ({ page: 'providers' as const, name: agentProviderNames[id] })),
     ...projects.map(({ id, name }) => ({ page: 'projects' as const, name, projectId: id })),
     { page: 'instructions' as const, name: 'Your instructions' },
-    { page: 'instructions' as const, name: 'Commit message prompt' },
+    { page: 'git' as const, name: 'Git version and author' },
+    { page: 'git' as const, name: 'GitHub and GitLab accounts' },
     { page: 'permissions' as const, name: 'Trusted folders' },
     { page: 'devices' as const, name: 'Remote access' },
     { page: 'threads' as const, name: 'Model and effort by agent' },

@@ -18,6 +18,9 @@ interface SessionPreviewState {
   attachments: Partial<Record<HomeSessionId, AgentAttachment[]>>;
   messages: Partial<Record<SampleSessionId, string[]>>;
   projectExpansion: Partial<Record<string, boolean>>;
+  /** Lines of an agent's work closed by hand while Settings opens them. The threads keep only what was opened. */
+  shutWork: ReadonlySet<string>;
+  setShutWork(id: string, shut: boolean): void;
   /** Limit warnings put away, each until the time its window resets. */
   dismissedLimits: Partial<Record<string, number>>;
   dismissLimit(id: string, until: number): void;
@@ -59,6 +62,12 @@ export const useSessionPreview = create<SessionPreviewState>()((set) => ({
   attachments: {},
   messages: {},
   projectExpansion: {},
+  shutWork: new Set(),
+  setShutWork: (id, shut) => set(({ shutWork }) => {
+    const next = new Set(shutWork);
+    if (shut) next.add(id); else next.delete(id);
+    return { shutWork: next };
+  }),
   dismissedLimits: {},
   dismissLimit: (id, until) => set(({ dismissedLimits }) => ({ dismissedLimits: { ...dismissedLimits, [id]: until } })),
   setDeleteRequest: (deleteRequest) => set({ deleteRequest }),

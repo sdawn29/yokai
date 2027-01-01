@@ -396,7 +396,11 @@ test('Files shows the file beside a tree that can be hidden', { timeout: 40_000 
   assert.equal(await icon(pane.getByRole('tab', { name: 'note.txt' })), 'text');
   assert.equal(await icon(header), 'text');
   assert.match(await header.innerText(), /note\.txt\s+notes/);
-  await pane.getByRole('button', { name: 'Copy path' }).waitFor();
+  await application.evaluate(({ clipboard }) => clipboard.writeText('before'));
+  await pane.getByRole('button', { name: 'Copy path' }).click();
+  const clipboard = () => application.evaluate(({ clipboard }) => clipboard.readText());
+  for (let attempt = 0; attempt < 50 && await clipboard() === 'before'; attempt++) await page.waitForTimeout(50);
+  assert.match(await clipboard(), /notes\/note\.txt$/);
 
   await pane.getByRole('button', { name: 'Hide file tree' }).press('Enter');
   // A hidden tree is collapsed to nothing and takes no focus; it stays mounted to keep its place.

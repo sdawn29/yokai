@@ -27,6 +27,7 @@ import type { SlashContext } from './use-slash-commands';
 import { usePhone } from '../../../platform/client';
 import { useGrowth } from '../../../app/workbench-motion';
 import { reducedMotion } from '../../../app/motion';
+import { usePreferences } from '../../../app/preferences';
 
 /**
  * The box holds only the message, with + and Send. Above it are what there is to say and where a new thread will run, and under it one row of what the thread is set to.
@@ -89,6 +90,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
   };
 }) {
   const phone = usePhone();
+  const { spelling } = usePreferences();
   const localInput = useRef<HTMLDivElement>(null);
   const input = inputRef ?? localInput;
   const island = useRef<HTMLElement>(null);
@@ -280,7 +282,7 @@ export function SessionComposer({ draft, onDraft, onSend, disabled, limit, place
               void attach(Array.from(event.currentTarget.files ?? []));
               event.currentTarget.value = '';
             }} />}
-              <SlashMenuInput ref={input} aria-label="Message" placeholder={placeholder}
+              <SlashMenuInput ref={input} aria-label="Message" placeholder={placeholder} spellCheck={spelling}
                 aria-keyshortcuts={canSend ? sendHint.aria : undefined} data-expanded={expanded || undefined} {...fades.edges} onScroll={fades.measure}
                 onPasteCapture={(event) => {
                   const files = Array.from(event.clipboardData.files);

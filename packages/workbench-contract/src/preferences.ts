@@ -6,7 +6,10 @@ import { themePresets, themeSeed } from './theme';
 /** What an agent is asked when it writes a commit message, unless the person has written their own. */
 export const defaultCommitPrompt = 'Write a Git commit message for the changes below. Return only the subject line, in the imperative mood and under 72 characters. Omit secrets and personal details.';
 
-export const preferenceLimits = { commitPrompt: 4000, instructions: 4000, trustedFolders: 10_000, folderPath: 4096 } as const;
+/** What an agent is asked when it writes a pull request, unless the person has written their own. */
+export const defaultRequestPrompt = 'Write the title and description of a pull request for the change below. Keep the description short and in Markdown.';
+
+export const preferenceLimits = { commitPrompt: 4000, requestPrompt: 4000, branchPrefix: 40, fontName: 128, instructions: 4000, trustedFolders: 10_000, folderPath: 4096 } as const;
 
 /** Full access is left out: it is chosen on a thread and never saved. */
 export const defaultAccessLevel = z.enum(['ask', 'edit', 'auto']);
@@ -19,6 +22,14 @@ const projectOverride = z.strictObject({
   access: defaultAccessLevel.optional(),
   planMode: z.boolean().optional(),
 });
+
+/** Whether a branch name can start with this: what `git check-ref-format` refuses, as far as a prefix can break it. */
+export const isBranchPrefix = (prefix: string) => prefix.length <= preferenceLimits.branchPrefix
+  && !/[\s~^:?*[\]\\\p{Cc}]|\.\.|\/\/|^[/-]|@\{|(^|\/)\.|\.lock\//u.test(prefix);
+
+/** A font family as the system names it, or empty for the system's own. It goes into a style sheet between quotes. */
+const fontName = z.string().max(preferenceLimits.fontName).regex(/^[^"\\\p{Cc}]*$/u);
+const pixels = z.union([z.literal(12), z.literal(13), z.literal(14), z.literal(16)]);
 
 const fields = {
   openOnLaunch: z.enum(['last', 'draft']),
@@ -35,6 +46,16 @@ const fields = {
   textSize: z.enum(['small', 'default', 'large']),
   fadeReplies: z.boolean(),
   motion: z.enum(['system', 'reduced']),
+  uiFont: fontName,
+  codeFont: fontName,
+  codeSize: pixels,
+  conversationWidth: z.enum(['standard', 'wide', 'full']),
+  messageTimes: z.enum(['hover', 'always']),
+  timeFormat: z.enum(['age', 'clock']),
+  /** Which lines of an agent's work start open. */
+  activity: z.enum(['closed', 'running', 'open']),
+  spelling: z.boolean(),
+  doNotDisturb: z.boolean(),
   notifyDone: notify,
   notifyAsk: notify,
   notifySound: z.boolean(),
@@ -42,6 +63,7 @@ const fields = {
   notifyUpdates: z.boolean(),
   agent: z.union([z.literal('last'), agentProvider]),
   planMode: z.boolean(),
+  runIn: z.enum(['local', 'worktree']),
   models: z.partialRecord(externalAgentProvider, modelDefault),
   helperModel: z.enum(['thread', 'ollama', 'lmstudio']),
   access: defaultAccessLevel,
@@ -55,9 +77,33 @@ const fields = {
   projects: z.record(projectId, projectOverride).refine((value) => Object.keys(value).length <= projectLimit),
   editor: editorId,
   wrapLines: z.boolean(),
-  terminalFontSize: z.union([z.literal(12), z.literal(13), z.literal(14), z.literal(16)]),
+  lineNumbers: z.boolean(),
+  tabWidth: z.union([z.literal(2), z.literal(4), z.literal(8)]),
+  terminalFontSize: pixels,
   terminalScrollback: z.union([z.literal(5000), z.literal(10_000), z.literal(50_000)]),
   terminalBlink: z.boolean(),
+  terminalCursor: z.enum(['block', 'bar', 'underline']),
+  terminalCopyOnSelect: z.boolean(),
+  terminalOptionMeta: z.boolean(),
+  /** What the branch of a new worktree starts with. */
+  branchPrefix: z.string().refine(isBranchPrefix),
+  branchSwitch: z.enum(['ask', 'bring', 'stash']),
+  divergedPull: z.enum(['ask', 'rebase', 'merge']),
+  /** Minutes between fetches for the open thread. 0 never fetches by itself. */
+  fetchMinutes: z.union([z.literal(0), z.literal(5), z.literal(15), z.literal(60)]),
+  changesOpen: z.enum(['uncommitted', 'turn']),
+  includeNewFiles: z.boolean(),
+  pushAfterCommit: z.boolean(),
+  worktreeMerge: z.enum(['keep', 'squash']),
+  removeMergedWorktree: z.boolean(),
+  requestDraft: z.boolean(),
+  /** The agent writes a request's title and description. */
+  requestWrite: z.boolean(),
+  /** Empty is the default prompt. */
+  requestPrompt: z.string().max(preferenceLimits.requestPrompt),
+  /** `default` is what the project does. */
+  requestMethod: z.enum(['default', 'squash', 'merge', 'rebase']),
+  requestDeleteBranch: z.boolean(),
 };
 
 export const preferencesSchema = z.strictObject(fields);
@@ -74,11 +120,17 @@ export const defaultPreferences: Preferences = {
   openOnLaunch: 'last', newThreadProject: 'last', keepAwake: true, confirmQuit: true, followUp: 'steer',
   threadTitles: 'generated', confirmDelete: true,
   theme: 'dark', themes: pair(themePresets[0]!), textSize: 'default', fadeReplies: true, motion: 'system',
+  uiFont: '', codeFont: '', codeSize: 13, conversationWidth: 'standard', messageTimes: 'hover', timeFormat: 'age', activity: 'closed', spelling: true,
+  doNotDisturb: false,
   notifyDone: 'unfocused', notifyAsk: 'unfocused', notifySound: false, dockBadge: true, notifyUpdates: true,
-  agent: 'last', planMode: false, models: {}, helperModel: 'thread',
+  agent: 'last', planMode: false, runIn: 'local', models: {}, helperModel: 'thread',
   access: 'ask', approvalMinutes: 10, shareTools: true, localTools: true,
   instructions: '', commitPrompt: '', replyStyle: 'default', projects: {},
-  editor: 'system', wrapLines: false, terminalFontSize: 13, terminalScrollback: 5000, terminalBlink: true,
+  editor: 'system', wrapLines: false, lineNumbers: true, tabWidth: 4, terminalFontSize: 13, terminalScrollback: 5000, terminalBlink: true,
+  terminalCursor: 'block', terminalCopyOnSelect: false, terminalOptionMeta: false,
+  branchPrefix: 'yokai/', branchSwitch: 'ask', divergedPull: 'ask', fetchMinutes: 0, changesOpen: 'uncommitted', includeNewFiles: false, pushAfterCommit: false,
+  worktreeMerge: 'keep', removeMergedWorktree: true,
+  requestDraft: false, requestWrite: true, requestPrompt: '', requestMethod: 'default', requestDeleteBranch: true,
 };
 
 /** Keeps every saved value that is still valid, so one bad field does not reset the rest. */

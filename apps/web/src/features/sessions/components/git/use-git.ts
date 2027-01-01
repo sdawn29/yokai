@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { GitAction, GitRepository, GitResult, WorkspaceScope } from '@yokai/workbench-contract';
+import type { GitAction, GitRepository, GitResult, Preferences, WorkspaceScope } from '@yokai/workbench-contract';
+import { usePreferences } from '../../../../app/preferences';
 import { workbenchClient } from '../../../../platform/client';
 
 /** What the last action left to tell the person. */
@@ -66,16 +67,33 @@ export function useGitActions(scope: WorkspaceScope) {
   return { run, running, problem, setProblem };
 }
 
+/** How to pull: a branch that only fell behind moves forward, and one that has moved too goes the way chosen in Settings. */
+export const pullOf = ({ ahead, behind }: GitRepository, diverged: Preferences['divergedPull']): GitAction =>
+  ({ type: 'pull', mode: ahead && behind && diverged !== 'ask' ? diverged : 'ff' });
+/** Two branches that both moved, with no way chosen for them. */
+export const mustChoosePull = ({ ahead, behind }: GitRepository, diverged: Preferences['divergedPull']) => Boolean(ahead && behind && diverged === 'ask');
+
+/** Fetches for the open thread as often as Settings says. The service leaves out folders that are not trusted or not due. */
+export function useBackgroundFetch(sessionId: string | undefined) {
+  const client = useQueryClient();
+  const { fetchMinutes } = usePreferences();
+  useEffect(() => {
+    if (!sessionId || !fetchMinutes || workbenchClient.mode !== 'desktop') return;
+    const fetch = () => {
+      if (document.hidden) return;
+      void workbenchClient.agents.fetchInBackground(sessionId)
+        .then((fetched) => { if (fetched) void client.invalidateQueries({ queryKey: ['git'] }); }, () => undefined);
+    };
+    fetch();
+    // Asked each minute, so a window that was hidden when a fetch was due soon has it.
+    const timer = setInterval(fetch, 60_000);
+    return () => clearInterval(timer);
+  }, [client, sessionId, fetchMinutes]);
+}
+
 /** Whether a new worktree gets its own checkout of it. */
 export const copies = (entry: GitRepository) => entry.repository && entry.hasCommits;
 
 export const branchLabel = ({ branch, head }: GitRepository) => branch ?? head ?? 'No branch';
 
-/** How long ago `time` was, in seconds since the epoch. */
-export function age(time: number, now = Date.now()) {
-  const seconds = Math.max(0, now / 1000 - time);
-  if (seconds < 60) return 'now';
-  const [amount, unit] = seconds < 3600 ? [seconds / 60, 'min'] : seconds < 86400 ? [seconds / 3600, 'h']
-    : seconds < 604800 ? [seconds / 86400, 'd'] : [seconds / 604800, 'w'];
-  return `${Math.floor(amount)} ${unit} ago`;
-}
+export { age } from '../../sent-label';

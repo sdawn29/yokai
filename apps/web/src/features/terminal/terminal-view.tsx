@@ -72,6 +72,13 @@ const keyNames: Record<TerminalKey, string> = { escape: 'Escape', tab: 'Tab', le
 const keyFaces: Record<TerminalKey, ReactNode> = { escape: 'Esc', tab: 'Tab', left: <ArrowLeftIcon size={16} />, up: <ArrowUpIcon size={16} />,
   down: <ArrowDownIcon size={16} />, right: <ArrowRightIcon size={16} /> };
 
+/**
+ * The code font. Prompts such as starship draw symbols from a Nerd Font. Per glyph, the browser falls through to one when
+ * installed, so the names go before the generic family. Bundling one is a separate decision.
+ */
+const terminalFont = () => (getComputedStyle(document.documentElement).getPropertyValue('--font-mono') || 'monospace')
+  .replace(/,?\s*monospace\s*$/, ", 'Symbols Nerd Font Mono', 'JetBrainsMono Nerd Font Mono', 'MesloLGS NF', monospace");
+
 /** One shell of a thread. The shell lives in the desktop process, so leaving this view does not end it. */
 export function TerminalView({ sessionId, slot, label = 'Terminal', agent, onAdd, onOpenPage, onOpenFile }: {
   sessionId: string; slot: TerminalSlot; label?: string;
@@ -102,20 +109,25 @@ export function TerminalView({ sessionId, slot, label = 'Terminal', agent, onAdd
   const [ctrl, setCtrl] = useState(false);
   const ctrlDown = useRef(false);
   ctrlDown.current = ctrl;
-  const { terminalFontSize: fontSize, terminalScrollback: scrollback, terminalBlink: cursorBlink } = usePreferences();
+  const { terminalFontSize: fontSize, terminalScrollback: scrollback, terminalBlink: cursorBlink,
+    terminalCursor: cursorStyle, terminalOptionMeta: macOptionIsMeta, terminalCopyOnSelect, codeFont } = usePreferences();
+  const copiesSelection = useRef(terminalCopyOnSelect);
+  copiesSelection.current = terminalCopyOnSelect;
   const appTheme = useTheme();
   const theme = useMemo(() => terminalTheme(appTheme), [appTheme]);
   const shell = useRef<{ terminal: Terminal; fit: FitAddon; printed: Printed }>(undefined);
   const [search, setSearch] = useState<SearchAddon>();
-  const options = useRef({ theme, fontSize, scrollback, cursorBlink });
-  options.current = { theme, fontSize, scrollback, cursorBlink };
+  const chosen = { theme, fontSize, scrollback, cursorBlink, cursorStyle, macOptionIsMeta };
+  const options = useRef(chosen);
+  options.current = chosen;
   // A change in Settings shows in the open terminal without starting its view again.
   useEffect(() => {
     const open = shell.current;
     if (!open) return;
-    Object.assign(open.terminal.options, { theme, fontSize, scrollback, cursorBlink });
+    // By now the document has the chosen code font.
+    Object.assign(open.terminal.options, { theme, fontSize, scrollback, cursorBlink, cursorStyle, macOptionIsMeta, fontFamily: terminalFont() });
     open.fit.fit();
-  }, [theme, fontSize, scrollback, cursorBlink]);
+  }, [theme, fontSize, scrollback, cursorBlink, cursorStyle, macOptionIsMeta, codeFont]);
 
   useEffect(() => {
     const element = host.current!;
@@ -123,10 +135,7 @@ export function TerminalView({ sessionId, slot, label = 'Terminal', agent, onAdd
     const terminals = workbenchClient.terminals;
     const terminal = new Terminal({
       ...options.current, lineHeight: 1.25,
-      // Prompts such as starship draw symbols from a Nerd Font. Per glyph, the browser falls through to one when installed,
-      // so the names go before the generic family. Bundling one is a separate decision.
-      fontFamily: (getComputedStyle(document.documentElement).getPropertyValue('--font-mono') || 'monospace')
-        .replace(/,?\s*monospace\s*$/, ", 'Symbols Nerd Font Mono', 'JetBrainsMono Nerd Font Mono', 'MesloLGS NF', monospace"),
+      fontFamily: terminalFont(),
       // A link in the output can say one thing and lead to another, so none of those open.
       linkHandler: { activate: () => {} },
       // Find marks its matches with decorations, which xterm.js still calls proposed.
@@ -151,6 +160,13 @@ export function TerminalView({ sessionId, slot, label = 'Terminal', agent, onAdd
     // Before xterm.js puts it on the clipboard and leaves the selection as it was.
     const copied = () => { const chosen = terminal.hasSelection() && printed.chosen(); if (chosen) noteCopied(chosen); };
     element.addEventListener('copy', copied, true);
+    // Only what the pointer selected: Find selects its matches too. The button can be let go outside the terminal.
+    const copySelected = () => {
+      const selection = copiesSelection.current && terminal.hasSelection() ? printed.chosen() : undefined;
+      if (selection?.text) void workbenchClient.agents.copyReplyCode(selection.text).then(() => noteCopied(selection), () => setRefused('The selection could not be copied.'));
+    };
+    const selecting = () => window.addEventListener('mouseup', copySelected, { once: true });
+    element.addEventListener('mousedown', selecting, true);
 
     terminal.attachCustomKeyEventHandler((event) => {
       // The terminal's own key leaves the terminal, so the keyboard is never held here.
@@ -221,6 +237,8 @@ export function TerminalView({ sessionId, slot, label = 'Terminal', agent, onAdd
       links.dispose();
       printed.dispose();
       element.removeEventListener('copy', copied, true);
+      element.removeEventListener('mousedown', selecting, true);
+      window.removeEventListener('mouseup', copySelected);
       setSearch(undefined);
       setFinding(false);
       input.dispose();
@@ -241,7 +259,7 @@ export function TerminalView({ sessionId, slot, label = 'Terminal', agent, onAdd
   function copy(printed: PrintedText | undefined) {
     focus();
     if (!printed?.text) return;
-    void navigator.clipboard.writeText(printed.text).then(() => noteCopied(printed), () => setRefused('The output could not be copied.'));
+    void workbenchClient.agents.copyReplyCode(printed.text).then(() => noteCopied(printed), () => setRefused('The output could not be copied.'));
   }
   function clear() {
     dismissFailure(sessionId, slot);

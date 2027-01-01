@@ -5,7 +5,7 @@ import { browserLimits, elementLimits, workspaceBrowserTabs } from './browser';
 import { devServerTab, workspaceTerminalTabs } from './terminal';
 
 // `response` is only a backstop against a runaway agent: a turn spans many model requests, so it sits well above any one request's output.
-export const agentLimits = { steers: 16, prompt: 8192, response: 4_000_000,proposedPlan: 32768, approvalDetails: 4096, agentApprovalDetails: 65536 } as const;
+export const agentLimits = { steers: 16, prompt: 8192, response: 4_000_000, copy: 4_000_000, proposedPlan: 32768, approvalDetails: 4096, agentApprovalDetails: 65536 } as const;
 export const agentActivityLimits = { turnDiff: 131072, work: 32, workText: 4096, tools: 200, approvals: 8, planSteps: 12, label: 256, toolDetails: 1024, toolOutput: 32768, files: 4, thoughts: 64, thought: 2048, steps: 64, step: 1024, notices: 4, notice: 512, questions: 4, images: 4 } as const;
 /** Pages an agent draws in its reply with `show_html`. */
 export const visualLimits = { perTurn: 4, html: 200_000, title: 120 } as const;
@@ -715,7 +715,7 @@ export const agentActions = {
   moveThread: { args: z.strictObject({ sessionId: agentSessionId, machineId: z.uuid().optional() }), result: agentSessionId.nullable() },
   agentSnapshot: { args: z.undefined(), result: agentViewSchema },
   deleteAgentSession: { args: z.strictObject({ sessionId: agentSessionId }), result: z.null() },
-  copyReplyCode: { args: z.strictObject({ code: z.string().max(agentLimits.proposedPlan + 1) }), result: z.null() },
+  copyReplyCode: { args: z.strictObject({ code: z.string().max(agentLimits.copy) }), result: z.null() },
   openReplyLink: {
     args: z.strictObject({ url: z.string().max(2048).refine((value) => {
       const url = URL.parse(value);

@@ -3,6 +3,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { Button, createToaster, Modal, Toast, ToastClose, ToastRegion, ToastTitle, XIcon, IconButton, Listbox, ListboxItem } from '@yokai/ui';
 import type { AgentSessionView } from '@yokai/workbench-contract';
 import { useLayout } from '../../../app/layout-state';
+import { useQuiet } from '../../../app/quiet';
 import { onPhone, usePhone } from '../../../platform/client';
 import { paths } from '../../../config/constants';
 import { useShortcut } from '../../shortcuts';
@@ -61,7 +62,7 @@ function Notices({ sessions, current }: { sessions?: AgentSessionView[]; current
   const phone = usePhone();
   const hidden = useLayout((state) => !state.leftOpen);
   const alerts = useLayout((state) => state.sidebarAlerts);
-  const quiet = useLayout((state) => state.doNotDisturb);
+  const [quiet] = useQuiet();
   const archived = useSessionPreview((state) => state.archived);
   const noteArchived = useSessionPreview((state) => state.noteArchived);
 

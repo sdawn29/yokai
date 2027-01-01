@@ -1,7 +1,8 @@
 import type { GitAction, GitRepository } from '@yokai/workbench-contract';
 import { Button, DiffIcon, PullIcon, LayersIcon, CheckIcon } from '@yokai/ui';
 import { GitNotice } from './git-notice';
-import { branchLabel } from './use-git';
+import { usePreferences } from '../../../../app/preferences';
+import { branchLabel, mustChoosePull } from './use-git';
 import type { GitProblem, useGitActions } from './use-git';
 
 function problemTitle({ action, outcome }: GitProblem) {
@@ -26,6 +27,7 @@ export function RepoNotices({ repo, git, busy, conflicted, onReview, onOpenProje
   /** Shows the project folder's own changes, where they can be reached. */
   onOpenProject?(): void;
 }) {
+  const { divergedPull } = usePreferences();
   const run = (action: GitAction) => void git.run(repo.folder, action);
   const problem = git.problem?.folder === repo.folder ? git.problem : undefined;
   const command = problem?.action === 'pull' ? 'git pull' : problem?.action === 'fetch' ? 'git fetch' : 'git push';
@@ -46,7 +48,7 @@ export function RepoNotices({ repo, git, busy, conflicted, onReview, onOpenProje
       {problem.outcome === 'dirty' && <Button variant="secondary" disabled={busy} onClick={() => run({ type: 'stash' })}><LayersIcon size={16} />Stash changes</Button>}
       <Button onClick={() => git.setProblem(undefined)}>Dismiss</Button>
     </GitNotice>}
-    {repo.repository && !repo.operation && !repo.base?.merged && repo.ahead > 0 && repo.behind > 0 && !problem && <GitNotice tone="caution"
+    {repo.repository && !repo.operation && !repo.base?.merged && mustChoosePull(repo, divergedPull) && !problem && <GitNotice tone="caution"
       title={`${branchLabel(repo)} and ${repo.upstream} have both moved`} body={`${repo.ahead} to push and ${repo.behind} to pull.`}>
       <Button variant="secondary" disabled={busy} onClick={() => run({ type: 'pull', mode: 'rebase' })}><PullIcon size={16} />Rebase my commits</Button>
       <Button disabled={busy} onClick={() => run({ type: 'pull', mode: 'merge' })}>Merge</Button>

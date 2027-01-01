@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { worktreeLimits, YokaiError } from '@yokai/workbench-contract';
+import { defaultPreferences, worktreeLimits, YokaiError } from '@yokai/workbench-contract';
 import type { ThreadWorktree } from '@yokai/workbench-contract';
 import { gitEnvironment } from './git-environment';
 import { within } from './workspace-git';
@@ -86,11 +86,12 @@ export function taskName(task: string) {
  * Makes one new branch in every repository, each at the commit given for it. Creating it is what claims the
  * name, so two threads started at once never share one.
  */
-async function claimBranch(starts: ReadonlyMap<string, string>, task: string, signal?: AbortSignal) {
+async function claimBranch(starts: ReadonlyMap<string, string>, task: string, start: string, signal?: AbortSignal) {
   const sources = [...starts.keys()];
-  // Git cannot hold yokai/name beside a branch that is called yokai.
-  const prefix = (await Promise.all(sources.map((source) => refExists(source, 'refs/heads/yokai')))).includes(true) ? 'yokai-' : 'yokai/';
-  const name = prefix + (taskName(task) || randomBytes(4).toString('hex'));
+  // Git cannot hold yokai/name beside a branch that is called yokai, so there the slashes become dashes.
+  const above = start.split('/').slice(0, -1).map((_, index, parts) => parts.slice(0, index + 1).join('/'));
+  const blocked = (await Promise.all(sources.flatMap((source) => above.map((name) => refExists(source, `refs/heads/${name}`))))).includes(true);
+  const name = (blocked ? start.replaceAll('/', '-') : start) + (taskName(task) || randomBytes(4).toString('hex'));
   for (let number = 1; ; number++) {
     signal?.throwIfAborted();
     const branch = number > 1 ? `${name}-${number}` : name;
@@ -102,7 +103,8 @@ async function claimBranch(starts: ReadonlyMap<string, string>, task: string, si
         made.push(source);
       } catch (error) {
         await Promise.all(made.map((folder) => git(folder, ['branch', '-D', branch]).catch(() => undefined)));
-        if (!await refExists(source, `refs/heads/${branch}`)) throw error;
+        // The name is also taken where it is a folder of other branches.
+        if (!await refExists(source, `refs/heads/${branch}`) && !await git(source, ['for-each-ref', '--count=1', `refs/heads/${branch}/`])) throw error;
         taken = true;
         break;
       }
@@ -140,7 +142,7 @@ async function repositoryOf(folder: string, signal?: AbortSignal) {
  * `prepare` readies the checkouts. When it fails, none of them is kept.
  */
 export async function createWorktrees(folders: readonly string[], base: string, task = '', signal?: AbortSignal,
-  prepare?: (worktrees: readonly Worktree[]) => Promise<void>): Promise<Worktree[]> {
+  prepare?: (worktrees: readonly Worktree[]) => Promise<void>, prefix = defaultPreferences.branchPrefix): Promise<Worktree[]> {
   const found = await Promise.all(folders.map((folder) => repositoryOf(folder, signal)));
   const sources = [...new Set(found.filter((source) => source !== undefined))];
   if (!sources.length) throw new YokaiError('INVALID_INPUT', 'A worktree needs a Git repository with a commit.');
@@ -154,7 +156,7 @@ export async function createWorktrees(folders: readonly string[], base: string, 
       starts.set(source, commit);
       bases.set(source, { ...(current && { branch: current }), commit });
     }
-    const branch = await claimBranch(starts, task, signal);
+    const branch = await claimBranch(starts, task, prefix, signal);
     // Every branch is there already, so all of them are listed before anything can fail.
     for (const source of sources) worktrees.push({ source, checkout: await checkoutFolder(source, base), branch, base: bases.get(source) });
     for (const { source, checkout } of worktrees) await git(source, ['worktree', 'add', checkout, branch], signal);
@@ -369,7 +371,8 @@ export const packWork = (folder: string, maxBytes: number) => temporary(async (s
  * Puts packed work in a new worktree on a new branch, uncommitted again. What arrives is another Mac's,
  * so none of this repository's hooks run over it.
  */
-export const unpackWork = (folder: string, base: string, work: { commit: string; bundle: string }, task = '', signal?: AbortSignal) => temporary(async (scratch) => {
+export const unpackWork = (folder: string, base: string, work: { commit: string; bundle: string }, task = '', signal?: AbortSignal,
+  prefix = defaultPreferences.branchPrefix) => temporary(async (scratch) => {
   const found = await git(folder, ['rev-parse', '--show-toplevel'], signal).catch(() => undefined);
   if (!found) throw new YokaiError('INVALID_INPUT', 'Moving a thread needs a Git repository.');
   const source = await realpath(found);
@@ -385,7 +388,7 @@ export const unpackWork = (folder: string, base: string, work: { commit: string;
   const quiet = ['-c', 'core.hooksPath=/dev/null'];
   let worktree: Worktree | undefined;
   try {
-    const branch = await claimBranch(new Map([[source, work.commit]]), task, signal);
+    const branch = await claimBranch(new Map([[source, work.commit]]), task, prefix, signal);
     worktree = { source, checkout: await checkoutFolder(source, base), branch, base: { ...(onto && { branch: onto }), commit: start } };
     await git(source, [...quiet, 'worktree', 'add', worktree.checkout, branch], signal);
     await git(worktree.checkout, [...quiet, 'reset', '--quiet', '--mixed', 'HEAD~1'], signal);

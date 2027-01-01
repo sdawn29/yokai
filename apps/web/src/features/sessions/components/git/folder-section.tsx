@@ -15,7 +15,8 @@ import type { useRemoveAfterMerge } from './merge-box';
 import { RepoNotices } from './repo-notices';
 import { filesLabel } from './types';
 import type { ChangedFile } from './types';
-import { useGitActions } from './use-git';
+import { usePreferences } from '../../../../app/preferences';
+import { mustChoosePull, pullOf, useGitActions } from './use-git';
 
 const commits = (count: number) => `${count} ${count === 1 ? 'commit' : 'commits'}`;
 
@@ -61,10 +62,12 @@ export function FolderSection({ scope, repo, title, parent, primary, files, open
   const committable = !compared && repo.repository && !repo.operation && !repo.conflicts && files.length > 0;
   const chosen = committable ? files.filter(included) : [];
   const paths = () => chosen.map(({ path }) => path);
+  const { divergedPull, pushAfterCommit } = usePreferences();
+  const pushes = pushAfterCommit && repo.hasRemote;
   const canCommit = chosen.length > 0 && !commit.pending && !git.running && (commit.canWrite || Boolean(commit.message.trim()));
   const run = (action: GitAction) => void git.run(repo.folder, action);
   async function submit(options?: CommitOptions) {
-    if (!canCommit || !await commit.commit(paths(), options)) return;
+    if (!canCommit || !await commit.commit(paths(), { ...options, push: options?.push ?? pushes })) return;
     onWriting(false);
     onCommitted();
   }
@@ -79,8 +82,8 @@ export function FolderSection({ scope, repo, title, parent, primary, files, open
     : compared && !repo.copied ? undefined
     : compared && repo.changes ? { id: 'review', label: `Review ${filesLabel(repo.changes)}`, icon: <DiffIcon size={16} />, disabled: false, run: onReview }
     : repo.base?.merged ? undefined
-    : repo.ahead && repo.behind ? undefined
-    : repo.behind ? { id: 'pull', label: `Pull ${commits(repo.behind)}`, icon: <PullIcon size={16} />, disabled: busy, run: () => run({ type: 'pull', mode: 'ff' }) }
+    : mustChoosePull(repo, divergedPull) ? undefined
+    : repo.behind ? { id: 'pull', label: `Pull ${commits(repo.behind)}`, icon: <PullIcon size={16} />, disabled: busy, run: () => run(pullOf(repo, divergedPull)) }
     : repo.base?.ahead ? { id: 'merge', label: <>Merge<span className="@max-xs:sr-only"> into {repo.base.branch}</span></>, icon: <MergeIcon size={16} />, disabled: busy, run: () => merge.setOpen(!merge.open) }
     : repo.ahead || unpublished ? { id: 'push', label: repo.ahead ? `Push ${commits(repo.ahead)}` : 'Publish branch', icon: <ArrowUpIcon size={16} />,
       disabled: Boolean(git.running), run: () => run({ type: 'push' }) }
@@ -90,11 +93,12 @@ export function FolderSection({ scope, repo, title, parent, primary, files, open
   /** Every other action that applies, under one menu. */
   const actions: (ActionMenuItem & { run(): void })[] = !repo.repository ? [] : [
     ...(repo.hasRemote ? [{ value: 'fetch', label: 'Fetch', icon: <ArrowDownIcon size={16} />, disabled: Boolean(git.running), run: () => run({ type: 'fetch' }) }] : []),
-    ...(next?.id !== 'pull' && repo.upstream && repo.behind > 0 ? [{ value: 'pull', label: 'Pull', icon: <PullIcon size={16} />, disabled: busy, run: () => run({ type: 'pull', mode: 'ff' }) }] : []),
+    ...(next?.id !== 'pull' && repo.upstream && repo.behind > 0 ? [{ value: 'pull', label: 'Pull', icon: <PullIcon size={16} />, disabled: busy, run: () => run(pullOf(repo, divergedPull)) }] : []),
     ...(next?.id !== 'push' && repo.hasRemote && repo.hasCommits && (repo.ahead > 0 || unpublished)
       ? [{ value: 'push', label: 'Push', icon: <ArrowUpIcon size={16} />, disabled: Boolean(git.running), run: () => run({ type: 'push' }) }] : []),
     ...(committable ? [
-      { value: 'commit-push', label: 'Commit and push', icon: <ArrowUpIcon size={16} />, disabled: !canCommit || !repo.hasRemote, run: () => void submit({ push: true }) },
+      pushes ? { value: 'commit-only', label: 'Commit without pushing', icon: <CheckIcon size={16} />, disabled: !canCommit, run: () => void submit({ push: false }) }
+        : { value: 'commit-push', label: 'Commit and push', icon: <ArrowUpIcon size={16} />, disabled: !canCommit || !repo.hasRemote, run: () => void submit({ push: true }) },
       { value: 'branch', label: 'Commit to a new branch', icon: <ForkIcon size={16} />, disabled: !canCommit, run: () => setNamingBranch(true) },
     ] : []),
     ...(next?.id !== 'request' && pullRequest ? [{ value: 'request', label: 'Open pull request', icon: <GlobeIcon size={16} />, disabled: Boolean(git.running), run: () => run({ type: 'openPullRequest' }) }] : []),
@@ -138,7 +142,7 @@ export function FolderSection({ scope, repo, title, parent, primary, files, open
       <CommitBox commit={commit} disabled={!chosen.length} onWrite={() => void commit.write(paths())} onCommit={() => void submit()} />
       <div className="flex justify-end gap-2">
         <Button type="button" onClick={() => onWriting(false)}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={!canCommit}><CheckIcon size={16} />Commit</Button>
+        <Button type="submit" variant="primary" disabled={!canCommit}><CheckIcon size={16} />{pushes ? 'Commit and push' : 'Commit'}</Button>
       </div>
     </form>}
     {merge.open && <MergeBox merge={merge} folder={named} onCancel={() => merge.setOpen(false)} />}

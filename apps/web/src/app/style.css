@@ -52,6 +52,14 @@
 /* Appearance choices from Settings. */
 :root[data-text-size="small"] .conversation-scroll .conversation-column { zoom: 0.92; }
 :root[data-text-size="large"] .conversation-scroll .conversation-column { zoom: 1.12; }
+:root[data-width="wide"] .conversation-column { max-width: 72rem; }
+:root[data-width="full"] .conversation-column { max-width: none; }
+/* At the default size each place keeps the line height it was drawn with. */
+:root:not([data-code-size="13"]) :is(.file-source, .diff-source, .markdown-reply pre) {
+  font-size: var(--code-size); line-height: 1.55;
+  & code { font-size: inherit; line-height: inherit; }
+}
+:is(.file-source, .diff-source, .markdown-reply pre) { tab-size: var(--tab-width, 4); }
 :root[data-motion="reduced"] *, :root[data-motion="reduced"] *::before, :root[data-motion="reduced"] *::after {
   animation-duration: 0.01ms !important;
   animation-delay: 0s !important;

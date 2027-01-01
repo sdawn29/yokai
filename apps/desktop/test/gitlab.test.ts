@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { flatBlocks, YokaiError } from '@yokai/workbench-contract';
-import type { ViewBlock } from '@yokai/workbench-contract';
+import type { Preferences, ViewBlock } from '@yokai/workbench-contract';
 import type { Reviews } from '../src/agents/review-run';
 import { createCache } from '../src/git-providers/cache';
 import * as draft from '../src/git-providers/draft';
@@ -598,9 +598,9 @@ const created = { [api('').slice(0, -1)]: { default_branch: 'main' }, [`POST ${a
   [api(at(20))]: request(20, 'you', { source_branch: 'token-counts' }) };
 
 /** `token-counts` is one commit ahead of `main`, on a remote served by a stand-in for ssh. */
-async function branching(context: TestContext, more: object = {}, reviews?: Reviews) {
+async function branching(context: TestContext, more: object = {}, reviews?: Reviews, preferences?: Partial<Preferences>) {
   const responses = answers(undefined, undefined, { [list()]: [request(17, 'alex')], ...created, ...more });
-  const fixture = await pane(context, responses, { agents: reviews });
+  const fixture = await pane(context, responses, { agents: reviews, preferences });
   const { folder, root, git, set } = fixture;
   const commit = (message: string) => git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', message);
   const bare = path.join(root, 'remote.git');
@@ -710,6 +710,9 @@ test('an agent’s answer is read as a title and a description', () => {
   assert.equal(draft.readDraft(' \n```\n```'), undefined);
   const long = draft.draftInstructions('merge request', 'log', '\n'.repeat(200_000));
   assert.ok(Buffer.byteLength(long) <= 66_000 && long.includes('log'));
+  assert.match(long, /^Write the title and description of a merge request for/);
+  // How to answer is said after the person's own words too.
+  assert.match(draft.draftInstructions('merge request', 'log', 'diff', 'In Japanese.'), /^In Japanese\. Reply with the title on the first line[\s\S]*Do not use tools/);
 });
 
 /** An agent that answers when told to. */
@@ -756,6 +759,14 @@ test('the form is drafted once by the agent, from the commits and the diff', asy
   await press({ action: 'back' }, { target: 'main', title: 'Mine', description: 'Kept' });
   await press({ action: 'create' });
   assert.equal(agent.asked.length, 1);
+});
+
+test('with writing off the form starts from the newest commit, asks no agent and is a draft', async (context) => {
+  const agent = writer();
+  const { form } = await branching(context, {}, agent.reviews, { requestWrite: false, requestDraft: true });
+  const { title, description, draft: marked } = values(await form());
+  assert.deepEqual({ title, description, marked }, { title: 'Count tokens', description: 'For local models.', marked: true });
+  assert.equal(agent.asked.length, 0);
 });
 
 test('a failed draft falls back to the newest commit', async (context) => {

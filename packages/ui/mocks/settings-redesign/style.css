@@ -2,6 +2,7 @@
 @import "../../../../apps/web/src/app/style.css";
 @source ".";
 
+:root { --mock-sans: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; --mock-mono: ui-monospace, 'SF Mono', monospace; }
 body { margin: 0; }
 
 .settings-stage { container: stage / inline-size; }

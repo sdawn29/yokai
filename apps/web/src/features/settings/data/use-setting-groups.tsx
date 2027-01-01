@@ -1,13 +1,16 @@
-import { agentProviderNames, defaultPreferences, externalAgentProvider, offeredNativeAgents } from '@yokai/workbench-contract';
+import { agentProviderNames, defaultPreferences, externalAgentProvider, isBranchPrefix, offeredNativeAgents, preferenceLimits } from '@yokai/workbench-contract';
 import type { Preferences } from '@yokai/workbench-contract';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Button, CopyButton, Notice, BellIcon, FolderIcon, ExportIcon, UndoIcon, TrashIcon, MoonIcon, SunIcon, MonitorIcon, UnifiedViewIcon, SplitViewIcon } from '@yokai/ui';
+import { Button, ClockIcon, CopyButton, EyeIcon, Input, LaptopIcon, WorktreeIcon, Notice, BellIcon, FolderIcon, ExportIcon, UndoIcon, TrashIcon, MoonIcon, SunIcon, MonitorIcon, UnifiedViewIcon, SplitViewIcon } from '@yokai/ui';
 import { useLayout } from '../../../app/layout-state';
+import type { PeekTrigger } from '../../../app/layout-state';
 import { usePreferences, useSetPreferences } from '../../../app/preferences';
+import { useQuiet } from '../../../app/quiet';
+import { sidebarWidthChoices } from '../../../config/constants';
 import { remote, workbenchClient } from '../../../platform/client';
 import { useProjects } from '../../projects';
-import { useAgentSnapshot } from '../../sessions';
+import { triggerNames, useAgentSnapshot, widthNames } from '../../sessions';
 import { useShortcutGroups } from './use-shortcut-groups';
 import { useShortcuts } from '../../shortcuts/store';
 import { AccessChoice } from '../components/access-choice';
@@ -15,9 +18,12 @@ import { Choice, Segments, Toggle } from '../components/rows';
 import type { Option, SettingGroup, SettingRow } from '../components/rows';
 import { useThemeRows } from '../components/theme-rows';
 import type { PageId } from '../model/pages';
-import { useAppAction, useAppInfo } from './app-queries';
+import { GitAccounts, GitOnThisMac } from '../components/git-status';
+import { PromptField } from '../components/prompt-field';
+import { useAppAction, useAppInfo, useInstalledFonts } from './app-queries';
 
 type Key = keyof Preferences;
+type NumberKey = 'approvalMinutes' | 'codeSize' | 'tabWidth' | 'terminalFontSize' | 'terminalScrollback' | 'fetchMinutes';
 type Of<T> = { [K in Key]: Preferences[K] extends T ? K : never }[Key];
 
 const notifyOptions = [
@@ -54,6 +60,10 @@ export function useSettingGroups(page: PageId | 'search') {
   const shortcuts = useShortcutGroups();
   const themeRows = useThemeRows(page === 'search');
   const desktop = workbenchClient.mode === 'desktop';
+  const fonts = useInstalledFonts(shows('appearance'));
+  const [quiet, setQuiet] = useQuiet();
+  /** Typed, but not a prefix Git takes, so it is not saved. */
+  const [badPrefix, setBadPrefix] = useState<string>();
 
   const set = <K extends Key>(key: K, value: Preferences[K]) => save.mutate({ [key]: value });
   const row = (key: Key, label: string, description: string | undefined, control: SettingRow['control']): SettingRow => ({
@@ -68,9 +78,22 @@ export function useSettingGroups(page: PageId | 'search') {
   const segments = <K extends Of<string>>(key: K, label: string, description: string | undefined, options: Option<Preferences[K] & string>[]) =>
     row(key, label, description, <Segments label={label} value={preferences[key] as Preferences[K] & string} options={options}
       onChange={(value) => set(key, value)} />);
-  const number = (key: 'approvalMinutes' | 'terminalFontSize' | 'terminalScrollback', label: string, description: string | undefined,
-    options: Option<number>[]) => row(key, label, description, <Choice label={label} value={String(preferences[key])}
-    options={options.map((option) => ({ ...option, value: String(option.value) }))} onChange={(value) => set(key, Number(value) as never)} />);
+  const number = (key: NumberKey, label: string, description: string | undefined, options: Option<number>[], few = false) => {
+    const Control = few ? Segments<string> : Choice<string>;
+    return row(key, label, description, <Control label={label} value={String(preferences[key])}
+      options={options.map((option) => ({ ...option, value: String(option.value) }))} onChange={(value) => set(key, Number(value) as never)} />);
+  };
+  const font = (key: 'uiFont' | 'codeFont', label: string, description: string | undefined, families: string[] = []) => {
+    const chosen = preferences[key];
+    // One that is not installed here stays the choice, as a paired device or another Mac may have it.
+    return row(key, label, description, <Choice label={label} value={chosen} onChange={(value) => set(key, value)}
+      options={[{ value: '', label: 'System' }, ...(!chosen || families.includes(chosen) ? families : [chosen, ...families]).map((value) => ({ value, label: value }))]} />);
+  };
+  const kept = <T extends string>(id: string, label: string, value: T | '', initial: T, change: (value: T) => void, options: Option<T>[], many = false): SettingRow => ({
+    id, label, reset: value === initial ? undefined : () => change(initial),
+    control: many ? <Choice<string> label={label} value={value} options={options} onChange={(next) => change(next as T)} />
+      : <Segments<string> label={label} value={value} options={options} onChange={(next) => change(next as T)} />,
+  });
   const local = (id: string, label: string, description: string | undefined, checked: boolean, initial: boolean, change: (value: boolean) => void): SettingRow => ({
     id, label, description, control: <Toggle label={label} checked={checked} onChange={change} />,
     reset: checked === initial ? undefined : () => change(initial),
@@ -90,6 +113,9 @@ export function useSettingGroups(page: PageId | 'search') {
     layout.setHomeRightOpen(false);
     layout.setSummaryOpen(false);
     layout.setDiffView('unified');
+    layout.setDiffWrap(true);
+    layout.setSidebarOptions({ sidebarSort: 'projects', peekTrigger: 'edge', sidebarAlerts: true, doNotDisturb: false });
+    setBadPrefix(undefined);
     layout.resetSidebarWidths();
     useShortcuts.getState().resetAll();
     // Sets the reset values on screen.
@@ -105,6 +131,10 @@ export function useSettingGroups(page: PageId | 'search') {
   const version = info.data?.version;
   const dataText = `${info.data ? megabytes(info.data.dataBytes) + ' of readable text' : 'Readable text'}: prompts, replies, commands and diffs.`;
 
+  const sidebarWidth = widthNames.find((name) => sidebarWidthChoices[name] === layout.sidebarWidths.left) ?? (layout.sidebarWidths.left === undefined ? 'regular' : '');
+  const prefix = badPrefix ?? preferences.branchPrefix;
+  const sizes = [12, 13, 14, 16].map((value) => ({ value, label: `${value} px` }));
+
   const groups: Partial<Record<PageId, SettingGroup[]>> = {
     general: [
       { label: 'Startup', rows: [
@@ -117,6 +147,7 @@ export function useSettingGroups(page: PageId | 'search') {
         toggle('confirmQuit', 'Confirm before quitting', 'Only when turns are still running.'),
       ] },
       { label: 'Notifications', rows: [
+        local('doNotDisturb', 'Do not disturb', 'Holds notifications and sounds on this device.', quiet, false, setQuiet),
         choice('notifyDone', 'A turn finishes or fails', undefined, notifyOptions),
         choice('notifyAsk', 'An agent needs an answer', 'Approvals, questions and plans. They expire if unanswered.', notifyOptions),
         toggle('notifySound', 'Play a sound'),
@@ -138,24 +169,53 @@ export function useSettingGroups(page: PageId | 'search') {
           [{ value: 'dark', label: 'Dark', icon: <MoonIcon size={16} /> }, { value: 'light', label: 'Light', icon: <SunIcon size={16} /> },
             { value: 'system', label: 'System', icon: <MonitorIcon size={16} /> }]),
         ...themeRows,
+        segments('motion', 'Motion', undefined, [{ value: 'system', label: 'Follow system' }, { value: 'reduced', label: 'Reduced' }]),
       ] },
+      { label: 'Fonts', rows: [
+        font('uiFont', 'Interface font', undefined, fonts?.all),
+        font('codeFont', 'Code font', 'Also used by the terminal.', fonts?.code),
+        number('codeSize', 'Code size', 'In replies, file previews and diffs.', sizes),
+      ] },
+      { label: 'Sidebar', rows: [
+        local('leftOpen', 'Show left sidebar', undefined, layout.leftOpen, true, layout.setLeftOpen),
+        kept('sidebarSort', 'Group threads by', layout.sidebarSort, 'projects', (sidebarSort) => layout.setSidebarOptions({ sidebarSort }),
+          [{ value: 'projects', label: 'Project' }, { value: 'recent', label: 'Recent' }]),
+        kept('sidebarWidth', 'Width', sidebarWidth, 'regular', (value) => layout.setSidebarWidth('left', sidebarWidthChoices[value]),
+          widthNames.map((value) => ({ value, label: value[0]!.toUpperCase() + value.slice(1) }))),
+        kept('peekTrigger', 'Peek while hidden', layout.peekTrigger, 'edge', (peekTrigger) => layout.setSidebarOptions({ peekTrigger }),
+          (Object.keys(triggerNames) as PeekTrigger[]).map((value) => ({ value, label: triggerNames[value] })), true),
+        local('sidebarAlerts', 'Alerts while hidden', undefined, layout.sidebarAlerts, true, (sidebarAlerts) => layout.setSidebarOptions({ sidebarAlerts })),
+      ] },
+      { label: 'Panes', rows: [
+        local('homeRightOpen', 'Show Files on Home', undefined, layout.homeRightOpen, false, layout.setHomeRightOpen),
+        local('summaryOpen', 'Show Summary beside threads', 'The card with plan, changes and usage.', layout.summaryOpen, false, layout.setSummaryOpen),
+        { id: 'sidebarWidths', label: 'Sidebar widths', description: 'Restores the default width of both sidebars.',
+          control: <Button variant="secondary" disabled={Object.keys(layout.sidebarWidths).length === 0} aria-label="Reset sidebar widths" onClick={layout.resetSidebarWidths}><UndoIcon size={16} />Reset</Button> },
+      ] },
+    ],
+    conversation: [
       { label: 'Reading', rows: [
         segments('textSize', 'Conversation text size', undefined,
           [{ value: 'small', label: 'Small' }, { value: 'default', label: 'Default' }, { value: 'large', label: 'Large' }]),
+        segments('conversationWidth', 'Conversation width', undefined,
+          [{ value: 'standard', label: 'Standard' }, { value: 'wide', label: 'Wide' }, { value: 'full', label: 'Full' }]),
+        toggle('fadeReplies', 'Fade replies in word by word'),
+      ] },
+      { label: 'Messages', rows: [
+        segments('messageTimes', 'Message times', undefined,
+          [{ value: 'hover', label: 'On hover', icon: <EyeIcon size={16} /> }, { value: 'always', label: 'Always', icon: <ClockIcon size={16} /> }]),
+        segments('timeFormat', 'Show time as', undefined, [{ value: 'age', label: 'Age' }, { value: 'clock', label: 'Clock' }]),
+        toggle('spelling', 'Check spelling in the message box'),
+      ] },
+      { label: 'Agent work', rows: [
+        segments('activity', 'Activity', 'The calls an agent made. Any line still opens and closes by itself.',
+          [{ value: 'closed', label: 'Closed' }, { value: 'running', label: 'Open while running' }, { value: 'open', label: 'Open' }]),
         { id: 'diffView', label: 'Diff layout',
           control: <Segments label="Diff layout" value={layout.diffView} options={[
             { value: 'unified', label: 'Unified', icon: <UnifiedViewIcon size={16} /> }, { value: 'split', label: 'Split', icon: <SplitViewIcon size={16} /> }]}
             onChange={layout.setDiffView} />,
           reset: layout.diffView === 'unified' ? undefined : () => layout.setDiffView('unified') },
-        toggle('fadeReplies', 'Fade replies in word by word'),
-        segments('motion', 'Motion', undefined, [{ value: 'system', label: 'Follow system' }, { value: 'reduced', label: 'Reduced' }]),
-      ] },
-      { label: 'Layout', rows: [
-        local('leftOpen', 'Show left sidebar', undefined, layout.leftOpen, true, layout.setLeftOpen),
-        local('homeRightOpen', 'Show Files on Home', undefined, layout.homeRightOpen, false, layout.setHomeRightOpen),
-        local('summaryOpen', 'Show Summary beside threads', 'The card with plan, changes and usage.', layout.summaryOpen, false, layout.setSummaryOpen),
-        { id: 'sidebarWidths', label: 'Sidebar widths', description: 'Restores the default width of both sidebars.',
-          control: <Button variant="secondary" disabled={Object.keys(layout.sidebarWidths).length === 0} aria-label="Reset sidebar widths" onClick={layout.resetSidebarWidths}><UndoIcon size={16} />Reset</Button> },
+        local('diffWrap', 'Wrap long lines in diffs', 'In the Changes tab.', layout.diffWrap, true, layout.setDiffWrap),
       ] },
     ],
     shortcuts,
@@ -174,6 +234,8 @@ export function useSettingGroups(page: PageId | 'search') {
           options={[{ value: 'last', label: 'Last used' }, { value: 'none', label: 'No project' }, ...projects.map(({ id, name }) => ({ value: id, label: name }))]}
           onChange={(value) => set('newThreadProject', value)} />),
         toggle('planMode', 'Plan mode', 'For agents that offer it.'),
+        segments('runIn', 'Run in', 'A project without Git always runs locally.',
+          [{ value: 'local', label: 'Local', icon: <LaptopIcon size={16} /> }, { value: 'worktree', label: 'New worktree', icon: <WorktreeIcon size={16} /> }]),
       ] },
       ...(offeredNativeAgents.length ? [{ label: 'Background requests', rows: [
         choice('helperModel', 'Model for titles and summaries', 'A local model costs nothing to ask.', [
@@ -203,17 +265,63 @@ export function useSettingGroups(page: PageId | 'search') {
           [{ value: 'default', label: 'Agent default' }, { value: 'concise', label: 'Concise' }, { value: 'detailed', label: 'Detailed' }]),
       ] },
     ],
+    git: [
+      ...(page === 'git' ? [{ label: 'On this Mac', rows: [], section: <GitOnThisMac /> }] : []),
+      { label: 'Branches', rows: [
+        { id: 'branchPrefix', label: 'Branch prefix', words: 'worktree name',
+          description: badPrefix === undefined && <>For new worktrees: <span className="font-mono">{prefix}add-discount-codes</span></>,
+          below: badPrefix !== undefined && <Notice form="line">Git does not allow this in a branch name.</Notice>,
+          reset: prefix === defaultPreferences.branchPrefix ? undefined : () => { setBadPrefix(undefined); set('branchPrefix', defaultPreferences.branchPrefix); },
+          control: <Input aria-label="Branch prefix" spellCheck={false} maxLength={preferenceLimits.branchPrefix} className="ui-input h-8 w-40 px-3 font-mono text-xs"
+            value={prefix} data-invalid={badPrefix !== undefined || undefined} aria-invalid={badPrefix !== undefined}
+            onValueChange={(value) => {
+              const good = isBranchPrefix(value);
+              setBadPrefix(good ? undefined : value);
+              if (good) set('branchPrefix', value);
+            }} /> },
+        choice('branchSwitch', 'Switching with uncommitted changes', undefined,
+          [{ value: 'ask', label: 'Ask each time' }, { value: 'bring', label: 'Bring changes' }, { value: 'stash', label: 'Stash and switch' }]),
+        choice('divergedPull', 'Pulling a diverged branch', undefined,
+          [{ value: 'ask', label: 'Ask each time' }, { value: 'rebase', label: 'Rebase' }, { value: 'merge', label: 'Merge' }]),
+        number('fetchMinutes', 'Fetch in the background', 'Only in trusted folders with an open thread.',
+          [{ value: 0, label: 'Never' }, { value: 5, label: 'Every 5 minutes' }, { value: 15, label: 'Every 15 minutes' }, { value: 60, label: 'Every hour' }]),
+      ] },
+      { label: 'Commits', rows: [
+        segments('changesOpen', 'Changes opens on', undefined, [{ value: 'uncommitted', label: 'Uncommitted' }, { value: 'turn', label: 'Last turn' }]),
+        toggle('includeNewFiles', 'Include new files', 'Files Git does not track yet start ticked.'),
+        toggle('pushAfterCommit', 'Push after committing'),
+      ] },
+      { label: 'Commit messages', rows: [], section: <PromptField of="commitPrompt" />, words: 'commit message prompt git instructions' },
+      { label: 'Worktrees', note: 'What the merge form starts with.', rows: [
+        segments('worktreeMerge', 'Commits', undefined, [{ value: 'keep', label: 'Keep commits' }, { value: 'squash', label: 'Squash' }]),
+        toggle('removeMergedWorktree', 'Remove worktree after merging', 'The thread stays. Files Git ignores there, such as .env, are deleted.'),
+      ] },
+      { label: 'Pull requests', note: 'What the create and merge forms start with. GitLab calls them merge requests.', rows: [
+        toggle('requestDraft', 'Mark as draft'),
+        toggle('requestWrite', 'Agent writes the title and description', 'Sends the change to the agent. Off uses your newest commit.'),
+        choice('requestMethod', 'Merge method', 'When the project allows it.', [{ value: 'default', label: 'Project default' }, { value: 'squash', label: 'Squash' },
+          { value: 'merge', label: 'Merge commit' }, { value: 'rebase', label: 'Rebase' }]),
+        toggle('requestDeleteBranch', 'Delete branch after merging', 'On the host. Your local branch stays.'),
+      ] },
+      ...(preferences.requestWrite ? [{ label: 'Pull request text', rows: [], section: <PromptField of="requestPrompt" />, words: 'pull request prompt title description' }] : []),
+      ...(page === 'git' ? [{ label: 'Accounts', rows: [], section: <GitAccounts /> }] : []),
+    ],
     editor: [
       { label: 'Files', rows: [
         choice('editor', 'Open files in', undefined, [{ value: 'system', label: 'Default text editor' },
           { value: 'vscode', label: 'VS Code' }, { value: 'cursor', label: 'Cursor' }, { value: 'zed', label: 'Zed' },
           { value: 'windsurf', label: 'Windsurf' }, { value: 'sublime', label: 'Sublime Text' }, { value: 'xcode', label: 'Xcode' }]),
         toggle('wrapLines', 'Wrap long lines', 'In file previews.'),
+        toggle('lineNumbers', 'Line numbers', 'In file previews.'),
+        number('tabWidth', 'Tab width', 'In file previews and diffs.', [2, 4, 8].map((value) => ({ value, label: String(value) })), true),
       ] },
       { label: 'Terminal', rows: [
-        number('terminalFontSize', 'Font size', undefined, [12, 13, 14, 16].map((value) => ({ value, label: `${value} px` }))),
+        number('terminalFontSize', 'Font size', undefined, sizes),
         number('terminalScrollback', 'Scrollback', 'Lines kept per shell.', [5000, 10_000, 50_000].map((value) => ({ value, label: value.toLocaleString('en-US') }))),
+        segments('terminalCursor', 'Cursor shape', undefined, [{ value: 'block', label: 'Block' }, { value: 'bar', label: 'Bar' }, { value: 'underline', label: 'Underline' }]),
         toggle('terminalBlink', 'Blinking cursor'),
+        toggle('terminalCopyOnSelect', 'Copy on select'),
+        toggle('terminalOptionMeta', 'Use Option as Meta', 'For shell and editor shortcuts. Option no longer types special characters.'),
       ] },
     ],
     data: [

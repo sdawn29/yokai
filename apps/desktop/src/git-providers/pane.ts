@@ -1,6 +1,6 @@
 /** The Pull requests tab: what it shows for a folder, and what its buttons do. */
-import { openWorkLimits, viewActionResult, viewContent, YokaiError } from '@yokai/workbench-contract';
-import type { Confirmation, FailedRequest, GitAction, ViewActionInput, ViewActionRequest, ViewActionResult } from '@yokai/workbench-contract';
+import { defaultPreferences, openWorkLimits, viewActionResult, viewContent, YokaiError } from '@yokai/workbench-contract';
+import type { Confirmation, FailedRequest, GitAction, Preferences, ViewActionInput, ViewActionRequest, ViewActionResult } from '@yokai/workbench-contract';
 import type { Reviews } from '../agents/review-run';
 import { desktopLimits } from '../config/constants';
 import { fitsJsonBudget } from '../shared/validation';
@@ -19,7 +19,7 @@ import { clip } from './text';
 const runsGit: Record<string, GitAction> = { create: { type: 'push' }, submit: { type: 'push' }, review: { type: 'fetch' } };
 const refreshMs = 250;
 
-export function createPullRequests({ agents, changed, created, outdated, trusted, confirm }: {
+export function createPullRequests({ agents, changed, created, outdated, trusted, confirm, preferences = () => defaultPreferences }: {
   agents: Reviews;
   /** Says that what is shown changed, so an open tab reads it again. */
   changed(): void;
@@ -30,6 +30,8 @@ export function createPullRequests({ agents, changed, created, outdated, trusted
   /** Asks the person to trust the folder when they have not. */
   trusted(folder: string, action: GitAction): Promise<boolean>;
   confirm(question: Confirmation): Promise<boolean>;
+  /** What the create and merge forms start with. */
+  preferences?(): Preferences;
 }) {
   let waiting: { again: boolean } | undefined;
   /** At once, then at most every 250 ms, so a screen that asks for another cannot spin. */
@@ -54,7 +56,7 @@ export function createPullRequests({ agents, changed, created, outdated, trusted
   } };
   const review = reviews(agents, data, refresh);
   const act = acts(data, refresh);
-  const merge = merges(data, refresh);
+  const merge = merges(data, refresh, preferences);
   const shown = new Screens();
   /** Where the person is, in each project. */
   const places = new Map<string, Place>();
@@ -64,7 +66,7 @@ export function createPullRequests({ agents, changed, created, outdated, trusted
     created?.(folder, number, thread);
     // Someone who has left the form is not pulled away from what they are reading.
     if (place(folder).create === branch) places.set(folder, { whose: 'yours', tab: 'overview', open: number, created: number });
-  });
+  }, preferences);
 
   async function press(folder: string, { id, args, values, selected }: ViewActionInput, signal: AbortSignal, thread?: string): Promise<ViewActionResult> {
     const now = place(folder);

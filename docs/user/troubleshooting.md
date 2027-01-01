@@ -54,7 +54,7 @@ Then start a new thread if the tools still do not appear.
 
 ## No notifications
 
-Use **Send test** in **Settings → General**. If nothing appears, allow Yokai in macOS System Settings. Check **Do not disturb** in the sidebar options too.
+Use **Send test** in **Settings → General**. If nothing appears, allow Yokai in macOS System Settings. Check that **Do not disturb** is off there too. The sidebar options have the same switch.
 
 ## A phone cannot connect
 

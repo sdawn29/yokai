@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { chmod, copyFile, mkdir, readdir, readFile, writeFile, symlink } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -34,7 +35,7 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   // Local models are turned off, so nothing in Settings offers them.
   for (const name of ['Ollama', 'LM Studio']) assert.equal(await agent(name).count(), 0);
   assert.equal(await main.getByText('Local models').count(), 0);
-  assert.equal(await nav.getByRole('link').count(), 12);
+  assert.equal(await nav.getByRole('link').count(), 14);
   assert.equal(await nav.getByRole('link', { name: 'Tools', exact: true }).count(), 1);
   await agent('Codex').press('Enter');
   await agent('Codex').and(page.locator('[aria-expanded="true"]:focus')).waitFor();
@@ -358,7 +359,7 @@ test('settings shape a new thread and a queued message, and clear trust and hist
     await page.getByRole('option', { name: option, exact: true }).click();
   };
 
-  await openSettings('Instructions');
+  await openSettings('Git');
   const commitPrompt = page.getByRole('textbox', { name: 'Commit message prompt' });
   const standard = await commitPrompt.inputValue();
   assert.match(standard, /^Write a Git commit message/);
@@ -366,7 +367,7 @@ test('settings shape a new thread and a queued message, and clear trust and hist
   await commitPrompt.blur();
   await button('Use the default').waitFor();
   await openSettings('General');
-  await openSettings('Instructions');
+  await openSettings('Git');
   assert.equal(await commitPrompt.inputValue(), 'Use Conventional Commits.');
   await button('Use the default').click();
   await button('Use the default').waitFor({ state: 'detached' });
@@ -529,4 +530,140 @@ test('Tools retains a disabled MCP server, tests it on demand and removes it aft
   await menu('Remove');
   await (await ask).getByRole('button', { name: 'Remove', exact: true }).click();
   await restarted.getByText('No MCP servers').waitFor();
+});
+
+test('the look of conversations, fonts and Git defaults are changed in Settings', { timeout: 60_000 }, async (context) => {
+  const { page, profile } = await launchWorkbench(context, false, true, { settingsMode: true });
+  const tools = path.join(profile, 'tools');
+  await mkdir(tools, { recursive: true });
+  // The person's own tools and accounts are never asked.
+  await writeFile(path.join(tools, 'gh'), '#!/bin/sh\necho \'{"login":"mika-tanaka"}\'\n', { mode: 0o700 });
+  await writeFile(path.join(tools, 'glab'), '#!/bin/sh\necho "401 Unauthorized" >&2\nexit 1\n', { mode: 0o700 });
+  await writeFile(path.join(profile, '.gitconfig'), '[user]\n\tname = Mika Tanaka\n\temail = mika@example.invalid\n');
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  const main = page.getByRole('main');
+  const open = async (name: string) => {
+    await page.getByRole('navigation', { name: 'Settings pages' }).getByRole('link', { name, exact: true }).click();
+    await page.getByRole('heading', { name, level: 1 }).waitFor();
+  };
+  const choose = async (label: string, option: string) => {
+    await main.getByRole('combobox', { name: label, exact: true }).click();
+    await page.getByRole('option', { name: option, exact: true }).click();
+  };
+  const sample = main.getByRole('group', { name: 'Sample conversation' });
+  const style = (selector: string, name: string) => sample.locator(selector).first().evaluate((element, property) => getComputedStyle(element).getPropertyValue(property), name);
+
+  await open('Appearance');
+  const size = await style('pre code', 'font-size');
+  assert.equal(size, '13px');
+  await choose('Code size', '16 px');
+  await page.locator('html[data-code-size="16"]').waitFor();
+  assert.equal(await style('pre code', 'font-size'), '16px');
+  if (process.platform === 'darwin') {
+    await choose('Code font', 'Menlo');
+    await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--font-mono').startsWith('"Menlo", '));
+    assert.match(await style('pre code', 'font-family'), /^"?Menlo/);
+    await choose('Interface font', 'Verdana');
+    await page.waitForFunction(() => getComputedStyle(document.body).fontFamily.startsWith('Verdana'));
+    await main.getByRole('button', { name: 'Reset Interface font' }).click();
+    await page.waitForFunction(() => !document.documentElement.style.getPropertyValue('--font-sans'));
+    // A font without letters of one width is not offered for code.
+    await main.getByRole('combobox', { name: 'Code font' }).click();
+    await page.getByRole('option', { name: 'Menlo', exact: true }).waitFor();
+    assert.equal(await page.getByRole('option', { name: 'Verdana', exact: true }).count(), 0);
+    await page.keyboard.press('Escape');
+  }
+
+  await open('Conversation');
+  assert.equal(await sample.getByRole('table').count(), 0);
+  await main.getByRole('radiogroup', { name: 'Activity' }).getByRole('radio', { name: 'Open', exact: true }).click();
+  await sample.getByRole('table').waitFor();
+  await main.getByRole('radio', { name: 'Clock' }).click();
+  await sample.getByText(/^\d{1,2}:\d{2}/).first().waitFor();
+  await main.getByRole('radio', { name: 'Full' }).click();
+  await page.locator('html[data-width="full"]').waitFor();
+
+  await open('Git');
+  await main.getByText('Mika Tanaka, mika@example.invalid. From your Git configuration.').waitFor();
+  await main.getByText('mika-tanaka on github.com').waitFor();
+  await main.getByText('glab auth login').waitFor();
+  const prefix = main.getByRole('textbox', { name: 'Branch prefix' });
+  await prefix.fill('mika/');
+  await main.getByText('mika/add-discount-codes').waitFor();
+  await prefix.fill('mika //');
+  await main.getByText('Git does not allow this in a branch name.').waitFor();
+  assert.equal(await prefix.getAttribute('aria-invalid'), 'true');
+  await main.getByRole('textbox', { name: 'Pull request prompt' }).waitFor();
+  await main.getByRole('switch', { name: 'Agent writes the title and description' }).click();
+  await main.getByRole('textbox', { name: 'Pull request prompt' }).waitFor({ state: 'detached' });
+  await page.waitForFunction(() => document.querySelector('main')!.scrollWidth <= document.querySelector('main')!.clientWidth);
+
+  await open('General');
+  await main.getByRole('switch', { name: 'Do not disturb' }).click();
+  await delay(300);
+  const { preferences } = JSON.parse(await readFile(path.join(profile, 'workbench', 'preferences.json'), 'utf8')) as { preferences: Preferences };
+  const { branchPrefix, requestWrite, doNotDisturb, activity, timeFormat, codeSize } = preferences;
+  assert.deepEqual({ branchPrefix, requestWrite, doNotDisturb, activity, timeFormat, codeSize },
+    { branchPrefix: 'mika/', requestWrite: false, doNotDisturb: true, activity: 'open', timeFormat: 'clock', codeSize: 16 });
+
+  const search = page.getByRole('searchbox', { name: 'Search settings' });
+  await search.fill('squash');
+  await main.getByRole('combobox', { name: 'Switching with uncommitted changes' }).waitFor({ state: 'detached' });
+  await search.fill('branch prefix');
+  await main.getByRole('textbox', { name: 'Branch prefix' }).waitFor();
+});
+
+test('what Settings says of activity, Changes and file previews is what a thread does', { timeout: 60_000 }, async (context) => {
+  const [projectId, sessionId, secondId] = [randomUUID(), randomUUID(), randomUUID()];
+  const { application, profile, relaunch } = await launchWorkbench(context, false, false, { prepareProfile: filesProfile(projectId, sessionId, secondId) });
+  await application.close();
+  const root = path.join(profile, 'source');
+  const remote = path.join(profile, 'remote.git');
+  const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  git('init', '--quiet', '--initial-branch=main');
+  for (const [key, value] of [['user.name', 'Test'], ['user.email', 'test@example.invalid'], ['commit.gpgsign', 'false']]) git('config', key!, value!);
+  git('add', '.');
+  git('commit', '--quiet', '-m', 'first');
+  execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch=main', remote]);
+  git('remote', 'add', 'origin', remote);
+  git('push', '--quiet', '--set-upstream', 'origin', 'main');
+  await writeFile(path.join(root, 'new.txt'), 'A new file\n');
+  await writeFile(path.join(profile, 'workbench', 'preferences.json'), JSON.stringify({ version: 1, preferences: { confirmQuit: false, keepAwake: false, notifyDone: 'never', notifyAsk: 'never',
+    activity: 'open', messageTimes: 'always', lineNumbers: false, includeNewFiles: true, pushAfterCommit: true } }));
+  const page = await relaunch();
+  await openThread(page, 'Files conversation', 'saved draft');
+  const pane = sidePane(page);
+  await pane.getByRole('button', { name: 'Changes', exact: true }).click();
+  await pane.getByRole('checkbox', { name: /new\.txt/ }).and(page.locator('[aria-checked="true"]')).first().waitFor();
+  await pane.getByRole('button', { name: /^Commit/ }).first().click();
+  await pane.getByRole('textbox', { name: /message/i }).fill('Add a file');
+  await pane.getByRole('form', { name: 'Commit' }).getByRole('button', { name: 'Commit and push', exact: true }).click();
+  for (let attempt = 0; attempt < 100 && git('log', '-1', '--format=%s', 'origin/main') !== 'Add a file'; attempt++) await delay(100);
+  assert.equal(git('log', '-1', '--format=%s', 'origin/main'), 'Add a file');
+  assert.equal(git('show', '--name-only', '--format=', 'HEAD'), 'new.txt');
+
+  // The activity of a new turn is open from the start, and stays shut once closed.
+  await page.getByRole('combobox', { name: 'Scenario' }).click();
+  await page.getByRole('option', { name: 'Tool activity', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Message' }).fill('edit something');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  const log = page.getByRole('log', { name: 'Agent conversation' });
+  const summary = log.locator('[data-turn-summary]').last();
+  await log.getByRole('region', { name: 'Tool calls' }).last().waitFor();
+  assert.equal(await summary.getAttribute('aria-expanded'), 'true');
+  await summary.press('Enter');
+  await summary.and(page.locator('[aria-expanded="false"]')).waitFor();
+  await openThread(page, 'Another conversation', 'independent workspace');
+  await openThread(page, 'Files conversation', 'saved draft');
+  await summary.waitFor();
+  assert.equal(await summary.getAttribute('aria-expanded'), 'false');
+  // The time is in sight without the pointer on the message.
+  const time = log.locator('time').first();
+  await time.waitFor();
+  // Once the thread has faded in, nothing over it dims it.
+  await page.waitForFunction(() => {
+    let shown = 1;
+    for (let at = document.querySelector('[role="log"] time'); at; at = at.parentElement) shown *= Number(getComputedStyle(at).opacity);
+    return shown === 1;
+  });
 });

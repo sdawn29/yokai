@@ -104,6 +104,9 @@ export interface WorkbenchClient {
     readBranches(args: Omit<Actions['readGitBranches']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readGitBranches']['result']>;
     readHistory(args: Omit<Actions['readGitHistory']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readGitHistory']['result']>;
     readCommit(args: Omit<Actions['readGitCommit']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['readGitCommit']['result']>;
+    readGitSetup(options?: RequestOptions): Promise<Actions['readGitSetup']['result']>;
+    readGitAccounts(options?: RequestOptions): Promise<Actions['readGitAccounts']['result']>;
+    fetchInBackground(sessionId: string, options?: RequestOptions): Promise<boolean>;
     runGit(args: Omit<Actions['runGitAction']['args'], 'requestId'>, options?: RequestOptions): Promise<Actions['runGitAction']['result']>;
     readWorktree(sessionId: string, options?: RequestOptions): Promise<Actions['readThreadWorktree']['result']>;
     removeWorktree(sessionId: string, options?: RequestOptions): Promise<null>;

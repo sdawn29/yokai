@@ -195,4 +195,32 @@ test('terminal output that is pasted goes as an attachment, other text as it is'
   await pane.getByRole('button', { name: 'Restart' }).click();
   await pane.getByText('The shell exited').waitFor({ state: 'detached' });
   assert.equal(await pane.getByRole('tab', { name: 'Terminal', exact: true }).locator('.text-danger').count(), 0);
+
+  // With the setting on, letting go of the pointer copies, and the cursor is the one chosen.
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Settings pages' }).getByRole('link', { name: 'Editor and terminal' }).click();
+  await page.getByRole('switch', { name: 'Copy on select' }).click();
+  await page.getByRole('radiogroup', { name: 'Cursor shape' }).getByRole('radio', { name: 'Bar' }).click();
+  await page.getByRole('button', { name: 'Back to app' }).click();
+  await run('./check');
+  await pane.getByText('./check failed with code 1.').waitFor();
+  await pane.locator('.xterm-cursor-bar').waitFor();
+  const [from, to] = [await row('detail 1'), await row('Tests 1 failed')];
+  await page.mouse.move(from.x + 1, from.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 300, to.y + 6, { steps: 4 });
+  await page.mouse.up();
+  let [copied, all] = ['', ''];
+  for (let attempt = 0; attempt < 50 && !copied.includes('detail 2'); attempt++) {
+    await page.waitForTimeout(50);
+    copied = await application.evaluate(({ clipboard }) => clipboard.readText());
+  }
+  await pane.getByRole('button', { name: 'Terminal options' }).click();
+  await page.getByRole('menuitem', { name: 'Copy all output' }).click();
+  for (let attempt = 0; attempt < 50 && !all.includes('Tests 1 failed'); attempt++) {
+    await page.waitForTimeout(50);
+    all = await application.evaluate(({ clipboard }) => clipboard.readText());
+  }
+  assert.match(all, /AssertionError[\s\S]*Tests 1 failed/);
+  assert.match(copied, /^detail 1\s+detail 2/);
 });

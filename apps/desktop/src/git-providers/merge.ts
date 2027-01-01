@@ -1,5 +1,5 @@
 /** Merging a request: the dialog that says what is merged and asks how, and the merge itself. */
-import type { ViewActionResult, ViewBlock } from '@yokai/workbench-contract';
+import type { Preferences, ViewActionResult, ViewBlock } from '@yokai/workbench-contract';
 import type { Data } from './data';
 import { ProviderProblem, WriteProblem } from './provider';
 import type { GitProvider, MergeMethod, Merging, Request } from './provider';
@@ -28,7 +28,7 @@ function outcome({ merging: { commits }, method, request: { target } }: Form) {
     : method === 'rebase' ? `${all} ${one ? 'is' : 'are'} added to the end of ${target}.` : `${all} ${one ? 'is' : 'are'} kept and joined to ${target}.`;
 }
 
-export function merges(data: Data, refresh: () => void) {
+export function merges(data: Data, refresh: () => void, preferences: () => Preferences) {
   const all = new Map<string, State>();
   const of = (folder: string, number: number) => {
     const key = `${folder}\n${number}`;
@@ -138,7 +138,8 @@ export function merges(data: Data, refresh: () => void) {
         if (request.sha !== args || merging.sha !== args || !merging.methods.length) return { message: 'This request changed. Look at it again.' };
         const checks = known.checks(number).peek().value;
         const by = known.approvals(number).peek().value?.by ?? [];
-        now.form = { request, merging, method: merging.methods[0]!, title: named(merging.title, request.title, titleLength), description: clip(merging.description, descriptionBytes), remove: true,
+        const { requestMethod, requestDeleteBranch: remove } = preferences();
+        now.form = { request, merging, method: merging.methods.find((method) => method === requestMethod) ?? merging.methods[0]!, title: named(merging.title, request.title, titleLength), description: clip(merging.description, descriptionBytes), remove,
           about: { ...(checks && { checks: checks.text }), ...(by.length && { approved: named(`Approved by ${by.join(', ')}`, 'Approved', 256) }) } };
         return dialog(provider, number, now.form);
       }

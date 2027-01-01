@@ -231,3 +231,15 @@ test('a thread saved with one worktree folder still opens in it', () => {
   sessions.restore([saved!]);
   assert.deepEqual(sessions.workspace(id).worktrees, [{ source: '/repo', checkout: '/checkout', branch: 'yokai/1' }]);
 });
+
+test('a branch starts with the chosen prefix, and dashes stand in where a branch has its folder', async (context) => {
+  const { root, base } = await setup(context);
+  const start = async (prefix: string, task = 'Discount codes') => (await createWorktrees([root], base, task, undefined, undefined, prefix))[0]!.branch;
+  assert.equal(await start('me/work/'), 'me/work/discount-codes');
+  assert.equal(await start(''), 'discount-codes');
+  git(root, 'branch', 'team');
+  assert.equal(await start('team/me/'), 'team-me-discount-codes');
+  // The name itself is a folder of other branches.
+  git(root, 'branch', 'fix/discount-codes/one');
+  assert.match(await start('fix/'), /^fix\/discount-codes-.+$/);
+});

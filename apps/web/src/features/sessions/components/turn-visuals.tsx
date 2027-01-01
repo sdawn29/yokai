@@ -213,7 +213,7 @@ export function TurnVisual({ sessionId, turnId, visual, onPrompt }: {
       {/* A server's app is its built bundle, which there is nothing to read in. */}
       {!page.data.app && <>
         <ViewToggle label="Page view" preview={!source} onChange={(preview) => setSource(!preview)} />
-        <CopyButton label="Copy source" onCopy={() => navigator.clipboard.writeText(page.data.html)} />
+        <CopyButton label="Copy source" onCopy={() => workbenchClient.agents.copyReplyCode(page.data.html)} />
       </>}
       {!source && <IconButton id={trigger} label="Expand page" aria-haspopup="dialog" onClick={() => setOpen(true)}><ExpandIcon size={16} /></IconButton>}
     </>}>

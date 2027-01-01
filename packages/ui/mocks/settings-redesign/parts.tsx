@@ -31,7 +31,7 @@ export interface Group {
   tight?: boolean;
 }
 
-export type Design = 'c' | 'd' | 'a';
+export type Design = 'e' | 'f' | 'c' | 'd' | 'a';
 /** A rounded outline with no fill, like an opened tool call group. What it holds runs edge to edge. */
 export const card = 'ui-squircle min-w-0 overflow-hidden rounded-field border border-solid border-line';
 const cardRows = 'm-0 grid list-none grid-cols-[minmax(0,1fr)] p-0 [&>li+li]:rule-t';

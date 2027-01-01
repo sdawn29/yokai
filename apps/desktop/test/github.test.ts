@@ -6,6 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { flatBlocks } from '@yokai/workbench-contract';
+import { readAccounts } from '../src/git-providers/accounts';
 import { github } from '../src/git-providers/github';
 import { gitlab } from '../src/git-providers/gitlab';
 import { openProject } from '../src/git-providers/repository';
@@ -108,7 +109,7 @@ async function machine(context: TestContext, state: object = answers(), remote =
   return { root, folder, git, set, log, writes: async () => (await log()).filter((args) => args.includes('--method')) };
 }
 
-const pane = async (context: TestContext, state?: object) => openPane(await machine(context, state));
+const pane = async (context: TestContext, state?: object, options?: Parameters<typeof openPane>[1]) => openPane(await machine(context, state), options);
 
 test('a remote is matched to the provider that runs it', async (context) => {
   const { folder, git, set } = await machine(context);
@@ -276,6 +277,14 @@ test('a program that is missing, signed out, refused or silent is told apart', (
   for (const out of ['', '{}', 'null', '{"number":"20"}']) assert.throws(() => created(out, 'number'), { why: 'unknown' }, out);
 });
 
+test('Settings hears who is signed in to each host, and that a tool is missing or signed out', async (context) => {
+  const { root, set } = await machine(context);
+  await rm(path.join(root, 'glab'));
+  assert.deepEqual(await readAccounts(new AbortController().signal), { github: { state: 'signed-in', account: 'you on github.com' }, gitlab: { state: 'missing' } });
+  await set({ signedOut: true });
+  assert.deepEqual((await readAccounts(new AbortController().signal)).github, { state: 'signed-out' });
+});
+
 test('the tools get no token from the environment', async () => {
   const env = await toolEnvironment({ HOME: '/home', GH_TOKEN: 'fixture', GITHUB_TOKEN: 'fixture', GITLAB_TOKEN: 'fixture', GH_DEBUG: 'api', GH_CONFIG_DIR: '/config' });
   assert.ok(!JSON.stringify(env).includes('fixture'));
@@ -314,6 +323,20 @@ test('merging asks how, sends the commit shown and deletes the branch', async (c
   assert.deepEqual(await writes(), [
     ['api', 'repos/group/repo/pulls/17/merge', '--hostname', 'github.com', '--method', 'PUT', '-f', 'sha=sha17', '-f', 'merge_method=squash', '-f', 'commit_title=Keep the list', '-f', 'commit_message=Between launches.'],
     ['api', 'repos/group/repo/git/refs/heads/branch-17', '--hostname', 'github.com', '--method', 'DELETE']]);
+});
+
+test('merging starts with the chosen method where it is allowed, and keeps the branch when told to', async (context) => {
+  const all = answers({ merging17: merging({ mergeStateStatus: 'CLEAN' }) });
+  const open = async (requestMethod: 'merge' | 'rebase') => {
+    const { read, press, result } = await pane(context, all, { preferences: { requestMethod, requestDeleteBranch: false } });
+    await read();
+    await press(openRow('requests', 'r17'));
+    await press({ action: 'merge', args: 'sha17' } as never);
+    return Object.fromEntries(flatBlocks(result().dialog!.blocks).flatMap((block) => block.type === 'field' ? [[block.id, block.value]] : []));
+  };
+  assert.deepEqual(await open('merge'), { method: 'merge', remove: false });
+  // This project does not allow it, so its own first way stands.
+  assert.equal((await open('rebase')).method, 'squash');
 });
 
 test('a branch that stays, a refusal, new commits and silence are told apart', async (context) => {

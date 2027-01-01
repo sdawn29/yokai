@@ -15,15 +15,14 @@ import { useLayout } from '../../app/layout-state';
 import { onPhone, usePhone, workbenchClient } from '../../platform/client';
 import { useProjects } from '../projects';
 import { useShortcuts } from '../shortcuts/store';
-import { useSessionPreview } from '../sessions';
-import { CommitPromptField } from './components/commit-prompt-field';
+import { SampleConversation, useSessionPreview } from '../sessions';
 import { Devices } from './components/devices';
 import { InstructionsField } from './components/instructions-field';
 import { ModelDefaults } from './components/model-defaults';
 import { NewProject, ProjectSettings } from './components/project-settings';
 import { McpTools, ToolScope } from './components/mcp-tools';
 import { ProvidersView } from './components/providers-view';
-import { SettingGroups, SettingSections } from './components/rows';
+import { SettingCard, SettingGroups, SettingSection, SettingSections } from './components/rows';
 import { SettingsSearch } from './components/settings-search';
 import { TrustedFolders } from './components/trusted-folders';
 import { useWaitingUpdates } from './components/provider-updates';
@@ -86,6 +85,7 @@ function Page({ page, projectId, project, onProject }: { page: PageId; projectId
       description={project ? 'Overrides apply to threads in this project.' : pages[page].description} />
     {error && <Notice>{error.message}</Notice>}
     <SettingSections>
+      {(page === 'appearance' || page === 'conversation') && <SettingSection label="Preview" id="settings-preview" hideLabel><SettingCard><SampleConversation /></SettingCard></SettingSection>}
       {page === 'tools' && <McpTools />}
       {page === 'instructions' && <InstructionsField />}
       {page === 'devices' && <Devices />}
@@ -93,7 +93,6 @@ function Page({ page, projectId, project, onProject }: { page: PageId; projectId
       <SettingGroups groups={page === 'threads' ? shown.slice(0, 1) : shown} />
       {page === 'threads' && <><ModelDefaults /><SettingGroups groups={shown.slice(1)} /></>}
       {page === 'permissions' && <TrustedFolders />}
-      {page === 'instructions' && <CommitPromptField />}
     </SettingSections>
   </>;
 }

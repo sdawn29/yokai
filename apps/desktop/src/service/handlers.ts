@@ -15,8 +15,10 @@ import { fetchWebImage } from '../projects/web-image';
 import { listWorkspaceDirectory } from '../projects/workspace-directory';
 import { readWorkspaceChanges } from '../projects/workspace-changes';
 import {
-  blockedWhileRunning, commitDiff, exclusive, findRepository, pullRequestUrl, readBranches, readCommit, readHistory, readRepositories, runGitAction, within, workDiff,
+  blockedWhileRunning, commitDiff, exclusive, fetchDue, findRepository, pullRequestUrl, readBranches, readCommit, readHistory, readRepositories, runGitAction, within, workDiff,
 } from '../projects/workspace-git';
+import { readGitSetup } from '../projects/git-setup';
+import { readAccounts } from '../git-providers/accounts';
 import { countChanges } from '../projects/open-work';
 import { searchWorkspaceFiles } from '../projects/workspace-search';
 import { createWorktrees, packWork, removeWorktree, uncommittedFiles, unpackWork, worktreeRoots, worktreeState } from '../projects/worktree';
@@ -220,7 +222,7 @@ const own: IpcHandlers = {
     const { projectId } = project;
     const roots = await agentRoots(provider, projectId);
     if (!roots || !await trustFolders(roots, { provider })) return null;
-    const checkout = await unpackWork(roots[0]!, worktreeFolder, { commit, bundle }, turns[0]?.prompt);
+    const checkout = await unpackWork(roots[0]!, worktreeFolder, { commit, bundle }, turns[0]?.prompt, undefined, preferences.get().branchPrefix);
     return agents.adopt({ title, provider, projectId, turns }, [checkout], roots);
   },
   settleMovedThread: async ({ sessionId, to, turns }) => {
@@ -382,6 +384,14 @@ const own: IpcHandlers = {
     readHistory((await gitRepository(scope, folder, signal)).folder, signal)),
   readGitCommit: ({ scope, folder, hash, requestId }) => run(requestId, async (signal) =>
     readCommit(await gitRepository(scope, folder, signal), hash, signal)),
+  readGitSetup: ({ requestId }) => run(requestId, (signal) => readGitSetup(signal)),
+  readGitAccounts: ({ requestId }) => run(requestId, (signal) => readAccounts(signal)),
+  fetchInBackground: ({ sessionId, requestId }) => run(requestId, async (signal) => {
+    const { fetchMinutes } = preferences.get();
+    if (quitting || !fetchMinutes) return false;
+    // It never asks: a folder that is not trusted yet is left alone.
+    return fetchDue(await workspaceRoots({ kind: 'thread', sessionId }), fetchMinutes, (folder) => !folderTrust.untrusted([folder]).length, signal);
+  }),
   runGitAction: ({ scope, folder, action, requestId }) => run(requestId, async (signal) => {
     if (quitting) throw new YokaiError('CANCELLED', 'Workbench is closing');
     const roots = await workspaceRoots(scope);
@@ -557,7 +567,7 @@ const own: IpcHandlers = {
     if (!roots || quitting || external && !await trustFolders(roots, { provider })) return null;
     external?.controller.signal.throwIfAborted();
     const signal = external ? AbortSignal.any([stopped, external.controller.signal]) : stopped;
-    const checkouts = worktree ? await createWorktrees(roots, worktreeFolder, firstPrompt, signal, await environmentOf(projectId, roots, signal)) : undefined;
+    const checkouts = worktree ? await createWorktrees(roots, worktreeFolder, firstPrompt, signal, await environmentOf(projectId, roots, signal), preferences.get().branchPrefix) : undefined;
     let sessionId: string;
     try {
       sessionId = agents.create(provider, worktreeRoots(roots, checkouts), projectId, model, modelSettings, checkouts, roots);

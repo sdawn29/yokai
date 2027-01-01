@@ -1,11 +1,11 @@
 import { settingsActions } from './settings';
 import { gitActions } from './git';
 export { gitLimits, worktreeLimits } from './git';
-export type { GitAction, GitBranch, GitCommit, GitCommitChanges, GitRepository, GitResult, ThreadWorktree } from './git';
+export type { GitAccount, GitAction, GitBranch, GitCommit, GitCommitChanges, GitRepository, GitResult, GitSetup, ThreadWorktree } from './git';
 import { preferenceActions } from './preferences';
 import { remoteSchemas } from './remote';
 export type { Machine, MachineSetup, MachineSetupStep, MachinesStatus, ProjectRemote, PairingCode, RemoteAccessStatus, RemoteDevice } from './remote';
-export { defaultAccessLevel, defaultCommitPrompt, defaultPreferences, preferenceLimits, preferencesSchema, readPreferences } from './preferences';
+export { defaultAccessLevel, defaultCommitPrompt, defaultPreferences, defaultRequestPrompt, isBranchPrefix, preferenceLimits, preferencesSchema, readPreferences } from './preferences';
 export type { DefaultAccessLevel, Preferences, PreferencesPatch, ProjectOverride } from './preferences';
 export { contrastRatio, createTheme, formatTheme, parseTheme, readableOn, sameTheme, themePresets, toHex, toLch } from './theme';
 export type { Theme, ThemeMode, ThemeSeed } from './theme';
