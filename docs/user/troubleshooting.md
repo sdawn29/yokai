@@ -14,6 +14,8 @@ The face with **Opening your threads** means that Yokai is still starting. It wa
 - **Sign in** again in Settings.
 - If a thread cannot reconnect, choose **Retry connection** or **Continue from transcript**.
 
+Agents are started with your login shell's `PATH`, read once. If one needs a program you just installed or moved, such as `node`, restart Yokai.
+
 ## The agent asks too often, or not at all
 
 Check the thread's [access level](access-levels.md). A level marked **· asks** is not available for that agent or model. Cursor follows its own configuration, and every agent has allow rules of its own.

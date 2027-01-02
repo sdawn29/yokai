@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import type { ElectronApplication, Page } from 'playwright-core';
 import type { DesktopApi } from '@yokai/workbench-contract';
-import { launchWorkbench, waitForImage, openProviderPage, chooseEffort, sidePane, togglePlan, addProject } from './workbench';
+import { launchWorkbench, waitForImage, openProviderPage, chooseEffort, modelRow, sidePane, togglePlan, addProject } from './workbench';
 
 test('Grok Build takes a model before the first message and changes its effort in the thread', { timeout: 35_000 }, async (context) => {
   const { application, page, workspace } = await launchWorkbench(context, true);
@@ -17,13 +17,9 @@ test('Grok Build takes a model before the first message and changes its effort i
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
   const message = page.getByRole('textbox', { name: 'Message', exact: true });
   const picker = page.getByRole('button', { name: 'Model', exact: true });
-  const effort = page.getByRole('slider', { name: 'Effort', exact: true });
-  const use = page.getByRole('button', { name: 'Use model', exact: true });
   await picker.press('Enter');
   await page.getByRole('option', { name: 'Configurable', exact: true }).click();
-  await chooseEffort(effort, 'High');
-  await use.click();
-  await picker.getByText('High', { exact: true }).waitFor();
+  await chooseEffort(page, 'High');
   await message.fill('model');
   const send = page.getByRole('button', { name: 'Send message', exact: true });
   await send.click();
@@ -31,10 +27,7 @@ test('Grok Build takes a model before the first message and changes its effort i
   await log.getByText(/Grok turn 1\. Model: configurable\. Effort: high/).waitFor();
   await page.getByText('Response complete.', { exact: true }).waitFor();
 
-  await picker.press('Enter');
-  await chooseEffort(effort, 'Low');
-  await use.click();
-  await picker.getByText('Low', { exact: true }).waitFor();
+  await chooseEffort(page, 'Low');
   await message.fill('model');
   await send.click();
   await log.getByText(/Grok turn 2\. Model: configurable\. Effort: low/).waitFor();
@@ -139,9 +132,13 @@ test('a Cursor thread shows its plan for approval', { timeout: 40_000 }, async (
   const message = page.getByRole('textbox', { name: 'Message', exact: true });
   const picker = page.getByRole('button', { name: 'Model', exact: true });
   await picker.press('Enter');
-  await page.getByRole('option', { name: 'Configurable', exact: true }).click();
-  await chooseEffort(page.getByRole('slider', { name: 'Effort', exact: true }), 'High');
-  await page.getByRole('button', { name: 'Use model', exact: true }).click();
+  await modelRow(page, 'Cursor', 'Standard').waitFor();
+  // Cursor does not say which model is its default, so it has no row for one and none is marked.
+  await picker.getByText('Cursor', { exact: true }).waitFor();
+  assert.deepEqual(await modelRow(page, 'Cursor').allInnerTexts(), ['Standard', 'Configurable']);
+  assert.equal(await modelRow(page, 'Cursor').and(page.locator('[data-chosen]')).count(), 0);
+  await modelRow(page, 'Cursor', 'Configurable').click();
+  await chooseEffort(page, 'High');
   const send = page.getByRole('button', { name: 'Send message', exact: true });
   const log = page.getByRole('log', { name: 'Agent conversation' });
   await message.fill('state');

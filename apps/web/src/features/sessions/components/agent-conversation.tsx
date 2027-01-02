@@ -90,7 +90,6 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   const write = useSessionPreview((state) => state.setDraft);
   const planning = useSessionPreview((state) => state.planning[session.id]);
   const setPlanning = useSessionPreview((state) => state.setPlanning);
-  const [configuringModel, setConfiguringModel] = useState(false);
   const [connectionView, setConnectionView] = useState<'options' | 'transcript'>('options');
   const [scenario, setScenario] = useState<MockScenario>('reply');
   const actions = useAgentAction();
@@ -277,7 +276,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
   }
 
   function send() {
-    if (configuringModel || composerDisabled) return;
+    if (composerDisabled) return;
     if (!active) {
       steering.reset();
       return sendPrompt(draft.trim(), attachments);
@@ -421,7 +420,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       setIncluding(session.id, value);
       // The button leaves with the line it was in.
       composerInput.current?.focus();
-    }, ...(!composerDisabled && !configuringModel && (draft.trim() || attachments?.length) && {
+    }, ...(!composerDisabled && (draft.trim() || attachments?.length) && {
       onSend: send, onSendWithout: () => sendPrompt(draft.trim(), attachments, planMode, false),
     }), ...(summarizing && isPreparing(session.id) && { onCancel: () => cancelPreparing(session.id) }) })]
       : session.newAgentSession && !session.historyOnly && session.turns.length ? [{ id: 'fresh', tone: 'info' as const, text: `${providerName} will answer the next message in a fresh agent session. Include any earlier context it needs.` }] : []),
@@ -453,7 +452,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
           const answers = approvalAnswers(turn);
           const forkTarget = fork.variables?.turnId === turn.id;
           const canFork = isExternalAgent(session.provider) && available[session.provider] && !session.historyOnly && !active &&
-            !configuringModel && !actions.isPending && turn.status === 'completed' && forkable.has(turn.id);
+            !actions.isPending && turn.status === 'completed' && forkable.has(turn.id);
           return <article key={turn.id} className="flex min-w-0 flex-col gap-4" aria-label="Conversation turn" data-turn={turn.id}>
             {turn.attachments?.some(({ terminal }) => !terminal) && <AttachmentList items={turn.attachments.filter(({ terminal }) => !terminal)} className="-mb-2 max-w-[80%] justify-end self-end" />}
             {turn.attachments?.some(({ terminal }) => terminal) && <div className="-mb-2 grid min-w-0 justify-items-end gap-2">
@@ -519,7 +518,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
                       });
                     } : undefined}
                     // The files are gone once sent, so the message cannot be sent again as it was.
-                    onRetry={turn === latest && !turn.steers?.length && !turn.attachments && !composerDisabled && !configuringModel ? () => {
+                    onRetry={turn === latest && !turn.steers?.length && !turn.attachments && !composerDisabled ? () => {
                       // The button leaves with this turn, so focus moves to the conversation.
                       log.current?.focus();
                       sendPrompt(turn.prompt, undefined, planMode, Boolean(handoff && (including || turn.conversationIncluded)));
@@ -584,7 +583,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
         models: { groups, value: modelValue, settings: session.modelSettings, onChoose: chooseModel },
       }}
       access={accessChoice}
-      plan={planSwitch && { ...planSwitch, disabled: busy || (canPlan && configuringModel) }}
+      plan={planSwitch && { ...planSwitch, disabled: busy }}
       ask={askSwitch && { ...askSwitch, disabled: busy }}
       draft={draft} onDraft={(value) => write(session.id, value)} onSend={send} inputRef={composerInput} files={removed || elsewhere && elsewhere.state !== 'connected' ? undefined : { kind: 'thread', sessionId: session.id }}
       limit={agentLimits.prompt} disabled={composerDisabled} followUp={review ? 'revise' : queueing ? 'queue' : canSteer ? 'steer' : undefined}
@@ -609,8 +608,7 @@ export function AgentConversation({ session, grokAvailable, codexAvailable, clau
       </>}
       options={!isMock || groups.length > 1 ? <ModelPicker value={modelValue} machineId={elsewhere?.id} disabled={busy || pickerLocked}
         agents={groups} settings={session.modelSettings} scope={{ kind: 'thread', sessionId: session.id }}
-        switchNotice={session.turns.length ? 'Switching agent starts a fresh session.' : undefined}
-        onConfigureChange={setConfiguringModel} onValueChange={chooseModel} /> : undefined}
+        onValueChange={chooseModel} /> : undefined}
       stop={active && stopButton} />
     </div>
     {undoing && undoable.has(undoing) && <UndoDialog key={undoing} session={session} turnId={undoing} onClose={() => setUndoing(undefined)} onUndone={() => {

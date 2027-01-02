@@ -67,6 +67,8 @@ export async function launchWorkbench(context: TestContext, useGrokFixture: bool
     ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
     YOKAI_THREADS: path.join(profile, 'threads'),
     ...(settingsMode ? { HOME: profile, USERPROFILE: profile } : {}),
+    // The model list follows Claude Code's settings, so the person's own stay out of it.
+    CLAUDE_CONFIG_DIR: path.join(profile, 'claude-home'),
     // A test's own programs, when it puts any there.
     PATH: [path.join(profile, 'tools'), path.dirname(process.execPath), process.env.PATH].filter(Boolean).join(path.delimiter),
     TMPDIR: temporary,
@@ -201,14 +203,20 @@ export async function openProviderPage(page: Page, provider: string) {
   await row.and(page.locator('[aria-expanded="true"]')).waitFor();
 }
 
-/** Moves the effort slider to a named level with the keyboard. */
-export async function chooseEffort(effort: Locator, level: string) {
-  await effort.press('Home');
-  for (let step = 0; step < 12; step += 1) {
-    if ((await effort.getAttribute('aria-valuetext'))?.split(', ')[0] === level) return;
-    await effort.press('ArrowRight');
-  }
-  assert.fail('No effort level ' + level);
+/** A model's row in the open picker, or every row of its agent. */
+export const modelRow = (page: Page, agent: string, model?: string) => page.getByRole('dialog', { name: 'Model', exact: true })
+  .getByRole('group', { name: agent, exact: true }).getByRole('option', model ? { name: model, exact: true } : undefined);
+
+/** Sets the effort of the model in use, from the submenu of its picker, and closes the picker. */
+export async function chooseEffort(page: Page, level: string) {
+  const picker = page.getByRole('dialog', { name: 'Model', exact: true });
+  const trigger = page.getByRole('button', { name: 'Model', exact: true });
+  await trigger.and(page.locator(':enabled')).click();
+  await picker.getByRole('button', { name: 'Effort', exact: true }).click();
+  await page.getByRole('menuitemradio', { name: level, exact: true }).click();
+  await trigger.getByText(level, { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await picker.waitFor({ state: 'hidden' });
 }
 
 export const sidePane = (page: Page) => page.getByRole('complementary', { name: 'Additional windows' });

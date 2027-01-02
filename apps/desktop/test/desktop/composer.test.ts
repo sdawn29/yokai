@@ -87,6 +87,9 @@ test('a request takes the message box over and gives the draft back', { timeout:
   await message.fill('half a thought');
   await page.getByRole('button', { name: 'Show steps' }).click();
   await plan.getByText('Check the fix').waitFor();
+  await plan.getByText(/^\d of \d done$/).waitFor();
+  await plan.getByRole('button', { name: 'Show less' }).and(page.locator(':focus')).waitFor();
+  await shot(page, 'plan');
   const card = page.getByRole('region', { name: 'Approval required' });
   await card.getByText('Draft kept').waitFor();
   // A key on its way when the card arrives answers nothing, and starts the wait again.

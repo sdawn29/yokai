@@ -153,7 +153,8 @@ export class WorkbenchDatabase {
     });
   }
 
-  searchConversations(query: string): SearchResults {
+  /** `within` keeps to one project and leaves out the thread that asks, before the results are limited. */
+  searchConversations(query: string, within?: { projectId: string; except: string }): SearchResults {
     const terms = query.match(/[\p{L}\p{N}\p{M}]+/gu)?.slice(0, 16);
     if (!terms?.length) return [];
     const match = terms.map((term) => '"' + term + '"*').join(' AND ');
@@ -163,12 +164,12 @@ export class WorkbenchDatabase {
         SELECT conversation_search.rowid AS entry, threads.id AS id, threads.title AS title,
           bm25(conversation_search, 0, 5, 1) AS score, threads.rowid AS age
         FROM conversation_search JOIN threads ON threads.id = conversation_search.thread_id
-        WHERE conversation_search MATCH ?1 ORDER BY score, age DESC LIMIT ?2
+        WHERE conversation_search MATCH ?1 AND (?3 IS NULL OR threads.project_id = ?3 AND threads.id <> ?4) ORDER BY score, age DESC LIMIT ?2
       )
       SELECT best.id, best.title, snippet(conversation_search, 2, '', '', '…', 14) AS snippet
       FROM best JOIN conversation_search ON conversation_search.rowid = best.entry
       WHERE conversation_search MATCH ?1 ORDER BY best.score, best.age DESC
-    `).all(match, conversationSearchLimits.results).map(({ id, title, snippet }) => ({
+    `).all(match, conversationSearchLimits.results, within?.projectId ?? null, within?.except ?? null).map(({ id, title, snippet }) => ({
       id: String(id), title: String(title), snippet: String(snippet).slice(0, conversationSearchLimits.snippet),
     }));
   }

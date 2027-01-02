@@ -1,6 +1,6 @@
 import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack } from '@ui-sdk/react/slider';
 
-/** A number along a continuous scale, with its value beside it. For a few named levels use `PickerSlider`. */
+/** A number along a continuous scale, with its value beside it. */
 export function RangeSlider({ label, value, min = 0, max = 100, onChange }: {
   label: string;
   value: number;

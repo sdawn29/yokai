@@ -55,6 +55,19 @@ A thread's menu has **Send follow-up**, **Rename**, **Pin**, **Mark unread**, **
 
 Cmd+K searches threads (including what was said in them), projects, files and actions. Narrow it with the filters, and pin a result with Cmd+P. To search inside the open thread, use [Find in thread](replies.md#find-in-a-thread).
 
+## Let an agent read other threads
+
+Ask something like "How did we fix the rounding last week?" and the agent can look it up in the project's other threads, whichever agent they were with. It can list them, search what was said, and read one.
+
+Yokai does not ask first, at any [access level](access-levels.md). Each time, the reply shows what was listed, searched for or read.
+
+- What the agent reads goes to its own provider, also from threads you had with another agent.
+- It gets messages, replies, proposed plans, the names of attached files and the paths of changed files. Reasoning, commands and their output are left out.
+- Archived threads can be found and read too.
+- It cannot reach threads of another project, threads with no project, or those on a paired Mac. Nor can it change, start or write in a thread this way.
+
+Every agent in a project has this, except [local models](providers-local-models.md).
+
 ## Switch agent or model
 
 Between turns, open **Model** and choose another agent's model. The thread, its transcript and your draft stay. The new agent starts a **fresh session** and has not seen the conversation.

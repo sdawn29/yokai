@@ -61,7 +61,10 @@ export function createAgents(config: Awaited<ReturnType<SettingsStore['load']>>)
   }, {
     ollama: nativeProvider('ollama', config.local.ollama),
     lmstudio: nativeProvider('lmstudio', config.local.lmstudio),
-  }, preferences.get, browse, snapshots, agentDevServer);
+  }, preferences.get, browse, snapshots, agentDevServer, (query, within) => {
+    history.flush();
+    return storage.searchConversations(query, within);
+  });
   // A thread's checkout is trusted through the folder it was made from.
   folderTrust.standsFor = (folder) => sourceFolder(folder, agents.worktrees());
 }

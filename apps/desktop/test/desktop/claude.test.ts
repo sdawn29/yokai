@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import type { Page } from 'playwright-core';
-import { launchWorkbench, chooseEffort, togglePlan } from './workbench';
+import { launchWorkbench, chooseEffort, modelRow, togglePlan } from './workbench';
 
 /** Saves a picture for review when YOKAI_SCREENSHOTS names a folder. */
 async function capture(page: Page, name: string) {
@@ -29,20 +29,25 @@ test('Claude Code advertises its models, and receives every project root', { tim
   await page.getByRole('heading', { name: 'Claude workspace', level: 1 }).waitFor();
 
   await button('New thread').click();
-  await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
+  await button('Model').getByText('Sonnet', { exact: true }).waitFor();
   await button('Model').click();
-  assert.equal(await page.getByRole('tab', { name: 'Claude Code', exact: true }).getAttribute('aria-selected'), 'true');
+  // Its default is one of these, with no row of its own.
+  assert.deepEqual(await modelRow(page, 'Claude Code').evaluateAll((options) => options.map((option) => option.textContent)), ['Sonnet', 'Haiku']);
   const search = page.getByRole('combobox', { name: 'Search agents or models' });
   await search.fill('claude code haiku');
-  const results = page.getByRole('listbox', { name: 'Search results' }).getByRole('option');
+  const results = page.getByRole('listbox', { name: 'Model' }).getByRole('option');
   await results.filter({ hasText: 'Haiku' }).waitFor();
   assert.equal(await results.count(), 1);
   await search.press('Enter');
-  const effort = page.getByRole('slider', { name: 'Effort', exact: true });
-  await effort.and(page.locator('[aria-valuetext="Default, Current"]')).waitFor();
-  await chooseEffort(effort, 'Medium');
-  await button('Use model').click();
+  // Claude Code says which level the model it starts on uses, and no settings here name one for the others.
   await button('Model').getByText('Haiku', { exact: true }).waitFor();
+  await button('Model').click();
+  await button('Effort').click();
+  assert.deepEqual(await page.getByRole('menuitemradio').allInnerTexts(), ['Low', 'Medium', 'High']);
+  assert.equal(await page.getByRole('menuitemradio', { checked: true }).count(), 0);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await chooseEffort(page, 'Medium');
   // The picker cross-fades, so the choice on its way out is briefly in the button too.
   await button('Model').locator('.picker-choice:not([aria-hidden="true"]) img[src*="claude"]').evaluate((image: HTMLImageElement) => image.decode());
   await page.getByRole('textbox', { name: 'Message' }).fill('workspace');
@@ -77,7 +82,7 @@ test('Claude access levels, plan approval and the size notice work in a thread',
   await button('Create project').click();
   await page.getByRole('heading', { name: 'Mode workspace', level: 1 }).waitFor();
   await button('New thread').click();
-  await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
+  await button('Model').getByText('Sonnet', { exact: true }).waitFor();
   await access.getByText('Ask', { exact: true }).waitFor();
   // Plan is a switch of its own: turning it on and off leaves the access level as it was.
   const planChip = button('Turn off Plan mode');
@@ -99,16 +104,17 @@ test('Claude access levels, plan approval and the size notice work in a thread',
   assert.deepEqual(await rows.evaluateAll((elements) => elements.map((element) =>
     [element.getAttribute('data-tone'), element.querySelectorAll('svg').length])),
   [['neutral', 1], ['violet', 1], ['caution', 1], ['danger', 1]]);
-  // The default model has no auto mode, so that level says it asks.
-  await page.getByRole('option', { name: /^Auto · asks/ }).waitFor();
   await page.keyboard.press('Escape');
 
   // A later model choice must not drop planning.
   await button('Model').click();
   await page.getByRole('option', { name: 'Haiku', exact: true }).click();
-  await button('Use model').click();
   await button('Model').getByText('Haiku', { exact: true }).waitFor();
   await planChip.waitFor();
+  // It has no auto mode, so that level says it asks.
+  await access.click();
+  await page.getByRole('option', { name: /^Auto · asks/ }).waitFor();
+  await page.keyboard.press('Escape');
 
   await prompt('approve plan');
   const card = page.getByRole('region', { name: 'Approval required' });
@@ -137,6 +143,8 @@ test('Claude access levels, plan approval and the size notice work in a thread',
   await log.getByText(/Permission outcome: exit-plan-default/).waitFor();
   await planChip.waitFor({ state: 'detached' });
   await access.getByText('Ask', { exact: true }).waitFor();
+  // No level was chosen, so the running session names the one it uses.
+  await button('Model').getByText('Low', { exact: true }).waitFor();
 
   // An edit inside the project is shown as its change, and can raise the thread to Accept edits.
   await prompt('approve edit');
@@ -173,7 +181,7 @@ test('images and text files go with a message, from the picker, a paste or a dro
   await button('Create project').click();
   await page.getByRole('heading', { name: 'Attachment workspace', level: 1 }).waitFor();
   await button('New thread').click();
-  await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
+  await button('Model').getByText('Sonnet', { exact: true }).waitFor();
 
   const clip = (await button('Add').locator('svg').boundingBox())!;
   const sendButton = (await button('Send message').boundingBox())!;
@@ -260,7 +268,7 @@ test('Summary shows the context and cost the agent reports', { timeout: 40_000 }
   await button('Create project').click();
   await page.getByRole('heading', { name: 'Meter workspace', level: 1 }).waitFor();
   await button('New thread').click();
-  await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
+  await button('Model').getByText('Sonnet', { exact: true }).waitFor();
   await page.getByRole('textbox', { name: 'Message' }).fill('usage');
   await button('Send message').click();
   await page.getByRole('log', { name: 'Agent conversation' }).getByText(/Counted\./).waitFor();
@@ -334,7 +342,7 @@ test('Claude questions are answered or skipped from the card and kept in the rep
   await button('Create project').click();
   await page.getByRole('heading', { name: 'Question workspace', level: 1 }).waitFor();
   await button('New thread').click();
-  await button('Model').getByText('Claude Code default', { exact: true }).waitFor();
+  await button('Model').getByText('Sonnet', { exact: true }).waitFor();
 
   await prompt('ask');
   await card.getByRole('heading', { name: 'Which storage?', exact: true }).waitFor();

@@ -2,7 +2,9 @@
 
 ## Set up
 
-Use Node.js 24.14.1 or newer and pnpm 12.9.1, in a desktop session.
+Use Node.js 24.14.1 or newer and pnpm 12.31.0, in a desktop session.
+
+If pnpm says `Failed to switch pnpm`, the one you have is too old to fetch the pinned version. Install that version itself with `npm install -g pnpm@12.31.0`.
 
 ```bash
 pnpm install --frozen-lockfile

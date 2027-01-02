@@ -1,4 +1,4 @@
-import { addEcho } from './workbench';
+import { addEcho, modelRow } from './workbench';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
@@ -64,8 +64,7 @@ test('Local models saves and uses Ollama and LM Studio endpoints immediately', {
   for (const { provider, model } of configurations) {
     await page.getByRole('button', { name: 'New thread', exact: true }).click();
     await page.getByRole('button', { name: 'Model', exact: true }).click();
-    await page.getByRole('tab', { name: provider, exact: true }).click();
-    await page.getByRole('option').getByText(model, { exact: true }).click();
+    await modelRow(page, provider, model).click();
     await page.getByRole('textbox', { name: 'Message' }).fill(`Check ${provider}`);
     await page.getByRole('button', { name: 'Send message' }).click();
     await page.getByRole('log').getByText(`${provider} answered using ${model}.`, { exact: true }).waitFor();
@@ -90,7 +89,7 @@ test('Local models saves and uses Ollama and LM Studio endpoints immediately', {
   await picker.getByText('Mock agent', { exact: true }).waitFor();
   // Both are off, so neither is listed; the picker still opens, for adding one.
   await picker.click();
-  assert.equal(await page.getByRole('tablist', { name: 'Agents' }).getByRole('tab').count(), 1);
+  assert.equal(await page.getByRole('dialog', { name: 'Model' }).getByRole('option').count(), 1);
   await page.keyboard.press('Escape');
 
   const restored = await relaunch();
@@ -108,7 +107,7 @@ test('Local models saves and uses Ollama and LM Studio endpoints immediately', {
   await restored.getByRole('link', { name: 'Home', exact: true }).click();
   await restored.getByRole('button', { name: 'New thread', exact: true }).click();
   await restored.getByRole('button', { name: 'Model', exact: true }).click();
-  for (const { provider } of configurations) await restored.getByRole('tab', { name: provider, exact: true }).waitFor();
+  for (const { provider } of configurations) await modelRow(restored, provider).first().waitFor();
 });
 
 test('native Ollama thread approves Echo, respects denial, and cancels streaming', { timeout: 45_000, skip: !offeredNativeAgents.length && 'Local models are turned off' }, async (context) => {
@@ -173,7 +172,7 @@ test('native Ollama thread approves Echo, respects denial, and cancels streaming
   await model.getByText('fixture-model', { exact: true }).waitFor();
   await model.locator('img[src*="ollama"]').evaluate((img: HTMLImageElement) => img.decode());
   await model.click();
-  assert.equal(await page.getByRole('tab', { name: 'Ollama', exact: true }).getAttribute('aria-selected'), 'true');
+  await modelRow(page, 'Ollama', 'fixture-model').waitFor();
   const search = page.getByRole('combobox', { name: 'Search agents or models' });
   await search.fill('ollama fixture-model');
   await page.getByRole('option').filter({ hasText: 'fixture-model' }).waitFor();
@@ -305,8 +304,7 @@ test('LM Studio switches from Ollama and returns approved tools to their streame
   await log.getByText('Ollama first reply.', { exact: true }).waitFor();
 
   await picker.and(page.locator(':enabled')).click();
-  await page.getByRole('tab', { name: 'LM Studio', exact: true }).click();
-  await page.getByRole('option', { name: 'fixture-lm-studio', exact: true }).click();
+  await modelRow(page, 'LM Studio', 'fixture-lm-studio').click();
   await picker.locator('img[src*="lm-studio"]').evaluate((img: HTMLImageElement) => img.decode());
   await textbox.fill('Use the Echo tool');
   await send.click();

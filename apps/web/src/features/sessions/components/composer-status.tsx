@@ -1,9 +1,10 @@
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { Button, ChevronDownIcon, CircleXIcon, ClockIcon, IconButton, InfoIcon, ListChecksIcon, MessageIcon, Spinner, Popover, PopoverContent, PopoverTitle, PopoverTrigger, SubagentsIcon, TriangleAlertIcon, UndoIcon, WorktreeIcon, XIcon } from '@yokai/ui';
+import { Button, CheckIcon, ChevronDownIcon, CircleXIcon, ClockIcon, IconButton, InfoIcon, ListChecksIcon, MessageIcon, Spinner, Popover, PopoverContent, PopoverTitle, PopoverTrigger, SubagentsIcon, TriangleAlertIcon, UndoIcon, WorktreeIcon, XIcon } from '@yokai/ui';
 import type { AgentSessionView, AgentTurnView, AgentWork, ViewMachine } from '@yokai/workbench-contract';
 import type { useModelChoices } from '../data/model-choices';
 import { isActive } from './agent-work';
-import { PlanSteps } from './plan-steps';
+import { planLabels } from './plan-steps';
 
 type Plan = NonNullable<AgentTurnView['plan']>;
 type FactTone = 'danger' | 'caution' | 'busy' | 'history' | 'queued' | 'plan' | 'agents' | 'info' | 'worktree' | 'undone';
@@ -46,7 +47,35 @@ function Details({ label, title, rows }: NonNullable<Fact['details']>) {
   </Popover>;
 }
 
-/** The composer's one status line. The rest, and a plan's steps, are one press behind it. */
+/** One line of the card: a mark, words that may wrap, and what stands beside or under them. */
+function Line({ mark, end, under, children }: { mark: ReactNode; end?: ReactNode; under?: ReactNode; children: ReactNode }) {
+  return <div className="status-line">
+    <span aria-hidden="true" className="grid h-(--status-row) place-items-center">{mark}</span>
+    {children}
+    {end && <span className="flex h-control items-center gap-1 ps-1">{end}</span>}
+    {under && <div className="col-start-2 col-end-[-1] flex flex-wrap gap-1 pb-1">{under}</div>}
+  </div>;
+}
+
+/** The steps use the card's columns, so their marks stand under the plan's own. */
+function Steps({ plan, alone }: { plan: Plan; alone: boolean }) {
+  const box = useRef<HTMLOListElement>(null);
+  const current = plan.findIndex(({ status }) => status === 'in_progress');
+  // Only the list moves: `scrollIntoView` would also move what is around it.
+  useLayoutEffect(() => {
+    const step = box.current?.children[current];
+    if (alone && step) box.current!.scrollTop += Math.max(0, step.getBoundingClientRect().bottom - box.current!.getBoundingClientRect().bottom);
+  }, [alone, current]);
+  return <ol ref={box} className={`m-0 list-none p-0 ${alone ? 'max-h-56 overflow-y-auto' : ''}`}>
+    {plan.map(({ content, status }, step) => <li key={`${step}:${content}`}>
+      <Line mark={status === 'completed' ? <CheckIcon size={16} className="plan-check text-positive" /> : status === 'in_progress' ? <Spinner /> : <span className="size-1 rounded-sm bg-subtle" />}>
+        <p className={`status-words ${status === 'in_progress' ? 'font-medium text-ink' : 'text-muted'}`}>{content}<span className="sr-only"> {planLabels[status]}</span></p>
+      </Line>
+    </li>)}
+  </ol>;
+}
+
+/** What the composer has to say, as a card above the box: the most pressing message, with the rest and a plan's steps one press behind it. */
 export function ComposerStatus({ facts, open, onOpen }: {
   facts: readonly Fact[];
   open: boolean;
@@ -55,33 +84,55 @@ export function ComposerStatus({ facts, open, onOpen }: {
   const sorted = [...facts].sort((a, b) => order.indexOf(a.tone) - order.indexOf(b.tone));
   const more = sorted.length - 1;
   const folds = more > 0 || Boolean(sorted[0]?.steps);
-  const shown = open && folds ? sorted : sorted.slice(0, 1);
-  return <div className="composer-status max-h-64 overflow-y-auto px-2 pb-1 text-xs">
-    {shown.map(({ id, tone, name, text, actions, details, remove, steps }, index) => {
-      const line = <>
-        <div role={tone === 'danger' ? 'alert' : 'status'} className="flex min-h-control min-w-0 flex-wrap items-center gap-x-1">
-          <span aria-hidden="true" className="grid w-control shrink-0 place-items-center">{glyphs[tone]}</span>
-          <p title={cut.includes(tone) ? text : undefined} className={`min-w-0 flex-1 basis-40 py-1 ${open || !cut.includes(tone) ? 'wrap-anywhere' : 'truncate'}`}>
-            {name && <><span className="text-subtle">{name}</span> </>}<span>{text}</span></p>
-          <span className="ms-auto flex shrink-0 items-center gap-1">
-            {actions?.map((action, at) => <Button key={action.label} variant={at ? 'ghost' : 'secondary'} aria-label={action.name}
-              className="min-h-6! text-xs" onClick={action.run}>{action.label}</Button>)}
-            {details && <Details {...details} />}
-            {remove && <IconButton label={remove.label} onClick={remove.run}><XIcon size={16} /></IconButton>}
-            {steps && !open && <span aria-hidden="true" className="flex gap-1 px-1 @max-md:hidden">
-              {steps.map(({ content, status }, step) => <span key={`${step}:${content}`} className={`h-1 w-3 rounded-sm motion-safe:transition-colors ${bars[status]}`} />)}
-            </span>}
-            {index === 0 && folds && <Button aria-expanded={open} aria-label={open ? 'Show less' : more > 0 ? `Show ${more} more` : 'Show steps'}
-              className="gap-2 px-2! text-xs! text-muted" onClick={() => onOpen(!open)}>
-              {more > 0 && !open && <span className="tabular-nums">{more} more</span>}
-              <ChevronDownIcon size={12} className={`motion-safe:transition-transform ${open ? '' : 'rotate-180'}`} />
-            </Button>}
-          </span>
-        </div>
-        {steps && open && <div className="ps-6 pb-1"><PlanSteps plan={steps} running /></div>}
-      </>;
-      return steps ? <section key={id} aria-label="Agent plan">{line}</section> : <div key={id}>{line}</div>;
-    })}
+  const opened = open && folds;
+  const listed = opened && more > 0;
+  // The button moves between the heading and the first message, and the focus goes with it.
+  const toggle = useRef<HTMLButtonElement>(null);
+  const pressed = useRef(false);
+  useEffect(() => {
+    if (pressed.current) toggle.current?.focus();
+    pressed.current = false;
+  }, [opened]);
+  const fold = folds && <Button ref={toggle} aria-expanded={opened} aria-label={opened ? 'Show less' : more > 0 ? `Show ${more} more` : 'Show steps'}
+    className={`gap-2 text-xs! text-muted ${more > 0 && !opened ? 'px-2!' : 'w-control px-0!'}`}
+    onClick={() => {
+      pressed.current = true;
+      onOpen(!opened);
+    }}>
+    {more > 0 && !opened && <span className="tabular-nums">{more} more</span>}
+    <ChevronDownIcon size={12} className={`motion-safe:transition-transform ${opened ? '' : 'rotate-180'}`} />
+  </Button>;
+  return <div className="composer-status ui-squircle mb-2 overflow-hidden rounded-surface border border-solid border-line text-xs">
+    {listed && <div className="status-row flex items-center"><span className="min-w-0 flex-1 ps-2 text-subtle tabular-nums">{sorted.length} messages</span>{fold}</div>}
+    <div className={listed ? 'rule-t max-h-72 overflow-y-auto' : undefined}>
+      {(opened ? sorted : sorted.slice(0, 1)).map(({ id, tone, name, text, actions = [], details, remove, steps }) => {
+        const buttons = actions.map((action, at) => <Button key={action.label} variant={at ? 'ghost' : 'secondary'} aria-label={action.name}
+          className="min-h-6! text-xs" onClick={action.run}>{action.label}</Button>);
+        // One action fits beside the words. Several go under them, so the words keep the width.
+        const beside = buttons.length < 2;
+        const folding = !listed && fold;
+        const end = (beside && buttons.length > 0 || details || remove || steps && !opened || folding) && <>
+          {beside && buttons}
+          {details && <Details {...details} />}
+          {steps && !opened && <span aria-hidden="true" className="flex w-16 gap-0.5 px-1 @max-md:hidden">
+            {steps.map(({ content, status }, step) => <span key={`${step}:${content}`} className={`h-1 flex-1 rounded-sm motion-safe:transition-colors ${bars[status]}`} />)}
+          </span>}
+          {remove && <IconButton label={remove.label} onClick={remove.run}><XIcon size={16} /></IconButton>}
+          {folding}
+        </>;
+        const line = <>
+          <div role={tone === 'danger' ? 'alert' : 'status'}>
+            <Line mark={glyphs[tone]} end={end} under={!beside && buttons}>
+              {steps && opened ? <p className="status-words"><span className="font-semibold">Plan</span> <span className="text-subtle tabular-nums">{steps.filter(({ status }) => status === 'completed').length} of {steps.length} done</span></p>
+                : <p title={cut.includes(tone) ? text : undefined} className={`status-words ${!opened && cut.includes(tone) ? 'truncate' : ''}`}>
+                  {name && <><span className="text-subtle">{name}</span> </>}<span>{text}</span></p>}
+            </Line>
+          </div>
+          {steps && opened && <Steps plan={steps} alone={!listed} />}
+        </>;
+        return steps ? <section key={id} aria-label="Agent plan" className="status-row">{line}</section> : <div key={id} className="status-row">{line}</div>;
+      })}
+    </div>
   </div>;
 }
 

@@ -7,7 +7,7 @@ import { nextFilesPane } from './files-pane';
 import { instructionsText, withInstructions } from './instructions';
 import { shownView } from './approval-view';
 import type { ApprovalSubject } from './access';
-import type { AgentThread, ApprovalOutcome, DevServerReport, ExternalAgentFactory, TurnBrowser, TurnDevServer } from './adapter';
+import type { AgentThread, ApprovalOutcome, DevServerReport, ExternalAgentFactory, TurnBrowser, TurnDevServer, TurnThreads } from './adapter';
 import { namesOwnCall } from './own-calls';
 import { interruptTurn, settleWork } from './history';
 import type { AgentResumeRecord, SavedAgentSession } from './history';
@@ -47,7 +47,7 @@ interface Run {
   question?: { id: string; questions: AgentQuestion[]; finish(answers: AgentAnswer[] | null): void };
   /** The agent used the browser, which has to be told when the turn ends. */
   browsed?: true;
-  /** The agent's own reports of its calls to the browser and the dev server, which are left out. */
+  /** The agent's own reports of its calls to the browser, the dev server and other threads, which are left out. */
   ownCalls: Set<string>;
   /** What the agent is given in place of the message, when the conversation goes with it. */
   conversation?: string;
@@ -104,6 +104,7 @@ export class AgentSessions {
       read(sessionId: string): Promise<DevServerReport>;
       start(sessionId: string, command: string, signal: AbortSignal): Promise<DevServerReport>;
     },
+    private readonly searchThreads?: (query: string, within: { projectId: string; except: string }) => { id: string; snippet: string }[],
   ) {
     const nativeModels: NativeModels = {};
     for (const provider of nativeAgentProvider.options) {
@@ -1207,6 +1208,25 @@ export class AgentSessions {
     return { read: () => devServers.read(sessionId), start: (command, signal) => devServers.start(sessionId, command, signal) };
   }
 
+  private turnThreads(sessionId: string): TurnThreads | undefined {
+    const { searchThreads } = this;
+    const own = () => this.state.sessions.find(({ id }) => id === sessionId);
+    const session = own();
+    if (!searchThreads || !session?.projectId || !isExternalAgent(session.provider)) return undefined;
+    return {
+      own: sessionId,
+      // The project is read each time, as it can be removed during the turn.
+      others: () => {
+        const projectId = own()?.projectId;
+        return projectId ? this.state.sessions.filter((other) => other.projectId === projectId && other.id !== sessionId) : [];
+      },
+      search: (query) => {
+        const projectId = own()?.projectId;
+        return projectId ? searchThreads(query, { projectId, except: sessionId }) : [];
+      },
+    };
+  }
+
   /** Gives the agent's page a tab, and brings it forward when it was just opened. */
   private showPage(sessionId: string, slot: WorkspaceBrowserTab, opened: boolean) {
     const session = this.state.sessions.find(({ id }) => id === sessionId);
@@ -1241,6 +1261,7 @@ export class AgentSessions {
         signal,
         browser: this.turnBrowser(sessionId, run),
         devServer: this.turnDevServer(sessionId),
+        threads: this.turnThreads(sessionId),
         recordTurnId: (id) => { run.remoteTurnId = id; },
         enableSteering: (steer) => {
           run.steer = steer;

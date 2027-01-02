@@ -34,6 +34,8 @@ export interface ToolRegistry {
   browser?(): boolean;
   /** Whether the thread has a project, whose dev server it may use. */
   devServer?(): boolean;
+  /** Whether the thread has a project, whose other threads it may ask to read. */
+  threads?(): boolean;
 }
 
 const search = 'yokai.tools.search';

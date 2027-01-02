@@ -6,6 +6,7 @@ import { ProviderSetup } from '../setup/provider-setup';
 import { setupConfig } from '../config/constants';
 import { preferences, quitting, settings } from './runtime';
 import { withDialog } from './host';
+import { programPath } from './login-path';
 import type { Host } from './host';
 import { activeProviders, configureExternalProvider, nativeProvider } from './providers';
 import { agents } from './agents';
@@ -34,6 +35,7 @@ export async function applyExternalSettings(provider: ExternalAgentProvider, wri
 export const setup = new ProviderSetup({
   home: homedir(),
   env: process.env,
+  path: programPath,
   agents: () => settings.snapshot().external,
   ports: () => {
     if (!offeredNativeAgents.length) return undefined;

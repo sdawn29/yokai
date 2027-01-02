@@ -14,6 +14,7 @@ import { callAgentTool, exposed, toolOptions } from './agent-tools';
 import type { ToolRegistry } from './agent-tools';
 import { browserTools, callBrowserTool, isBrowserTool } from './browser-tools';
 import { callDevServerTool, devServerTools, isDevServerTool } from './dev-server-tools';
+import { callThreadTool, isThreadTool, threadTools } from './thread-tools';
 import { callShowHtml, showHtml } from './show-html';
 import { callYokaiDocs, yokaiDocs } from './yokai-docs';
 
@@ -94,7 +95,8 @@ export async function startAgentMcp(registry: ToolRegistry, lifetime: AbortSigna
       return { tools: [{ name: showHtml.name, title: 'Show HTML', description: showHtml.description, inputSchema: showHtml.schema,
         annotations: { readOnlyHint: true, openWorldHint: false } },
       { name: yokaiDocs.name, title: 'Yokai docs', description: yokaiDocs.description, inputSchema: yokaiDocs.schema,
-        annotations: { readOnlyHint: true, openWorldHint: false } }, ...(registry.browser?.() ? browserTools : []), ...(registry.devServer?.() ? devServerTools : []), ...tools] };
+        annotations: { readOnlyHint: true, openWorldHint: false } }, ...(registry.browser?.() ? browserTools : []), ...(registry.devServer?.() ? devServerTools : []),
+      ...(registry.threads?.() ? threadTools : []), ...tools] };
     });
     mcp.setRequestHandler(CallToolRequestSchema, async ({ params }, { signal: requestSignal }) => {
       const active = receivedDuring;
@@ -122,6 +124,7 @@ export async function startAgentMcp(registry: ToolRegistry, lifetime: AbortSigna
       try {
         const result = params.name === showHtml.name ? callShowHtml(params.arguments, active.context)
           : isDevServerTool(params.name) ? await callDevServerTool(params.name, params.arguments, active.context, signal)
+          : isThreadTool(params.name) ? callThreadTool(params.name, params.arguments, active.context)
           : params.name === yokaiDocs.name ? callYokaiDocs(params.arguments, agentToolLimits.toolResultBytes)
           : await callAgentTool(options.get(params.name), params.arguments ?? {}, registry, active.context, signal);
         return result.error !== undefined ? toolError(result.error) : { content: [{ type: 'text', text: result.text }] };

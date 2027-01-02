@@ -45,6 +45,7 @@ Yokai reads files up to 16 KB, and the text must fit in one message. Names use l
 - **Stop** ends the response and keeps the text so far.
 - **Steer** adds your message to the running turn. Codex, Claude Code and Grok Build support it, with text only. Cursor cannot be steered.
 - **Queue** holds your message until the turn ends. After a stop or a failure it stays above the box, to edit or remove.
+- **The card above the box** shows what needs you or what is going on, such as an error, a server to sign in to, a queued message or the agent's plan. With more than one, it shows the most pressing and **N more** opens the rest. A plan opens to its steps, with how many are done.
 
 **Settings → General → A message sent during a turn** chooses between Steer and Queue. When an approval or a question is waiting, answer it first. A plan can be answered by [writing what to change](#plan-mode).
 
