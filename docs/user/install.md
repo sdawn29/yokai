@@ -5,7 +5,7 @@ Yokai is a Mac app. Download it, build it yourself, or start it from its source 
 ## Requirements
 
 - macOS. It is tested on Apple silicon; Windows and Linux are untested.
-- To build it or start it from source: Node.js 24.14.1 or newer and pnpm 12.9.1. The app itself needs neither.
+- To build it or start it from source: Node.js 24.14.1 or newer and pnpm 12.31.0. The app itself needs neither.
 - A logged-in desktop session.
 
 ## Download the app

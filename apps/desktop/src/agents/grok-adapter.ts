@@ -3,19 +3,18 @@ import { tmpdir } from 'node:os';
 import { agentProviderNames, YokaiError } from '@yokai/workbench-contract';
 import type { AgentModels, AgentModelSettings } from '@yokai/workbench-contract';
 import { grokAcp } from '../config/constants';
-import { agentEnvironment } from './executable';
 import { acpThread } from './acp-thread';
 import { probeAcp } from './acp-probe';
 import { grokPreview } from './grok-models';
 import type { ToolRegistry } from './agent-tools';
 
 /** `trust` tells Grok Build the folder is trusted, which it records and which lets its project settings load. */
-export function launchGrok(executable: string, workspace: string, additionalRoots: readonly string[] = [], trust = false, review = false) {
+export function launchGrok(env: Record<string, string>, executable: string, workspace: string, additionalRoots: readonly string[] = [], trust = false, review = false) {
   const home = process.env[grokAcp.homeEnv];
   const folders = additionalRoots.flatMap((folder) => ['--add-dir', folder]);
   return spawn(executable, [...grokAcp.globalArgs, ...(review ? grokAcp.reviewArgs : trust ? [grokAcp.trustFlag] : []), ...folders, ...grokAcp.agentArgs], {
     cwd: workspace,
-    env: { ...agentEnvironment(), ...(home && { [grokAcp.homeEnv]: home }) },
+    env: { ...env, ...(home && { [grokAcp.homeEnv]: home }) },
     stdio: ['pipe', 'pipe', 'ignore'],
   });
 }
@@ -26,7 +25,7 @@ export function grokAgent(executable: string, workspace: string, additionalRoots
   return acpThread({
     provider: 'grok', workspace, additionalDirectories: additionalRoots, initialModel, initialSettings, modelsChanged, tools, review,
     authMethods: grokAcp.authMethods,
-    launch: () => launchGrok(executable, workspace, additionalRoots, trusted, review),
+    launch: (env) => launchGrok(env, executable, workspace, additionalRoots, trusted, review),
   });
 }
 
@@ -35,7 +34,7 @@ export function previewGrok(executable: string, signal: AbortSignal, modelId?: s
   const name = agentProviderNames.grok;
   return probeAcp({
     name, signal,
-    launch: () => launchGrok(executable, tmpdir()),
+    launch: (env) => launchGrok(env, executable, tmpdir()),
     read(_agent, initialized) {
       const advertised = initialized.authMethods ?? [];
       if (advertised.length && !advertised.some(({ id }) => grokAcp.authMethods.some((method) => method === id))) {

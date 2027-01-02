@@ -4,7 +4,7 @@ A desktop-first AI agent harness. Connect Claude Code, Codex, Grok Build and Cur
 
 ## Run locally
 
-Use macOS, Node.js 24.14.1 or newer and pnpm 12.9.1.
+Use macOS, Node.js 24.14.1 or newer and pnpm 12.31.0.
 
 ```bash
 pnpm install --frozen-lockfile

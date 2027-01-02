@@ -10,28 +10,28 @@
     "start": "electron .",
     "package": "node scripts/package.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --test dist/compiled/test/mcp.test.js dist/compiled/test/core.test.js dist/compiled/test/yokai-docs.test.js dist/compiled/test/browser-tools.test.js dist/compiled/test/ipc.test.js dist/compiled/test/setup.test.js dist/compiled/test/app-updates.test.js dist/compiled/test/terminal.test.js dist/compiled/test/shell-hooks.test.js dist/compiled/test/page-errors.test.js dist/compiled/test/touch-device.test.js dist/compiled/test/dev-servers.test.js dist/compiled/test/dev-server-tools.test.js dist/compiled/test/claude.test.js dist/compiled/test/grok.test.js dist/compiled/test/cursor.test.js dist/compiled/test/tool-about.test.js dist/compiled/test/folder-trust.test.js dist/compiled/test/git.test.js dist/compiled/test/undo.test.js dist/compiled/test/worktree.test.js dist/compiled/test/worktree-finish.test.js dist/compiled/test/worktree-environment.test.js dist/compiled/test/machines.test.js dist/compiled/test/relay.test.js dist/compiled/test/ssh-setup.test.js dist/compiled/test/github.test.js dist/compiled/test/gitlab.test.js dist/compiled/test/thread-requests.test.js dist/compiled/test/preferences.test.js dist/compiled/test/theme.test.js dist/compiled/test/review-checkout.test.js dist/compiled/test/review-answer.test.js dist/compiled/test/review-providers.test.js dist/compiled/test/review-tools.test.js dist/compiled/test/review-run.test.js dist/compiled/test/agents-write.test.js dist/compiled/test/service.test.js dist/compiled/test/remote.test.js dist/compiled/test/remote-app.test.js",
+    "test": "node --test dist/compiled/test/mcp.test.js dist/compiled/test/core.test.js dist/compiled/test/yokai-docs.test.js dist/compiled/test/browser-tools.test.js dist/compiled/test/ipc.test.js dist/compiled/test/setup.test.js dist/compiled/test/app-updates.test.js dist/compiled/test/terminal.test.js dist/compiled/test/shell-hooks.test.js dist/compiled/test/page-errors.test.js dist/compiled/test/touch-device.test.js dist/compiled/test/dev-servers.test.js dist/compiled/test/dev-server-tools.test.js dist/compiled/test/thread-tools.test.js dist/compiled/test/agent-path.test.js dist/compiled/test/claude.test.js dist/compiled/test/grok.test.js dist/compiled/test/cursor.test.js dist/compiled/test/tool-about.test.js dist/compiled/test/folder-trust.test.js dist/compiled/test/git.test.js dist/compiled/test/undo.test.js dist/compiled/test/worktree.test.js dist/compiled/test/worktree-finish.test.js dist/compiled/test/worktree-environment.test.js dist/compiled/test/machines.test.js dist/compiled/test/relay.test.js dist/compiled/test/ssh-setup.test.js dist/compiled/test/github.test.js dist/compiled/test/gitlab.test.js dist/compiled/test/thread-requests.test.js dist/compiled/test/preferences.test.js dist/compiled/test/theme.test.js dist/compiled/test/review-checkout.test.js dist/compiled/test/review-answer.test.js dist/compiled/test/review-providers.test.js dist/compiled/test/review-tools.test.js dist/compiled/test/review-run.test.js dist/compiled/test/agents-write.test.js dist/compiled/test/service.test.js dist/compiled/test/remote.test.js dist/compiled/test/remote-app.test.js",
     "test:desktop": "node --test --test-concurrency=1 \"dist/compiled/test/desktop/*.test.js\""
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "2.12.1",
-    "@anthropic-ai/claude-agent-sdk": "0.3.346",
-    "@anthropic-ai/sdk": "1.20.0",
-    "@modelcontextprotocol/sdk": "1.32.2",
-    "@napi-rs/keyring": "2.1.2",
+    "@agentclientprotocol/sdk": "2.16.1",
+    "@anthropic-ai/claude-agent-sdk": "0.3.358",
+    "@anthropic-ai/sdk": "1.25.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@napi-rs/keyring": "2.1.3",
     "@yokai/workbench-contract": "workspace:*",
-    "ajv": "^8.18.0",
+    "ajv": "^8.21.0",
     "node-pty": "1.1.0",
-    "semver": "^7.7.0",
+    "semver": "^7.8.6",
     "uqr": "0.1.3",
-    "zod": "^4.3.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@electron/packager": "20.3.1",
-    "@types/node": "^24.0.0",
-    "@types/semver": "^7.7.0",
-    "electron": "45.6.1",
-    "playwright-core": "^1.58.0",
-    "vite": "8.4.1"
+    "@types/node": "^24.19.5",
+    "@types/semver": "^7.8.0",
+    "electron": "45.8.3",
+    "playwright-core": "^1.66.1",
+    "vite": "8.4.6"
   }
 }

@@ -89,7 +89,7 @@ export function configureExternalProvider(provider: ExternalAgentProvider, { ena
     }
     const { textOnly, locked, readsCode } = lockdown(purpose);
     return Object.assign(externalAdapters[provider]({ executable, workspace, roots, modelsChanged, model,
-      tools: purpose ? undefined : { browser, devServer: () => Boolean(scope.project), ...toolsFor(scope, () => preferences.get().shareTools) }, settings, textOnly, review: locked, readsCode, trusted: trusted && !locked }), { executable });
+      tools: purpose ? undefined : { browser, devServer: () => Boolean(scope.project), threads: () => Boolean(scope.project), ...toolsFor(scope, () => preferences.get().shareTools) }, settings, textOnly, review: locked, readsCode, trusted: trusted && !locked }), { executable });
   };
   activeProviders[provider] = { executable, controller: new AbortController(), factory };
   return factory;

@@ -117,6 +117,15 @@ export const browserToolLimits = {
   pictureWidth: 1280,
 } as const;
 
+export const threadToolLimits = {
+  /** Threads in one list. */
+  listed: 50,
+  /** Characters of one message or reply. */
+  message: 8_000,
+  /** Changed files named for one turn. */
+  paths: 40,
+} as const;
+
 export const agentToolLimits = {
   /** Calls in one response. Each still asks, so this only stops an agent that repeats itself. */
   toolCalls: 64,

@@ -87,13 +87,14 @@ export async function answered<T>(request: Promise<T>, signal?: AbortSignal) {
 export async function claudeCatalog(load: LoadClaudeSdk, executable: string, workspace: string, additionalDirectories: string[],
   signal: AbortSignal, modelId?: string) {
   const sdk = await load();
+  const options = await claudeOptions({ executable, workspace, additionalDirectories });
   signal.throwIfAborted();
   let release!: () => void;
   const released = new Promise<void>((resolve) => { release = resolve; });
   const nothing = { [Symbol.asyncIterator]: () => ({ next: async () => { await released; return { done: true as const, value: undefined }; } }) };
   const query = sdk.query({
     prompt: nothing,
-    options: { ...claudeOptions({ executable, workspace, additionalDirectories }), persistSession: false, tools: [] },
+    options: { ...options, persistSession: false, tools: [] },
   });
   try {
     const { models } = await answered(query.initializationResult(), signal);

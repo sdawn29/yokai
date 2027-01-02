@@ -58,8 +58,8 @@ function turn(thread: ReturnType<typeof setup>['thread'], prompt = 'Hi') {
 const sent = (queries: ReturnType<typeof fakeClaudeSdk>['queries'], count = 1, index = 0) =>
   until(() => queries[index] && queries[index].prompts.length >= count && queries[index]);
 
-test('Claude SDK launch options point at the installed claude and load the person’s settings', () => {
-  const options = claudeOptions({ executable: '/opt/claude', workspace: '/work', additionalDirectories: ['/other'] });
+test('Claude SDK launch options point at the installed claude and load the person’s settings', async () => {
+  const options = await claudeOptions({ executable: '/opt/claude', workspace: '/work', additionalDirectories: ['/other'] });
   assert.equal(options.pathToClaudeCodeExecutable, '/opt/claude');
   assert.equal(options.cwd, '/work');
   assert.deepEqual(options.additionalDirectories, ['/other']);
