@@ -28,6 +28,8 @@ export function rehypeExtras() {
       // A link target keeps its place in the address, so a name such as `notes.md:12` is not read as a scheme.
       const href = node.properties?.href;
       if (tag === 'a' && typeof href === 'string' && /^[^/?#:]+\.[a-z0-9]+:\d+/i.test(href)) node.properties!.href = `./${href}`;
+      // A link shown as its whole address is one long word, which a table may wrap.
+      if (tag === 'a' && /^(?:https?:\/\/|www\.)\S+$/i.test(textOf(node))) node.properties = { ...node.properties, className: ['reply-address'] };
       if (tag === 'li' && node.children?.some((child) => child.tagName === 'input')) {
         node.properties = { ...node.properties, className: ['task-list-item'] };
       }

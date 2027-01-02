@@ -238,15 +238,18 @@
     @apply rounded-none bg-transparent p-0;
     font-size: inherit;
   }
-  .markdown-reply .reply-table { @apply overflow-x-auto; }
+  /* Words stay whole, so a column is never narrower than its longest one. A table too wide for the reply scrolls sideways. */
+  .markdown-reply .reply-table { @apply overflow-x-auto wrap-normal; }
   .markdown-reply table { @apply w-full border-collapse; }
   .markdown-reply :is(th, td) { @apply rule-b px-3 py-2 text-start first:ps-0 last:pe-0; }
   .markdown-reply tbody tr:last-child td { @apply border-b-0; }
-  /* A header stays on one line; a table too wide for the reply scrolls sideways. */
   .markdown-reply th { @apply text-xs leading-6 font-semibold whitespace-nowrap; }
   .markdown-reply hr { @apply rule-t my-8; }
-  /* A file is its icon and a monospace name in the link color; a long name wraps instead of widening the table. */
+  /* A file is its icon and a monospace name in the link color. */
   .markdown-reply .reply-file { @apply text-start break-all text-link hover:underline; }
+  .markdown-reply .reply-table .reply-file { @apply whitespace-nowrap; }
+  /* An address wraps at this width, and a shorter one keeps to one line. */
+  .markdown-reply .reply-table .reply-address { @apply inline-block max-w-80 wrap-break-word; }
   .markdown-reply .reply-file > svg { @apply relative -top-px me-1 inline-block align-middle; }
   .markdown-reply > svg[role="img"] { @apply max-w-full; }
   .markdown-reply details > summary { @apply cursor-pointer list-none font-semibold; }

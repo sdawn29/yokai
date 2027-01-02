@@ -202,7 +202,9 @@ test('a reply renders math, diagrams, callouts, pictures, file links and runnabl
     'Energy is $E = mc^2$ and it costs $5 or $10.', '$$\\sum_{i=1}^n i$$', '> [!WARNING]\n> Mind the gap.',
     '<details><summary>More</summary>\n\nHidden words.\n\n</details>', '<img src="x" onerror="window.pwned=1"><script>window.pwned=2</script>',
     '```mermaid\ngraph TD\n  Start --> Finish\n```', '![a dot](dot.png)', '![far](https://example.com/far.png)',
-    'Read [the draft](src/nested/draft.txt:3).', '- [x] shipped', '| a | b |\n|---|---|\n| 1 | 2 |', 'Noted[^1].\n\n[^1]: A footnote.', '```bash\necho ran-$((40+2))\n```',
+    'Read [the draft](src/nested/draft.txt:3).', '- [x] shipped', '| a | b |\n|---|---|\n| 1 | 2 |',
+    `| Name | Where | ${'Responsibility | '.repeat(5)}\n|${'---|'.repeat(7)}\n| Internationalization | [src/nested/draft.txt](src/nested/draft.txt) | ${'Unquestionably straightforward configuration | '.repeat(5)}`,
+    `| Link | Short | Note |\n|---|---|---|\n| https://example.com/${'releases'.repeat(40)} | https://example.com/a | Kept in view |`, 'Noted[^1].\n\n[^1]: A footnote.', '```bash\necho ran-$((40+2))\n```',
   ].join('\n\n');
   const { page } = await launchWorkbench(context, false, false, { terminal: true, prepareProfile: async (profile) => {
     await filesProfile(projectId, sessionId, secondId)(profile);
@@ -218,7 +220,29 @@ test('a reply renders math, diagrams, callouts, pictures, file links and runnabl
   await reply.locator('svg[role="img"]').first().waitFor();
   assert.equal(await reply.locator('svg[role="img"]').count(), 2);
   assert.equal(await reply.locator('li.task-list-item').getByRole('img', { name: 'Done' }).count(), 1);
-  assert.equal(await reply.locator('table td').count(), 2);
+  assert.equal(await reply.locator('table').first().locator('td').count(), 2);
+  // A wide table scrolls sideways and splits no word over two lines.
+  const wide = await reply.locator('.reply-table').nth(1).evaluate((table) => {
+    const split: string[] = [];
+    const walker = document.createTreeWalker(table, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      for (const { 0: word, index } of node.textContent!.matchAll(/[\p{L}.]+/gu)) {
+        const range = document.createRange();
+        range.setStart(node, index);
+        range.setEnd(node, index + word.length);
+        if (new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size > 1) split.push(word);
+      }
+    }
+    return { split, scrolls: table.scrollWidth > table.clientWidth };
+  });
+  assert.deepEqual(wide, { split: [], scrolls: true });
+  // A link shown as its address wraps there, at a width that can be read, and leaves the other columns in view.
+  const addressed = reply.locator('.reply-table').nth(2);
+  assert.equal(await addressed.evaluate((table) => table.scrollWidth > table.clientWidth), false);
+  const [long, short] = await addressed.locator('a').evaluateAll((links) => links.map((link) => link.getBoundingClientRect().toJSON() as DOMRect));
+  assert.equal(Math.round(long!.width), 320);
+  assert.ok(long!.height > short!.height * 2, 'the long one takes several lines');
+  assert.ok(short!.height < 30, 'the short one takes one');
   await reply.getByText('A footnote.').waitFor();
   assert.equal(await reply.locator('.hljs').count(), 1);
   await reply.getByText('it costs $5 or $10.', { exact: false }).waitFor();

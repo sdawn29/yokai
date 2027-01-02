@@ -18,7 +18,7 @@ import { prepareText } from './prepare-text';
 import { parseMarkdown } from './parse';
 import { RequestLink, useLinkedRequest } from './request-link';
 
-function ReplyLink({ href, id, children }: { href?: string; id?: string; children?: ReactNode }) {
+function ReplyLink({ href, id, className, children }: { href?: string; id?: string; className?: string; children?: ReactNode }) {
   const [failed, setFailed] = useState(false);
   const { openFile, openPage, openRequest } = use(ReplyContext) ?? {};
   const request = useLinkedRequest(href);
@@ -32,7 +32,7 @@ function ReplyLink({ href, id, children }: { href?: string; id?: string; childre
   const url = href ? URL.parse(href) : null;
   if (url && (url.protocol === 'http:' || url.protocol === 'https:') && !url.username && !url.password) return <>
     {request ? <RequestLink request={request} href={url.href}
-      onOpen={() => void openRequest!(url.href).then(() => setFailed(false), () => setFailed(true))}>{children}</RequestLink> : <a href={url.href} onClick={(event) => {
+      onOpen={() => void openRequest!(url.href).then(() => setFailed(false), () => setFailed(true))}>{children}</RequestLink> : <a href={url.href} className={className} onClick={(event) => {
       event.preventDefault();
       if (openPage && isLocalAddress(url.href)) return openPage(url.href);
       void workbenchClient.agents.openReplyLink(url.href).then(() => setFailed(false), () => setFailed(true));
