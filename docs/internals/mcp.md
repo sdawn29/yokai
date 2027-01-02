@@ -30,7 +30,7 @@ Local catalogs are cached in memory by configuration and project. A warm single-
 
 A session refreshes an expired sign-in by itself. It never registers a client or opens the browser, so when the refresh is refused, someone has to sign in again.
 
-When a server without headers refuses a connection or a call for want of a sign-in, a thread says so in the status line above its message box, with **Sign in**. A paired device is told to sign in on the host Mac. This is known once something has tried the server, such as an agent session or **Test connection**. After a server is added, changed, switched, tested, removed or signed in to, Yokai closes idle agent sessions so that they reconnect with the new tools, and closes a busy one when its turn ends. A thread in Plan or Q&A mode, with background work running or with no saved session keeps its tools until a new agent session.
+When a server without headers refuses a connection or a call for want of a sign-in, a thread says so in the status card above its message box, with **Sign in**. A paired device is told to sign in on the host Mac. This is known once something has tried the server, such as an agent session or **Test connection**. After a server is added, changed, switched, tested, removed or signed in to, Yokai closes idle agent sessions so that they reconnect with the new tools, and closes a busy one when its turn ends. A thread in Plan or Q&A mode, with background work running or with no saved session keeps its tools until a new agent session.
 
 ## MCP Apps
 

@@ -418,6 +418,9 @@ test('Codex resumes a multi-folder project after restart and supports turn contr
   await message.fill('check resumed context');
   assert.equal(await restored.getByRole('button', { name: 'Send message' }).isDisabled(), true);
   await rename(moved, shared);
+  const words = (await restored.getByText(/^Couldn’t reconnect/).boundingBox())!;
+  const first = (await restored.getByRole('button', { name: 'Continue from transcript', exact: true }).boundingBox())!;
+  assert.ok(Math.abs(first.x - words.x) < 1 && first.y >= words.y + words.height, 'the ways on are under the words');
   await restored.getByRole('button', { name: 'Retry connection', exact: true }).press('Enter');
   await message.and(restored.locator(':focus')).waitFor();
   assert.equal(await message.innerText(), 'check resumed context');
