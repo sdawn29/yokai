@@ -28,9 +28,9 @@ test('only Grok Build reuses cached models while Codex checks the signed-in acco
   await restored.getByRole('tab', { name: 'Codex', exact: true }).click();
   assert.equal(await restored.getByRole('option', { name: 'Standard', exact: true }).count(), 0);
   // The default is there to use before the list is.
-  await restored.getByRole('option', { name: 'Codex default', exact: true }).click();
+  await restored.getByRole('option', { name: 'Codex', exact: true }).click();
   await restored.getByRole('dialog', { name: 'Model', exact: true }).waitFor({ state: 'hidden' });
-  await restored.getByRole('button', { name: 'Model', exact: true }).getByText('Codex default', { exact: true }).waitFor();
+  await restored.getByRole('button', { name: 'Model', exact: true }).getByText('Codex', { exact: true }).waitFor();
   await rm(gate);
   await restored.getByRole('button', { name: 'Model', exact: true }).click();
   await expectModel(restored, 'Codex', 'Updated Standard');

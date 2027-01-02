@@ -20,9 +20,9 @@ let usage = 70_000;
 let limit = 25;
 
 const models = [
-  { value: 'default', displayName: 'Default', description: 'The configured model', supportsEffort: false },
-  { value: 'sonnet', displayName: 'Sonnet', description: 'Everyday tasks', supportsEffort: false, supportsAutoMode: true },
-  { value: 'haiku', displayName: 'Haiku', description: 'Fast', supportsEffort: true,
+  { value: 'default', resolvedModel: 'claude-sonnet', displayName: 'Default (recommended)', description: 'The configured model', supportsEffort: false, supportsAutoMode: true },
+  { value: 'sonnet', resolvedModel: 'claude-sonnet', displayName: 'Sonnet', description: 'Everyday tasks', supportsEffort: false, supportsAutoMode: true },
+  { value: 'haiku', resolvedModel: 'claude-haiku', displayName: 'Haiku', description: 'Fast', supportsEffort: true,
     supportedEffortLevels: ['low', 'medium', 'high'] },
 ];
 

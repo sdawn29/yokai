@@ -551,6 +551,30 @@ test('Claude SDK lists models, effort and where Auto is missing without sending 
   assert.deepEqual([limited.asksAt, limited.modelsWithoutAuto], [['auto', 'full'], ['default', 'opus']]);
 });
 
+test('Claude SDK lists its default under the name of the model it stands for', async (context) => {
+  const opus = account.models![1]!;
+  const fake: FakeAccount = { ...account, models: [
+    { ...opus, value: 'default', displayName: 'Default (recommended)', resolvedModel: 'claude-opus' },
+    { ...opus, resolvedModel: 'claude-opus' }, { value: 'haiku', resolvedModel: 'claude-haiku', displayName: 'Haiku', description: '' },
+  ] };
+  const list = (models = fake.models) => claudeCatalog(fakeClaudeSdk({ ...fake, models }).load, '/opt/claude', '/work', [], new AbortController().signal);
+  const catalog = await list();
+  assert.deepEqual([catalog.current, catalog.options.map(({ name }) => name)], ['opus', ['Opus', 'Haiku']]);
+  assert.deepEqual([catalog.modelEfforts.map(({ modelId }) => modelId), catalog.modelsWithoutAuto], [['opus'], ['haiku']]);
+  // A configured model that is not listed keeps its row, under its own name.
+  const other = await list([{ ...fake.models![0]!, resolvedModel: 'claude-other' }, ...fake.models!.slice(1)]);
+  assert.deepEqual([other.current, other.options[0]], ['default', { id: 'default', name: 'claude-other' }]);
+
+  // A thread saved with the default still leaves the choice to Claude Code.
+  const saved = configured(context, { fake, model: 'default' });
+  const query = await complete(saved);
+  assert.deepEqual([query.options.model, saved.latest().current], [undefined, 'opus']);
+  assert.equal(query.calls.some((call) => call.startsWith('setModel')), false);
+  await saved.thread.setModel!('haiku');
+  await saved.thread.setModel!('opus');
+  assert.deepEqual(query.calls.filter((call) => call.startsWith('setModel')), ['setModel:haiku', 'setModel:opus']);
+});
+
 /** One turn at an access level, answered at once. Returns the calls it made to change the permission mode. */
 async function at(setup: ReturnType<typeof configured>, access?: AccessLevel) {
   const { queries } = setup;

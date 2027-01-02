@@ -11,7 +11,7 @@ import { startAgentMcp } from './agent-mcp';
 import type { ToolRegistry } from './agent-tools';
 import { claudeEvents } from './claude-events';
 import type { TurnOutcome } from './claude-events';
-import { answered, claudePolicy, claudeSelection, defaultEffort } from './claude-models';
+import { answered, askedModel, claudePolicy, claudeSelection, defaultEffort } from './claude-models';
 import type { ClaudeChoice, ClaudePolicy } from './claude-models';
 import { claudePermissions } from './claude-permissions';
 import { claudeOptions, loadClaudeSdk } from './claude-sdk';
@@ -111,7 +111,7 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
   const permissions = claudePermissions(() => active?.context);
   const plan = claudePlan();
   const work = claudeWork();
-  const chosen: ClaudeChoice = { model: initialModel, effort: initialSettings?.effort, planMode: initialSettings?.planMode };
+  const chosen: ClaudeChoice = { model: askedModel(initialModel), effort: initialSettings?.effort, planMode: initialSettings?.planMode };
   let models: ModelInfo[] = [];
   let policy: ClaudePolicy = {};
   let access: AccessLevel = 'ask';
@@ -250,7 +250,7 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
         ...server,
         ...(sessionId && { resume: sessionId }),
         // Unset leaves the person's settings in charge.
-        ...(chosen.model && chosen.model !== 'default' && { model: chosen.model }),
+        ...(chosen.model && { model: chosen.model }),
         ...(chosen.effort && chosen.effort !== defaultEffort && { effort: chosen.effort as EffortLevel }),
         permissionMode: (sessionMode = wantedMode()),
         // Titles and summaries read the thread's text only, and leave no session behind.
@@ -372,7 +372,7 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
     async setModel(modelId, settings) {
       if (closed || !connection) throw new YokaiError('BUSY', `Send a message to reconnect ${name} before changing models.`);
       const next: ClaudeChoice = {
-        model: modelId,
+        model: askedModel(modelId),
         // An effort chosen for another model is not carried over.
         effort: settings?.effort ?? (modelId === selection().current ? chosen.effort : undefined),
         planMode: settings?.planMode ?? chosen.planMode,
@@ -380,7 +380,7 @@ export function claudeAgent(executable: string, workspace: string, additionalDir
       check(next, settings?.contextLength);
       const { query } = connection;
       try {
-        if (next.model !== selection().current) await answered(query.setModel(next.model === 'default' ? undefined : next.model));
+        if (modelId !== selection().current) await answered(query.setModel(next.model));
         if (next.effort !== chosen.effort) {
           await answered(query.applyFlagSettings({ effortLevel: next.effort && next.effort !== defaultEffort ? next.effort as EffortLevel : null }));
         }

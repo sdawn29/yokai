@@ -10,6 +10,11 @@ const effortNames = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra 
 /** Leaves effort to the model. */
 export const defaultEffort = 'default';
 
+/** Claude Code's own row for the model it is configured for. */
+const defaultModel = 'default';
+/** What to ask Claude Code for. Nothing leaves the person's settings in charge. */
+export const askedModel = (model?: string) => model === defaultModel ? undefined : model;
+
 export interface ClaudeChoice {
   model?: string;
   effort?: string;
@@ -27,10 +32,20 @@ function efforts(model: ModelInfo | undefined) {
   return levels.length ? [{ id: defaultEffort, name: 'Default' }, ...levels.map((id) => ({ id, name: effortNames[id] ?? id }))] : undefined;
 }
 
+/** The models to choose from and the one used without a choice. Its own row is left out when the model is listed by name. */
+function listed(models: ModelInfo[]) {
+  const standard = models.find(({ value }) => value === defaultModel);
+  const named = standard?.resolvedModel
+    ? models.find((model) => model !== standard && model.resolvedModel === standard.resolvedModel) : undefined;
+  return { models: named ? models.filter((model) => model !== standard) : models, current: (named ?? standard ?? models[0])?.value };
+}
+
 /** The model and effort choices for what is chosen, and the levels that ask instead. */
-export function claudeSelection(models: ModelInfo[], choice: ClaudeChoice, policy: ClaudePolicy): AgentModels {
-  const options = models.map(({ value, displayName }) => ({ id: value, name: displayName.trim().slice(0, 120) || value.slice(0, 120) }));
-  const current = choice.model ?? options.find(({ id }) => id === 'default')?.id ?? options[0]?.id;
+export function claudeSelection(reported: ModelInfo[], choice: ClaudeChoice, policy: ClaudePolicy): AgentModels {
+  const { models, current: standard } = listed(reported);
+  const options = models.map(({ value, displayName, resolvedModel }) => ({ id: value,
+    name: (value === defaultModel && resolvedModel || displayName.trim() || value).slice(0, 120) }));
+  const current = askedModel(choice.model) ?? standard;
   const model = models.find(({ value }) => value === current);
   const levels = efforts(model);
   const asksAt: AccessLevel[] = [
@@ -47,8 +62,8 @@ export function claudeSelection(models: ModelInfo[], choice: ClaudeChoice, polic
   return parsed.data;
 }
 
-export function claudeModelEfforts(models: ModelInfo[]) {
-  return models.flatMap((model) => {
+export function claudeModelEfforts(reported: ModelInfo[]) {
+  return listed(reported).models.flatMap((model) => {
     const options = efforts(model);
     return options ? [{ modelId: model.value, options, recommended: defaultEffort }] : [];
   });
@@ -102,7 +117,7 @@ export async function claudeCatalog(load: LoadClaudeSdk, executable: string, wor
       throw new YokaiError('INVALID_INPUT', 'This model is unavailable.');
     }
     const policy = await claudePolicy(sdk, workspace);
-    const modelsWithoutAuto = models.filter((model) => !model.supportsAutoMode || policy.auto === false).map(({ value }) => value);
+    const modelsWithoutAuto = listed(models).models.filter((model) => !model.supportsAutoMode || policy.auto === false).map(({ value }) => value);
     return { ...claudeSelection(models, { model: modelId }, policy), modelEfforts: claudeModelEfforts(models),
       ...(modelsWithoutAuto.length && { modelsWithoutAuto }) };
   } catch (error) {

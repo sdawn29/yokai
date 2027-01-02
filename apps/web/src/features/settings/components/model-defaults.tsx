@@ -28,7 +28,8 @@ export function ModelDefaults() {
 
   const rows = externalAgentProvider.options.filter((provider) => available[provider]).map((provider): SettingRow => {
     const catalog = agentCatalogs[provider];
-    const chosen = models[provider];
+    // Claude Code's own default row, which could be chosen before, is the same as no choice.
+    const chosen = models[provider]?.modelId === 'default' ? undefined : models[provider];
     const name = agentProviderNames[provider];
     const efforts = chosen && (catalog?.modelEfforts.find(({ modelId }) => modelId === chosen.modelId)?.options
       ?? (catalog?.current === chosen.modelId ? catalog.effort?.options : undefined));
