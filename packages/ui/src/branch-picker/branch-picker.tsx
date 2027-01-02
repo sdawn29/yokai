@@ -13,7 +13,7 @@ import type { BranchChoice, BranchFolder } from './branch-list';
 import { FolderRow } from './folder-row';
 
 /** The branch checked out, as a row of a panel, opening a searchable list to switch or create one. */
-export function BranchPicker({ label, detached, branches, onOpenChange, onPick, onCreate, disabled, side = 'top', counts, folders, inside, onInside, onInit, locked }: {
+export function BranchPicker({ label, detached, branches, onOpenChange, onPick, onCreate, disabled, side = 'top', counts, folders, inside, onInside, onInit, locked, compact }: {
   /** The branch, the commit on a detached head, or what several folders are called together. */
   label: string;
   detached?: boolean;
@@ -33,6 +33,8 @@ export function BranchPicker({ label, detached, branches, onOpenChange, onPick, 
   onInit?(value: string): void;
   /** Why no folder's branch can be switched, said under the list of folders. */
   locked?: string;
+  /** In a container under 32rem (`lg`) or 20rem (`xs`), only the glyph shows. The name stays in the accessible name and on hover. */
+  compact?: 'lg' | 'xs';
 }) {
   const inputId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const [open, setOpen] = useState(false);
@@ -44,12 +46,13 @@ export function BranchPicker({ label, detached, branches, onOpenChange, onPick, 
     onOpenChange?.(next);
   }
 
+  const narrow = compact === 'lg' ? '@max-lg:hidden' : compact === 'xs' ? '@max-xs:hidden' : '';
   const face = <>
     <BranchIcon size={16} />
-    <span className="min-w-0 truncate">{label}</span>
-    {detached && <span className="shrink-0 text-caution">detached</span>}
+    <span className={`min-w-0 truncate ${narrow}`}>{label}</span>
+    {detached && <span className={`shrink-0 text-caution ${narrow}`}>detached</span>}
     {counts}
-    <Chevron />
+    <span className={`flex shrink-0 ${narrow}`}><Chevron /></span>
   </>;
   const name = `Branch ${label}`;
   const shape = 'inline-flex h-control min-w-0 max-w-56 items-center gap-2 rounded-control border-0 bg-transparent px-2 text-ui';
@@ -59,7 +62,7 @@ export function BranchPicker({ label, detached, branches, onOpenChange, onPick, 
   </Tooltip>;
 
   return <Popover presentation="auto" open={open} onOpenChange={change}>
-    <PopoverTrigger type="button" aria-label={name} className={`ui-press ${shape} text-ink enabled:hover:bg-raised data-open:bg-selected`}>{face}</PopoverTrigger>
+    <PopoverTrigger type="button" aria-label={name} title={label} className={`ui-press ${shape} text-ink enabled:hover:bg-raised data-open:bg-selected`}>{face}</PopoverTrigger>
     <PopoverContent side={side} align="start" sideOffset={8} collisionPadding={12} initialFocus={pickerFocus('#' + inputId)}
       className={`${pickerPopup} ${folders ? 'w-96' : 'w-80'}`}>
       <PopoverTitle className="sr-only">Switch branch</PopoverTitle>

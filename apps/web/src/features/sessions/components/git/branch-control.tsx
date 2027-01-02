@@ -7,7 +7,7 @@ import { branchLabel } from './use-git';
 import type { useGitActions } from './use-git';
 
 /** The branch picker for one workspace, as a row of a panel. */
-export function BranchControl({ scope, repositories, actions, side, counts }: {
+export function BranchControl({ scope, repositories, actions, side, counts, compact }: {
   scope: WorkspaceScope;
   /** One repository, or several to choose among first. */
   repositories: readonly GitRepository[];
@@ -15,6 +15,8 @@ export function BranchControl({ scope, repositories, actions, side, counts }: {
   side: 'top' | 'bottom';
   /** Commits to push and pull, after the branch's name. */
   counts?: ReactNode;
+  /** The container width under which only the glyph shows. */
+  compact?: 'lg' | 'xs';
 }) {
   const several = repositories.length > 1;
   const [inside, setInside] = useState<string>();
@@ -25,7 +27,7 @@ export function BranchControl({ scope, repositories, actions, side, counts }: {
   const unavailable = repositories.some(({ busy }) => busy) ? 'Stop the agent to switch branch' : actions.running ? 'Git is busy' : undefined;
 
   return <>
-    <BranchPicker side={side} counts={counts} branches={branches.choices}
+    <BranchPicker side={side} compact={compact} counts={counts} branches={branches.choices}
       label={several ? `${repositories.filter((entry) => entry.repository).length} repositories` : branchLabel(repository!)}
       detached={!several && !repository!.branch && repository!.hasCommits}
       // Several folders still open, to be read, while nothing can be switched.

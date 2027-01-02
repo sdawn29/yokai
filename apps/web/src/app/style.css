@@ -445,10 +445,9 @@
   /* A file or commit of the Changes tab: one button, after a checkbox where there is one. */
   .fold-head { @apply sticky top-0 z-10 flex min-h-9 items-center bg-sidebar px-2; border-bottom: var(--ui-rule-width) solid var(--color-line); }
   .fold-head:hover { @apply bg-raised; }
-  /* With several folders, each folder's row stays on top of its own files. Narrow, it takes two rows. */
+  /* With several folders, each folder's row stays on top of its own files. It is one line at every width. */
   .changes-folders { --folder-head: 2.25rem; }
-  .folder-head { @apply sticky top-0 z-20 flex h-(--folder-head) flex-wrap content-center items-center gap-x-2 bg-sidebar px-2; border-bottom: var(--ui-rule-width) solid var(--color-line); }
-  @container (width < 32rem) { .changes-folders { --folder-head: 4.5rem; } }
+  .folder-head { @apply sticky top-0 z-20 flex h-(--folder-head) items-center gap-2 bg-sidebar px-2; border-bottom: var(--ui-rule-width) solid var(--color-line); }
   .changes-folders .fold-head { top: var(--folder-head); @apply bg-canvas; }
   .changes-folders .fold-head:hover { @apply bg-raised; }
   .changes-folders .fold-head[data-current] { @apply bg-selected; }
