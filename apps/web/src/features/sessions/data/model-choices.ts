@@ -78,14 +78,14 @@ export function useModelChoices({ grokAvailable, codexAvailable, claudeAvailable
       previewConfiguration: previewConfiguration(id),
       recommendedEffort: modelEfforts.get(id)?.recommended,
     }));
-    const names = provider === 'codex' || provider === 'claude';
-    if (names && namedModels.length) {
-      // The agent's default is one of its models, so it has no row of its own. Its value is the same while the list loads.
-      return namedModels.map((item) => !configuration && !remembered && item.modelId === catalogPreview?.current
-        ? { ...item, value: provider, modelId: undefined, keywords: [...item.keywords, 'default'] } : item);
-    }
-    return current && !current.newAgentSession && namedModels.length
-      ? namedModels : [{ value: provider, label: names ? agentProviderNames[provider] : `${agentProviderNames[provider]} default`, previewConfiguration: previewConfiguration() }, ...namedModels];
+    // What the agent uses without a choice. Its value is the same while the list loads, when it is the only row.
+    const unchosen = { value: provider, label: agentProviderNames[provider] };
+    if (!namedModels.length) return [{ ...unchosen, previewConfiguration: previewConfiguration() }];
+    if (configuration || remembered) return namedModels;
+    // An agent that does not say which model that is goes by its own name until it does.
+    if (catalogPreview?.defaultUnknown) return [{ ...unchosen, hidden: true }, ...namedModels];
+    return namedModels.map((item) => item.modelId === catalogPreview?.current
+      ? { ...item, value: provider, modelId: undefined, keywords: [...item.keywords, 'default'] } : item);
   }
 
   const groups: AgentChoices[] = [];

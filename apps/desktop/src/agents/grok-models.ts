@@ -42,16 +42,18 @@ export function grokModelState(meta: unknown) {
 /** What a draft can choose before a session exists. */
 export function grokPreview(meta: unknown, modelId?: string): Actions['listAgentModels']['result'] {
   const { current: reported, models } = grokModelState(meta);
-  const current = modelId ?? (reported && models.has(reported) ? reported : models.keys().next().value);
+  const known = modelId ?? (reported && models.has(reported) ? reported : undefined);
+  const current = known ?? models.keys().next().value;
   const effortsFor = (id: string) => {
     const model = models.get(id);
     if (!model?.efforts) return;
     const recommended = model.efforts.some(({ id: level }) => level === model.effort) ? model.effort! : model.efforts[0]!.id;
     return { options: model.efforts, recommended };
   };
-  const effort = current ? effortsFor(current) : undefined;
+  const effort = known ? effortsFor(known) : undefined;
   const catalog = actionSchemas.listAgentModels.result.safeParse({
     current,
+    ...(!known && { defaultUnknown: true }),
     options: [...models].map(([id, model]) => ({ id, name: model.name })),
     ...(effort && { effort: { current: effort.recommended, options: effort.options } }),
     planMode: false,

@@ -343,6 +343,8 @@ const agentModelConfigurationSchema = z.strictObject({
 });
 export type AgentModelConfiguration = z.infer<typeof agentModelConfigurationSchema>;
 const agentModelPreviewSchema = agentModelsSchema.extend({
+  /** The agent has not said which model it uses without a choice, so `current` is only the first listed. */
+  defaultUnknown: z.literal(true).optional(),
   /** Models that ask at Auto, where that differs from one model to the next. */
   modelsWithoutAuto: z.array(modelId).max(1024).optional(),
   modelEfforts: z.array(z.strictObject({

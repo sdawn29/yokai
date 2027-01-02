@@ -2,7 +2,7 @@
 
 ## Choose a model
 
-Open **Model** under the message box, or press Cmd+Shift+M. Every agent's models are in one list, under the agent's name. Search finds them by agent or model name. Choosing a model applies it at once.
+Open **Model** under the message box, or press Cmd+Shift+M. Every agent's models are in one list, under the agent's name. Search finds them by agent or model name. Choosing a model applies it at once. A new thread has the agent's own default selected. Cursor does not say which model that is, so the button reads **Cursor** until you choose one.
 
 Only agents that are set up and turned on are listed. **Add providers** opens Settings to add more. The list comes from your own account with each agent.
 

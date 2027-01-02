@@ -13,6 +13,8 @@ export interface PickerItem {
   label: string;
   detail?: string;
   keywords?: readonly string[];
+  /** Names the trigger while it is the value, and has no row to choose. */
+  hidden?: boolean;
 }
 
 export interface PickerGroup {
@@ -103,7 +105,7 @@ export function GroupedPicker({ label, hint, searchLabel, groups, value, onValue
   const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const found = groups.map((group) => ({ group, items: group.items.filter((item) => {
     const searchable = [group.label, item.label, item.detail, ...(item.keywords ?? [])].join(' ').toLowerCase();
-    return terms.every((term) => searchable.includes(term));
+    return !item.hidden && terms.every((term) => searchable.includes(term));
   }) })).filter(({ items }) => items.length);
 
   function changeOpen(next: boolean) {

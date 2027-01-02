@@ -17,6 +17,8 @@ test('only Grok Build reuses cached models while Codex checks the signed-in acco
   await openModels(page);
   await expectModel(page, 'Grok Build', 'Standard');
   await expectModel(page, 'Codex', 'Standard');
+  // Its default is one of these, with no row of its own.
+  assert.deepEqual(await modelRow(page, 'Grok Build').allInnerTexts(), ['Standard', 'Fast', 'Catalog only', 'Configurable']);
 
   const gate = path.join(profile, '.defer-catalogs');
   await writeFile(gate, '');

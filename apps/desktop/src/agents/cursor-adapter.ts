@@ -59,10 +59,11 @@ export function previewCursor(executable: string, workspace: string, signal: Abo
         ...model.configOptions ?? [],
       ]));
       const chosen = models.findIndex(({ value }) => value === modelId);
-      // Cursor does not say which model is its default, so the "Cursor default" choice offers no settings.
+      // Cursor does not say which model is its default, so no choice offers no settings.
       const current = models[Math.max(chosen, 0)]!.value;
       const catalog = actionSchemas.listAgentModels.result.safeParse({
         current,
+        ...(chosen < 0 && { defaultUnknown: true }),
         options: models.map(({ value, name }) => ({ id: value, name })),
         effort: configurations[chosen]?.effort?.choices,
         contextLength: configurations[chosen]?.contextLength?.choices,

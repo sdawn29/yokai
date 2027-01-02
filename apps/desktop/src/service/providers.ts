@@ -122,7 +122,9 @@ function readCachedCatalog(provider: ExternalAgentProvider, projectId?: string) 
 function cachedAgentCatalog(provider: ExternalAgentProvider, projectId?: string) {
   // The persisted cache is scoped to the executable and project, not the signed-in account.
   if (provider === 'codex') return;
-  return actionSchemas.listAgentModels.result.safeParse(readCachedCatalog(provider, projectId)).data;
+  const catalog = actionSchemas.listAgentModels.result.safeParse(readCachedCatalog(provider, projectId)).data;
+  // A Cursor list saved by an older Yokai does not say that its default is unknown.
+  return catalog && provider === 'cursor' ? { ...catalog, defaultUnknown: true as const } : catalog;
 }
 
 /** A project whose list has not been read yet starts from the one read outside any project. The agent checks the choice again. */
