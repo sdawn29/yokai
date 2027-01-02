@@ -43,8 +43,8 @@ export { HoverCard, HoverCardContent, HoverCardTrigger } from './hover-card/hove
 export { FileMention } from './file-mention';
 export { SlashMenu, SlashMenuChoices, SlashMenuInput } from './slash-menu/slash-menu';
 export type { SlashMenuChoice, SlashMenuField, SlashMenuFiles, SlashMenuGroup, SlashMenuItem } from './slash-menu/slash-menu';
-export { PickerChoices, PickerSlider, TabbedPicker } from './tabbed-picker/tabbed-picker';
-export type { PickerGroup, PickerItem } from './tabbed-picker/tabbed-picker';
+export { GroupedPicker } from './grouped-picker/grouped-picker';
+export type { PickerGroup, PickerItem, PickerSetting } from './grouped-picker/grouped-picker';
 export { ColorField } from './color-field/color-field';
 export { RangeSlider } from './range-slider/range-slider';
 export { Switch, SwitchRow } from './switch/switch';
@@ -53,7 +53,7 @@ export { EmptyState, PageGroup, PageHeading, StatusLabel } from './workbench/wor
 export {
   ArrowDownIcon, ArrowUpIcon, BlocksIcon, BrainIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon,
   CircleDashedIcon, CircleIcon, CircleXIcon, CollapseIcon, CommandIcon, ComposeIcon, CopyIcon, CornerDownLeftIcon, DiffIcon, EllipsisIcon, EraserIcon, ExpandIcon, FileTextIcon, ImageIcon, PaperclipIcon,
-  FolderAddIcon, FolderIcon, FolderOpenIcon, GhostIcon, GitlabIcon, GlobeIcon, UserIcon, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon,
+  FolderAddIcon, FolderIcon, FolderOpenIcon, ContextIcon, EffortIcon, GhostIcon, GitlabIcon, GlobeIcon, UserIcon, HouseIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon,
   PanelRightOpenIcon, PlusIcon, RedoIcon, RestartIcon, RetryIcon, SearchIcon, SettingsIcon, SlidersIcon, StopIcon, TerminalIcon, TitleIcon, TrashIcon, UndoIcon, FitWidthIcon, PhoneIcon, TabletIcon, WindowIcon, RotateIcon, PickElementIcon, ServerIcon, TreeViewIcon, TriangleAlertIcon,
   FoldAllIcon, PullIcon, PushIcon, UnfoldAllIcon, UnstashIcon, WrapIcon, WrenchIcon, XIcon,
   ExportIcon, MonitorIcon, MoonIcon, PlayIcon, SplitViewIcon, SunIcon, UnifiedViewIcon,

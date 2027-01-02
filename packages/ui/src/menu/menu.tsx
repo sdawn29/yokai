@@ -34,12 +34,13 @@ export interface ActionMenuItem {
   choices?: { value: string; options: readonly ActionMenuChoice[]; onChoose(value: string): void };
 }
 
-const popup = 'ui-overlay-surface ui-popup-motion ui-edge z-50 min-w-52 max-w-72 rounded-field p-1 shadow-overlay';
-const rowClass = 'flex min-h-control cursor-pointer items-center gap-2 rounded-control px-2 py-1 text-ui data-highlighted:bg-selected data-disabled:cursor-default data-disabled:text-subtle';
-const iconColumn = 'grid size-4 shrink-0 place-items-center';
+export const menuSurface = 'ui-overlay-surface ui-popup-motion ui-edge z-50 rounded-field shadow-overlay';
+const popup = `${menuSurface} min-w-52 max-w-72 p-1`;
+export const rowClass = 'flex min-h-control cursor-pointer items-center gap-2 rounded-control px-2 py-1 text-ui data-highlighted:bg-selected data-disabled:cursor-default data-disabled:text-subtle';
+export const iconColumn = 'grid size-4 shrink-0 place-items-center';
 
 /** The end of a chosen row. Not MenuItemIndicator: web.css pins that over the leading icon. */
-function Tick({ on }: { on: boolean }) {
+export function Tick({ on }: { on: boolean }) {
   return <span aria-hidden="true" className={`${iconColumn} text-ink`}>{on && <CheckIcon size={16} />}</span>;
 }
 

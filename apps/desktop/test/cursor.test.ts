@@ -208,14 +208,14 @@ test('Cursor models and their settings are read without opening a session or cho
   const catalog = await previewCursor(executable, workspace, signal);
   assert.deepEqual(catalog.options.map(({ id }) => id), ['standard', 'configurable']);
   // Which model Cursor would default to is unknown, so no settings are offered for it.
-  assert.deepEqual([catalog.current, catalog.effort, catalog.contextLength], ['standard', undefined, undefined]);
+  assert.deepEqual([catalog.current, catalog.defaultUnknown, catalog.effort, catalog.contextLength], ['standard', true, undefined, undefined]);
   assert.equal(catalog.planMode, false);
   // Effort levels, not the Thinking switch that shares their category.
   assert.deepEqual(catalog.modelEfforts, [{ modelId: 'configurable', recommended: 'medium',
     options: [{ id: 'medium', name: 'Medium' }, { id: 'high', name: 'High' }] }]);
   assert.deepEqual(catalog.modelContexts?.map(({ modelId, options }) => [modelId, options.map(({ id }) => id)]), [['configurable', ['200k', '1m']]]);
   const configurable = await previewCursor(executable, workspace, signal, 'configurable');
-  assert.equal(configurable.current, 'configurable');
+  assert.deepEqual([configurable.current, configurable.defaultUnknown], ['configurable', undefined]);
   assert.deepEqual(configurable.effort?.options.map(({ id }) => id), ['medium', 'high']);
   assert.deepEqual(configurable.contextLength?.options.map(({ id }) => id), ['200k', '1m']);
   await assert.rejects(access(path.join(workspace, '.session')));

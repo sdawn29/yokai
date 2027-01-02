@@ -3,18 +3,17 @@ import { z } from 'zod';
 import { actionSchemas, agentProviderNames, YokaiError } from '@yokai/workbench-contract';
 import type { AgentModels, AgentModelSettings } from '@yokai/workbench-contract';
 import { cursorAcp } from '../config/constants';
-import { agentEnvironment } from './executable';
 import { acpThread, modelConfiguration } from './acp-thread';
 import { probeAcp } from './acp-probe';
 import type { ToolRegistry } from './agent-tools';
 
 /** `trust` tells Cursor the folder is trusted, which it records. Cursor opens no session in any other folder. */
-export function launchCursor(executable: string, workspace: string, additionalRoots: readonly string[] = [], trust = false, review = false) {
+export function launchCursor(env: Record<string, string>, executable: string, workspace: string, additionalRoots: readonly string[] = [], trust = false, review = false) {
   const config = process.env[cursorAcp.configEnv];
   const folders = additionalRoots.flatMap((folder) => [cursorAcp.additionalRootFlag, folder]);
   return spawn(executable, [...(trust ? [cursorAcp.trustFlag] : []), ...(review ? cursorAcp.reviewArgs : []), ...folders, ...cursorAcp.args], {
     cwd: workspace,
-    env: { ...agentEnvironment(), ...(config && { [cursorAcp.configEnv]: config }) },
+    env: { ...env, ...(config && { [cursorAcp.configEnv]: config }) },
     stdio: ['pipe', 'pipe', 'ignore'],
   });
 }
@@ -24,7 +23,7 @@ export function cursorAgent(executable: string, workspace: string, additionalRoo
   modelsChanged: (models?: AgentModels) => void, initialModel?: string, tools?: ToolRegistry, initialSettings?: AgentModelSettings, review = false) {
   return acpThread({
     provider: 'cursor', workspace, additionalDirectories: additionalRoots, initialModel, initialSettings, modelsChanged, tools, review,
-    launch: () => launchCursor(executable, workspace, additionalRoots, true, review),
+    launch: (env) => launchCursor(env, executable, workspace, additionalRoots, true, review),
   });
 }
 
@@ -47,7 +46,7 @@ export function previewCursor(executable: string, workspace: string, signal: Abo
   const name = agentProviderNames.cursor;
   return probeAcp({
     name, signal, capabilities: cursorAcp.clientCapabilities,
-    launch: () => launchCursor(executable, workspace),
+    launch: (env) => launchCursor(env, executable, workspace),
     async read(agent) {
       const unreadable = () => new YokaiError('INVALID_OUTPUT', `${name} returned no readable model list. Check the CLI sign-in and version.`);
       const listed = availableModels.safeParse(await agent.request('cursor/list_available_models', {}));
@@ -60,10 +59,11 @@ export function previewCursor(executable: string, workspace: string, signal: Abo
         ...model.configOptions ?? [],
       ]));
       const chosen = models.findIndex(({ value }) => value === modelId);
-      // Cursor does not say which model is its default, so the "Cursor default" choice offers no settings.
+      // Cursor does not say which model is its default, so no choice offers no settings.
       const current = models[Math.max(chosen, 0)]!.value;
       const catalog = actionSchemas.listAgentModels.result.safeParse({
         current,
+        ...(chosen < 0 && { defaultUnknown: true }),
         options: models.map(({ value, name }) => ({ id: value, name })),
         effort: configurations[chosen]?.effort?.choices,
         contextLength: configurations[chosen]?.contextLength?.choices,

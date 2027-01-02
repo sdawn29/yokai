@@ -2,7 +2,6 @@ import { spawn } from 'node:child_process';
 import { z } from 'zod';
 import { YokaiError } from '@yokai/workbench-contract';
 import { acpLimits } from '../config/constants';
-import { agentEnvironment } from './executable';
 import { ContextWindowError, reportsContextOverflow } from './context-window';
 
 const envelope = z.object({
@@ -10,13 +9,13 @@ const envelope = z.object({
   params: z.unknown().optional(), result: z.unknown().optional(), error: z.object({ message: z.string() }).optional(),
 });
 
-export function codexRpc(executable: string, cwd: string, signal: AbortSignal, handlers?: {
+export function codexRpc(executable: string, cwd: string, signal: AbortSignal, env: Record<string, string>, handlers?: {
   notify(method: string, params: unknown): void;
   request(method: string, params: unknown): Promise<unknown>;
   disconnected(error: YokaiError): void;
 }) {
   signal.throwIfAborted();
-  const child = spawn(executable, ['app-server'], { cwd, env: agentEnvironment(), stdio: ['pipe', 'pipe', 'ignore'] });
+  const child = spawn(executable, ['app-server'], { cwd, env, stdio: ['pipe', 'pipe', 'ignore'] });
   const pending = new Map<number, { resolve(value: unknown): void; reject(error: YokaiError): void }>();
   let sequence = 0;
   let closed: YokaiError | undefined;

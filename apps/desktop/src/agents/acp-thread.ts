@@ -27,6 +27,7 @@ import { GrokWork } from './grok-work';
 import { CursorWork } from './cursor-work';
 import { CursorTurnDiff } from './cursor-diff';
 import { cursorToolView } from './cursor-tools';
+import { agentEnvironment } from './executable';
 
 type Acp = typeof import('@agentclientprotocol/sdk', { with: { "resolution-mode": "import" } });
 type AgentProcess = ChildProcessByStdio<Writable, Readable, null>;
@@ -132,7 +133,7 @@ async function permission(
   if (!hasDetails || allow.length !== 1 || !deny || !uniqueOptionIds) return reject;
 
   // These tools ask for themselves where they need to, so their calls are not asked about twice.
-  if (toolKind !== 'execute' && toolKind !== 'edit' && (active.browser || active.devServer) && (namesOwnCall(params.toolCall) || namesOwnCall({ name: mcpCall(rawInput) }))) {
+  if (toolKind !== 'execute' && toolKind !== 'edit' && (active.browser || active.devServer || active.threads) && (namesOwnCall(params.toolCall) || namesOwnCall({ name: mcpCall(rawInput) }))) {
     return { outcome: { outcome: 'selected', optionId: allow[0]!.optionId } };
   }
   const { details, kind } = approvalDetails(params.toolCall);
@@ -247,7 +248,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
   provider: 'grok' | 'cursor';
   workspace: string;
   additionalDirectories?: string[];
-  launch: () => AgentProcess;
+  launch: (env: Record<string, string>) => AgentProcess;
   modelsChanged?: (models?: AgentModels) => void;
   initialModel?: string;
   initialSettings?: AgentModelSettings;
@@ -295,7 +296,7 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
 
   function brief(): ContentBlock {
     briefed = sessionId;
-    return { type: 'text', text: yokaiContext({ agent: cursor ? 'Cursor' : 'Grok Build', visuals: Boolean(mcp), browser: Boolean(mcp && tools?.browser?.()), devServer: Boolean(mcp && tools?.devServer?.()),
+    return { type: 'text', text: yokaiContext({ agent: cursor ? 'Cursor' : 'Grok Build', visuals: Boolean(mcp), browser: Boolean(mcp && tools?.browser?.()), devServer: Boolean(mcp && tools?.devServer?.()), threads: Boolean(mcp && tools?.threads?.()),
       folders: [workspace, ...additionalDirectories] }) };
   }
 
@@ -480,8 +481,9 @@ export function acpThread({ provider, workspace, additionalDirectories = [], lau
 
   async function connect(resumeId?: string, fork?: { sessionId: string; promptIndex: number }) {
     const sdk = await import('@agentclientprotocol/sdk');
+    const env = await agentEnvironment();
     if (closed) throw new YokaiError('CANCELLED', `${name} session closed.`);
-    const process = launch();
+    const process = launch(env);
     child = process;
     process.on('error', () => close(new YokaiError('HOST_EXITED', `Could not launch ${name}.`)));
     process.once('exit', () => close());

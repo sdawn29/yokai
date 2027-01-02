@@ -22,6 +22,8 @@ interface Agent {
 interface Options {
   home: string;
   env: NodeJS.ProcessEnv;
+  /** Where programs are looked for, when that is more than `env` has. */
+  path?(): Promise<string>;
   fallbackDirectories?: readonly string[];
   agents(): Record<ExternalAgentProvider, Agent>;
   /** Where local model servers listen, or nothing while Yokai does not offer them. */
@@ -201,7 +203,7 @@ export class ProviderSetup {
     return this.start(provider, 'install', [], async (job) => {
       if (process.platform === 'win32') throw new YokaiError('FORBIDDEN', 'Yokai cannot run install scripts on Windows.');
       const { code } = await this.run('/bin/bash', ['-c', `set -o pipefail; ${this.installCommand(provider)}`], {
-        signal: job.controller.signal, ms: setupConfig.installMs, env: this.environment(),
+        signal: job.controller.signal, ms: setupConfig.installMs, env: await this.environment(),
       });
       if (code !== 0) {
         throw new YokaiError('INTERNAL', `The install script failed (exit ${code ?? 'signal'}). Run the command in a terminal to see why.`);
@@ -220,7 +222,7 @@ export class ProviderSetup {
       if (!agent.available) throw new YokaiError('NOT_FOUND', `${agentProviderNames[provider]} is not installed.`);
       const { code } = await this.run(agent.path, setupConfig.agents[provider].signIn, {
         // Some agents exit at once when their input is closed, so it stays open.
-        signal: job.controller.signal, ms: setupConfig.signInMs, env: this.environment(), input: true,
+        signal: job.controller.signal, ms: setupConfig.signInMs, env: await this.environment(), input: true,
       });
       if (code !== 0) {
         const command = `${externalProviderConfig[provider].defaultExecutable.at(-1)} ${setupConfig.agents[provider].signIn.filter((arg) => !arg.startsWith('-')).join(' ')}`;
@@ -238,7 +240,7 @@ export class ProviderSetup {
       const agent = this.options.agents()[provider];
       const name = agentProviderNames[provider];
       if (!agent.available || agent.custom) throw new YokaiError('FORBIDDEN', `Yokai cannot update this ${name} executable.`);
-      const env = this.environment();
+      const env = await this.environment();
       const prefix = this.npmPrefix(agent.path);
       // An npm install updates in the folder it came from, not in npm's current default.
       if (prefix) env.npm_config_prefix = prefix;
@@ -340,8 +342,9 @@ export class ProviderSetup {
     const running = this.reading.get(provider);
     if (running && !fresh) return running;
     const read = (async (): Promise<Report> => {
+      const env = await this.environment();
       const ask = (args: readonly string[]) => this.run(executable, args, {
-        signal: this.closing.signal, ms: setupConfig.statusMs, env: this.environment(),
+        signal: this.closing.signal, ms: setupConfig.statusMs, env,
       }).catch(() => undefined);
       const [version, status] = await Promise.all([ask(['--version']), ask(setupConfig.agents[provider].status)]);
       const report: Report = {
@@ -366,7 +369,7 @@ export class ProviderSetup {
     }
   }
 
-  private environment() {
+  private async environment() {
     const { env } = this.options;
     const environment: Record<string, string> = {};
     for (const key of [...setupConfig.environment, 'GROK_HOME', 'CURSOR_CONFIG_DIR']) {
@@ -376,7 +379,7 @@ export class ProviderSetup {
     environment.HOME = this.options.home;
     // Claude Code needs it to find its own sign-in in the macOS Keychain.
     environment.USER = userInfo().username;
-    environment.PATH = [...(env.PATH ?? '').split(path.delimiter).filter(Boolean),
+    environment.PATH = [...(await this.options.path?.() ?? env.PATH ?? '').split(path.delimiter).filter(Boolean),
       ...(this.options.fallbackDirectories ?? setupConfig.fallbackDirectories), ...setupConfig.systemDirectories].join(path.delimiter);
     // The Codex script and updater would otherwise wait at a question nobody can see.
     environment.CODEX_NON_INTERACTIVE = '1';

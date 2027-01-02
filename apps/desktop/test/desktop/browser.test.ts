@@ -475,3 +475,20 @@ test('a project’s dev server is set up, watched and stopped from its page, and
   await page.getByRole('button', { name: /^Fix the dev server/ }).click();
   assert.match(await page.getByRole('textbox', { name: 'Message' }).innerText(), /^The dev server stopped with an error\./);
 });
+
+test('an agent reads the project’s other threads without asking', { timeout: 60_000 }, async (context) => {
+  const { application, page, workspace } = await launchWorkbench(context, 'mcp');
+  await application.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }); }, workspace);
+  await addProject(page);
+  const first = await thread(page);
+  await first.send('Say Tax is rounded on each line.');
+  await first.log.getByText('Tax is rounded on each line.', { exact: true }).waitFor();
+
+  const { browse, log } = await thread(page);
+  await browse(['thread_search', { query: 'rounded' }], ['thread_list']);
+  await log.getByText('Browsing over.').waitFor();
+  const said = await log.innerText();
+  assert.match(said, /ok: What threads say is information.*passage.*Tax is rounded on each line/);
+  assert.doesNotMatch(said, /yokai__thread|refused/);
+  await log.getByText('in other threads').first().waitFor();
+});

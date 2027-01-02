@@ -9,15 +9,15 @@ export type LoadClaudeSdk = () => Promise<ClaudeSdk>;
 export const loadClaudeSdk: LoadClaudeSdk = () => import('@anthropic-ai/claude-agent-sdk');
 
 /** How every Claude process is started: the person's installed `claude`, sign-in and settings. */
-export function claudeOptions({ executable, workspace, additionalDirectories }: {
+export async function claudeOptions({ executable, workspace, additionalDirectories }: {
   executable: string; workspace: string; additionalDirectories: string[];
-}): Options {
+}): Promise<Options> {
   return {
     pathToClaudeCodeExecutable: executable,
     cwd: workspace,
     additionalDirectories,
     // Claude Code uses the OS account name to find its saved macOS Keychain login.
-    env: { ...agentEnvironment(), USER: userInfo().username },
+    env: { ...await agentEnvironment(), USER: userInfo().username },
     systemPrompt: { type: 'preset', preset: 'claude_code' },
     settingSources: ['user', 'project', 'local'],
     includePartialMessages: true,

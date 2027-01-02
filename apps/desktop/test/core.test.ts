@@ -27,6 +27,7 @@ import { codexEvents } from '../src/agents/codex-events';
 import { CodexWork, terminal } from '../src/agents/codex-work';
 import { acpThread } from '../src/agents/acp-thread';
 import { grokAgent, previewGrok } from '../src/agents/grok-adapter';
+import { grokPreview } from '../src/agents/grok-models';
 import { questionsFromForm } from '../src/agents/agent-questions';
 import { promptWithTranscript } from '../src/agents/transcript-context';
 import { approvalDetails } from '../src/agents/approval-details';
@@ -1225,6 +1226,13 @@ test('Grok Build lists named models from the handshake, needs a sign-in and stop
     { id: 'catalog-only', name: 'Catalog only' }, { id: 'configurable', name: 'Configurable' },
   ]);
   assert.equal(preview.current, 'standard');
+  assert.equal(preview.defaultUnknown, undefined);
+  // A default that is missing, or is not in the list, is not guessed, and neither is its effort.
+  const availableModels = [{ modelId: 'first', _meta: { reasoningEffort: 'low', reasoningEfforts: [{ value: 'low' }] } }, { modelId: 'second' }];
+  for (const currentModelId of [undefined, 'gone']) {
+    const unknown = grokPreview({ currentModelId, availableModels });
+    assert.deepEqual([unknown.current, unknown.defaultUnknown, unknown.effort], ['first', true, undefined]);
+  }
   assert.deepEqual([preview.planMode, preview.asksAt], [false, undefined]);
   const levels = [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }];
   assert.deepEqual(modelSettingsFromCatalog(preview, 'configurable')?.effort, { current: 'low', options: levels });

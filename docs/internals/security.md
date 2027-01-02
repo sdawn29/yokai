@@ -6,7 +6,7 @@ Only the host configures [MCP servers](mcp.md). A stdio server is trusted execut
 
 A server's [MCP App](mcp.md#mcp-apps) is that server's code, drawn in a sandboxed frame. It has no preload bridge and cannot read the workbench. It may load from and send to the domains its server declares, including the arguments and result of its call, and Yokai does not ask about them separately: enabling the server is the trust decision. Only `https` and `wss` domain names are accepted. The app's page starts with a policy naming those domains, under a wider header policy, and the desktop app lets network requests out of that frame alone. The frame cannot move to another server's origin. Those requests are sent as `Yokai/<version>`.
 
-To find local programs, the service runs the person's login shell once, interactively, which runs their shell profile as opening a terminal does. It keeps only `PATH`, gives up after five seconds and ends what the shell started.
+To find local programs, the service runs the person's login shell once, interactively, which runs their shell profile as opening a terminal does. It keeps only `PATH`, which agents, MCP servers, dev servers and Git tools are given, gives up after five seconds and ends what the shell started.
 
 Threats: malicious MCP servers, prompt injection in external content, leaked credentials, unsafe shell commands, unauthorized writes and compromised dependencies.
 
@@ -280,6 +280,17 @@ Mermaid styles its drawing inline, which the workbench's policy refuses. It runs
 A page an agent sends to `show_html` is untrusted code, and it runs. It is written into `visual.html` in a frame sandboxed to `allow-scripts` alone, so it has an origin of its own: it cannot read the workbench, its storage or the preload bridge. Its policy loads nothing (`default-src 'none'`, with inline script and style and `data:` pictures and fonts), main refuses to navigate the frame anywhere but the app's two frame pages, DNS prefetching is off, and WebRTC's connection objects are removed and its UDP held to a proxy. Those last two are measures, not a guarantee: a page determined to signal out through a channel the policy does not cover may find one, so treat what a page is given as something it could leak. It can use the processor and memory while its turn is on screen, and, once the person has clicked or typed in it, for as long as its thread is open (the page reports that itself, so it can claim it); no limit is placed on that. The expanded view uses the same sandboxed frame. The workbench checks the sending window before accepting a height update or a request to close that page’s modal. A page can also ask to put text in the message box (`yokai.ask`). The text is cut to 2,000 characters, appended to the draft and never sent, so the person reads it first; it is still untrusted text that a person could send without reading. A link a page clicks, and a script error it raises, are sent to the workbench as messages from that frame. Only an http or https address without credentials is accepted, it is shown in full, and it opens in the system browser only after the person presses **Open in browser**. Error text is shown as plain text, cut to 300 characters. The tool asks for no approval, since it changes only the thread.
 
 A picture in the thread's folders is read by the service under the file preview rules. A picture on the web is fetched only when **Load picture** is pressed, after its address is shown, because an address can carry what an agent has read. The service fetches it without cookies, over https, up to 8 MiB, following at most three redirects, and refuses loopback and private network addresses. A name that changes its address between that check and the request is not guarded against.
+
+## Other threads
+
+The `thread_` tools let an agent read the other threads of its project.
+
+- **Nothing is asked,** at any access level. What an agent reads goes to its provider, also from threads held with another provider's agent, and with any secret in a message. The reply shows each call.
+- **The service takes the project from the thread that asks.** A thread of another project, a deleted one and one that never was get the same answer. Threads of paired Macs are not included.
+- **A thread cannot read itself.** After a change of agent the earlier conversation is given only through **Include it**.
+- **Nothing is changed.** There is no tool to start, write in, rename or delete a thread.
+- What a thread says is marked as information, not instructions, which a model may still disregard. A page one agent read can reach another through a reply.
+- It is not a barrier. An agent that may run commands can read Yokai's database as any program of the person can.
 
 ## Web pages
 

@@ -13,6 +13,7 @@ import { codexEvents } from './codex-events';
 import { codexLimits } from './codex-usage';
 import { CodexWork, terminal } from './codex-work';
 import { ContextWindowError, reportsContextOverflow } from './context-window';
+import { agentEnvironment } from './executable';
 
 const id = z.string().min(1).max(256);
 const record = z.record(z.string(), z.unknown());
@@ -179,7 +180,9 @@ export function codexAgent(executable: string, workspace: string, additionalDire
   }
 
   async function connect(resumeId?: string, lastTurnId?: string) {
-    const server = codexRpc(executable, workspace, lifetime.signal, { notify, request, disconnected: disconnect });
+    const env = await agentEnvironment();
+    if (lifetime.signal.aborted) throw new YokaiError('CANCELLED', 'Codex connection cancelled.');
+    const server = codexRpc(executable, workspace, lifetime.signal, env, { notify, request, disconnected: disconnect });
     rpc = server;
     try {
       await server.initialize();
@@ -199,7 +202,7 @@ export function codexAgent(executable: string, workspace: string, additionalDire
       const response = await server.request(method, {
         ...(resumeId ? { threadId: resumeId, excludeTurns: true } : { model: selection.current, ephemeral }),
         ...(lastTurnId && { lastTurnId, deferGoalContinuation: true }),
-        ...(!ephemeral && { developerInstructions: yokaiContext({ agent: 'Codex', visuals: Boolean(bridge), browser: Boolean(bridge && tools?.browser?.()), devServer: Boolean(bridge && tools?.devServer?.()), folders: roots }) }),
+        ...(!ephemeral && { developerInstructions: yokaiContext({ agent: 'Codex', visuals: Boolean(bridge), browser: Boolean(bridge && tools?.browser?.()), devServer: Boolean(bridge && tools?.devServer?.()), threads: Boolean(bridge && tools?.threads?.()), folders: roots }) }),
         cwd: workspace, runtimeWorkspaceRoots: roots, sandbox: 'read-only', approvalPolicy: 'on-request', approvalsReviewer: 'user', config,
       }, threadResponse);
       const confirmed = response.runtimeWorkspaceRoots ?? [response.cwd];

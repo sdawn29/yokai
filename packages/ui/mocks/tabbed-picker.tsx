@@ -1,3 +1,4 @@
+// The model picker before the grouped list. Only older mocks draw it.
 import { useEffect, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@ui-sdk/react/command';
@@ -5,11 +6,11 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/r
 import { Radio, RadioGroup } from '@ui-sdk/react/radio';
 import { Slider, SliderControl, SliderThumb, SliderTrack } from '@ui-sdk/react/slider';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
-import { CheckIcon, SearchIcon, SlidersIcon } from '../icons';
-import { Keycaps } from '../keycaps/keycaps';
-import { Tooltip } from '../tooltip/tooltip';
-import { pickerFocus } from '../sheet';
-import { Hinted } from '../tooltip/tooltip';
+import { CheckIcon, SearchIcon, SlidersIcon } from '../src/icons';
+import { Keycaps } from '../src/keycaps/keycaps';
+import { Tooltip } from '../src/tooltip/tooltip';
+import { pickerFocus } from '../src/sheet';
+import { Hinted } from '../src/tooltip/tooltip';
 
 export interface PickerItem {
   value: string;

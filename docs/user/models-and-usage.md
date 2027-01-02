@@ -2,11 +2,11 @@
 
 ## Choose a model
 
-Open **Model** under the message box, or press Cmd+Shift+M. Agents are on the left and the chosen agent's models on the right. Search covers every agent.
+Open **Model** under the message box, or press Cmd+Shift+M. Every agent's models are in one list, under the agent's name. Search finds them by agent or model name. Choosing a model applies it at once. A new thread has the agent's own default selected. Cursor does not say which model that is, so the button reads **Cursor** until you choose one.
 
 Only agents that are set up and turned on are listed. **Add providers** opens Settings to add more. The list comes from your own account with each agent.
 
-A model with settings shows them beside the list. **Effort** sets how hard it thinks, lowest first. **Context** sets how much it reads, when the agent offers it. Choose **Use model** to apply.
+Under the list are the settings of the model you chose, when it has any. **Effort** sets how hard it thinks. **Context** sets how much it reads, when the agent offers it. Each shows its level and opens the others, which apply at once. A level stays blank when the agent has not said which it uses. Choosing another model starts at that model's own levels.
 
 Set the model and effort new threads start with in **Settings → New threads**.
 

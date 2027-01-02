@@ -1,7 +1,8 @@
 import { browserTools } from './browser-tools';
 import { devServerTools } from './dev-server-tools';
+import { threadTools } from './thread-tools';
 
-const names = [...browserTools, ...devServerTools].map(({ name }) => name.replaceAll('_', '[ _]')).join('|');
+const names = [...browserTools, ...devServerTools, ...threadTools].map(({ name }) => name.replaceAll('_', '[ _]')).join('|');
 /** How agents name a call to one of these: `yokai · browser_open`, `mcp__yokai__browser_open`, `yokai: browser_open`. */
 const ownCall = new RegExp(`^(?:mcp__)?yokai(?:__| · |: |[./-])(?:${names})$`, 'i');
 

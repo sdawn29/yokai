@@ -16,6 +16,8 @@ export interface FakeAccount {
   commands?: object[];
   /** What `resolveSettings` reports as in force. */
   settings?: object;
+  /** What the running session says it uses. Without it the call fails, as on a Claude Code that lacks it. */
+  applied?: object;
   stopFails?: boolean;
   /** A Claude Code too old to be given a tool server. */
   refusesTools?: boolean;
@@ -59,6 +61,10 @@ export function fakeClaudeSdk(account: FakeAccount = {}) {
       async initializationResult() {
         if (account.refusesTools && options.mcpServers) throw new Error('This Claude Code is too old to read MCP servers over stdin.');
         return { models, commands: account.commands ?? [] };
+      },
+      async getSettings() {
+        if (!account.applied) throw new Error('unsupported');
+        return { effective: {}, applied: account.applied };
       },
       async setModel(model?: string) { record.calls.push(`setModel:${model}`); },
       async applyFlagSettings(settings: object) { record.calls.push(`flags:${JSON.stringify(settings)}`); },

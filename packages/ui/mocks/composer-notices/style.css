@@ -1,0 +1,8 @@
+/* The app's own stylesheet, so tokens, rows and cards are the real ones. */
+@import "../../../../apps/web/src/app/style.css";
+@source ".";
+@source "../../../../apps/web/src/features/sessions/components/composer-status.tsx";
+@source "../../../../apps/web/src/features/sessions/components/plan-steps.tsx";
+@source "../../../../apps/web/src/features/sessions/components/conversation-bubbles.tsx";
+
+body { margin: 0; }

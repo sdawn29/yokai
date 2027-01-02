@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
-import { launchWorkbench, chooseEffort } from './workbench';
+import { launchWorkbench, chooseEffort, modelRow } from './workbench';
 
 test('an idle thread switches agents and keeps its workspace, transcript, and turn ownership', { timeout: 45_000 }, async (context) => {
   const { application, page } = await launchWorkbench(context, true, true);
@@ -16,8 +16,7 @@ test('an idle thread switches agents and keeps its workspace, transcript, and tu
   const composer = page.getByRole('textbox', { name: 'Message' });
   async function choose(agent: string, model: string) {
     await button('Model').click();
-    await page.getByRole('tab', { name: agent, exact: true }).click();
-    await page.getByRole('option', { name: model, exact: true }).click();
+    await modelRow(page, agent, model).click();
     await button('Model').getByText(model, { exact: true }).waitFor();
   }
   async function send(prompt: string) {
@@ -34,11 +33,8 @@ test('an idle thread switches agents and keeps its workspace, transcript, and tu
 
   await composer.fill('workspace');
   await button('Model').click();
-  await page.getByRole('tab', { name: 'Codex', exact: true }).click();
-  await page.getByText('Switching agent starts a fresh session.', { exact: true }).waitFor();
-  await page.getByRole('option', { name: 'Fast', exact: true }).click();
-  await chooseEffort(page.getByRole('slider', { name: 'Effort', exact: true }), 'Medium');
-  await button('Use model').and(page.locator(':enabled')).press('Enter');
+  await modelRow(page, 'Codex', 'Fast').click();
+  await chooseEffort(page, 'Medium');
   await page.getByText('Codex has not seen this conversation.', { exact: true }).waitFor();
   await button('Include this conversation').click();
   await page.getByText('Codex gets this conversation with your next message.', { exact: true }).waitFor();
@@ -77,9 +73,7 @@ test('an idle thread switches agents and keeps its workspace, transcript, and tu
   assert.equal(await log.getByRole('article').count(), 4);
 
   await button('Model').click();
-  await page.getByRole('tab', { name: 'Codex', exact: true }).click();
-  await page.getByRole('option', { name: 'Fast', exact: true }).click();
-  await button('Use model').and(page.locator(':enabled')).press('Enter');
+  await modelRow(page, 'Codex', 'Fast').click();
   await button('Include this conversation').click();
   await send('Carry on');
   await log.getByText('Conversation included', { exact: true }).waitFor();
@@ -211,13 +205,8 @@ test('Home scopes threads to a whole project and supports the unified model pick
     : composer.getByRole(label === 'Model' ? 'button' : 'combobox', { name: label, exact: true });
   async function choose(label: string, value: string) {
     await select(label).click();
-    if (label === 'Model') {
-      const tab = value === 'Mock agent' ? 'Mock' : 'Codex';
-      await page.getByRole('tab', { name: tab, exact: true }).click();
-    }
     // A project's row also says how many folders it has.
-    await (label === 'Project' ? page.getByRole('option', { name: new RegExp(`^${value}`) }) : page.getByRole('option', { name: value, exact: true })).click();
-    if (label === 'Model' && value !== 'Mock agent') await button('Use model').and(page.locator(':enabled')).click();
+    await (label === 'Model' ? modelRow(page, value === 'Mock agent' ? 'Mock' : 'Codex', value) : label === 'Project' ? page.getByRole('option', { name: new RegExp(`^${value}`) }) : page.getByRole('option', { name: value, exact: true })).click();
   }
   const message = composer.getByRole('textbox', { name: 'Message' });
   await select('Project').getByText(projectName).waitFor();
@@ -379,8 +368,8 @@ test('the model picker lists only providers that can answer and leads to adding 
   const model = page.getByRole('button', { name: 'Model', exact: true });
   // With nothing set up there is still a way in, to where more are added.
   await model.click();
-  const agents = page.getByRole('tablist', { name: 'Agents' }).getByRole('tab');
-  assert.deepEqual(await agents.evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute('aria-label'))), ['Mock']);
+  const rows = page.getByRole('dialog', { name: 'Model' }).getByRole('option');
+  assert.deepEqual(await rows.evaluateAll((options) => options.map((option) => option.textContent)), ['Mock agent']);
   await page.getByRole('dialog', { name: 'Model' }).getByRole('link', { name: 'Add providers' }).click();
   await page.getByRole('heading', { name: 'Providers', level: 1 }).waitFor();
 });
@@ -393,8 +382,7 @@ test('a thread with no project starts in a folder of its own, removed with it wh
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('New thread').click();
   await button('Model').click();
-  await page.getByRole('tab', { name: 'Codex', exact: true }).click();
-  await page.getByRole('option', { name: 'Fast', exact: true }).click();
+  await modelRow(page, 'Codex', 'Fast').click();
   await page.keyboard.press('Escape');
   await page.getByRole('textbox', { name: 'Message' }).fill('workspace');
   await button('Send message').click();
@@ -428,9 +416,7 @@ test('a long conversation is summarized for a new agent, and nothing is sent unt
 
   await page.getByRole('link', { name: /Long checkout talk/ }).click();
   await button('Model').click();
-  await page.getByRole('tab', { name: 'Codex', exact: true }).click();
-  await page.getByRole('option', { name: 'Fast', exact: true }).click();
-  await button('Use model').and(page.locator(':enabled')).press('Enter');
+  await modelRow(page, 'Codex', 'Fast').click();
   await button('Include this conversation').click();
   await button('What is sent').click();
   const details = page.getByRole('dialog', { name: 'Sent to Codex' });

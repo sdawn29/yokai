@@ -22,7 +22,7 @@ A project server with the same name replaces a machine server for that project. 
 
 ## Runtime
 
-The Node service uses `@modelcontextprotocol/sdk` 1.32.2. See the [SDK client guide](https://github.com/modelcontextprotocol/typescript-sdk/blob/v1.x/docs/client.md), [MCP transports](https://modelcontextprotocol.io/specification/latest/basic/transports), [authorization](https://modelcontextprotocol.io/specification/latest/basic/authorization) and [tools](https://modelcontextprotocol.io/specification/latest/server/tools). The versioned configuration is stored in the service profile as `mcp-servers.json`. Treat the profile as trusted executable configuration and manage entries through the app.
+The Node service uses `@modelcontextprotocol/sdk` 1.32.3. See the [SDK client guide](https://github.com/modelcontextprotocol/typescript-sdk/blob/v1.x/docs/client.md), [MCP transports](https://modelcontextprotocol.io/specification/latest/basic/transports), [authorization](https://modelcontextprotocol.io/specification/latest/basic/authorization) and [tools](https://modelcontextprotocol.io/specification/latest/server/tools). The versioned configuration is stored in the service profile as `mcp-servers.json`. Treat the profile as trusted executable configuration and manage entries through the app.
 
 Each provider session gets its own upstream clients. Claude, Codex and HTTP-capable ACP agents use the session's authenticated loopback bridge. Native adapters use the registry directly when enabled. Tool names are namespaced. The service checks arguments, asks for each invocation and resolves the approved tool again before dispatch. Tool descriptions, results and read-only annotations are untrusted. Browser tools and HTML previews retain their own policies.
 
@@ -30,7 +30,7 @@ Local catalogs are cached in memory by configuration and project. A warm single-
 
 A session refreshes an expired sign-in by itself. It never registers a client or opens the browser, so when the refresh is refused, someone has to sign in again.
 
-When a server without headers refuses a connection or a call for want of a sign-in, a thread says so in the status line above its message box, with **Sign in**. A paired device is told to sign in on the host Mac. This is known once something has tried the server, such as an agent session or **Test connection**. After a server is added, changed, switched, tested, removed or signed in to, Yokai closes idle agent sessions so that they reconnect with the new tools, and closes a busy one when its turn ends. A thread in Plan or Q&A mode, with background work running or with no saved session keeps its tools until a new agent session.
+When a server without headers refuses a connection or a call for want of a sign-in, a thread says so in the status card above its message box, with **Sign in**. A paired device is told to sign in on the host Mac. This is known once something has tried the server, such as an agent session or **Test connection**. After a server is added, changed, switched, tested, removed or signed in to, Yokai closes idle agent sessions so that they reconnect with the new tools, and closes a busy one when its turn ends. A thread in Plan or Q&A mode, with background work running or with no saved session keeps its tools until a new agent session.
 
 ## MCP Apps
 

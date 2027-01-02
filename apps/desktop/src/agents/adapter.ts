@@ -1,6 +1,6 @@
 import type { McpApp } from '@yokai/workbench-contract';
 import { agentActivityLimits } from '@yokai/workbench-contract';
-import type { AccessLevel, AgentTurn, AgentAnswer, AgentAttachment, AgentCommand, AgentQuestion, AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, AgentUsage, AgentWork, DevServerState, MockScenario, PlanLimits, ApprovalView } from '@yokai/workbench-contract';
+import type { AccessLevel, AgentSession, AgentTurn, AgentAnswer, AgentAttachment, AgentCommand, AgentQuestion, AgentModels, AgentModelSettings, AgentPlanStep, AgentToolCall, AgentUsage, AgentWork, DevServerState, MockScenario, PlanLimits, ApprovalView } from '@yokai/workbench-contract';
 
 import type { BrowseAction, BrowseResult } from '../shared/browse';
 import type { ApprovalSubject } from './access';
@@ -40,10 +40,19 @@ export interface TurnDevServer {
   /** Refuses when the saved command is no longer the one that was approved. */
   start(command: string, signal: AbortSignal): Promise<DevServerReport>;
 }
+/** The other threads of the same project. */
+export interface TurnThreads {
+  /** The thread that asks. */
+  own: string;
+  others(): readonly AgentSession[];
+  search(query: string): { id: string; snippet: string }[];
+}
+
 export interface TurnContext {
   signal: AbortSignal;
   browser?: TurnBrowser;
   devServer?: TurnDevServer;
+  threads?: TurnThreads;
   recordTurnId?(id: string): void;
   enableSteering?(steer: (prompt: string) => Promise<void>): void;
   emitText(chunk: string): void;

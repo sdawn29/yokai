@@ -87,7 +87,6 @@ test('project threads and interrupted approvals survive a desktop restart', { ti
 
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
   await page.getByRole('button', { name: 'Model', exact: true }).click();
-  await page.getByRole('tab', { name: 'Mock', exact: true }).click();
   await page.getByRole('option', { name: 'Mock agent', exact: true }).click();
   await page.getByRole('textbox', { name: 'Message' }).fill('Persist this reply');
   await page.getByRole('button', { name: 'Send message' }).click();

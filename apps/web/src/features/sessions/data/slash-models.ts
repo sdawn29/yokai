@@ -13,11 +13,11 @@ export interface SlashModel {
 export function slashModels(groups: readonly AgentChoices[], current: string): SlashModel[] {
   const all = groups.flatMap(({ provider, items }) => {
     const label = agentProviderNames[provider];
-    return items.map((item) => ({ value: item.value, label: item.label, provider: label, selected: item.value === current }));
+    return items.filter(({ hidden }) => !hidden).map((item) => ({ value: item.value, label: item.label, provider: label, selected: item.value === current }));
   });
   // The agent in use comes first, so the current model is in view.
-  const index = all.findIndex(({ selected }) => selected);
-  const provider = all[index]?.provider;
+  const using = groups.find(({ items }) => items.some(({ value }) => value === current))?.provider;
+  const provider = using && agentProviderNames[using];
   return provider ? [...all.filter((model) => model.provider === provider), ...all.filter((model) => model.provider !== provider)] : all;
 }
 

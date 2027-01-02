@@ -26,7 +26,7 @@ async function start(context: TestContext) {
   }, workspace);
   await addProject(page, 'Shop');
   await page.getByRole('button', { name: 'New thread', exact: true }).click();
-  await page.getByRole('button', { name: 'Model', exact: true }).getByText('Claude Code default', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Model', exact: true }).getByText('Sonnet', { exact: true }).waitFor();
   const message = page.getByRole('textbox', { name: 'Message' });
   await message.fill('Hello');
   await message.press('Enter');

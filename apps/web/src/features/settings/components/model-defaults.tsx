@@ -28,7 +28,8 @@ export function ModelDefaults() {
 
   const rows = externalAgentProvider.options.filter((provider) => available[provider]).map((provider): SettingRow => {
     const catalog = agentCatalogs[provider];
-    const chosen = models[provider];
+    // Claude Code's own default row, which could be chosen before, is the same as no choice.
+    const chosen = models[provider]?.modelId === 'default' ? undefined : models[provider];
     const name = agentProviderNames[provider];
     const efforts = chosen && (catalog?.modelEfforts.find(({ modelId }) => modelId === chosen.modelId)?.options
       ?? (catalog?.current === chosen.modelId ? catalog.effort?.options : undefined));
@@ -42,7 +43,7 @@ export function ModelDefaults() {
           options={[{ value: none, label: 'Agent default' }, ...listed,
             ...(chosen && !listed.some(({ value }) => value === chosen.modelId) ? [{ value: chosen.modelId, label: chosen.modelId }] : [])]}
           onChange={(value) => choose(provider, value === none ? undefined : value)} />
-        {chosen && efforts && <Choice label={`${name} effort`} value={chosen.effort ?? none}
+        {chosen && efforts && <Choice label={`${name} effort`} value={efforts.some(({ id }) => id === chosen.effort) ? chosen.effort! : none}
           options={[{ value: none, label: 'Default effort' }, ...efforts.map(({ id, name }) => ({ value: id, label: name }))]}
           onChange={(value) => choose(provider, chosen.modelId, value === none ? undefined : value)} />}
       </div>,

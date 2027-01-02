@@ -4,20 +4,22 @@ import { YokaiError } from '@yokai/workbench-contract';
 import type { ClientCapabilities, ClientContext, InitializeResponse } from '@agentclientprotocol/sdk' with { "resolution-mode": "import" };
 import { acpLimits } from '../config/constants';
 import { terminateAcpProcess } from './acp-thread';
+import { agentEnvironment } from './executable';
 
 type Acp = typeof import('@agentclientprotocol/sdk', { with: { "resolution-mode": "import" } });
 
 /** A short-lived connection for reading what an ACP agent offers, outside any thread. */
 export async function probeAcp<T>({ name, launch, signal, capabilities = {}, read }: {
   name: string;
-  launch: () => ChildProcessByStdio<Writable, Readable, null>;
+  launch: (env: Record<string, string>) => ChildProcessByStdio<Writable, Readable, null>;
   signal: AbortSignal;
   capabilities?: ClientCapabilities;
   read: (agent: ClientContext, initialized: InitializeResponse, sdk: Acp) => T | Promise<T>;
 }): Promise<T> {
   const sdk = await import('@agentclientprotocol/sdk');
+  const env = await agentEnvironment();
   if (signal.aborted) throw new YokaiError('CANCELLED', 'Model discovery was cancelled.');
-  const process = launch();
+  const process = launch(env);
   const connection = sdk.client({ name: 'yokai' }).connect(sdk.ndJsonStream(
     Writable.toWeb(process.stdin), Readable.toWeb(process.stdout) as unknown as ReadableStream<Uint8Array>,
     { maxMessageBytes: acpLimits.maxMessageBytes },

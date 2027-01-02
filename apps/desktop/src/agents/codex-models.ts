@@ -3,6 +3,7 @@ import { actionSchemas, agentModelsSchema, YokaiError } from '@yokai/workbench-c
 import type { AccessLevel, AgentModelSettings, AgentModels } from '@yokai/workbench-contract';
 import { codexRpc } from './codex-rpc';
 import type { CodexRpc } from './codex-rpc';
+import { agentEnvironment } from './executable';
 
 const id = z.string().min(1).max(256);
 const model = z.object({
@@ -58,7 +59,7 @@ export async function codexModels(rpc: CodexRpc, cwd: string) {
 }
 
 export async function previewCodex(executable: string, cwd: string, signal: AbortSignal, modelId?: string) {
-  const rpc = codexRpc(executable, cwd, signal);
+  const rpc = codexRpc(executable, cwd, signal, await agentEnvironment());
   try {
     await rpc.initialize();
     const catalog = await codexModels(rpc, cwd);

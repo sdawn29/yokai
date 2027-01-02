@@ -18,7 +18,7 @@ Yokai looks for `~/.local/bin/claude`. Choose another copy in Settings, or start
 
 Yokai drives your installed `claude` through Anthropic's Agent SDK. Claude Code keeps its own account, settings, project files, tools and allow rules.
 
-- Choose **Default** to use the model Claude Code is configured for.
+- A new thread starts on the model Claude Code is configured for, unless you chose one under **Model by agent** in Settings. The model picker lists it under its own name, with no separate default.
 - The permission mode comes from the thread's [access level](access-levels.md) and Plan mode, not from `defaultMode` in your Claude settings.
 - Auto is offered on models that support it. In Auto, Claude Code runs some things without asking.
 - Its questions arrive as a card. **Something else** takes your own answer.

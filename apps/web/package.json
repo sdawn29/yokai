@@ -10,16 +10,16 @@
   },
   "dependencies": {
     "@pierre/words": "0.3.0",
-    "@tanstack/react-query": "5.108.4",
-    "@tanstack/react-router": "1.171.0",
-    "@tanstack/react-virtual": "3.15.3",
+    "@tanstack/react-query": "5.109.0",
+    "@tanstack/react-router": "1.172.1",
+    "@tanstack/react-virtual": "3.15.7",
     "@ui-sdk/core": "0.1.0-beta.26",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/addon-search": "0.16.0",
     "@xterm/xterm": "6.0.0",
     "@yokai/ui": "workspace:*",
     "@yokai/workbench-contract": "workspace:*",
-    "hast-util-from-html": "2.0.3",
+    "hast-util-from-html": "2.1.0",
     "hast-util-sanitize": "5.0.2",
     "hast-util-to-jsx-runtime": "2.3.7",
     "lowlight": "3.3.0",
@@ -27,13 +27,13 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "4.6.7",
-    "zustand": "5.1.0"
+    "zustand": "5.1.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "tailwindcss": "4.3.5",
-    "vite": "8.4.1"
+    "vite": "8.4.6"
   }
 }
