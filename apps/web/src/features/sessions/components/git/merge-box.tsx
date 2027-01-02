@@ -88,8 +88,8 @@ export function MergeBox({ merge, folder, sheet, onCancel }: {
 }
 
 /** How far a worktree is from the branch it was made from. */
-export function BaseState({ base }: { base: NonNullable<GitRepository['base']> }) {
-  if (base.merged) return <StatusLabel indicator="on">Merged into {base.branch}</StatusLabel>;
+export function BaseState({ base, compact }: { base: NonNullable<GitRepository['base']>; /** Only **Merged** where there is little room. */ compact?: boolean }) {
+  if (base.merged) return <StatusLabel indicator="on">Merged<span className={compact ? '@max-lg:sr-only' : undefined}> into {base.branch}</span></StatusLabel>;
   return base.ahead ? <span>{base.ahead} ahead of {base.branch}</span> : null;
 }
 

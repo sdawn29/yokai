@@ -50,7 +50,7 @@ Conflicted files are marked. **Resolve** opens the first one in **Files**; fix i
 
 ## Several folders, or no Git
 
-Each repository in a project has its own section, branch and buttons, and commits by itself. A folder without Git offers **Initialize Git**. Until then, **Last turn** still shows the agent's reported edits.
+Each repository in a project has its own section, branch and buttons, and commits by itself. Its heading stays on one line: in a narrow pane the branch and the next step show only their icons, and pointing at one names it. A folder without Git offers **Initialize Git**. Until then, **Last turn** still shows the agent's reported edits.
 
 ## Who can use these buttons
 

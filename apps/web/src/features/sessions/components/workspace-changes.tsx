@@ -345,10 +345,10 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
   const waiting = source === 'uncommitted' && uncommitted.data ? files.length : repo?.changes ?? 0;
   const unpublished = Boolean(repo?.hasRemote && repo.hasCommits && repo.branch && !repo.upstream);
   const pullRequest = !elsewhere && Boolean(repo?.hasRemote && repo.branch && !repo.defaultBranch);
-  const next: { id?: 'pull' | 'push' | 'openPullRequest' | 'merge'; label: string; icon: ReactNode; run(): void; disabled?: boolean; expanded?: boolean } | undefined =
+  const next: { id?: 'pull' | 'push' | 'openPullRequest' | 'merge'; label: string; /** Dropped where there is little room. */ detail?: string; icon: ReactNode; run(): void; disabled?: boolean; expanded?: boolean } | undefined =
     !repo?.repository || repo.conflicts ? undefined
     : repo.operation ? { label: 'Continue', icon: <ArrowRightIcon size={16} />, disabled: busy, run: () => run({ type: 'continue' }) }
-    : writing ? { label: chosen.length ? `Commit ${filesLabel(chosen.length)}` : 'Commit', icon: <CheckIcon size={16} />, disabled: !chosen.length || Boolean(git.running), expanded: committing, run: () => setCommitting(!committing) }
+    : writing ? { label: 'Commit', detail: chosen.length ? filesLabel(chosen.length) : undefined, icon: <CheckIcon size={16} />, disabled: !chosen.length || Boolean(git.running), expanded: committing, run: () => setCommitting(!committing) }
     : waiting && source === 'turn' && files.length ? { label: 'Commit these files', icon: <CheckIcon size={16} />, run: () => {
         setOnlyThese(new Set(files.map(({ path }) => path)));
         setIncludedChoice(new Map());
@@ -356,12 +356,12 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
         setCommitting(true);
         setWritingFolder(repositoryOf(files[0]!.path)?.folder);
       } }
-    : waiting && source !== 'uncommitted' ? { label: `Review ${filesLabel(waiting)}`, icon: <DiffIcon size={16} />, run: () => choose('uncommitted') }
+    : waiting && source !== 'uncommitted' ? { label: 'Review', detail: filesLabel(waiting), icon: <DiffIcon size={16} />, run: () => choose('uncommitted') }
     : repo.base?.merged ? { label: 'Remove worktree', icon: <TrashIcon size={16} />, disabled: busy, run: askRemove }
     : mustChoosePull(repo, preferences.divergedPull) ? undefined
-    : repo.behind ? { id: 'pull', label: `Pull ${counted(repo.behind, 'commit')}`, icon: <ArrowDownIcon size={16} />, disabled: busy, run: () => run(pullOf(repo, preferences.divergedPull)) }
-    : repo.base?.ahead ? { id: 'merge', label: `Merge into ${repo.base.branch}`, icon: <MergeIcon size={16} />, disabled: busy, expanded: merge.open, run: () => merge.setOpen(!merge.open) }
-    : repo.ahead || unpublished ? { id: 'push', label: repo.ahead ? `Push ${counted(repo.ahead, 'commit')}` : 'Publish branch', icon: <ArrowUpIcon size={16} />, disabled: Boolean(git.running), run: () => run({ type: 'push' }) }
+    : repo.behind ? { id: 'pull', label: 'Pull', detail: counted(repo.behind, 'commit'), icon: <ArrowDownIcon size={16} />, disabled: busy, run: () => run(pullOf(repo, preferences.divergedPull)) }
+    : repo.base?.ahead ? { id: 'merge', label: 'Merge', detail: `into ${repo.base.branch}`, icon: <MergeIcon size={16} />, disabled: busy, expanded: merge.open, run: () => merge.setOpen(!merge.open) }
+    : repo.ahead || unpublished ? { id: 'push', ...(repo.ahead ? { label: 'Push', detail: counted(repo.ahead, 'commit') } : { label: 'Publish branch' }), icon: <ArrowUpIcon size={16} />, disabled: Boolean(git.running), run: () => run({ type: 'push' }) }
     : pullRequest ? { id: 'openPullRequest', label: 'Open pull request', icon: <GlobeIcon size={16} />, disabled: Boolean(git.running), run: () => run({ type: 'openPullRequest' }) }
     : undefined;
 
@@ -380,9 +380,9 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
         : step('Commit and push', <ArrowUpIcon size={16} />, () => void submit({ push: true }), !canCommit || !repo.hasRemote),
     ] : []),
   ];
-  const primary = next && <Button variant="primary" className={phone ? 'flex-1' : ''} aria-expanded={next.expanded} disabled={next.disabled} onClick={next.run}>{next.icon}{next.label}</Button>;
+  const primary = next && <Button variant="primary" className={phone ? 'flex-1' : ''} aria-expanded={next.expanded} disabled={next.disabled} onClick={next.run}>{next.icon}<span className="whitespace-nowrap">{next.label}{next.detail && <span className="@max-xs:sr-only"> {next.detail}</span>}</span></Button>;
   // A phone's bar keeps them all in thumb's reach. The pane keeps them in a menu that names each.
-  const gitStep = repo?.repository && <span className="flex max-w-full flex-wrap items-center justify-end gap-1">
+  const gitStep = repo?.repository && <span className={`flex items-center justify-end gap-1 ${phone ? 'max-w-full flex-wrap' : ''}`}>
     {phone && steps.map((entry) => <IconButton key={entry.value} label={entry.label} side="bottom" disabled={entry.disabled} onClick={entry.run}>{entry.icon}</IconButton>)}
     {primary}
     {!phone && steps.length > 0 && <ActionMenu label="Git actions" trigger={<ChevronDownIcon size={16} />} items={steps}
@@ -420,6 +420,8 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
   const kinds = ([['M', 'edited'], ['A', 'new'], ['D', 'deleted']] as const)
     .map(([status, word]) => [files.filter((file) => file.status === status).length, word] as const).filter(([count]) => count);
   const facts = <span className="flex h-4 min-w-0 flex-1 basis-0 flex-wrap gap-x-3 overflow-hidden text-xs leading-4 whitespace-nowrap text-subtle">
+    {/* Takes no room, so that the first fact drops out whole too. */}
+    <span className="-me-3 w-0" />
     {past ? history.data && <span>{counted(commits.length, 'commit')}</span> : !loading && files.length > 0 && <>
       <Totals files={files} />
       {conflicts > 0 && <span className="text-caution">{counted(conflicts, 'conflict')}</span>}
@@ -436,7 +438,7 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
     {picker}
     {repo?.repository && <>
       <span className="flex h-control max-w-full min-w-0 items-center [&>button]:min-w-0 [&>button]:shrink">
-        <BranchControl key={repo.folder} scope={scope} repositories={[repo]} actions={git} side="bottom" />
+        <BranchControl key={repo.folder} scope={scope} repositories={[repo]} actions={git} side="bottom" compact={next && !next.detail && next.label !== 'Commit' ? 'xs' : undefined} />
       </span>
       {repo.operation ? <StatusLabel indicator="attention">{repo.operation === 'merge' ? 'Merging' : 'Rebasing'}</StatusLabel>
         : repo.base && (repo.base.merged || repo.base.ahead) ? <BaseState base={repo.base} />
@@ -479,9 +481,9 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
   const treeShown = tree && list.length > 0;
   const treeShare = width ? Math.min(50, Math.max(treeSize.min, treeWidth) / width * 100) : 0;
   const heading = <header className="rule-b shrink-0">
-    {/* What changed above, where it goes below. Narrow, the view controls move beside the branch. */}
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1">
-      <span className="flex min-w-0 items-center">
+    {/* What changed above, where it goes below. Neither line wraps: facts drop out and the branch is cut. */}
+    <div className="flex items-center gap-2 px-2 py-1">
+      <span className="flex shrink-0 items-center">
         {writing && <span className="grid size-control shrink-0 place-items-center">
           <Checkbox aria-label="Include all files in the commit" checked={picked === files.length ? true : picked ? 'indeterminate' : false}
             onCheckedChange={() => include(files, picked < files.length)}><CheckboxIndicator /></Checkbox>
@@ -489,14 +491,12 @@ export function WorkspaceChanges({ scope, projectId, elsewhere, optionsSlot, sav
         {sourceMenu}
       </span>
       {facts}
-      <span className="ms-auto flex items-center gap-1">{viewControls}</span>
-      {!sectioned && (repo?.repository || several) && <>
-        <span className="-mt-1 h-0 basis-full" />
-        {/* A worktree's branch has a long name, so it takes a line of its own sooner. */}
-        <span className={`flex flex-1 ${repo?.base ? 'min-w-48' : 'min-w-20'}`}>{where}</span>
-      </>}
-      {(next || steps.length > 0) && !sectioned && <span className="ms-auto flex min-w-0 items-center justify-end">{gitStep}</span>}
+      {viewControls}
     </div>
+    {!sectioned && (repo?.repository || several) && <div className="flex items-center gap-2 px-2 pb-1">
+      {where}
+      {(next || steps.length > 0) && <span className="flex shrink-0 items-center">{gitStep}</span>}
+    </div>}
     {writingMessage && <form aria-label="Commit" className="grid gap-2 bg-sidebar p-2" onSubmit={(event) => { event.preventDefault(); void submit(); }}
       onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); closeForm(); } }}>
       <CommitBox commit={commit} disabled={!chosen.length} onWrite={() => void commit.write(chosenPaths())} onCommit={() => void submit()} />

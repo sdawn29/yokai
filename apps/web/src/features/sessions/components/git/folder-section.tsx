@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type { GitAction, GitRepository, WorkspaceScope } from '@yokai/workbench-contract';
 import { ActionMenu, ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, BaseButton, Button, CheckIcon, Checkbox, CheckboxIndicator, Chevron, EllipsisIcon,
   DiffIcon, FolderIcon, FolderOpenIcon, ForkIcon, GlobeIcon, LayersIcon, MergeIcon, PullIcon, StatusLabel, UnstashIcon, ConfirmDialog,
-  BranchIcon,
+  BranchIcon, Tooltip,
 } from '@yokai/ui';
 import type { ActionMenuItem } from '@yokai/ui';
 import { BranchControl } from './branch-control';
@@ -74,17 +74,17 @@ export function FolderSection({ scope, repo, title, parent, primary, files, open
 
   const unpublished = repo.hasRemote && repo.hasCommits && Boolean(repo.branch) && !repo.upstream;
   const pullRequest = !elsewhere && repo.hasRemote && Boolean(repo.branch) && !repo.defaultBranch;
-  const next = !repo.repository || repo.conflicts ? undefined
+  // The detail gives way where there is little room, then the label, which stays in the tooltip.
+  const next: { id: string; label: string; detail?: string; icon: ReactNode; disabled: boolean; run(): void } | undefined = !repo.repository || repo.conflicts ? undefined
     : repo.operation ? { id: 'continue', label: 'Continue', icon: <ArrowRightIcon size={16} />, disabled: busy, run: () => run({ type: 'continue' }) }
-    : committable ? { id: 'commit', // The count gives way to the branch's name where there is little room.
-      label: chosen.length ? <>Commit<span className="@max-xs:sr-only"> {filesLabel(chosen.length)}</span></> : 'Commit', icon: <CheckIcon size={16} />,
+    : committable ? { id: 'commit', label: 'Commit', detail: chosen.length ? filesLabel(chosen.length) : undefined, icon: <CheckIcon size={16} />,
       disabled: !chosen.length || Boolean(git.running), run: () => onWriting(!writing) }
     : compared && !repo.copied ? undefined
     : compared && repo.changes ? { id: 'review', label: `Review ${filesLabel(repo.changes)}`, icon: <DiffIcon size={16} />, disabled: false, run: onReview }
     : repo.base?.merged ? undefined
     : mustChoosePull(repo, divergedPull) ? undefined
     : repo.behind ? { id: 'pull', label: `Pull ${commits(repo.behind)}`, icon: <PullIcon size={16} />, disabled: busy, run: () => run(pullOf(repo, divergedPull)) }
-    : repo.base?.ahead ? { id: 'merge', label: <>Merge<span className="@max-xs:sr-only"> into {repo.base.branch}</span></>, icon: <MergeIcon size={16} />, disabled: busy, run: () => merge.setOpen(!merge.open) }
+    : repo.base?.ahead ? { id: 'merge', label: 'Merge', detail: `into ${repo.base.branch}`, icon: <MergeIcon size={16} />, disabled: busy, run: () => merge.setOpen(!merge.open) }
     : repo.ahead || unpublished ? { id: 'push', label: repo.ahead ? `Push ${commits(repo.ahead)}` : 'Publish branch', icon: <ArrowUpIcon size={16} />,
       disabled: Boolean(git.running), run: () => run({ type: 'push' }) }
     : pullRequest ? { id: 'request', label: 'Open pull request', icon: <GlobeIcon size={16} />, disabled: Boolean(git.running), run: () => run({ type: 'openPullRequest' }) }
@@ -105,34 +105,36 @@ export function FolderSection({ scope, repo, title, parent, primary, files, open
     ...(repo.hasCommits && repo.changes > 0 ? [{ value: 'stash', label: 'Stash changes', icon: <LayersIcon size={16} />, disabled: busy, run: () => run({ type: 'stash' }) }] : []),
     ...(repo.hasCommits ? [{ value: 'unstash', label: 'Apply latest stash', icon: <UnstashIcon size={16} />, disabled: busy, run: () => run({ type: 'unstash' }) }] : []),
   ];
+  /** The thread has no copy of this folder, so there is nothing to merge. */
+  const inPlace = compared && !repo.copied;
   const shown = files.length > 0 && open;
-  const mark = primary ? <FolderOpenIcon size={16} className="shrink-0 text-muted" /> : <FolderIcon size={16} className="shrink-0 text-muted" />;
+  const mark = primary ? <FolderOpenIcon size={16} className="shrink-0 text-muted @max-xs:hidden" /> : <FolderIcon size={16} className="shrink-0 text-muted @max-xs:hidden" />;
 
   return <section aria-label={named} className="@container">
     <div className="folder-head">
-      <span className="flex min-w-0 flex-1 items-center gap-1">
-        <span className="grid size-control shrink-0 place-items-center">{committable && <Checkbox aria-label={`Include all of ${named} in its commit`}
+      <span className="flex min-w-0 flex-auto items-center gap-1">
+        {!compared && <span className="grid size-control shrink-0 place-items-center">{committable && <Checkbox aria-label={`Include all of ${named} in its commit`}
           checked={chosen.length === files.length ? true : chosen.length ? 'indeterminate' : false}
-          onCheckedChange={() => onInclude(files, chosen.length < files.length)}><CheckboxIndicator /></Checkbox>}</span>
+          onCheckedChange={() => onInclude(files, chosen.length < files.length)}><CheckboxIndicator /></Checkbox>}</span>}
         <BaseButton type="button" aria-expanded={files.length ? shown : undefined} disabled={!files.length} onClick={onToggle} title={repo.folder}
           className="flex h-control min-w-0 items-center justify-start gap-2 rounded-control border-0 bg-transparent px-2 text-ui text-ink opacity-100!">
           <span className={`shrink-0 text-subtle ${files.length ? '' : 'invisible'}`}><Chevron open={shown} /></span>{mark}
           <span className="min-w-0 truncate"><span className="font-semibold">{title}</span>{parent && <span className="text-xs text-subtle"> in {parent}</span>}</span>
           {primary && <span className="sr-only">Primary</span>}
         </BaseButton>
-        <Totals files={files} />
-        {repo.busy && <StatusLabel indicator="running">Agent working</StatusLabel>}
+        <span className="shrink-0 @max-sm:hidden"><Totals files={files} /></span>
+        {repo.busy && <span className="shrink-0 @max-lg:sr-only"><StatusLabel indicator="running">Agent working</StatusLabel></span>}
       </span>
-      <span className="flex shrink-0 items-center gap-1 [&_button]:shrink-0 @max-lg:w-full @max-lg:ps-1">
-        {repo.repository && <span className="flex min-w-0 items-center [&>button]:min-w-0 [&>button]:shrink">
-          <BranchControl scope={scope} repositories={[repo]} actions={git} side="bottom" />
+      {/* One line: the branch gives way before the folder's name, then the words of the next step. */}
+      <span className="flex min-w-0 shrink-[3] items-center gap-1 @max-lg:shrink-0 [&_button]:shrink-0">
+        {repo.repository && <span className={`flex min-w-0 items-center @max-lg:shrink-0 [&>button]:min-w-0 [&>button]:shrink ${inPlace ? '@max-sm:hidden' : ''}`}>
+          <BranchControl scope={scope} repositories={[repo]} actions={git} side="bottom" compact="lg" />
         </span>}
-        <span className="flex-1" />
-        {repo.base && !repo.base.merged && next?.id === 'merge' && <span className="px-1 text-xs whitespace-nowrap text-subtle @max-sm:hidden"><BaseState base={repo.base} /></span>}
-        {!repo.repository ? compared ? <span className="px-2 text-xs text-subtle">Edited in place</span> : <Button variant="secondary" aria-label={`Initialize Git in ${named}`} disabled={Boolean(git.running)} onClick={() => { onShowing?.(); run({ type: 'init' }); }}><BranchIcon size={16} />Initialize Git</Button>
-          : next ? <Button variant="secondary" aria-expanded={next.id === 'commit' ? writing : next.id === 'merge' ? merge.open : undefined} disabled={next.disabled} onClick={next.run}>{next.icon}{next.label}<span className="sr-only"> in {named}</span></Button>
-          : repo.base?.merged ? <BaseState base={repo.base} /> : compared && !repo.copied ? <span className="px-2 text-xs text-subtle">Edited in place</span>
-          : !repo.conflicts && !repo.behind && <span className="px-2 text-xs text-subtle">{repo.upstream ? 'Up to date' : 'Nothing to commit'}</span>}
+        {repo.base && !repo.base.merged && next?.id === 'merge' && <span className="px-1 text-xs whitespace-nowrap text-subtle @max-2xl:hidden"><BaseState base={repo.base} /></span>}
+        {!repo.repository ? compared ? <span className="px-2 text-xs whitespace-nowrap text-subtle">Edited in place</span> : <Tooltip text="Initialize Git" side="bottom"><Button variant="secondary" aria-label={`Initialize Git in ${named}`} disabled={Boolean(git.running)} onClick={() => { onShowing?.(); run({ type: 'init' }); }}><BranchIcon size={16} /><span className="@max-md:sr-only">Initialize Git</span></Button></Tooltip>
+          : next ? <Tooltip text={next.detail ? `${next.label} ${next.detail}` : next.label} side="bottom"><Button variant="secondary" aria-expanded={next.id === 'commit' ? writing : next.id === 'merge' ? merge.open : undefined} disabled={next.disabled} onClick={next.run}>{next.icon}<span className="whitespace-nowrap @max-md:sr-only">{next.label}{next.detail && <span className="@max-lg:sr-only"> {next.detail}</span>}</span><span className="sr-only"> in {named}</span></Button></Tooltip>
+          : repo.base?.merged ? <BaseState base={repo.base} compact /> : inPlace ? <span className="px-2 text-xs whitespace-nowrap text-subtle">Edited in place</span>
+          : !repo.conflicts && !repo.behind && <span className="px-2 text-xs whitespace-nowrap text-subtle @max-sm:sr-only">{repo.upstream ? 'Up to date' : 'Nothing to commit'}</span>}
         {actions.length > 0 ? <ActionMenu label={`Git actions for ${named}`} hint="Git actions" trigger={<EllipsisIcon size={16} />} items={actions}
           onAction={(value) => actions.find((item) => item.value === value)?.run()} /> : <span className="size-control shrink-0" />}
       </span>

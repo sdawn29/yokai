@@ -271,9 +271,24 @@ test('a project with several folders shows them in the composer, and a worktree 
   const first = pane.getByRole('region', { name, exact: true });
   const second = pane.getByRole('region', { name: 'design-notes', exact: true });
   await second.getByRole('checkbox', { name: /idea\.txt/ }).waitFor();
-  // A branch keeps its name in a narrow pane.
-  await first.getByText(/^yokai\//).waitFor();
-  assert.ok(await second.getByText(/^(main|master)$/).evaluate((element) => element.scrollWidth <= element.clientWidth));
+  const oneLine = async () => assert.deepEqual(await pane.locator('.changes-folders').evaluate((list: HTMLElement) => {
+    const problems: string[] = [];
+    for (const width of [0, 300, 360, 400, 460, 520, 700]) {
+      list.style.width = width ? `${width}px` : '';
+      for (const heading of Array.from(list.querySelectorAll<HTMLElement>('.folder-head'))) {
+        const at = `${heading.textContent} at ${width || 'the pane’s width'}`;
+        if (heading.clientHeight > 36) problems.push(`${at} is ${heading.clientHeight} px tall`);
+        for (const part of [heading, ...Array.from(heading.children)]) if (part.scrollWidth > part.clientWidth) problems.push(`${at} is ${part.scrollWidth - part.clientWidth} px too wide`);
+        const boxes = Array.from(heading.querySelectorAll('button'), (button) => button.getBoundingClientRect()).filter((box) => box.width);
+        boxes.forEach((box, index) => { if (index && box.left < boxes[index - 1]!.right) problems.push(`${at} has buttons over each other`); });
+      }
+    }
+    list.style.width = '';
+    return problems;
+  }), []);
+  // In a narrow pane each folder's heading stays on one line inside the pane, and its branch is only a glyph.
+  await first.getByRole('button', { name: /^Branch yokai\// }).waitFor();
+  await oneLine();
   if (process.env.YOKAI_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.YOKAI_SCREENSHOTS, 'changes-folders.png') });
   // New files are left out until they are chosen.
   await first.getByRole('checkbox', { name: /^Include all/ }).click();
@@ -288,6 +303,7 @@ test('a project with several folders shows them in the composer, and a worktree 
   await page.getByRole('menuitemcheckbox', { name: /^Compared with base/ }).click();
   const third = pane.getByRole('region', { name: 'site', exact: true });
   await second.getByText('Edited in place').waitFor();
+  await oneLine();
   await first.getByRole('button', { name: /^Merge into main/ }).click();
   await first.getByText('Remove worktree once every folder is merged').waitFor();
   if (process.env.YOKAI_SCREENSHOTS) {
