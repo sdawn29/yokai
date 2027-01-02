@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
-import { launchWorkbench, chooseEffort, sidePane } from './workbench';
+import { launchWorkbench, chooseEffort, modelRow, sidePane } from './workbench';
 
 test('only Grok Build reuses cached models while Codex checks the signed-in account after restart', { timeout: 30_000 }, async (context) => {
   const { page, profile, relaunch } = await launchWorkbench(context, true, true);
@@ -11,8 +11,7 @@ test('only Grok Build reuses cached models while Codex checks the signed-in acco
     await target.getByRole('button', { name: 'Model', exact: true }).click();
   }
   async function expectModel(target: typeof page, provider: 'Grok Build' | 'Codex', model: string) {
-    await target.getByRole('tab', { name: provider, exact: true }).click();
-    await target.getByRole('option', { name: model, exact: true }).waitFor();
+    await modelRow(target, provider, model).waitFor();
   }
 
   await openModels(page);
@@ -25,10 +24,9 @@ test('only Grok Build reuses cached models while Codex checks the signed-in acco
   const restored = await relaunch();
   await openModels(restored);
   await expectModel(restored, 'Grok Build', 'Standard');
-  await restored.getByRole('tab', { name: 'Codex', exact: true }).click();
-  assert.equal(await restored.getByRole('option', { name: 'Standard', exact: true }).count(), 0);
+  assert.equal(await modelRow(restored, 'Codex', 'Standard').count(), 0);
   // The default is there to use before the list is.
-  await restored.getByRole('option', { name: 'Codex', exact: true }).click();
+  await modelRow(restored, 'Codex', 'Codex').click();
   await restored.getByRole('dialog', { name: 'Model', exact: true }).waitFor({ state: 'hidden' });
   await restored.getByRole('button', { name: 'Model', exact: true }).getByText('Codex', { exact: true }).waitFor();
   await rm(gate);
@@ -352,29 +350,29 @@ test('Codex resumes a multi-folder project after restart and supports turn contr
   await button('New thread').click();
   await model.click();
   const search = page.getByRole('combobox', { name: 'Search agents or models' });
-  await page.getByRole('tab', { name: 'Codex', exact: true }).click();
-  await page.getByRole('option', { name: 'Standard', exact: true }).waitFor();
-  await page.getByRole('tab', { name: 'Grok Build', exact: true }).click();
+  await modelRow(page, 'Codex', 'Standard').waitFor();
+  await modelRow(page, 'Grok Build', 'Standard').waitFor();
   await search.fill('codex standard');
-  await page.getByRole('tablist', { name: 'Agents' }).waitFor({ state: 'hidden' });
-  assert.equal(await page.getByRole('tab', { name: 'Grok Build', exact: true, includeHidden: true }).getAttribute('aria-selected'), 'true');
+  await modelRow(page, 'Grok Build').first().waitFor({ state: 'detached' });
   await page.getByRole('option').filter({ hasText: 'Standard' }).waitFor();
   assert.equal(await page.getByRole('option').count(), 1);
   const deferSettings = path.join(workspace, '.defer-model-settings');
   await writeFile(deferSettings, '');
   await search.press('Enter');
-  const effort = page.getByRole('slider', { name: 'Effort', exact: true });
-  const contextLength = page.getByRole('radiogroup', { name: 'Context length', exact: true });
-  const focusedEffort = effort.and(page.locator(':focus'));
-  await focusedEffort.waitFor();
+  await model.and(page.locator(':focus')).waitFor();
+  await model.press('Enter');
+  const effort = button('Effort');
   const modelDialog = page.getByRole('dialog', { name: 'Model', exact: true });
   // The agent answers nothing while the marker is there, so every setting has to come from the list already loaded.
-  assert.equal(await modelDialog.locator('[aria-busy="true"]').count(), 0);
+  await effort.waitFor();
   assert.doesNotMatch(await modelDialog.innerText(), /loading|checking/i);
-  await chooseEffort(effort, 'High');
-  assert.equal(await contextLength.count(), 0);
-  await button('Use model').and(page.locator(':enabled')).press('Enter');
+  assert.equal(await button('Context').count(), 0);
+  // The keyboard reaches the submenu and comes back from it to its row, then to the model button.
+  await effort.press('Enter');
+  await page.getByRole('menuitemradio', { name: 'High', exact: true }).press('Enter');
+  await effort.and(page.locator(':focus')).waitFor();
   await model.getByText('High', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
   await rm(deferSettings);
   await model.and(page.locator(':focus')).waitFor();
   await model.locator('img[src*="codex"]').evaluate((image: HTMLImageElement) => image.decode());
@@ -382,23 +380,11 @@ test('Codex resumes a multi-folder project after restart and supports turn contr
   await log.getByText(/Codex turn 1\. Workspace: workspace, shared\. Model: standard\. Effort: high/).waitFor();
 
   await model.and(page.locator(':enabled')).click();
-  await page.getByRole('option', { name: 'Fast', exact: true }).click();
-  await focusedEffort.waitFor();
-  await effort.press('End');
-  assert.notEqual(await effort.getAttribute('aria-valuetext'), 'High');
-  await button('Use model').and(page.locator(':enabled')).waitFor();
-  await page.keyboard.press('Escape');
-  await model.getByText('Standard', { exact: true }).waitFor();
-  await writeFile(deferSettings, '');
-  await model.click();
-  await page.getByRole('option', { name: 'Fast', exact: true }).click();
-  await focusedEffort.waitFor();
-  assert.equal(await modelDialog.locator('[aria-busy="true"]').count(), 0);
-  await rm(deferSettings);
-  await chooseEffort(effort, 'Medium');
-  await button('Use model').press('Enter');
+  await modelRow(page, 'Codex', 'Fast').click();
   await model.getByText('Fast', { exact: true }).waitFor();
-  await model.getByText('Medium', { exact: true }).waitFor();
+  // An effort chosen for another model is not carried over.
+  assert.equal(await model.getByText('High', { exact: true }).count(), 0);
+  await chooseEffort(page, 'Medium');
   await prompt('model');
   await log.getByText(/Codex turn 2\. Model: fast\. Effort: medium/).waitFor();
   await prompt('approve');

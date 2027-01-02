@@ -1,9 +1,9 @@
 import catppuccin from '@iconify-json/catppuccin/icons.json';
 import {
-  AppWindow, Archive, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpToLine, Bell, BellOff, Blocks, Brain,
+  AppWindow, Archive, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpToLine, Bell, BellOff, Blocks, BookOpen, Brain,
   Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Circle, CircleCheck, CircleDashed,
   CircleQuestionMark, CircleX, Clock, Columns2, Command, Copy, CornerDownLeft, Download, Ellipsis, Eraser, Eye, FileDiff,
-  FileText, Folder, FolderGit2, FolderOpen, FolderPlus, FolderTree, Folders, Ghost, GitBranch, GitMerge, GitPullRequest, Globe,
+  FileText, Folder, FolderGit2, FolderOpen, FolderPlus, FolderTree, Folders, Gauge, Ghost, GitBranch, GitMerge, GitPullRequest, Globe,
   Hand, House, Image, Info, Laptop, Layers, Layers2, List, ListChecks, LockKeyhole, Maximize2,
   MessageCircle, Minimize2, Monitor, Moon, Move, MoveHorizontal, NotepadText, Palette, PanelLeftClose, PanelLeftOpen,
   PanelRightClose, PanelRightOpen, Paperclip, Pencil, Pin, Play, Plug, Plus, Power, RefreshCw, RotateCwSquare, Rows2, Search, Settings,
@@ -93,6 +93,10 @@ export const PaperclipIcon = lucide(Paperclip);
 export const FolderAddIcon = lucide(FolderPlus);
 export const FolderIcon = lucide(Folder);
 export const FolderOpenIcon = lucide(FolderOpen);
+/** How hard a model thinks. */
+export const EffortIcon = lucide(Gauge);
+/** How much a model can read at once. */
+export const ContextIcon = lucide(BookOpen);
 export const GhostIcon = lucide(Ghost);
 export const GlobeIcon = lucide(Globe);
 export const HouseIcon = lucide(House);

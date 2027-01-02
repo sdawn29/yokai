@@ -43,7 +43,7 @@ export function ModelDefaults() {
           options={[{ value: none, label: 'Agent default' }, ...listed,
             ...(chosen && !listed.some(({ value }) => value === chosen.modelId) ? [{ value: chosen.modelId, label: chosen.modelId }] : [])]}
           onChange={(value) => choose(provider, value === none ? undefined : value)} />
-        {chosen && efforts && <Choice label={`${name} effort`} value={chosen.effort ?? none}
+        {chosen && efforts && <Choice label={`${name} effort`} value={efforts.some(({ id }) => id === chosen.effort) ? chosen.effort! : none}
           options={[{ value: none, label: 'Default effort' }, ...efforts.map(({ id, name }) => ({ value: id, label: name }))]}
           onChange={(value) => choose(provider, chosen.modelId, value === none ? undefined : value)} />}
       </div>,

@@ -57,7 +57,6 @@ export function NewThread({ onCreated, onStart, projects, projectId, draftAgent,
   const attachments = useSessionPreview((state) => state.attachments.new);
   const setAttachments = useSessionPreview((state) => state.setAttachments);
   const [selectedModel, setSelectedModel] = useState<{ value: string; settings?: AgentModelSettings }>();
-  const [configuringModel, setConfiguringModel] = useState(false);
   const planning = useSessionPreview((state) => state.planning.new);
   const setPlanning = useSessionPreview((state) => state.setPlanning);
   const asking = useSessionPreview((state) => state.asking);
@@ -152,7 +151,7 @@ export function NewThread({ onCreated, onStart, projects, projectId, draftAgent,
   const [started, setStarted] = useState<{ id: string; prompt: string }>();
   const staying = useRef(false);
   const anotherHint = useHint('composer.startAnother');
-  const startsAnother = writing && !disabled && !configuringModel;
+  const startsAnother = writing && !disabled;
   function startAnother() {
     staying.current = true;
     // The box has the last word on whether it can be sent, and answers at once.
@@ -241,7 +240,7 @@ export function NewThread({ onCreated, onStart, projects, projectId, draftAgent,
   }
 
   function send() {
-    if (disabled || !selection || configuringModel) return;
+    if (disabled || !selection) return;
     const stay = staying.current;
     const firstPrompt = draft.trim();
     const sessionPlans = Boolean(planSwitch?.active && external !== 'codex');
@@ -286,11 +285,11 @@ export function NewThread({ onCreated, onStart, projects, projectId, draftAgent,
       }} slash={{ projectId: machine ? undefined : project?.id, agent: disabled || machine ? undefined : selection?.provider, canChooseProject: !loading && !create.isPending,
         canChooseModel: !loading && !create.isPending, models: { groups, value: choice, settings: chosenSettings, onChoose: chooseModel } }}
       access={accessChoice}
-      plan={planSwitch && { ...planSwitch, disabled: loading || create.isPending || configuringModel }}
-      ask={askSwitch && { ...askSwitch, disabled: loading || create.isPending || configuringModel }}
+      plan={planSwitch && { ...planSwitch, disabled: loading || create.isPending }}
+      ask={askSwitch && { ...askSwitch, disabled: loading || create.isPending }}
       files={project && !machine ? { kind: 'project', projectId: project.id } : undefined}
       draft={draft} onDraft={(value) => setDraft('new', value)} onSend={send}
-      disabled={disabled || configuringModel} limit={agentLimits.prompt} placeholder={askSwitch?.active ? "Ask about the code" : planSwitch?.active ? "Describe what to plan" : "Describe a task"} focusOnMount={!phone}
+      disabled={disabled} limit={agentLimits.prompt} placeholder={askSwitch?.active ? "Ask about the code" : planSwitch?.active ? "Describe what to plan" : "Describe a task"} focusOnMount={!phone}
       facts={facts} history={prompts} onStartAnother={startsAnother ? startAnother : undefined} sending={create.isPending} openProject={() => setWhere('project')}
       where={startsAnother && !phone && <Tooltip text="Start it and stay here"><BaseButton type="button" aria-label="Start and write another" aria-keyshortcuts={anotherHint.aria}
         className="ui-chip ui-press shrink-0 hover:bg-raised hover:text-ink" onClick={startAnother}>
@@ -309,7 +308,7 @@ export function NewThread({ onCreated, onStart, projects, projectId, draftAgent,
           { value: 'add', label: 'Add machine', icon: <PlusIcon size={16} /> },
         ] }} />}
       options={<ModelPicker key={`${machine?.id ?? ''}:${projectId ?? noProject}`} scope={projectId && !machine ? { kind: 'project', projectId } : undefined} machineId={machine?.id} disabled={loading || create.isPending}
-          value={choice} agents={groups} settings={chosenSettings} onConfigureChange={setConfiguringModel}
+          value={choice} agents={groups} settings={chosenSettings}
           onValueChange={chooseModel} />} />
     {/* It leaves while you write, and keeps its room. */}
     {!phone && <div inert={writing} data-no-scrollbar="" className={`open-work min-h-0 flex-1 overflow-y-auto ${writing ? 'opacity-0' : ''}`}>

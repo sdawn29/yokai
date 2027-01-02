@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  BranchIcon, Button, CircleXIcon, CornerDownLeftIcon, HandIcon, IconButton, InfoIcon, MessageIcon, PickerChoices, PickerSlider, PlusIcon,
-  Popover, PopoverContent, PopoverTitle, PopoverTrigger, Segments, Spinner, TabbedPicker, Textarea, XIcon,
+  BranchIcon, Button, CircleXIcon, CornerDownLeftIcon, HandIcon, IconButton, InfoIcon, MessageIcon, PlusIcon,
+  Popover, PopoverContent, PopoverTitle, PopoverTrigger, Segments, Spinner, Textarea, XIcon,
 } from '../../src';
+import { PickerChoices, PickerSlider, TabbedPicker } from '../tabbed-picker';
 import claudeLogo from '../../../../apps/web/src/features/sessions/assets/claude.svg?inline';
 import codexLogo from '../../../../apps/web/src/features/sessions/assets/codex.svg?inline';
 import cursorLogo from '../../../../apps/web/src/features/sessions/assets/cursor-cube.svg?inline';

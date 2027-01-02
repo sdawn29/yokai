@@ -1,0 +1,10 @@
+/* The app's own stylesheet, so tokens, rows and cards are the real ones. */
+@import "../../../../apps/web/src/app/style.css";
+@source ".";
+
+body { margin: 0; }
+
+.model-popup { display: flex; flex-direction: column; gap: 0; width: 17rem; max-width: calc(100vw - 1.5rem); max-height: min(30rem, var(--available-height, 30rem)); padding: 0; overflow: hidden; }
+.model-group { padding: 0; }
+.model-group + .model-group { margin-top: 0.25rem; border-top: 1px solid var(--color-line); padding-top: 0.25rem; }
+.model-label { display: flex; align-items: center; gap: 0.5rem; min-height: 1.75rem; padding: 0 0.5rem; color: var(--color-subtle); font-size: var(--text-caption); font-weight: 600; }

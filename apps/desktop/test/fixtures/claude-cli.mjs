@@ -153,6 +153,8 @@ input.on('line', async (line) => {
       mode = message.request.mode;
       respond(message, { mode });
       status();
+    } else if (subtype === 'get_settings') {
+      respond(message, { applied: { model: `claude-${model === 'default' ? 'sonnet' : model}`, effort: model === 'haiku' ? effort ?? 'low' : null } });
     } else if (subtype === 'set_model') {
       model = message.request.model ?? 'default';
       respond(message);

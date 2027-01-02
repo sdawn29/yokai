@@ -2,9 +2,10 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   ArchiveIcon, ArrowDownIcon, BlocksIcon, BranchIcon, Button, ClockIcon, CollapseIcon, RetryIcon, CommandIcon, CopyIcon, DiffIcon, EyeIcon, FileTextIcon, FileTypeIcon, FilesPanelIcon, FolderIcon, ForkIcon, ImageIcon,
-  ListChecksIcon, LaptopIcon, MessageIcon, PaperclipIcon, PencilIcon, PickerSlider, PinIcon, SearchField, Spinner, SubagentsIcon, SummaryIcon, Switch, TerminalIcon, TextareaField, TextField, TrashIcon,
+  ListChecksIcon, LaptopIcon, MessageIcon, PaperclipIcon, PencilIcon, PinIcon, SearchField, Spinner, SubagentsIcon, SummaryIcon, Switch, TerminalIcon, TextareaField, TextField, TrashIcon,
   UndoIcon, WrenchIcon, SearchIcon, ComposeIcon, PlusIcon,
 } from '../../src';
+import { PickerSlider } from '../tabbed-picker';
 import { agents, Logo } from './agents';
 import type { Agent } from './agents';
 import { Face, Group, levels, more, Row, Sheet, useUi, Tap } from './kit';

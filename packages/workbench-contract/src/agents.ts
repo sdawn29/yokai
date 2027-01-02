@@ -321,9 +321,11 @@ const agentModelSettings = z.strictObject({
   askMode: z.boolean().optional(),
 }).refine((settings) => !(settings.planMode && settings.askMode));
 export type AgentModelSettings = z.infer<typeof agentModelSettings>;
+/** Without `current`, the agent has not said which it uses. */
+const previewChoices = z.strictObject({ ...modelChoices, current: modelId.optional() });
 export const agentModelsSchema = z.strictObject({
   ...modelChoices,
-  effort: z.strictObject(modelChoices).optional(),
+  effort: previewChoices.optional(),
   contextLength: z.strictObject(modelChoices).optional(),
   /** For an agent that plans one turn at a time. */
   supportsPlanMode: z.literal(true).optional(),
@@ -335,7 +337,6 @@ export const agentModelsSchema = z.strictObject({
   asksAt: z.array(accessLevel).max(accessLevel.options.length).optional(),
 });
 export type AgentModels = z.infer<typeof agentModelsSchema>;
-const previewChoices = z.strictObject({ ...modelChoices, current: modelId.optional() });
 const agentModelConfigurationSchema = z.strictObject({
   effort: previewChoices.optional(),
   contextLength: previewChoices.optional(),

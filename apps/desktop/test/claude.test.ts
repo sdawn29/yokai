@@ -541,11 +541,11 @@ test('Claude SDK lists models, effort and where Auto is missing without sending 
   assert.equal(catalog.effort, undefined);
   assert.deepEqual([catalog.planMode, catalog.asksAt, catalog.modelsWithoutAuto], [false, ['auto'], ['default']]);
   assert.deepEqual(catalog.modelEfforts, [{ modelId: 'opus', options: [
-    { id: 'default', name: 'Default' }, { id: 'low', name: 'Low' }, { id: 'high', name: 'High' },
-  ], recommended: 'default' }]);
+    { id: 'low', name: 'Low' }, { id: 'high', name: 'High' },
+  ] }]);
   assert.deepEqual([sdk.queries[0]!.prompts.length, sdk.queries[0]!.calls], [0, ['close']]);
   const opus = await claudeCatalog(sdk.load, '/opt/claude', '/work', [], new AbortController().signal, 'opus');
-  assert.deepEqual([opus.current, opus.effort?.current, opus.asksAt], ['opus', 'default', undefined]);
+  assert.deepEqual([opus.current, opus.effort && 'current' in opus.effort, opus.asksAt], ['opus', false, undefined]);
   const managed = fakeClaudeSdk({ ...account, settings: { disableAutoMode: 'disable', permissions: { disableBypassPermissionsMode: 'disable' } } });
   const limited = await claudeCatalog(managed.load, '/opt/claude', '/work', [], new AbortController().signal, 'opus');
   assert.deepEqual([limited.asksAt, limited.modelsWithoutAuto], [['auto', 'full'], ['default', 'opus']]);
@@ -565,6 +565,19 @@ test('Claude SDK lists its default under the name of the model it stands for', a
   const other = await list([{ ...fake.models![0]!, resolvedModel: 'claude-other' }, ...fake.models!.slice(1)]);
   assert.deepEqual([other.current, other.options[0]], ['default', { id: 'default', name: 'claude-other' }]);
 
+  // The settings decide over the row Claude Code recommends, by alias or by full name.
+  for (const model of ['haiku', 'claude-haiku']) {
+    const set = await claudeCatalog(fakeClaudeSdk({ ...fake, settings: { model } }).load, '/opt/claude', '/work', [], new AbortController().signal);
+    assert.deepEqual([set.current, set.options.map(({ name }) => name)], ['haiku', ['Opus', 'Haiku']]);
+  }
+  const unlisted = await claudeCatalog(fakeClaudeSdk({ ...fake, settings: { model: 'opusplan' } }).load, '/opt/claude', '/work', [], new AbortController().signal);
+  assert.deepEqual([unlisted.current, unlisted.options.map(({ name }) => name)], ['default', ['opusplan', 'Opus', 'Haiku']]);
+  const onHaiku = configured(context, { fake: { ...fake, settings: { model: 'haiku' } } });
+  const running = await complete(onHaiku);
+  assert.deepEqual([running.options.model, onHaiku.latest().current], [undefined, 'haiku']);
+  await onHaiku.thread.setModel!('opus');
+  assert.deepEqual(running.calls.filter((call) => call.startsWith('setModel')), ['setModel:opus']);
+
   // A thread saved with the default still leaves the choice to Claude Code.
   const saved = configured(context, { fake, model: 'default' });
   const query = await complete(saved);
@@ -573,6 +586,31 @@ test('Claude SDK lists its default under the name of the model it stands for', a
   await saved.thread.setModel!('haiku');
   await saved.thread.setModel!('opus');
   assert.deepEqual(query.calls.filter((call) => call.startsWith('setModel')), ['setModel:haiku', 'setModel:opus']);
+});
+
+test('Claude SDK names the effort a model runs at, from its settings and then from the session', async (context) => {
+  const levels = { supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high'], description: '' };
+  const fake: FakeAccount = { ...account, models: [
+    { ...levels, value: 'default', displayName: 'Default (recommended)', resolvedModel: 'claude-opus' },
+    { ...levels, value: 'opus', displayName: 'Opus', resolvedModel: 'claude-opus' }, { ...levels, value: 'haiku', displayName: 'Haiku', resolvedModel: 'claude-haiku' },
+  ] };
+  const efforts = async (extra: FakeAccount) => {
+    const catalog = await claudeCatalog(fakeClaudeSdk({ ...fake, ...extra }).load, '/opt/claude', '/work', [], new AbortController().signal);
+    return [catalog.current, ...catalog.modelEfforts.map(({ recommended }) => recommended)];
+  };
+  assert.deepEqual(await efforts({}), ['opus', undefined, undefined]);
+  const settings = { effortLevel: 'medium', modelSettings: { 'claude-haiku': { effortLevel: 'low' }, 'claude-opus': {} } };
+  assert.deepEqual(await efforts({ settings }), ['opus', 'medium', 'low']);
+  // What the session says it runs with, such as a level set in the environment, comes before the files.
+  assert.deepEqual(await efforts({ settings, applied: { model: 'claude-haiku', effort: 'high' } }), ['haiku', 'medium', 'high']);
+  assert.deepEqual(await efforts({ settings, applied: { unexpected: true } }), ['opus', 'medium', 'low']);
+
+  // A thread saved with the old Default asks for no level.
+  const saved = configured(context, { fake: { ...fake, settings, applied: { model: 'claude-opus', effort: 'high' } }, settings: { effort: 'default' } });
+  const query = await complete(saved);
+  assert.deepEqual([query.options.effort, saved.latest().effort?.current], [undefined, 'high']);
+  await saved.thread.setModel!('opus', { effort: 'low' });
+  assert.equal(saved.latest().effort?.current, 'low');
 });
 
 /** One turn at an access level, answered at once. Returns the calls it made to change the permission mode. */

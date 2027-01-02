@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import type { Page } from 'playwright-core';
 import type { DesktopApi, Preferences } from '@yokai/workbench-contract';
 import { codexCli, grokAcp } from '../../src/config/constants';
-import { filesProfile, inService, launchWorkbench, openProviderPage, openThread, sidePane } from './workbench';
+import { filesProfile, inService, launchWorkbench, openProviderPage, openThread, sidePane, modelRow } from './workbench';
 
 test('Settings saves provider configuration and applies it on restart', { timeout: 40_000 }, async (context) => {
   const { application, page, profile, relaunch } = await launchWorkbench(context, true, false, { settingsMode: true });
@@ -70,10 +70,10 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   await restored.getByRole('link', { name: 'Home', exact: true }).click();
   await restored.getByRole('button', { name: 'New thread', exact: true }).click();
   await restored.getByRole('button', { name: 'Model', exact: true }).click();
-  const mockTab = restored.getByRole('tab', { name: 'Mock', exact: true });
+  const mockTab = modelRow(restored, 'Mock');
   await mockTab.waitFor();
-  assert.equal(await restored.getByRole('tab', { name: 'Ollama', exact: true }).count(), 0);
-  assert.equal(await restored.getByRole('tab', { name: 'Grok Build', exact: true }).count(), 0);
+  assert.equal(await modelRow(restored, 'Ollama').count(), 0);
+  assert.equal(await modelRow(restored, 'Grok Build').count(), 0);
   await restored.keyboard.press('Escape');
 
   await restored.getByRole('link', { name: 'Settings', exact: true }).click();
@@ -85,7 +85,7 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   await restored.getByRole('link', { name: 'Home', exact: true }).click();
   await restored.getByRole('button', { name: 'New thread', exact: true }).click();
   await restored.getByRole('button', { name: 'Model', exact: true }).click();
-  await restored.getByRole('tab', { name: 'Grok Build', exact: true }).waitFor();
+  await modelRow(restored, 'Grok Build').first().waitFor();
   await restored.keyboard.press('Escape');
 
   await restored.getByRole('link', { name: 'Settings', exact: true }).click();
@@ -97,7 +97,7 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   await restored.getByRole('button', { name: 'New thread', exact: true }).click();
   await restored.getByRole('button', { name: 'Model', exact: true }).click();
   await mockTab.waitFor();
-  assert.equal(await restored.getByRole('tab', { name: 'Grok Build', exact: true }).count(), 0);
+  assert.equal(await modelRow(restored, 'Grok Build').count(), 0);
   await restored.keyboard.press('Escape');
 
   await restored.getByRole('link', { name: 'Settings', exact: true }).click();
@@ -107,7 +107,7 @@ test('Settings saves provider configuration and applies it on restart', { timeou
   const reenabled = await relaunch();
   await reenabled.getByRole('button', { name: 'New thread', exact: true }).click();
   await reenabled.getByRole('button', { name: 'Model', exact: true }).click();
-  await reenabled.getByRole('tab', { name: 'Grok Build', exact: true }).waitFor();
+  await modelRow(reenabled, 'Grok Build').first().waitFor();
 });
 
 test('Settings installs an agent with its vendor script after confirmation and starts using it', { timeout: 30_000 }, async (context) => {
